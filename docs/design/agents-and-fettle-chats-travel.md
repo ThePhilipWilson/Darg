@@ -96,6 +96,12 @@ A project's saved agents and Fettle chats live in its `.darg` with their picture
 
 **Answer:** With the chats of no project, in the instance folder (decided by agent, AGE-0003, 2026-11-29)
 
+### A record that arrives while Darg runs (a pull) has a transcript that just stops, as a cut-off one does. Is it resumed here?
+- **No: only agents loaded as Darg opens count as cut off**: a record that appears or changes while Darg runs was written by a turn running somewhere else, not cut off by this Darg closing, so it lists saved and waits for a message (or the running-on mark, AGE-0006).
+- **Yes, as at start-up**: once its card is read as still worked, Darg resumes it with the cut-off message, which on a pull from a machine mid-turn starts a second copy of the agent.
+
+**Answer:** No: only agents loaded as Darg opens count as cut off (decided by agent, AGE-0007, 2026-11-29)
+
 ## Design
 
 ### What it builds on

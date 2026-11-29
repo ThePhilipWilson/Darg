@@ -22,7 +22,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     public IReadOnlyList<ProjectConfig> Projects
     {
         get => _projects;
-        set { _projects = value; PlanSpare(); } // the briefing lists them: a spare started before is stale
+        set { _projects = value; PlanSpare(); if (_watching) WatchChats(); } // the briefing lists them: a spare started before is stale
     }
     IReadOnlyList<ProjectConfig> _projects = projects;
     /// <summary>Set by the app: a line saying what Philip is looking at right now.</summary>
@@ -77,7 +77,108 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
                 else if (guessed) AgentStore.Save(folder, r);
                 if (NeedsTitle(r.Name) && r.Items.FirstOrDefault(i => i.Kind == "user")?.Text is { } first) _ = Retitle(r.Id, first);
             }
+        WatchChats();
     }
+
+    // ---- The chats follow the disk (AGE-0007): a chat a pull adds, changes or deletes in any chats folder shows in the
+    // list, read off the UI thread once changes stop for a moment. A chat loaded here that isn't live is read again from
+    // its changed record, or let go once its record is deleted; a live one is left alone, and its next save writes it back.
+
+    readonly List<FileSystemWatcher> _watches = [];
+    bool _watching;
+    DispatcherTimer? _followTimer;
+    BackgroundRead<(DateTime At, Dictionary<string, List<AgentRecord>> ByFolder)>? _follow;
+    readonly Dictionary<string, DateTime> _forgottenAt = [];
+
+    /// <summary>Watch every folder a chat can be in (again, when the projects change).</summary>
+    void WatchChats()
+    {
+        _watching = true;
+        foreach (var w in _watches) w.Dispose();
+        _watches.Clear();
+        if (_closed) return;
+        foreach (var folder in Folders())
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var w = new FileSystemWatcher(folder) { IncludeSubdirectories = true };
+                void Poke(object? s, FileSystemEventArgs e)
+                {
+                    if (!AgentStore.IsRecordChange(folder, e.FullPath)) return;
+                    StallWatch.Shared.Count("Watch.Chats");
+                    Dispatcher.UIThread.Post(FollowSoon);
+                }
+                w.Changed += Poke; w.Created += Poke; w.Deleted += Poke; w.Renamed += (s, e) => Poke(s, e);
+                w.Error += (_, _) => Dispatcher.UIThread.Post(FollowSoon);
+                w.EnableRaisingEvents = true;
+                _watches.Add(w);
+            }
+            catch (Exception) { } // a folder that can't be made or watched: its chats are as last read
+    }
+
+    void FollowSoon()
+    {
+        if (_closed) return;
+        _followTimer ??= new DispatcherTimer(AgentsViewModel.FollowAfter, DispatcherPriority.Background, (_, _) => { _followTimer!.Stop(); _ = FollowNow(); });
+        _followTimer.Stop();
+        _followTimer.Start();
+    }
+
+    /// <summary>Read every chats folder and bring the list and the loaded chats to them now (the watcher's debounce calls this).</summary>
+    public Task FollowNow()
+    {
+        if (_closed) return Task.CompletedTask;
+        _followFolders = Folders(); // from the projects as they are now, here rather than on the reading thread
+        _follow ??= new(ReadChats, Follow, _ => { });
+        return _follow.Run();
+    }
+    volatile List<string> _followFolders = [];
+
+    (DateTime, Dictionary<string, List<AgentRecord>>) ReadChats()
+    {
+        var at = DateTime.Now; // before the read: a save asked for after this may be missing from it
+        var folders = _followFolders;
+        return (at, folders.ToDictionary(f => f, f => AgentStore.List(f), StringComparer.OrdinalIgnoreCase));
+    }
+
+    void Follow((DateTime At, Dictionary<string, List<AgentRecord>> ByFolder) read)
+    {
+        if (_closed) return;
+        using var timing = StallWatch.Shared.Section("Fettle.Follow");
+        foreach (var (id, at) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id);
+        var all = read.ByFolder.Values.SelectMany(l => l).GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).ToList();
+        // the chats loaded on the desktop (on screen, or kept for another project) may follow; the phone's and the ones
+        // finishing a turn count as live
+        var held = _phone.Values.Concat(_finishing).ToHashSet();
+        var listed = Live().Where(a => !a.Gone).Select(a => held.Contains(a) ? a.Listed() with { Live = true } : a.Listed());
+        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt);
+        // a file that's there but wouldn't read (a pull writing it now) isn't gone: its write brings another read
+        foreach (var id in changes.Removed.Where(id => !read.ByFolder.Keys.Any(f => File.Exists(AgentStore.PathOf(f, id)))))
+        {
+            foreach (var a in Live().Where(a => a.Id == id).ToList()) { a.Gone = true; a.End(); }
+            foreach (var k in _open.Where(kv => kv.Value?.Id == id).Select(kv => kv.Key).ToList()) _open[k] = null;
+            if (Agent?.Id == id) Agent = null;
+            ChatForgotten?.Invoke(id);
+        }
+        foreach (var r in changes.Changed)
+        {
+            var old = Live().FirstOrDefault(a => a.Id == r.Id);
+            if (old is null) continue;
+            var fresh = Wire(new AgentViewModel(r, StoreOf(r.Project)) { Compose = old.Compose });
+            fresh.ArrivedFromDisk();
+            old.Gone = true; // the old copy never saves over the new one
+            old.End();
+            foreach (var k in _open.Where(kv => kv.Value == old).Select(kv => kv.Key).ToList()) _open[k] = fresh;
+            if (Agent == old) Agent = fresh;
+            ChatReloaded?.Invoke(fresh);
+        }
+        var shown = new[] { StoreOf(ProjectId), AgentStore.ChatsFolder(null) }.Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(f => read.ByFolder.TryGetValue(f, out var l) ? l : []);
+        ShowChats(shown.GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).Where(r => Mine(r.Project)));
+    }
+
+    /// <summary>A chat was read again from its record changed on disk: a view showing the old copy shows this one.</summary>
+    public event Action<AgentViewModel>? ChatReloaded;
 
     static bool SameFolder(string a, string b) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
@@ -159,12 +260,18 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         ListChats();
     }
 
-    void ListChats()
+    void ListChats() => ShowChats(Saved(ProjectId).Where(r => Mine(r.Project)));
+
+    /// <summary>Bring the list to these chats in place (AGE-0007): an entry that hasn't changed keeps its row.</summary>
+    void ShowChats(IEnumerable<AgentRecord> records)
     {
         _listing = true;
         var keep = Agent?.Id;
-        Chats.Clear();
-        foreach (var r in Saved(ProjectId).Where(r => Mine(r.Project))) Chats.Add(new ChatEntry(r.Id, r.Name, r.Updated));
+        var had = new Dictionary<string, ChatEntry>();
+        foreach (var c in Chats) had.TryAdd(c.Id, c);
+        var want = records.Select(r => new ChatEntry(r.Id, r.Name, r.Updated))
+            .Select(e => had.TryGetValue(e.Id, out var o) && o == e ? o : e).ToList();
+        ListSync.Sync(Chats, want);
         SelectedChat = Chats.FirstOrDefault(c => c.Id == keep);
         _listing = false;
     }
@@ -239,6 +346,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     public void ForgetChat(string id)
     {
         foreach (var a in Live().Where(a => a.Id == id).ToList()) a.End();
+        _forgottenAt[id] = DateTime.Now; // a read of the folders already under way still has it (AGE-0007)
         _finishing.RemoveWhere(a => a.Id == id);
         foreach (var k in _open.Where(kv => kv.Value?.Id == id).Select(kv => kv.Key).ToList()) _open[k] = null;
         foreach (var folder in Folders()) AgentStore.Delete(folder, id);
@@ -477,6 +585,9 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     {
         _closed = true;
         _spareTimer?.Stop();
+        _followTimer?.Stop();
+        foreach (var w in _watches) w.Dispose();
+        _watches.Clear();
         EndSpare("Darg is closing");
     }
 

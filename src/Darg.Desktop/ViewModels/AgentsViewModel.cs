@@ -33,6 +33,118 @@ public partial class AgentsViewModel : ObservableObject
         // older agents were named by cutting off their first message: give those a proper title
         foreach (var a in Agents.Where(a => a.CardId is null && a.Name.EndsWith('…')).ToList())
             if (a.Items.OfType<UserItem>().FirstOrDefault()?.Text is { } first) _ = Retitle(a, first);
+        _follow = new(ReadStore, Follow, _ => { }); // a folder that won't read now is read again at its next change
+        WatchStore();
+    }
+
+    // ---- The list follows the disk (AGE-0007): a pull (or anything else) adding, changing or deleting a record in the
+    // store shows here, read off the UI thread once changes have stopped for a moment, and applied in place.
+
+    /// <summary>How long the folder must be quiet before it's read again (a pull writes many files, a save two events).</summary>
+    public static TimeSpan FollowAfter { get; set; } = TimeSpan.FromMilliseconds(400);
+    FileSystemWatcher? _watch;
+    DispatcherTimer? _followTimer;
+    readonly BackgroundRead<(DateTime At, List<AgentRecord> Records)> _follow;
+    /// <summary>Agents forgotten here, and when: a read of the folder begun before then still has them, and mustn't bring them back.</summary>
+    readonly Dictionary<string, DateTime> _forgottenAt = [];
+
+    (DateTime, List<AgentRecord>) ReadStore()
+    {
+        var at = DateTime.Now; // before the read: a save asked for after this may be missing from it
+        return (at, AgentStore.List(_store));
+    }
+
+    void WatchStore()
+    {
+        try
+        {
+            Directory.CreateDirectory(_store);
+            _watch = new FileSystemWatcher(_store) { IncludeSubdirectories = true };
+            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+            _watch.Error += (_, _) => Dispatcher.UIThread.Post(FollowSoon); // events lost: read it all again
+            _watch.EnableRaisingEvents = true;
+        }
+        catch (Exception) { _watch?.Dispose(); _watch = null; } // no folder to watch: the list is as read at start
+    }
+
+    /// <summary>A record's file, or an agent's whole folder, changed (not a preview, a conversation copy or a half-written save).</summary>
+    void Poke(object? sender, FileSystemEventArgs e)
+    {
+        if (!AgentStore.IsRecordChange(_store, e.FullPath)) return;
+        StallWatch.Shared.Count("Watch.Agents");
+        Dispatcher.UIThread.Post(FollowSoon);
+    }
+
+    void FollowSoon()
+    {
+        if (_closed) return;
+        _followTimer ??= new DispatcherTimer(FollowAfter, DispatcherPriority.Background, (_, _) => { _followTimer!.Stop(); _ = FollowNow(); });
+        _followTimer.Stop();
+        _followTimer.Start();
+    }
+
+    /// <summary>Read the store and bring the list to it now (the watcher's debounce calls this; tests may too).</summary>
+    public Task FollowNow() => _closed ? Task.CompletedTask : _follow.Run();
+
+    /// <summary>Apply a read of the store: new records listed, records changed elsewhere loaded again in their place,
+    /// deleted ones off the list. Agents live here are left as they are (<see cref="AgentViewModel.LiveHere"/>).</summary>
+    void Follow((DateTime At, List<AgentRecord> Records) read)
+    {
+        if (_closed) return;
+        using var timing = StallWatch.Shared.Section("Agents.Follow");
+        foreach (var (id, at) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id); // the read is past them
+        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt);
+        if (changes.None) return;
+        // a file that's there but wouldn't read (a pull writing it now) isn't gone: its write brings another read
+        foreach (var id in changes.Removed)
+            if (Find(id) is { } a && !File.Exists(AgentStore.PathOf(_store, id))) Drop(a);
+        foreach (var r in changes.Changed)
+            if (Find(r.Id) is { } old) Replace(old, r);
+        foreach (var r in changes.Added.OrderBy(r => r.Updated))
+        {
+            var agent = new AgentViewModel(r, _store);
+            agent.ArrivedFromDisk();
+            Wire(agent);
+            var at = Agents.TakeWhile(a => a.SavedUpdated > r.Updated).Count(); // newest first, as at start
+            Agents.Insert(at, agent);
+            if (agent.IsPending) { _pending.Add(agent); Fill(); } // asked for and waiting, as at start (WOR-0245)
+            if (agent.CardId is not null) CardAgentChanged?.Invoke(agent);
+        }
+        AnyOutOfUsage = Agents.Any(a => a.CanContinueAfterReset);
+        StoreFollowed?.Invoke(changes);
+    }
+
+    /// <summary>The list followed a change on disk (tests, and anything showing what's listed).</summary>
+    public event Action<StoreChanges>? StoreFollowed;
+
+    /// <summary>Its file went from under it (not forgotten here): off the list, as Forget does, with nothing left to delete.</summary>
+    void Drop(AgentViewModel a)
+    {
+        a.Gone = true; // nothing writes it back now
+        a.End();
+        Agents.Remove(a);
+        Fill();
+        if (Selected == a) Selected = Agents.FirstOrDefault();
+        if (Shown == a) Shown = Selected;
+        Forgotten?.Invoke(a);
+    }
+
+    /// <summary>Its record changed elsewhere: the same agent read again from it, in its place in the list, still shown if it was.</summary>
+    void Replace(AgentViewModel old, AgentRecord r)
+    {
+        var fresh = new AgentViewModel(r, _store) { Compose = old.Compose, Unseen = old.Unseen };
+        fresh.ArrivedFromDisk();
+        Wire(fresh);
+        old.Gone = true; // the old copy never saves over the new one
+        old.End();
+        var wasSelected = Selected == old;
+        var wasShown = Shown == old;
+        var i = Agents.IndexOf(old);
+        if (i < 0) return;
+        Agents[i] = fresh;
+        if (wasSelected) Selected = fresh;
+        if (wasShown) Shown = fresh;
+        if (fresh.CardId is not null) CardAgentChanged?.Invoke(fresh);
     }
 
     /// <summary>Give an agent a short title (Haiku, else a guess from the words) and save it.</summary>
@@ -48,6 +160,8 @@ public partial class AgentsViewModel : ObservableObject
     public void Close()
     {
         _closed = true;
+        _watch?.Dispose();
+        _followTimer?.Stop();
         foreach (var a in Agents.ToList()) a.Shut();
     }
     bool _closed;
@@ -164,6 +278,7 @@ public partial class AgentsViewModel : ObservableObject
         if (a is null) return;
         a.Gone = true; // its session's end, which arrives after this, mustn't save it back
         a.End();
+        _forgottenAt[a.Id] = DateTime.Now; // a read of the store already under way still has it (AGE-0007)
         AgentStore.Delete(_store, a.Id);
         Agents.Remove(a);
         Fill(); // a pending one forgotten leaves the line; one at work forgotten makes room
@@ -182,8 +297,14 @@ public partial class AgentsViewModel : ObservableObject
 
     partial void OnMascotChanged(MascotViewModel? oldValue, MascotViewModel? newValue)
     {
-        if (oldValue is not null) oldValue.ChatForgotten -= LetGo;
-        if (newValue is not null) newValue.ChatForgotten += LetGo;
+        if (oldValue is not null) { oldValue.ChatForgotten -= LetGo; oldValue.ChatReloaded -= ShowReloaded; }
+        if (newValue is not null) { newValue.ChatForgotten += LetGo; newValue.ChatReloaded += ShowReloaded; }
+    }
+
+    /// <summary>A Fettle chat was read again from its record changed on disk (AGE-0007): shown here, the new copy shows.</summary>
+    void ShowReloaded(AgentViewModel fresh)
+    {
+        if (Shown is { } shown && shown.Id == fresh.Id && shown != fresh) Shown = fresh;
     }
 
     /// <summary>A Fettle chat was forgotten (from here or Fettle's box): stop showing it.</summary>
@@ -334,6 +455,14 @@ public partial class AgentsViewModel : ObservableObject
 
     void Add(AgentViewModel agent, bool select)
     {
+        Wire(agent);
+        if (select) { Agents.Insert(0, agent); Selected = agent; }
+        else Agents.Add(agent);
+    }
+
+    /// <summary>Hook an agent up to the list: its store, its card, and what its changes set off here.</summary>
+    void Wire(AgentViewModel agent)
+    {
         agent.StoreFolder ??= _store;
         agent.McpArgs ??= McpLaunch;
         agent.MistakeLogFile ??= MistakeLog.PathFor(project.Id);
@@ -357,8 +486,6 @@ public partial class AgentsViewModel : ObservableObject
         };
         agent.Notify += (what, detail) => Notify?.Invoke(agent, what, detail);
         agent.AsksSettled += () => AsksSettled?.Invoke(agent);
-        if (select) { Agents.Insert(0, agent); Selected = agent; }
-        else Agents.Add(agent);
     }
 
     public void SaveAll() { foreach (var a in Agents) a.Save(); }
@@ -1299,7 +1426,7 @@ public partial class AgentViewModel : ObservableObject
     public AgentViewModel(AgentRecord r, string storeFolder)
     {
         Id = r.Id; Name = r.Name; Cwd = r.Cwd; CardId = r.CardId; Purpose = r.Purpose; SessionId = r.SessionId; Project = r.Project; Plan = r.Plan;
-        _args = r.Args; _created = r.Created; StoreFolder = storeFolder;
+        _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
         _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks;
         NameDefaultModel(AgentChoices.DefaultModel(Cwd));
@@ -1443,11 +1570,29 @@ public partial class AgentViewModel : ObservableObject
     /// <see cref="End"/>, wrote a forgotten agent's file back, WOR-0183).</summary>
     public bool Gone { get; set; }
 
+    // ---- The list follows the disk (AGE-0007): what its owner needs to tell a record changed elsewhere from its own save.
+
+    /// <summary>Live here: a session open, at work, waiting to start, set to carry on after a usage reset, or a flow stage.
+    /// Its record changed or deleted on disk is left alone; its next save writes what it holds.</summary>
+    public bool LiveHere => _session is not null || State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending
+        || ContinueAt is not null || Flow is not null;
+    /// <summary>The <see cref="AgentRecord.Updated"/> it was loaded with or last saved: a record on disk with another was written elsewhere.</summary>
+    public DateTime SavedUpdated { get; private set; }
+    /// <summary>When it last asked to be saved: a read of its folder begun before then may not have its save yet.</summary>
+    public DateTime SaveAskedAt { get; private set; }
+    /// <summary>As its owner holds it, for <see cref="StoreFollow.Diff"/>.</summary>
+    public ListedAgent Listed() => new(Id, LiveHere, SavedUpdated, SaveAskedAt);
+
+    /// <summary>Loaded because its file appeared or changed while Darg ran (AGE-0007), not at start-up: a transcript that
+    /// just stops was written by a turn running somewhere else, not cut off by this Darg closing, so it isn't resumed.</summary>
+    public void ArrivedFromDisk() => CutOff = false;
+
     /// <summary>Write this agent to its store (after every turn and on exit).</summary>
     public void Save()
     {
         if (StoreFolder is null || Gone) return;
         using var timing = StallWatch.Shared.Section("Agent.Save");
+        SaveAskedAt = DateTime.Now;
         try
         {
             if (StoreOf?.Invoke(this) is { } now && !string.Equals(Path.GetFullPath(now).TrimEnd('\\', '/'), Path.GetFullPath(StoreFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
@@ -1457,11 +1602,12 @@ public partial class AgentViewModel : ObservableObject
                 AgentStore.Delete(was, Id); // moved: one copy of it, in its new place
             }
             // the record is a snapshot taken here; it is written in the background (WOR-0076)
+            SavedUpdated = SaveAskedAt;
             AgentStore.SaveLater(StoreFolder, new AgentRecord
             {
                 Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
                 Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
-                NoHooks = NoHooks, Pending = PendingMessage, Created = _created, Updated = DateTime.Now, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
+                NoHooks = NoHooks, Pending = PendingMessage, Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
             });
         }
         catch (Exception) { /* a failed save must never take the agent down */ }

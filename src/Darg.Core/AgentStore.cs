@@ -155,6 +155,22 @@ public static class AgentStore
         PlaceOf(folder) is { } p ? (p.Chats ? ChatFile : AgentFile)
         : Path.GetFileName(Key(folder)) is "chats" or NoProject ? ChatFile : AgentFile;
 
+    /// <summary>Whether a change a watcher saw at <paramref name="path"/> can change what <see cref="List"/> reads from
+    /// <paramref name="folder"/> (AGE-0007): a record's file (written, moved in or deleted), or an agent's whole folder
+    /// (made, renamed or deleted). Not a half-written save, a preview or a conversation copy beside the record.</summary>
+    public static bool IsRecordChange(string folder, string path)
+    {
+        try
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            var parent = Path.GetDirectoryName(full);
+            if (string.Equals(parent, Key(folder), StringComparison.OrdinalIgnoreCase)) return true; // an agent's folder
+            return string.Equals(Path.GetFileName(full), FileName(folder), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Path.GetDirectoryName(parent), Key(folder), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException) { return false; }
+    }
+
     /// <summary>The agent's own folder in a store: what forgetting it deletes.</summary>
     public static string AgentFolder(string folder, string id) => Path.Combine(folder, Safe(id));
 
