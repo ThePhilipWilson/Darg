@@ -139,16 +139,103 @@ public static class CardWait
 /// was built from (its exe's product version carries it, <c>1.0.0+&lt;sha&gt;</c>) and since when (its build's write time).</summary>
 public static class InstalledCopy
 {
-    /// <summary>The installed copy's folder: this copy's when it was published (a <c>source.txt</c> beside it), else
-    /// <c>DARG_INSTALL</c>, else the default install folder. Null when none of those holds a Darg.</summary>
+    /// <summary>The file naming the installed copy's folder, for copies that don't run from it (the live copy, debug builds):
+    /// written by tools/publish.ps1 and by an installed copy as it starts (<see cref="NoteThisCopy"/>). Machine-wide, since a
+    /// publish names no instance. Settable for the tests.</summary>
+    public static string RecordFile { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Darg", "installed-copy.txt");
+
+    /// <summary>Where tools/publish.ps1 puts its <c>Darg.lnk</c> shortcuts (Start menu and desktop), read for a copy installed
+    /// before the record file existed. Settable for the tests.</summary>
+    public static IReadOnlyList<string> ShortcutFolders { get; set; } =
+    [
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+    ];
+
+    /// <summary>The default install folder (tools/publish.ps1's when given no <c>-To</c>). Settable for the tests.</summary>
+    public static string StandardFolder { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Darg");
+
+    /// <summary>The installed copy's folder, whichever copy asks (WOR-0248's QA: the live copy found none): this copy's when
+    /// it was published (a <c>source.txt</c> beside it), else <c>DARG_INSTALL</c>, else the folder <see cref="RecordFile"/>
+    /// names, else the one a <c>Darg.lnk</c> shortcut starts, else the default install folder. Null when none holds a Darg.</summary>
     public static string? Folder()
     {
         var mine = Updater.InstallFolder;
-        if (File.Exists(Path.Combine(mine, Updater.SourceFile)) && File.Exists(Path.Combine(mine, "Darg.Desktop.dll"))) return mine;
-        foreach (var f in new[] { Environment.GetEnvironmentVariable("DARG_INSTALL"),
-                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Darg") })
-            if (!string.IsNullOrWhiteSpace(f) && File.Exists(Path.Combine(f, "Darg.Desktop.dll"))) return f;
-        return null;
+        if (Published(mine)) return mine;
+        if (Environment.GetEnvironmentVariable("DARG_INSTALL") is { } env && HasDarg(env)) return env;
+        if (Recorded() is { } recorded && Published(recorded)) return recorded;
+        foreach (var dir in ShortcutFolders)
+            if (!string.IsNullOrWhiteSpace(dir) && ShortcutTarget(Path.Combine(dir, "Darg.lnk")) is { } exe
+                && Path.GetDirectoryName(exe) is { } f && Published(f)) return f;
+        return HasDarg(StandardFolder) ? StandardFolder : null;
+    }
+
+    static bool HasDarg(string folder) => !string.IsNullOrWhiteSpace(folder) && File.Exists(Path.Combine(folder, "Darg.Desktop.dll"));
+    static bool Published(string folder) => HasDarg(folder) && File.Exists(Path.Combine(folder, Updater.SourceFile));
+
+    /// <summary>The folder <see cref="RecordFile"/> names, as a full path without a trailing separator; null when none.</summary>
+    static string? Recorded()
+    {
+        try
+        {
+            return File.Exists(RecordFile) && File.ReadAllText(RecordFile).Trim() is { Length: > 0 } text
+                ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(text)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>Run as a copy of Darg starts: when it is a published copy (a <c>source.txt</c> beside it), writes its folder
+    /// into <see cref="RecordFile"/> unless that already names it, so a copy put in place by ⟳ Update (which runs no
+    /// publish.ps1) is found by the others too. Returns whether it wrote.</summary>
+    public static bool NoteThisCopy(string? folder = null)
+    {
+        var mine = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder ?? Updater.InstallFolder));
+        if (!Published(mine)) return false;
+        if (string.Equals(Recorded(), mine, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(RecordFile)!);
+            File.WriteAllText(RecordFile, mine + Environment.NewLine);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>The file a Windows shortcut (.lnk) starts, read from its LinkInfo's local base path (MS-SHLLINK), the
+    /// Unicode one when there is one; null when the file isn't there or says none.</summary>
+    public static string? ShortcutTarget(string lnk)
+    {
+        try
+        {
+            if (!File.Exists(lnk)) return null;
+            var b = File.ReadAllBytes(lnk);
+            if (b.Length < 0x4C || BitConverter.ToInt32(b, 0) != 0x4C) return null;
+            var flags = BitConverter.ToUInt32(b, 0x14);
+            var p = 0x4C;
+            if ((flags & 0x1) != 0) p += 2 + BitConverter.ToUInt16(b, p); // HasLinkTargetIDList: skip the ID list
+            if ((flags & 0x2) == 0 || p + 0x1C > b.Length) return null;   // no HasLinkInfo
+            var headerSize = BitConverter.ToInt32(b, p + 4);
+            if ((BitConverter.ToUInt32(b, p + 8) & 0x1) == 0) return null; // no VolumeIDAndLocalBasePath
+            // the path is LocalBasePath then CommonPathSuffix (Windows splits it: "C:\Users\" + "me\..."), each Unicode when given
+            string Part(int ansiAt, int unicodeAt)
+            {
+                if (headerSize >= 0x24 && BitConverter.ToInt32(b, p + unicodeAt) is > 0 and var u)
+                {
+                    int start = p + u, end = start;
+                    while (end + 1 < b.Length && (b[end] != 0 || b[end + 1] != 0)) end += 2;
+                    return System.Text.Encoding.Unicode.GetString(b, start, end - start);
+                }
+                if (BitConverter.ToInt32(b, p + ansiAt) is not (> 0 and var a)) return "";
+                var from = p + a;
+                var stop = Array.IndexOf(b, (byte)0, from);
+                return System.Text.Encoding.Latin1.GetString(b, from, (stop < 0 ? b.Length : stop) - from);
+            }
+            var path = Part(0x10, 0x1C) + Part(0x18, 0x20);
+            return path.Length > 0 ? path : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     /// <summary>The commit a Darg folder was built from, and when (the dll's write time); null when it can't be told.</summary>

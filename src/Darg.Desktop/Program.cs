@@ -27,6 +27,8 @@ class Program
             Environment.Exit(3);
         }
         Darg.Core.ChildProcesses.TieToThisProcess();
+        // a published copy says where it is, so the live copy and debug builds find it for an installed wait (WOR-0248)
+        System.Threading.Tasks.Task.Run(() => Darg.Core.InstalledCopy.NoteThisCopy());
         Notifier.Init();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

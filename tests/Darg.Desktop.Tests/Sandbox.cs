@@ -40,6 +40,11 @@ public static class Sandbox
         // the person's own ~/.claude stays out of it: no real timings in the header, settings or CLAUDE.md read
         UserHome.Folder = Directory.CreateDirectory(Path.Combine(RunFolder, "_user")).FullName;
         Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Directory.CreateDirectory(Path.Combine(UserHome.Folder, ".claude")).FullName);
+        // nor the machine's installed copy of Darg (its record file, Darg.lnk shortcuts, default folder: WOR-0248)
+        var install = Directory.CreateDirectory(Path.Combine(RunFolder, "_install")).FullName;
+        InstalledCopy.RecordFile = Path.Combine(install, "installed-copy.txt");
+        InstalledCopy.ShortcutFolders = [install];
+        InstalledCopy.StandardFolder = Path.Combine(install, "Programs", "Darg");
         Environment.SetEnvironmentVariable("ANTHROPIC_MODEL", null);
         Environment.SetEnvironmentVariable("CLAUDE_DRAW_PORT", "9"); // nothing listens: the real claude-draw daemon is left alone
 

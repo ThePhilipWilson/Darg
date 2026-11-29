@@ -37,6 +37,10 @@ $exe = Join-Path $To 'Darg.Desktop.exe'
 # where this build came from, so the app's ⟳ Update can rebuild it from here
 Set-Content -LiteralPath (Join-Path $To 'source.txt') -Value $repo
 Set-Content -LiteralPath (Join-Path $To 'built-from.txt') -Value $stamp
+# where the installed copy is, for copies that don't run from it (the live copy, debug builds): InstalledCopy.RecordFile
+$record = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Darg/installed-copy.txt'
+New-Item -ItemType Directory -Force (Split-Path $record) | Out-Null
+Set-Content -LiteralPath $record -Value (Resolve-Path -LiteralPath $To).Path
 "published to $To"
 
 if ($NoShortcuts -or -not $IsWindows) { return }
