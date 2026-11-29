@@ -30,6 +30,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 | [design/auto-sync.md](design/auto-sync.md) | Draft: Darg pulls and pushes each project's `darg` branch by itself, with a footer line and a Sync panel for conflicts. |
 | [design/leaving-check.md](design/leaving-check.md) | Draft: before leaving a machine, what won't be on the other one, pushing what it safely can. |
 | [design/resume-spike.md](design/resume-spike.md) | Draft spike: copy a finished agent's conversation to another path and machine and see whether `--resume` carries on. |
+| [resume-spike-findings.md](resume-spike-findings.md) | The spike's results (PC run 2026-11-29; the Mac run still to come): a copied conversation resumes under another folder's key, the `.jsonl` alone is enough, how Claude Code keys a folder, and the error when there's no copy. |
 | [FEATURE-PLANNING.md](FEATURE-PLANNING.md) | The design for planning a feature or a whole project before its cards exist (2026-11-20, WOR-0171): the Design section, plan files, Blocked by on every card, and the Android feature replayed through it. Not built yet; WOR-0172 onwards build it. |
 | [PLAN.md](PLAN.md) | The original plan (2026-11-16): the ask, the big technical calls and what was built in the first slices. Written when the app was called Workbench. |
 | [PHONE-PLAN.md](PHONE-PLAN.md) | The first draft for phone and tablet (2026-11-16), replaced by [ANDROID.md](ANDROID.md). |
