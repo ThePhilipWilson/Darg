@@ -16,4 +16,9 @@ public static class UserHome
 
     /// <summary>~/.claude.</summary>
     public static string Claude => Path.Combine(Folder, ".claude");
+
+    /// <summary>Where Claude Code keeps its own state, conversations included (<c>projects/</c>): CLAUDE_CONFIG_DIR, as
+    /// Claude Code reads it, else ~/.claude. The agents Darg starts inherit the variable, so this is where theirs go.</summary>
+    public static string ClaudeConfig =>
+        Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir : Claude;
 }

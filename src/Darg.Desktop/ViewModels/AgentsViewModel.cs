@@ -1410,6 +1410,7 @@ public partial class AgentViewModel : ObservableObject
         }
         Items.Add(new UserItem(shown));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(sent); return; } // its model is being picked: goes after the first message
+        if (_bringingIn is not null) { _bringingIn.Add(sent); return; } // its conversation is being copied in: goes after the resume
         if (_session is null)
         {
             if (SessionId is null) { Items.Add(new NoteItem("This chat has no session to carry on; start a new one.", true)); return; }
@@ -1512,6 +1513,8 @@ public partial class AgentViewModel : ObservableObject
     void Begin(string? message, bool resume)
     {
         if (_shut) { Items.Add(new NoteItem("Not started: its project has closed.", false)); return; }
+        if (resume && !_broughtIn && SessionId is { } sid && StoreFolder is { } store) { BringIn(message, sid, store); return; }
+        _broughtIn = false;
         Resting = false;
         LeftCutOff = false; // carried on: from here it is any other agent at work
         using var timing = StallWatch.Shared.Section("Agent.Begin");
@@ -1564,6 +1567,43 @@ public partial class AgentViewModel : ObservableObject
             Activity = OneLine($"Couldn't start Claude: {e.Message}");
             State = AgentState.Exited;
         }
+    }
+
+    // ---- Its Claude conversation travels with it (AGE-0005, SessionCarry): kept in its .darg folder's session/ after
+    // every turn, and copied back under this machine's key before a resume when Claude's folder here lacks it.
+
+    /// <summary>While its conversation is being copied in before a resume: what was sent meanwhile, sent after the
+    /// message that resumes it. Null otherwise; <see cref="End"/> clears it, so a resume ended meanwhile never starts.</summary>
+    List<string>? _bringingIn;
+    bool _broughtIn;
+
+    /// <summary>Before <c>--resume</c>: copy its saved conversation in off the UI thread (after any copy of the turn
+    /// before), then resume as asked.</summary>
+    void BringIn(string? message, string sessionId, string store)
+    {
+        var held = _bringingIn = [];
+        State = AgentState.Starting;
+        var cwd = Cwd;
+        var folder = AgentStore.AgentFolder(store, Id);
+        SessionCarry.BringLater(SessionCarry.Projects, cwd, sessionId, folder).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        {
+            if (_bringingIn != held) return; // ended or forgotten meanwhile
+            _bringingIn = null;
+            var outcome = t.IsCompletedSuccessfully ? t.Result : SessionCarry.Outcome.Failed;
+            if (outcome is SessionCarry.Outcome.Copied) Items.Add(new NoteItem("Brought its conversation in from its saved copy.", false));
+            else if (outcome is SessionCarry.Outcome.Failed) Items.Add(new NoteItem("Couldn't bring its saved conversation in; resuming with what Claude has here.", true));
+            _broughtIn = true;
+            Begin(message, resume: true);
+            if (_session is { } session) foreach (var m in held) session.Send(m);
+        }), TaskScheduler.Default);
+    }
+
+    /// <summary>A turn ended (or its session did): keep a copy of its conversation in its own folder, in the background.
+    /// Only for a saved agent; one forgotten meanwhile gets none.</summary>
+    void KeepConversation()
+    {
+        if (StoreFolder is not { } store || SessionId is not { } sid || Gone) return;
+        SessionCarry.KeepLater(SessionCarry.Projects, Cwd, sid, AgentStore.AgentFolder(store, Id), () => !Gone);
     }
 
     /// <summary>Forgotten: off the list and its file deleted. Nothing saves it again (the session's exit, which comes after
@@ -1718,6 +1758,7 @@ public partial class AgentViewModel : ObservableObject
                 SettleStreamed(); // a reply cut off mid-stream stays as it was shown
                 _autoResumed = false; // the turn it was resumed for has ended: a later cut-off resumes again
                 OutOfUsage(f);
+                KeepConversation();
                 break;
             case TurnFinished f:
                 SettleStreamed(); // a reply cut off mid-stream (an interrupt) stays as it was shown
@@ -1732,6 +1773,7 @@ public partial class AgentViewModel : ObservableObject
                 Activity = OneLine(f.IsError ? f.Text : Items.OfType<TextItem>().LastOrDefault()?.Text ?? f.Text);
                 State = AgentState.Idle;
                 Save();
+                KeepConversation();
                 TurnEnded?.Invoke(f.IsError);
                 // only long turns (or a failed one) interrupt: a quick answer is already in the transcript (WOR-0081)
                 // only a long turn's end notifies, failed or not; a question or permission always does (WOR-0081, WOR-0078)
@@ -1747,6 +1789,7 @@ public partial class AgentViewModel : ObservableObject
                 if (x.ExitCode != 0) Activity = OneLine($"Session ended ({x.ExitCode}) {Last(x.Stderr)}");
                 State = SessionId is not null && x.ExitCode == 0 ? AgentState.Saved : AgentState.Exited;
                 Save();
+                KeepConversation();
                 TurnEnded?.Invoke(true);
                 break;
         }
@@ -1843,6 +1886,7 @@ public partial class AgentViewModel : ObservableObject
         _autoResumed = false; // the person's own turn: cut off, it is resumed again (WOR-0221)
         Items.Add(new UserItem(text));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(text); return; } // its model is being picked: goes after the first message
+        if (_bringingIn is not null) { _bringingIn.Add(text); return; } // its conversation is being copied in: goes after the resume
         if (_session is null)
         {
             // a saved agent (or one whose session ended): carry on in the same conversation if there is one
@@ -1918,6 +1962,7 @@ public partial class AgentViewModel : ObservableObject
         _ended = true;
         if (stopWaiting) _waitTimer?.Stop(); // ContinueAt stays saved: shown again, it waits again
         _slot?.TrySetResult(); // a pending one never starts now (let go, it sees it has ended)
+        if (_bringingIn is not null) { _bringingIn = null; State = SessionId is not null ? AgentState.Saved : AgentState.Exited; } // its resume never starts
         var s = _session;
         if (s is null) return;
         _session = null;

@@ -337,10 +337,12 @@ public static class AgentStore
         }
     }
 
-    /// <summary>Write every save still waiting, and wait for the one being written. Only on closing the app (and in
-    /// tests): while agents keep saving the writer doesn't finish, so this waits out its whole timeout.</summary>
+    /// <summary>Write every save still waiting, and wait for the one being written, and for the conversations being
+    /// copied into agents' folders. Only on closing the app (and in tests): while agents keep saving the writer doesn't
+    /// finish, so this waits out its whole timeout.</summary>
     public static void Flush(TimeSpan? timeout = null)
     {
+        SessionCarry.Flush(timeout); // the conversations copied into agents' folders too (AGE-0005)
         Task writer;
         lock (Gate) writer = _writer;
         try { writer.Wait(timeout ?? TimeSpan.FromSeconds(10)); } catch (AggregateException) { }

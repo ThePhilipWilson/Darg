@@ -32,6 +32,11 @@ FAKE_REWRITE  replaces FAKE_OLD with FAKE_NEW all through the message's plan fil
               part might tidy the rest too
 FAKE_STREAM <file>  streams "Streaming reply, part one." as deltas, waits (up to 60 s) for the file to exist, then
               streams " Part two." and sends the whole message (WOR-0234), so a test can see the reply half-written
+Each turn's messages are appended to a conversation file under $CLAUDE_CONFIG_DIR/projects/<key of the folder>/
+<session>.jsonl, keyed as the real CLI keys it (AGE-0005, docs/resume-spike-findings.md), before its result line; with
+no CLAUDE_CONFIG_DIR nothing is written (the real ~/.claude is left alone). A start logs that file's size as
+"conversation" (null: none), so a test sees what a resume found.
+
 FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to "the slow one, reworded."), as a
               planner asked about another part might touch the part the person is answering in
 """
@@ -138,15 +143,47 @@ if "--output-format" in args and args[args.index("--output-format") + 1] in ("te
         print(answer)
     sys.exit(0)
 
-log("start", args=args, cwd=os.getcwd(), darg_api=os.environ.get("DARG_API"))
+# --resume <id> carries on that session, as the real CLI does (WOR-0209)
+sid = args[args.index("--resume") + 1] if "--resume" in args else "fake-%d" % os.getpid()
+
+def claude_key(folder):
+    """the folder Claude keeps a working folder's sessions under: its real path, every character not an ASCII letter or
+    digit as '-'; over 200 characters, the first 200, '-' and the base-36 Java string hash of the path"""
+    path = os.path.realpath(folder)
+    key = "".join(c if c.isascii() and c.isalnum() else "-" for c in path)
+    if len(key) <= 200:
+        return key
+    h = 0
+    for c in path:
+        h = (h * 31 + ord(c)) & 0xFFFFFFFF
+    h = abs(h - (1 << 32) if h >= 1 << 31 else h)
+    digits, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    while h:
+        out, h = digits[h % 36] + out, h // 36
+    return key[:200] + "-" + (out or "0")
+
+config = os.environ.get("CLAUDE_CONFIG_DIR")
+conversation = os.path.join(config, "projects", claude_key(os.getcwd()), sid + ".jsonl") if config else None
+
+def remember(kind, text):
+    """a line of the conversation file, as the real CLI appends one per message"""
+    if not conversation:
+        return
+    try:
+        os.makedirs(os.path.dirname(conversation), exist_ok=True)
+        with lock, open(conversation, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": kind, "sessionId": sid, "cwd": os.getcwd(), "message": {"content": text}}) + "\n")
+    except OSError:
+        pass
+
+log("start", args=args, cwd=os.getcwd(), darg_api=os.environ.get("DARG_API"),
+    conversation=os.path.getsize(conversation) if conversation and os.path.exists(conversation) else None)
 
 rate = float(os.environ.get("FAKE_RATE", "5"))
 seconds = float(os.environ.get("FAKE_SECONDS", "60"))
 size = int(os.environ.get("FAKE_RESULT", "4000"))
 touch = os.environ.get("FAKE_TOUCH") == "1"
 touch_every = float(os.environ.get("FAKE_TOUCH_EVERY", "10"))
-# --resume <id> carries on that session, as the real CLI does (WOR-0209)
-sid = args[args.index("--resume") + 1] if "--resume" in args else "fake-%d" % os.getpid()
 waiting = {}  # request id -> [event, response]: questions asked of the host, until it answers
 
 def ask(n, image=None):
@@ -288,6 +325,7 @@ def work(text):
             except OSError:
                 pass
         time.sleep((0.5 if partial else 1) / rate)  # streamed, half the step went on writing its text
+    remember("assistant", "done after %d steps" % n)  # written before the result, as the real CLI's transcript is
     emit({"type": "result", "is_error": False, "result": "done", "total_cost_usd": 0.0,
           "duration_ms": int((time.time() - started) * 1000), "duration_api_ms": 0})
 
@@ -311,4 +349,5 @@ for line in sys.stdin:
         content = m["message"]["content"]
         text = content if isinstance(content, str) else "".join(c.get("text", "") for c in content if isinstance(c, dict))
         log("message", text=text)
+        remember("user", text)
         threading.Thread(target=work, args=(text,), daemon=True).start()
