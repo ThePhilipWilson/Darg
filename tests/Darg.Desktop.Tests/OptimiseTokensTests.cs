@@ -92,6 +92,6 @@ public class OptimiseTokensTests
             Assert.True(saved.ModelByHand);
             Assert.False(saved.EffortByHand);
         }
-        finally { Directory.Delete(dir, true); }
+        finally { AgentStore.Flush(); Directory.Delete(dir, true); } // the save is written in the background: done before its folder goes
     }
 }
