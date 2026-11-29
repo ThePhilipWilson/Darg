@@ -33,6 +33,9 @@ public sealed class RenameFolderTests : IDisposable
         Directory.CreateDirectory(Path.Combine(inst, "agents", "p"));
         File.WriteAllText(Path.Combine(inst, "agents", "p", "a.json"), $"{{\"cwd\":\"{from.Replace("\\", "\\\\")}\\\\.claude\\\\worktrees\\\\wt1\"}}");
         File.WriteAllText(Path.Combine(inst, "agents", "p", "b.json"), "{\"cwd\":\"{repo:Workbench}/.claude/worktrees/wt1\"}"); // AGE-0001's tokens
+        // AGE-0003: saved agents and chats in the repo's own .darg
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(from, ".darg", "agents", "c")).FullName, "agent.json"), "{\"cwd\":\"{repo:Workbench}/src\"}");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(from, ".darg", "chats", "d")).FullName, "chat.json"), "{\"args\":[\"{repo:Workbench}\"]}");
 
         var claude = Path.Combine(_dir, "claude");
         string Mangle(string p) => System.Text.RegularExpressions.Regex.Replace(p, "[^A-Za-z0-9]", "-");
@@ -62,6 +65,8 @@ public sealed class RenameFolderTests : IDisposable
         Assert.Contains(to.Replace("\\", "\\\\") + "\\\\.claude", File.ReadAllText(Path.Combine(inst, "agents", "p", "a.json")));
         Assert.Contains("{repo:Darg}/.claude/worktrees/wt1", File.ReadAllText(Path.Combine(inst, "agents", "p", "b.json")));
         Assert.True(File.Exists(Path.Combine(inst, "instance.json.pre-rename")));
+        Assert.Contains("{repo:Darg}/src", File.ReadAllText(Path.Combine(to, ".darg", "agents", "c", "agent.json")));
+        Assert.Contains("{repo:Darg}", File.ReadAllText(Path.Combine(to, ".darg", "chats", "d", "chat.json")));
 
         Assert.True(Directory.Exists(Path.Combine(claude, "projects", Mangle(to))));
         Assert.True(Directory.Exists(Path.Combine(claude, "projects", Mangle(to) + "--claude-worktrees-wt1")));

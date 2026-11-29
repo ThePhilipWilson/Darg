@@ -81,9 +81,14 @@ public sealed class AgentRecord
     }
 }
 
-/// <summary>Saved agents, one JSON file each, in the instance's folder: agents/&lt;project id&gt;/&lt;agent id&gt;.json.
-/// Paths in them are written as tokens and read back as this machine's (<see cref="PathTokens"/>, AGE-0001), with the
-/// roots <see cref="PathTokens.ForStore"/> finds for the folder unless the caller gives its own.</summary>
+/// <summary>Saved agents, a folder each so forgetting one deletes one folder (AGE-0003): a project's agents in
+/// <c>.darg/agents/&lt;agent id&gt;/agent.json</c> and its Fettle chats in <c>.darg/chats/&lt;chat id&gt;/chat.json</c>, both
+/// under <see cref="ProjectData.Root"/> (so a project with no repo here keeps them in the instance's data); Fettle chats with
+/// no project in <c>&lt;instance&gt;/agents/~bench/&lt;chat id&gt;/chat.json</c>. Before AGE-0003 each was one flat file,
+/// <c>&lt;instance&gt;/agents/&lt;project id or ~bench&gt;/&lt;id&gt;.json</c> (<see cref="LegacyFolder"/>), which
+/// <see cref="ProjectData.Migrate"/> moves in once. Paths in them are written as tokens and read back as this machine's
+/// (<see cref="PathTokens"/>, AGE-0001), with the roots <see cref="PathTokens.ForStore"/> finds for the folder unless the
+/// caller gives its own.</summary>
 public static class AgentStore
 {
     static readonly JsonSerializerOptions Json = new()
@@ -92,15 +97,83 @@ public static class AgentStore
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static string Folder(string projectId, string? instanceFolder = null) =>
+    public const string AgentFile = "agent.json", ChatFile = "chat.json";
+    /// <summary>The folder name of Fettle's chats with no project, in the instance's <c>agents</c> folder.</summary>
+    public const string NoProject = "~bench";
+
+    /// <summary>What a store folder holds, so its paths can be tokenised and its file named without parsing the path.</summary>
+    public sealed record Place(string Instance, string? ProjectId, bool Chats);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Place> Places = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A project's saved agents: <c>&lt;project's .darg&gt;/agents</c>.</summary>
+    public static string Folder(string projectId, string? instanceFolder = null)
+    {
+        var instance = instanceFolder ?? InstanceConfig.Folder();
+        return Known(Path.Combine(ProjectData.Root(projectId, instance), "agents"), new Place(instance, projectId, false));
+    }
+
+    /// <summary>Fettle's chats of a project (<c>&lt;project's .darg&gt;/chats</c>), or of none
+    /// (<c>&lt;instance&gt;/agents/~bench</c>, which stays in the instance folder).</summary>
+    public static string ChatsFolder(string? projectId, string? instanceFolder = null)
+    {
+        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var folder = projectId is null ? Path.Combine(instance, "agents", NoProject) : Path.Combine(ProjectData.Root(projectId, instance), "chats");
+        return Known(folder, new Place(instance, projectId, true));
+    }
+
+    /// <summary>Every folder Fettle's chats can be in: each project's, then the one for chats of no project.</summary>
+    public static List<string> ChatFolders(IEnumerable<string> projectIds, string? instanceFolder = null)
+    {
+        var instance = instanceFolder ?? InstanceConfig.Folder();
+        return projectIds.Select(id => ChatsFolder(id, instance)).Append(ChatsFolder(null, instance))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Every Fettle chat in <paramref name="folders"/>, newest first, each once (two projects can share a repo,
+    /// and so a .darg).</summary>
+    public static List<AgentRecord> ListAll(IEnumerable<string> folders) =>
+        folders.SelectMany(f => List(f)).GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).ToList();
+
+    /// <summary>Where saved agents were before AGE-0003: flat <c>&lt;id&gt;.json</c> files in <c>&lt;instance&gt;/agents/&lt;project id&gt;</c>
+    /// (Fettle's chats: <c>~bench</c>). Only <see cref="ProjectData.Migrate"/> reads it.</summary>
+    public static string LegacyFolder(string projectId, string? instanceFolder = null) =>
         Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "agents", projectId);
+
+    static string Known(string folder, Place place)
+    {
+        Places[Key(folder)] = place;
+        return folder;
+    }
+
+    static string Key(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+
+    /// <summary>What <paramref name="folder"/> holds, if it came from <see cref="Folder"/> or <see cref="ChatsFolder"/>.</summary>
+    public static Place? PlaceOf(string folder) => Places.TryGetValue(Key(folder), out var p) ? p : null;
+
+    /// <summary>The record's file name in a store folder: chat.json for Fettle's chats, else agent.json.</summary>
+    static string FileName(string folder) =>
+        PlaceOf(folder) is { } p ? (p.Chats ? ChatFile : AgentFile)
+        : Path.GetFileName(Key(folder)) is "chats" or NoProject ? ChatFile : AgentFile;
+
+    /// <summary>The agent's own folder in a store: what forgetting it deletes.</summary>
+    public static string AgentFolder(string folder, string id) => Path.Combine(folder, Safe(id));
+
+    /// <summary>The agent's saved file in a store.</summary>
+    public static string PathOf(string folder, string id) => Path.Combine(AgentFolder(folder, id), FileName(folder));
+
+    /// <summary>An id as a folder name: never a path of its own (an id is hex, but a hand-edited file could say anything).</summary>
+    static string Safe(string id)
+    {
+        var s = FileNames.Safe(id).Replace('/', '_').Replace(Path.DirectorySeparatorChar, '_');
+        return s is "" or "." or ".." ? "_" : s;
+    }
 
     /// <summary>Save now. An older save of it still waiting in the background is dropped; one being written as this
     /// is called would land after this and undo it, so then this save waits its turn behind it instead (WOR-0232:
     /// waiting for the writer here held the UI thread up to 10 s).</summary>
     public static void Save(string folder, AgentRecord r, PathTokens? tokens = null)
     {
-        var path = Path.Combine(folder, r.Id + ".json");
+        var path = PathOf(folder, r.Id);
         tokens ??= PathTokens.ForStore(folder);
         lock (Gate)
         {
@@ -117,6 +190,13 @@ public static class AgentStore
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(tokens.Tokenise(r), Json));
         File.Move(tmp, path, overwrite: true); // never a half-written file
+    }
+
+    /// <summary>A saved record's file read with these roots; null if it won't read.</summary>
+    public static AgentRecord? Read(string file, PathTokens tokens)
+    {
+        try { return JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(file), Json) is { Id.Length: > 0 } r ? tokens.Expand(r) : null; }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The saved agents, newest first; a file that won't read is skipped, not fatal. Saves still waiting
@@ -136,31 +216,43 @@ public static class AgentStore
         var list = pending.Values.Select(Copy).ToList();
         if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
         tokens ??= PathTokens.ForStore(folder);
-        foreach (var f in Directory.GetFiles(folder, "*.json"))
+        var name = FileName(folder);
+        foreach (var dir in Directory.GetDirectories(folder))
         {
-            var full = Path.GetFullPath(f);
-            if (pending.ContainsKey(full) || deleted.Contains(full)) continue; // newer in hand, or going
-            try { if (JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(f), Json) is { Id.Length: > 0 } r) list.Add(tokens.Expand(r)); }
-            catch (Exception e) when (e is JsonException or IOException) { }
+            var full = Path.GetFullPath(Path.Combine(dir, name));
+            if (pending.ContainsKey(full) || deleted.Contains(full) || !File.Exists(full)) continue; // newer in hand, or going
+            if (Read(full, tokens) is { } r) list.Add(r);
         }
         return list.OrderByDescending(r => r.Updated).ToList();
     }
 
-    /// <summary>Remove a saved agent: a save of it waiting is dropped, and one being written now is deleted once it
-    /// lands, so it can't bring the agent back. Never waits for the writer (WOR-0232).</summary>
+    /// <summary>Remove a saved agent, its whole folder: a save of it waiting is dropped, and one being written now is
+    /// deleted once it lands, so it can't bring the agent back. Never waits for the writer (WOR-0232).</summary>
     public static void Delete(string folder, string id)
     {
-        var path = Path.Combine(folder, id + ".json");
+        var path = PathOf(folder, id);
         lock (Gate)
         {
             Waiting.Remove(path);
             if (_inHand == path) Deleted.Add(path); // the writer deletes it once written
-            try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { }
+            DeleteFolder(path);
         }
     }
 
+    /// <summary>The folder holding a record's file, and all in it.</summary>
+    static void DeleteFolder(string file)
+    {
+        var dir = Path.GetDirectoryName(file)!;
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { if (File.Exists(file)) File.Delete(file); } catch (IOException) { } // something holds the folder: the record goes at least
+        }
+    }
+
+    /// <summary>The file is <c>folder/&lt;id&gt;/&lt;name&gt;</c>.</summary>
     static bool In(string folder, string path) =>
-        string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(path))), Key(folder), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A record handed out by <see cref="List"/> that is still waiting to be written: a copy, so a caller
     /// changing it (a new title) doesn't change what the writer is writing.</summary>
@@ -184,7 +276,7 @@ public static class AgentStore
     /// <summary>Save in the background: returns at once. <see cref="Flush"/> waits for every save to be written.</summary>
     public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null)
     {
-        var path = Path.Combine(folder, r.Id + ".json");
+        var path = PathOf(folder, r.Id);
         tokens ??= PathTokens.ForStore(folder);
         lock (Gate)
         {
@@ -222,8 +314,7 @@ public static class AgentStore
             catch (Exception) { /* a failed save must never take the agent down */ }
             lock (Gate)
             {
-                if (Deleted.Remove(path))
-                    try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { }
+                if (Deleted.Remove(path)) DeleteFolder(path);
                 _inHand = null;
                 _inHandRecord = null;
             }

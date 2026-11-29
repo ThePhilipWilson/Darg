@@ -14,7 +14,7 @@ public class FettleChatTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var store = AgentStore.Folder("~bench");
+        var store = AgentStore.ChatsFolder("proj");
         AgentStore.Save(store, new AgentRecord { Id = "old-chat", Name = "Old chat", Cwd = app.Repo, Project = "proj", SessionId = null, Created = DateTime.Now, Updated = DateTime.Now });
         var mascot = app.Main.Mascot;
         mascot.ShowProject(null); // lists the chats again, now that the saved one is in the store
@@ -82,7 +82,7 @@ public class FettleChatTests
             turns.Release();
 
             await app.Until(() => first.FinishedTurn, "the chat left mid-turn to finish its turn");
-            var saved = AgentStore.List(AgentStore.Folder("~bench")).Single(r => r.Id == first.Id);
+            var saved = AgentStore.List(AgentStore.ChatsFolder("proj")).Single(r => r.Id == first.Id);
             Assert.Contains(saved.Items, i => i.Kind == "text" && i.Text.StartsWith("Step "));
             Assert.Contains(saved.Items, i => i.Kind == "note" && i.Text.StartsWith("Turn done"));
             await app.Until(() => first.State is AgentState.Saved or AgentState.Exited, "its session to close once the turn ended");
@@ -100,7 +100,7 @@ public class FettleChatTests
 
     static void Seed(DargApp app, string id, string name, int minutesAgo)
     {
-        var folder = AgentStore.Folder("~bench", app.Home);
+        var folder = AgentStore.ChatsFolder("proj", app.Home);
         AgentStore.Save(folder, new AgentRecord
         {
             Id = id, Name = name, Cwd = app.Home, Project = "proj",

@@ -97,7 +97,7 @@ public class CutOffAgentTests
         AgentStore.Flush();
 
         Assert.Null(app.Agents.Find(agent.Id));
-        Assert.False(File.Exists(Path.Combine(AgentStore.Folder("proj", app.Home), agent.Id + ".json")));
+        Assert.False(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), agent.Id)));
         Assert.Equal(0, Resumes(app, session));
         Assert.Equal("", app.Crashes());
     });
@@ -118,7 +118,7 @@ public class CutOffAgentTests
         AgentStore.Flush();
 
         Assert.Null(app.Agents.Find("nosession"));
-        Assert.False(File.Exists(Path.Combine(store, "nosession.json")));
+        Assert.False(File.Exists(AgentStore.PathOf(store, "nosession")));
         Assert.DoesNotContain(app.ClaudeCalls(), c => (string?)c["kind"] == "start");
         Assert.Equal("", app.Crashes());
     }
@@ -151,7 +151,7 @@ public class CutOffAgentTests
             Assert.True(left.LeftCutOff);
             Assert.Equal(1, Resumes(app, session)); // not resumed again
             Assert.Single(left.Items, i => i is NoteItem n && n.Text == AgentViewModel.CutOffAgainNote);
-            Assert.True(File.Exists(Path.Combine(AgentStore.Folder("proj", app.Home), id + ".json")), $"its file after restart {restart}");
+            Assert.True(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), id)), $"its file after restart {restart}");
         }
         Assert.Equal("In Progress", app.Read(card.Id).Status);
 

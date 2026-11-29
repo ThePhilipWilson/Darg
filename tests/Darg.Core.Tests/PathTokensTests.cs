@@ -138,7 +138,7 @@ public class PathTokensTests : IDisposable
         };
         AgentStore.Save(_dir, record, Win);
 
-        var raw = File.ReadAllText(Path.Combine(_dir, "a1.json"));
+        var raw = File.ReadAllText(AgentStore.PathOf(_dir, "a1"));
         Assert.DoesNotContain(@"C:\\Users", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ThePhilipWilson/Darg", raw);
         Assert.Contains("{darg}/reports", raw);
@@ -168,7 +168,7 @@ public class PathTokensTests : IDisposable
     {
         AgentStore.SaveLater(_dir, new AgentRecord { Id = "b", Cwd = WinRepo + @"\src" }, Win);
         AgentStore.Flush();
-        Assert.Contains("{repo:Darg}/src", File.ReadAllText(Path.Combine(_dir, "b.json")));
+        Assert.Contains("{repo:Darg}/src", File.ReadAllText(AgentStore.PathOf(_dir, "b")));
         Assert.Equal(MacRepo + "/src", Assert.Single(AgentStore.List(_dir, Mac)).Cwd);
     }
 
@@ -186,7 +186,7 @@ public class PathTokensTests : IDisposable
         var artifacts = Path.Combine(instance, "projects", "alpha", "artifacts", "x");
         AgentStore.Save(store, new AgentRecord { Id = "c", Cwd = cwd, Args = ["--add-dir", artifacts, "--add-dir", Path.Combine(repo, ".darg", "reports")] });
 
-        var raw = File.ReadAllText(Path.Combine(store, "c.json"));
+        var raw = File.ReadAllText(AgentStore.PathOf(store, "c"));
         Assert.Contains("\"{repo:Alpha}/src/Thing\"", raw);
         Assert.Contains("\"{instance}/projects/alpha/artifacts/x\"", raw);
         Assert.Contains("\"{darg}/reports\"", raw);

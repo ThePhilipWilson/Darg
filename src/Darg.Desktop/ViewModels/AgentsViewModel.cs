@@ -771,6 +771,12 @@ public partial class AgentViewModel : ObservableObject
     public string? SessionId { get; private set; }
     /// <summary>Where this agent is saved (set by its owner); null: not saved.</summary>
     public string? StoreFolder { get; set; }
+    /// <summary>Where it's saved now, asked on every save (a Fettle chat's follows the project it joins, AGE-0003): a
+    /// folder other than <see cref="StoreFolder"/> becomes it, and the record in the old one goes. Null: StoreFolder stands.</summary>
+    public Func<AgentViewModel, string>? StoreOf { get; set; }
+    /// <summary>Its arguments made afresh for each session it starts (a Fettle chat's, from this machine's projects as they
+    /// are now, AGE-0003), in place of the ones it was made or saved with. Null: those stand.</summary>
+    public Func<List<string>>? FreshArgs { get; set; }
     /// <summary>For a Bench chat: the project it belongs to.</summary>
     public string? Project { get; set; }
     /// <summary>For a planner (WOR-0176): the plan file it drafts and keeps, so the Design page shows its chat beside it.</summary>
@@ -1384,6 +1390,7 @@ public partial class AgentViewModel : ObservableObject
         using var timing = StallWatch.Shared.Section("Agent.Begin");
         try
         {
+            if (resume && SessionId is not null && FreshArgs?.Invoke() is { } fresh) { _args.Clear(); _args.AddRange(fresh); }
             List<string> args = resume && SessionId is not null ? ["--resume", SessionId, .. _args] : [.. _args];
             var (runModel, runEffort) = Running();
             args.AddRange(AgentChoices.LaunchArgs(runModel, runEffort, _mode));
@@ -1443,6 +1450,12 @@ public partial class AgentViewModel : ObservableObject
         using var timing = StallWatch.Shared.Section("Agent.Save");
         try
         {
+            if (StoreOf?.Invoke(this) is { } now && !string.Equals(Path.GetFullPath(now).TrimEnd('\\', '/'), Path.GetFullPath(StoreFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+            {
+                var was = StoreFolder;
+                StoreFolder = now;
+                AgentStore.Delete(was, Id); // moved: one copy of it, in its new place
+            }
             // the record is a snapshot taken here; it is written in the background (WOR-0076)
             AgentStore.SaveLater(StoreFolder, new AgentRecord
             {

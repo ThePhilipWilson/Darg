@@ -147,7 +147,7 @@ public class TranscriptTests
     public async Task Fettle_shows_a_long_chat_a_screenful_at_a_time_and_its_steps_still_fold()
     {
         using var app = DargApp.Make();
-        Seed(AgentStore.Folder("~bench", app.Home), "fettlelong", "A long Fettle chat", app.Home);
+        Seed(AgentStore.ChatsFolder("proj", app.Home), "fettlelong", "A long Fettle chat", app.Home);
         await app.Start();
         var fettle = app.Main.Mascot;
         fettle.ShowProject(null);

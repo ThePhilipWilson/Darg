@@ -5,7 +5,7 @@
 #   pwsh -File tools/perf/agents.ps1 -InstanceHome .shots/home -Since '2026-11-25 09:00' -Top 20
 #   pwsh -File tools/perf/agents.ps1 -Turns                            # every turn, not just the slowest
 # The lines are AgentTimings' (src/Darg.Core/AgentTimings.cs). What each agent was comes from its "agent <kind>" line
-# (logs since WOR-0224), else its saved file (agents/~bench is Fettle's folder), else its pick rule (kind: fettle).
+# (logs since WOR-0224), else its saved file (a chat.json is a Fettle chat), else its pick rule (kind: fettle).
 param([string]$InstanceHome = '', [string]$Since = '', [int]$Top = 15, [switch]$Turns, [string]$Log = '')
 $ErrorActionPreference = 'Stop'
 if (-not $InstanceHome) {
@@ -15,15 +15,27 @@ if (-not $InstanceHome) {
 if (-not $Log) { $Log = Join-Path $InstanceHome 'agents.log' }
 if (-not (Test-Path -LiteralPath $Log)) { "== agents.log: none at $Log"; return }
 
-# what each saved agent was: Fettle's chats live in agents/~bench, the rest say their purpose (work, rework, qa, plan…)
+# what each saved agent was: Fettle's chats are chat.json (or in agents/~bench, before AGE-0003), the rest say their
+# purpose (work, rework, qa, plan…). Since AGE-0003 a project's live in its .darg (agents/<id>/agent.json, chats/<id>/chat.json),
+# else in the instance's projects/<id>; chats of no project in the instance's agents/~bench/<id>/chat.json.
 $kindOf = @{}
-$saved = Join-Path $InstanceHome 'agents'
-if (Test-Path -LiteralPath $saved) {
-    foreach ($f in Get-ChildItem -LiteralPath $saved -Recurse -Filter '*.json' -File) {
-        $id = $f.BaseName
-        if ($f.Directory.Name -eq '~bench') { $kindOf[$id] = 'fettle'; continue }
-        try { $p = (Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json).purpose } catch { $p = $null }
-        $kindOf[$id] = if ($p) { "$p" } else { 'chat' }
+$places = @((Join-Path $InstanceHome 'agents'))
+$places += @(Get-ChildItem -LiteralPath (Join-Path $InstanceHome 'projects') -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+try {
+    $config = Get-Content -LiteralPath (Join-Path $InstanceHome 'instance.json') -Raw | ConvertFrom-Json
+    foreach ($p in @($config.projects)) { foreach ($r in @($p.repos)) { if ($r) { $places += (Join-Path $r '.darg') } } }
+} catch { }
+foreach ($place in $places) {
+    $dirs = if ((Split-Path -Leaf $place) -eq 'agents') { @($place) } else { @((Join-Path $place 'agents'), (Join-Path $place 'chats')) }
+    foreach ($dir in $dirs | Where-Object { Test-Path -LiteralPath $_ }) {
+        foreach ($f in Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.json' -File) {
+            $inFolder = $f.Name -in 'agent.json', 'chat.json'
+            $id = if ($inFolder) { $f.Directory.Name } else { $f.BaseName }
+            if ($f.Name -eq 'chat.json' -or $f.Directory.Name -eq '~bench') { $kindOf[$id] = 'fettle'; continue }
+            if (-not $inFolder -and $f.Directory.Parent.Name -ne 'agents') { continue } # not a record (a preview's sidecar, say)
+            try { $p = (Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json).purpose } catch { $p = $null }
+            $kindOf[$id] = if ($p) { "$p" } else { 'chat' }
+        }
     }
 }
 

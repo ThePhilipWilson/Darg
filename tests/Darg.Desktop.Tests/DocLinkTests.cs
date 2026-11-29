@@ -12,7 +12,7 @@ namespace Darg.Desktop.Tests;
 public class DocLinkTests
 {
     static void Seed(DargApp app, string reply) =>
-        AgentStore.Save(AgentStore.Folder("~bench", app.Home), new AgentRecord
+        AgentStore.Save(AgentStore.ChatsFolder("proj", app.Home), new AgentRecord
         {
             Id = "chat-docs", Name = "Doc chat", Cwd = app.Home, Project = "proj", Created = DateTime.Now, Updated = DateTime.Now,
             Items = [new ItemRecord { Kind = "user", Text = "where is the proposal" }, new ItemRecord { Kind = "text", Text = reply }],

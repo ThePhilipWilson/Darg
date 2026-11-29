@@ -167,13 +167,96 @@ public sealed class ProjectDataTests : IDisposable
         var old = Legacy(instance);
         var store = AgentStore.Folder("p", instance);
         AgentStore.Save(store, new AgentRecord { Id = "a1", Cwd = repo, Args = ["--add-dir", Path.Combine(old, "artifacts", "a1"), "--add-dir", Path.Combine(old, "reports")] });
-        Assert.Contains("{instance}/projects/p/artifacts/a1", File.ReadAllText(Path.Combine(store, "a1.json"))); // AGE-0001
+        Assert.Contains("{instance}/projects/p/artifacts/a1", File.ReadAllText(AgentStore.PathOf(store, "a1"))); // AGE-0001
 
         ProjectData.Migrate(instance);
 
         var saved = Assert.Single(AgentStore.List(store));
         Assert.Equal(Path.Combine(repo, ".darg", "artifacts", "a1"), saved.Args[1]);
         Assert.Equal(Path.Combine(repo, ".darg", "reports"), saved.Args[3]);
+    }
+
+    /// <summary>A saved agent as written before AGE-0003 (and AGE-0001): a flat file of absolute paths.</summary>
+    static void OldRecord(string folder, string id, string? project, string cwd, params string[] args)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, id + ".json"), System.Text.Json.JsonSerializer.Serialize(
+            new { id, name = id, cwd, project, args, updated = DateTime.Now }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
+    }
+
+    [Fact]
+    public void Migrate_moves_saved_agents_and_project_chats_into_their_folders_once()
+    {
+        var (instance, repo) = Setup();
+        var agents = Path.Combine(instance, "agents");
+        OldRecord(Path.Combine(agents, "p"), "a1", null, Path.Combine(repo, "src"), "--add-dir", Path.Combine(repo, ".darg", "reports"));
+        OldRecord(Path.Combine(agents, "~bench"), "c1", "p", instance);
+        OldRecord(Path.Combine(agents, "~bench"), "c2", null, instance);
+        OldRecord(Path.Combine(agents, "~bench"), "c3", "unlisted", instance);
+        File.WriteAllText(Path.Combine(agents, "~bench", "broken.json"), "{ not json");
+
+        var said = ProjectData.Migrate(instance);
+
+        Assert.Contains("Moved 1 saved agent and 3 Fettle chats", said);
+        var agentFile = Path.Combine(repo, ".darg", "agents", "a1", "agent.json");
+        var raw = File.ReadAllText(agentFile);
+        Assert.Contains("\"{repo:repo}/src\"", raw);
+        Assert.Contains("\"{darg}/reports\"", raw);
+        Assert.True(File.Exists(Path.Combine(repo, ".darg", "chats", "c1", "chat.json")));
+        Assert.True(File.Exists(Path.Combine(agents, "~bench", "c2", "chat.json")), "a chat of no project stays in the instance");
+        Assert.True(File.Exists(Path.Combine(agents, "~bench", "c3", "chat.json")), "so does one of a project this instance doesn't list");
+        Assert.False(Directory.Exists(Path.Combine(agents, "p")));
+        Assert.Equal([Path.Combine(agents, "~bench", "broken.json")], Directory.GetFiles(Path.Combine(agents, "~bench")));
+        var a1 = Assert.Single(AgentStore.List(AgentStore.Folder("p", instance)));
+        Assert.Equal(Path.Combine(repo, "src"), a1.Cwd);
+        Assert.Equal(["c1"], AgentStore.List(AgentStore.ChatsFolder("p", instance)).Select(r => r.Id));
+        Assert.Equal(["c2", "c3"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id).Order());
+
+        var before = File.ReadAllText(agentFile);
+        Assert.Equal("", ProjectData.Migrate(instance));
+        Assert.Equal(before, File.ReadAllText(agentFile));
+    }
+
+    [Fact]
+    public void An_agent_already_moved_stays_as_it_is_and_its_old_file_goes()
+    {
+        var (instance, repo) = Setup();
+        var store = AgentStore.Folder("p", instance);
+        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "newer", Cwd = repo, Updated = DateTime.Now.AddHours(1) });
+        OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo);
+
+        ProjectData.Migrate(instance);
+
+        Assert.Equal("newer", Assert.Single(AgentStore.List(store)).Name);
+        Assert.False(File.Exists(Path.Combine(instance, "agents", "p", "a1.json")));
+    }
+
+    [Fact]
+    public void An_old_file_saved_after_the_move_wins_over_the_moved_one()
+    {
+        var (instance, repo) = Setup();
+        var store = AgentStore.Folder("p", instance);
+        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "moved", Cwd = repo, Updated = DateTime.Now.AddHours(-1) });
+        OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo); // saved now, by an older copy still running
+
+        ProjectData.Migrate(instance);
+
+        Assert.Equal("a1", Assert.Single(AgentStore.List(store)).Name);
+    }
+
+    [Fact]
+    public void Agents_of_a_project_with_no_repo_wait_in_its_data_folder_and_go_into_dot_darg_when_it_has_one()
+    {
+        var (instance, repo) = Setup(withRepo: false);
+        OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo);
+        ProjectData.Migrate(instance);
+        Assert.True(File.Exists(Path.Combine(instance, "projects", "p", "agents", "a1", "agent.json")));
+
+        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
+        ProjectData.Migrate(instance);
+
+        Assert.True(File.Exists(Path.Combine(repo, ".darg", "agents", "a1", "agent.json")));
+        Assert.Equal(repo, Assert.Single(AgentStore.List(AgentStore.Folder("p", instance))).Cwd);
     }
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }

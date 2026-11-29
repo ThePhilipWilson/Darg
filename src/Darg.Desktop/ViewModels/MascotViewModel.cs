@@ -49,19 +49,38 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     /// <summary>The chat the phone is in, per project (AND-0007): kept running whatever the desktop shows.</summary>
     readonly Dictionary<string, AgentViewModel> _phone = new(StringComparer.OrdinalIgnoreCase);
 
-    static string Store => AgentStore.Folder("~bench");
+    /// <summary>Where a chat of <paramref name="project"/> is saved (AGE-0003): that project's <c>.darg/chats</c>, or the
+    /// instance's folder for a chat of no project (or of one this instance doesn't list, so it still lists somewhere).</summary>
+    string StoreOf(string? project) =>
+        AgentStore.ChatsFolder(project is not null && Projects.Any(p => string.Equals(p.Id, project, StringComparison.OrdinalIgnoreCase)) ? project : null);
+
+    /// <summary>Every folder a chat can be saved in: each project's, and the one for none.</summary>
+    List<string> Folders() => AgentStore.ChatFolders(Projects.Select(p => p.Id));
+
+    /// <summary>The saved chats, newest first: every project's, or one project's and those of none.</summary>
+    public List<AgentRecord> Saved(string? project = null) =>
+        AgentStore.ListAll(project is null ? Folders() : [StoreOf(project), AgentStore.ChatsFolder(null)]);
 
     /// <summary>Tidy the saved chats at start-up. Chats with no real title yet (older ones were "Bench" or a
     /// cut-off first message) get one. Chats from before chats had a project get the one whose name they
-    /// mention; one that names none stays in every project's list. The list itself comes with ShowProject.</summary>
+    /// mention, and move to its folder; one that names none stays in every project's list. A chat saved in another
+    /// folder than its project's moves there. The list itself comes with ShowProject.</summary>
     public void Restore()
     {
-        foreach (var r in AgentStore.List(Store))
-        {
-            if (r.Project is null && Guess(r) is { } p) { r.Project = p; AgentStore.Save(Store, r); }
-            if (NeedsTitle(r.Name) && r.Items.FirstOrDefault(i => i.Kind == "user")?.Text is { } first) _ = Retitle(r.Id, first);
-        }
+        foreach (var folder in Folders())
+            foreach (var r in AgentStore.List(folder))
+            {
+                var guessed = false;
+                if (r.Project is null && Guess(r) is { } p) { r.Project = p; guessed = true; }
+                var home = StoreOf(r.Project);
+                if (!SameFolder(home, folder)) { AgentStore.Save(home, r); AgentStore.Delete(folder, r.Id); }
+                else if (guessed) AgentStore.Save(folder, r);
+                if (NeedsTitle(r.Name) && r.Items.FirstOrDefault(i => i.Kind == "user")?.Text is { } first) _ = Retitle(r.Id, first);
+            }
     }
+
+    static bool SameFolder(string a, string b) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
     string? Guess(AgentRecord r)
     {
@@ -81,14 +100,14 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         if (ProjectId is not null) _open[ProjectId] = Agent;
         ProjectId = projectId;
         if (projectId is not null && _open.TryGetValue(projectId, out var kept)) Agent = kept;
-        else Agent = AgentStore.List(Store).FirstOrDefault(r => Mine(r.Project)) is { } newest ? Load(newest) : null;
+        else Agent = Saved(projectId).FirstOrDefault(r => Mine(r.Project)) is { } newest ? Load(newest) : null;
         ListChats();
         PlanSpare(); // its MCP servers are this project's
     }
 
     /// <summary>The project a Bench chat belongs to (for a notification about it), or null.</summary>
     public string? ProjectOf(string chatId) =>
-        Live().FirstOrDefault(a => a.Id == chatId)?.Project ?? AgentStore.List(Store).FirstOrDefault(r => r.Id == chatId)?.Project;
+        Live().FirstOrDefault(a => a.Id == chatId)?.Project ?? Saved().FirstOrDefault(r => r.Id == chatId)?.Project;
 
     /// <summary>Open a chat by id, in whatever project is on screen (after the caller has switched to its project).</summary>
     public void OpenChat(string chatId)
@@ -100,7 +119,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     public void SaveAll() { foreach (var a in Live()) a.Save(); }
 
     /// <summary>A saved chat as an agent: the live one if it's already open somewhere (an untagged chat lists in every project).</summary>
-    AgentViewModel Load(AgentRecord r) => Live().FirstOrDefault(a => a.Id == r.Id) ?? Wire(new AgentViewModel(r, Store));
+    AgentViewModel Load(AgentRecord r) => Live().FirstOrDefault(a => a.Id == r.Id) ?? Wire(new AgentViewModel(r, StoreOf(r.Project)));
 
     /// <summary>The chats running or open now: the one on screen, each other project's, and those finishing a turn.</summary>
     public IEnumerable<AgentViewModel> Live() => _open.Values.Append(Agent).Concat(_finishing).Concat(_phone.Values).OfType<AgentViewModel>().Distinct();
@@ -136,7 +155,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     {
         var title = await Task.Run(() => ChatTitle.Make(firstMessage)); // Haiku's process starts off the UI thread (WOR-0076)
         if (Live().FirstOrDefault(a => a.Id == id) is { } live) { live.Name = title; live.Save(); }
-        else if (AgentStore.List(Store).FirstOrDefault(r => r.Id == id) is { } r) { r.Name = title; AgentStore.Save(Store, r); }
+        else if (Saved().FirstOrDefault(r => r.Id == id) is { } r) { r.Name = title; AgentStore.Save(StoreOf(r.Project), r); }
         ListChats();
     }
 
@@ -145,7 +164,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         _listing = true;
         var keep = Agent?.Id;
         Chats.Clear();
-        foreach (var r in AgentStore.List(Store).Where(r => Mine(r.Project))) Chats.Add(new ChatEntry(r.Id, r.Name, r.Updated));
+        foreach (var r in Saved(ProjectId).Where(r => Mine(r.Project))) Chats.Add(new ChatEntry(r.Id, r.Name, r.Updated));
         SelectedChat = Chats.FirstOrDefault(c => c.Id == keep);
         _listing = false;
     }
@@ -153,7 +172,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     partial void OnSelectedChatChanged(ChatEntry? value)
     {
         if (_listing || value is null || value.Id == Agent?.Id) return;
-        if (AgentStore.List(Store).FirstOrDefault(r => r.Id == value.Id) is not { } r) return;
+        if (Saved(ProjectId).FirstOrDefault(r => r.Id == value.Id) is not { } r) return;
         if (Agent is { } left) LetGo(left);
         Agent = Load(r);
     }
@@ -172,6 +191,10 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         // typed in the Agents view too, it still hears where Philip is, and an untagged chat joins the project it carries on in
         a.Wrap = text => { a.Project ??= ProjectId; return WithContext(text); };
         a.McpArgs ??= () => McpFor(a.Project)();
+        // saved in its project's folder, which follows the project it joins (AGE-0003)
+        a.StoreOf = chat => StoreOf(chat.Project);
+        // resumed, it works across this machine's projects as they are now, not the ones it was saved with (AGE-0003)
+        a.FreshArgs = () => Args().ToList();
         return a;
     }
 
@@ -218,7 +241,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         foreach (var a in Live().Where(a => a.Id == id).ToList()) a.End();
         _finishing.RemoveWhere(a => a.Id == id);
         foreach (var k in _open.Where(kv => kv.Value?.Id == id).Select(kv => kv.Key).ToList()) _open[k] = null;
-        AgentStore.Delete(Store, id);
+        foreach (var folder in Folders()) AgentStore.Delete(folder, id);
         if (Agent?.Id == id) Agent = null;
         ListChats();
         ChatForgotten?.Invoke(id);
@@ -238,7 +261,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         Fresh();
         var home = InstanceConfig.Folder();
         Directory.CreateDirectory(home);
-        Agent = Wire(new AgentViewModel(home, WithContext(text), name: ChatTitle.Guess(shown), args: Args(), shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = Store, Project = ProjectId });
+        Agent = Wire(new AgentViewModel(home, WithContext(text), name: ChatTitle.Guess(shown), args: Args(), shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
         Agent.Save();
         ListChats();
         Open = true;
@@ -264,7 +287,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
             // a quick title from the words now, a better one from Haiku a few seconds later
-            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), args: Args(), shown: text, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = Store, Project = ProjectId });
+            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), args: Args(), shown: text, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
             ListChats();
             _ = Retitle(Agent.Id, text);
@@ -288,7 +311,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
             chat = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), args: Args(), shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
-                { StoreFolder = Store, Project = projectId });
+                { StoreFolder = StoreOf(projectId), Project = projectId });
             chat.Save();
             _ = Retitle(chat.Id, text);
         }
@@ -309,7 +332,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
 
     /// <summary>A chat by id: a live one, else a saved one (loaded, not yet running).</summary>
     public AgentViewModel? Find(string chatId) =>
-        Live().FirstOrDefault(a => a.Id == chatId) ?? (AgentStore.List(Store).FirstOrDefault(r => r.Id == chatId) is { } r ? Load(r) : null);
+        Live().FirstOrDefault(a => a.Id == chatId) ?? (Saved().FirstOrDefault(r => r.Id == chatId) is { } r ? Load(r) : null);
 
     IEnumerable<string> Args()
     {

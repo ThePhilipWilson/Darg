@@ -43,23 +43,33 @@ public sealed class PathTokens
         _roots = [.. roots.OrderByDescending(r => r.Segments.Length).ThenByDescending(r => r.Path.Length)];
     }
 
-    /// <summary>The roots for a store folder laid out as <c>&lt;instance&gt;/agents/&lt;project id&gt;</c>: that project's
-    /// repos and .darg (Fettle's <c>~bench</c> store: every project's repos, as its chats work across them), the
-    /// instance, and the home folder. A folder laid out otherwise gets the home folder only.</summary>
+    /// <summary>The roots for a store folder: a project's agents (<see cref="AgentStore.Folder"/>) get that project's repos
+    /// and .darg, Fettle's chats (<see cref="AgentStore.ChatsFolder"/>) every project's repos, as they work across them, and
+    /// their project's .darg; both get the instance and the home folder. A folder laid out as before AGE-0003,
+    /// <c>&lt;instance&gt;/agents/&lt;project id or ~bench&gt;</c>, is read the same way. Any other folder gets the home folder only.</summary>
     public static PathTokens ForStore(string folder)
     {
-        var full = Path.GetFullPath(folder).TrimEnd('\\', '/');
-        var parent = Path.GetDirectoryName(full);
         var home = UserHome.Folder;
-        if (parent is null || !string.Equals(Path.GetFileName(parent), "agents", StringComparison.OrdinalIgnoreCase))
-            return new PathTokens(null, null, home, []);
-        var instance = Path.GetDirectoryName(parent)!;
-        var projectId = Path.GetFileName(full);
+        string instance;
+        string? projectId;
+        bool chats;
+        if (AgentStore.PlaceOf(folder) is { } place) (instance, projectId, chats) = (place.Instance, place.ProjectId, place.Chats);
+        else
+        {
+            var full = Path.GetFullPath(folder).TrimEnd('\\', '/');
+            var parent = Path.GetDirectoryName(full);
+            if (parent is null || !string.Equals(Path.GetFileName(parent), "agents", StringComparison.OrdinalIgnoreCase))
+                return new PathTokens(null, null, home, []);
+            instance = Path.GetDirectoryName(parent)!;
+            projectId = Path.GetFileName(full);
+            chats = projectId == AgentStore.NoProject;
+            if (chats) projectId = null;
+        }
         var projects = ProjectData.Projects(instance);
-        var repos = projectId == "~bench"
+        var repos = chats
             ? projects.SelectMany(p => p.Repos)
             : projects.Where(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)).SelectMany(p => p.Repos);
-        var repo = ProjectData.RepoOf(projectId, instance);
+        var repo = projectId is null ? null : ProjectData.RepoOf(projectId, instance);
         return new PathTokens(repo is null ? null : Path.Combine(repo, ProjectData.FolderName), instance, home, repos.ToList());
     }
 

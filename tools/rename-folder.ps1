@@ -106,6 +106,24 @@ if ($InstanceHome -and (Test-Path -LiteralPath $InstanceHome)) {
     foreach ($f in Get-ChildItem -LiteralPath $InstanceHome -Recurse -File -Filter *.json) { if (Rewrite $f.FullName) { $n++ } }
     Say "the instance ($InstanceHome): $n file(s) name the folder"
 } else { Say "no Darg instance found; nothing of its to change" }
+# Saved agents and Fettle chats live in each project's .darg since AGE-0003 (a chat names every project's repos), this folder's included
+$repos = @($root)
+$instanceJson = if ($InstanceHome) { Join-Path $InstanceHome 'instance.json' } else { '' }
+if ($instanceJson -and (Test-Path -LiteralPath $instanceJson)) {
+    try {
+        $config = [IO.File]::ReadAllText($instanceJson) | ConvertFrom-Json
+        foreach ($p in @($config.projects)) { foreach ($r in @($p.repos)) { if ($r) { $repos += $(if ($Apply -or $moved) { Repath $r } else { $r }) } } }
+    } catch { Say "couldn't read the projects in $instanceJson ($($_.Exception.Message)); only this folder's .darg is checked" }
+}
+$n = 0
+foreach ($r in ($repos | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\', '/') } | Select-Object -Unique)) {
+    foreach ($kind in 'agents', 'chats') {
+        $dir = Join-Path (Join-Path $r '.darg') $kind
+        if (-not (Test-Path -LiteralPath $dir)) { continue }
+        foreach ($f in Get-ChildItem -LiteralPath $dir -Recurse -File -Filter *.json) { if (Rewrite $f.FullName) { $n++ } }
+    }
+}
+Say "projects' saved agents and chats: $n file(s) name the folder"
 if (Test-Path -LiteralPath $ClaudeJson) { [void](Rewrite $ClaudeJson) }
 $source = Join-Path $Install 'source.txt'
 if (Test-Path -LiteralPath $source) { [void](Rewrite $source) }

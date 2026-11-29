@@ -730,7 +730,7 @@ public partial class MainViewModel
     {
         var p = FindProject(a);
         var list = new JsonArray();
-        foreach (var r in AgentStore.List(AgentStore.Folder("~bench"))
+        foreach (var r in Mascot.Saved(p.Config.Id)
                      .Where(r => r.Project is null || string.Equals(r.Project, p.Config.Id, StringComparison.OrdinalIgnoreCase)))
             list.Add(new JsonObject { ["id"] = r.Id, ["name"] = r.Name, ["updated"] = r.Updated.ToString("s") });
         return Json(list);

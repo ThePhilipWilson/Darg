@@ -299,11 +299,12 @@ public sealed class DargApp : IDisposable
         Main.SaveAll();
         AgentStore.Flush();
         var store = AgentStore.Folder("proj", Home);
-        var saved = Directory.Exists(store) ? Directory.GetFiles(store, "*.json").ToDictionary(f => f, File.ReadAllText) : [];
+        string[] Files() => Directory.Exists(store) ? Directory.GetFiles(store, AgentStore.AgentFile, SearchOption.AllDirectories) : [];
+        var saved = Files().ToDictionary(f => f, File.ReadAllText);
         Close();
         AgentStore.Flush();
-        foreach (var f in Directory.Exists(store) ? Directory.GetFiles(store, "*.json") : []) File.Delete(f);
-        foreach (var (f, text) in saved) File.WriteAllText(f, text);
+        foreach (var f in Files()) File.Delete(f);
+        foreach (var (f, text) in saved) { Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
         whileClosed?.Invoke();
         await Start();
     }

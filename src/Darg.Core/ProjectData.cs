@@ -141,8 +141,57 @@ public static class ProjectData
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         if (changed) config.Save(instance);
-        return moved.Count == 0 ? "" : $"Moved projects' working files into .darg in their repos: {string.Join(", ", moved)}.";
+        var (agents, chats) = MoveAgents(instance, config);
+        var lines = new List<string>();
+        if (moved.Count > 0) lines.Add($"Moved projects' working files into .darg in their repos: {string.Join(", ", moved)}.");
+        if (agents + chats > 0) lines.Add($"Moved {Count(agents, "saved agent")} and {Count(chats, "Fettle chat")} into their projects' folders.");
+        return string.Join(" ", lines);
     }
+
+    static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+
+    /// <summary>AGE-0003: saved agents from the instance's <c>agents/&lt;project id&gt;/&lt;id&gt;.json</c> into their project's
+    /// <see cref="AgentStore.Folder"/>, a folder each, and Fettle's chats from <c>agents/~bench/&lt;id&gt;.json</c> into their
+    /// project's <see cref="AgentStore.ChatsFolder"/> (a chat of no project, or of one this instance doesn't list, into
+    /// ~bench's own, still in the instance). Each record is read with the old folder's roots and written with the new one's,
+    /// so its paths are tokens. One already in its new place stays as it is there unless the old file was saved later (an
+    /// older copy of Darg still running and saving there); the old file goes either way, so the next
+    /// start finds nothing to move. A file that won't read is left where it is.</summary>
+    static (int Agents, int Chats) MoveAgents(string instance, InstanceConfig config)
+    {
+        var root = Path.Combine(instance, "agents");
+        if (!Directory.Exists(root)) return (0, 0);
+        var listed = config.Projects.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int agents = 0, chats = 0;
+        foreach (var dir in Directory.GetDirectories(root))
+        {
+            var name = Path.GetFileName(dir);
+            var isChats = name == AgentStore.NoProject;
+            string[] files;
+            try { files = Directory.GetFiles(dir, "*.json"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            if (files.Length == 0) continue;
+            var from = PathTokens.ForStore(dir); // the old layout's roots: that project's, or every project's for ~bench
+            foreach (var file in files)
+            {
+                if (AgentStore.Read(file, from) is not { } r) continue;
+                var target = !isChats ? AgentStore.Folder(name, instance)
+                    : r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance)
+                    : AgentStore.ChatsFolder(null, instance);
+                try
+                {
+                    var there = AgentStore.PathOf(target, r.Id);
+                    if (!File.Exists(there) || AgentStore.Read(there, PathTokens.None) is not { } kept || kept.Updated < r.Updated) AgentStore.Save(target, r);
+                    File.Delete(file);
+                    if (isChats) chats++; else agents++;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // held open: the next start tries again
+            }
+            if (!isChats) TryDelete(dir);
+        }
+        TryDelete(root);
+        return (agents, chats);
+    }
+
 
     /// <summary>Every entry of <paramref name="from"/> into <paramref name="to"/>, merging a folder that's in both and
     /// keeping the file already there; returns how many entries went. The instance's data is usually on C: and repos
@@ -202,30 +251,42 @@ public static class ProjectData
         return any;
     }
 
-    /// <summary>Saved agents carry the old folders in their saved arguments (--add-dir, the report path): point them at the new ones.</summary>
+    /// <summary>Saved agents carry the old folders in their saved arguments (--add-dir, the report path): point them at the
+    /// new ones. Wherever they are: the project's agents and chats in their folders (AGE-0003; the old data folder held them
+    /// when the project had no repo, and has just moved into .darg with them), and the flat files from before that.</summary>
     static void Rewrite(string instance, string projectId, string old, string target)
     {
-        var agents = AgentStore.Folder(projectId, instance);
-        if (!Directory.Exists(agents)) return;
+        var places = new List<(string Folder, string[] Files)>();
+        void Add(string folder, Func<string, string[]> files)
+        {
+            if (!Directory.Exists(folder)) return;
+            try { places.Add((folder, files(folder))); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        Add(AgentStore.Folder(projectId, instance), f => Directory.GetFiles(f, AgentStore.AgentFile, SearchOption.AllDirectories));
+        Add(AgentStore.ChatsFolder(projectId, instance), f => Directory.GetFiles(f, AgentStore.ChatFile, SearchOption.AllDirectories));
+        Add(AgentStore.LegacyFolder(projectId, instance), f => Directory.GetFiles(f, "*.json"));
         string[] Forms(string p) => [p, p.Replace('\\', '/'), p.Replace("\\", "\\\\")];
         var oldFull = Path.GetFullPath(old).TrimEnd('\\', '/');
         var targetFull = Path.GetFullPath(target).TrimEnd('\\', '/');
-        var from = Forms(oldFull);
-        var to = Forms(targetFull);
-        // records written since AGE-0001 hold the folders as tokens ({instance}/projects/x, {darg}): those too
-        var tokens = PathTokens.ForStore(agents);
-        var (tokOld, tokTarget) = (tokens.Tokenise(oldFull), tokens.Tokenise(targetFull));
-        if (tokOld != oldFull && tokOld != tokTarget) { from = [.. from, tokOld]; to = [.. to, tokTarget]; }
-        foreach (var file in Directory.GetFiles(agents, "*.json"))
+        foreach (var (folder, files) in places)
         {
-            try
+            var from = Forms(oldFull);
+            var to = Forms(targetFull);
+            // records written since AGE-0001 hold the folders as tokens ({instance}/projects/x, {darg}): those too
+            var tokens = PathTokens.ForStore(folder);
+            var (tokOld, tokTarget) = (tokens.Tokenise(oldFull), tokens.Tokenise(targetFull));
+            if (tokOld != oldFull && tokOld != tokTarget) { from = [.. from, tokOld]; to = [.. to, tokTarget]; }
+            foreach (var file in files)
             {
-                var text = File.ReadAllText(file);
-                var next = text;
-                for (var i = 0; i < from.Length; i++) next = next.Replace(from[i], to[i], StringComparison.OrdinalIgnoreCase);
-                if (next != text) File.WriteAllText(file, next, new UTF8Encoding(false));
+                try
+                {
+                    var text = File.ReadAllText(file);
+                    var next = text;
+                    for (var i = 0; i < from.Length; i++) next = next.Replace(from[i], to[i], StringComparison.OrdinalIgnoreCase);
+                    if (next != text) File.WriteAllText(file, next, new UTF8Encoding(false));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 }

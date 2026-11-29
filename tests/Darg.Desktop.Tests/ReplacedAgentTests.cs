@@ -84,7 +84,7 @@ public class ReplacedAgentTests
         AgentStore.Flush();
 
         Assert.DoesNotContain(app.Agents.Agents, a => a.Id == "asker1");
-        Assert.False(File.Exists(Path.Combine(store, "asker1.json")));
+        Assert.False(File.Exists(AgentStore.PathOf(store, "asker1")));
         Assert.Contains(app.Board.OpenDecisions(), d => d.Card.Id == card.Id);
         Assert.Equal("", app.Crashes());
     }
@@ -145,7 +145,7 @@ public class ReplacedAgentTests
         Assert.Equal([.. Stay.Append("chat").Order()], left);
         Assert.DoesNotContain(app.ClaudeCalls(), c => (string?)c["kind"] == "start"); // none of them carried on (WOR-0221)
         foreach (var (id, _, _, _) in Saved)
-            Assert.True(Stay.Contains(id) == File.Exists(Path.Combine(store, id + ".json")), $"{id}'s file: kept {File.Exists(Path.Combine(store, id + ".json"))}");
+            Assert.True(Stay.Contains(id) == File.Exists(AgentStore.PathOf(store, id)), $"{id}'s file: kept {File.Exists(AgentStore.PathOf(store, id))}");
         Assert.Equal("", app.Crashes());
     }
 
@@ -178,7 +178,7 @@ public class ReplacedAgentTests
         await app.Start();
         await app.Api("qa-all", new { project = "proj" });
         var qa = app.Agents.Agents.Single(a => a.CardId == card.Id && a.Purpose == AgentPurposes.Qa);
-        var file = Path.Combine(AgentStore.Folder("proj", app.Home), qa.Id + ".json");
+        var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home), qa.Id);
 
         await app.Until(() => !app.Agents.Agents.Contains(qa), "the QA agent to go once its turn ended");
         await app.Until(() => qa.State == AgentState.Saved || qa.State == AgentState.Exited, "its session to end");

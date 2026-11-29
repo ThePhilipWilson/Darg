@@ -37,13 +37,41 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal(["--add-dir", "x"], list[0].Args);
         AgentStore.Delete(_dir, "a");
         Assert.Single(AgentStore.List(_dir));
-        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact] // AGE-0003: a folder per agent, so forgetting one deletes one folder, whatever else it came to hold
+    public void Each_agent_has_a_folder_and_deleting_it_removes_the_folder()
+    {
+        AgentStore.Save(_dir, new AgentRecord { Id = "a" });
+        AgentStore.Save(_dir, new AgentRecord { Id = "b" });
+        Assert.Equal(Path.Combine(_dir, "a", "agent.json"), AgentStore.PathOf(_dir, "a"));
+        Assert.True(File.Exists(Path.Combine(_dir, "a", "agent.json")));
+        File.WriteAllText(Path.Combine(AgentStore.AgentFolder(_dir, "a"), "preview.png"), "x");
+
+        AgentStore.Delete(_dir, "a");
+
+        Assert.False(Directory.Exists(Path.Combine(_dir, "a")));
+        Assert.Equal("b", Assert.Single(AgentStore.List(_dir)).Id);
+    }
+
+    [Fact]
+    public void A_project_chats_folder_names_its_files_chat_json()
+    {
+        var instance = Path.Combine(_dir, "inst");
+        Directory.CreateDirectory(instance);
+        var loose = AgentStore.ChatsFolder(null, instance);
+        Assert.Equal(Path.Combine(instance, "agents", "~bench"), loose);
+        AgentStore.Save(loose, new AgentRecord { Id = "c" });
+        Assert.True(File.Exists(Path.Combine(loose, "c", "chat.json")));
+        Assert.Equal(Path.Combine(instance, "projects", "nope", "chats"), AgentStore.ChatsFolder("nope", instance));
     }
 
     [Fact]
     public void A_broken_file_is_skipped()
     {
-        File.WriteAllText(Path.Combine(_dir, "bad.json"), "{ not json");
+        Directory.CreateDirectory(AgentStore.AgentFolder(_dir, "bad"));
+        File.WriteAllText(AgentStore.PathOf(_dir, "bad"), "{ not json");
         AgentStore.Save(_dir, new AgentRecord { Id = "ok" });
         Assert.Equal("ok", Assert.Single(AgentStore.List(_dir)).Id);
     }
@@ -69,7 +97,7 @@ public sealed class AgentStoreTests : IDisposable
         AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone", Items = items });
         AgentStore.Delete(_dir, "gone");
         AgentStore.Flush();
-        Assert.False(File.Exists(Path.Combine(_dir, "gone.json")));
+        Assert.False(File.Exists(AgentStore.PathOf(_dir, "gone")));
     }
 
     [Fact]
@@ -121,7 +149,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         using var writing = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var gone = Path.Combine(_dir, "gone.json");
+        var gone = AgentStore.PathOf(_dir, "gone");
         AgentStore.BeforeWrite = path => { if (path == gone) { writing.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
         try
         {
@@ -146,7 +174,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         using var writing = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var path = Path.Combine(_dir, "a.json");
+        var path = AgentStore.PathOf(_dir, "a");
         AgentStore.BeforeWrite = p => { if (p == path) { writing.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
         try
         {

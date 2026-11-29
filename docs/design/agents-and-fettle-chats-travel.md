@@ -84,6 +84,18 @@ A project's saved agents and Fettle chats live in its `.darg` with their picture
 
 **Answer:** Every project's repos (decided by agent, AGE-0001, 2026-11-29)
 
+### Fettle chats with no project stay in the instance folder: in what shape?
+- **A folder each, like the projects' (`agents/~bench/<id>/chat.json`)**: one layout for every saved agent, so forgetting any of them deletes one folder; the old flat files there are moved into it.
+- **Flat files as before (`agents/~bench/<id>.json`)**: nothing to move for them, but the store reads and deletes two layouts.
+
+**Answer:** A folder each, like the projects' (decided by agent, AGE-0003, 2026-11-29)
+
+### A chat whose project this instance doesn't list: where does it go?
+- **With the chats of no project, in the instance folder**: it still lists (in every project) and can join one.
+- **That project's data folder (`<instance>/projects/<id>/chats`)**: kept apart, but no list would show it.
+
+**Answer:** With the chats of no project, in the instance folder (decided by agent, AGE-0003, 2026-11-29)
+
 ## Design
 
 ### What it builds on
