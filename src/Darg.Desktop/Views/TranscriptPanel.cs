@@ -97,7 +97,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
     /// <summary>Posts a slice of <see cref="MeasureRest"/> when the transcript shows and an entry's height isn't known.</summary>
     void MeasureLater()
     {
-        if (_measuring || _viewport.Height <= 0 || double.IsNaN(_width) || VisualRoot is null) return;
+        if (_measuring || _viewport.Height <= 0 || double.IsNaN(_width) || VisualRoot is null || !IsEffectivelyVisible) return;
         if (_measured.Count == 0 && Unmeasured(Items, 0) < 0) return;
         _measuring = true;
         Avalonia.Threading.Dispatcher.UIThread.Post(MeasureRest, Avalonia.Threading.DispatcherPriority.Background);
@@ -127,7 +127,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
     void MeasureRest()
     {
         _measuring = false;
-        if (VisualRoot is null || _viewport.Height <= 0 || double.IsNaN(_width) || ItemsControl is null) return;
+        if (VisualRoot is null || _viewport.Height <= 0 || double.IsNaN(_width) || ItemsControl is null || !IsEffectivelyVisible) return;
         var items = Items;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (!_sinceTaken.IsRunning) _sinceTaken.Restart();
