@@ -216,6 +216,10 @@ public static class GitHub
         return gh.Error.Length > 0 ? gh.Error : null;
     }
 
+    /// <summary>The account's token (<c>gh auth token --user</c>, kept for the run), for a git call to sign in with; null
+    /// with no account named or no login for it.</summary>
+    internal static string? Token(string? account) => account is { Length: > 0 } ? Tokens.GetOrAdd(account, TokenFor) : null;
+
     static string? TokenFor(string account)
     {
         var (code, output) = Run(null, null, "gh", "auth", "token", "--user", account);

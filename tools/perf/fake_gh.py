@@ -1,9 +1,10 @@
 """A stand-in for the gh CLI, for the integration tests of the GitHub page (WOR-0151). Darg runs it when
 GH_PATH names it (the tests point GH_PATH at a .cmd that runs this). It answers the calls the page makes for
 one made-up repo, example-studio/proj: a GraphQL repo query, a pull request, an issue, workflow runs, a
-failed run's jobs, annotations and log, a commit, notifications, and marking one read.
+failed run's jobs, annotations and log, a commit, notifications, marking one read, and its visibility.
 
 FAKE_GH_LOG   a file: each call's arguments are appended to it as a JSON line
+FAKE_GH_VISIBILITY   what `gh repo view --json visibility` answers (PRIVATE when not set)
 """
 import json, os, re, sys
 
@@ -25,6 +26,9 @@ if args[:2] == ["auth", "token"]:
     out("fake-token")
 if args[:2] == ["auth", "status"]:
     out("")
+# a repo's visibility (AGE-0008's card branch push): FAKE_GH_VISIBILITY, else private
+if args[:2] == ["repo", "view"] and "visibility" in args:
+    out(os.environ.get("FAKE_GH_VISIBILITY", "PRIVATE"))
 if not args or args[0] != "api":
     fail("fake gh: unknown command " + " ".join(args))
 

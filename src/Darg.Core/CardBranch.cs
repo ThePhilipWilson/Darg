@@ -34,13 +34,20 @@ public static partial class CardBranch
     /// <summary>The new branch a card gets when it names none: its id, lower case (wor-0035).</summary>
     public static string Own(Card card) => card.Id.ToLowerInvariant();
 
+    /// <summary>The branch a card's agent works on: the one it names, else its own.</summary>
+    public static string Of(Card card) => Named(card) ?? Own(card);
+
+    /// <summary>The worktree a card's agent is told to use for <paramref name="branch"/>, relative to the repo, forward slashes
+    /// (<c>.claude/worktrees/wor-0035</c>): the same path on every machine, which <see cref="CardTravel"/> checks it out at.</summary>
+    public static string Worktree(string branch) => $".claude/worktrees/{Regex.Replace(branch, @"[^A-Za-z0-9._-]", "-")}";
+
     /// <summary>The git rules for a card's agent working in <paramref name="repo"/>.</summary>
     /// <param name="alongside">Other agents are at work in the same folder.</param>
     public static IEnumerable<string> Rules(Card card, string repo, bool alongside)
     {
         var named = Named(card);
         var branch = named ?? Own(card);
-        var dir = $".claude/worktrees/{Regex.Replace(branch, @"[^A-Za-z0-9._-]", "-")}";
+        var dir = Worktree(branch);
         yield return "";
         yield return named is null
             ? $"Do this card's work on a new branch of its own, `{branch}`, never straight on the branch {repo} is on: a new task " +

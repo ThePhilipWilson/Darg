@@ -102,6 +102,26 @@ A project's saved agents and Fettle chats live in its `.darg` with their picture
 
 **Answer:** No: only agents loaded as Darg opens count as cut off (decided by agent, AGE-0007, 2026-11-29)
 
+### What is "the never-commit check" before a card branch push?
+- **The repo's own pre-push hook: Darg pushes with plain `git push`, never `--no-verify`**: the names list stays machine-local (CLAUDE.local.md and the hook built from it), Darg stays generic, and a refusal is a transcript line saying why.
+- **A names list Darg reads and greps itself**: a second guard, but the list would have to move into a file Darg knows about, as the `.darg` plan's Question on it already turned down.
+
+**Answer:** The repo's own pre-push hook: Darg pushes with plain `git push`, never `--no-verify` (decided by agent, AGE-0008, 2026-11-29)
+
+### A public repo whose private `<repo>-darg` remote isn't set up yet (the `.darg` plan's DargRemote makes it): where does a card branch go?
+- **Nowhere: it stays here and the transcript says why**: work in progress never reaches the public remote, and making a GitHub repo stays with the feature that owns it.
+- **Make `<repo>-darg` now**: carrying on works sooner, but two features would make the same repo in two ways.
+
+A repo whose visibility can't be read follows the `.darg` plan's answer for that: nothing is pushed.
+
+**Answer:** Nowhere: it stays here and the transcript says why (decided by agent, AGE-0008, 2026-11-29)
+
+### Does the project's commit rule for the repo hold back a card branch push?
+- **Yes: commit only, ask or never keep it here; push or no rule push it**: a rule that says never push means it, whichever remote; with no rule a private repo pushes, as the second Question's answer has it.
+- **No: card branches always travel**: the rule is about the code's own branches, but a "commit, never push" project would find branches on its origin it never asked for.
+
+**Answer:** Yes: commit only, ask or never keep it here; push or no rule push it (decided by agent, AGE-0008, 2026-11-29)
+
 ## Design
 
 ### What it builds on

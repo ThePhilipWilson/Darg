@@ -467,6 +467,7 @@ public partial class AgentsViewModel : ObservableObject
         agent.McpArgs ??= McpLaunch;
         agent.MistakeLogFile ??= MistakeLog.PathFor(project.Id);
         agent.ProjectName ??= project.Name;
+        if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
         agent.PropertyChanged += (_, e) =>
@@ -486,6 +487,15 @@ public partial class AgentsViewModel : ObservableObject
         };
         agent.Notify += (what, detail) => Notify?.Invoke(agent, what, detail);
         agent.AsksSettled += () => AsksSettled?.Invoke(agent);
+    }
+
+    /// <summary>A card agent's branch (AGE-0008): the one its card names, else its own, in the repo it works in. Called off
+    /// the UI thread (it reads the card); null when it isn't working in a git repo.</summary>
+    CardBranchAt? CardBranchOf(AgentViewModel a)
+    {
+        if (a.CardId is not { } id || !Repo.IsGit(a.Cwd)) return null;
+        var card = CardIndex.Find(project.Boards, id)?.Card;
+        return new(a.Cwd, card is null ? id.ToLowerInvariant() : CardBranch.Of(card), project.GitHub, Core.Commits.For(project, a.Cwd));
     }
 
     public void SaveAll() { foreach (var a in Agents) a.Save(); }
@@ -1585,17 +1595,71 @@ public partial class AgentViewModel : ObservableObject
         State = AgentState.Starting;
         var cwd = Cwd;
         var folder = AgentStore.AgentFolder(store, Id);
-        SessionCarry.BringLater(SessionCarry.Projects, cwd, sessionId, folder).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        var branchOf = CardBranchOf;
+        SessionCarry.BringLater(SessionCarry.Projects, cwd, sessionId, folder).ContinueWith(t =>
         {
-            if (_bringingIn != held) return; // ended or forgotten meanwhile
-            _bringingIn = null;
-            var outcome = t.IsCompletedSuccessfully ? t.Result : SessionCarry.Outcome.Failed;
-            if (outcome is SessionCarry.Outcome.Copied) Items.Add(new NoteItem("Brought its conversation in from its saved copy.", false));
-            else if (outcome is SessionCarry.Outcome.Failed) Items.Add(new NoteItem("Couldn't bring its saved conversation in; resuming with what Claude has here.", true));
-            _broughtIn = true;
-            Begin(message, resume: true);
-            if (_session is { } session) foreach (var m in held) session.Send(m);
-        }), TaskScheduler.Default);
+            // its card branch too, after any push of the turn before (AGE-0008): checked out where its history names it
+            var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at)] : []).Result;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_bringingIn != held) return; // ended or forgotten meanwhile
+                _bringingIn = null;
+                var outcome = t.IsCompletedSuccessfully ? t.Result : SessionCarry.Outcome.Failed;
+                if (outcome is SessionCarry.Outcome.Copied) Items.Add(new NoteItem("Brought its conversation in from its saved copy.", false));
+                else if (outcome is SessionCarry.Outcome.Failed) Items.Add(new NoteItem("Couldn't bring its saved conversation in; resuming with what Claude has here.", true));
+                foreach (var b in branch) if (b.Note.Length > 0) Items.Add(new NoteItem(b.Note, !b.Done));
+                _broughtIn = true;
+                Begin(message, resume: true);
+                if (_session is { } session) foreach (var m in held) session.Send(m);
+            });
+        }, TaskScheduler.Default);
+    }
+
+    // ---- Its card branch travels with it (AGE-0008, CardTravel): pushed when a turn ends with commits no remote has, and
+    // fetched and checked out at the same worktree path before a resume where it isn't.
+
+    /// <summary>Set by the agents list for a card agent: its branch and repo, read off the UI thread; null result: no git repo.</summary>
+    public Func<CardBranchAt?>? CardBranchOf { get; set; }
+    Task _branchWork = Task.CompletedTask;
+    readonly object _branchLock = new();
+    /// <summary>The last line about its branch added at a turn's end, so the same one isn't said after every turn.</summary>
+    string? _lastBranchNote;
+
+    /// <summary>Branch work in the background, one at a time in order for this agent (a push before the next resume's fetch).
+    /// A failure is a note, never a crash.</summary>
+    Task<List<CardTravel.Result>> BranchLater(Func<List<CardTravel.Result>> work)
+    {
+        lock (_branchLock)
+        {
+            var next = _branchWork.ContinueWith(_ =>
+            {
+                try { return work(); }
+                catch (Exception e) { return [new CardTravel.Result(false, $"Couldn't see to its card branch: {e.Message}")]; }
+            }, TaskScheduler.Default);
+            _branchWork = next;
+            return next;
+        }
+    }
+
+    /// <summary>A card agent's turn ended: push its branch if it has commits no remote has, and say what stays here.</summary>
+    void CarryBranch()
+    {
+        if (CardBranchOf is not { } of || StoreFolder is null) return;
+        BranchLater(() => of() is { } at ? CardTravel.AfterTurn(at).Select(l => new CardTravel.Result(l.StartsWith("Pushed ", StringComparison.Ordinal), l)).ToList() : [])
+            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            {
+                if (Gone) return;
+                var said = false;
+                foreach (var r in t.Result)
+                {
+                    if (r.Note == _lastBranchNote) continue;
+                    // "stays here" lines are news, not failures; a push that failed is
+                    Items.Add(new NoteItem(r.Note, r.Note.StartsWith("Couldn't", StringComparison.Ordinal)));
+                    _lastBranchNote = r.Note;
+                    said = true;
+                }
+                if (said) Save();
+            }), TaskScheduler.Default);
     }
 
     /// <summary>A turn ended (or its session did): keep a copy of its conversation in its own folder, in the background.
@@ -1759,6 +1823,7 @@ public partial class AgentViewModel : ObservableObject
                 _autoResumed = false; // the turn it was resumed for has ended: a later cut-off resumes again
                 OutOfUsage(f);
                 KeepConversation();
+                CarryBranch();
                 break;
             case TurnFinished f:
                 SettleStreamed(); // a reply cut off mid-stream (an interrupt) stays as it was shown
@@ -1774,6 +1839,7 @@ public partial class AgentViewModel : ObservableObject
                 State = AgentState.Idle;
                 Save();
                 KeepConversation();
+                CarryBranch();
                 TurnEnded?.Invoke(f.IsError);
                 // only long turns (or a failed one) interrupt: a quick answer is already in the transcript (WOR-0081)
                 // only a long turn's end notifies, failed or not; a question or permission always does (WOR-0081, WOR-0078)
