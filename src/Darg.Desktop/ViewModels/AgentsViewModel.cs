@@ -1471,16 +1471,78 @@ public partial class AgentViewModel : ObservableObject
         Items.Add(new UserItem(shown));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(sent); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(sent); return; } // its conversation is being copied in: goes after the resume
-        if (_session is null)
-        {
-            if (SessionId is null) { Items.Add(new NoteItem("This chat has no session to carry on; start a new one.", true)); return; }
-            Items.Add(new NoteItem("Resuming the session…", false));
-            Begin(sent, resume: true);
-            return;
-        }
+        if (_session is null) { Resume(sent); return; }
         _session.Send(sent);
         TurnBegins("Thinking…");
         State = AgentState.Working;
+    }
+
+    // ---- Resume that fails starts fresh from the transcript (AGE-0002, ResumeFallback in Core). Every resume goes through
+    // Resume; until the resumed session's first turn ends well, a refusal (ResumeFallback.RefusedTurn / RefusedExit) writes
+    // transcript.md beside its record and starts a fresh session in the same folder, opened as the plan settled.
+
+    bool _resuming;          // this session was started with --resume and no turn of it has ended well yet
+    bool _started;           // this session sent its init (a session started)
+    int _history = -1;       // the index of the message being resumed with: what's before it is the transcript
+    string? _resumeMessage;  // what the resumed session was sent, for the fresh one to carry
+
+    /// <summary>Carry a saved agent (or one whose session ended) on with a message just shown in its transcript: resume its
+    /// conversation, or with none to resume, start fresh from its transcript. A folder not on this machine starts nothing.</summary>
+    void Resume(string sent)
+    {
+        _history = Items.Count - 1;
+        if (SessionId is null) { if (!FolderMissing()) StartFresh(ResumeFallback.NoSession, sent); return; }
+        Items.Add(new NoteItem("Resuming the session…", false));
+        Begin(sent, resume: true);
+    }
+
+    /// <summary>Its folder isn't on this machine (a repo not cloned here, a worktree not added): it says so and nothing starts.</summary>
+    bool FolderMissing()
+    {
+        if (Directory.Exists(Cwd)) return false;
+        var says = ResumeFallback.MissingFolder(Cwd);
+        Items.Add(new NoteItem(says, true));
+        Activity = OneLine(says);
+        State = SessionId is not null ? AgentState.Saved : AgentState.Exited;
+        Save();
+        return true;
+    }
+
+    /// <summary>The conversation won't resume (<paramref name="why"/>): write the transcript up to the message being sent to
+    /// <c>transcript.md</c> beside its record, then start a fresh session in the same folder whose first message names that
+    /// file, quotes the last few exchanges and carries <paramref name="message"/>. Its new session id is saved when it starts.</summary>
+    void StartFresh(string why, string message)
+    {
+        _resuming = false;
+        var dead = _session;
+        _session = null; // what the refused session still reports is dropped (Begin's inbox reads only the current one)
+        if (dead is not null) _ = dead.DisposeAsync().AsTask();
+        var history = Items.Take(Math.Clamp(_history, 0, Items.Count)).Select(ToRecord).OfType<ItemRecord>().ToList();
+        // what the person sent while the refused session was starting went to it: the fresh one carries that too
+        var since = Items.Skip(Math.Clamp(_history + 1, 0, Items.Count)).OfType<UserItem>().Select(u => u.Text).ToList();
+        if (since.Count > 0) message = string.Join("\n\n", [message, .. since]);
+        var file = ResumeFallback.TranscriptFile(StoreFolder ?? Path.Combine(Path.GetTempPath(), "darg-transcripts"), Id);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, ResumeFallback.Transcript(Name, Id, Cwd, CardId, SessionId, history, DateTime.Now));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Items.Add(new NoteItem($"Couldn't resume: {why}; and couldn't write its transcript to start fresh: {e.Message}", true));
+            Activity = OneLine($"Couldn't resume: {why}");
+            State = SessionId is not null ? AgentState.Saved : AgentState.Exited;
+            Save();
+            return;
+        }
+        Items.Add(new NoteItem(ResumeFallback.Note(why, file), false));
+        // the fresh session reads the transcript where it is: its folder goes in with --add-dir, kept for later resumes
+        var folder = Path.GetDirectoryName(file)!;
+        if (!_args.Where((a, i) => i > 0 && _args[i - 1] == "--add-dir").Any(a => string.Equals(Path.GetFullPath(a), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)))
+            _args.AddRange(["--add-dir", folder]);
+        SessionId = null; // the old one is dead: a failed start mustn't try it again
+        Begin(ResumeFallback.Opening(file, why, history, message), resume: false);
+        Save();
     }
 
     /// <summary>An agent from an earlier run of Darg: its transcript, and its session to resume.</summary>
@@ -1578,9 +1640,15 @@ public partial class AgentViewModel : ObservableObject
     void Begin(string? message, bool resume)
     {
         if (_shut) { Items.Add(new NoteItem("Not started: its project has closed.", false)); return; }
-        if (resume && !_broughtIn && SessionId is { } sid && StoreFolder is { } store) { BringIn(message, sid, store); return; }
+        // its conversation (and card branch) copied in first (AGE-0005, AGE-0008): fetching the branch can make a missing worktree
+        if (resume && !_broughtIn && SessionId is { } sid && StoreFolder is { } store && (CardBranchOf is not null || Directory.Exists(Cwd)))
+        { BringIn(message, sid, store); return; }
         _broughtIn = false;
+        if (FolderMissing()) return; // AGE-0002: says which repo or worktree is missing, and starts nothing
         Resting = false;
+        _resuming = resume && SessionId is not null;
+        _resumeMessage = _resuming ? message : null;
+        _started = false;
         LeftCutOff = false; // carried on: from here it is any other agent at work
         using var timing = StallWatch.Shared.Section("Agent.Begin");
         try
@@ -1818,6 +1886,7 @@ public partial class AgentViewModel : ObservableObject
                 Model = s.Model;
                 if (_model is null && _runModel is null && !_args.Contains("--model")) NameDefaultModel(s.Model); // on the default: this is what it is
                 SessionId = s.SessionId;
+                _started = true;
                 OnSubscription = s.OnSubscription;
                 Billing = s.OnSubscription ? "on your subscription" : $"API key ({s.ApiKeySource})";
                 if (s.PermissionMode.Length > 0) ShowMode(s.PermissionMode);
@@ -1888,13 +1957,20 @@ public partial class AgentViewModel : ObservableObject
             case TurnFinished f when IsLimit(f):
                 SettleStreamed(); // a reply cut off mid-stream stays as it was shown
                 _autoResumed = false; // the turn it was resumed for has ended: a later cut-off resumes again
+                _resuming = false;
                 OutOfUsage(f);
                 KeepConversation();
                 CarryBranch();
                 break;
+            // a resumed session refused before a session started, or its first turn failed over the conversation (AGE-0002)
+            case TurnFinished f when _resuming && ResumeFallback.RefusedTurn(_started, f.IsError, f.Text) is { } refused:
+                SettleStreamed();
+                StartFresh(refused, _resumeMessage ?? ResumeFallback.CarryOn);
+                break;
             case TurnFinished f:
                 SettleStreamed(); // a reply cut off mid-stream (an interrupt) stays as it was shown
                 _autoResumed = false;
+                _resuming = false; // resumed: from here an error is the turn's own
                 if (f.IsError) Items.Add(new NoteItem(f.Text, true));
                 // Claude Code reports a cost on every turn, priced as if on the API; on a subscription
                 // nothing is charged per turn, so only an API-key session shows it
@@ -1915,7 +1991,12 @@ public partial class AgentViewModel : ObservableObject
                     Notify?.Invoke(f.IsError ? "stopped with an error" : "finished",
                         Items.OfType<TextItem>().LastOrDefault()?.Text ?? f.Text);
                 break;
+            // a resumed session's process ended before a session started, with no result line to say why (AGE-0002)
+            case SessionExited x when _resuming && ResumeFallback.RefusedExit(_started, x.ExitCode, x.Stderr) is { } refused:
+                StartFresh(refused, _resumeMessage ?? ResumeFallback.CarryOn);
+                break;
             case SessionExited x:
+                _resuming = false;
                 // a session we closed ourselves (resume later) isn't news; one that died is
                 if (x.ExitCode != 0) Items.Add(new NoteItem($"Session ended ({x.ExitCode}) {Last(x.Stderr)}", true));
                 _session = null;
@@ -2025,14 +2106,7 @@ public partial class AgentViewModel : ObservableObject
         Items.Add(new UserItem(text));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(text); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(text); return; } // its conversation is being copied in: goes after the resume
-        if (_session is null)
-        {
-            // a saved agent (or one whose session ended): carry on in the same conversation if there is one
-            if (SessionId is null) { Items.Add(new NoteItem("This agent has no session to carry on; start a new one.", true)); return; }
-            Items.Add(new NoteItem("Resuming the session…", false));
-            Begin(text, resume: true);
-            return;
-        }
+        if (_session is null) { Resume(text); return; } // a saved agent (or one whose session ended): carry on
         _session.Send(text);
         TurnBegins("Thinking…");
         State = AgentState.Working;

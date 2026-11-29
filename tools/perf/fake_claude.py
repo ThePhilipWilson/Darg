@@ -14,6 +14,8 @@ FAKE_REPLY    how long each step's text is: "looking at the code " this many tim
 FAKE_LOG      a file: each start (its args and folder), each message it is sent, each control request but initialize
               (set_model, apply_flag_settings...) and each one-shot question is appended to it as a JSON line, for the
               integration tests (WOR-0127) to check what an agent was given
+FAKE_NO_SESSION  1 / result, exit or turn: refuse every --resume, as Claude Code does for a conversation it hasn't got
+              (AGE-0002; the shapes are described where it's read), logging "refused"
 FAKE_PICK_SECONDS  a model pick's question (WOR-0233) waits this long before it answers, then logs "answer", so a
               test can see what an agent did while its model was being picked
 
@@ -201,6 +203,24 @@ if "--resume" in args and conversation and os.path.exists(conversation):
 log("start", args=args, cwd=os.getcwd(), darg_api=os.environ.get("DARG_API"),
     conversation=os.path.getsize(conversation) if conversation and os.path.exists(conversation) else None)
 
+# FAKE_NO_SESSION (AGE-0002): refuse a --resume as the real CLI does when it has no such conversation. "1" or "result" plays
+# what Claude Code 2.1.326 did on 2026-11-29 for a made-up session id: the reason on stderr, then a result line with
+# subtype error_during_execution, num_turns 0, no result text and the reason in errors, and exit code 1, all at once,
+# before any message is read. "exit" prints the reason on stderr and exits 1 with no result line. "turn" starts the
+# session (init) and ends its first turn in an error about the conversation, staying up as a live session does.
+refuse = os.environ.get("FAKE_NO_SESSION")
+if refuse and "--resume" in args and refuse != "turn":
+    gone = args[args.index("--resume") + 1]
+    reason = "No conversation found with session ID: %s" % gone
+    log("refused", session=gone, mode=refuse)
+    sys.stderr.write(reason + "\n")
+    sys.stderr.flush()
+    if refuse != "exit":
+        emit({"type": "result", "subtype": "error_during_execution", "duration_ms": 0, "duration_api_ms": 0, "is_error": True,
+              "num_turns": 0, "stop_reason": None, "session_id": gone, "total_cost_usd": 0, "permission_denials": [],
+              "errors": [reason], "result_index": 0})
+    sys.exit(1)
+
 rate = float(os.environ.get("FAKE_RATE", "5"))
 seconds = float(os.environ.get("FAKE_SECONDS", "60"))
 size = int(os.environ.get("FAKE_RESULT", "4000"))
@@ -287,6 +307,11 @@ def work(text):
     emit({"type": "system", "subtype": "init", "session_id": sid, "model": "fake", "cwd": os.getcwd(),
           "apiKeySource": "none", "permissionMode": "auto",
           "mcp_servers": [{"name": "fake-mcp", "status": "connected"}, {"name": "down-mcp", "status": "failed"}]})
+    if refuse == "turn" and "--resume" in args:
+        log("refused", session=sid, mode=refuse)
+        emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "num_turns": 0, "total_cost_usd": 0.0,
+              "errors": ["Couldn't read the conversation for session %s" % sid], "duration_ms": 0, "duration_api_ms": 0})
+        return
     held = re.search(r"FAKE_STREAM (\S+)", text)
     if held:
         say("Streaming reply, part one.| Part two.", hold=held.group(1))

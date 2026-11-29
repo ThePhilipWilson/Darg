@@ -223,7 +223,10 @@ public static class StreamParser
                 yield return new AssistantDelta(Str(m["api_message_id"]) ?? "", Number(ev["index"]) is { } at ? (int)at : 0, piece);
                 break;
             case "result":
-                yield return new TurnFinished((bool?)m["is_error"] ?? false, (string?)m["result"] ?? "", (double?)m["total_cost_usd"])
+                // a turn that failed before it began (a resume refused, AGE-0002) has no result text: its reasons are in errors
+                var text = Str(m["result"]) is { Length: > 0 } said ? said
+                    : string.Join(" ", (m["errors"] as JsonArray ?? []).Select(Str).OfType<string>());
+                yield return new TurnFinished((bool?)m["is_error"] ?? false, text, (double?)m["total_cost_usd"])
                     { Totals = ModelTokens.FromModelUsage(m["modelUsage"]) };
                 break;
         }

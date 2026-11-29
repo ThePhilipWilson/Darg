@@ -128,6 +128,12 @@ A repo whose visibility can't be read follows the `.darg` plan's answer for that
 
 **Answer:** As Darg starts and loads the record (decided by agent, AGE-0006, 2026-11-30)
 
+### After a resumed session has started, which first-turn errors count as Claude not reading the conversation?
+- **Any error in the first turn**: catches every unreadable conversation, but an API error or a lapsed key on that turn would throw the conversation away for a fresh one.
+- **Only an error whose text names the session, conversation, transcript or resume**: an API error just fails as before, and a resume again carries on.
+
+**Answer:** Only an error naming the session, conversation, transcript or resume; before a session starts, any error or non-zero exit counts, as Claude Code's own refusals (2.1.326: "No conversation found with session ID", "--resume requires a valid session ID") come before `init` (decided by agent, AGE-0002, 2026-11-29)
+
 ## Design
 
 ### What it builds on
