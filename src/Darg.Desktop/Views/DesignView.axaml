@@ -402,7 +402,7 @@
         </Border>
         <ScrollViewer x:Name="ChatScroll">
           <ItemsControl Classes="transcript" ItemsSource="{Binding Planner.Items, FallbackValue={x:Null}}" Margin="12,10">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:TranscriptPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           </ItemsControl>
         </ScrollViewer>
       </DockPanel>

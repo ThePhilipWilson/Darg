@@ -25,11 +25,58 @@ public class TranscriptTests
         _ => new ItemRecord { Kind = "note", Text = $"note {i}" },
     }).ToList();
 
-    static void Seed(string folder, string id, string name, string cwd) => AgentStore.Save(folder, new AgentRecord
+    static void Seed(string folder, string id, string name, string cwd, List<ItemRecord>? items = null) => AgentStore.Save(folder, new AgentRecord
     {
         Id = id, Name = name, Cwd = cwd, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = $"session-{id}",
-        Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30), Items = Transcript(name),
+        Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30), Items = items ?? Transcript(name),
     });
+
+    /// <summary>One-line entries, then a run of tall replies at the end: a panel that guesses the heights of entries
+    /// it hasn't built from the ones on screen (the tall ones) guesses everything above far too tall.</summary>
+    static List<ItemRecord> Uneven() => Enumerable.Range(0, Long).Select(i => i < Long - 60
+        ? new ItemRecord { Kind = i % 2 == 0 ? "user" : "note", Text = $"Step {i}" }
+        : new ItemRecord { Kind = "text", Text = $"Step {i}\n\n" + string.Join("\n\n", Enumerable.Range(0, 24).Select(n => $"paragraph {n} of a long reply")) }).ToList();
+
+    /// <summary>The load run's chats (tools/perf/load.ps1 -Transcripts), where QA saw it: a text step and a Read with a
+    /// 4,000-character result, turn about.</summary>
+    static List<ItemRecord> Steps() => Enumerable.Range(0, Long).Select(i => i == 0
+        ? new ItemRecord { Kind = "user", Text = "Long chat: keep going" }
+        : i % 2 == 1
+            ? new ItemRecord { Kind = "text", Text = $"Step {i / 2}: " + string.Concat(Enumerable.Repeat("looking at the code ", 15)) }
+            : new ItemRecord { Kind = "tool", Name = "Read", Summary = $"src/file{i / 2}.cs", Result = new string('x', 4000) }).ToList();
+
+    static double ScreenY(ItemsControl list, int index) => list.ContainerFromIndex(index) is { } c
+        && c.TranslatePoint(new Point(0, 0), ScrollOf(list)) is { } p ? p.Y : double.NaN;
+
+    /// <summary>Scrolls up by this much, as the wheel or Page Up does, and checks the view went up through the
+    /// history: the entry at the top before is lower on screen (or gone off the bottom), and no later entry is now
+    /// the top one. Returns the entry at the top.</summary>
+    static async Task<int> ScrollUp(ItemsControl list, double by, string what)
+    {
+        var sv = ScrollOf(list);
+        var top = TopShown(list);
+        var y = ScreenY(list, top);
+        sv.Offset = new Vector(0, Math.Max(0, sv.Offset.Y - by));
+        await DargApp.Settle(30);
+        var now = TopShown(list);
+        Assert.True(now <= top, $"{what}: the view went forward from entry {top} to entry {now}");
+        var after = ScreenY(list, top);
+        Assert.True(double.IsNaN(after) || after > y + 0.5 || sv.Offset.Y == 0 && after >= y,
+            $"{what}: entry {top} went from {y:0} to {after:0} on screen, not down");
+        return now;
+    }
+
+    /// <summary>The first entry the person can see at the top of the view.</summary>
+    static int TopShown(ItemsControl list)
+    {
+        var sv = ScrollOf(list);
+        var built = list.GetRealizedContainers().Where(c => c.IsVisible)
+            .Select(c => (i: list.IndexFromContainer(c), y: c.TranslatePoint(new Point(0, 0), sv)!.Value.Y, h: c.Bounds.Height)).ToList();
+        var shown = built.Where(c => c.y + c.h > 0 && c.y < sv.Viewport.Height).ToList();
+        Assert.True(shown.Count > 0, $"nothing shows: offset {sv.Offset.Y:0}, extent {sv.Extent.Height:0}, viewport {sv.Viewport.Height:0}; built "
+            + string.Join(", ", built.OrderBy(c => c.i).Select(c => $"{c.i} at {c.y:0} ({c.h:0})")));
+        return shown.Min(c => c.i);
+    }
 
     static ItemsControl Named(DargApp app, string name) => app.Window.GetVisualDescendants().OfType<ItemsControl>()
         .Single(c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == name);
@@ -84,13 +131,9 @@ public class TranscriptTests
         // halfway down, scrolling up a step at a time keeps going up (measuring entries doesn't pull it back)
         sv.Offset = new Vector(0, sv.Extent.Height / 2);
         await DargApp.Settle(200);
+        // (judged by what shows, not the offset: replacing guessed heights above moves the offset with the content)
         for (var step = 0; step < 10; step++)
-        {
-            var before = sv.Offset.Y;
-            sv.Offset = new Vector(0, Math.Max(0, before - 120));
-            await DargApp.Settle(50);
-            Assert.True(sv.Offset.Y < before, $"step {step}: {before} went to {sv.Offset.Y}");
-        }
+            await ScrollUp(transcript, 120, $"step {step}");
 
         // back at the bottom it follows again
         sv.ScrollToEnd();
@@ -130,5 +173,56 @@ public class TranscriptTests
         Assert.Equal(folded, list.ContainerFromIndex(Long - 2)!.Bounds.Height, 1);
         app.Shot("fettle-long-chat");
         Assert.Equal("", app.Crashes());
+    }
+
+    /// <summary>QA, 27 Nov: paging or wheeling up to the start of a long transcript reached the first entry with blank
+    /// space above it and the scrollbar short of the top, then threw the view forward (to Step 80, or Step 19). Reading
+    /// back to the start has to go steadily up and land on the first entry at the very top.</summary>
+    [AvaloniaFact]
+    public async Task Scrolling_up_to_the_start_of_an_uneven_transcript_goes_steadily_up_and_lands_on_the_first_entry()
+    {
+        using var app = DargApp.Make();
+        Seed(AgentStore.Folder("proj", app.Home), "steps", "The load run's chat", app.Repo, Steps());
+        Seed(AgentStore.Folder("proj", app.Home), "uneven", "An uneven chat", app.Repo, Uneven());
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Agents" });
+        await ScrollToTheStart(app, "steps");
+        await ScrollToTheStart(app, "uneven");
+        Assert.Equal("", app.Crashes());
+    }
+
+    static async Task ScrollToTheStart(DargApp app, string agent)
+    {
+        await app.Api("show", new { project = "proj", agent });
+        await DargApp.Settle(200);
+        var list = Named(app, "Transcript");
+        var sv = ScrollOf(list);
+        await app.Until(() => AtBottom(sv) && Shows(list, Long - 1), "the newest entry to show");
+
+        void FirstEntryAtTheTop(string when)
+        {
+            if (list.ContainerFromIndex(0) is { } first)
+                Assert.True(Math.Abs(first.Bounds.Y) < 1, $"{when}: the first entry is built {first.Bounds.Y:0} px down the list");
+        }
+
+        // a page at a time, as Page Up or a click above the thumb does, until near the start
+        var top = TopShown(list);
+        for (var page = 0; top > 40 && page < 200; page++)
+        {
+            top = await ScrollUp(list, sv.Viewport.Height * 0.9, $"{agent}, page {page}");
+            FirstEntryAtTheTop($"page {page}");
+        }
+        Assert.True(top <= 40, $"paging up stopped at entry {top}");
+
+        // then a wheel step at a time to the very top
+        for (var step = 0; sv.Offset.Y > 0 && step < 400; step++)
+        {
+            top = await ScrollUp(list, 50, $"{agent}, wheel step {step}");
+            FirstEntryAtTheTop($"wheel step {step}");
+        }
+        Assert.Equal(0, sv.Offset.Y);
+        Assert.Equal(0, TopShown(list));
+        FirstEntryAtTheTop("at the top");
+        app.Shot($"{agent}-top");
     }
 }
