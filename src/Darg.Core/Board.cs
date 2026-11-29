@@ -20,6 +20,13 @@ public sealed record Card(string Id, string Title, string Status, string Priorit
     /// <summary>The ids of the cards it waits on, from its <c>- **Blocked by:**</c> line (WOR-0172, <see cref="Blockers"/>),
     /// upper-cased, in the order written; empty when it has none.</summary>
     public IReadOnlyList<string> BlockedBy { get; init; } = [];
+    /// <summary>Why it can't be worked yet when that isn't another card, from its <c>- **Blocked:**</c> line (WOR-0248,
+    /// <see cref="CardWait"/>); null when it has none.</summary>
+    public string? Blocked { get; init; }
+    /// <summary>When that wait ends, from its <c>- **Blocked until:**</c> line, as written (<see cref="CardWait.ParseUntil"/>); null when none.</summary>
+    public string? BlockedUntil { get; init; }
+    /// <summary>Anything holds it up: a Blocked by line naming cards, or a Blocked reason.</summary>
+    public bool HasBlockers => BlockedBy.Count > 0 || Blocked is not null;
     public int Number => int.TryParse(Id[(Id.LastIndexOf('-') + 1)..], out var n) ? n : int.MaxValue;
     /// <summary>Its type, Task when the file leaves it blank.</summary>
     public string Kind => Type.Trim() is { Length: > 0 } t ? t : CardTypes.Task;
@@ -281,6 +288,8 @@ public static class BoardStore
         text = text.Replace("\r\n", "\n");
         var head = Head.Match(text);
         if (!head.Success) return null;
+        // the properties: everything above the first section, so a line quoted in the description isn't taken for one
+        var top = text.IndexOf("\n## ", StringComparison.Ordinal) is var h and >= 0 ? text[..h] : text;
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in Field.Matches(text)) fields.TryAdd(m.Groups[1].Value, m.Groups[2].Value.Trim());
         var labels = fields.GetValueOrDefault("Labels", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -297,7 +306,62 @@ public static class BoardStore
         return new Card(head.Groups[1].Value, head.Groups[2].Value.Trim(), fields.GetValueOrDefault("Status", ""),
             fields.GetValueOrDefault("Priority", ""), fields.GetValueOrDefault("Type", ""), labels, file, desc,
             StampOf(fields.GetValueOrDefault("Created", "")), StampOf(fields.GetValueOrDefault("Moved", "")))
-        { Sections = sections, BlockedBy = Blockers.ParseIds(BlockedByLine.Match(text.IndexOf("\n## ", StringComparison.Ordinal) is var h and >= 0 ? text[..h] : text) is { Success: true } b ? b.Groups[1].Value : "") };
+        {
+            Sections = sections, BlockedBy = Blockers.ParseIds(BlockedByLine.Match(top) is { Success: true } b ? b.Groups[1].Value : ""),
+            Blocked = BlockedLine.Match(top) is { Success: true } w && CardWait.OneLine(w.Groups[1].Value) is { Length: > 0 } why ? why : null,
+            BlockedUntil = BlockedUntilLine.Match(top) is { Success: true } u && CardWait.OneLine(u.Groups[1].Value) is { Length: > 0 } until ? until : null,
+        };
+    }
+
+    /// <summary>The Blocked and Blocked until lines among the properties (WOR-0248).</summary>
+    static readonly Regex BlockedLine = new(@"^- \*\*Blocked:\*\*[ \t]*(.*)$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+    static readonly Regex BlockedUntilLine = new(@"^- \*\*Blocked until:\*\*[ \t]*(.*)$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+    /// <summary>Mark a card blocked by something that isn't a card (WOR-0248): its Blocked line (and Blocked until, or none)
+    /// written, replaced where they are, else added after Blocked by (else Labels, Type, Priority, Status); and, with
+    /// <paramref name="move"/>, the card moved to the backlog. Returns the card as saved.</summary>
+    public static Card SetBlocked(string folder, string cardId, string reason, string? until = null, bool move = true)
+    {
+        var why = CardWait.OneLine(reason);
+        if (why.Length == 0) throw new ArgumentException("Say why it's blocked.", nameof(reason));
+        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+                   ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
+        var when = CardWait.OneLine(until);
+        RewriteFields(folder, card, text => WithProperty(WithProperty(text, CardWait.Field, why, "Blocked by"), CardWait.UntilField, when, CardWait.Field));
+        if (move && PlaceOf(card.Status, ReadColumns(folder)) != Board.Backlog) Move(folder, cardId, Board.Backlog);
+        return ReadCards(folder).First(c => c.Id == cardId);
+    }
+
+    /// <summary>Clear a card's Blocked and Blocked until lines (WOR-0248). It stays in whatever list it is in (the backlog,
+    /// as a rule), ready to pick up. Returns the card as saved.</summary>
+    public static Card ClearBlocked(string folder, string cardId)
+    {
+        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+                   ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
+        RewriteFields(folder, card, text => WithProperty(WithProperty(text, CardWait.UntilField, "", null), CardWait.Field, "", null));
+        return ReadCards(folder).First(c => c.Id == cardId);
+    }
+
+    static List<Column> ReadColumns(string folder) =>
+        (ReadJson(folder)["columns"] as JsonArray ?? []).Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).ToList();
+
+    /// <summary>A property line among those above the description, set to <paramref name="value"/> where it is, taken out for
+    /// "", else added after the first of <paramref name="after"/>, Labels, Type, Priority, Status there (else the last property).</summary>
+    static string WithProperty(string text, string name, string value, string? after)
+    {
+        var desc = text.IndexOf("\n## ", StringComparison.Ordinal);
+        var head = desc < 0 ? text : text[..desc];
+        var tail = desc < 0 ? "" : text[desc..];
+        var line = new Regex($@"^- \*\*{Regex.Escape(name)}:\*\*[^\n]*(\n|$)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        if (line.IsMatch(head))
+            return (value.Length > 0 ? line.Replace(head, m => $"- **{name}:** {value}" + m.Groups[1].Value, 1) : line.Replace(head, "", 1)) + tail;
+        if (value.Length == 0) return text;
+        Match? at = null;
+        foreach (var n in new[] { after, "Labels", "Type", "Priority", "Status" }.OfType<string>())
+            if ((at = Regex.Match(head, $@"^- \*\*{Regex.Escape(n)}:\*\*[^\n]*$", RegexOptions.Multiline)).Success) break;
+        if (at is not { Success: true }) at = Field.Matches(head).LastOrDefault();
+        if (at is null) return text;
+        return head.Insert(at.Index + at.Length, $"\n- **{name}:** {value}") + tail;
     }
 
     /// <summary>The Blocked by line among the properties (above the description): <see cref="Field"/> takes one word only.</summary>

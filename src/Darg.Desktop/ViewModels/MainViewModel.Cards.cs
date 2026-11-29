@@ -11,7 +11,7 @@ public partial class MainViewModel
     const string CardsUsage = "a project's cards across all its boards: {project, column?, label?, text?, agent?}. column is a column's name, or qa, attention " +
         "or done (each board's own; done takes in Completed); label a label; text words in the id, title or description; agent none (no live agent on it), " +
         "live, or any (some agent, finished ones included). Each: id, title, board, column, type, labels, file, agent (the live one: id, state, purpose, or null) " +
-        "and agents (every agent started on it, live or not), blockedBy (the cards it waits on: id, found, cleared once in QA or done, cycle), blocked (any still open) and blocks (the cards waiting on it). E.g. {project, column: qa, agent: none} or {project, column: done, agent: any}.";
+        "and agents (every agent started on it, live or not), blockedBy (the cards it waits on: id, found, cleared once in QA or done, cycle), blockedReason and blockedUntil when it is marked blocked by something that is no card (WOR-0248), blocked (any blocker still open, or that reason) and blocks (the cards waiting on it). E.g. {project, column: qa, agent: none} or {project, column: done, agent: any}.";
 
     const string CardUsage = "one card whole: {project, id}. What cards gives, plus its text (the file), decision (the open Decision it waits on, or null), " +
         "qaNotes, the reports filed for it (archived ones too) and every agent on it with what it's doing.";
@@ -142,7 +142,13 @@ public partial class MainViewModel
     static void AddBlockers(JsonObject row, Card card, IReadOnlyDictionary<string, BoardCard> index, IEnumerable<BoardCard> all)
     {
         var states = Blockers.Of(card, index);
-        row["blockedBy"] = new JsonArray(states.Select(b => (JsonNode?)new JsonObject
+        // WOR-0248: blocked by something that isn't a card: why, and what ends it
+        if (card.Blocked is { } reason)
+        {
+            row["blockedReason"] = reason;
+            row["blockedUntil"] = card.BlockedUntil;
+        }
+        row["blockedBy"] = new JsonArray(states.Where(b => !b.IsWait).Select(b => (JsonNode?)new JsonObject
         {
             ["id"] = b.Id, ["found"] = b.Found, ["cleared"] = b.Cleared, ["cycle"] = b.Cycle,
             ["title"] = b.Card?.Card.Title, ["board"] = b.Card?.Board, ["column"] = b.Card?.Column,

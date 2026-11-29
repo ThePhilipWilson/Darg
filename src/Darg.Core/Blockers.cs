@@ -4,19 +4,27 @@ namespace Darg.Core;
 
 /// <summary>One of a card's blockers as things stand: the id it names, the card that id is (null when no board of the
 /// project has it), whether that card has cleared (in QA, done or Completed), and whether waiting on it closes a loop
-/// back to this card (a cycle).</summary>
-public sealed record BlockerState(string Id, BoardCard? Card, bool Cleared, bool Cycle)
+/// back to this card (a cycle). Or (WOR-0248) the card's own Blocked reason (<see cref="Reason"/>, with its Blocked until):
+/// a wait on something that isn't a card, with no id, open until the line is cleared.</summary>
+public sealed record BlockerState(string Id, BoardCard? Card, bool Cleared, bool Cycle, string? Reason = null, string? Until = null)
 {
-    public bool Found => Card is not null;
+    /// <summary>The card's own Blocked reason rather than a card it waits on.</summary>
+    public bool IsWait => Reason is not null;
+    public bool Found => Card is not null || IsWait;
     /// <summary>Shown on the tile: still waited on, or something wrong with it (no such card, a cycle). A cleared blocker
     /// in a cycle still shows: the cycle is the thing to fix.</summary>
     public bool Shows => !Cleared || Cycle || !Found;
     /// <summary>Not a plain wait: an id no board has, or a cycle.</summary>
     public bool IsWarning => !Found || Cycle;
     /// <summary>The chip's words.</summary>
-    public string Chip => !Found ? $"{Id}: no such card" : Cycle ? $"{Id}: a cycle" : $"waits on {Id}";
+    public string Chip => IsWait ? CardWait.Chip(Reason!) : !Found ? $"{Id}: no such card" : Cycle ? $"{Id}: a cycle" : $"waits on {Id}";
+    /// <summary>The chip's tooltip.</summary>
+    public string Tip => IsWait ? Text : "Blocked by " + Text;
+    /// <summary>What it waits on, in a few words, for lists of blocked cards: the id, or "blocked: reason".</summary>
+    public string Short => IsWait ? CardWait.Chip(Reason!, 40) : Id;
     /// <summary>A line saying what it is and where, for a tooltip or the panel.</summary>
-    public string Text => Card is not { } c ? $"{Id}: no board of this project has it"
+    public string Text => IsWait ? CardWait.Text(Reason!, Until)
+        : Card is not { } c ? $"{Id}: no board of this project has it"
         : $"{Id}: {c.Card.Title} ({c.Column}{(c.Board.Length > 0 ? " on " + c.Board : "")})"
           + (Cycle ? ", and it waits on this card too: a cycle" : Cleared ? ", cleared" : "");
 }
@@ -60,15 +68,19 @@ public static class Blockers
         return index;
     }
 
-    /// <summary>Each of the card's blockers as things stand, in the order written.</summary>
+    /// <summary>Each of the card's blockers as things stand: its Blocked reason first if it has one (WOR-0248), then the
+    /// cards it waits on in the order written.</summary>
     public static IReadOnlyList<BlockerState> Of(Card card, IReadOnlyDictionary<string, BoardCard> index)
     {
-        if (card.BlockedBy.Count == 0) return [];
-        return card.BlockedBy.Select(id =>
+        if (!card.HasBlockers) return [];
+        var states = new List<BlockerState>();
+        if (card.Blocked is { } reason) states.Add(new BlockerState("", null, false, false, reason, card.BlockedUntil));
+        states.AddRange(card.BlockedBy.Select(id =>
         {
             var found = index.GetValueOrDefault(id);
             return new BlockerState(id, found, found is not null && IsCleared(found), Reaches(id, card.Id, index));
-        }).ToList();
+        }));
+        return states;
     }
 
     /// <summary>The blockers still holding the card up: found and not cleared. Unknown ids and cycles aren't counted

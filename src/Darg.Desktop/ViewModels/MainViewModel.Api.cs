@@ -54,6 +54,11 @@ public partial class MainViewModel
         Add("improve-card", "start an agent that fills a thin card out (what's wanted, where in the code, done when), asking Philip first if its words are unclear; the card's Improve button: {project, card}, or an agent each on several at once as ✦ Improve N does: {project, cards} (a list, or ids separated by spaces). Only when Philip asks.", ImproveCard);
         Add("send-back", "send a card in the QA column back with what's wrong, as its panel's Send back does: {project, card, notes}. The notes go into the card " +
                          "under QA notes, it returns to In Progress and an agent reworks it from them. Only when Philip asks, with his words as the notes.", SendBack);
+        Add("block", "mark a card blocked by something that isn't a card (a date, a release, a build being installed, a person), as its panel's ⛔ Mark blocked does (WOR-0248): " +
+                     "{project, card, reason, until?}. It goes back to the backlog with the reason on its tile and panel, and Work on, Work All and queues leave it alone until cleared. " +
+                     "until says when the wait ends: a date (2026-12-06) or installed <commit> + n days (the installed copy of Darg holding that commit) is cleared by Darg itself " +
+                     "when it comes; anything else in words stays until unblock.", BlockApi);
+        Add("unblock", "clear a card's Blocked reason (WOR-0248): {project, card}. It stays in the backlog, ready to pick up.", UnblockApi);
         Add("decide", "answer the decision a card in For Human Attention waits on, as picking an option on its panel does: {project, card, answer, notes?}. " +
                       "answer is an option's label (its action runs: done, send back or stay) or Philip's own words (they go to the agent that asked, or a new one). " +
                       "A card with no decision answers Approve or Send back. Only with Philip's answer.", Decide);
@@ -426,6 +431,25 @@ public partial class MainViewModel
         if (!card.Board.InQa(card.Card) && !card.Board.InAttention(card.Card)) throw new ApiError($"{id} isn't in the QA or needs-attention column ({card.Card.Status}); only a card there is sent back.");
         if (card.Board.SendBack(card, a.Need("notes")) is { } error) throw new ApiError(error);
         return p.Agents.ForCard(id) is { } started ? $"Sent {id} back; \"{started.Name}\" (id {started.Id}) is on it." : $"Sent {id} back.";
+    }
+
+    string BlockApi(ApiArgs a)
+    {
+        var p = FindProject(a);
+        if (p.Board is null) throw new ApiError($"{p.Name} has no board.");
+        var id = a.Need("card").Trim().ToUpperInvariant();
+        if (p.Board.BlockById(id, a.Need("reason"), a.Get("until")) is { } error) throw new ApiError(error);
+        return Json(new JsonObject { ["id"] = id, ["blocked"] = true, ["reason"] = CardWait.OneLine(a.Need("reason")), ["until"] = a.Get("until") is { } u ? CardWait.OneLine(u) : null,
+            ["said"] = $"Blocked {id} and moved it to the backlog." });
+    }
+
+    string UnblockApi(ApiArgs a)
+    {
+        var p = FindProject(a);
+        if (p.Board is null) throw new ApiError($"{p.Name} has no board.");
+        var id = a.Need("card").Trim().ToUpperInvariant();
+        if (p.Board.UnblockById(id) is { } error) throw new ApiError(error);
+        return Json(new JsonObject { ["id"] = id, ["blocked"] = false, ["said"] = $"Unblocked {id}: it stays where it is, ready to pick up." });
     }
 
     string Decide(ApiArgs a)

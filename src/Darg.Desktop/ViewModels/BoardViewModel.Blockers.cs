@@ -125,7 +125,7 @@ public partial class BoardViewModel
     /// Until every board has been read once, an id not found isn't called unknown: its board may not be read yet.</summary>
     internal IReadOnlyList<BlockerState> BlockersFor(Card card)
     {
-        if (card.BlockedBy.Count == 0) return [];
+        if (!card.HasBlockers) return [];
         var index = BlockIndex();
         var all = Root._blockAllRead;
         return Blockers.Of(card, index).Where(b => b.Shows && (b.Found || all)).ToList();
@@ -161,7 +161,7 @@ public partial class CardEditor
         var index = Blockers.Index(all);
         var id = _card.Id;
         IRelayCommand OpenOf(string target) => new RelayCommand(() => _board.Root.OpenById(target));
-        BlockedByLinks = Blockers.Of(_card.Card, index)
+        BlockedByLinks = Blockers.Of(_card.Card, index).Where(b => !b.IsWait) // the Blocked reason has its own banner (WOR-0248)
             .Select(b => new BlockerLink(b.Id, b.Text, b.IsWarning, b.Cleared, OpenOf(b.Id))).ToList();
         // while this card is open (not in QA or done), what names it is still waiting on it
         var waiting = index.GetValueOrDefault(id) is not { } me || !Blockers.IsCleared(me);

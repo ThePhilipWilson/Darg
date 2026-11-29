@@ -70,6 +70,9 @@ public class ColumnSortTests
         BoardStore.MarkMoved(app.BoardFolder, dragged, new DateTime(2026, 1, 1));
         BoardStore.MarkMoved(app.BoardFolder, edited, new DateTime(2026, 1, 1));
         await app.Start();
+        // the board's first read only learns where each card is (MovedWatch): under load it could land after the agent's edit
+        // below, which it then took as where the card always was, and nothing was ever stamped
+        await app.Until(() => app.Board.Passes > 0, "the board's first read");
         var before = DateTime.Now.AddSeconds(-5);
 
         app.Board.Move(app.Board.Lists.Single(l => l.Name == "To Do").Cards.Single(c => c.Id == dragged.Id), app.ColumnId("In Progress"));

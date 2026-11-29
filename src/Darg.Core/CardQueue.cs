@@ -155,7 +155,7 @@ public static class QueueRun
                 return id;
             }
             var open = Blockers.Open(c.Card, index);
-            if (open.Count > 0) { waiting.Add((id, string.Join(", ", open.Select(b => b.Id)))); continue; }
+            if (open.Count > 0) { waiting.Add((id, string.Join(", ", open.Select(b => b.Short)))); continue; }
             return id;
         }
         return null;

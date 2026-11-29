@@ -713,6 +713,8 @@ public partial class AgentsViewModel : ObservableObject
                   "When the work is finished and pushed, move the card to done yourself: " +
                   "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
                   "and move its id into that column in board.json's order. Leave the card where it is while work is left."));
+        // WOR-0248: a card that can't start yet for a reason that isn't a card is marked blocked by its agent, and Darg does the rest
+        lines.Add(CardWait.Rules(file));
         if (commits is not null) lines.Add(commits + " This is Darg's rule for that folder and wins over any general one.");
         if (alongside is { Count: > 0 })
         {

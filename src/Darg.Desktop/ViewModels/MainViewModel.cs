@@ -908,7 +908,7 @@ public partial class ProjectViewModel : ObservableObject
                 var finish = ReportStore.Rules(Reports!.Folder, card, BoardColumns.Qa(Board.Columns), agentId, AttentionColumn.Find(Board.Columns));
                 // what it waits on, where that is and its newest report, so it builds on their work (WOR-0173)
                 var reports = Reports.Folder;
-                var blockers = card.BlockedBy.Count == 0 ? [] : BlockedStart.PromptLines(
+                var blockers = !card.HasBlockers ? [] : BlockedStart.PromptLines(
                     Blockers.Of(card, Blockers.Index(CardIndex.Read(Config.Boards))),
                     id => CardIndex.ReportsFor(reports, id).FirstOrDefault()?.File is { } f ? Path.GetFullPath(f).Replace('\\', '/') : null);
                 // the plan it was made from, and the rule for a choice the plan didn't settle (WOR-0178)

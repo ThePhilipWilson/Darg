@@ -105,7 +105,7 @@ public partial class BoardViewModel
             SyncLabels();
             ApplyAll();
             Passes++;
-            if (!read.IsFaulted) Reloaded?.Invoke();
+            if (!read.IsFaulted) { Reloaded?.Invoke(); SweepWaits(); } // WOR-0248: blocked cards back to the backlog, ended waits cleared
             Editor?.RefreshSendBack();
         }
         if (_readAgain) ReloadLater();

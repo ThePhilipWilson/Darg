@@ -916,6 +916,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void CardAgentChanged(string cardId)
     {
         if (Root.Editor is { } e && e.CardId == cardId) e.AgentChanged();
+        // WOR-0248: an agent that marked its card blocked has stopped: the card goes back to the backlog now, not at the next read
+        if (Root._all?.Boards.Any(b => b.AllCards.Any(c => c.Blocked is not null && c.Id.Equals(cardId, StringComparison.OrdinalIgnoreCase))) == true)
+            Root.SweepWaits();
     }
 
     /// <summary>Reload this row now, after the person's own click wrote its board (a move, a column edited, a card made), so
@@ -1122,7 +1125,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// rather than trust the kept lookup (<see cref="BlockIndex"/>, which a board changing updates only after a short wait).</summary>
     public IReadOnlyList<BlockerState> OpenBlockers(Card card, bool fresh = false)
     {
-        if (card.BlockedBy.Count == 0) return [];
+        if (!card.HasBlockers) return [];
         if (fresh) BlockersFresh();
         return Blockers.Open(card, BlockIndex());
     }
@@ -1497,6 +1500,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        StopWaits();
         _watch?.Dispose(); _watchBoards?.Dispose();
         foreach (var r in Rows.Where(r => r != this)) r.Dispose();
     }
@@ -1750,7 +1754,7 @@ public sealed partial class CardViewModel : ObservableObject
     /// <summary>What the chips were made from, so a tile is made again when a blocker clears though the card didn't change.</summary>
     public string BlockersKey { get; }
     public static string KeyOf(IReadOnlyList<BlockerState> blockers) =>
-        string.Join(",", blockers.Select(b => $"{b.Id}:{b.Found}:{b.Cleared}:{b.Cycle}:{b.Card?.Card.Title}:{b.Card?.Column}"));
+        string.Join(",", blockers.Select(b => $"{b.Id}:{b.Found}:{b.Cleared}:{b.Cycle}:{b.Card?.Card.Title}:{b.Card?.Column}:{b.Reason}:{b.Until}"));
 
     public CardViewModel(Card card, IEnumerable<(string Id, string Name)> lists, BoardViewModel board, AgentViewModel? agent = null,
         IEnumerable<string>? otherBoards = null, IReadOnlyList<BlockerState>? blockers = null)

@@ -157,8 +157,8 @@
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="core:BlockerState">
-                <Border Classes="blocker" ToolTip.Tip="{Binding Text, StringFormat='Blocked by {0}'}" AutomationProperties.Name="{Binding Chip}">
-                  <TextBlock Text="{Binding Chip}" FontSize="10" Foreground="{DynamicResource Warn}"/>
+                <Border Classes="blocker" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Chip}">
+                  <TextBlock Text="{Binding Chip}" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"/>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -688,6 +688,16 @@
                          Text="Darg asks the agent that moved it for a decision, or drafts one from the card when no agent is around; open the card again to see it."/>
             </StackPanel>
           </Border>
+          <!-- WOR-0248: marked blocked by something that isn't a card: why, what ends it, and Clear block -->
+          <Border IsVisible="{Binding IsWaiting}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="8"
+                  Background="{DynamicResource Panel2}" Padding="12,10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{Binding WaitText}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource Warn}"/>
+              <TextBlock Classes="dim small" Text="{Binding WaitEnds}" TextWrapping="Wrap"/>
+              <Button Content="Clear block" Command="{Binding UnblockCommand}" HorizontalAlignment="Left"
+                      ToolTip.Tip="Take the Blocked lines out of the card. It stays in the backlog, ready to pick up"/>
+            </StackPanel>
+          </Border>
           <!-- WOR-0217: a story lists the cards it holds, each a link that opens it -->
           <StackPanel Spacing="2" IsVisible="{Binding IsStoryCard}">
             <TextBlock Classes="dim small" Text="{Binding StoryHeading}" TextWrapping="Wrap"/>
@@ -741,6 +751,20 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- WOR-0248: blocked by something that isn't a card -->
+            <Button Content="⛔ Mark blocked…" Command="{Binding StartBlockCommand}" IsVisible="{Binding ShowMarkBlocked}" HorizontalAlignment="Left"
+                    ToolTip.Tip="It waits on something that isn't a card (a date, a release, a person): say why, and it goes back to the backlog and is left out of Work on, Work All and queues until cleared"/>
+            <StackPanel Spacing="6" IsVisible="{Binding MarkingBlocked}">
+              <TextBox Text="{Binding BlockReason}" PlaceholderText="Why it can't be worked yet" AutomationProperties.Name="Blocked reason"
+                       views:EnterSends.Command="{Binding BlockCommand}"/>
+              <TextBox Text="{Binding BlockUntil}" PlaceholderText="Until (optional): 2026-12-06, installed 4e76e82 + 7 days, or in words"
+                       AutomationProperties.Name="Blocked until" views:EnterSends.Command="{Binding BlockCommand}"
+                       ToolTip.Tip="A date, or installed &lt;commit&gt; + n days, is cleared by Darg when it comes; anything else stays until Clear block"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Block and move to the backlog" Command="{Binding BlockCommand}"/>
+                <Button Content="Cancel" Command="{Binding CancelBlockCommand}"/>
+              </StackPanel>
+            </StackPanel>
           </StackPanel>
           <Grid ColumnDefinitions="*,8,*">
             <ComboBox Grid.Column="0" ItemsSource="{Binding TypeChoices}" SelectedItem="{Binding Type}" HorizontalAlignment="Stretch" ToolTip.Tip="Type"/>
