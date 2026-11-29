@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
+using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
@@ -188,6 +189,53 @@ public class TranscriptTests
         await app.Api("show", new { project = "proj", section = "Agents" });
         await ScrollToTheStart(app, "steps");
         await ScrollToTheStart(app, "uneven");
+        Assert.Equal("", app.Crashes());
+    }
+
+    /// <summary>QA, 29 Nov (Philip picked "make the thumb steadier"): on a chat of short lines then tall replies the
+    /// scrollbar's thumb went from 2.7% of the bar to 0.3% and back to 1.3% while scrolling to the start, and its
+    /// position jumped, because heights not yet built were guessed. Once the transcript has shown a moment, every
+    /// entry's height is known, so the thumb keeps its size and moves steadily up as the view does, while no more
+    /// than a screenful of entries is ever kept built.</summary>
+    [AvaloniaFact]
+    public async Task The_scrollbar_thumb_holds_its_size_and_moves_steadily_on_an_uneven_transcript()
+    {
+        using var app = DargApp.Make();
+        Seed(AgentStore.Folder("proj", app.Home), "uneven", "An uneven chat", app.Repo, Uneven());
+        Seed(AgentStore.Folder("proj", app.Home), "steps", "The load run's chat", app.Repo, Steps());
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Agents" });
+        foreach (var agent in new[] { "uneven", "steps" })
+        {
+            await app.Api("show", new { project = "proj", agent });
+            await DargApp.Settle(200);
+            var list = Named(app, "Transcript");
+            var sv = ScrollOf(list);
+            var panel = list.GetVisualDescendants().OfType<TranscriptPanel>().Single();
+            await app.Until(() => AtBottom(sv) && Shows(list, Long - 1) && panel.AllMeasured,
+                $"{agent}: every entry's height to be known (measured off screen so far: {panel.MeasuredOffScreen})");
+            await DargApp.Settle(100);
+            Assert.True(AtBottom(sv), $"{agent}: still at the newest entry once every height is known");
+            Assert.InRange(Built(list), 1, Screenful);
+
+            double Thumb() => sv.Viewport.Height / sv.Extent.Height;
+            double Position() => sv.Offset.Y / Math.Max(1, sv.Extent.Height - sv.Viewport.Height);
+            var sizes = new List<double> { Thumb() };
+            var position = Position();
+            for (var page = 0; sv.Offset.Y > 0 && page < 400; page++)
+            {
+                await ScrollUp(list, sv.Viewport.Height * 0.9, $"{agent}, page {page}");
+                sizes.Add(Thumb());
+                var now = Position();
+                Assert.True(now <= position + 0.001, $"{agent}, page {page}: the thumb went down the bar from {position:P1} to {now:P1}");
+                position = now;
+                Assert.InRange(Built(list), 1, Screenful);
+            }
+            Assert.Equal(0, TopShown(list));
+            Assert.True(sizes.Max() <= sizes.Min() * 1.05,
+                $"{agent}: the thumb's size went from {sizes.Min():P2} to {sizes.Max():P2} of the bar (" + string.Join(", ", sizes.Select(s => s.ToString("P2"))) + ")");
+        }
+        app.Shot("thumb-steady");
         Assert.Equal("", app.Crashes());
     }
 
