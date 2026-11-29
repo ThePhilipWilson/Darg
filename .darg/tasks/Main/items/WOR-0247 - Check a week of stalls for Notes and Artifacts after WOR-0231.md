@@ -4,9 +4,11 @@
 - **Priority:**
 - **Type:** Task
 - **Labels:** performance
+- **Blocked:** waits on a published build holding 4e76e82 (WOR-0231's fix) being the installed copy for 7 days; the installed copy (built 26 Nov from 6962728) doesn't hold it yet
+- **Blocked until:** installed 4e76e82 + 7 days
 - **Created:** 2026-11-27
 - **Done:**
-- **Moved:** 2026-11-27 12:05:39
+- **Moved:** 2026-11-29 08:20:05
 
 ## Description
 
