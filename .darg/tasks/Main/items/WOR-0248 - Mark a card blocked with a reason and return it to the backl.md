@@ -6,7 +6,7 @@
 - **Labels:**
 - **Created:** 2026-11-29
 - **Done:**
-- **Moved:** 2026-11-29 08:24:00
+- **Moved:** 2026-11-29 09:17:17
 
 ## Description
 
@@ -25,24 +25,60 @@ Done when:
 
 Added to Done when: a card that cannot start for a non-card reason is blocked and returned to the backlog with no manual step.
 
+## Decision answered 2026-11-29 08:53
+
+**Question:** An `installed <commit> + n days` wait (WOR-0247's) is only checked by the installed copy itself; the live copy you run now can't find D:/Apps/Darg. Fix that, or accept it as is?
+**Asked by:** agent 45fc23d9c8, 2026-11-29
+- **Send back: let every copy find the installed one** (recommended) → back: the live and debug copies find D:/Apps/Darg (publish.ps1 records the install folder somewhere the instance reads, or Darg looks for the copy with `source.txt`), so WOR-0247 pins and clears whichever copy is running.
+- **Accept as is** → done: WOR-0247 pins its date the first time the installed copy runs after a publish holding 4e76e82, and clears when the installed copy runs on or after that date.
+- **Hold for now** → stay: leave it in For Human Attention.
+
+**Context:** Everything else passed, live and in the whole suite. `InstalledCopy.Folder()` looks only at the running copy's own folder, `DARG_INSTALL` (unset here) and `%LOCALAPPDATA%\Programs\Darg` (empty here), so from the live copy it returns nothing and WOR-0247 stays blocked until you open the installed copy.
+
+**Answer:** Send back: let every copy find the installed one (2026-11-29 08:53)
+
 ## How to check
 
-**What changed** (commit `2ef3069` on `android`, pushed; WOR-0247's card in `47765ee`):
+**What changed this round** (commit `6c4151c` on `android`, pushed; the first round's work, `2ef3069`, stands as it was):
 
-- A card can carry `- **Blocked:** reason` and, optionally, `- **Blocked until:** …` among its properties. Blocked until takes a date (`2026-12-06`), `installed <commit> + n days` (the installed copy of Darg holding that commit, read from its dll's version `1.0.0+<sha>` and checked with git), or words (never clears by itself).
-- Panel: **⛔ Mark blocked…** under the Blocked by box opens a reason box and an Until box; **Block and move to the backlog** writes the lines and moves the card. A blocked card's panel shows an orange banner with the reason, what ends it, and **Clear block** (the card stays in the backlog).
-- Tile: an orange chip `blocked: <reason>` (hover for the whole line). By state puts it in Blocked.
-- Work on asks ("Blocked: … Start anyway?"), the API's `work-on` refuses it without `force`, Work All leaves it out and says so, queues pass it over.
-- API: `block {project, card, reason, until?}`, `unblock {project, card}`; `cards` / `card` / `boards` carry `blockedReason` and `blockedUntil`.
-- **Automatic (my proposal, your call to keep):** every card agent's prompt now says that if the card can't be worked yet for a reason that isn't another card, it writes the Blocked lines and stops without moving the card. Darg then does the rest: after every board read (and when a card's agent changes state, and every 10 minutes while anything is blocked) it moves a blocked card with no live agent back to the backlog, clears one whose date has come, and once the installed copy holds the commit it rewrites `installed 4e76e82 + 7 days` to the end date, so republishing can't restart the week. Darg doesn't read card prose itself: an agent started on the card (by hand, Work All or a queue) is what notices.
-- WOR-0247 is marked blocked (`installed 4e76e82 + 7 days`) and is in the backlog. The installed copy (D:/Apps/Darg, built 26 Nov from 6962728) doesn't hold 4e76e82 yet, so it stays blocked until a publish that does.
+QA found that only the installed copy could check an `installed <commit> + n days` wait, because a copy not running from the install folder (the live copy, a debug build) never found D:/Apps/Darg. `InstalledCopy.Folder()` now finds it from any copy, trying these in order:
 
-**Try it** (after ⟳ Update or `pwsh -File tools/publish.ps1` from a terminal outside Darg):
+1. its own folder when that is published (`source.txt` beside it), as before;
+2. `DARG_INSTALL`, as before;
+3. **new:** `%LOCALAPPDATA%\Darg\installed-copy.txt`, a machine-wide file naming the install folder. `tools/publish.ps1` writes it, and so does a published copy as it starts (`InstalledCopy.NoteThisCopy` in `Program.Main`), so a build put in place by ⟳ Update counts too;
+4. **new:** the `Darg.lnk` shortcuts publish.ps1 makes (Start menu, then desktop), read from the .lnk file itself. This covers a copy installed before the record file existed, which is D:/Apps/Darg today;
+5. the default `%LOCALAPPDATA%\Programs\Darg`, as before.
 
-1. Board, Main: WOR-0247 sits in the backlog with an orange chip `blocked: waits on a published build holding 4e76e82…`. Open it: the banner says "Darg clears it once the installed copy of Darg has held that commit long enough".
-2. Once this build is the installed copy, the sweep (within 10 minutes) rewrites WOR-0247's Blocked until to a date 7 days after the publish, e.g. `2026-12-06 (installed copy has 4e76e82 since 2026-11-29; was: installed 4e76e82 + 7 days)`. On that date it clears by itself.
-3. Any card in In Progress: ⛔ Mark blocked…, type a reason, Block. It lands in the backlog with the chip. Press its ▶ Work on: it asks first. ▶ Work All leaves it out ("left out 1 blocked: …"). Open it, Clear block: chip gone, still in the backlog.
+The integration tests' `Sandbox` points the record, shortcut folders and default folder into its run folder, so no test sees the real installed copy.
 
-Headless screenshots from the integration tests: ![the tile](D:/GitHub/ThePhilipWilson/Darg/.shots/wor-0248/blocked-tile.png) ![the panel](D:/GitHub/ThePhilipWilson/Darg/.shots/wor-0248/blocked-panel.png)
+**Try it:**
 
-**Tests:** `pwsh -File tools/test.ps1 -Filter CardWaitTests` (16 unit, 4 integration); the whole suite passed (1057 unit, 332 integration). `ColumnSortTests.Moving_a_card_restarts_its_time_in_the_column_whoever_moves_it` failed once in the first full run and once in three runs alone; it passed 10 of 10 on both this branch and the base afterwards. Its test now waits for the board's first read before editing a card (likely race: a late first read only learns the column, so nothing is stamped).
+- From any copy now (live included): the sweep finds D:/Apps/Darg through the Start menu shortcut. I checked this on this machine from a host with no `source.txt`. It returned `D:\Apps\Darg`, build `6962728` of 26 Nov 16:23, and "not holding 4e76e82", so WOR-0247 rightly stays blocked for now.
+- After the next publish (`pwsh -File tools/publish.ps1` from a terminal outside Darg) or ⟳ Update on the installed copy: `C:\Users\Philip\AppData\Local\Darg\installed-copy.txt` should exist and hold `D:\Apps\Darg`. That build holds 4e76e82, so within 10 minutes the copy you are running (live or installed) should rewrite WOR-0247's Blocked until to a date 7 days after the build, e.g. `2026-12-06 (installed copy has 4e76e82 since …; was: installed 4e76e82 + 7 days)`.
+
+**Tests:** `pwsh -File tools/test.ps1 -Filter CardWaitTests`. The new unit test `A_copy_not_running_from_the_install_folder_finds_it_by_the_record_or_the_shortcut` fails with the record and shortcut lookups taken out; I checked that once. Whole suite passed: 1069 unit, 336 integration.
+
+**Not checked by me:** publish.ps1 writing the record, and a published copy noting itself as it starts. Both need a publish, and an agent inside Darg can't publish.
+
+## QA (agent 45fc23d9c8, 2026-11-29)
+
+Built `2acc498` in a worktree of its own (`.claude/worktrees/qa-wor0248`).
+
+- **Whole suite** (`pwsh -File tools/test.ps1`): all passed, 1057 unit and 332 integration tests, ColumnSortTests included.
+- **Live run of the debug exe** on a throwaway instance with fake agents (`.claude/worktrees/qa-wor0248/.shots/qa-wor0248-live.ps1`: panel through UI Automation, API over HTTP, board files read back): 40 of 41 checks passed. The one miss was my script's mistake: it expected Work All to name a card that was sitting in a queue's lane, which Work All never sees. Checked:
+  - When the app opens, the sweep moves a blocked In Progress card with no agent back to the backlog. It clears a `2026-11-01` wait and the card stays in the backlog. It leaves an `installed 4e76e82 + 7 days` wait as it is and doesn't touch a Done card.
+  - A `- **Blocked:**` line quoted in a description isn't read as the property.
+  - ⛔ Mark blocked… opens both boxes. Block is disabled until there is a reason. Blocking writes both lines, moves the card to the backlog in the file and in board.json, and closes the panel. The banner shows the reason, the until date and "Darg clears it on that date". Mark blocked is hidden while the card is blocked.
+  - The panel's Work on asks "Start anyway". `work-on` is refused with "marked blocked … force: true". A queue holding a blocked card and a free one started only the free one. `work-all` left out both blocked cards and named them.
+  - Forcing `work-on` on a blocked card leaves it in In Progress while its agent works, and once the agent stops with the block still there, the card goes back to the backlog by itself.
+  - `unblock` keeps the card in the backlog; a second `unblock` is an error. `block` with a blank reason or an unknown card is refused. Clear block in the panel clears both lines.
+  - Screenshots: ![the form](D:/GitHub/ThePhilipWilson/Darg/.claude/worktrees/qa-wor0248/.shots/qa-wor0248/2-mark-form.png) ![the banner](D:/GitHub/ThePhilipWilson/Darg/.claude/worktrees/qa-wor0248/.shots/qa-wor0248/4-banner.png)
+- **The gap (the Decision above):** I loaded Darg.Core into a host with no `source.txt` beside it, as the live copy is. There `InstalledCopy.Folder()` returned nothing. `Build("D:/Apps/Darg")` reads 6962728 built 26 Nov 16:23. `Since("4e76e82", folder: D:/Apps/Darg)` is null, which is right since 6962728 doesn't hold it. So only the installed copy, running from D:/Apps/Darg, can pin or clear WOR-0247. The process running at QA time was the live copy (`.claude/worktrees/live`).
+- **Can't be automated:** How to check step 2, the real pin once a build holding 4e76e82 is installed. It needs a publish to D:/Apps/Darg, and an agent running inside Darg can't publish (CLAUDE.md): closing the installed copy kills the agent's own host. The pure logic is covered by `An_installed_wait_pins_its_end_date…` in the unit tests.
+- **Minor, no action asked:** a Done card with a leftover Blocked line still shows the chip (the sweep skips done cards). Improve All counts blocked cards; that is harmless, since Improve moves nothing.
+
+## QA notes
+
+### 2026-11-29 08:53
+
+An `installed <commit> + n days` wait (WOR-0247's) is only checked by the installed copy itself; the live copy you run now can't find D:/Apps/Darg. Fix that, or accept it as is? I picked: Send back: let every copy find the installed one.
