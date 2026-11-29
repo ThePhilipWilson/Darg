@@ -93,8 +93,15 @@ public partial class AgentsViewModel : ObservableObject
         if (_closed) return;
         using var timing = StallWatch.Shared.Section("Agents.Follow");
         foreach (var (id, at) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id); // the read is past them
-        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt);
+        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt, Machines.This());
         if (changes.None) return;
+        // AGE-0006: one live here whose record now names another machine was taken over there: its session here ends
+        foreach (var r in changes.TakenOver)
+            if (Find(r.Id) is { } live)
+            {
+                Replace(live, r);
+                Find(r.Id)?.NoteTakenOver();
+            }
         // a file that's there but wouldn't read (a pull writing it now) isn't gone: its write brings another read
         foreach (var id in changes.Removed)
             if (Find(id) is { } a && !File.Exists(AgentStore.PathOf(_store, id))) Drop(a);
@@ -609,6 +616,10 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>A card's agent changed state (WOR-0214: the board's split by state regroups its card).</summary>
     public event Action<AgentViewModel>? CardAgentChanged;
     public AgentViewModel? Find(string id) => Agents.FirstOrDefault(a => a.Id == id);
+    /// <summary>The agent a card decision's answer goes to (WOR-0124): the one that asked, if listed, else the card's newest
+    /// with a session to carry on; null when there is none (a new card agent takes it).</summary>
+    public AgentViewModel? AskerOf(string cardId, string? agentId) =>
+        (agentId is { } id ? Find(id) : null) ?? Agents.Where(a => a.CardId == cardId && a.SessionId is not null).MaxBy(a => a.Created);
     /// <summary>The newest agent started on a card that hasn't ended.</summary>
     public AgentViewModel? ForCard(string cardId) =>
         Agents.FirstOrDefault(a => a.CardId == cardId && a.IsLiveOnCard);
@@ -1088,7 +1099,8 @@ public partial class AgentViewModel : ObservableObject
     /// <summary>Whether the agent still has a claim on its card: at work, waiting on the person, or waiting out a usage limit.
     /// One that has finished its turn, failed, or is only a saved session (closed, resumable) doesn't, so the card
     /// can be worked on, sent back or sent to QA again.</summary>
-    public bool IsLiveOnCard => State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending || ((LimitHit || ContinueAt is not null) && State is AgentState.Idle or AgentState.Saved);
+    public bool IsLiveOnCard => State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending || ((LimitHit || ContinueAt is not null) && State is AgentState.Idle or AgentState.Saved)
+        || RunningElsewhere || _foreignPending is not null; // at work, or waiting to start, on another machine (AGE-0006)
     /// <summary>Its turn ended in an error, or its session died or never started.</summary>
     public bool IsFailed => (State == AgentState.Idle && TurnFailed) || State == AgentState.Exited;
     public string StateText => State switch
@@ -1097,7 +1109,9 @@ public partial class AgentViewModel : ObservableObject
         AgentState.Working => Steps switch { 0 => "working", 1 => "working · 1 step", _ => $"working · {Steps} steps" },
         AgentState.NeedsYou => "needs you",
         AgentState.Pending => AgentCap.State(PendingPlace),
-        AgentState.Idle or AgentState.Saved when ContinueAt is { } at => $"out of usage · carries on {When(at)}",
+        AgentState.Saved when RunningOn is { } on => on, // AGE-0006
+        AgentState.Saved when _foreignPending is not null => $"waiting to start on {OtherMachine}",
+        AgentState.Idle or AgentState.Saved when ContinueAt is { } at => $"out of usage · carries on {When(at)}" + (OtherMachine is { } there ? $" on {there}" : ""),
         AgentState.Idle when LimitHit => "out of usage",
         AgentState.Idle => TurnFailed ? "stopped with an error" : "done",
         AgentState.Saved when CardDone && FinishedTurn => "Complete, pending removal",
@@ -1147,6 +1161,7 @@ public partial class AgentViewModel : ObservableObject
 
     void TurnBegins(string what)
     {
+        MarkTurnStarted(); // AGE-0006: saved below, so the other machine lists it running here
         _turnStart = DateTime.UtcNow;
         Steps = 0;
         TurnFailed = false;
@@ -1157,6 +1172,7 @@ public partial class AgentViewModel : ObservableObject
         _rejected = null;
         StopWaiting();
         LimitHit = false;
+        Save();
     }
 
     // ---- Out of usage: carry on when the limit resets (WOR-0031). Darg keeps the time and sends the
@@ -1223,6 +1239,7 @@ public partial class AgentViewModel : ObservableObject
     void CheckWait()
     {
         if (ContinueAt is not { } at || DateTimeOffset.Now < at) return;
+        if (OnOtherMachine) { _waitTimer?.Stop(); return; } // only the machine its record names carries it on (AGE-0006)
         StopWaiting();
         if (Working || NeedsYou) return; // it's been given something else to do meanwhile
         _carryingOn = true;
@@ -1445,6 +1462,12 @@ public partial class AgentViewModel : ObservableObject
             Items.Add(new NoteItem("It hasn't started yet: it is waiting for one of this project's agents to stop. Press Start now to start it, then send this.", true));
             return;
         }
+        if (ClaimToSend() is { } busy)
+        {
+            Items.Add(new NoteItem($"Not sent: {char.ToLowerInvariant(busy[0])}{busy[1..]}. Send it once that turn ends, or Take over.", true));
+            Activity = busy;
+            return;
+        }
         Items.Add(new UserItem(shown));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(sent); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(sent); return; } // its conversation is being copied in: goes after the resume
@@ -1477,16 +1500,21 @@ public partial class AgentViewModel : ObservableObject
         Activity = OneLine(Items.OfType<TextItem>().LastOrDefault()?.Text);
         State = AgentState.Saved;
         _autoResumed = r.AutoResumed;
+        // AGE-0006: the machine that last ran it; what it was waiting to do is only that machine's to do
+        var staleMark = LoadMark(r);
+        var mine = !OnOtherMachine;
         // it was waiting to start under its project's cap (WOR-0245): it waits again, in its place
         if (r.Pending is { } first && SessionId is null)
         {
+            if (!mine) { _foreignPending = first; Activity = $"Waiting to start on {OtherMachine}."; return; }
             _slot = new(TaskCreationOptions.RunContinuationsAsynchronously);
             WaitAgain(first);
             return;
         }
         // it was waiting for the usage limit to reset when Darg closed: it still is (or carries on now)
-        if (r.ContinueAt is { } at) { LimitHit = true; WaitFor(at); }
-        else CutOff = WasCutOff();
+        if (r.ContinueAt is { } at) { LimitHit = true; if (mine) WaitFor(at); else ContinueAt = at; }
+        else CutOff = mine && WasCutOff();
+        if (staleMark) Save(); // a turn marked running here when Darg last closed isn't running: the other machine may carry it on
     }
 
     // ---- Cut off mid-turn (WOR-0221): Darg closed, crashed or updated while a work or rework agent was at work on its card.
@@ -1503,7 +1531,7 @@ public partial class AgentViewModel : ObservableObject
     bool _autoResumed;
 
     bool WasCutOff() =>
-        Purpose is AgentPurposes.Work or AgentPurposes.Rework && CardId is not null && SessionId is not null
+        !OnOtherMachine && Purpose is AgentPurposes.Work or AgentPurposes.Rework && CardId is not null && SessionId is not null
         && Items.Count > 0 && !FinishedTurn && !EndedInError
         && !(Items[^1] is NoteItem { Bad: false } n && n.Text.StartsWith("Session closed", StringComparison.Ordinal));
 
@@ -1715,7 +1743,7 @@ public partial class AgentViewModel : ObservableObject
     /// <summary>Live here: a session open, at work, waiting to start, set to carry on after a usage reset, or a flow stage.
     /// Its record changed or deleted on disk is left alone; its next save writes what it holds.</summary>
     public bool LiveHere => _session is not null || State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending
-        || ContinueAt is not null || Flow is not null;
+        || ContinueAt is not null && !OnOtherMachine || Flow is not null; // another machine's wait is that machine's (AGE-0006)
     /// <summary>The <see cref="AgentRecord.Updated"/> it was loaded with or last saved: a record on disk with another was written elsewhere.</summary>
     public DateTime SavedUpdated { get; private set; }
     /// <summary>When it last asked to be saved: a read of its folder begun before then may not have its save yet.</summary>
@@ -1743,11 +1771,13 @@ public partial class AgentViewModel : ObservableObject
             }
             // the record is a snapshot taken here; it is written in the background (WOR-0076)
             SavedUpdated = SaveAskedAt;
+            _machine ??= _here; // a record from before machines were marked was this machine's (AGE-0006)
             AgentStore.SaveLater(StoreFolder, new AgentRecord
             {
                 Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
                 Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
-                NoHooks = NoHooks, Pending = PendingMessage, Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
+                NoHooks = NoHooks, Pending = PendingMessage ?? _foreignPending, Machine = _machine, TurnStarted = _turnStarted,
+                Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
             });
         }
         catch (Exception) { /* a failed save must never take the agent down */ }
@@ -1873,6 +1903,7 @@ public partial class AgentViewModel : ObservableObject
                 Items.Add(new NoteItem(!OnSubscription && f.CostUsd is { } cost ? $"Turn done{took} · ${cost:0.000} (API key)" : $"Turn done{took}", false));
                 TurnFailed = f.IsError;
                 Activity = OneLine(f.IsError ? f.Text : Items.OfType<TextItem>().LastOrDefault()?.Text ?? f.Text);
+                MarkTurnEnded();
                 State = AgentState.Idle;
                 Save();
                 KeepConversation();
@@ -1890,6 +1921,7 @@ public partial class AgentViewModel : ObservableObject
                 _session = null;
                 SettleStreamed();
                 if (x.ExitCode != 0) Activity = OneLine($"Session ended ({x.ExitCode}) {Last(x.Stderr)}");
+                MarkTurnEnded();
                 State = SessionId is not null && x.ExitCode == 0 ? AgentState.Saved : AgentState.Exited;
                 Save();
                 KeepConversation();
@@ -1943,6 +1975,7 @@ public partial class AgentViewModel : ObservableObject
         if (Items.LastOrDefault() is not TextItem said || said.Text != text.Trim()) Items.Add(new NoteItem(text.Length > 0 ? text : "Out of usage", true));
         TurnFailed = true;
         LimitHit = true;
+        MarkTurnEnded();
         State = AgentState.Idle;
         // a flow runs on its own, and a turn sent at the reset that hits a limit again (a weekly one, say)
         // was already asked to carry on: both wait again without asking
@@ -1984,9 +2017,11 @@ public partial class AgentViewModel : ObservableObject
     {
         var text = Compose.Trim();
         if (text.Length == 0) return;
+        if (RunningOn is { } busy) { Activity = busy; return; } // the box is greyed; what's typed stays (AGE-0006)
         Compose = "";
         if (Wrap is not null) { Say(text, Wrap(text)); return; } // a Bench chat: it hears where Philip is
         _autoResumed = false; // the person's own turn: cut off, it is resumed again (WOR-0221)
+        ClaimToSend(); // another machine's, free now: carried on here, and its transcript says so
         Items.Add(new UserItem(text));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(text); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(text); return; } // its conversation is being copied in: goes after the resume
@@ -2066,6 +2101,7 @@ public partial class AgentViewModel : ObservableObject
         if (stopWaiting) _waitTimer?.Stop(); // ContinueAt stays saved: shown again, it waits again
         _slot?.TrySetResult(); // a pending one never starts now (let go, it sees it has ended)
         if (_bringingIn is not null) { _bringingIn = null; State = SessionId is not null ? AgentState.Saved : AgentState.Exited; } // its resume never starts
+        MarkTurnEnded();
         var s = _session;
         if (s is null) return;
         _session = null;

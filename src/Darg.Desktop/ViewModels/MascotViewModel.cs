@@ -151,7 +151,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         // finishing a turn count as live
         var held = _phone.Values.Concat(_finishing).ToHashSet();
         var listed = Live().Where(a => !a.Gone).Select(a => held.Contains(a) ? a.Listed() with { Live = true } : a.Listed());
-        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt);
+        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt, Machines.This());
         // a file that's there but wouldn't read (a pull writing it now) isn't gone: its write brings another read
         foreach (var id in changes.Removed.Where(id => !read.ByFolder.Keys.Any(f => File.Exists(AgentStore.PathOf(f, id)))))
         {
@@ -160,7 +160,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             if (Agent?.Id == id) Agent = null;
             ChatForgotten?.Invoke(id);
         }
-        foreach (var r in changes.Changed)
+        foreach (var r in changes.Changed.Concat(changes.TakenOver)) // AGE-0006: taken over on another machine, its session here ends too
         {
             var old = Live().FirstOrDefault(a => a.Id == r.Id);
             if (old is null) continue;
@@ -170,6 +170,9 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             old.End();
             foreach (var k in _open.Where(kv => kv.Value == old).Select(kv => kv.Key).ToList()) _open[k] = fresh;
             if (Agent == old) Agent = fresh;
+            foreach (var k in _phone.Where(kv => kv.Value == old).Select(kv => kv.Key).ToList()) _phone[k] = fresh;
+            _finishing.Remove(old);
+            if (changes.TakenOver.Contains(r)) fresh.NoteTakenOver();
             ChatReloaded?.Invoke(fresh);
         }
         var shown = new[] { StoreOf(ProjectId), AgentStore.ChatsFolder(null) }.Distinct(StringComparer.OrdinalIgnoreCase)

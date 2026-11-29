@@ -67,6 +67,13 @@ public sealed class AgentRecord
     /// <summary>Waiting to start under its project's cap (WOR-0245, <see cref="AgentCap"/>): the first message it will be
     /// sent when it starts. Loaded again, it waits again, in its place by <see cref="Created"/>. Null: it has started.</summary>
     public string? Pending { get; set; }
+    /// <summary>The machine that last ran it (AGE-0006): only that one carries it on after a usage reset, starts it from the
+    /// line or resumes it cut off; another lists it as running there while <see cref="TurnStarted"/> is set. Null: saved
+    /// before machines were marked, which counts as this machine's.</summary>
+    public MachineMark? Machine { get; set; }
+    /// <summary>When the turn running on <see cref="Machine"/> started; null between turns. Saved at once as a turn starts and
+    /// ends, so the mark goes out with the next sync.</summary>
+    public DateTimeOffset? TurnStarted { get; set; }
     public DateTime Created { get; set; }
     public DateTime Updated { get; set; }
     public List<ItemRecord> Items { get; set; } = [];

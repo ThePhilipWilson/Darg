@@ -55,6 +55,7 @@ public partial class MainViewModel : ObservableObject
             _reply = r => Avalonia.Threading.Dispatcher.UIThread.Post(() => FromArtifact(r));
             artifacts.Reply += _reply;
             artifacts.ListAgents = () => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ListAgents()).GetTask();
+            artifacts.Refuse = r => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => RefuseArtifact(r)).GetTask();
             artifacts.CloseAgents = ids => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => CloseAgents(ids)).GetTask();
             artifacts.FindPlugin = FindPlugin;
             artifacts.Theme = () => ThemeManager.Current.Colours;
@@ -84,6 +85,7 @@ public partial class MainViewModel : ObservableObject
         {
             artifacts.Reply -= _reply;
             if (artifacts.ListAgents?.Target == this) artifacts.ListAgents = null;
+            if (artifacts.Refuse?.Target == this) artifacts.Refuse = null;
             if (artifacts.CloseAgents?.Target == this) artifacts.CloseAgents = null;
             if (artifacts.FindPlugin?.Target == this) artifacts.FindPlugin = null;
             artifacts.Api.Clear();
@@ -141,9 +143,25 @@ public partial class MainViewModel : ObservableObject
             project?.Artifacts?.Tell($"\"{title}\" sent something, but the agent that made it is no longer listed, so it went nowhere.");
             return;
         }
+        if (agent.RunningOn is { } on) { project.Artifacts?.Tell(ArtifactRefusal(title, agent, on)); return; } // refused already, normally (AGE-0006)
         agent.Say($"From artifact \"{title}\":\n{r.Text}", $"From artifact \"{title}\" ({file}):\n{r.Text}");
         project.Artifacts?.Tell($"Sent to {agent.Name}.");
     }
+
+    /// <summary>Why what an artifact page sends can't go to the agent that made it (AGE-0006: it runs on another machine), said
+    /// to the page as the send's refusal and in the Artifacts section; null when it can go.</summary>
+    string? RefuseArtifact(ArtifactReply r)
+    {
+        var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
+        if (project?.Agents?.Find(r.Agent) is not { RunningOn: { } on } agent) return null;
+        var file = Path.Combine(ArtifactStore.Folder(r.Project), r.Agent, r.File);
+        var why = ArtifactRefusal(File.Exists(file) ? ArtifactStore.Title(file) : r.File, agent, on);
+        project.Artifacts?.Tell(why);
+        return why;
+    }
+
+    static string ArtifactRefusal(string title, AgentViewModel agent, string on) =>
+        $"\"{title}\" sent something, but {agent.Name} is {char.ToLowerInvariant(on[0])}{on[1..]}, so it wasn't sent. Send again once that turn ends, or take it over in Agents.";
 
     /// <summary>Every project's agents, for Fettle: which project, id, name, state, card, and whether a session is open.</summary>
     /// <summary>The agents as JSON: every project's, or only <paramref name="only"/>'s.</summary>
@@ -155,10 +173,14 @@ public partial class MainViewModel : ObservableObject
                 list.Add(new System.Text.Json.Nodes.JsonObject
                 {
                     ["project"] = p.Config.Name, ["projectId"] = p.Config.Id, ["id"] = a.Id, ["name"] = a.Name, ["state"] = a.State.ToString().ToLowerInvariant(),
-                    ["doing"] = a.Activity, ["open"] = a.Open, ["card"] = a.CardId, ["flow"] = a.Flow?.Status,
+                    ["doing"] = a.Activity, ["open"] = a.Open, ["card"] = a.CardId, ["flow"] = a.Flow?.Status, ["runningOn"] = RunningOnJson(a),
                 });
         return list.ToJsonString();
     }
+
+    /// <summary>AGE-0006: where an agent runs, when that's another machine mid-turn: machine (as said on screen), since (ISO time)
+    /// and text ("Running on the PC since 14:02"). Null when it runs here or nowhere.</summary>
+    internal static System.Text.Json.Nodes.JsonObject? RunningOnJson(AgentViewModel? a) => a?.RunningMark?.ToJson();
 
     /// <summary>Fettle asked to close these agents' sessions: close them, and say what happened to each.</summary>
     string CloseAgents(IReadOnlyList<string> ids)
@@ -829,8 +851,7 @@ public partial class ProjectViewModel : ObservableObject
             // WOR-0124: an answer with no done/back/stay goes to the agent that asked if it's still listed, else to a new card agent
             Board.DecisionToAgent = (card, file, decision, answer, notes) =>
             {
-                var asker = decision.AgentId is { } aid ? Agents.Find(aid) : null;
-                asker ??= Agents.Agents.Where(a => a.CardId == card.Id && a.SessionId is not null).MaxBy(a => a.Created);
+                var asker = Agents.AskerOf(card.Id, decision.AgentId);
                 if (asker is not null && asker.SessionId is not null)
                 {
                     // one mid-turn gets it when the turn ends, as a message typed then would
@@ -842,6 +863,9 @@ public partial class ProjectViewModel : ObservableObject
                 var prompt = CardDecision.AnswerPreface(decision, answer, notes) + Environment.NewLine + Environment.NewLine + CardPrompt(card, file, [], id);
                 Watch(Agents.Start(prompt, CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (answered)", job: CardJob(card), id: id, purpose: AgentPurposes.Work));
             };
+            // AGE-0006: an answer for an agent running on the other machine is refused, saying so, before anything is written
+            Board.DecisionRefusal = (card, decision) => Agents.AskerOf(card.Id, decision.AgentId)?.RunningOn is { } on
+                ? $"Not answered: the agent that asked is {char.ToLowerInvariant(on[0])}{on[1..]}. Answer once that turn ends, or take it over in Agents." : null;
             Board.DecisionSettled = (card, decision, notes) =>
             {
                 Reports!.SettledFromBoard(card, decision, notes);

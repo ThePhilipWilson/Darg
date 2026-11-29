@@ -131,6 +131,24 @@
                   AutomationProperties.Name="Start now" ToolTip.Tip="Start it now, past the project's most agents at once"/>
           <TextBlock Classes="small" Foreground="{DynamicResource Accent}" Text="{Binding Activity}" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>
+        <!-- running on the other machine (AGE-0006): nothing is sent from here until its turn there ends, or it is taken over
+             (the plan's first Question: asked once, inline) -->
+        <DockPanel IsVisible="{Binding RunningElsewhere}">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+            <Button Content="Take over" Command="{Binding AskTakeOverCommand}" Padding="8,2" IsVisible="{Binding !ConfirmingTakeOver}"
+                    AutomationProperties.Name="Take over"
+                    ToolTip.Tip="Make this agent this machine's, for when the other machine went to sleep or crashed mid-turn. That machine ends its session when it sees this."/>
+            <Button Classes="primary" Content="Take over now" Command="{Binding TakeOverCommand}" Padding="8,2" IsVisible="{Binding ConfirmingTakeOver}"
+                    AutomationProperties.Name="Take over now"/>
+            <Button Content="Cancel" Command="{Binding CancelTakeOverCommand}" Padding="8,2" IsVisible="{Binding ConfirmingTakeOver}"
+                    AutomationProperties.Name="Cancel take over"/>
+          </StackPanel>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="small" Foreground="{DynamicResource Accent}" Text="{Binding RunningOn}" TextWrapping="Wrap"/>
+            <TextBlock Classes="dim small" TextWrapping="Wrap" IsVisible="{Binding ConfirmingTakeOver}"
+                       Text="{Binding OtherMachine, StringFormat='Take it over? If its turn is really still running on {0}, that turn is cut off there.'}"/>
+          </StackPanel>
+        </DockPanel>
         <!-- out of usage: Darg waits for the limit to reset and then tells the agent to carry on (no AI runs meanwhile) -->
         <DockPanel IsVisible="{Binding LimitHit}">
           <Button DockPanel.Dock="Right" Classes="primary" Content="↻ Continue after reset" Command="{Binding ContinueAfterResetCommand}" Padding="8,2"
@@ -187,7 +205,8 @@
       </Panel>
 
       <Border Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">
-        <DockPanel>
+        <!-- greyed while it runs on the other machine (AGE-0006), saying why -->
+        <DockPanel IsEnabled="{Binding CanCompose}">
           <Button DockPanel.Dock="Right" Classes="primary" Content="Send" Command="{Binding SendCommand}" Margin="8,0,0,0" VerticalAlignment="Bottom"/>
           <Button DockPanel.Dock="Right" Content="✗ Mistake" Command="{Binding MistakeCommand}" Margin="8,0,0,0" VerticalAlignment="Bottom"
                   IsVisible="{Binding MistakeLogFile, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="Log a mistake"
@@ -196,7 +215,7 @@
                   ToolTip.Tip="Ask this agent for a canvas (claude-draw). What you've typed says what it's about; the drawing comes back here."/>
           <Button DockPanel.Dock="Right" Content="🎙" views:Dictation.Target="{Binding #ComposeBox}" Margin="8,0,0,0" VerticalAlignment="Bottom"
                   AutomationProperties.Name="Dictate"/>
-          <TextBox x:Name="ComposeBox" Text="{Binding Compose}" PlaceholderText="Message this agent… (Enter sends, Shift+Enter for a new line)"
+          <TextBox x:Name="ComposeBox" Text="{Binding Compose}" PlaceholderText="{Binding ComposeHint}"
                    AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" views:EnterSends.Command="{Binding SendCommand}"/>
         </DockPanel>
       </Border>

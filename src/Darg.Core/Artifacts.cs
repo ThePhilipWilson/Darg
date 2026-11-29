@@ -165,6 +165,9 @@ public sealed class ArtifactServer : IDisposable
     /// <summary>The Darg API's address, token included: POST to this plus /&lt;command&gt; runs one. Agents get it as DARG_API.</summary>
     public string ApiUrl => $"{Root}api/{_token}";
     public event Action<ArtifactReply>? Reply;
+    /// <summary>Set by the app: why a page's send can't go to its agent (AGE-0006: it runs on another machine), or null when it
+    /// can. A refused send answers 409 with the reason as text, so <c>darg.send()</c> resolves false.</summary>
+    public Func<ArtifactReply, Task<string?>>? Refuse { get; set; }
     /// <summary>Set by the app: the agents it runs, as JSON (GET /agents/&lt;token&gt;). Fettle reads it.</summary>
     public Func<Task<string>>? ListAgents { get; set; }
     /// <summary>Set by the app: close these agents' sessions and say what happened (POST /agents/&lt;token&gt;/close,
@@ -357,7 +360,14 @@ public sealed class ArtifactServer : IDisposable
         if (n > MaxReply) { ctx.Response.StatusCode = 413; return; }
         var text = Encoding.UTF8.GetString(buf, 0, n);
         if (Reply is null) { ctx.Response.StatusCode = 503; return; }
-        Reply(new ArtifactReply(project, agent, file, text));
+        var reply = new ArtifactReply(project, agent, file, text);
+        if (Refuse is { } refuse && await refuse(reply) is { } why)
+        {
+            ctx.Response.StatusCode = 409;
+            await Write(ctx.Response, Encoding.UTF8.GetBytes(why), "text/plain; charset=utf-8");
+            return;
+        }
+        Reply(reply);
         ctx.Response.StatusCode = 204;
     }
 

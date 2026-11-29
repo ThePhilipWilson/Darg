@@ -51,7 +51,10 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
     public bool Drafted => AskedBy.Contains("drafted", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The id of the agent that asked, when the Asked by line names one.</summary>
-    public string? AgentId => AgentIdRx().Match(AskedBy) is { Success: true } m ? m.Groups[1].Value : null;
+    public string? AgentId => AgentOf(AskedBy);
+
+    /// <summary>The agent id an Asked by line names, if any.</summary>
+    public static string? AgentOf(string askedBy) => AgentIdRx().Match(askedBy) is { Success: true } m ? m.Groups[1].Value : null;
 
     /// <summary>The option whose label is this answer (case aside), or null for an answer of the person's own.</summary>
     public DecisionOption? OptionFor(string answer) =>

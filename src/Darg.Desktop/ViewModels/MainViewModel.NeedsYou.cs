@@ -40,6 +40,10 @@ public partial class MainViewModel
         });
         var read = await Task.Run(() => boards.Select(b => (b.Id, b.Name, Cards: CardIndex.Read(b.Boards))).ToList());
         var decisions = await Task.Run(() => read.SelectMany(b => Decisions(b.Id, b.Name, b.Cards)).ToList());
+        // AGE-0006: a decision whose answer would go to an agent running on another machine says so (decide refuses it)
+        decisions = await Dispatcher.UIThread.InvokeAsync(() => decisions.Select(d =>
+            Projects.FirstOrDefault(p => p.Config.Id == d.Project)?.Agents?.AskerOf(d.Card!, CardDecision.AgentOf(d.AskedBy))?.RunningMark is { } on
+                ? d with { RunningOn = on } : d).ToList());
         var titles = read.ToDictionary(b => b.Id, b => b.Cards.GroupBy(c => c.Card.Id).ToDictionary(g => g.Key, g => g.First().Card.Title));
         var all = asks.Select(x => x.Card is { } c && titles.TryGetValue(x.Project, out var t) && t.TryGetValue(c, out var title) ? x with { CardTitle = title } : x)
                       .Concat(decisions);

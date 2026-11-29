@@ -42,7 +42,7 @@ public partial class MainViewModel
                     string.Join(", ", Enum.GetNames<Section>()) + "; card an ID (opens its panel), doc a path or name in the project's docs, " +
                     "agent an agent id, artifact a file path. With only project, switches to its tab.", Show);
         Add("agents", "a project's agents: {project}, or {} for every project's (only when Philip asks about all of them). Each: project, id, name, state, " +
-                      "what it's doing, open (session running), card, flow.", a => ListAgents(a.Get("project") is null ? null : FindProject(a)));
+                      "what it's doing, open (session running), card, flow, runningOn (machine, since, text: set while a turn of it runs on another machine, which refuses say).", a => ListAgents(a.Get("project") is null ? null : FindProject(a)));
         Add("cards", CardsUsage, Cards);
         Add("card", CardUsage, OneCard);
         Add("agent", "one agent: {id, last?, since?}. Its details and transcript: the last n entries (default 20), or with since every entry from that index on " +
@@ -351,6 +351,7 @@ public partial class MainViewModel
         {
             ["project"] = p.Config.Id, ["id"] = agent.Id, ["name"] = agent.Name, ["state"] = agent.StateText, ["status"] = agent.State.ToString().ToLowerInvariant(),
             ["activity"] = agent.Activity, ["open"] = agent.Open, ["card"] = agent.CardId, ["cwd"] = agent.Cwd, ["flow"] = agent.Flow?.Status,
+            ["runningOn"] = RunningOnJson(agent),
             ["total"] = total, ["next"] = from + count, ["items"] = items,
         });
     }
@@ -670,6 +671,8 @@ public partial class MainViewModel
         var text = a.Need("text");
         if (agent.IsPending)
             throw new ApiError($"\"{agent.Name}\" hasn't started yet ({agent.StateText}): it starts once one of the project's agents stops. Send when it has started.");
+        if (agent.RunningOn is { } on) // AGE-0006: only the machine running its turn can send it anything
+            throw new ApiError($"\"{agent.Name}\" is {char.ToLowerInvariant(on[0])}{on[1..]}: nothing can be sent to it here until that turn ends, or it is taken over in Agents.");
         if (agent.State is AgentState.Starting or AgentState.Working && !string.Equals(a.Get("queue"), "true", StringComparison.OrdinalIgnoreCase))
             throw new ApiError($"\"{agent.Name}\" is mid-turn ({agent.StateText}); send when it's done, or with queue true for it to read mid-turn.");
         agent.Say(text, text);

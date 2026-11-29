@@ -1203,6 +1203,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// while an agent is at work on the card), so the answer goes to the agent that asked, else to a new card agent.
     /// Passed the card, its file, the decision, the answer and the notes.</summary>
     public Action<Card, string, CardDecision, string, string>? DecisionToAgent { get => _parent is null ? field : _parent.DecisionToAgent; set; }
+    /// <summary>Why an answer can't go to the agent it would (AGE-0006: it runs on another machine); null when it can.</summary>
+    public Func<Card, CardDecision, string?>? DecisionRefusal { get => _parent is null ? field : _parent.DecisionRefusal; set; }
 
     /// <summary>Set by the project (WOR-0124): a card's decision was settled from the board (the card, the decision
     /// report's new state, the notes), so its report and its notification follow.</summary>
@@ -1263,6 +1265,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (action == DecisionAction.Back && HolderOf(card.Id, asking) is not null) action = DecisionAction.Agent;
         if (action == DecisionAction.Back && recorded is null && notes.Trim().Length == 0) return "Say what's wrong first: the agent works from your notes.";
         if ((action == DecisionAction.Back && Rework is null) || (action == DecisionAction.Agent && DecisionToAgent is null)) return "This board can't start agents.";
+        if (action == DecisionAction.Agent && DecisionRefusal?.Invoke(card, decision) is { } refused) return refused;
         // a decision shown but not answered in the file would stay open and come back with the card (WOR-0124 QA)
         try { if (recorded is not null && CardDecision.Answer(file, label, notes, DateTime.Now) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't write the answer into the card: {e.Message}"; }
