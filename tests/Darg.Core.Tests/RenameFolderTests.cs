@@ -32,6 +32,7 @@ public sealed class RenameFolderTests : IDisposable
             $"{{\"projects\":[{{\"repos\":[\"{fwd}\"],\"boards\":\"{fwd}/.darg/tasks\",\"other\":\"{sibling.Replace('\\', '/')}\"}}]}}");
         Directory.CreateDirectory(Path.Combine(inst, "agents", "p"));
         File.WriteAllText(Path.Combine(inst, "agents", "p", "a.json"), $"{{\"cwd\":\"{from.Replace("\\", "\\\\")}\\\\.claude\\\\worktrees\\\\wt1\"}}");
+        File.WriteAllText(Path.Combine(inst, "agents", "p", "b.json"), "{\"cwd\":\"{repo:Workbench}/.claude/worktrees/wt1\"}"); // AGE-0001's tokens
 
         var claude = Path.Combine(_dir, "claude");
         string Mangle(string p) => System.Text.RegularExpressions.Regex.Replace(p, "[^A-Za-z0-9]", "-");
@@ -59,6 +60,7 @@ public sealed class RenameFolderTests : IDisposable
         Assert.Contains($"\"{to.Replace('\\', '/')}/.darg/tasks\"", json);
         Assert.Contains(sibling.Replace('\\', '/'), json); // the sibling isn't the folder
         Assert.Contains(to.Replace("\\", "\\\\") + "\\\\.claude", File.ReadAllText(Path.Combine(inst, "agents", "p", "a.json")));
+        Assert.Contains("{repo:Darg}/.claude/worktrees/wt1", File.ReadAllText(Path.Combine(inst, "agents", "p", "b.json")));
         Assert.True(File.Exists(Path.Combine(inst, "instance.json.pre-rename")));
 
         Assert.True(Directory.Exists(Path.Combine(claude, "projects", Mangle(to))));

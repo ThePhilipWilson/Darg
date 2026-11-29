@@ -38,6 +38,9 @@ public static class ProjectData
         return p?.Repos.FirstOrDefault(Directory.Exists) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
     }
 
+    /// <summary>The instance's projects as instance.json lists them (none if it won't read), from the same cache.</summary>
+    public static IReadOnlyList<ProjectConfig> Projects(string instanceFolder) => Config(instanceFolder)?.Projects ?? [];
+
     /// <summary>The instance's config, read again only when instance.json changes (paths are asked for constantly).</summary>
     static InstanceConfig? Config(string instanceFolder)
     {
@@ -205,8 +208,14 @@ public static class ProjectData
         var agents = AgentStore.Folder(projectId, instance);
         if (!Directory.Exists(agents)) return;
         string[] Forms(string p) => [p, p.Replace('\\', '/'), p.Replace("\\", "\\\\")];
-        var from = Forms(Path.GetFullPath(old).TrimEnd('\\', '/'));
-        var to = Forms(Path.GetFullPath(target).TrimEnd('\\', '/'));
+        var oldFull = Path.GetFullPath(old).TrimEnd('\\', '/');
+        var targetFull = Path.GetFullPath(target).TrimEnd('\\', '/');
+        var from = Forms(oldFull);
+        var to = Forms(targetFull);
+        // records written since AGE-0001 hold the folders as tokens ({instance}/projects/x, {darg}): those too
+        var tokens = PathTokens.ForStore(agents);
+        var (tokOld, tokTarget) = (tokens.Tokenise(oldFull), tokens.Tokenise(targetFull));
+        if (tokOld != oldFull && tokOld != tokTarget) { from = [.. from, tokOld]; to = [.. to, tokTarget]; }
         foreach (var file in Directory.GetFiles(agents, "*.json"))
         {
             try

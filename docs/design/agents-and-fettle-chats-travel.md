@@ -72,6 +72,18 @@ A project's saved agents and Fettle chats live in its `.darg` with their picture
 
 **Answer:** The transcript as a file, named in its first message with the last few exchanges quoted (Philip, 2026-11-24)
 
+### A saved agent's arguments hold paths inside text too (the artifact briefing passed with `--append-system-prompt`). Are those tokenised?
+- **Yes, up to the first space or quote, and read back with forward slashes**: the briefing names the right folders on the other machine; forward slashes read on Windows and stay valid inside JSON. A path with a space in it inside text keeps the part after the space as it was.
+- **Only strings that are a path from their start**: simpler, but a carried-on agent's briefing points at the PC's folders.
+
+**Answer:** Yes, up to the first space or quote, and read back with forward slashes (decided by agent, AGE-0001, 2026-11-29)
+
+### Which repos are roots for Fettle's chats, which work across every project?
+- **Every project's repos**, the first of two with one folder name winning (the other stays a plain path): a chat's cwd and folders travel until the Fettle-chats card rebuilds its args.
+- **None**: only `{instance}` and `{home}`.
+
+**Answer:** Every project's repos (decided by agent, AGE-0001, 2026-11-29)
+
 ## Design
 
 ### What it builds on

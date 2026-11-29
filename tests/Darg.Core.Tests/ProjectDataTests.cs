@@ -160,5 +160,21 @@ public sealed class ProjectDataTests : IDisposable
         Assert.True(File.Exists(board));
     }
 
+    [Fact]
+    public void Migrate_repoints_saved_agents_whose_paths_are_tokens()
+    {
+        var (instance, repo) = Setup();
+        var old = Legacy(instance);
+        var store = AgentStore.Folder("p", instance);
+        AgentStore.Save(store, new AgentRecord { Id = "a1", Cwd = repo, Args = ["--add-dir", Path.Combine(old, "artifacts", "a1"), "--add-dir", Path.Combine(old, "reports")] });
+        Assert.Contains("{instance}/projects/p/artifacts/a1", File.ReadAllText(Path.Combine(store, "a1.json"))); // AGE-0001
+
+        ProjectData.Migrate(instance);
+
+        var saved = Assert.Single(AgentStore.List(store));
+        Assert.Equal(Path.Combine(repo, ".darg", "artifacts", "a1"), saved.Args[1]);
+        Assert.Equal(Path.Combine(repo, ".darg", "reports"), saved.Args[3]);
+    }
+
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 }

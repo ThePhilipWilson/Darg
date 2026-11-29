@@ -19,6 +19,8 @@ public sealed class ItemRecord
     public string? Result { get; set; }
     /// <summary>A tool step's preview images (files), shown again when the transcript comes back.</summary>
     public List<string>? Images { get; set; }
+
+    internal ItemRecord Copy() => (ItemRecord)MemberwiseClone();
 }
 
 /// <summary>What an agent was started for (WOR-0110), so a running one can be recognised: a card in QA shows Run QA
@@ -79,7 +81,9 @@ public sealed class AgentRecord
     }
 }
 
-/// <summary>Saved agents, one JSON file each, in the instance's folder: agents/&lt;project id&gt;/&lt;agent id&gt;.json.</summary>
+/// <summary>Saved agents, one JSON file each, in the instance's folder: agents/&lt;project id&gt;/&lt;agent id&gt;.json.
+/// Paths in them are written as tokens and read back as this machine's (<see cref="PathTokens"/>, AGE-0001), with the
+/// roots <see cref="PathTokens.ForStore"/> finds for the folder unless the caller gives its own.</summary>
 public static class AgentStore
 {
     static readonly JsonSerializerOptions Json = new()
@@ -94,47 +98,49 @@ public static class AgentStore
     /// <summary>Save now. An older save of it still waiting in the background is dropped; one being written as this
     /// is called would land after this and undo it, so then this save waits its turn behind it instead (WOR-0232:
     /// waiting for the writer here held the UI thread up to 10 s).</summary>
-    public static void Save(string folder, AgentRecord r)
+    public static void Save(string folder, AgentRecord r, PathTokens? tokens = null)
     {
         var path = Path.Combine(folder, r.Id + ".json");
+        tokens ??= PathTokens.ForStore(folder);
         lock (Gate)
         {
             Waiting.Remove(path);
             Deleted.Remove(path);
-            if (_inHand == path) { Queue(path, r); return; }
+            if (_inHand == path) { Queue(path, r, tokens); return; }
         }
-        Write(path, r);
+        Write(path, r, tokens);
     }
 
-    static void Write(string path, AgentRecord r)
+    static void Write(string path, AgentRecord r, PathTokens tokens)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(r, Json));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(tokens.Tokenise(r), Json));
         File.Move(tmp, path, overwrite: true); // never a half-written file
     }
 
     /// <summary>The saved agents, newest first; a file that won't read is skipped, not fatal. Saves still waiting
     /// to be written (and the one being written) are listed as they will be, without waiting for the writer, which
     /// stays busy as long as agents keep saving (WOR-0232: waiting here froze the window for up to 10 s).</summary>
-    public static List<AgentRecord> List(string folder)
+    public static List<AgentRecord> List(string folder, PathTokens? tokens = null)
     {
         // what's in the background first: a save written while the files are read is then in one or the other
         Dictionary<string, AgentRecord> pending = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> deleted = new(StringComparer.OrdinalIgnoreCase);
         lock (Gate)
         {
-            foreach (var (path, r) in Waiting) if (In(folder, path)) pending[Path.GetFullPath(path)] = r;
+            foreach (var (path, w) in Waiting) if (In(folder, path)) pending[Path.GetFullPath(path)] = w.Record;
             if (_inHand is { } p && _inHandRecord is { } h && In(folder, p) && !Deleted.Contains(p)) pending.TryAdd(Path.GetFullPath(p), h);
             foreach (var d in Deleted) if (In(folder, d)) deleted.Add(Path.GetFullPath(d));
         }
         var list = pending.Values.Select(Copy).ToList();
         if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
+        tokens ??= PathTokens.ForStore(folder);
         foreach (var f in Directory.GetFiles(folder, "*.json"))
         {
             var full = Path.GetFullPath(f);
             if (pending.ContainsKey(full) || deleted.Contains(full)) continue; // newer in hand, or going
-            try { if (JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(f), Json) is { Id.Length: > 0 } r) list.Add(r); }
+            try { if (JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(f), Json) is { Id.Length: > 0 } r) list.Add(tokens.Expand(r)); }
             catch (Exception e) when (e is JsonException or IOException) { }
         }
         return list.OrderByDescending(r => r.Updated).ToList();
@@ -165,7 +171,7 @@ public static class AgentStore
     // (a snapshot), and written here; only the newest record of each agent waiting is written.
 
     static readonly object Gate = new();
-    static readonly Dictionary<string, AgentRecord> Waiting = [];
+    static readonly Dictionary<string, (AgentRecord Record, PathTokens Tokens)> Waiting = [];
     /// <summary>Deleted while being written: the writer deletes the file again once its write lands.</summary>
     static readonly HashSet<string> Deleted = new(StringComparer.OrdinalIgnoreCase);
     static Task _writer = Task.CompletedTask;
@@ -176,20 +182,21 @@ public static class AgentStore
     internal static Action<string>? BeforeWrite;
 
     /// <summary>Save in the background: returns at once. <see cref="Flush"/> waits for every save to be written.</summary>
-    public static void SaveLater(string folder, AgentRecord r)
+    public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null)
     {
         var path = Path.Combine(folder, r.Id + ".json");
+        tokens ??= PathTokens.ForStore(folder);
         lock (Gate)
         {
             Deleted.Remove(path); // saved again after a delete: this save stands
-            Queue(path, r);
+            Queue(path, r, tokens);
         }
     }
 
     /// <summary>Under <see cref="Gate"/>: put a record in the queue and make sure the writer is running.</summary>
-    static void Queue(string path, AgentRecord r)
+    static void Queue(string path, AgentRecord r, PathTokens tokens)
     {
-        Waiting[path] = r;
+        Waiting[path] = (r, tokens);
         if (_writing) return;
         _writing = true;
         _writer = Task.Run(WriteWaiting);
@@ -200,17 +207,18 @@ public static class AgentStore
         while (true)
         {
             AgentRecord r;
+            PathTokens tokens;
             string path;
             lock (Gate)
             {
                 if (Waiting.Count == 0) { _writing = false; _inHand = null; _inHandRecord = null; return; }
-                (path, r) = Waiting.First();
+                (path, (r, tokens)) = Waiting.First();
                 Waiting.Remove(path);
                 _inHand = path;
                 _inHandRecord = r;
             }
             BeforeWrite?.Invoke(path);
-            try { Write(path, r); }
+            try { Write(path, r, tokens); }
             catch (Exception) { /* a failed save must never take the agent down */ }
             lock (Gate)
             {

@@ -42,8 +42,12 @@ function Mangle([string]$path) { $path -replace '[^A-Za-z0-9]', '-' }
 $forms = @($From, ($From -replace '\\', '/'), ($From -replace '\\', '\\')) | Select-Object -Unique
 $news = @{}
 foreach ($f in $forms) { $news[$f] = if ($f.Contains('/')) { $To -replace '\\', '/' } elseif ($f.Contains('\\')) { $To -replace '\\', '\\' } else { $To } }
+# Saved agents name a repo by its folder's name as a token (AGE-0001: {repo:Workbench}/docs), so that changes too
+$oldToken = '{repo:' + (Split-Path -Leaf $From) + '}'
+$newToken = '{repo:' + (Split-Path -Leaf $To) + '}'
 function Repath([string]$text) {
     foreach ($f in $forms) { $text = [regex]::Replace($text, [regex]::Escape($f) + '(?![\w-])', { param($m) $news[$f] }.GetNewClosure(), 'IgnoreCase') }
+    if ($oldToken -ne $newToken) { $text = $text.Replace($oldToken, $newToken) }
     $text
 }
 
