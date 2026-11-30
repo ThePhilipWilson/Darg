@@ -60,6 +60,8 @@ public partial class MainWindow : Window
             else if (kind == Avalonia.Input.PointerUpdateKind.XButton2Pressed) { vm.GoForward(); e.Handled = true; }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
 
+        Views.RightDragScroll.Attach(this); // right-button drag scrolls the view under the pointer (WOR-0250)
+
         // the chat keeps to its newest line as it grows (Views.StickToBottom), whichever chat it is and
         // however it got there; opening the bubble or switching chats starts at the bottom
         vm.Mascot.PropertyChanged += (_, e) =>
