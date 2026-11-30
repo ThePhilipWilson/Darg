@@ -23,6 +23,8 @@ public partial class UsageViewModel : ObservableObject
         _meterChanged = () => Dispatcher.UIThread.Post(Refresh);
         _meter.Changed += _meterChanged;
         _meter.Attach();
+        TokenLedger.Shared.Attach(); // where each agent turn's tokens are filed, for the breakdown (WOR-0249)
+        Breakdown = new TokenBreakdownViewModel(meter: _meter);
         _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _tick.Tick += (_, _) => { Refresh(); ReadWork(); };
         _tick.Start();
@@ -34,6 +36,9 @@ public partial class UsageViewModel : ObservableObject
     }
 
     readonly Action _meterChanged;
+
+    /// <summary>What a click on the bar opens (WOR-0249): where the tokens went.</summary>
+    public TokenBreakdownViewModel Breakdown { get; }
 
     /// <summary>The window has closed: the shared meter and the timer let go of this (WOR-0226).</summary>
     public void Stop()
@@ -121,6 +126,7 @@ public partial class UsageViewModel : ObservableObject
         if (week is not null) lines.Add(Line("Week", week, weekUsed, now));
         if (_meter.SeenAt is { } at)
             lines.Add($"As of {UsageMeter.Ago(at, now)}: the last turn any of Darg's agents took. Use in a terminal shows here after Darg's next turn.");
+        lines.Add("Click for where the tokens went.");
         Tip = string.Join("\n", lines);
     }
 

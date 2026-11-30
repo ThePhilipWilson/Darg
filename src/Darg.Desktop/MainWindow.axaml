@@ -69,9 +69,10 @@
                       VerticalAlignment="Center" Margin="0,0,6,0" ToolTip.Tip="{Binding Usage.OptimiseTip}"
                       AutomationProperties.Name="Optimise tokens"/>
         <!-- Claude usage (WOR-0069): the 5-hour window as a bar, the time until it resets, and the week; today's Claude time sits to its left -->
-        <Border DockPanel.Dock="Right" IsVisible="{Binding Usage.Visible}" Background="Transparent" VerticalAlignment="Center"
-                Margin="0,0,12,0" Padding="4,2" ToolTip.Tip="{Binding Usage.Tip}" AutomationProperties.Name="Claude usage"
-                chrome:WindowDecorationProperties.ElementRole="User"
+        <!-- a click opens where the tokens went (WOR-0249): Darg's agents' turns by project, agent, queue, card, kind and model -->
+        <Button x:Name="UsageButton" Classes="header" DockPanel.Dock="Right" IsVisible="{Binding Usage.Visible}" Background="Transparent"
+                VerticalAlignment="Center" Margin="0,0,12,0" Padding="4,2" ToolTip.Tip="{Binding Usage.Tip}" AutomationProperties.Name="Claude usage"
+                chrome:WindowDecorationProperties.ElementRole="User" Cursor="Hand"
                 Opacity="{Binding Usage.Opacity}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Border Width="64" Height="6" CornerRadius="3" Background="{DynamicResource Line}" VerticalAlignment="Center" ClipToBounds="True">
@@ -90,7 +91,58 @@
                        IsVisible="{Binding Usage.Timer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             <TextBlock Classes="dim small" Text="{Binding Usage.Week}" VerticalAlignment="Center"/>
           </StackPanel>
-        </Border>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="wide">
+              <StackPanel Width="500" Spacing="6" x:DataType="vm:TokenBreakdownViewModel">
+                <DockPanel>
+                  <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Periods}" SelectedItem="{Binding Period}"
+                            AutomationProperties.Name="Token period" ToolTip.Tip="The 5-hour window the bar shows, today from 04:00, or the week"/>
+                  <TextBlock Text="Where the tokens went" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Classes="small" Text="{Binding Summary}" TextWrapping="Wrap"/>
+                <TextBlock Classes="dim small" Text="Reading the ledger…" IsVisible="{Binding Loading}"/>
+                <TextBlock Classes="dim small" TextWrapping="Wrap"
+                           Text="Darg's own agents only: use in a terminal and Haiku's one-line answers (model picks, titles) aren't counted. Shares are by cost at API prices, which weighs models and token kinds roughly as usage does."/>
+                <ScrollViewer MaxHeight="520" HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding Groups}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:TokenGroupViewModel">
+                        <StackPanel Spacing="1" Margin="0,8,0,0">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="4,0,0,2"/>
+                          <ItemsControl ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:TokenRowViewModel">
+                                <Button Classes="header" Command="{Binding OpenCommand}" IsHitTestVisible="{Binding CanOpen}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="4,3"
+                                        ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Label}">
+                                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                                    <StackPanel>
+                                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                      <TextBlock Classes="dim small" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" TextTrimming="CharacterEllipsis"/>
+                                      <TextBlock Classes="small" Text="{Binding Gone}" IsVisible="{Binding HasGone}" Foreground="{DynamicResource Bad}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Width="90" Height="6" CornerRadius="3" Background="{DynamicResource Line}"
+                                            VerticalAlignment="Center" ClipToBounds="True">
+                                      <Border HorizontalAlignment="Left" Width="{Binding BarFill}" CornerRadius="3" Background="{DynamicResource Accent}"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="2" Width="36" TextAlignment="Right" Text="{Binding Share}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="3" Width="104" TextAlignment="Right" Classes="dim small" Text="{Binding Amount}" VerticalAlignment="Center"/>
+                                  </Grid>
+                                </Button>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <Button Classes="header" Content="{Binding MoreLabel}" Command="{Binding ShowAllCommand}" IsVisible="{Binding HasMore}"
+                                  Padding="4,1" FontSize="12" Foreground="{DynamicResource Accent}"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <!-- today's Claude time, from claude-code-timer's timings (WOR-0069) -->
         <Border DockPanel.Dock="Right" IsVisible="{Binding Usage.Today, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                 Background="Transparent" VerticalAlignment="Center" Margin="0,0,6,0" Padding="4,2" ToolTip.Tip="{Binding Usage.TodayTip}"

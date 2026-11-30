@@ -108,7 +108,11 @@ public partial class MainViewModel
                      "{} says which is on. Only when Philip asks.", SetThemeApi);
         Add("optimise-tokens", "the header's Optimise tokens toggle: {on: true|false} turns it on (every agent one model down and at no more than " +
                                "medium effort, running ones from their next turn) or off; {} says whether it's on. Only when Philip asks.", OptimiseTokensApi);
-        Add("max-agents", "a project's most agents at work at once (WOR-0245; Setup's box): {project} says it and how many are at work and waiting; " +
+        api.Add("token-use", "where the tokens went (WOR-0249; what a click on the header's usage bar shows): {period?: window (the 5-hour window, default) " +
+                             "| today | week, by?: project|agent|queue|card|kind|model (default every one), top?: rows each (10)}. Darg's agents' turns, heaviest first, " +
+                             "each with its share (by cost at API prices), tokens, turns and cost. Terminal use isn't in it.",
+            a => Task.Run(() => Json(TokenBreakdown.Report(a))));
+        Add("max-agents","a project's most agents at work at once (WOR-0245; Setup's box): {project} says it and how many are at work and waiting; " +
                           "{project, max} sets it (0 or none: no limit). Past it, a new agent waits to start, then starts by itself as one stops. Only when Philip asks.", MaxAgentsApi);
         Add("push", "phone notifications through ntfy (AND-0006): {} says how they stand; {topic: new} turns them on with a fresh secret topic " +
                     "(or {topic, server?, token?} for a given one), {off: true} turns them off. Philip subscribes to the topic in the ntfy app; a card waiting on a decision " +

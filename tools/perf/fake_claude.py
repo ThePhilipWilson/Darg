@@ -39,11 +39,18 @@ no CLAUDE_CONFIG_DIR nothing is written (the real ~/.claude is left alone). A st
 
 FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to "the slow one, reworded."), as a
               planner asked about another part might touch the part the person is answering in
+
+Every result line carries modelUsage as the real CLI's does (WOR-0249): one model ("claude-fake", or --model's), its
+totals counted from the process's start, growing by 1000 input, 200 output, 5000 cache read, 800 cache write tokens and
+$0.01 a turn.
 """
 import json, os, re, subprocess, sys, threading, time
 
 args = sys.argv[1:]
 lock = threading.Lock()
+# the process's token totals, as a result line's modelUsage reports them (WOR-0249)
+usage_model = args[args.index("--model") + 1] if "--model" in args and args.index("--model") + 1 < len(args) else "claude-fake"
+usage = {"inputTokens": 0, "outputTokens": 0, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0}
 log_file = os.environ.get("FAKE_LOG")
 
 def log(kind, **fields):
@@ -326,8 +333,10 @@ def work(text):
                 pass
         time.sleep((0.5 if partial else 1) / rate)  # streamed, half the step went on writing its text
     remember("assistant", "done after %d steps" % n)  # written before the result, as the real CLI's transcript is
+    for k, by in (("inputTokens", 1000), ("outputTokens", 200), ("cacheReadInputTokens", 5000), ("cacheCreationInputTokens", 800), ("costUSD", 0.01)):
+        usage[k] = round(usage[k] + by, 4)
     emit({"type": "result", "is_error": False, "result": "done", "total_cost_usd": 0.0,
-          "duration_ms": int((time.time() - started) * 1000), "duration_api_ms": 0})
+          "duration_ms": int((time.time() - started) * 1000), "duration_api_ms": 0, "modelUsage": {usage_model: dict(usage)}})
 
 for line in sys.stdin:
     try:

@@ -134,7 +134,14 @@ public sealed record ToolResult(string ToolUseId, string Text, bool IsError, IRe
 /// <summary>The session needs the host's say before a tool runs. AskUserQuestion arrives this way too
 /// (RequiresUser is true): it is answered by allowing it with the answers added to its input.</summary>
 public sealed record PermissionAsked(string RequestId, string ToolName, JsonObject Input, bool RequiresUser) : AgentEvent;
-public sealed record TurnFinished(bool IsError, string Text, double? CostUsd) : AgentEvent;
+public sealed record TurnFinished(bool IsError, string Text, double? CostUsd) : AgentEvent
+{
+    /// <summary>The process's token totals per model as the turn ended (its result line's modelUsage, counted from the
+    /// process's start, WOR-0249).</summary>
+    public IReadOnlyList<ModelTokens> Totals { get; init; } = [];
+    /// <summary>What this turn alone used, per model: set by <see cref="AgentSession"/> from <see cref="Totals"/>.</summary>
+    public IReadOnlyList<ModelTokens> Used { get; init; } = [];
+}
 public sealed record SessionExited(int ExitCode, string Stderr) : AgentEvent;
 /// <summary>Claude Code's word on the usage limit (a rate_limit_event). Rejected: out of usage until ResetsAt
 /// (the turn then fails); otherwise allowed, perhaps with a warning that it's close. Windows: how much of
@@ -216,7 +223,8 @@ public static class StreamParser
                 yield return new AssistantDelta(Str(m["api_message_id"]) ?? "", Number(ev["index"]) is { } at ? (int)at : 0, piece);
                 break;
             case "result":
-                yield return new TurnFinished((bool?)m["is_error"] ?? false, (string?)m["result"] ?? "", (double?)m["total_cost_usd"]);
+                yield return new TurnFinished((bool?)m["is_error"] ?? false, (string?)m["result"] ?? "", (double?)m["total_cost_usd"])
+                    { Totals = ModelTokens.FromModelUsage(m["modelUsage"]) };
                 break;
         }
     }
@@ -267,6 +275,7 @@ public sealed class AgentSession : IAsyncDisposable
         name.Equals("emulator.exe", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("qemu-system-", StringComparison.OrdinalIgnoreCase);
     readonly StringBuilder _stderr = new();
+    readonly TokenTally _tally = new(); // the process's token totals, so each turn's own use is known (WOR-0249)
     // what's sent goes through a queue written on a thread of its own: a write to stdin blocks until the child reads,
     // and claude reads nothing until it has started up, so a card's prompt (more than the pipe holds) written
     // straight from the UI thread froze the window until then (WOR-0076)
@@ -366,8 +375,9 @@ public sealed class AgentSession : IAsyncDisposable
         {
             if (StreamParser.Read(line) is not { } m) continue;
             Timings?.Saw(m); // stamped here, as it's read, not when the UI thread gets to it
-            foreach (var e in StreamParser.Parse(m))
+            foreach (var parsed in StreamParser.Parse(m))
             {
+                var e = parsed is TurnFinished f ? f with { Used = _tally.Turn(f.Totals) } : parsed; // this turn's own tokens (WOR-0249)
                 if (e is SessionStarted st) SessionId = st.SessionId;
                 if (e is UsageLimited u) UsageMeter.Shared.Report(u);
                 Event?.Invoke(e);

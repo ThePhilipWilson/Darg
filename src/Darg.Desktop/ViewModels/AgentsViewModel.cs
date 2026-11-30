@@ -443,6 +443,9 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>Done with its turn, well: idle and not failed, or saved after a turn that ended normally.</summary>
     static bool Finished(AgentViewModel a) => a.IsDone || (a.State == AgentState.Saved && a.FinishedTurn);
 
+    /// <summary>The queue that started a card, by card id (set by the project from its queues), for the token ledger (WOR-0249).</summary>
+    public Func<string, string?>? QueueOf { get; set; }
+
     /// <summary>True while an agent here has run out of usage and isn't yet set to carry on.</summary>
     [ObservableProperty] public partial bool AnyOutOfUsage { get; set; }
 
@@ -467,6 +470,8 @@ public partial class AgentsViewModel : ObservableObject
         agent.McpArgs ??= McpLaunch;
         agent.MistakeLogFile ??= MistakeLog.PathFor(project.Id);
         agent.ProjectName ??= project.Name;
+        agent.ProjectId ??= project.Id;
+        agent.QueueOf ??= card => QueueOf?.Invoke(card); // read as each turn ends, for the token ledger (WOR-0249)
         if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
@@ -918,6 +923,22 @@ public partial class AgentViewModel : ObservableObject
     public string? Project { get; set; }
     /// <summary>For a planner (WOR-0176): the plan file it drafts and keeps, so the Design page shows its chat beside it.</summary>
     public string? Plan { get; set; }
+    /// <summary>The project whose list it's in (set by that list); a Fettle chat goes by <see cref="Project"/>.</summary>
+    public string? ProjectId { get; set; }
+    /// <summary>The queue that started a card, by card id (set by the list that owns it), asked as each turn ends.</summary>
+    public Func<string, string?>? QueueOf { get; set; }
+
+    /// <summary>What a turn used goes into the token ledger (WOR-0249), filed under who used it, for the usage bar's breakdown.</summary>
+    void NoteTokens(TurnFinished f)
+    {
+        if (f.Used.Count == 0) return;
+        TokenLedger.Shared.Add(new TokenEntry
+        {
+            At = DateTimeOffset.Now, Project = ProjectId ?? Project ?? "", ProjectName = ProjectName, Agent = Id, AgentName = Name,
+            Kind = Purpose ?? (Wrap is not null ? "fettle" : AgentPurposes.Chat), Card = CardId,
+            Queue = CardId is { } card ? QueueOf?.Invoke(card) : null, Models = [.. f.Used],
+        });
+    }
     readonly List<string> _args;
     DateTime _created = DateTime.Now;
     public DateTime Created => _created;
@@ -1743,6 +1764,7 @@ public partial class AgentViewModel : ObservableObject
     void On(AgentEvent e)
     {
         using var timing = StallWatch.Shared.Section("Agent event " + e.GetType().Name);
+        if (e is TurnFinished used) NoteTokens(used);
         switch (e)
         {
             case SessionStarted s:

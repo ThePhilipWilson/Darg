@@ -34,6 +34,8 @@ public partial class MainViewModel : ObservableObject
         Mascot = new MascotViewModel(config.Projects) { Context = Where };
         Mascot.Restore();
         Usage.OptimiseChanged = on => SetOptimiseTokens(on);
+        Usage.Breakdown.OpenAgent = OpenSpender; // the bar's breakdown opens the agent or card a row names (WOR-0249)
+        Usage.Breakdown.OpenCard = OpenCardLink;
         foreach (var p in Projects) if (p.Agents is { } a) a.Mascot = Mascot;
         Mascot.Notify += (agent, what, detail) =>
         {
@@ -495,6 +497,20 @@ public partial class MainViewModel : ObservableObject
         if (looking) return;
         Notifier.Show(project.Config.Id, CardPrefix + card, NotificationEntry.HeaderFor(project.Name, $"{card} {title}", NotificationEntry.DecisionWaits), project.Name, question, needsYou: true);
         PushDecision(project, card, title, decision); // AND-0006: its options as buttons on the phone
+    }
+
+    /// <summary>The usage bar's breakdown opens an agent it names (WOR-0249): false when no list has it any more.</summary>
+    bool OpenSpender(string projectId, string agentId, string? kind)
+    {
+        if (kind == "fettle")
+        {
+            if (Mascot.ProjectOf(agentId) is null && Mascot.Saved().All(r => r.Id != agentId)) return false;
+            OpenAgent(MascotId, agentId);
+            return true;
+        }
+        if (Projects.FirstOrDefault(p => p.Config.Id == projectId)?.Agents?.Find(agentId) is null) return false;
+        OpenAgent(projectId, agentId);
+        return true;
     }
 
     /// <summary>Open a project's agent: its tab, the agents section, that agent, the window to the front.</summary>
@@ -991,6 +1007,7 @@ public partial class ProjectViewModel : ObservableObject
                 TileFor = Board.LaneTile, OpenCard = id => Board.OpenById(id),
             };
             Board.Queues = Queues;
+            Agents.QueueOf = Queues.QueueOf; // the token ledger files a queued card's turns under its queue (WOR-0249)
             Queues.Showing = () => Board.ShowingAll ? null : Board.Rows.Select(r => r.SelectedBoard).OfType<string>().ToList();
             Queues.ShowingChanged();
             Board.Reloaded += Queues.Look;

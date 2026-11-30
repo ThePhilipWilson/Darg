@@ -87,6 +87,8 @@ public partial class MainWindow : Window
         if (sender is Avalonia.Controls.Primitives.ToggleButton t) t.IsChecked = true;
     }
 
+    void HideUsage() => UsageButton.Flyout?.Hide();
+
     // WOR-0190: the ✕ beside Fettle's box clears it (the command) and puts the cursor back in it
     void ClearFettleBoxClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => MascotBox.Focus();
 
@@ -100,6 +102,17 @@ public partial class MainWindow : Window
                 if (restart.Content is Control c) c.DataContext = vm.Restart;
                 vm.Restart.Refresh();
             };
+        // WOR-0249: the usage bar's breakdown reads the ledger as it opens, and closes when a row opens what it names
+        if (UsageButton.Flyout is Flyout usage)
+        {
+            usage.Opening += (_, _) =>
+            {
+                if (usage.Content is Control c) c.DataContext = vm.Usage.Breakdown;
+                vm.Usage.Breakdown.Load();
+            };
+            vm.Usage.Breakdown.Opened -= HideUsage;
+            vm.Usage.Breakdown.Opened += HideUsage;
+        }
         MaxButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
         // Fettle's chat follows its newest line (Enter in its box is EnterSends', in the XAML)
         _follow = new Views.StickToBottom(MascotScroll, MascotToBottom);

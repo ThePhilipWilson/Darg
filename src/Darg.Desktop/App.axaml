@@ -332,6 +332,10 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
     </Style>
     <!-- top bar buttons (WOR-0185): no hover or press feedback; Fluent's :pointerover would paint a background and colour -->
+    <!-- a flyout wider than Fluent's 456-pixel cap (the usage bar's breakdown, WOR-0249: names and numbers side by side) -->
+    <Style Selector="FlyoutPresenter.wide">
+      <Setter Property="MaxWidth" Value="720"/>
+    </Style>
     <Style Selector="Button.header">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>

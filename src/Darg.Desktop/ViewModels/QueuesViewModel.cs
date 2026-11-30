@@ -37,6 +37,10 @@ public partial class QueuesViewModel : ObservableObject
     public Func<string, Task<string?>> Ask { get; set; } = prompt => Haiku.Ask(prompt, QueueCheck.Timeout);
 
     public ObservableCollection<QueueViewModel> Queues { get; } = [];
+
+    /// <summary>The name of the queue that started a card (WOR-0249: the token ledger files its agents' turns there), or
+    /// null when none did.</summary>
+    public string? QueueOf(string cardId) => _queues.FirstOrDefault(q => q.IsStarted(cardId))?.Name;
     public bool HasQueues => Queues.Count > 0;
     public bool ShowsStrip => Queues.Any(q => q.IsShown) || IsMaking;
 
