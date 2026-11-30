@@ -65,10 +65,16 @@ public class QueueWithTests
         var card = app.Card("a thing to build", "To Do");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
+        // WOR-0253: naming nothing, a new queue runs Full sweep (a starter flow, written beside the others); flow none is the plain agent
         await app.Api("queue-new", new { project = "proj", name = "Flowing" });
         var q = app.Project.Queues!.All.Single();
-        Assert.Null(q.Flow);
-        Assert.Equal(QueueWith.Default, app.Project.Queues.Queues.Single().With);
+        Assert.Equal(FlowStore.FullSweepName, q.Flow);
+        Assert.Equal("Flow " + FlowStore.FullSweepName, app.Project.Queues.Queues.Single().With);
+        Assert.True(File.Exists(Path.Combine(app.Home, "flows", "full-sweep.md")), "the Full sweep starter is written into a flows folder made before it");
+        var plain = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Plain", flow = "none" }))!;
+        Assert.Null((string?)plain["flow"]);
+        Assert.Equal(QueueWith.Default, app.Project.Queues.Queues.Single(r => r.Name == "Plain").With);
+        await app.Api("queue-delete", new { project = "proj", queue = "Plain" });
 
         // set from the lane's box, kept in queues.json, and not both at once
         app.Project.Queues.Queues.Single().With = "Flow Solo";

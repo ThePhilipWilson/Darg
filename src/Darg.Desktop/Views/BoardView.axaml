@@ -343,7 +343,9 @@
                     </Button>
                     <Button DockPanel.Dock="Right" Content="{Binding RunText}" Command="{Binding ToggleCommand}" Classes.primary="{Binding IsPaused}" Margin="8,0,0,0"
                             ToolTip.Tip="{Binding RunTip}" AutomationProperties.Name="{Binding Name, StringFormat='Run or pause queue {0}'}"/>
-                    <TextBlock Classes="dim" Classes.bad="{Binding Failed}" Text="{Binding Doing}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Doing}"/>
+                    <!-- WOR-0253: what it does or waits on, which card and agent, why it paused: two lines before it trims -->
+                    <TextBlock Classes="dim" Classes.bad="{Binding Failed}" Text="{Binding Doing}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Doing}" AutomationProperties.Name="{Binding Name, StringFormat='What queue {0} is doing'}"/>
                   </DockPanel>
                   <TextBlock Classes="bad" Text="{Binding WithError}" IsVisible="{Binding WithError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                   <TextBlock Classes="bad" Text="{Binding RenameError}" IsVisible="{Binding RenameError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -390,6 +392,19 @@
                                   <StackPanel Spacing="4">
                                     <TextBlock Classes="dim mono" FontSize="11" Text="{Binding Id}"/>
                                     <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                                    <!-- WOR-0253: its agent's line, as the board's tile draws it -->
+                                    <StackPanel Spacing="1" Classes="agentstate" IsVisible="{Binding HasAgent}"
+                                                Classes.working="{Binding Agent.Working, FallbackValue=False}" Classes.needs="{Binding Agent.NeedsYou, FallbackValue=False}"
+                                                Classes.done="{Binding Agent.IsDone, FallbackValue=False}" Classes.failed="{Binding Agent.IsFailed, FallbackValue=False}">
+                                      <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="7" Height="7" Classes="dot" VerticalAlignment="Center"/>
+                                        <TextBlock Classes="state" FontSize="11" Text="{Binding Agent.StateText, StringFormat='agent {0}', FallbackValue=''}"/>
+                                      </StackPanel>
+                                      <TextBlock Classes="dim" FontSize="10" Text="{Binding Agent.Activity, FallbackValue=''}" TextTrimming="CharacterEllipsis"
+                                                 IsVisible="{Binding Agent.Working, FallbackValue=False}"/>
+                                      <TextBlock FontSize="11" Text="{Binding Agent.Activity, FallbackValue=''}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                                                 Foreground="{DynamicResource Accent}" IsVisible="{Binding Agent.NeedsYou, FallbackValue=False}"/>
+                                    </StackPanel>
                                   </StackPanel>
                                 </Border>
                               </Button>

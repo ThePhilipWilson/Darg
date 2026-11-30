@@ -341,6 +341,60 @@ public sealed class CardQueueTests : IDisposable
         Assert.False(QueueStore.Move(all, 1, 1));
         Assert.False(QueueStore.Move(all, 5, 0));
     }
+
+    /// <summary>WOR-0253: the lane's line says which card and what its agent is at, why a pause is, on which card, and
+    /// that Resume moves on past it; a card whose agent is at work again reads as working, not failed.</summary>
+    [Fact]
+    public void The_line_says_which_card_what_its_agent_is_at_and_why_it_paused()
+    {
+        var w = new World(C("A-1", "In Progress"), C("A-2"), C("A-3"));
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2", "A-3"] };
+        Assert.Equal("Not running yet: press Run to start it.", Assert.IsType<QueueStep.Held>(w.Next(q)).Why);
+        QueueRun.Resume(q);
+        QueueRun.Started(q, "A-1");
+        w.Agents["A-1"] = QueueAgent.Working;
+        string? Detail(string id) => id == "A-1" ? "Full sweep: QA · stage 2 of 2" : null;
+        QueueStep Next() => QueueRun.Next(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards, Detail);
+        Assert.Equal("A-1 is being worked on: Full sweep: QA · stage 2 of 2.", Assert.IsType<QueueStep.Wait>(Next()).Why);
+
+        w.Agents["A-1"] = QueueAgent.Stopped;
+        var pause = Assert.IsType<QueueStep.Pause>(Next());
+        Assert.Equal("A-1's agent stopped with the card still in In Progress (Full sweep: QA · stage 2 of 2).", pause.Why);
+        QueueRun.Pause(q, pause.Why, pause.Id);
+        var held = QueueRun.HeldText(q);
+        Assert.Equal($"Paused: {pause.Why} ▶ Resume moves on past A-1.", held);
+        Assert.Equal("failed", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Stopped));
+        Assert.Equal("working", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Working)); // started again by hand
+        Assert.Equal("waits on you", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Asking));
+
+        // Resume moves on and doesn't come back to it, however its agent reads
+        QueueRun.Resume(q);
+        Assert.Equal(new QueueStep.Start("A-2"), Next());
+        QueueRun.Started(q, "A-2");
+        w.Agents["A-2"] = QueueAgent.Working;
+        Assert.IsType<QueueStep.Wait>(Next());
+        w.Move("A-2", "Done");
+        Assert.Equal(new QueueStep.Start("A-3"), Next());
+
+        // paused by hand: the reason alone
+        QueueRun.Pause(q, "Paused by you.");
+        Assert.Equal("Paused by you.", QueueRun.HeldText(q));
+    }
+
+    /// <summary>WOR-0253: a batch's line names the cards at work and what each is at.</summary>
+    [Fact]
+    public void A_batch_line_names_the_cards_at_work()
+    {
+        var w = new World(C("A-1", "In Progress"), C("A-2", "In Progress"), C("A-3"));
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2", "A-3"], Batch = 2 };
+        QueueRun.Resume(q);
+        QueueRun.Started(q, "A-1");
+        QueueRun.Started(q, "A-2");
+        w.Agents["A-1"] = w.Agents["A-2"] = QueueAgent.Working;
+        var wait = Assert.IsType<QueueStep.Wait>(QueueRun.Next(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards,
+            id => id == "A-2" ? "agent needs you" : null));
+        Assert.Equal("2 of 2 at work (A-1; A-2: agent needs you).", wait.Why);
+    }
 }
 
 /// <summary>WOR-0246: what a queue works its cards with.</summary>

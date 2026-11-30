@@ -116,24 +116,36 @@ public partial class QueuesViewModel : ObservableObject
         MakeFrom = board;
         NewName = QueueStore.NameFor(board, _queues);
         Error = "";
-        NewWith = QueueWith.Default;
         RefreshChoices();
+        NewWith = QueueWith.Label(null, DefaultFlow());
         IsMaking = true;
     }
+
+    /// <summary>What a new queue works its cards with unless told otherwise (WOR-0253, Philip's pick 2026-11-30): the Full
+    /// sweep flow, which takes each card to done (work, agent QA, rework until it passes) rather than the plain card
+    /// agent that parks it in QA; null (the default agent) when there is no flow of that name.</summary>
+    public string? DefaultFlow() => FlowNames().FirstOrDefault(f => f.Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase));
 
     [RelayCommand] void CancelNew() { IsMaking = false; Error = ""; }
 
     [RelayCommand]
     void MakeNew()
     {
-        try { var with = QueueWith.Parse(NewWith) ?? (null, null); Make(NewName, MakeFrom, null, with.Item1, with.Item2); IsMaking = false; Error = ""; }
+        try
+        {
+            var with = QueueWith.Parse(NewWith) ?? (null, null);
+            Make(NewName, MakeFrom, null, with.Profile, with.Flow, plain: with is (null, null));
+            IsMaking = false; Error = "";
+        }
         catch (InvalidOperationException e) { Error = e.Message; }
     }
 
     /// <summary>Make a queue: named (unique), filled from a board's open cards in dependency order, or from the cards given
-    /// (each with its open blockers ahead of it). It waits for Run. Says what it made.</summary>
-    public CardQueue Make(string? name, string? board, IReadOnlyList<string>? cards, string? profile = null, string? flow = null)
+    /// (each with its open blockers ahead of it). It waits for Run. Says what it made. Naming neither a profile nor a flow,
+    /// it runs <see cref="DefaultFlow"/> on its cards, unless <paramref name="plain"/> asks for the default agent.</summary>
+    public CardQueue Make(string? name, string? board, IReadOnlyList<string>? cards, string? profile = null, string? flow = null, bool plain = false)
     {
+        if (!plain && string.IsNullOrWhiteSpace(profile) && string.IsNullOrWhiteSpace(flow)) flow = DefaultFlow();
         if (QueueWith.Resolve(profile, flow, ProfileNames(), FlowNames(), out var useProfile, out var useFlow) is { } bad) throw new InvalidOperationException(bad);
         var all = CardIndex.Read(_config.Boards);
         var index = Blockers.Index(all);
@@ -242,6 +254,23 @@ public partial class QueuesViewModel : ObservableObject
         Look();
     }
 
+    /// <summary>A queued card's agent changed (started, asked, stopped, was forgotten, WOR-0253): its lane shows it now
+    /// rather than at the next read of the boards, and a running queue looks again. The look waits until what the change
+    /// set off has run (a flow handing on to its next stage, or moving its card to done as it ends), so it reads the
+    /// boards as they are after it.</summary>
+    public void AgentChanged(string? cardId)
+    {
+        if (_closed || cardId is null || !Has(cardId)) return;
+        _changed[cardId] = DateTime.UtcNow;
+        foreach (var r in Queues) if (r.Queue.Has(cardId)) r.Refresh();
+        if (_queues.Any(q => !q.Paused)) Dispatcher.UIThread.Post(Look, DispatcherPriority.Background);
+    }
+
+    /// <summary>When each queued card's agent last changed, so a pause isn't taken from boards read before that change
+    /// (a flow ending moves its card to done just as its agent stops).</summary>
+    readonly Dictionary<string, DateTime> _changed = new(StringComparer.OrdinalIgnoreCase);
+    DateTime _readFrom;
+
     /// <summary>Look at the queues again: read the boards in the background, then take each running queue's next step.</summary>
     public void Look()
     {
@@ -249,15 +278,21 @@ public partial class QueuesViewModel : ObservableObject
         if (_reading) { _again = true; return; }
         _reading = true;
         var boards = _config.Boards;
+        var from = DateTime.UtcNow;
         Task.Run(() => { try { return CardIndex.Read(boards); } catch (Exception) { return []; } })
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
             {
                 _reading = false;
                 if (_closed) return;
+                _readFrom = from;
                 Step(t.Result);
                 if (_again) { _again = false; Look(); }
             }), TaskScheduler.Default);
     }
+
+    /// <summary>Start a card for the queue, with its profile or flow: null when started, else why not.</summary>
+    string? Begin(CardQueue q, string id) =>
+        q.Profile is not null || q.Flow is not null ? (StartWith ?? ((c, _, _) => Start?.Invoke(c))).Invoke(id, q.Profile, q.Flow) : Start?.Invoke(id);
 
     /// <summary>Each running queue's next step, from the boards as read.</summary>
     void Step(List<BoardCard> cards)
@@ -267,20 +302,28 @@ public partial class QueuesViewModel : ObservableObject
         foreach (var q in _queues.ToList())
         {
             var before = (q.Started.Count, q.Released.Count, q.Paused);
-            var step = QueueRun.Next(q, Card, AgentOf, _index);
+            var step = QueueRun.Next(q, Card, AgentOf, _index, Detail);
             var began = new List<string>();
-            // a batch queue fills up in one look: go on while each start works, at most a batch's worth
+            // a batch queue fills up in one look: go on while each start works, at most a batch's worth, each with the
+            // queue's profile or flow (WOR-0253: a batch started them all as the default agent)
             while (step is QueueStep.Start first && q.Batch > 1 && began.Count < q.Batch)
             {
-                if (Start?.Invoke(first.Id) is { } failed) { QueueRun.Pause(q, $"Couldn't start {first.Id}: {failed}.", first.Id); step = new QueueStep.Pause(first.Id, q.Why!); break; }
+                if (Begin(q, first.Id) is { } failed) { QueueRun.Pause(q, $"Couldn't start {first.Id}: {failed}.", first.Id); step = new QueueStep.Pause(first.Id, q.Why!); break; }
                 QueueRun.Started(q, first.Id);
                 began.Add(first.Id);
-                step = QueueRun.Next(q, Card, AgentOf, _index);
+                step = QueueRun.Next(q, Card, AgentOf, _index, Detail);
+            }
+            // a card whose agent changed after these boards were read: what it left may not be in them yet (a flow
+            // moving its card to done as it ends), so look again rather than pause on it
+            if (step is QueueStep.Pause { } stale && began.Count == 0 && _changed.TryGetValue(stale.Id, out var at) && at >= _readFrom)
+            {
+                _again = true;
+                step = new QueueStep.Wait($"{stale.Id}'s agent has just stopped: looking at its card again.");
             }
             switch (step)
             {
                 case QueueStep.Start s:
-                    var why = q.Profile is not null || q.Flow is not null ? (StartWith ?? ((id, _, _) => Start?.Invoke(id))).Invoke(s.Id, q.Profile, q.Flow) : Start?.Invoke(s.Id);
+                    var why = Begin(q, s.Id);
                     if (why is not null) QueueRun.Pause(q, $"Couldn't start {s.Id}: {why}.", s.Id);
                     else QueueRun.Started(q, s.Id);
                     break;
@@ -309,13 +352,39 @@ public partial class QueuesViewModel : ObservableObject
 
     public BoardCard? Card(string id) => _index.GetValueOrDefault(id);
 
+    /// <summary>The agents on a card that do its work: an improve agent doesn't count, it fills the card out.</summary>
+    List<AgentViewModel> OnCard(string id) =>
+        _agents.Agents.Where(a => a.CardId is { } c && c.Equals(id, StringComparison.OrdinalIgnoreCase) && a.Purpose != AgentPurposes.Improve).ToList();
+
+    /// <summary>The card's live agent, as its tile shows it (a plain lane tile draws its line too).</summary>
+    public AgentViewModel? LiveAgent(string id) => _agents.ForCard(id);
+
     /// <summary>How the card's agents stand: at work or asking (any live one), else its newest one failed or stopped, or none.
-    /// An improve agent doesn't count: it fills the card out, it doesn't do it.</summary>
+    /// Still at work (WOR-0253): a flow on the card that hasn't ended (between stages, or waiting out a usage limit), and an
+    /// agent cut off by a restart or an update, which Darg resumes once the boards are read (WOR-0221): read as stopped,
+    /// they paused the queue on a card that was carrying on, and Resume then moved on past it with it still at work.</summary>
     public QueueAgent AgentOf(string id)
     {
-        var on = _agents.Agents.Where(a => a.CardId is { } c && c.Equals(id, StringComparison.OrdinalIgnoreCase) && a.Purpose != AgentPurposes.Improve).ToList();
+        var on = OnCard(id);
         if (on.Any(a => a.IsLiveOnCard)) return on.Any(a => a.State == AgentState.NeedsYou) ? QueueAgent.Asking : QueueAgent.Working;
+        if (on.Any(a => a.Flow is { Running: true } || a.CutOff)) return QueueAgent.Working;
         return on.MaxBy(a => a.Created) is not { } last ? QueueAgent.None : last.EndedInError ? QueueAgent.Failed : QueueAgent.Stopped;
+    }
+
+    /// <summary>What the card's agent is at, or how it ended, in a few words for the lane's line (WOR-0253): a flow's own
+    /// line ("Full sweep: QA · stage 2 of 2"; "Full sweep: QA still says FAIL after 3 round(s) of fixes"), else the agent's
+    /// state; null when there is nothing to say.</summary>
+    public string? Detail(string id)
+    {
+        var on = OnCard(id);
+        var live = on.Where(a => a.IsLiveOnCard).MaxBy(a => a.Created);
+        var newest = on.MaxBy(a => a.Created);
+        if (newest?.Flow is { Status.Length: > 0 } run) return live is null || run.Ended ? run.Status : $"{run.Status}, agent {live.StateText}";
+        if (live is not null) return $"agent {live.StateText}";
+        if (newest is null) return null;
+        if (newest.CutOff) return "its agent was cut off when Darg closed and carries on once the boards are read";
+        if (newest.Purpose == AgentPurposes.Flow) return "its flow stopped when Darg closed";
+        return newest.EndedInError && newest.Activity is { Length: > 0 } said ? said : null;
     }
 
     /// <summary>The quick check on a card that reached QA: does the next card need that QA passed first? Asked once at a
@@ -411,6 +480,7 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
     public string RunText => !Queue.Paused ? "⏸ Pause" : Queue.HasRun ? "▶ Resume" : "▶ Run";
     public string RunTip => !Queue.Paused ? "Start nothing new; what's at work carries on"
         : Queue.PausedOn is { } on ? $"Carry on: move on past {on} (it stays on its board for you) and start the next card"
+        : Queue.Flow is { } f ? $"Start the first card: the flow {f} works each card, and the next starts once the one before is done"
         : "Start the first card; each next one starts once the one before is done, or in QA with nothing waiting on that QA";
     public bool IsPaused => Queue.Paused;
     public bool Failed => Queue.PausedOn is not null;
@@ -450,7 +520,9 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
         }
     }
     [ObservableProperty] public partial string WithError { get; set; } = "";
-    public string WithTip => Queue.Flow is { } f ? $"Every card this queue starts runs the flow {f}" : Queue.Profile is { } p ? $"Every card this queue starts is worked on the model profile {p}" : "Cards are worked by the usual agent, its profile picked by the rules";
+    public string WithTip => Queue.Flow is { } f ? $"Every card this queue starts runs the flow {f}" + (f.Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase) ? ", which takes it to done: work, agent QA, rework until QA passes" : "")
+        : Queue.Profile is { } p ? $"Every card this queue starts is worked on the model profile {p}"
+        : "Cards are worked by the usual agent, its profile picked by the rules; each stops in QA for you to check";
     public IEnumerable<string> WithChoices => owner.WithChoices;
     /// <summary>The box opened: read the profiles and flows again.</summary>
     public void RefreshWith() => owner.RefreshChoices();
@@ -460,7 +532,7 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
     {
         QueueStep.Start s => $"Started {s.Id}.",
         QueueStep.CheckQa c => $"{c.Id} is in QA: checking whether {c.Next} needs that QA passed first…",
-        QueueStep.Pause p => "Paused: " + p.Why,
+        QueueStep.Pause => QueueRun.HeldText(Queue),
         QueueStep.Wait w => w.Why,
         QueueStep.Held h => h.Why,
         QueueStep.Finished => "Finished: every card is done or moved on from.",
@@ -478,12 +550,13 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
         var done = states.Count(s => s.State == "done");
         Summary = $"{done} of {Queue.Cards.Count} done" + (Queue.Batch > 1 ? $" · {Queue.Batch} at once" : "");
         if (BatchText != Queue.Batch.ToString()) BatchText = Queue.Batch.ToString();
-        if (Queue.Paused && Doing.Length == 0) Doing = Queue.Why ?? "Not running yet: press Run to start it.";
+        if (Queue.Paused && Doing.Length == 0) Doing = QueueRun.HeldText(Queue);
         ListSync.Sync(Cards, states.Select((s, i) =>
         {
             var tile = owner.TileFor?.Invoke(s.Id);
-            return Cards.FirstOrDefault(c => c.Id == s.Id && c.Matches(i + 1, s.Card, s.State, tile, states.Count))
-                ?? new QueueCardViewModel(this, i + 1, s.Id, s.Card, s.State, tile, states.Count);
+            var agent = owner.LiveAgent(s.Id);
+            return Cards.FirstOrDefault(c => c.Id == s.Id && c.Matches(i + 1, s.Card, s.State, tile, states.Count, agent))
+                ?? new QueueCardViewModel(this, i + 1, s.Id, s.Card, s.State, tile, states.Count, agent);
         }).ToList());
         Line = string.Join("  →  ", Cards.Select(c => $"{c.Place} {c.Id}"));
         foreach (var n in new[] { nameof(Name), nameof(With), nameof(WithTip), nameof(RunText), nameof(RunTip), nameof(IsPaused), nameof(Failed), nameof(IsEmpty), nameof(DeleteQuestion) })
@@ -533,7 +606,8 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
 /// <summary>A card in a queue's lane (WOR-0220): its place and where it is, above its tile: the board's own tile (Work on,
 /// its menu, a click opens it) when its board is on screen, else a plain one that opens it. ← → move it in the queue, ✕
 /// takes it out (it goes back to its list).</summary>
-public partial class QueueCardViewModel(QueueViewModel queue, int place, string id, BoardCard? card, string state, CardViewModel? tile = null, int count = 0)
+public partial class QueueCardViewModel(QueueViewModel queue, int place, string id, BoardCard? card, string state, CardViewModel? tile = null, int count = 0,
+    AgentViewModel? agent = null)
 {
     public int Place { get; } = place;
     public string Id { get; } = id;
@@ -545,6 +619,10 @@ public partial class QueueCardViewModel(QueueViewModel queue, int place, string 
     public CardViewModel? Tile { get; } = tile;
     public bool HasTile => Tile is not null;
     public bool NoTile => Tile is null;
+    /// <summary>The card's live agent (WOR-0253): the plain tile, for a card whose board isn't showing, draws its line as
+    /// the board's tile does.</summary>
+    public AgentViewModel? Agent { get; } = agent;
+    public bool HasAgent => Agent is not null;
     public bool IsFirst => Place == 1;
     public bool IsLast => Place >= count;
     public bool IsDone => State == "done";
@@ -552,8 +630,8 @@ public partial class QueueCardViewModel(QueueViewModel queue, int place, string 
     public bool IsFailed => State == "failed";
     /// <summary>Finished with (done, moved on): faded, so what's still to come stands out.</summary>
     public double Fade => State is "done" or "moved on" ? 0.55 : 1;
-    public bool Matches(int place, BoardCard? c, string state, CardViewModel? tile, int count) =>
-        Place == place && State == state && Title == (c?.Card.Title ?? "") && Where == (c is null ? "not on a board" : $"{c.Board} · {c.Column}")
+    public bool Matches(int place, BoardCard? c, string state, CardViewModel? tile, int count, AgentViewModel? agent = null) =>
+        ReferenceEquals(Agent, agent) && Place == place && State == state && Title == (c?.Card.Title ?? "") && Where == (c is null ? "not on a board" : $"{c.Board} · {c.Column}")
         && ReferenceEquals(Tile, tile) && IsLast == (place >= count);
     [RelayCommand] void Up() => queue.Up(Id);
     [RelayCommand] void Down() => queue.Down(Id);

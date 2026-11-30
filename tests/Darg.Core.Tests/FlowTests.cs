@@ -60,17 +60,54 @@ public class FlowTests
     }
 
     [Fact]
-    public void Starter_is_written_once_and_listed()
+    public void Starters_are_written_once_and_listed()
     {
         var dir = Path.Combine(Path.GetTempPath(), "wb-flows-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            Assert.Single(FlowStore.List(dir));
+            Assert.Equal(["Designer, engineer, QA", FlowStore.FullSweepName], FlowStore.List(dir).Select(f => f.Name));
             File.WriteAllText(Path.Combine(dir, "a.md"), "# Another\n## Solo\nDo it all");
             File.Delete(Path.Combine(dir, "designer-engineer-qa.md"));
+            File.Delete(Path.Combine(dir, "full-sweep.md"));
             Assert.Equal(["Another"], FlowStore.List(dir).Select(f => f.Name)); // a deleted starter stays deleted
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    /// <summary>WOR-0253: a flows folder made before Full sweep existed gets it once; the first starter, which that folder
+    /// was made with, isn't written again if it was deleted.</summary>
+    [Fact]
+    public void A_folder_from_before_gets_the_new_starter_and_not_a_deleted_old_one()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wb-flows-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "mine.md"), "# Mine\n## Solo\nDo it all");
+            Assert.Equal([FlowStore.FullSweepName, "Mine"], FlowStore.List(dir).Select(f => f.Name));
+            File.Delete(Path.Combine(dir, "full-sweep.md"));
+            Assert.Equal(["Mine"], FlowStore.List(dir).Select(f => f.Name));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    /// <summary>WOR-0253: Full sweep is an engineer and a QA that sends back to it, and it takes its card to done.</summary>
+    [Fact]
+    public void Full_sweep_is_work_then_QA_sending_back_until_it_passes_then_done()
+    {
+        var f = FlowStore.Parse(FlowStore.FullSweep, "full-sweep.md")!;
+        Assert.Equal(FlowStore.FullSweepName, f.Name);
+        Assert.Equal(["Engineer", "QA"], f.Stages.Select(s => s.Role));
+        Assert.Equal("Engineer", f.Stages[1].SendsBackTo);
+        Assert.True(f.DoneOnPass);
+        Assert.Equal(3, f.MaxRounds);
+        Assert.False(FlowStore.Parse(FlowStore.Starter)!.DoneOnPass);
+        Assert.True(FlowStore.Parse("# X\nOn pass: move the card to done\n## A\ndo")!.DoneOnPass);
+        Assert.False(FlowStore.Parse("# X\nOn pass: nothing\n## A\ndo")!.DoneOnPass);
+        var finish = FlowStore.CardFinish(f);
+        Assert.Contains("Full sweep", finish);
+        Assert.Contains("Don't move the card", finish);
+        Assert.Contains("QA passes it", finish);
     }
 }
 
@@ -85,6 +122,8 @@ public class ProjectFlowTests
         try
         {
             Directory.CreateDirectory(shared);
+            // the starters were written there once and deleted: they stay out of it
+            File.WriteAllLines(Path.Combine(shared, FlowStore.StartersFile), FlowStore.Starters.Select(s => s.File));
             File.WriteAllText(Path.Combine(shared, "review.md"), "# Review\n## Reviewer\nRead it");
             File.WriteAllText(Path.Combine(shared, "build.md"), "# Build\n## Builder\nBuild it");
             // no project folder yet: just the shared ones

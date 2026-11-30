@@ -79,11 +79,14 @@ public static class QueueRun
     /// <summary>The queue's next step, from each card's place on the boards (<paramref name="find"/>, null for a card no
     /// board has) and its agents (<paramref name="agent"/>). Records what it learns in the queue (cards started by hand
     /// are taken as started; finished ones released); the caller saves it.</summary>
+    /// <param name="detail">What a card's agent is doing, or how it ended, in a few words ("Engineer, stage 1 of 2 of Full
+    /// sweep"; "Full sweep ended: QA still says FAIL after 3 rounds"), for the lane's line (WOR-0253); null for nothing to add.</param>
     public static QueueStep Next(CardQueue q, Func<string, BoardCard?> find, Func<string, QueueAgent> agent,
-        IReadOnlyDictionary<string, BoardCard> index)
+        IReadOnlyDictionary<string, BoardCard> index, Func<string, string?>? detail = null)
     {
-        if (q.Paused) return new QueueStep.Held(q.Why ?? "Not running yet: press Run to start it.");
-        if (q.Batch > 1) return NextBatch(q, find, agent, index);
+        string More(string id) => detail?.Invoke(id) is { Length: > 0 } d ? $": {d}" : "";
+        if (q.Paused) return new QueueStep.Held(HeldText(q));
+        if (q.Batch > 1) return NextBatch(q, find, agent, index, More);
         // first the cards already started: one still at work holds the queue
         foreach (var id in q.Started.ToList())
         {
@@ -91,7 +94,7 @@ public static class QueueRun
             if (!q.Has(id) || find(id) is not { } c || c.Done) { q.Release(id); continue; }
             var a = agent(id);
             if (a == QueueAgent.Asking || c.InAttention) { q.Release(id); continue; } // waits on the person: holds its place
-            if (a == QueueAgent.Working) return new QueueStep.Wait($"{id} is being worked on.");
+            if (a == QueueAgent.Working) return new QueueStep.Wait($"{id} is being worked on{More(id)}.");
             if (c.InQa)
             {
                 var next = NextCard(q, find, agent, index, adopt: false, out _);
@@ -103,14 +106,15 @@ public static class QueueRun
                 }
                 return new QueueStep.CheckQa(id, next);
             }
+            var how = detail?.Invoke(id) is { Length: > 0 } d ? $" ({d})" : "";
             return a == QueueAgent.Failed
-                ? new QueueStep.Pause(id, $"{id}'s agent failed with the card in {c.Column}.")
-                : new QueueStep.Pause(id, $"{id}'s agent stopped with the card still in {c.Column}.");
+                ? new QueueStep.Pause(id, $"{id}'s agent failed with the card in {c.Column}{how}.")
+                : new QueueStep.Pause(id, $"{id}'s agent stopped with the card still in {c.Column}{how}.");
         }
         var start = NextCard(q, find, agent, index, adopt: true, out var waiting);
         if (start is not null)
             // one started by hand meanwhile is taken on as the queue's own: go round again to wait on it
-            return q.IsStarted(start) ? Next(q, find, agent, index) : new QueueStep.Start(start);
+            return q.IsStarted(start) ? Next(q, find, agent, index, detail) : new QueueStep.Start(start);
         return waiting.Count > 0
             ? new QueueStep.Wait("The rest wait on blockers: " + string.Join("; ", waiting.Select(w => $"{w.Id} on {w.On}")) + ".")
             : new QueueStep.Finished();
@@ -120,21 +124,24 @@ public static class QueueRun
     /// waiting on the person, done, failed or stopped is moved on from, so a failure pauses nothing and no QA check is
     /// asked), and while fewer than <see cref="CardQueue.Batch"/> are at work the next card free of blockers starts.</summary>
     static QueueStep NextBatch(CardQueue q, Func<string, BoardCard?> find, Func<string, QueueAgent> agent,
-        IReadOnlyDictionary<string, BoardCard> index)
+        IReadOnlyDictionary<string, BoardCard> index, Func<string, string> more)
     {
-        var working = 0;
+        var at = new List<string>();
         foreach (var id in q.Started.ToList())
         {
             if (q.IsReleased(id)) continue;
-            if (q.Has(id) && find(id) is { Done: false, InAttention: false, InQa: false } && agent(id) == QueueAgent.Working) working++;
+            if (q.Has(id) && find(id) is { Done: false, InAttention: false, InQa: false } && agent(id) == QueueAgent.Working) at.Add(id);
             else q.Release(id);
         }
-        if (working >= q.Batch) return new QueueStep.Wait($"{working} of {q.Batch} at work.");
+        var working = at.Count;
+        // which cards, and what each is at, so the line says what the queue waits on (WOR-0253)
+        var which = working == 0 ? "" : " (" + string.Join("; ", at.Select(id => id + more(id))) + ")";
+        if (working >= q.Batch) return new QueueStep.Wait($"{working} of {q.Batch} at work{which}.");
         var start = NextCard(q, find, agent, index, adopt: true, out var waiting);
         if (start is not null)
-            return q.IsStarted(start) ? NextBatch(q, find, agent, index) : new QueueStep.Start(start);
+            return q.IsStarted(start) ? NextBatch(q, find, agent, index, more) : new QueueStep.Start(start);
         var blocked = waiting.Count > 0 ? "the rest wait on blockers: " + string.Join("; ", waiting.Select(w => $"{w.Id} on {w.On}")) + "." : "no more to start.";
-        if (working > 0) return new QueueStep.Wait($"{working} at work; {blocked}");
+        if (working > 0) return new QueueStep.Wait($"{working} at work{which}; {blocked}");
         return waiting.Count > 0 ? new QueueStep.Wait("The rest wait on blockers: " + string.Join("; ", waiting.Select(w => $"{w.Id} on {w.On}")) + ".") : new QueueStep.Finished();
     }
 
@@ -176,14 +183,23 @@ public static class QueueRun
         q.Paused = false; q.Why = null; q.PausedOn = null;
     }
 
-    /// <summary>A card's place in the strip: what the queue has done with it.</summary>
+    /// <summary>What the lane's line says while the queue is paused: why, and for a pause on a card, that Resume moves on
+    /// past it (WOR-0253).</summary>
+    public static string HeldText(CardQueue q) =>
+        q.Why is null ? "Not running yet: press Run to start it."
+        : q.PausedOn is { } on ? $"Paused: {q.Why} ▶ Resume moves on past {on}."
+        : q.Why;
+
+    /// <summary>A card's place in the strip: what the queue has done with it. Its agent at work or asking says so first,
+    /// even on the card a pause was on (started again by hand, say).</summary>
     public static string StateOf(CardQueue q, string id, BoardCard? c, QueueAgent a)
     {
         if (c is null) return "not on a board";
         if (c.Done) return "done";
-        if (q.PausedOn?.Equals(id, StringComparison.OrdinalIgnoreCase) == true) return "failed";
         if (a == QueueAgent.Working) return "working";
-        if (a == QueueAgent.Asking || c.InAttention) return "waits on you";
+        if (a == QueueAgent.Asking) return "waits on you";
+        if (q.PausedOn?.Equals(id, StringComparison.OrdinalIgnoreCase) == true) return "failed";
+        if (c.InAttention) return "waits on you";
         if (c.InQa) return q.Gates.TryGetValue(id, out var g) ? g.Blocking ? "in QA, next waits" : "in QA" : "in QA";
         if (q.IsReleased(id)) return a == QueueAgent.Failed ? "failed" : a == QueueAgent.Stopped ? "stopped" : "moved on";
         return q.IsStarted(id) ? "stopped" : "queued";

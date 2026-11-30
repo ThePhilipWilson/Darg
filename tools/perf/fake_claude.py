@@ -43,6 +43,9 @@ FAKE_IMAGE <file>  a screenshot tool (mcp__fake__screenshot) sends the file back
               content comes (AGE-0004)
 FAKE_SHOW <file>   a Bash step prints "Saved <file>", as a script that saves a picture does (AGE-0004)
 FAKE_READ <file>   a Read step of the file, as an agent looking at a picture does (AGE-0004)
+FAKE_VERDICT PASS|FAIL  ends every turn of this process from then on with a "VERDICT: PASS" (or FAIL) line, as a flow's
+              checking stage does (WOR-0253); the card's description carries it, so a flow's every stage sees it and only
+              a checker's counts
 FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to "the slow one, reworded."), as a
               planner asked about another part might touch the part the person is answering in
 FAKE_BACKGROUND <file>  starts a background task (Bash with run_in_background, as a Monitor on a detached job is) that
@@ -322,8 +325,13 @@ def background(path):
         work("Background task finished")  # the CLI wakes the session by itself
     threading.Thread(target=wait, daemon=True).start()
 
+verdict = None  # FAKE_VERDICT: kept for the process's later turns (a send-back or recheck doesn't carry the task)
+
 def work(text):
-    global asks
+    global asks, verdict
+    said_verdict = re.search(r"FAKE_VERDICT (PASS|FAIL)", text)
+    if said_verdict:
+        verdict = said_verdict.group(1)
     card = re.search(r"Card file: (.+)", text)
     card = card.group(1).strip() if card else None
     started = time.time()
@@ -419,6 +427,8 @@ def work(text):
             except OSError:
                 pass
         time.sleep((0.5 if partial else 1) / rate)  # streamed, half the step went on writing its text
+    if verdict:
+        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Checked the work.\n\nVERDICT: " + verdict}]}})
     remember("assistant", "done after %d steps" % n)  # written before the result, as the real CLI's transcript is
     usage = totals.setdefault(usage_model, {"inputTokens": 0, "outputTokens": 0, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0})
     for k, by in (("inputTokens", 1000), ("outputTokens", 200), ("cacheReadInputTokens", 5000), ("cacheCreationInputTokens", 800), ("costUSD", 0.01)):

@@ -933,7 +933,8 @@ public partial class ProjectViewModel : ObservableObject
             Agents.Forgotten += a => { if (a.CardId is { } card) Board.AgentGone(card); };
             Board.OpenAgent = a => { Agents.Selected = a; Section = Section.Agents; };
             Board.StartAgent = (prompt, cwd, name, dirs) => { Agents.Start(prompt, cwd, name: name, dirs: dirs); Section = Section.Agents; };
-            string CardPrompt(Card card, string file, IReadOnlyList<string> alongside, string? agentId = null)
+            // finishWith: what to do with the card when the work is done, in place of the usual QA-or-done rules (a flow that takes it to done)
+            string CardPrompt(Card card, string file, IReadOnlyList<string> alongside, string? agentId = null, string? finishWith = null)
             {
                 using var timing = StallWatch.Shared.Section("CardPrompt");
                 // everyone at work in this folder: the batch this card was started with, and agents busy here now
@@ -945,7 +946,7 @@ public partial class ProjectViewModel : ObservableObject
                 var repo = Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git")) ? folder : null;
                 var commits = Core.Commits.For(Config, folder) is { } rule ? Core.Commits.Describe(rule, folder) : null;
                 // done and a report when it's sure, the board's QA column when I should look (WOR-0061)
-                var finish = ReportStore.Rules(Reports!.Folder, card, BoardColumns.Qa(Board.Columns), agentId, AttentionColumn.Find(Board.Columns));
+                var finish = finishWith ?? ReportStore.Rules(Reports!.Folder, card, BoardColumns.Qa(Board.Columns), agentId, AttentionColumn.Find(Board.Columns));
                 // what it waits on, where that is and its newest report, so it builds on their work (WOR-0173)
                 var reports = Reports.Folder;
                 var blockers = !card.HasBlockers ? [] : BlockedStart.PromptLines(
@@ -1035,18 +1036,44 @@ public partial class ProjectViewModel : ObservableObject
             Queues.Showing = () => Board.ShowingAll ? null : Board.Rows.Select(r => r.SelectedBoard).OfType<string>().ToList();
             Queues.ShowingChanged();
             Board.Reloaded += Queues.Look;
+            // WOR-0253: a queued card's lane shows its agent's state as it changes, and a running queue looks again at once
+            Agents.CardAgentChanged += a => Queues.AgentChanged(a.CardId);
+            Agents.Forgotten += a => Queues.AgentChanged(a.CardId);
             Board.Flows = () => Agents.Flows;
             Board.RunFlow = (card, file, flow, show) =>
             {
                 Agents.ReloadFlows(); // its file may have been edited since the board last looked
                 var current = Agents.Flows.FirstOrDefault(f => f.Name == flow.Name) ?? flow;
-                var run = Agents.RunFlow(current, CardPrompt(card, file, []), $"{card.Id} {card.Title}", cwd: CardFolder(card), cardId: card.Id, job: CardJob(card));
+                // a flow that takes its card to done (Full sweep, WOR-0253): its stages leave the card be, and it goes to done when the last passes
+                var finish = current.DoneOnPass ? FlowStore.CardFinish(current) : null;
+                var run = Agents.RunFlow(current, CardPrompt(card, file, [], finishWith: finish), $"{card.Id} {card.Title}", cwd: CardFolder(card), cardId: card.Id, job: CardJob(card));
                 // each stage is a new agent: the card follows the one at work
                 run.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FlowRun.Status)) Board.ReloadAll(); };
+                if (current.DoneOnPass) run.Finished += (last, _, ok) => { if (ok) FlowDone(card.Id, current, last); };
                 if (show) Section = Section.Agents;
             };
             // the boards were read before their cards' agents could be looked up
             Board.ReloadAll();
+        }
+    }
+
+    /// <summary>A flow that takes its card to done (<see cref="Flow.DoneOnPass"/>, WOR-0253) ended with its last stage
+    /// passing: the card goes to its board's done column with a Done line, on whichever board holds it, and the last
+    /// agent's transcript says so. Darg's own report on a card reaching done follows from the move.</summary>
+    void FlowDone(string cardId, Flow flow, AgentViewModel? last)
+    {
+        try
+        {
+            if (CardIndex.Find(Config.Boards, cardId) is not { } found || Config.Boards is null) { last?.AddNote($"{flow.Name} passed, but no board has {cardId} now to move to done.", true); return; }
+            if (found.Done) return;
+            var folder = Path.Combine(Config.Boards, found.Board);
+            var to = BoardStore.MoveToDone(folder, cardId);
+            last?.AddNote($"{flow.Name} passed: moved {cardId} to {(to == Core.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}.");
+            Board.ReloadAll();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        {
+            last?.AddNote($"{flow.Name} passed, but {cardId} couldn't be moved to done: {e.Message}", true);
         }
     }
 

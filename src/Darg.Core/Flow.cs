@@ -23,9 +23,13 @@ public sealed record FlowStage(string Role, string Brief, string? SendsBackTo = 
 /// ## QA
 /// Sends back to: Engineer
 /// The brief…
-/// </code></summary>
+/// </code>
+/// An <c>On pass: done</c> line among the head's (WOR-0253) makes it a flow that takes a card to done: run on a card, its
+/// stages are told not to move the card, and Darg moves it to its board's done column when the flow ends with its last
+/// stage passing.</summary>
 /// <param name="Project">The project it belongs to, when it is one project's own (its flows folder); null for a flow shared by all.</param>
-public sealed record Flow(string Name, string Description, IReadOnlyList<FlowStage> Stages, int MaxRounds, string? File = null, string? Project = null)
+public sealed record Flow(string Name, string Description, IReadOnlyList<FlowStage> Stages, int MaxRounds, string? File = null, string? Project = null,
+    bool DoneOnPass = false)
 {
     public bool Shared => Project is null;
     public override string ToString() => Shared ? Name : Name + " · this project";
@@ -50,17 +54,49 @@ public static partial class FlowStore
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>The flows on file, by name. The first time (no folder yet) the starter flow is written there,
-    /// so there is always one to run and one to copy.</summary>
+    /// <summary>The flows on file, by name. Each starter flow (<see cref="Starters"/>) is written there once, the first
+    /// time the folder is read without it, so there is always one to run and one to copy; one deleted afterwards stays
+    /// deleted (the starters written are listed in <see cref="StartersFile"/>).</summary>
     public static List<Flow> List(string? folder = null)
     {
         folder ??= Folder();
-        if (!Directory.Exists(folder))
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "designer-engineer-qa.md"), Starter);
-        }
+        WriteStarters(folder);
         return Read(folder).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The starter that takes a card to done (WOR-0253): what a new queue works its cards with.</summary>
+    public const string FullSweepName = "Full sweep";
+
+    /// <summary>The starter flows by file name, in the order they were added. A folder made before the list existed had
+    /// only the first.</summary>
+    public static readonly IReadOnlyList<(string File, string Text)> Starters =
+        [("designer-engineer-qa.md", Starter), ("full-sweep.md", FullSweep)];
+
+    /// <summary>The file in a flows folder naming the starters written there, one file name a line.</summary>
+    public const string StartersFile = ".starters";
+
+    static void WriteStarters(string folder)
+    {
+        try
+        {
+            var list = Path.Combine(folder, StartersFile);
+            var isNew = !Directory.Exists(folder);
+            Directory.CreateDirectory(folder);
+            // a folder from before the list was made with the first starter, which may since have been deleted on purpose
+            var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(list)) written.UnionWith(File.ReadAllLines(list).Select(l => l.Trim()).Where(l => l.Length > 0));
+            else if (!isNew) written.Add(Starters[0].File);
+            var added = false;
+            foreach (var (file, text) in Starters)
+            {
+                if (!written.Add(file)) continue;
+                var path = Path.Combine(folder, file);
+                if (!File.Exists(path)) File.WriteAllText(path, text);
+                added = true;
+            }
+            if (added || !File.Exists(list)) File.WriteAllLines(list, written.Order(StringComparer.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static List<Flow> Read(string folder)
@@ -80,6 +116,7 @@ public static partial class FlowStore
         string name = file is null ? "Flow" : Path.GetFileNameWithoutExtension(file);
         var description = new List<string>();
         var rounds = 2;
+        var doneOnPass = false;
         var stages = new List<FlowStage>();
         string? role = null, back = null;
         var brief = new List<string>();
@@ -97,6 +134,7 @@ public static partial class FlowStore
             {
                 if (line.StartsWith("# ")) name = line[2..].Trim();
                 else if (RoundsLine().Match(line) is { Success: true } m) rounds = int.Parse(m.Groups[1].Value);
+                else if (OnPassLine().Match(line) is { Success: true } op) doneOnPass = op.Groups[1].Value.Contains("done", StringComparison.OrdinalIgnoreCase);
                 else if (line.Trim().Length > 0) description.Add(line.Trim());
                 continue;
             }
@@ -108,7 +146,7 @@ public static partial class FlowStore
         if (stages.Count == 0) return null;
         // a stage can only send back to a stage before it; anything else is ignored rather than looping forever
         stages = stages.Select((s, i) => s.Checks && !stages.Take(i).Any(p => Same(p.Role, s.SendsBackTo!)) ? s with { SendsBackTo = null } : s).ToList();
-        return new Flow(name, string.Join(" ", description), stages, Math.Clamp(rounds, 0, 10), file);
+        return new Flow(name, string.Join(" ", description), stages, Math.Clamp(rounds, 0, 10), file, DoneOnPass: doneOnPass);
     }
 
     public static int IndexOf(Flow flow, string role) => flow.Stages.ToList().FindIndex(s => Same(s.Role, role));
@@ -117,6 +155,7 @@ public static partial class FlowStore
 
     [GeneratedRegex(@"^\s*Max rounds:\s*(\d+)\s*$", RegexOptions.IgnoreCase)] private static partial Regex RoundsLine();
     [GeneratedRegex(@"^\s*Sends back to:\s*(.+)$", RegexOptions.IgnoreCase)] private static partial Regex BackLine();
+    [GeneratedRegex(@"^\s*On pass:\s*(.+)$", RegexOptions.IgnoreCase)] private static partial Regex OnPassLine();
     [GeneratedRegex(@"VERDICT:\s*\**\s*(PASS|FAIL)", RegexOptions.IgnoreCase)] private static partial Regex VerdictLine();
 
     /// <summary>What a checking stage decided: the last VERDICT: PASS or FAIL in its report.</summary>
@@ -173,6 +212,35 @@ public static partial class FlowStore
     public static string RecheckPrompt(string fixer, string report) =>
         $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS` or `VERDICT: FAIL`.\n\n" +
         $"## The {fixer}'s report\n{report.Trim()}";
+
+    /// <summary>What a card's stages are told about the card when the flow takes it to done (<see cref="Flow.DoneOnPass"/>),
+    /// in place of the usual rules for moving it to QA or done: Darg moves it, so no stage does.</summary>
+    public static string CardFinish(Flow flow) =>
+        $"This card is worked through the flow \"{flow.Name}\" ({string.Join(" → ", flow.Stages.Select(s => s.Role))}). " +
+        "Don't move the card to QA, For Human Attention or done yourself, and write no report: Darg moves it to done " +
+        $"when the {flow.Stages[^1].Role} passes it, and writes the report.";
+
+    /// <summary>WOR-0253: the starter a new queue works its cards with. Takes a card all the way to done: an engineer does
+    /// the work, QA checks it and sends it back until it passes, and Darg moves the card to done.</summary>
+    public const string FullSweep = """
+        # Full sweep
+        Takes a card all the way to done: an engineer does the work, QA checks it and sends it back until it passes, then Darg moves the card to done.
+        Max rounds: 3
+        On pass: done
+
+        ## Engineer
+        Do what the task asks, following the project's CLAUDE.md: make the change, add or update the tests that pin it down,
+        build, run the project's whole test suite, and commit, merge and push as the task's rules say.
+        Don't move the card and write no report: QA checks your work next, and Darg moves the card to done once QA passes.
+        Your last message goes to QA: what you changed, where (files, branch, commit ids), how you checked it, and anything
+        you didn't do or couldn't check.
+
+        ## QA
+        Sends back to: Engineer
+        Check the engineer's work against the task, all of what it asks for. Don't fix anything yourself and don't move the card.
+        Read the diff, build, run the project's whole test suite, and where you can, run the app and try what the task describes.
+        PASS only when all of it is done, works and the tests pass. Otherwise FAIL, saying what is wrong, where, and how you saw it.
+        """;
 
     public const string Starter = """
         # Designer, engineer, QA

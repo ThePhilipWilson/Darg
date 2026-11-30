@@ -49,7 +49,7 @@ public class TokenBreakdownTests
             Windows = [new(UsageWindow.FiveHour, 0.42, DateTimeOffset.Now.AddHours(3), "allowed"), new(UsageWindow.Week, 0.3, DateTimeOffset.Now.AddDays(4), "allowed")],
         });
 
-        await app.Api("queue-new", new { project = "proj", name = "Night", cards = new[] { queued.Id } });
+        await app.Api("queue-new", new { project = "proj", name = "Night", cards = new[] { queued.Id }, flow = "none" });
         await app.Api("queue-run", new { project = "proj", queue = "Night" });
         await app.Api("work-on", new { project = "proj", card = byHand.Id });
         List<TokenEntry> Filed() => TokenLedger.Shared.Since(DateTimeOffset.MinValue);

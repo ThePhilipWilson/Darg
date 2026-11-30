@@ -424,6 +424,18 @@ public static class BoardStore
     public static void MarkMoved(string folder, Card card, DateTime? when = null) =>
         RewriteFields(folder, card, t => StampMoved(t, when ?? DateTime.Now));
 
+    /// <summary>Move a card to its board's done column (the last; Completed when the board has none) with today's Done
+    /// date, as a card agent finishing is told to (WOR-0253: a flow that takes a card to done, once it passes). Says the
+    /// list it went to.</summary>
+    public static string MoveToDone(string folder, string cardId)
+    {
+        var done = Load(folder).Columns.LastOrDefault()?.Id ?? Board.Completed;
+        Move(folder, cardId, done);
+        if (done != Board.Completed && ReadCards(folder).FirstOrDefault(c => c.Id == cardId) is { } card)
+            RewriteFields(folder, card, t => SetField(t, "Done", DateTime.Now.ToString("yyyy-MM-dd")));
+        return done;
+    }
+
     /// <summary>Move a card to a list (backlog, a column id or completed), before another card or at the
     /// end: sets its Status line (and Done date, going to or from completed) and its place in board.json.</summary>
     public static void Move(string folder, string cardId, string toList, string? beforeId = null)

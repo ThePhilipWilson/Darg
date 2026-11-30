@@ -71,7 +71,7 @@ public class QueueTests
             await app.Api("show", new { project = "proj", section = "Board" });
 
             // made from the board: the blocker first, though it's later on the board; it waits for Run
-            var made = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Travel" }))!;
+            var made = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Travel", flow = "none" }))!;
             Assert.Equal([first.Id, second.Id, third.Id], made["cards"]!.AsArray().Select(c => (string)c!["id"]!));
             Assert.True((bool)made["paused"]!);
             await app.Until(() => Tile(app, first.Id)?.QueueChips.SequenceEqual(["⏵ Travel 1"]) == true, "the tile's queue chip");
@@ -122,7 +122,7 @@ public class QueueTests
         var asked = new List<string>();
         app.Project.Queues!.Ask = prompt => { asked.Add(prompt); return Task.FromResult<string?>("BLOCKING: x"); };
         await app.Api("show", new { project = "proj", section = "Board" });
-        await app.Api("queue-new", new { project = "proj", name = "Bulk" });
+        await app.Api("queue-new", new { project = "proj", name = "Bulk", flow = "none" });
         Assert.Equal("Bulk keeps 2 at work at once.", await app.Api("queue-batch", new { project = "proj", queue = "Bulk", batch = 2 }));
         Assert.Equal(2, (int)JsonNode.Parse(await app.Api("queues", new { project = "proj" }))!.AsArray().Single()!["batch"]!);
         await app.Api("queue-run", new { project = "proj", queue = "Bulk" });
@@ -150,7 +150,7 @@ public class QueueTests
         var tried = new List<string>();
         queues.Start = id => { tried.Add(id); return id == first.Id ? "no agent started" : start(id); };
         await app.Api("show", new { project = "proj", section = "Board" });
-        await app.Api("queue-new", new { project = "proj", name = "Picks" });
+        await app.Api("queue-new", new { project = "proj", name = "Picks", flow = "none" });
         // never run: pausing says so rather than ending on an empty colon
         Assert.Equal("Picks is paused already: it hasn't been run yet.", await app.Api("queue-run", new { project = "proj", queue = "Picks", pause = true }));
 
@@ -179,7 +179,7 @@ public class QueueTests
         var fixedUp = false;
         queues.Start = id => fixedUp ? start(id) : "no agent started";
         await app.Api("show", new { project = "proj", section = "Board" });
-        await app.Api("queue-new", new { project = "proj", name = "Picks" });
+        await app.Api("queue-new", new { project = "proj", name = "Picks", flow = "none" });
         await app.Api("queue-run", new { project = "proj", queue = "Picks" });
         await app.Until(() => Queue(app).Paused && Queue(app).PausedOn == card.Id, "the queue to pause on the card that couldn't start");
         await app.Api("queue-run", new { project = "proj", queue = "Picks" });
@@ -207,10 +207,14 @@ public class QueueTests
         app.Board.NewQueueCommand.Execute(null);
         Assert.True(queues.IsMaking);
         Assert.Equal("Main", queues.NewName);
+        // WOR-0253: a new queue takes its cards to done through Full sweep unless another choice is picked
+        Assert.Equal("Flow " + FlowStore.FullSweepName, queues.NewWith);
+        Assert.Contains(QueueWith.Default, queues.WithChoices);
         queues.NewName = "Next up";
         queues.MakeNewCommand.Execute(null);
         await app.Until(() => queues.Queues.Count == 1 && queues.Queues[0].Summary.StartsWith("0 of 2 done", StringComparison.Ordinal), "the strip's line");
         Assert.Equal([a.Id, b.Id], Queue(app).Cards);
+        Assert.Equal(FlowStore.FullSweepName, Queue(app).Flow);
         Assert.True(queues.Queues[0].IsOpen); // a lane opens with its cards showing (WOR-0220)
         await DargApp.Settle(200);
         Assert.Contains(app.Window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "Next up");

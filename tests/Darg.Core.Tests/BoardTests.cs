@@ -49,6 +49,17 @@ public sealed class BoardTests : IDisposable
         Assert.DoesNotContain("\n\n\n", text.Replace("\r\n", "\n"));
     }
 
+    /// <summary>WOR-0253: a flow that passes moves its card to the done column, with a Done date, as an agent is told to.</summary>
+    [Fact]
+    public void Move_to_done_goes_to_the_last_column_with_a_Done_date()
+    {
+        Assert.Equal("c3", BoardStore.MoveToDone(_dir, "T-0003"));
+        Assert.Equal(["T-0003"], BoardStore.Load(_dir).Lists["c3"].Select(c => c.Id));
+        var text = File.ReadAllText(Path.Combine(_dir, "items", "T-0003 - Third.md"));
+        Assert.Contains("- **Status:** Done\r\n", text);
+        Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}\r\n", text);
+    }
+
     [Fact]
     public void Completing_stamps_done_and_reopening_clears_it()
     {
