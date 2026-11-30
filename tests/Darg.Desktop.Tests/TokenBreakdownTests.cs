@@ -105,4 +105,47 @@ public class TokenBreakdownTests
         Assert.Equal("Night", (string?)api["groups"]!["queue"]![0]!["key"]);
         Assert.Equal("", app.Crashes());
     }
+
+    /// <summary>A resumed claude process reports the conversation's totals so far plus its own turn (the real CLI does,
+    /// measured on 2.1.326; fake claude does too). Each turn after a resume, whether the session was closed while idle or
+    /// Darg restarted, must be filed as that turn alone, not with the whole conversation's use again.</summary>
+    [AvaloniaFact]
+    public async Task A_resumed_agent_files_each_turn_alone_not_the_whole_conversation_again()
+    {
+        var before = IdleClose.Limit;
+        try
+        {
+            using var app = DargApp.Make();
+            await app.Start();
+            IdleClose.Limit = TimeSpan.FromMilliseconds(800); // after Start, which reads the instance's setting
+            var a = app.Agents.Start("say hello", app.Repo, name: "a long chat");
+            var id = a.Id;
+            List<TokenEntry> Filed() => [.. TokenLedger.Shared.Since(DateTimeOffset.MinValue).Where(e => e.Agent == id)];
+            int Starts() => app.ClaudeCalls().Count(c => (string?)c["kind"] == "start");
+            await app.Until(() => Filed().Count == 1, "the first turn in the ledger");
+
+            // closed while idle, then carried on with a message: a new process resumes the conversation
+            await app.Until(() => a.State == AgentState.Saved, "the idle limit to close it");
+            IdleClose.Limit = TimeSpan.Zero;
+            a.Compose = "and again";
+            a.SendCommand.Execute(null);
+            await app.Until(() => Starts() == 2 && Filed().Count == 2, "the resumed turn in the ledger");
+
+            // Darg restarts: the next resume carries on from the totals saved with the agent
+            await app.Reopen();
+            var again = app.Agents.Agents.Single(x => x.Id == id);
+            again.Compose = "once more";
+            again.SendCommand.Execute(null);
+            await app.Until(() => Starts() == 3 && Filed().Count == 3, "the turn after the restart in the ledger");
+
+            var resumes = app.ClaudeCalls().Where(c => (string?)c["kind"] == "start").Skip(1)
+                .Select(c => c["args"]!.AsArray().Select(x => (string)x!).ToList()).ToList();
+            Assert.All(resumes, r => Assert.Contains("--resume", r));
+            // fake claude adds 7000 tokens and $0.01 a turn: each turn is that, however much the conversation has used
+            Assert.Equal([7000L, 7000L, 7000L], Filed().Select(e => e.Tokens));
+            Assert.All(Filed(), e => Assert.Equal(0.01, e.Cost, 6));
+            Assert.Equal("", app.Crashes());
+        }
+        finally { IdleClose.Limit = before; }
+    }
 }

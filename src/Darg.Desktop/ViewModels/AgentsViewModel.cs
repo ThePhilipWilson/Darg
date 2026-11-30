@@ -931,6 +931,7 @@ public partial class AgentViewModel : ObservableObject
     /// <summary>What a turn used goes into the token ledger (WOR-0249), filed under who used it, for the usage bar's breakdown.</summary>
     void NoteTokens(TurnFinished f)
     {
+        if (f.Totals.Count > 0) (_tokenTotals, _tokenSession) = ([.. f.Totals], SessionId); // where a resume carries on from
         if (f.Used.Count == 0) return;
         TokenLedger.Shared.Add(new TokenEntry
         {
@@ -939,6 +940,9 @@ public partial class AgentViewModel : ObservableObject
             Queue = CardId is { } card ? QueueOf?.Invoke(card) : null, Models = [.. f.Used],
         });
     }
+    // the token totals the conversation's last turn ended on, and its session: a resume's process carries on from them (WOR-0249)
+    List<ModelTokens>? _tokenTotals;
+    string? _tokenSession;
     readonly List<string> _args;
     DateTime _created = DateTime.Now;
     public DateTime Created => _created;
@@ -1461,6 +1465,7 @@ public partial class AgentViewModel : ObservableObject
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
         _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks;
+        (_tokenTotals, _tokenSession) = (r.TokenTotals, r.TokenSession);
         NameDefaultModel(AgentChoices.DefaultModel(Cwd));
         _fromSession = true;
         ModelChoice = AgentChoices.Find(ModelChoices, r.Model);
@@ -1570,6 +1575,8 @@ public partial class AgentViewModel : ObservableObject
             if (take?.Invoke(Cwd, args) is { } spare) { session = spare; session.Retime(clock); }
             else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock);
             _session = session;
+            // a resumed process reports the conversation's totals so far plus its own: its turns are told from them (WOR-0249)
+            if (resume && SessionId is not null && _tokenSession == SessionId && _tokenTotals is { } carried) session.CarryTokens(carried);
             (_runModel, _runEffort) = (runModel, runEffort);
             // a session closed on request still reports its last events and its exit: they're not news. Streamed text comes
             // in batches, a post every few frames rather than per token (WOR-0234); each event keeps when it was read, on the
@@ -1732,7 +1739,7 @@ public partial class AgentViewModel : ObservableObject
             {
                 Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
                 Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
-                NoHooks = NoHooks, Pending = PendingMessage, Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
+                NoHooks = NoHooks, Pending = PendingMessage, TokenTotals = _tokenTotals, TokenSession = _tokenSession, Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
             });
         }
         catch (Exception) { /* a failed save must never take the agent down */ }

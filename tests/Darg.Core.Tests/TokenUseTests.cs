@@ -52,6 +52,21 @@ public sealed class TokenUseTests : IDisposable
     }
 
     [Fact]
+    public void A_resumed_process_carries_on_from_the_totals_the_conversation_ended_on()
+    {
+        // one conversation on Claude Code 2.1.326 (2026-11-30, trimmed): a process's two turns ended on these totals...
+        const string ended = """{"type":"result","is_error":false,"result":"ok","total_cost_usd":0.01627961,"modelUsage":{"claude-haiku-5-5":{"inputTokens":4,"outputTokens":6,"cacheReadInputTokens":59521,"cacheCreationInputTokens":78405,"costUSD":0.01627961}}}""";
+        // ...then a new process resumed it with --resume, and its one turn reported them plus its own (its usage, the
+        // turn alone: 2 in, 3 out, 68957 cache read, 63 cache write)
+        const string resumed = """{"type":"result","is_error":false,"result":"ok","total_cost_usd":0.01698348,"usage":{"input_tokens":2,"cache_creation_input_tokens":63,"cache_read_input_tokens":68957,"output_tokens":3},"modelUsage":{"claude-haiku-5-5":{"inputTokens":6,"outputTokens":9,"cacheReadInputTokens":128478,"cacheCreationInputTokens":78468,"costUSD":0.01698348}}}""";
+        var tally = new TokenTally(); // the resumed process's, which starts empty
+        tally.CarryOn(Turn(ended).Totals);
+        var t = Assert.Single(tally.Turn(Turn(resumed).Totals));
+        Assert.Equal(("claude-haiku-5-5", 2L, 3L, 68957L, 63L), (t.Model, t.Input, t.Output, t.CacheRead, t.CacheWrite));
+        Assert.Equal(0.01698348 - 0.01627961, t.Cost, 9);
+    }
+
+    [Fact]
     public void Totals_that_fall_are_a_fresh_count_taken_whole()
     {
         var tally = new TokenTally();

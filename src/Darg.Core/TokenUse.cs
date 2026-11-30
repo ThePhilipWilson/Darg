@@ -34,13 +34,26 @@ public sealed record ModelTokens(
 }
 
 /// <summary>A claude process's running totals, so each turn's own use can be told from them (WOR-0249). One per
-/// <see cref="AgentSession"/>: a resumed session is a new process that counts from nothing again.</summary>
+/// <see cref="AgentSession"/>. A resumed process doesn't count from nothing: its totals carry on from the conversation's
+/// (measured on 2.1.326, 2026-11-30: a turn after <c>--resume</c> reported the earlier turns' input and cache reads plus
+/// its own, and did again after another session had run in the same folder), so a resume starts its tally from the
+/// totals the conversation last ended a turn on (<see cref="CarryOn"/>); without them its first turn would file the whole
+/// conversation's use again.</summary>
 public sealed class TokenTally
 {
     readonly Dictionary<string, ModelTokens> _seen = new(StringComparer.Ordinal);
 
+    /// <summary>Starts from totals a turn of this conversation ended on before, in an earlier process: what a resumed
+    /// process reports again is not this turn's.</summary>
+    public void CarryOn(IEnumerable<ModelTokens> totals)
+    {
+        lock (_seen)
+            foreach (var t in totals) _seen[t.Model] = t;
+    }
+
     /// <summary>What this turn used, from the process's totals as it ended: each model's totals less what the turn before
-    /// ended on. A total that went down (a process counting afresh) is taken whole. Models with nothing new are left out.</summary>
+    /// ended on. A total that went down (a process counting afresh, as one that didn't carry the conversation's totals on
+    /// would) is taken whole. Models with nothing new are left out.</summary>
     public IReadOnlyList<ModelTokens> Turn(IReadOnlyList<ModelTokens> totals)
     {
         var used = new List<ModelTokens>();
