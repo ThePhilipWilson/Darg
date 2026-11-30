@@ -35,9 +35,12 @@ public sealed class StickToBottom
         sv.PropertyChanged += (_, e) =>
         {
             if (e.Property != ScrollViewer.OffsetProperty || TranscriptPanel.Placing) return;
-            // the person's move (or ours, to the end): reaching the bottom follows again; a move up away from it stops
-            if (AtBottom) _stick = true;
-            else if (e.NewValue is Avalonia.Vector now && e.OldValue is Avalonia.Vector was && now.Y < was.Y) _stick = false;
+            // the person's move (or ours, to the end): reaching the end, or moving down to near it, follows again;
+            // any move up stops, near the bottom too: a right-drag (WOR-0250), a slow scrollbar drag or an arrow key
+            // moves a few pixels at a time and was snapped back to the end on every step
+            var up = e.NewValue is Avalonia.Vector now && e.OldValue is Avalonia.Vector was ? now.Y < was.Y : (bool?)null;
+            if (AtEnd || AtBottom && up == false) _stick = true;
+            else if (up == true) _stick = false;
             ShowButton();
         };
         sv.ScrollChanged += (_, e) =>
