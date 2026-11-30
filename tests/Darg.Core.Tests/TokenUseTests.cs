@@ -66,6 +66,64 @@ public sealed class TokenUseTests : IDisposable
         Assert.Equal(0.01698348 - 0.01627961, t.Cost, 9);
     }
 
+    // the line Claude Code 2.1.326 wrote into a conversation's file as its process exited cleanly after one turn (2026-11-30)
+    const string CostStateLine = """{"type":"cost-state","sessionId":"s1","totalCostUSD":0.014123100000000001,"totalAPIDuration":1571,"totalDuration":11580,"startTime":1796043917359,"modelUsage":{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":3,"thinkingTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":70607,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":70607,"webSearchRequests":0,"costUSD":0.014123100000000001}},"hasUnknownModelCost":false}""";
+
+    static string Result(long input, long output, long read, long write, double cost) => new JsonObject
+    {
+        ["type"] = "result", ["is_error"] = false, ["result"] = "ok", ["total_cost_usd"] = cost,
+        ["modelUsage"] = new JsonObject
+        {
+            ["claude-haiku-5-5"] = new JsonObject
+            {
+                ["inputTokens"] = input, ["outputTokens"] = output, ["cacheReadInputTokens"] = read,
+                ["cacheCreationInputTokens"] = write, ["costUSD"] = cost,
+            },
+        },
+    }.ToJsonString();
+
+    [Fact]
+    public void A_resume_after_processes_that_never_exited_cleanly_carries_on_from_the_last_cost_state_line()
+    {
+        // QA's conversation (2026-11-30, real CLI): turn 1's process exited cleanly and wrote cost-state; turn 2's was
+        // ended by Darg closing, so wrote none; turns 3 and 4 each ran in a process resumed after Darg reopened, and each
+        // reported that one cost-state line's totals plus its own turn (their usage: 2 in, 3 out, 70621 / 70660 cache read, 64 written)
+        var projects = Path.Combine(_dir, "projects");
+        var file = SessionCarry.ConversationFile(projects, _dir, "s1");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllLines(file, [
+            """{"type":"cost-state","sessionId":"s1","modelUsage":{"claude-haiku-5-5":{"inputTokens":1,"outputTokens":1,"cacheReadInputTokens":1,"cacheCreationInputTokens":1,"costUSD":0.001}}}""", // an older one
+            CostStateLine,
+            """{"type":"user","message":{"content":"cost-state"}}""", // the word in a message isn't the line
+            """{"type":"assistant","message":{"usage":{"input_tokens":2}}}""",
+            """{"type":"cost-state","sessionId":"s1","modelUsage":{"claude-haiku""", // a line cut off as the file was copied
+        ]);
+        var turnOne = new ModelTokens("claude-haiku-5-5", 2, 3, 0, 70607, 0.014123100000000001);
+        Assert.Equal([turnOne], SessionCarry.CarriedTokens(projects, _dir, "s1"));
+
+        foreach (var (read, cost) in new[] { (70621L, 0.0141464), (70660L, 0.0141468) })
+        {
+            var tally = new TokenTally(); // each turn in a process of its own
+            tally.CarryOn(SessionCarry.CarriedTokens(projects, _dir, "s1"));
+            var t = Assert.Single(tally.Turn(Turn(Result(4, 6, read, 70671, 0.014123100000000001 + cost)).Totals));
+            Assert.Equal((2L, 3L, read, 64L), (t.Input, t.Output, t.CacheRead, t.CacheWrite));
+            Assert.Equal(cost, t.Cost, 9);
+        }
+    }
+
+    [Fact]
+    public void With_no_clean_exit_yet_a_resume_carries_on_from_nothing()
+    {
+        var projects = Path.Combine(_dir, "projects");
+        Assert.Empty(SessionCarry.CarriedTokens(projects, _dir, "none")); // no file at all
+        var file = SessionCarry.ConversationFile(projects, _dir, "s2");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllLines(file, ["""{"type":"user","message":{"content":"hi"}}""", """{"type":"cost-state","modelUsage":"""]); // half written
+        Assert.Empty(SessionCarry.CarriedTokens(projects, _dir, "s2"));
+        File.WriteAllLines(file, ["""{"type":"user","message":{"content":"hi"}}"""]);
+        Assert.Empty(SessionCarry.CarriedTokens(projects, _dir, "s2"));
+    }
+
     [Fact]
     public void Totals_that_fall_are_a_fresh_count_taken_whole()
     {

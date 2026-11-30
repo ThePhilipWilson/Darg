@@ -112,6 +112,12 @@ public static class SessionCarry
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Outcome.Failed; }
     }
 
+    /// <summary>The token totals a <c>--resume</c> of <paramref name="sessionId"/> run in <paramref name="cwd"/> carries on
+    /// from (WOR-0249, <see cref="TokenTally.CostState"/>), read from Claude's conversation file here. Run after
+    /// <see cref="Bring"/>, so a conversation brought in from another machine is read as Claude will read it.</summary>
+    public static IReadOnlyList<ModelTokens> CarriedTokens(string projects, string cwd, string sessionId) =>
+        TokenTally.CostState(Find(projects, cwd, sessionId));
+
     static string? Find(string projects, string cwd, string sessionId)
     {
         var file = ConversationFile(projects, cwd, sessionId);

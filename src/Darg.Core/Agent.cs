@@ -294,8 +294,8 @@ public sealed class AgentSession : IAsyncDisposable
 
     AgentSession(Process proc, string cwd) { _proc = proc; Cwd = cwd; }
 
-    /// <summary>A resumed conversation's token totals as its last turn ended (WOR-0249): this process carries on from them,
-    /// so its turns are told from them rather than from nothing. Call before the first message is sent.</summary>
+    /// <summary>The token totals a resumed process carries on from (WOR-0249, <see cref="SessionCarry.CarriedTokens"/>), so
+    /// its turns are told from them rather than from nothing. Call before the first message is sent.</summary>
     public void CarryTokens(IEnumerable<ModelTokens> totals) => _tally.CarryOn(totals);
 
     /// <summary>A spare session taken by an agent (WOR-0235): from here its lines go on the agent's clock, which has its

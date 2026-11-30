@@ -34,25 +34,50 @@ public sealed record ModelTokens(
 }
 
 /// <summary>A claude process's running totals, so each turn's own use can be told from them (WOR-0249). One per
-/// <see cref="AgentSession"/>. A resumed process doesn't count from nothing: its totals carry on from the conversation's
-/// (measured on 2.1.326, 2026-11-30: a turn after <c>--resume</c> reported the earlier turns' input and cache reads plus
-/// its own, and did again after another session had run in the same folder), so a resume starts its tally from the
-/// totals the conversation last ended a turn on (<see cref="CarryOn"/>); without them its first turn would file the whole
-/// conversation's use again.</summary>
+/// <see cref="AgentSession"/>. A resumed process doesn't count from nothing: it carries on from the conversation file's
+/// last <c>cost-state</c> line, which the CLI writes only when its process exits cleanly (measured on 2.1.326,
+/// 2026-11-30: a resume after a clean exit reported the conversation's totals plus its own turn; one after Darg closed,
+/// with no line written since, reported the last line's totals plus its turn, however many turns had come since). So a
+/// resume starts its tally from that line (<see cref="CarryOn"/>, <see cref="CostState"/>), never from what Darg saw.</summary>
 public sealed class TokenTally
 {
     readonly Dictionary<string, ModelTokens> _seen = new(StringComparer.Ordinal);
 
-    /// <summary>Starts from totals a turn of this conversation ended on before, in an earlier process: what a resumed
-    /// process reports again is not this turn's.</summary>
+    /// <summary>Starts from the totals a resumed process carries on from (<see cref="CostState"/>): what it reports again
+    /// is not this turn's.</summary>
     public void CarryOn(IEnumerable<ModelTokens> totals)
     {
         lock (_seen)
             foreach (var t in totals) _seen[t.Model] = t;
     }
 
+    /// <summary>The totals a <c>--resume</c> of a conversation carries on from: its file's last <c>cost-state</c> line's
+    /// <c>modelUsage</c>. Empty with no such line (no process of it has exited cleanly yet: the resume counts from nothing),
+    /// no file, or one that can't be read.</summary>
+    public static IReadOnlyList<ModelTokens> CostState(string? conversationFile)
+    {
+        if (conversationFile is null) return [];
+        try
+        {
+            IReadOnlyList<ModelTokens> last = [];
+            using var f = new FileStream(conversationFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var r = new StreamReader(f);
+            for (var line = r.ReadLine(); line is not null; line = r.ReadLine())
+            {
+                if (!line.Contains("\"cost-state\"", StringComparison.Ordinal)) continue; // most lines: not parsed at all
+                try
+                {
+                    if (JsonNode.Parse(line) is JsonObject n && (string?)n["type"] == "cost-state") last = ModelTokens.FromModelUsage(n["modelUsage"]);
+                }
+                catch (Exception e) when (e is JsonException or InvalidOperationException) { } // half written: the one before stands
+            }
+            return last;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
     /// <summary>What this turn used, from the process's totals as it ended: each model's totals less what the turn before
-    /// ended on. A total that went down (a process counting afresh, as one that didn't carry the conversation's totals on
+    /// ended on. A total that went down (a process counting afresh, as one that didn't carry the base it was given on
     /// would) is taken whole. Models with nothing new are left out.</summary>
     public IReadOnlyList<ModelTokens> Turn(IReadOnlyList<ModelTokens> totals)
     {

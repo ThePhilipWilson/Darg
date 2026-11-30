@@ -931,7 +931,6 @@ public partial class AgentViewModel : ObservableObject
     /// <summary>What a turn used goes into the token ledger (WOR-0249), filed under who used it, for the usage bar's breakdown.</summary>
     void NoteTokens(TurnFinished f)
     {
-        if (f.Totals.Count > 0) (_tokenTotals, _tokenSession) = ([.. f.Totals], SessionId); // where a resume carries on from
         if (f.Used.Count == 0) return;
         TokenLedger.Shared.Add(new TokenEntry
         {
@@ -940,9 +939,12 @@ public partial class AgentViewModel : ObservableObject
             Queue = CardId is { } card ? QueueOf?.Invoke(card) : null, Models = [.. f.Used],
         });
     }
-    // the token totals the conversation's last turn ended on, and its session: a resume's process carries on from them (WOR-0249)
-    List<ModelTokens>? _tokenTotals;
-    string? _tokenSession;
+    /// <summary>Before a resume: the token totals its process will carry on from, read off the UI thread by
+    /// <see cref="BringIn"/> (WOR-0249). Null: not read yet, so <see cref="Begin"/> reads them.</summary>
+    IReadOnlyList<ModelTokens>? _resumeTokens;
+    /// <summary>The last session ended, still exiting: a clean exit writes the conversation's <c>cost-state</c> line, which
+    /// the next resume carries its token totals on from, so the resume reads it only once that's done (WOR-0249).</summary>
+    Task _ending = Task.CompletedTask;
     readonly List<string> _args;
     DateTime _created = DateTime.Now;
     public DateTime Created => _created;
@@ -1465,7 +1467,6 @@ public partial class AgentViewModel : ObservableObject
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
         _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks;
-        (_tokenTotals, _tokenSession) = (r.TokenTotals, r.TokenSession);
         NameDefaultModel(AgentChoices.DefaultModel(Cwd));
         _fromSession = true;
         ModelChoice = AgentChoices.Find(ModelChoices, r.Model);
@@ -1575,8 +1576,10 @@ public partial class AgentViewModel : ObservableObject
             if (take?.Invoke(Cwd, args) is { } spare) { session = spare; session.Retime(clock); }
             else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock);
             _session = session;
-            // a resumed process reports the conversation's totals so far plus its own: its turns are told from them (WOR-0249)
-            if (resume && SessionId is not null && _tokenSession == SessionId && _tokenTotals is { } carried) session.CarryTokens(carried);
+            // a resumed process reports the totals its conversation's last clean exit wrote plus its own: its turns are told
+            // from them (WOR-0249); read off the UI thread by BringIn, here only for an agent with no store folder
+            if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(SessionCarry.Projects, Cwd, resumed));
+            _resumeTokens = null;
             (_runModel, _runEffort) = (runModel, runEffort);
             // a session closed on request still reports its last events and its exit: they're not news. Streamed text comes
             // in batches, a post every few frames rather than per token (WOR-0234); each event keeps when it was read, on the
@@ -1624,8 +1627,12 @@ public partial class AgentViewModel : ObservableObject
         var cwd = Cwd;
         var folder = AgentStore.AgentFolder(store, Id);
         var branchOf = CardBranchOf;
+        var ending = _ending;
         SessionCarry.BringLater(SessionCarry.Projects, cwd, sessionId, folder).ContinueWith(t =>
         {
+            // the totals its process will carry on from, once the last one has written them as it exits (WOR-0249)
+            try { ending.Wait(TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
+            var carried = SessionCarry.CarriedTokens(SessionCarry.Projects, cwd, sessionId);
             // its card branch too, after any push of the turn before (AGE-0008): checked out where its history names it
             var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at)] : []).Result;
             Dispatcher.UIThread.Post(() =>
@@ -1637,6 +1644,7 @@ public partial class AgentViewModel : ObservableObject
                 else if (outcome is SessionCarry.Outcome.Failed) Items.Add(new NoteItem("Couldn't bring its saved conversation in; resuming with what Claude has here.", true));
                 foreach (var b in branch) if (b.Note.Length > 0) Items.Add(new NoteItem(b.Note, !b.Done));
                 _broughtIn = true;
+                _resumeTokens = carried;
                 Begin(message, resume: true);
                 if (_session is { } session) foreach (var m in held) session.Send(m);
             });
@@ -1739,7 +1747,7 @@ public partial class AgentViewModel : ObservableObject
             {
                 Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
                 Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
-                NoHooks = NoHooks, Pending = PendingMessage, TokenTotals = _tokenTotals, TokenSession = _tokenSession, Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
+                NoHooks = NoHooks, Pending = PendingMessage, Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
             });
         }
         catch (Exception) { /* a failed save must never take the agent down */ }
@@ -2065,7 +2073,7 @@ public partial class AgentViewModel : ObservableObject
         foreach (var p in Items.OfType<PermissionItem>().Where(p => p.Pending)) p.Decision = "No answer (session closed)";
         foreach (var q in Items.OfType<QuestionItem>().Where(q => q.Pending)) q.Sent = true;
         State = SessionId is not null ? AgentState.Saved : AgentState.Exited;
-        _ = s.DisposeAsync().AsTask();
+        _ending = s.DisposeAsync().AsTask();
     }
 
     internal void Answered(TranscriptItem item, Action<AgentSession> respond)

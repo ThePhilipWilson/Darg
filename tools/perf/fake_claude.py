@@ -42,9 +42,10 @@ FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to
 
 Every result line carries modelUsage as the real CLI's does (WOR-0249): totals per model, counted from the
 process's start, the model it runs on ("claude-fake", or --model's) growing by 1000 input, 200 output, 5000 cache read,
-800 cache write tokens and $0.01 a turn. A --resume carries the conversation's totals on, every model's, as the real
-CLI's does (measured on 2.1.326): each turn appends them to the conversation file as a "usage" line, and a resume starts
-from the last one there.
+800 cache write tokens and $0.01 a turn. A --resume carries totals on, every model's, as the real CLI's does (measured
+on 2.1.326): from the conversation file's last "cost-state" line, which is written only when the process exits cleanly
+(its stdin closed), so a process killed (Darg closing, a crash) leaves none and the next resume carries on from an older
+one, or from nothing.
 """
 import json, os, re, subprocess, sys, threading, time
 
@@ -186,13 +187,13 @@ def remember(kind, text):
     except OSError:
         pass
 
-# a resumed conversation's totals carry on from where its last turn ended (WOR-0249)
+# a resumed conversation's totals carry on from its last clean exit's cost-state line (WOR-0249)
 if "--resume" in args and conversation and os.path.exists(conversation):
     try:
         with open(conversation, encoding="utf-8") as f:
             for l in f:
                 kept = json.loads(l)
-                if kept.get("type") == "usage":
+                if kept.get("type") == "cost-state":
                     totals = {m: dict(u) for m, u in kept.get("modelUsage", {}).items()}
     except (OSError, ValueError):
         pass
@@ -350,12 +351,6 @@ def work(text):
     usage = totals.setdefault(usage_model, {"inputTokens": 0, "outputTokens": 0, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0})
     for k, by in (("inputTokens", 1000), ("outputTokens", 200), ("cacheReadInputTokens", 5000), ("cacheCreationInputTokens", 800), ("costUSD", 0.01)):
         usage[k] = round(usage[k] + by, 4)
-    if conversation:
-        try:
-            with lock, open(conversation, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"type": "usage", "sessionId": sid, "modelUsage": {m: dict(u) for m, u in totals.items()}}) + "\n")
-        except OSError:
-            pass
     emit({"type": "result", "is_error": False, "result": "done", "total_cost_usd": 0.0,
           "duration_ms": int((time.time() - started) * 1000), "duration_api_ms": 0, "modelUsage": {m: dict(u) for m, u in totals.items()}})
 
@@ -381,3 +376,12 @@ for line in sys.stdin:
         log("message", text=text)
         remember("user", text)
         threading.Thread(target=work, args=(text,), daemon=True).start()
+
+# stdin closed: a clean exit writes the totals a resume carries on from, as the real CLI's does (WOR-0249)
+if conversation and totals:
+    try:
+        with lock, open(conversation, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "cost-state", "sessionId": sid, "modelUsage": {m: dict(u) for m, u in totals.items()}}))
+            f.write(chr(10))
+    except OSError:
+        pass

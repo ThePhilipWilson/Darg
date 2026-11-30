@@ -67,11 +67,6 @@ public sealed class AgentRecord
     /// <summary>Waiting to start under its project's cap (WOR-0245, <see cref="AgentCap"/>): the first message it will be
     /// sent when it starts. Loaded again, it waits again, in its place by <see cref="Created"/>. Null: it has started.</summary>
     public string? Pending { get; set; }
-    /// <summary>The token totals its claude process reported as its last turn ended, per model, and the session they are
-    /// that conversation's (WOR-0249): a resumed process carries on from them (<see cref="TokenTally.CarryOn"/>), so its
-    /// first turn isn't filed with the whole conversation's use. Null: none yet, or saved before this was kept.</summary>
-    public List<ModelTokens>? TokenTotals { get; set; }
-    public string? TokenSession { get; set; }
     public DateTime Created { get; set; }
     public DateTime Updated { get; set; }
     public List<ItemRecord> Items { get; set; } = [];
