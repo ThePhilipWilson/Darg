@@ -142,9 +142,12 @@ public static class ProjectData
         }
         if (changed) config.Save(instance);
         var (agents, chats) = MoveAgents(instance, config);
+        var (pictures, gone, bytes) = MovePreviews(instance, config);
         var lines = new List<string>();
         if (moved.Count > 0) lines.Add($"Moved projects' working files into .darg in their repos: {string.Join(", ", moved)}.");
         if (agents + chats > 0) lines.Add($"Moved {Count(agents, "saved agent")} and {Count(chats, "Fettle chat")} into their projects' folders.");
+        if (pictures > 0) lines.Add($"Moved {Count(pictures, "preview picture")} into the agents' folders that show them.");
+        if (gone > 0) lines.Add($"Deleted {Count(gone, "old preview picture")} no saved agent showed ({bytes / (1024.0 * 1024):0.#} MB).");
         return string.Join(" ", lines);
     }
 
@@ -192,6 +195,28 @@ public static class ProjectData
         return (agents, chats);
     }
 
+    /// <summary>AGE-0004: the instance's old <c>previews</c> folder into the folders of the saved agents that show them, and
+    /// the rest deleted (<see cref="AgentPictures.MoveInstancePreviews"/>), after <see cref="MoveAgents"/> so every agent is in
+    /// its folder. Every store this instance has: each listed project's agents and chats, and the chats of no project. A
+    /// record left unread in the old agents folder keeps the pictures it names.</summary>
+    static (int Moved, int Deleted, long Bytes) MovePreviews(string instance, InstanceConfig config)
+    {
+        if (!Directory.Exists(Path.Combine(instance, AgentPictures.FolderName))) return (0, 0, 0);
+        var stores = config.Projects.SelectMany(p => new[] { AgentStore.Folder(p.Id, instance), AgentStore.ChatsFolder(p.Id, instance) })
+            .Append(AgentStore.ChatsFolder(null, instance)).ToList();
+        var unread = new List<string>();
+        var old = Path.Combine(instance, "agents");
+        try
+        {
+            if (Directory.Exists(old))
+                foreach (var dir in Directory.GetDirectories(old))
+                foreach (var file in Directory.GetFiles(dir, "*.json"))
+                    unread.Add(File.ReadAllText(file));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (0, 0, 0); } // can't tell what they name: delete nothing
+        try { return AgentPictures.MoveInstancePreviews(instance, stores, unread); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (0, 0, 0); }
+    }
 
     /// <summary>Every entry of <paramref name="from"/> into <paramref name="to"/>, merging a folder that's in both and
     /// keeping the file already there; returns how many entries went. The instance's data is usually on C: and repos

@@ -73,7 +73,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
                 var guessed = false;
                 if (r.Project is null && Guess(r) is { } p) { r.Project = p; guessed = true; }
                 var home = StoreOf(r.Project);
-                if (!SameFolder(home, folder)) { AgentStore.Save(home, r); AgentStore.Delete(folder, r.Id); }
+                if (!SameFolder(home, folder)) AgentStore.Move(folder, home, r); // its pictures with it (AGE-0004)
                 else if (guessed) AgentStore.Save(folder, r);
                 if (NeedsTitle(r.Name) && r.Items.FirstOrDefault(i => i.Kind == "user")?.Text is { } first) _ = Retitle(r.Id, first);
             }

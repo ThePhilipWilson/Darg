@@ -110,6 +110,11 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
+          <CheckBox IsChecked="{Binding FullPictures}" Content="Keep whole pictures with agents"/>
+          <TextBlock Text="A picture an agent shows from outside the project (a screenshot, a generator's output) is kept with the agent in .darg so the other machine shows it too: a thumbnail, or with this ticked the whole file, for a project that commits .darg through git LFS." Classes="dim small" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
           <TextBlock Text="Plugins, one folder per line. Each folder holds a plugin.json and a page; it shows as a section on this project's rail." Classes="dim small" TextWrapping="Wrap"/>
           <TextBox Text="{Binding PluginsText}" Classes="mono" AcceptsReturn="True" MinHeight="34"
                    PlaceholderText="D:/Projects/home/darg-plugins/disk"/>

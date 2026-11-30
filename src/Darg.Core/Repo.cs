@@ -119,6 +119,15 @@ public static class Repo
         return (Encoding.UTF8.GetString(bytes).TrimStart('﻿'), "");
     }
 
+    /// <summary>Git tracks this file in the repo or worktree holding it (so a clone has it): false for an ignored or
+    /// untracked file, one outside any repo, or no git here.</summary>
+    public static bool Tracks(string file)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(file));
+        if (dir is null || !Directory.Exists(dir)) return false;
+        return Git(dir, "ls-files", "--error-unmatch", "--", Path.GetFileName(file)).Code == 0;
+    }
+
     static (int Code, string Output) Git(string root, params string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };

@@ -48,7 +48,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:PreviewImage">
                 <Button Command="{Binding OpenCommand}" Padding="0" Margin="0,0,8,8" Background="Transparent" Cursor="Hand"
-                        ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
+                        ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
                   <Border CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Line}" BorderThickness="1">
                     <Image Source="{Binding Thumb}" Height="260" Stretch="Uniform"/>
                   </Border>
@@ -56,6 +56,8 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <!-- a picture not on this machine shows from the copy kept with the agent (AGE-0004): say where the original is -->
+          <TextBlock Text="{Binding CopyNote}" IsVisible="{Binding HasCopyNote}" Classes="dim" TextWrapping="Wrap" Margin="9,0,9,9"/>
           <StackPanel IsVisible="{Binding HasDiff}">
             <Border Background="{DynamicResource DelBg}" Padding="10,4" IsVisible="{Binding Removed, Converter={x:Static ObjectConverters.IsNotNull}}">
               <SelectableTextBlock Classes="mono" Foreground="{DynamicResource DelInk}" Text="{Binding Removed}" TextWrapping="Wrap"/>

@@ -102,13 +102,14 @@ public partial class SetupViewModel : ObservableObject
     public static bool Same(ProjectConfig a, ProjectConfig b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 
     /// <summary>Whether two project settings differ at most in the cap on agents at once (WOR-0245): that one is taken by the
-    /// open project as it is, so changing it never closes the agents it governs.</summary>
+    /// open project as it is, so changing it never closes the agents it governs. Whole pictures (AGE-0004) are read as each
+    /// copy is made, so they don't close it either.</summary>
     public static bool SameButCap(ProjectConfig a, ProjectConfig b)
     {
-        var cap = b.MaxAgents;
-        b.MaxAgents = a.MaxAgents;
+        var (cap, full) = (b.MaxAgents, b.FullPictures);
+        (b.MaxAgents, b.FullPictures) = (a.MaxAgents, a.FullPictures);
         try { return Same(a, b); }
-        finally { b.MaxAgents = cap; }
+        finally { (b.MaxAgents, b.FullPictures) = (cap, full); }
     }
 }
 
@@ -131,6 +132,8 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] public partial string PluginsText { get; set; }
     /// <summary>The most agents at work at once (WOR-0245): a number, or empty for no limit.</summary>
     [ObservableProperty] public partial string MaxAgentsText { get; set; }
+    /// <summary>Pictures agents show from outside the project kept whole with them, not as thumbnails (AGE-0004).</summary>
+    [ObservableProperty] public partial bool FullPictures { get; set; }
     /// <summary>What was worked out from the folder, for a project just added from one.</summary>
     public string Found { get; init; } = "";
     public bool HasFound => Found.Length > 0;
@@ -152,6 +155,7 @@ public partial class ProjectSetup : ObservableObject
         CommitsText = Core.Commits.Render(p.Commits);
         PluginsText = string.Join(Environment.NewLine, p.Plugins ?? []);
         MaxAgentsText = AgentCap.Render(p.MaxAgents);
+        FullPictures = p.FullPictures == true;
         _keep = p;
         foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
@@ -175,6 +179,7 @@ public partial class ProjectSetup : ObservableObject
             Preview = _keep.Preview, // not editable here yet: set in instance.json
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)
             MaxAgents = AgentCap.Parse(MaxAgentsText),
+            FullPictures = FullPictures ? true : null,
             Plugins = PluginsText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } plugins ? plugins.ToList() : null,
             // every feature ticked is stored as "all", so features added later are on by default
             Features = on.Count == Core.Features.All.Length ? [] : on,

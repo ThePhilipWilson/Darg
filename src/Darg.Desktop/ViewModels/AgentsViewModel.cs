@@ -1837,7 +1837,11 @@ public partial class AgentViewModel : ObservableObject
             {
                 var was = StoreFolder;
                 StoreFolder = now;
-                AgentStore.Delete(was, Id); // moved: one copy of it, in its new place
+                // moved: its pictures with it (AGE-0004), and one copy of it, in its new place
+                var (from, to) = (AgentStore.AgentFolder(was, Id), AgentStore.AgentFolder(now, Id));
+                AgentPictures.Move(from, to);
+                foreach (var tool in Items.OfType<ToolItem>()) tool.Rebase(from, to);
+                AgentStore.Delete(was, Id);
             }
             // the record is a snapshot taken here; it is written in the background (WOR-0076)
             SavedUpdated = SaveAskedAt;
@@ -1859,14 +1863,26 @@ public partial class AgentViewModel : ObservableObject
         TextItem { Partial: true } => null, // only whole messages are kept (WOR-0234)
         TextItem t => new() { Kind = "text", Text = t.Text },
         NoteItem n => new() { Kind = "note", Text = n.Text, Bad = n.Bad },
-        ToolItem t => new() { Kind = "tool", Name = t.Name, Summary = t.Summary, ImagePath = t.ImagePath, Removed = t.Removed, Added = t.Added, Preview = t.Preview, Result = t.Result, Bad = t.IsError,
-            Images = t.Gallery.Count > 0 ? t.Gallery.Select(g => g.Path).ToList() : null },
+        ToolItem t => ToolRecord(t),
         QuestionItem q => new() { Kind = "note", Text = "Asked: " + string.Join(" / ", q.Questions.Select(g => g.Question + (g.Chosen is null ? "" : $" → {g.Chosen}"))) },
         PermissionItem p => new() { Kind = "note", Text = $"Wanted {p.Tool}: {p.Decision ?? "no answer"}" },
         // an open card decision isn't kept (the board shows it again on its next read); a closed one stays as a line
         CardDecisionItem { Open: false } d => new() { Kind = "note", Text = $"{d.CardId} asked: {d.Question} → {d.Outcome}" },
         _ => null,
     };
+
+    static ItemRecord ToolRecord(ToolItem t)
+    {
+        var (images, copies) = t.SavedPictures();
+        var copied = copies is not null || t.ImageCopy is not null;
+        return new() { Kind = "tool", Name = t.Name, Summary = t.Summary, ImagePath = t.ImagePath, Removed = t.Removed, Added = t.Added, Preview = t.Preview,
+            Result = t.Result, Bad = t.IsError, Images = images, ImageCopy = t.ImageCopy, ImageCopies = copies, Machine = copied ? t.Machine : null };
+    }
+
+    /// <summary>Where this agent's pictures go (AGE-0004): its own folder in its store; null while it has no store (it isn't
+    /// saved, so they needn't travel).</summary>
+    internal PictureHome? PictureHome() =>
+        StoreFolder is null ? null : new(AgentStore.AgentFolder(StoreFolder, Id), PathTokens.ForStore(StoreFolder), AgentPictures.Full(StoreFolder));
 
     static TranscriptItem FromRecord(ItemRecord r) => r.Kind switch
     {
@@ -1930,14 +1946,14 @@ public partial class AgentViewModel : ObservableObject
                 if (Working) Activity = OneLine(t.Text);
                 break;
             case ToolCall c:
-                var item = ToolItem.From(c);
+                var item = ToolItem.From(c, PictureHome());
                 _tools[c.Id] = item;
                 Items.Add(item);
                 Steps++;
                 Activity = OneLine(item.Summary.Length > 0 ? $"{c.Name}: {item.Summary}" : c.Name);
                 break;
             case ToolResult r when _tools.TryGetValue(r.ToolUseId, out var tool):
-                tool.SetResult(r, Cwd);
+                tool.SetResult(r, Cwd, PictureHome());
                 break;
             case PermissionAsked { ToolName: "AskUserQuestion" } q:
                 var question = new QuestionItem(q, this, Cwd);
@@ -2333,6 +2349,14 @@ public sealed partial class ToolItem : TranscriptItem
     public string? Added { get; init; }
     public string? Preview { get; init; }
     public bool HasImage => Image is not null;
+    /// <summary>The machine the step ran on: the one holding the originals of the copies it keeps (AGE-0004).</summary>
+    public string? Machine { get; init; } = AgentPictures.Machine;
+    /// <summary>A copy of <see cref="ImagePath"/> kept with the agent, once made (set off the UI thread).</summary>
+    public string? ImageCopy { get => Volatile.Read(ref _imageCopy); private set => Volatile.Write(ref _imageCopy, value); }
+    string? _imageCopy;
+    /// <summary>Said under the pictures when any of them is shown from its copy: where the original is.</summary>
+    public string? CopyNote { get; private set; }
+    public bool HasCopyNote => CopyNote is not null;
     public bool HasDiff => Removed is not null || Added is not null;
     public bool HasPreview => Preview is not null;
     /// <summary>The artifact this step wrote or changed, if it did: a button opens it in Artifacts.</summary>
@@ -2352,10 +2376,13 @@ public sealed partial class ToolItem : TranscriptItem
     /// the tool sent back): thumbnails under the step; click one for the full image.</summary>
     public ObservableCollection<PreviewImage> Gallery { get; } = [];
     [ObservableProperty] public partial bool HasGallery { get; set; }
+    /// <summary>Every picture the step points at, shown or not (one that isn't on this machine and has no copy is kept, so
+    /// saving here never drops it for the machine that has it), in order: what is saved.</summary>
+    readonly List<StepPicture> _pictures = [];
     /// <summary>The call's input as text, kept to look for image paths when its result comes.</summary>
     public string InputText { get; init; } = "";
 
-    public void SetResult(ToolResult r, string cwd)
+    public void SetResult(ToolResult r, string cwd, PictureHome? home = null)
     {
         Done = true;
         IsError = r.IsError;
@@ -2363,14 +2390,14 @@ public sealed partial class ToolItem : TranscriptItem
         if (r.IsError || Name is "Bash" or "PowerShell" or "Grep" or "Glob")
             Result = r.Text.Length > 1200 ? r.Text[..1200] + "\n…" : r.Text;
         if (r.IsError) return;
-        // images the tool sent back: kept as files so they come back with the transcript
+        // images the tool sent back: kept as files in the agent's own folder, so they come back (and travel) with it (AGE-0004)
         foreach (var bytes in r.Images ?? [])
         {
             try
             {
-                var dir = Path.Combine(InstanceConfig.Folder(), "previews");
+                var dir = home is null ? Path.Combine(Path.GetTempPath(), "darg-previews") : AgentPictures.Folder(home.AgentFolder);
                 Directory.CreateDirectory(dir);
-                var file = Path.Combine(dir, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png");
+                var file = Path.Combine(dir, AgentPictures.NewName());
                 File.WriteAllBytes(file, bytes);
                 AddPreview(file);
             }
@@ -2379,22 +2406,87 @@ public sealed partial class ToolItem : TranscriptItem
         // images the result or the call names (not ones only searched for: a Glob's list of matches isn't a picture to show)
         if (Name is "Glob" or "Grep") return;
         foreach (var p in ImagePaths.Find(r.Text + "\n" + InputText, cwd))
-            if (!string.Equals(p, ImagePath, StringComparison.OrdinalIgnoreCase)) AddPreview(p);
+            if (!string.Equals(p, ImagePath, StringComparison.OrdinalIgnoreCase) && AddPreview(p) is { } shown && home is not null)
+                KeepCopy(home, p, shown.Thumb, copy => shown.Picture.Copy = copy);
     }
 
-    public void AddPreview(string path)
+    /// <summary>Show a picture under the step; null if there are 12 already, it's there already or it won't load.</summary>
+    public PreviewImage? AddPreview(string path) => Show(new StepPicture(path, null), path, null);
+
+    PreviewImage? Show(StepPicture picture, string file, string? note)
     {
-        if (Gallery.Count >= 12 || Gallery.Any(g => string.Equals(g.Path, path, StringComparison.OrdinalIgnoreCase))) return;
+        if (_pictures.Any(g => string.Equals(g.Original, picture.Original, StringComparison.OrdinalIgnoreCase))) return null;
+        if (Gallery.Count >= 12) return null;
         try
         {
-            using var f = File.OpenRead(path);
-            Gallery.Add(new PreviewImage(path, Bitmap.DecodeToHeight(f, 260)));
+            using var f = File.OpenRead(file);
+            var shown = new PreviewImage(picture, file, Bitmap.DecodeToHeight(f, 260), note);
+            _pictures.Add(picture);
+            Gallery.Add(shown);
             HasGallery = true;
+            return shown;
         }
-        catch (Exception) { }
+        catch (Exception) { return null; }
     }
 
-    public static ToolItem From(ToolCall c)
+    /// <summary>Keep a copy of a picture another machine won't have (<see cref="AgentPictures.NeedsCopy"/>) in the agent's
+    /// folder, the size the transcript shows it (<paramref name="shown"/>), or whole when the project says so. Decided and
+    /// written off the UI thread (git, a PNG encode); <paramref name="done"/> gets the copy's path.</summary>
+    static void KeepCopy(PictureHome home, string original, Bitmap shown, Action<string> done)
+    {
+        var dir = AgentPictures.Folder(home.AgentFolder);
+        var copy = Path.Combine(dir, AgentPictures.CopyName(original, home.Full));
+        var task = Task.Run(() =>
+        {
+            try
+            {
+                if (!AgentPictures.NeedsCopy(original, home.AgentFolder, home.Tokens)) return;
+                if (!File.Exists(copy))
+                {
+                    Directory.CreateDirectory(dir);
+                    var tmp = copy + ".tmp";
+                    if (home.Full) File.Copy(original, tmp, overwrite: true);
+                    else using (var f = File.Create(tmp)) shown.Save(f);
+                    File.Move(tmp, copy, overwrite: true);
+                }
+                done(copy);
+            }
+            catch (Exception) { /* no copy: it shows where the original is, as before */ }
+        });
+        lock (Copying) { Copying.RemoveAll(t => t.IsCompleted); Copying.Add(task); }
+    }
+
+    static readonly List<Task> Copying = [];
+
+    /// <summary>For tests: every copy started so far written (or given up).</summary>
+    public static void WaitForCopies(TimeSpan timeout)
+    {
+        Task[] all;
+        lock (Copying) all = [.. Copying];
+        Task.WaitAll(all, timeout);
+    }
+
+    /// <summary>The pictures as saved: the originals in order, and their copies (null where none, and no list when none has one).</summary>
+    public (List<string>? Images, List<string?>? Copies) SavedPictures()
+    {
+        if (_pictures.Count == 0) return (null, null);
+        var copies = _pictures.Select(p => p.Copy).ToList();
+        return (_pictures.Select(p => p.Original).ToList(), copies.Any(c => c is not null) ? copies : null);
+    }
+
+    /// <summary>The agent's folder moved to another store (a chat joining a project): its pictures' paths follow.</summary>
+    public void Rebase(string from, string to)
+    {
+        if (ImageCopy is { } c) ImageCopy = AgentPictures.Rebase(c, from, to);
+        foreach (var p in _pictures)
+        {
+            p.Original = AgentPictures.Rebase(p.Original, from, to);
+            if (p.Copy is { } pc) p.Copy = AgentPictures.Rebase(pc, from, to);
+        }
+        foreach (var g in Gallery) g.File = AgentPictures.Rebase(g.File, from, to);
+    }
+
+    public static ToolItem From(ToolCall c, PictureHome? home = null)
     {
         string? S(string k) => (string?)c.Input[k];
         var path = S("file_path") ?? S("notebook_path") ?? S("path");
@@ -2411,22 +2503,57 @@ public sealed partial class ToolItem : TranscriptItem
             added = Clip(string.Join("\n···\n", edits.Select(x => (string?)x?["new_string"])));
         }
         if (c.Name == "Write" && image is null) preview = Clip(S("content"));
-        return new ToolItem { Name = c.Name, Summary = summary, Image = image, ImagePath = image is null ? null : path,
+        var item = new ToolItem { Name = c.Name, Summary = summary, Image = image, ImagePath = image is null ? null : path,
             Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path) };
+        if (image is not null && home is not null) KeepCopy(home, path!, image, copy => item.ImageCopy = copy);
+        return item;
     }
 
-    /// <summary>A tool line from a saved transcript (its image read again from disk if it's still there).</summary>
+    /// <summary>A tool line from a saved transcript: each picture read again from disk if it's still there, else from the
+    /// copy kept with the agent (AGE-0004), saying where the original is.</summary>
     public static ToolItem Restore(ItemRecord r)
     {
-        var image = AgentViewModel.IsImage(r.ImagePath) && File.Exists(r.ImagePath) ? TryLoad(r.ImagePath!) : null;
+        var fromCopies = new List<string>();
+        Bitmap? image = null;
+        if (AgentViewModel.IsImage(r.ImagePath))
+        {
+            if (File.Exists(r.ImagePath)) image = TryLoad(r.ImagePath!);
+            else if (r.ImageCopy is { } c && File.Exists(c) && TryLoad(c) is { } fromCopy) { image = fromCopy; fromCopies.Add(r.ImagePath!); }
+        }
         var item = new ToolItem
         {
-            Name = r.Name ?? "", Summary = r.Summary ?? "", Image = image, ImagePath = image is null ? null : r.ImagePath,
+            Name = r.Name ?? "", Summary = r.Summary ?? "", Image = image, ImagePath = r.ImagePath, Machine = r.Machine,
             Removed = r.Removed, Added = r.Added, Preview = r.Preview, Result = r.Result, IsError = r.Bad, Done = true,
             ArtifactPath = ArtifactIn(r.Name, r.Summary), // a file step's summary is its path
         };
-        foreach (var p in r.Images ?? []) if (File.Exists(p)) item.AddPreview(p);
+        item.ImageCopy = r.ImageCopy;
+        var images = r.Images ?? [];
+        for (var i = 0; i < images.Count; i++)
+        {
+            var picture = new StepPicture(images[i], r.ImageCopies is { } cs && i < cs.Count ? cs[i] : null);
+            if (File.Exists(picture.Original)) { if (item.Show(picture, picture.Original, null) is null) item.Keep(picture); }
+            else if (picture.Copy is { } copy && File.Exists(copy) && item.Show(picture, copy, item.WhereOriginal([picture.Original])) is not null)
+                fromCopies.Add(picture.Original);
+            else item.Keep(picture); // on no machine here: kept for the one that has it
+        }
+        item.CopyNote = fromCopies.Count == 0 ? null : item.WhereOriginal(fromCopies);
         return item;
+    }
+
+    void Keep(StepPicture picture)
+    {
+        if (!_pictures.Any(g => string.Equals(g.Original, picture.Original, StringComparison.OrdinalIgnoreCase))) _pictures.Add(picture);
+    }
+
+    /// <summary>Where the originals of pictures shown from copies are: on the machine the step ran on, or gone from this one.</summary>
+    string WhereOriginal(IReadOnlyList<string> originals)
+    {
+        var one = originals.Count == 1;
+        var lead = one ? "Shown from a copy kept with the agent: the original" : "Shown from copies kept with the agent: the originals";
+        var here = Machine is null || string.Equals(Machine, AgentPictures.Machine, StringComparison.OrdinalIgnoreCase);
+        return here
+            ? one ? $"{lead}, {originals[0]}, isn't on this machine any more." : $"{lead} aren't on this machine any more."
+            : one ? $"{lead} is on {Machine}, at {originals[0]}." : $"{lead} are on {Machine}.";
     }
 
     static string? ArtifactIn(string? tool, string? path) =>
@@ -2565,15 +2692,34 @@ public sealed partial class QuestionOption(string label, string description, boo
     public IRelayCommand Command { get; } = new RelayCommand(choose);
 }
 
-/// <summary>A thumbnail of an image a step made; clicking it opens the full image in the system's viewer.</summary>
-public sealed class PreviewImage(string path, Bitmap thumb)
+/// <summary>A picture a step points at: the original's path, and the copy kept with the agent if one was needed (AGE-0004).</summary>
+public sealed class StepPicture(string original, string? copy)
 {
-    public string Path { get; } = path;
+    public string Original { get; set; } = original;
+    public string? Copy { get => Volatile.Read(ref _copy); set => Volatile.Write(ref _copy, value); }
+    string? _copy = copy;
+}
+
+/// <summary>Where a step's pictures go and how (AGE-0004): its agent's folder in its store, the roots its paths are told
+/// apart by, and whether its project keeps whole copies.</summary>
+public sealed record PictureHome(string AgentFolder, PathTokens Tokens, bool Full);
+
+/// <summary>A thumbnail of an image a step made; clicking it opens the full image in the system's viewer, where the
+/// original is on this machine, else the copy shown.</summary>
+public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb, string? note = null)
+{
+    public StepPicture Picture { get; } = picture;
+    /// <summary>The file shown: the original, or its copy where the original isn't here.</summary>
+    public string File { get; set; } = file;
+    public string Path => Picture.Original;
     public Bitmap Thumb { get; } = thumb;
-    public string Name { get; } = System.IO.Path.GetFileName(path);
-    public IRelayCommand OpenCommand { get; } = new RelayCommand(() =>
+    public string Name { get; } = System.IO.Path.GetFileName(picture.Original);
+    /// <summary>The original's path, or what the note says when a copy shows in its place.</summary>
+    public string Tip { get; } = note ?? picture.Original;
+    public IRelayCommand OpenCommand => new RelayCommand(() =>
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception) { }
+        var open = System.IO.File.Exists(Picture.Original) ? Picture.Original : File;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(open) { UseShellExecute = true }); } catch (Exception) { }
     });
 }
 

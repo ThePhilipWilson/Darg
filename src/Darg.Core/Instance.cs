@@ -159,6 +159,10 @@ public sealed class ProjectConfig
     /// <summary>The most agents of this project at work at once (WOR-0245, <see cref="AgentCap"/>): one more waits, pending,
     /// and starts by itself once one stops. Null or 0: no cap.</summary>
     public int? MaxAgents { get; set; }
+    /// <summary>A picture an agent's transcript shows that another machine won't have is kept with the agent whole, not as
+    /// a thumbnail (AGE-0004, <see cref="AgentPictures"/>): for a project that commits its .darg through git LFS. Null or
+    /// false: a thumbnail.</summary>
+    public bool? FullPictures { get; set; }
 
     public string? NotesFolder() => Notes ?? (Boards is null ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Boards))!, "notes"));
     /// <summary>Features this project uses; an empty list means all of them.</summary>

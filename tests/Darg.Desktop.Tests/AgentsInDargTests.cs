@@ -103,7 +103,11 @@ public class AgentsInDargTests
     {
         using var app = DargApp.Make();
         var loose = AgentStore.ChatsFolder(null, app.Home);
-        AgentStore.Save(loose, new AgentRecord { Id = "drifter", Name = "A drifting chat", Cwd = app.Home, SessionId = "s-drift", Created = DateTime.Now, Updated = DateTime.Now });
+        // a picture a tool sent back, in the chat's own folder (AGE-0004): it goes with the chat
+        var preview = Path.Combine(Directory.CreateDirectory(AgentStore.PicturesFolder(loose, "drifter")).FullName, "shot.png");
+        File.WriteAllBytes(preview, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+        AgentStore.Save(loose, new AgentRecord { Id = "drifter", Name = "A drifting chat", Cwd = app.Home, SessionId = "s-drift", Created = DateTime.Now, Updated = DateTime.Now,
+            Items = [new ItemRecord { Kind = "tool", Name = "mcp__x__shot", Summary = "", Images = [preview] }] });
         await app.Start();
         var fettle = app.Main.Mascot;
         fettle.SelectedChat = fettle.Chats.Single(c => c.Id == "drifter");
@@ -115,6 +119,11 @@ public class AgentsInDargTests
         Assert.Equal("proj", fettle.Agent!.Project);
         Assert.True(File.Exists(AgentStore.PathOf(AgentStore.ChatsFolder("proj", app.Home), "drifter")), "saved in the project's .darg/chats");
         Assert.False(Directory.Exists(AgentStore.AgentFolder(loose, "drifter")), "and no longer in the instance's");
+        var moved = Path.Combine(AgentStore.PicturesFolder(AgentStore.ChatsFolder("proj", app.Home), "drifter"), "shot.png");
+        Assert.True(File.Exists(moved), "its picture went with it");
+        Assert.Equal(moved, fettle.Agent.Items.OfType<ToolItem>().First(t => t.Name == "mcp__x__shot").Gallery.Single().File);
+        var saved = AgentStore.List(AgentStore.ChatsFolder("proj", app.Home)).Single(r => r.Id == "drifter");
+        Assert.Equal([moved], saved.Items.First(i => i.Name == "mcp__x__shot").Images);
         Assert.Equal("", app.Crashes());
     }
 }

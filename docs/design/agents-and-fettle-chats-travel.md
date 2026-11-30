@@ -134,6 +134,18 @@ A repo whose visibility can't be read follows the `.darg` plan's answer for that
 
 **Answer:** Only an error naming the session, conversation, transcript or resume; before a session starts, any error or non-zero exit counts, as Claude Code's own refusals (2.1.326: "No conversation found with session ID", "--resume requires a valid session ID") come before `init` (decided by agent, AGE-0002, 2026-11-29)
 
+### A picture inside a repo that git doesn't track (a screenshot in .shots, one in a worktree's ignored files): copy it or not?
+- **A thumbnail copy, as for pictures outside the repos**: what counts is whether a clone has it, and an ignored or untracked file isn't in one. Telling needs a `git ls-files` per picture, off the UI thread.
+- **No copy: it's inside a repo, so stored repo-relative**: no git call, but most agent screenshots (in .shots) would show on the other machine as missing.
+
+**Answer:** A thumbnail copy, as for pictures outside the repos (decided by agent, AGE-0004, 2026-11-29)
+
+### Where is the "keep the whole file" option for a project that commits .darg through LFS set?
+- **A tick on the project's Setup page, "Keep whole pictures with agents"** (`fullPictures` in instance.json): off by default; read as each copy is made, so ticking it doesn't reopen the project.
+- **Worked out from the repo's .gitattributes naming LFS for pictures**: nothing to set, but a project that uses LFS for other files only would get whole copies it didn't ask for.
+
+**Answer:** A tick on the project's Setup page (decided by agent, AGE-0004, 2026-11-29)
+
 ## Design
 
 ### What it builds on

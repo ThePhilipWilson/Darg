@@ -19,8 +19,29 @@ public sealed class ItemRecord
     public string? Result { get; set; }
     /// <summary>A tool step's preview images (files), shown again when the transcript comes back.</summary>
     public List<string>? Images { get; set; }
+    /// <summary>A copy of <see cref="ImagePath"/> in the agent's own <c>previews/</c> (AGE-0004), shown where the original
+    /// isn't: made when the picture is one another machine won't have (<see cref="AgentPictures.NeedsCopy"/>).</summary>
+    public string? ImageCopy { get; set; }
+    /// <summary>Copies of <see cref="Images"/>, one per entry in its order, null where none was needed.</summary>
+    public List<string?>? ImageCopies { get; set; }
+    /// <summary>The machine the step ran on, which holds the originals of its copies.</summary>
+    public string? Machine { get; set; }
 
     internal ItemRecord Copy() => (ItemRecord)MemberwiseClone();
+
+    internal bool HasPictures => ImagePath is not null || Images is not null || ImageCopy is not null || ImageCopies is not null;
+
+    /// <summary>A copy with every picture path put through <paramref name="f"/> (items are shared with an agent's own
+    /// snapshot, so never changed in place).</summary>
+    internal ItemRecord MapPictures(Func<string, string> f)
+    {
+        var c = Copy();
+        if (c.ImagePath is not null) c.ImagePath = f(c.ImagePath);
+        if (c.Images is not null) c.Images = c.Images.Select(f).ToList();
+        if (c.ImageCopy is not null) c.ImageCopy = f(c.ImageCopy);
+        if (c.ImageCopies is not null) c.ImageCopies = c.ImageCopies.Select(x => x is null ? null : f(x)).ToList();
+        return c;
+    }
 }
 
 /// <summary>What an agent was started for (WOR-0110), so a running one can be recognised: a card in QA shows Run QA
@@ -180,6 +201,20 @@ public static class AgentStore
 
     /// <summary>The agent's own folder in a store: what forgetting it deletes.</summary>
     public static string AgentFolder(string folder, string id) => Path.Combine(folder, Safe(id));
+
+    /// <summary>The pictures the agent's transcript shows (AGE-0004): <c>&lt;its folder&gt;/previews</c>.</summary>
+    public static string PicturesFolder(string folder, string id) => AgentPictures.Folder(AgentFolder(folder, id));
+
+    /// <summary>A saved agent moving to another store (a Fettle chat joining a project): its pictures go with it, its
+    /// record's paths to them follow, it is saved there and its old folder goes.</summary>
+    public static void Move(string from, string to, AgentRecord r)
+    {
+        var (was, now) = (AgentFolder(from, r.Id), AgentFolder(to, r.Id));
+        AgentPictures.Move(was, now);
+        AgentPictures.Rebase(r, was, now);
+        Save(to, r);
+        Delete(from, r.Id);
+    }
 
     /// <summary>The agent's saved file in a store.</summary>
     public static string PathOf(string folder, string id) => Path.Combine(AgentFolder(folder, id), FileName(folder));

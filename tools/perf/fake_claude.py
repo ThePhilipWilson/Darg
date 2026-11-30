@@ -39,6 +39,10 @@ Each turn's messages are appended to a conversation file under $CLAUDE_CONFIG_DI
 no CLAUDE_CONFIG_DIR nothing is written (the real ~/.claude is left alone). A start logs that file's size as
 "conversation" (null: none), so a test sees what a resume found.
 
+FAKE_IMAGE <file>  a screenshot tool (mcp__fake__screenshot) sends the file back as image bytes, as an MCP tool's image
+              content comes (AGE-0004)
+FAKE_SHOW <file>   a Bash step prints "Saved <file>", as a script that saves a picture does (AGE-0004)
+FAKE_READ <file>   a Read step of the file, as an agent looking at a picture does (AGE-0004)
 FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to "the slow one, reworded."), as a
               planner asked about another part might touch the part the person is answering in
 
@@ -348,6 +352,21 @@ def work(text):
         with open(path, encoding="utf-8") as f: body = f.read()
         with open(path, "w", encoding="utf-8") as f: f.write(body.replace("the slow one.", "the slow one, reworded."))
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Reworded a question."}]}})
+    shot = re.search(r"FAKE_IMAGE (\S+)", text)
+    if shot:
+        import base64
+        with open(shot.group(1), "rb") as f: data = base64.b64encode(f.read()).decode("ascii")
+        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "shot", "name": "mcp__fake__screenshot", "input": {}}]}})
+        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "shot", "content": [
+            {"type": "text", "text": "Took a screenshot."}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}]}]}})
+    shown = re.search(r"FAKE_SHOW (\S+)", text)
+    if shown:
+        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "show", "name": "Bash", "input": {"command": "python make.py"}}]}})
+        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "show", "content": "Saved " + shown.group(1)}]}})
+    looked = re.search(r"FAKE_READ (\S+)", text)
+    if looked:
+        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "look", "name": "Read", "input": {"file_path": looked.group(1)}}]}})
+        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "look", "content": "(an image)"}]}})
     spawn = re.search(r"FAKE_SPAWN (\S+)", text)
     if spawn:
         command = ("(Start-Process -FilePath powershell -ArgumentList '-NoProfile','-Command','Start-Sleep 600' -WindowStyle Hidden -PassThru).Id"

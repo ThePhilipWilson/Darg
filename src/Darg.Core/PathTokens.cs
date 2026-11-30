@@ -5,7 +5,7 @@ namespace Darg.Core;
 
 /// <summary>Paths in a saved agent written so either machine can read them (AGE-0001): a path under one of this
 /// machine's roots is stored as a token plus the rest (<c>{repo:Darg}/docs/design/x.md</c>, <c>{darg}/reports</c>,
-/// <c>{instance}/previews/a.png</c>, <c>{home}/.claude/…</c>), and turned back into a path under the reading machine's
+/// <c>{darg}/agents/x/previews/a.png</c>, <c>{home}/.claude/…</c>), and turned back into a path under the reading machine's
 /// own roots. A path under none of them, and a token this machine has no root for, stay exactly as they are.
 /// <para>The class it defends against is one place in another spelling: back slashes, forward slashes, both in one
 /// path, JSON's doubled back slashes, another drive-letter case, a trailing slash, and Mac paths. Each separator is
@@ -198,11 +198,8 @@ public sealed class PathTokens
         for (var i = 0; i < r.Items.Count; i++)
         {
             var item = r.Items[i];
-            if (item is null || (item.ImagePath is null && item.Images is null)) continue;
-            var c = item.Copy(); // items are shared with the agent's own snapshot: never change one in place
-            if (c.ImagePath is not null) c.ImagePath = f(c.ImagePath);
-            if (c.Images is not null) c.Images = c.Images.Select(f).ToList();
-            r.Items[i] = c;
+            if (item is null || !item.HasPictures) continue;
+            r.Items[i] = item.MapPictures(f); // items are shared with the agent's own snapshot: never change one in place
         }
         return r;
     }
