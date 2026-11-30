@@ -13,7 +13,7 @@ public partial class AgentsView : UserControl
     public AgentsView()
     {
         InitializeComponent();
-        _follow = new StickToBottom(Scroll);
+        _follow = new StickToBottom(Scroll, ToBottom);
         // an agents tab pressed with Ctrl adds or removes its board (WOR-0150); the button's click reads the flag
         AddHandler(PointerPressedEvent, (_, e) =>
         {

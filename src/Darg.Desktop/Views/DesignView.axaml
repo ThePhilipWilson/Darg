@@ -400,11 +400,14 @@
             </Grid>
           </StackPanel>
         </Border>
+        <Panel>
         <ScrollViewer x:Name="ChatScroll">
           <ItemsControl Classes="transcript" ItemsSource="{Binding Planner.Items, FallbackValue={x:Null}}" Margin="12,10">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:TranscriptPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           </ItemsControl>
         </ScrollViewer>
+        <views:GoToBottom x:Name="ChatToBottom" Needs="{Binding Planner.NeedsYou, FallbackValue=False}" Margin="0,0,18,10"/>
+        </Panel>
       </DockPanel>
     </Border>
 

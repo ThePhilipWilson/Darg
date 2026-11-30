@@ -11,27 +11,50 @@ namespace Darg.Desktop.Views;
 /// screen in place, often in the same layout pass as the person's own scroll, so the one ScrollChanged that
 /// follows nets the two (a page up of 662 px and a move of 3,578 px read as a move down, and it went on
 /// following, throwing the reader back to the end). So whether it follows is decided from each change of
-/// the offset as it happens, leaving out those made while a transcript is placing its entries.</summary>
+/// the offset as it happens, leaving out those made while a transcript is placing its entries.
+/// Given a <see cref="GoToBottom"/> button, it shows it while the person has scrolled up away from the end
+/// (WOR-0252), and a click on it goes back there, following again.</summary>
 public sealed class StickToBottom
 {
     const double Near = 40; // this close to the bottom counts as at it
     readonly ScrollViewer _sv;
+    readonly GoToBottom? _button;
     bool _stick = true;
 
-    public StickToBottom(ScrollViewer sv)
+    public StickToBottom(ScrollViewer sv, GoToBottom? button = null)
     {
         _sv = sv;
+        _button = button;
+        if (button is not null) button.Click += (_, _) => GoToEnd();
         sv.PropertyChanged += (_, e) =>
         {
             if (e.Property != ScrollViewer.OffsetProperty || TranscriptPanel.Placing) return;
             // the person's move (or ours, to the end): reaching the bottom follows again; a move up away from it stops
             if (AtBottom) _stick = true;
             else if (e.NewValue is Avalonia.Vector now && e.OldValue is Avalonia.Vector was && now.Y < was.Y) _stick = false;
+            ShowButton();
         };
         sv.ScrollChanged += (_, e) =>
         {
             if ((e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0 || e.OffsetDelta.Y != 0) && _stick && !AtEnd) sv.ScrollToEnd();
+            ShowButton();
         };
+    }
+
+    /// <summary>The person has scrolled up away from the end: the newest lines are out of view and it isn't following.</summary>
+    public bool Away => !_stick && !AtBottom;
+
+    void ShowButton()
+    {
+        if (_button is not null && _button.IsVisible != Away) _button.IsVisible = Away;
+    }
+
+    /// <summary>The button's click: to the newest line, following again.</summary>
+    public void GoToEnd()
+    {
+        _stick = true;
+        _sv.ScrollToEnd();
+        ShowButton();
     }
 
     bool AtBottom => _sv.Offset.Y >= _sv.Extent.Height - _sv.Viewport.Height - Near;
@@ -41,6 +64,7 @@ public sealed class StickToBottom
     public void Reset()
     {
         _stick = true;
+        ShowButton();
         Avalonia.Threading.Dispatcher.UIThread.Post(() => _sv.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 }

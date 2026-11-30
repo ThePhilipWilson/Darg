@@ -102,7 +102,7 @@ public partial class MainWindow : Window
             };
         MaxButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
         // Fettle's chat follows its newest line (Enter in its box is EnterSends', in the XAML)
-        _follow = new Views.StickToBottom(MascotScroll);
+        _follow = new Views.StickToBottom(MascotScroll, MascotToBottom);
         MoveByHeader(MascotBubble, MascotHeader);
         // Fettle himself moves too: drag the critter (a click still opens the box) and the box goes with it
         MoveByHeader(MascotStack, MascotCritter, dragFrom: 6);

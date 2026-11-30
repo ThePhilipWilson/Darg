@@ -251,12 +251,13 @@
               </ScrollViewer>
             </StackPanel>
           </Border>
-          <Border IsVisible="{Binding !ShowNotifications}"><ScrollViewer x:Name="MascotScroll" MaxHeight="380" IsVisible="{Binding Mascot.HasChat}">
+          <Panel IsVisible="{Binding !ShowNotifications}"><ScrollViewer x:Name="MascotScroll" MaxHeight="380" IsVisible="{Binding Mascot.HasChat}">
             <!-- folded: tool steps are one quiet line each, opened on click (WOR-0089); the Agents view has the full detail -->
             <ItemsControl Classes="folded transcript" ItemsSource="{Binding Mascot.Items}" Margin="12,10" FontSize="13" AutomationProperties.Name="Fettle transcript">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:TranscriptPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
-          </ScrollViewer></Border>
+          </ScrollViewer>
+          <views:GoToBottom x:Name="MascotToBottom" Needs="{Binding Mascot.Agent.NeedsYou, FallbackValue=False}" Margin="0,0,16,8" FontSize="12"/></Panel>
         </DockPanel>
       </Border>
 

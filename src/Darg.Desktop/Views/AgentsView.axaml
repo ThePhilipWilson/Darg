@@ -175,12 +175,16 @@
         </StackPanel>
       </Border>
 
-      <ScrollViewer Grid.Row="1" x:Name="Scroll">
+      <Panel Grid.Row="1">
+      <ScrollViewer x:Name="Scroll">
         <!-- virtualised (WOR-0230): only the entries on screen are built, so switching agents doesn't build a whole long transcript -->
         <ItemsControl Classes="transcript" ItemsSource="{Binding Items}" Margin="18,14" MaxWidth="980" HorizontalAlignment="Left" AutomationProperties.Name="Transcript">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:TranscriptPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
       </ScrollViewer>
+      <!-- scrolled up: back to the newest, standing out while the agent waits on an answer down there (WOR-0252) -->
+      <views:GoToBottom x:Name="ToBottom" Needs="{Binding NeedsYou}" Margin="0,0,24,14"/>
+      </Panel>
 
       <Border Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">
         <DockPanel>

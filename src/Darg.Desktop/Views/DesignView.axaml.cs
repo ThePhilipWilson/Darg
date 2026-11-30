@@ -22,7 +22,7 @@ public partial class DesignView : UserControl
     }
 
     /// <summary>The planner's chat follows its newest line (run again by HotAvalonia after a XAML reload).</summary>
-    void InitializeComponentState() => _follow = new StickToBottom(ChatScroll);
+    void InitializeComponentState() => _follow = new StickToBottom(ChatScroll, ChatToBottom);
 
     // a Needs you row (WOR-0200) scrolls the page to its question, or the chat to the planner's ask
     protected override void OnDataContextChanged(EventArgs e)
