@@ -17,9 +17,6 @@ public static class AgentPictures
     /// <summary>An agent folder's pictures.</summary>
     public static string Folder(string agentFolder) => Path.Combine(agentFolder, FolderName);
 
-    /// <summary>This machine, as a copy names the one holding its original.</summary>
-    public static string Machine => Environment.MachineName;
-
     /// <summary>Whether the project whose store this is keeps whole copies (<see cref="ProjectConfig.FullPictures"/>).</summary>
     public static bool Full(string storeFolder) =>
         AgentStore.PlaceOf(storeFolder) is { ProjectId: { } id } place

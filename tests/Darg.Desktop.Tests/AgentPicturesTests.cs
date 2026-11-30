@@ -18,6 +18,8 @@ public class AgentPicturesTests
         return file;
     }
 
+    static readonly MachineMark Mac = new("mac-1", "Studio-Mac", "mac");
+
     static string Fwd(string path) => path.Replace('\\', '/');
 
     [AvaloniaFact]
@@ -64,18 +66,23 @@ public class AgentPicturesTests
             var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home), id);
             var text = File.ReadAllText(file);
             Assert.Contains("{darg}/agents/" + id + "/previews/", text); // as tokens, so the Mac reads them (AGE-0001)
-            File.WriteAllText(file, text.Replace($"\"machine\": \"{AgentPictures.Machine}\"", "\"machine\": \"THE-MAC\""));
+            // its steps ran on the Mac (AGE-0006's mark); the agent itself stays this machine's, so it isn't "running on" there
+            var store = AgentStore.Folder("proj", app.Home);
+            var r = AgentStore.List(store).Single(x => x.Id == id);
+            Assert.Contains(r.Items, i => i.Machine is not null);
+            foreach (var i in r.Items) if (i.Machine is not null) i.Machine = Mac;
+            AgentStore.Save(store, r);
         });
 
         var back = app.Agents.Agents.Single(a => a.Id == id);
         var backScript = back.Items.OfType<ToolItem>().First(t => t.Name == "Bash" && t.HasGallery);
         Assert.Equal(madeCopy, backScript.Gallery.Single().File);
         Assert.Equal(Fwd(made), backScript.Gallery.Single().Path); // as the script printed it
-        Assert.Contains($"is on THE-MAC, at {Fwd(made)}", backScript.CopyNote);
-        Assert.Contains("THE-MAC", backScript.Gallery.Single().Tip);
+        Assert.Contains($"is on the Mac, at {Fwd(made)}", backScript.CopyNote);
+        Assert.Contains("the Mac", backScript.Gallery.Single().Tip);
         var backRead = back.Items.OfType<ToolItem>().First(t => t.Name == "Read" && t.ImagePath == Fwd(looked));
         Assert.True(backRead.HasImage, "the read picture shows from its copy");
-        Assert.Contains("THE-MAC", backRead.CopyNote);
+        Assert.Contains("the Mac", backRead.CopyNote);
         Assert.True(Step(back, "mcp__fake__screenshot").HasGallery, "the tool's image is still shown from the agent's folder");
         await app.Api("show", new { project = "proj", section = "Agents" });
         app.Agents.Selected = back;
@@ -87,7 +94,7 @@ public class AgentPicturesTests
         AgentStore.Flush();
         var record = AgentStore.List(AgentStore.Folder("proj", app.Home)).Single(r => r.Id == id);
         Assert.True(new FileInfo(madeCopy).Length < new FileInfo(Path.Combine(Sandbox.Repo, "assets", "fettle-icon-512.png")).Length, "a thumbnail, not the whole file");
-        Assert.Contains(record.Items, i => i.Images?.Contains(Fwd(made)) == true && i.ImageCopies?.Contains(madeCopy) == true && i.Machine == "THE-MAC");
+        Assert.Contains(record.Items, i => i.Images?.Contains(Fwd(made)) == true && i.ImageCopies?.Contains(madeCopy) == true && i.Machine == Mac);
         Assert.Contains(record.Items, i => i.ImagePath == Fwd(looked) && i.ImageCopy is not null);
         Assert.Equal("", app.Crashes());
     }

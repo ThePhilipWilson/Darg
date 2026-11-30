@@ -126,7 +126,7 @@ public sealed class AgentPicturesTests : IDisposable
         var preview = Picture(AgentStore.PicturesFolder(from, "c1"), "shot.png");
         var copy = Picture(AgentStore.PicturesFolder(from, "c1"), "copy-1234-screen.png");
         var outside = Path.Combine(_dir, "Pictures", "screen.png");
-        var r = new AgentRecord { Id = "c1", Cwd = instance, Items = [new ItemRecord { Kind = "tool", Images = [preview, outside], ImageCopies = [null, copy], Machine = "PC" }] };
+        var r = new AgentRecord { Id = "c1", Cwd = instance, Items = [new ItemRecord { Kind = "tool", Images = [preview, outside], ImageCopies = [null, copy], Machine = new MachineMark("pc-1", "PC", "windows") }] };
         AgentStore.Save(from, r);
 
         AgentStore.Move(from, to, r);
@@ -136,7 +136,7 @@ public sealed class AgentPicturesTests : IDisposable
         var pics = AgentStore.PicturesFolder(to, "c1");
         Assert.Equal([Path.Combine(pics, "shot.png"), outside], moved.Images);
         Assert.Equal([null, Path.Combine(pics, "copy-1234-screen.png")], moved.ImageCopies);
-        Assert.Equal("PC", moved.Machine);
+        Assert.Equal(new MachineMark("pc-1", "PC", "windows"), moved.Machine);
         Assert.True(File.Exists(Path.Combine(pics, "shot.png")) && File.Exists(Path.Combine(pics, "copy-1234-screen.png")));
     }
 

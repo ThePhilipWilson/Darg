@@ -24,8 +24,8 @@ public sealed class ItemRecord
     public string? ImageCopy { get; set; }
     /// <summary>Copies of <see cref="Images"/>, one per entry in its order, null where none was needed.</summary>
     public List<string?>? ImageCopies { get; set; }
-    /// <summary>The machine the step ran on, which holds the originals of its copies.</summary>
-    public string? Machine { get; set; }
+    /// <summary>The machine the step ran on, which holds the originals of its copies (as AGE-0006 marks a record's).</summary>
+    public MachineMark? Machine { get; set; }
 
     internal ItemRecord Copy() => (ItemRecord)MemberwiseClone();
 

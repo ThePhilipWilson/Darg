@@ -2350,7 +2350,7 @@ public sealed partial class ToolItem : TranscriptItem
     public string? Preview { get; init; }
     public bool HasImage => Image is not null;
     /// <summary>The machine the step ran on: the one holding the originals of the copies it keeps (AGE-0004).</summary>
-    public string? Machine { get; init; } = AgentPictures.Machine;
+    public MachineMark? Machine { get; init; } = Machines.This();
     /// <summary>A copy of <see cref="ImagePath"/> kept with the agent, once made (set off the UI thread).</summary>
     public string? ImageCopy { get => Volatile.Read(ref _imageCopy); private set => Volatile.Write(ref _imageCopy, value); }
     string? _imageCopy;
@@ -2550,10 +2550,11 @@ public sealed partial class ToolItem : TranscriptItem
     {
         var one = originals.Count == 1;
         var lead = one ? "Shown from a copy kept with the agent: the original" : "Shown from copies kept with the agent: the originals";
-        var here = Machine is null || string.Equals(Machine, AgentPictures.Machine, StringComparison.OrdinalIgnoreCase);
-        return here
-            ? one ? $"{lead}, {originals[0]}, isn't on this machine any more." : $"{lead} aren't on this machine any more."
-            : one ? $"{lead} is on {Machine}, at {originals[0]}." : $"{lead} are on {Machine}.";
+        var here = Machines.This();
+        if (Machine is not { } there || Machines.IsThis(there, here))
+            return one ? $"{lead}, {originals[0]}, isn't on this machine any more." : $"{lead} aren't on this machine any more.";
+        var where = Machines.Label(there, here);
+        return one ? $"{lead} is on {where}, at {originals[0]}." : $"{lead} are on {where}.";
     }
 
     static string? ArtifactIn(string? tool, string? path) =>
