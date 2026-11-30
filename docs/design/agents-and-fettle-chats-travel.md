@@ -122,6 +122,12 @@ A repo whose visibility can't be read follows the `.darg` plan's answer for that
 
 **Answer:** Yes: commit only, ask or never keep it here; push or no rule push it (decided by agent, AGE-0008, 2026-11-29)
 
+### A turn this machine marked running when Darg closed or crashed: when does the mark clear?
+- **As Darg starts and loads the record**: no turn runs here before Darg is up, so the mark is stale; it is cleared and saved at once, and the other machine can carry the agent on without Take over. A cut-off work agent that Darg resumes marks a new turn as it starts.
+- **Only when the next turn here ends**: nothing is written at start, but an agent never run here again shows "Running on the PC" on the Mac for good, and only Take over frees it.
+
+**Answer:** As Darg starts and loads the record (decided by agent, AGE-0006, 2026-11-30)
+
 ## Design
 
 ### What it builds on
