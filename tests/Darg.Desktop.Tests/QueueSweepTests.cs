@@ -96,7 +96,8 @@ public class QueueSweepTests
 
         // the first: engineer, QA, sent back three times, still FAIL: the queue pauses on it and says why
         await app.Until(() => app.Agents.ForCard(failing.Id)?.Flow is not null, "the flow to start on the first card");
-        Assert.Contains(app.Prompts(), p => p.Contains("Darg moves it to done when the QA passes it"));
+        // the agent is listed before fake claude has logged what it was sent: wait for it
+        await app.Until(() => app.Prompts().Any(p => p.Contains("Darg moves it to done when the QA passes it")), "the engineer told Darg moves the card");
         await app.Until(() => Queue(app, "Sweep").Paused, "the queue to pause on the card QA never passes", 120);
         var q = Queue(app, "Sweep");
         Assert.Equal(failing.Id, q.PausedOn);
