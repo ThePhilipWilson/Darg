@@ -1503,6 +1503,7 @@ public partial class AgentViewModel : ObservableObject
         var says = ResumeFallback.MissingFolder(Cwd);
         Items.Add(new NoteItem(says, true));
         Activity = OneLine(says);
+        MarkTurnEnded(); // AGE-0006: nothing runs here
         State = SessionId is not null ? AgentState.Saved : AgentState.Exited;
         Save();
         return true;
@@ -1531,6 +1532,7 @@ public partial class AgentViewModel : ObservableObject
         {
             Items.Add(new NoteItem($"Couldn't resume: {why}; and couldn't write its transcript to start fresh: {e.Message}", true));
             Activity = OneLine($"Couldn't resume: {why}");
+            MarkTurnEnded(); // AGE-0006: nothing runs here now
             State = SessionId is not null ? AgentState.Saved : AgentState.Exited;
             Save();
             return;
