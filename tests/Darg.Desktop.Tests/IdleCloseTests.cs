@@ -52,6 +52,74 @@ public class IdleCloseTests
         finally { IdleClose.Limit = before; }
     }
 
+    /// <summary>WOR-0255: an agent whose turn ended with a background task running (a Monitor on a detached job) was closed as
+    /// idle, which ended the task and with it the turn Claude Code starts when one ends, so the agent never woke. It keeps
+    /// its process while the task runs, wakes when it ends, and is closed as idle only after that.</summary>
+    [AvaloniaFact]
+    public async Task An_agent_waiting_on_a_background_task_is_not_closed_as_idle_and_wakes_when_it_ends()
+    {
+        var before = IdleClose.Limit;
+        try
+        {
+            using var app = DargApp.Make();
+            await app.Start();
+            IdleClose.Limit = TimeSpan.FromMilliseconds(600);
+            var job = Path.Combine(app.Folder, "job-running");
+            File.WriteAllText(job, "");
+            var a = app.Agents.Start("start the job FAKE_BACKGROUND " + job, app.Repo, name: "waits on a job");
+            await app.Until(() => a.State == AgentState.Idle && a.Background.Count == 1, "the turn to end with the task running");
+            var pid = StartPid(app, 0);
+            Assert.Equal("waiting on Watch the job", a.StateText);
+            Assert.False(a.IsDone);
+            Assert.True(a.IsLiveOnCard);
+
+            await Task.Delay(2500); // four times the idle limit
+            await DargApp.Settle();
+            Assert.Equal(AgentState.Idle, a.State);
+            Assert.True(a.Open);
+            Assert.True(Alive(pid));
+            Assert.False(a.Resting);
+            app.Agents.CloseIdleCommand.Execute(null); // nor does Close idle close it: it isn't idle
+            Assert.True(a.Open);
+
+            // the job ends: Claude Code starts a turn by itself, in the same process
+            var turns = a.Items.OfType<NoteItem>().Count(n => n.Text.StartsWith("Turn done"));
+            File.Delete(job);
+            await app.Until(() => a.Items.OfType<NoteItem>().Count(n => n.Text.StartsWith("Turn done")) > turns, "the turn the task's end starts");
+            Assert.Empty(a.Background);
+            Assert.Equal(1, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start"));
+
+            // and now it's idle: closed as before
+            await app.Until(() => a.State == AgentState.Saved && a.Resting, "the idle limit to close it once the task is over");
+            await app.Until(() => !Alive(pid), "its claude process to end");
+        }
+        finally { IdleClose.Limit = before; }
+    }
+
+    /// <summary>WOR-0255: a card's work agent waiting on a background task still holds its card: it isn't forgotten as a
+    /// finished task (WOR-0183), which would end its process and the task with it.</summary>
+    [AvaloniaFact]
+    public async Task A_card_agent_waiting_on_a_background_task_stays_on_its_card()
+    {
+        using var app = DargApp.Make();
+        var job = Path.Combine(app.Folder, "card-job");
+        File.WriteAllText(job, "");
+        var card = app.Card("Render it FAKE_BACKGROUND " + job, "To Do");
+        await app.Start();
+        await app.Api("work-on", new { project = "proj", card = card.Id });
+        var a = app.Agents.Agents.Single(x => x.CardId == card.Id);
+        await app.Until(() => a.State == AgentState.Idle && a.Background.Count == 1, "the turn to end with the task running");
+        await Task.Delay(1000);
+        await DargApp.Settle();
+        Assert.Contains(a, app.Agents.Agents);
+        Assert.True(a.Open);
+        Assert.False(app.Agents.IsFinished(a));
+
+        File.Delete(job);
+        // once the task's turn has ended there's nothing left to wait on: the task agent goes, as one does
+        await app.Until(() => !app.Agents.Agents.Contains(a), "the agent to go once its task's turn ends");
+    }
+
     [AvaloniaFact]
     public async Task A_message_half_typed_keeps_the_session_open()
     {

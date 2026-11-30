@@ -45,6 +45,10 @@ FAKE_SHOW <file>   a Bash step prints "Saved <file>", as a script that saves a p
 FAKE_READ <file>   a Read step of the file, as an agent looking at a picture does (AGE-0004)
 FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to "the slow one, reworded."), as a
               planner asked about another part might touch the part the person is answering in
+FAKE_BACKGROUND <file>  starts a background task (Bash with run_in_background, as a Monitor on a detached job is) that
+              runs while the file exists, and ends the turn; once the file is gone the task ends and a turn starts by
+              itself, as the real CLI's does (measured on 2.1.326, WOR-0255): background_tasks_changed lists the live
+              tasks, empty once the last ends
 
 Every result line carries modelUsage as the real CLI's does (WOR-0249): totals per model, counted from the
 process's start, the model it runs on ("claude-fake", or --model's) growing by 1000 input, 200 output, 5000 cache read,
@@ -300,6 +304,24 @@ A card the fake planner proposes, with enough words in it to say what is wanted 
 **Blocked by:** none
 """
 
+def background(path):
+    """A background task that runs while path exists (FAKE_BACKGROUND, WOR-0255), reported as the real CLI reports one."""
+    task = {"task_id": "bg1", "run_id": "run1", "task_type": "local_bash", "description": "Watch the job"}
+    emit({"type": "system", "subtype": "background_tasks_changed", "tasks": [task]})
+    emit({"type": "system", "subtype": "task_started", "task_id": "bg1", "tool_use_id": "bg", "is_backgrounded": True,
+          "task_type": "local_bash", "description": "Watch the job"})
+    log("background", state="started")
+    def wait():
+        while os.path.exists(path):
+            time.sleep(0.1)
+        emit({"type": "system", "subtype": "task_updated", "task_id": "bg1", "patch": {"status": "completed"}})
+        emit({"type": "system", "subtype": "task_notification", "task_id": "bg1", "tool_use_id": "bg", "status": "completed",
+              "summary": "Background command completed (exit code 0)"})
+        emit({"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+        log("background", state="ended")
+        work("Background task finished")  # the CLI wakes the session by itself
+    threading.Thread(target=wait, daemon=True).start()
+
 def work(text):
     global asks
     card = re.search(r"Card file: (.+)", text)
@@ -374,6 +396,9 @@ def work(text):
         subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Left a process running."}]}})
+    bg = re.search(r"FAKE_BACKGROUND (\S+)", text)
+    if bg:
+        background(bg.group(1))
     end = time.time() + seconds
     last_touch = time.time()
     n = 0

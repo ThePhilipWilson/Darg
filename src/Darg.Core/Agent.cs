@@ -143,6 +143,11 @@ public sealed record TurnFinished(bool IsError, string Text, double? CostUsd) : 
     public IReadOnlyList<ModelTokens> Used { get; init; } = [];
 }
 public sealed record SessionExited(int ExitCode, string Stderr) : AgentEvent;
+/// <summary>The session's background tasks still running (WOR-0255): a Bash run in the background, a Monitor, a
+/// background agent. Claude Code sends the whole list (a <c>background_tasks_changed</c> line) whenever one starts or ends,
+/// empty once the last has ended, and when one ends in an idle session it starts a turn by itself to take its result, so
+/// the session is waiting on them, not finished (measured on 2.1.326, 2026-11-30).</summary>
+public sealed record BackgroundTasks(IReadOnlyList<string> Running) : AgentEvent;
 /// <summary>Claude Code's word on the usage limit (a rate_limit_event). Rejected: out of usage until ResetsAt
 /// (the turn then fails); otherwise allowed, perhaps with a warning that it's close. Windows: how much of
 /// each window (five_hour, seven_day) is used, when the CLI says (its unifiedWindows); empty when it doesn't.</summary>
@@ -171,6 +176,11 @@ public static class StreamParser
             case "system" when (string?)m["subtype"] == "init":
                 yield return new SessionStarted((string?)m["session_id"] ?? "", (string?)m["model"] ?? "", (string?)m["cwd"] ?? "",
                     (string?)m["apiKeySource"] ?? "none", (string?)m["permissionMode"] ?? "");
+                break;
+            case "system" when Str(m["subtype"]) == "background_tasks_changed":
+                // each task's description, else its id: what it waits on, in words
+                yield return new BackgroundTasks((m["tasks"] as JsonArray ?? []).OfType<JsonObject>()
+                    .Select(t => Str(t["description"]) is { Length: > 0 } said ? said : Str(t["task_id"]) ?? "a task").ToList());
                 break;
             case "system" when (string?)m["subtype"] == "status" && (string?)m["permissionMode"] is { Length: > 0 } mode:
                 yield return new ModeChanged(mode);

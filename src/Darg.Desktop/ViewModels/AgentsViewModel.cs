@@ -326,11 +326,12 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>An agent was forgotten (it's off the list): a card it was on is free again.</summary>
     public event Action<AgentViewModel>? Forgotten;
 
-    /// <summary>Close every agent here that's open but idle (not working, not waiting on the person).</summary>
+    /// <summary>Close every agent here that's open but idle (not working, not waiting on the person, and not waiting on a
+    /// background task, which closing would end: WOR-0255).</summary>
     [RelayCommand]
     void CloseIdle()
     {
-        foreach (var a in Agents.Where(a => a.State == AgentState.Idle).ToList()) a.CloseSession();
+        foreach (var a in Agents.Where(a => a.State == AgentState.Idle && !a.InBackground).ToList()) a.CloseSession();
     }
 
     /// <summary>Forget every finished agent here: one whose turn ended well and is waiting, a saved one whose card is done, and
@@ -486,7 +487,7 @@ public partial class AgentsViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(AgentViewModel.CanContinueAfterReset)) AnyOutOfUsage = Agents.Any(a => a.CanContinueAfterReset);
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && SortByStatus) Resort();
-            if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
+            if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) or nameof(AgentViewModel.Background) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
             if (e.PropertyName != nameof(AgentViewModel.State)) return;
             // it filed a report, or its card reached done, and its turn has now ended well: it goes (after this change has been handled)
             if (_goWhenFinished.Contains(agent.Id) && Finished(agent) || TaskOver(agent)) Dispatcher.UIThread.Post(() => { if (Agents.Contains(agent) && (Finished(agent) && _goWhenFinished.Contains(agent.Id) || TaskOver(agent))) Forget(agent); });
@@ -959,7 +960,7 @@ public partial class AgentViewModel : ObservableObject
     readonly List<string> _args;
     DateTime _created = DateTime.Now;
     public DateTime Created => _created;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(Working), nameof(NeedsYou), nameof(Open), nameof(IsDone), nameof(IsFailed), nameof(IsPending))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(Working), nameof(NeedsYou), nameof(Open), nameof(IsDone), nameof(IsFailed), nameof(IsPending), nameof(InBackground))]
     public partial AgentState State { get; set; }
     /// <summary>Waiting to start under its project's cap (WOR-0245): asked for, but no session yet.</summary>
     public bool IsPending => State == AgentState.Pending;
@@ -970,6 +971,18 @@ public partial class AgentViewModel : ObservableObject
 
     partial void OnStateChanged(AgentState value) => ArmIdle();
 
+    /// <summary>The session's background tasks still running (WOR-0255: a Bash run in the background, a Monitor on a detached
+    /// job), as Claude Code last listed them; empty once they end or the session does. While any runs the agent isn't done
+    /// though its turn has ended: Claude Code starts a turn by itself when one ends, so its process is kept (no idle close)
+    /// and a card agent keeps its card.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(IsDone), nameof(InBackground))]
+    public partial IReadOnlyList<string> Background { get; set; } = [];
+
+    /// <summary>Between turns, waiting on a background task of its own (WOR-0255).</summary>
+    public bool InBackground => State == AgentState.Idle && Background.Count > 0;
+
+    partial void OnBackgroundChanged(IReadOnlyList<string> value) => ArmIdle(); // the last ended: idle from now
+
     DispatcherTimer? _idleTimer;
 
     /// <summary>An agent that sits idle gives its claude process (about 0.5 GB, plus its MCP servers) back after
@@ -978,7 +991,7 @@ public partial class AgentViewModel : ObservableObject
     {
         _idleTimer?.Stop();
         var limit = IdleClose.Limit;
-        if (State != AgentState.Idle || _session is null || limit <= TimeSpan.Zero) return;
+        if (State != AgentState.Idle || _session is null || limit <= TimeSpan.Zero || Background.Count > 0) return;
         _idleTimer ??= new DispatcherTimer(DispatcherPriority.Background);
         _idleTimer.Interval = limit;
         _idleTimer.Tick -= IdleTick;
@@ -992,7 +1005,7 @@ public partial class AgentViewModel : ObservableObject
         // only a quiet one: no ask pending, not waiting out a usage limit (State is Idle then too), and not while
         // the person has a message half typed (Fettle's live chat): look again after another interval
         if (State != AgentState.Idle || _session is null || LimitHit || ContinueAt is not null
-            || Items.OfType<IPending>().Any(p => p.Pending)) return;
+            || Items.OfType<IPending>().Any(p => p.Pending) || Background.Count > 0) return;
         if (Compose.Length > 0) { ArmIdle(); return; }
         if (CloseSession("Darg (idle)")) Resting = true;
     }
@@ -1094,12 +1107,13 @@ public partial class AgentViewModel : ObservableObject
     public bool NeedsYou => State == AgentState.NeedsYou;
     /// <summary>True while a Claude process runs for this agent (what Close ends).</summary>
     public bool Open => _session is not null;
-    /// <summary>Its turn ended well and it waits for the next message.</summary>
-    public bool IsDone => State == AgentState.Idle && !TurnFailed;
+    /// <summary>Its turn ended well and it waits for the next message (not on a background task of its own, WOR-0255).</summary>
+    public bool IsDone => State == AgentState.Idle && !TurnFailed && Background.Count == 0;
     /// <summary>Whether the agent still has a claim on its card: at work, waiting on the person, or waiting out a usage limit.
     /// One that has finished its turn, failed, or is only a saved session (closed, resumable) doesn't, so the card
     /// can be worked on, sent back or sent to QA again.</summary>
     public bool IsLiveOnCard => State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending || ((LimitHit || ContinueAt is not null) && State is AgentState.Idle or AgentState.Saved)
+        || InBackground // its turn ended but a background task will start the next (WOR-0255)
         || RunningElsewhere || _foreignPending is not null; // at work, or waiting to start, on another machine (AGE-0006)
     /// <summary>Its turn ended in an error, or its session died or never started.</summary>
     public bool IsFailed => (State == AgentState.Idle && TurnFailed) || State == AgentState.Exited;
@@ -1113,6 +1127,7 @@ public partial class AgentViewModel : ObservableObject
         AgentState.Saved when _foreignPending is not null => $"waiting to start on {OtherMachine}",
         AgentState.Idle or AgentState.Saved when ContinueAt is { } at => $"out of usage · carries on {When(at)}" + (OtherMachine is { } there ? $" on {there}" : ""),
         AgentState.Idle when LimitHit => "out of usage",
+        AgentState.Idle when Background.Count > 0 => Background.Count == 1 ? $"waiting on {Background[0]}" : $"waiting on {Background.Count} background tasks",
         AgentState.Idle => TurnFailed ? "stopped with an error" : "done",
         AgentState.Saved when CardDone && FinishedTurn => "Complete, pending removal",
         AgentState.Saved when Resting => "resting · send to carry on",
@@ -1517,6 +1532,7 @@ public partial class AgentViewModel : ObservableObject
         _resuming = false;
         var dead = _session;
         _session = null; // what the refused session still reports is dropped (Begin's inbox reads only the current one)
+        Background = [];
         if (dead is not null) _ = dead.DisposeAsync().AsTask();
         var history = Items.Take(Math.Clamp(_history, 0, Items.Count)).Select(ToRecord).OfType<ItemRecord>().ToList();
         // what the person sent while the refused session was starting went to it: the fresh one carries that too
@@ -1911,6 +1927,9 @@ public partial class AgentViewModel : ObservableObject
                 State = AgentState.Working;
                 Save();
                 break;
+            case BackgroundTasks b:
+                Background = b.Running;
+                break;
             case ModeChanged m:
                 ShowMode(m.Mode);
                 if (_mode is not null) _mode = m.Mode == AgentChoices.Default ? null : m.Mode; // left plan mode: resume where it is now
@@ -2018,6 +2037,7 @@ public partial class AgentViewModel : ObservableObject
                 // a session we closed ourselves (resume later) isn't news; one that died is
                 if (x.ExitCode != 0) Items.Add(new NoteItem($"Session ended ({x.ExitCode}) {Last(x.Stderr)}", true));
                 _session = null;
+                Background = []; // its tasks ended with it
                 SettleStreamed();
                 if (x.ExitCode != 0) Activity = OneLine($"Session ended ({x.ExitCode}) {Last(x.Stderr)}");
                 MarkTurnEnded();
@@ -2197,6 +2217,7 @@ public partial class AgentViewModel : ObservableObject
         var s = _session;
         if (s is null) return;
         _session = null;
+        Background = []; // its background tasks end with its process
         // a question or permission still waiting can't be answered now: its buttons go quiet
         foreach (var p in Items.OfType<PermissionItem>().Where(p => p.Pending)) p.Decision = "No answer (session closed)";
         foreach (var q in Items.OfType<QuestionItem>().Where(q => q.Pending)) q.Sent = true;

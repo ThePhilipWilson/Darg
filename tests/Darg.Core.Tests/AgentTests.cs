@@ -18,6 +18,21 @@ public sealed class StreamParserTests
         Assert.False(Assert.IsType<SessionStarted>(Assert.Single(StreamParser.Parse(
             """{"type":"system","subtype":"init","session_id":"a","model":"m","cwd":"c","apiKeySource":"ANTHROPIC_API_KEY"}"""))).OnSubscription);
 
+    /// <summary>WOR-0255: the lines Claude Code 2.1.326 sent for a Bash run in the background, started and then ended.</summary>
+    [Fact]
+    public void Background_tasks_changed_gives_the_tasks_still_running()
+    {
+        var started = Assert.IsType<BackgroundTasks>(Assert.Single(StreamParser.Parse(
+            """{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"bf454484k","run_id":"0mx3f9jh2-d1ee6c26","task_type":"local_bash","description":"Sleep 25 seconds then echo finished"},{"task_id":"x2"}],"uuid":"c7","session_id":"91"}""")));
+        Assert.Equal(["Sleep 25 seconds then echo finished", "x2"], started.Running);
+        var ended = Assert.IsType<BackgroundTasks>(Assert.Single(StreamParser.Parse(
+            """{"type":"system","subtype":"background_tasks_changed","tasks":[],"uuid":"86","session_id":"91"}""")));
+        Assert.Empty(ended.Running);
+        // no list at all reads as none running; task_started and task_notification say nothing the list doesn't
+        Assert.Empty(Assert.IsType<BackgroundTasks>(Assert.Single(StreamParser.Parse("""{"type":"system","subtype":"background_tasks_changed"}"""))).Running);
+        Assert.Empty(StreamParser.Parse("""{"type":"system","subtype":"task_started","task_id":"bf454484k","is_backgrounded":true}"""));
+    }
+
     [Fact]
     public void Assistant_text_and_tool_use_come_out_in_order_and_thinking_is_skipped()
     {
