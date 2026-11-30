@@ -28,6 +28,23 @@ public class SandboxTests
         Assert.Equal("", app.Main.Usage.Today);
     }
 
+    // WOR-0249: one test's usage reading stayed in the shared meter and showed the bar in every later test's header,
+    // where the title bar test's hit landed on it
+    [AvaloniaFact]
+    public async Task A_usage_reading_from_one_test_does_not_reach_the_next()
+    {
+        using (var first = DargApp.Make("A_usage_reading_from_one_test_does_not_reach_the_next_1"))
+        {
+            await first.Start();
+            UsageMeter.Shared.Report(new UsageLimited("allowed", null, null) { Windows = [new(UsageWindow.FiveHour, 0.5, DateTimeOffset.Now.AddHours(2), "allowed")] });
+            await first.Until(() => first.Main.Usage.Visible, "the bar to show in the first app");
+        }
+        using var next = DargApp.Make("A_usage_reading_from_one_test_does_not_reach_the_next_2");
+        await next.Start();
+        await DargApp.Settle(200);
+        Assert.False(next.Main.Usage.Visible, "the next test's header has no reading");
+    }
+
     [AvaloniaFact]
     public void Every_inherited_darg_variable_is_cleared()
     {

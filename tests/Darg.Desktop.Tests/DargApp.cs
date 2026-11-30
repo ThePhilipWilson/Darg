@@ -124,6 +124,8 @@ public sealed class DargApp : IDisposable
         Environment.SetEnvironmentVariable("FAKE_LOG", ClaudeLog);
         Sandbox.Check();
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
+        // the shared usage meter outlives a test: it starts empty, as a new process does, and reads this instance's usage.json
+        UsageMeter.Shared.Forget();
         _window = new MainWindow { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();

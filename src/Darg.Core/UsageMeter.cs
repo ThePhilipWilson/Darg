@@ -43,6 +43,14 @@ public sealed class UsageMeter
 
     public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "usage.json");
 
+    /// <summary>Forgets what it has heard and stops saving, as a new process starts: the integration tests start each app
+    /// this way, since <see cref="Shared"/> outlives a test (one test's reading showed the bar in every later test's header).</summary>
+    public void Forget()
+    {
+        lock (_lock) { _now = new([], null); _file = null; }
+        Changed?.Invoke();
+    }
+
     /// <summary>Reads what was saved last and saves from here on.</summary>
     public void Attach(string? instanceFolder = null)
     {
