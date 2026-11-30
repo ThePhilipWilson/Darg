@@ -1,4 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
@@ -39,6 +45,28 @@ public sealed class StickToBottom
             if ((e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0 || e.OffsetDelta.Y != 0) && _stick && !AtEnd) sv.ScrollToEnd();
             ShowButton();
         };
+        // the person answering a question or permission ask here (a button: an option, Send, Allow; Enter in its own
+        // answer box): both reach the transcript before the item's command runs
+        sv.AddHandler(Button.ClickEvent, (_, e) => Answering(e.Source), RoutingStrategies.Bubble, handledEventsToo: true);
+        sv.AddHandler(InputElement.KeyDownEvent, (_, e) => { if (e.Key == Key.Enter) Answering(e.Source); }, RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    /// <summary>WOR-0251: the person, scrolled to an agent's question, answers it: the view stays with the agent from
+    /// then on. Unless they were right at the end, it didn't: the answer folds the question (its options and answer box
+    /// go), the end of the transcript comes up past the view, so the view slid back up the history and what the agent
+    /// did next ran on below it unseen. So once their input here settles an ask that was waiting, it follows again.
+    /// Only their input in this transcript: one answered elsewhere (the card's panel, the phone) leaves the view be.</summary>
+    void Answering(object? source)
+    {
+        if (source is not Visual from) return;
+        IPending? ask = null;
+        foreach (var v in from.GetSelfAndVisualAncestors())
+        {
+            if (v == _sv) break;
+            if (v is StyledElement { DataContext: IPending p }) { ask = p; break; }
+        }
+        if (ask is not { Pending: true }) return;
+        Dispatcher.UIThread.Post(() => { if (!ask.Pending) Reset(); }, DispatcherPriority.Background); // once its command has run
     }
 
     /// <summary>The person has scrolled up away from the end: the newest lines are out of view and it isn't following.</summary>
@@ -65,6 +93,6 @@ public sealed class StickToBottom
     {
         _stick = true;
         ShowButton();
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => _sv.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => _sv.ScrollToEnd(), DispatcherPriority.Loaded);
     }
 }
