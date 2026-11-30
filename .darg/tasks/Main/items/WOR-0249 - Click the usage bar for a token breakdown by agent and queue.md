@@ -6,13 +6,35 @@
 - **Labels:**
 - **Created:** 2026-11-29
 - **Done:**
-- **Moved:** 2026-11-30 13:01:53
+- **Moved:** 2026-11-30 14:45:00
 
 ## Description
 
 Make the percent usage bar at the top clickable. Clicking it should open a breakdown of where the tokens have gone: which projects, agents, queues (and ideally cards) have used the most, so the heaviest consumers are easy to spot.
 
 ## QA notes
+
+### 2026-11-30, second pass (QA agent, commit 3149f37)
+
+- **After Darg restarts, a resumed turn is still filed wrong: sometimes counted twice, sometimes nearly lost.** The real CLI doesn't carry on from the conversation's last turn. It carries on from the session's last `cost-state` line in its `.jsonl`, and it writes that line only when its process exits cleanly. Darg keeps the totals from the end of every turn (`AgentRecord.TokenTotals`), so the two disagree whenever a process ended without exiting cleanly. That happens on closing Darg, ⟳ Update, a crash, or a cut-off turn.
+  - **How I measured it:** I ran the debug build from this commit on a throwaway instance (`.shots/qa-0249-live/`) with one real Haiku chat, driven through the API. Turns 1, 3 and 4 are Claude's own per-message `usage` from `~/.claude/projects/D--GitHub-ThePhilipWilson-Darg--shots-qa-0249-live-repo/fc423960-….jsonl`; turn 2 matches what Darg filed. Darg's entries are in `.shots/qa-0249-live/home/token-use.jsonl`.
+  - **Turn 1:** a new session. Claude: 2 in, 3 out, 0 cache read, 70,607 cache write. Darg filed the same. ✓
+  - **Turn 2:** after `close-agents`, a resume (the idle-close path). The process exited 0 and wrote `cost-state` = turn 1. Darg filed 2 / 3 / 61,132 / 9,514. ✓
+  - **Turn 3:** Darg closed (the turn-2 process ended with no `cost-state` written), reopened, and a message sent. Claude's turn: 2 / 3 / 70,621 / 64. Darg filed **4 / 6 / 70,621 / 70,671** at $0.0148. That is turn 1 counted again. The process reported `cost-state` (turn 1) plus turn 3. That is below Darg's kept turn-2 totals, so `Fell` took it whole.
+  - **Turn 4:** Darg closed and reopened again. Claude's turn: 2 / 3 / 70,660 / 64. Darg filed **0 / 0 / 39 / 0** at $0.0000004. The turn is nearly lost: the process again reported `cost-state` (turn 1) plus this turn, and Darg subtracted its kept turn-3 totals.
+  - The How to check says "close and reopen Darg" is fixed. On the real CLI it isn't. It is the bug class of the first QA note, on the restart path.
+  - The new integration test passes because fake claude carries totals from a `usage` line it writes after **every** turn. The real CLI carries them from `cost-state`, written only on a clean exit.
+  - **One possible fix:** before a `--resume`, take the carry-on base from the session `.jsonl`'s last `cost-state` line (its `modelUsage`; `BringIn` already handles that file), not from the agent's kept totals. With no `cost-state`, the base is zero.
+  - **Tests to add:** make fake claude write its `usage` line only on a clean exit (stdin closed), not per turn. Then the test's restart case (`DargApp.Reopen`, which ends processes as a crash does) would show both errors: a turn counted twice, then one nearly lost.
+- Everything else checked out:
+  - The build is clean.
+  - Unit tests: 1116/1116.
+  - Integration: 353/354 (`pwsh -File tools/test.ps1`). Both `TokenBreakdownTests` pass.
+  - The idle-close resume is right on the real CLI (turn 2 above).
+  - The API's `token-use` groups the turns by agent.
+  - A temporary QA test (not committed) clicked the bar, then a forgotten agent's row: it shows "no longer listed" and the breakdown stays open. A kept agent's row opens that agent in Agents and closes the breakdown. Every group's shares add to 100%.
+- The one failing test is `ReportReadingTests.Work_on_a_card_with_blockers_among_400_reports_opens_only_the_blockers_reports_on_the_UI_thread`: work-on held the UI 288 ms, against a 200 ms limit. It also fails without this card's work: 3/3 on `d72420a` in the first pass, and again on `d72420a` this pass. It needs its own card.
+- **Not checked:** the published copy with a real queue. An agent inside Darg can't publish.
 
 ### 2026-11-30 (QA agent, commit fd3b66a)
 
@@ -26,9 +48,12 @@ Make the percent usage bar at the top clickable. Clicking it should open a break
 
 ## How to check
 
-**Rework after QA (2026-11-30, commit `f2d85b6` on `android`):** the QA note above is fixed. A resumed claude process reports the conversation's earlier totals plus its own turn, so an agent now keeps the totals its last turn ended on, with their session, in its saved record (`TokenTotals`, `TokenSession` in agent.json). A resume of that session starts its tally from them (`AgentSession.CarryTokens`). A total that comes back lower than the kept one (a process that didn't carry them on) is still taken whole. Fake claude now carries per-model totals across `--resume` as the real CLI does. `TokenBreakdownTests.A_resumed_agent_files_each_turn_alone_not_the_whole_conversation_again` resumes once after an idle close and once after a restart: each turn is filed as 7000 tokens. With the fix switched off it gets 7000, 14000, 21000. `TokenUseTests.A_resumed_process_carries_on_from_the_totals_the_conversation_ended_on` replays QA's measured real-CLI lines: the resumed turn comes out as 2 in, 3 out, 68,957 cache read and 63 cache write, which is exactly that turn's own `usage`.
+**Second rework (2026-11-30, commit `cf1fd8a` on `android`):** the second QA note is fixed. Before a `--resume`, Darg now reads the session file's last `cost-state` line, as the real CLI does, and starts the turn tally from it. With no such line it starts from zero. It reads the file off the UI thread in `BringIn`, after the previous process has finished exiting, since a clean exit is what writes the line. The totals kept in agent.json by the first rework (`TokenTotals`, `TokenSession`) are gone. Old agent.json files that still carry them load fine, and those agents' resumes are now right too.
 
-To try the resume fix live: chat with an agent, let it go idle for 10 minutes (or close and reopen Darg), and send it another message. Then open the breakdown. That agent's last turn should be about the size of its earlier ones, not the whole chat's total. Agents saved before this build have no kept totals, so their first resume can still count their history once.
+- **Tests:** fake claude now writes its `cost-state` line only on a clean exit (stdin closed), and resumes from it. `TokenBreakdownTests.A_resumed_agent_files_each_turn_alone_not_the_whole_conversation_again` resumes after an idle close, then after two restarts with the process killed. Each turn is filed as 7000 tokens. With the first rework's code it files 7000, 7000 and loses the other two. `TokenUseTests.A_resume_after_processes_that_never_exited_cleanly_carries_on_from_the_last_cost_state_line` replays your turns 3 and 4 with the real CLI's `cost-state` line. Each comes out as 2 in, 3 out, 64 cache write and its own cache read.
+- **Live, real Haiku** (`pwsh -NoProfile -File .shots/wor-0249-live/run.ps1` from the repo, after `dotnet build`; it runs the repo's debug exe and spends four short Haiku turns): debug build, throwaway instance, one chat. The chat was resumed after `close-agents`, after Darg was closed normally, and after Darg was killed. Darg filed 2/3/18,273/85,102, then 2/3/93,885/9,535, then 2/3/103,395/70, then 2/3/103,440/70. Each matches that turn's own `usage` in the session `.jsonl` exactly. The same script on the first rework's build gave your pattern: 4/6/121,670/85,174, then 0/0/45/0.
+
+To try it in your copy: chat with an agent, close Darg (or ⟳ Update) and reopen it, then send the chat a message. Do it twice. Open the breakdown. Each of that agent's turns should be about the size of the others, never the whole chat again and never near zero.
 
 **What changed** (branch `android`, commits `5c4094f` and `6d6fd8f`):
 
