@@ -134,4 +134,30 @@ public class TicketQualityTests
             foreach (var surface in new[] { "Bg", "Panel", "Panel2" })
                 Assert.True(Ratio(t.Colours["Zero"], t.Colours[surface]) >= 3, $"{t.Name}: Zero on {surface}");
     }
+
+    /// <summary>WOR-0254: new-card's floor. A one-liner is refused naming all three; amber passes; a description's own
+    /// sections count as the board counts them once written, and a How to check section doesn't.</summary>
+    [Fact]
+    public void New_card_refuses_a_description_under_amber_and_says_what_is_missing()
+    {
+        var one = TicketQuality.Refusal("Export the board as CSV.")!;
+        Assert.Contains("scores 0", one);
+        Assert.Contains("what's wanted", one);
+        Assert.Contains("where it lives", one);
+        Assert.Contains("when it's done", one);
+        Assert.Contains(TicketQuality.Shape, one);
+
+        var where = "**Where:** `src/Darg.Desktop/Views/BoardView.axaml`.";
+        var refused = TicketQuality.Refusal(where)!;
+        Assert.Contains("scores 1", refused);
+        Assert.DoesNotContain("where it lives", refused);
+        Assert.Null(TicketQuality.Refusal(where + "\n**Done when:** a file with a row per card is saved."));
+
+        // sections in the description: ## Done when counts, ## How to check is the work's and doesn't
+        Assert.Null(TicketQuality.Refusal("## Where\nThe board's menu.\n\n## Done when\n- It saves."));
+        Assert.NotNull(TicketQuality.Refusal("## Where\nThe board's menu.\n\n## How to check\n- **Done when:** it saves."));
+        Assert.Equal(3, TicketQuality.ScoreDescription(
+            "**What is wanted:** a button on the board's menu that saves every card as one row of a CSV file, so the board can go into a spreadsheet.\r\n" +
+            where + "\r\n**Done when:** the file holds a row per card.").Stars);
+    }
 }

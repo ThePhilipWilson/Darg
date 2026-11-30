@@ -8,6 +8,12 @@ namespace Darg.Desktop.Tests;
 /// it on a story board as a note's ticket does. Fettle wrote card files and board.json by hand before.</summary>
 public class NewCardTests
 {
+    /// <summary>A description that scores green, as Fettle is told to write one (WOR-0254): new-card refuses one under amber.</summary>
+    internal const string Description =
+        "**What is wanted:** a button on the board's menu that saves every card as one row of a CSV file, so the board can go into a spreadsheet.\n" +
+        "**Where:** `src/Darg.Desktop/Views/BoardView.axaml` and the board's view model.\n" +
+        "**Done when:** the button saves a file holding a row per card.";
+
     [AvaloniaFact]
     public async Task One_call_makes_a_well_formed_card_in_the_backlog_and_returns_its_id()
     {
@@ -16,7 +22,7 @@ public class NewCardTests
 
         var reply = JsonNode.Parse(await app.Api("new-card", new
         {
-            project = "proj", title = "Export the board as CSV", description = "A button on the board's menu.",
+            project = "proj", title = "Export the board as CSV", description = Description,
             type = "story", labels = new[] { "fettle", "board view" }, priority = "High",
         }))!.AsObject();
 
@@ -30,7 +36,7 @@ public class NewCardTests
         Assert.Equal("Story", card.Type);
         Assert.Equal("High", card.Priority);
         Assert.Equal(["fettle", "board view"], card.Labels);
-        Assert.Equal("A button on the board's menu.", card.Description.Trim());
+        Assert.Equal(Description, card.Description.Trim().Replace("\r\n", "\n"));
         Assert.Equal(Path.Combine(app.BoardFolder, "items", card.File), (string)reply["file"]!, ignoreCase: true);
         Assert.True(File.Exists((string)reply["file"]!));
         Assert.Contains(id, BoardStore.Load(app.BoardFolder).Lists[Board.Backlog].Select(c => c.Id));
@@ -49,7 +55,7 @@ public class NewCardTests
 
         var id = (string)JsonNode.Parse(await app.Api("new-card", new
         {
-            project = "proj", title = "Fettle's box crashes when dragged", labels = "fettle, ui polish",
+            project = "proj", title = "Fettle's box crashes when dragged", labels = "fettle, ui polish", description = Description,
         }))!["id"]!;
 
         var card = app.Read(id);
@@ -70,6 +76,53 @@ public class NewCardTests
         Assert.Empty(BoardStore.ReadCards(app.BoardFolder));
     }
 
+    /// <summary>WOR-0254: Fettle made thin cards from a one-line request. new-card refuses one under amber, saying what's
+    /// missing and the shape, so Fettle writes it again; what it makes scores amber or better on the board.</summary>
+    [AvaloniaFact]
+    public async Task A_card_under_amber_is_refused_saying_what_is_missing_and_one_made_shows_amber_or_better()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+
+        var thin = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            app.Api("new-card", new { project = "proj", title = "Export the board as CSV", description = "A button on the board's menu." }));
+        Assert.Contains("Nothing was made", thin.Message);
+        Assert.Contains("**Where:**", thin.Message);
+        Assert.Contains("**Done when:**", thin.Message);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("new-card", new { project = "proj", title = "Export the board as CSV" }));
+        Assert.Empty(BoardStore.ReadCards(app.BoardFolder));
+
+        // two of three (what's wanted and done when, no where) is amber, and is made
+        var amber = JsonNode.Parse(await app.Api("new-card", new
+        {
+            project = "proj", title = "Export the board as CSV",
+            description = "## What is wanted\nA button on the board's menu that saves every card as one row of a CSV file, so the board can go into a spreadsheet.\n\n## Done when\n- The file holds a row per card.",
+        }))!;
+        Assert.Equal("amber", TicketQuality.Score(app.Read((string)amber["id"]!)).Colour);
+        var green = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Export the board as CSV", description = Description }))!;
+        Assert.Equal("green", TicketQuality.Score(app.Read((string)green["id"]!)).Colour);
+
+        // the phone's quick-add is a person's own + Card: a title alone still makes one
+        var quick = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Sort the backlog", column = "backlog" }))!;
+        Assert.Equal("Sort the backlog", app.Read((string)quick["id"]!).Title);
+    }
+
+    [AvaloniaFact]
+    public async Task Fettle_is_told_to_write_what_where_and_done_when()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var fettle = app.Main.Mascot;
+        fettle.Compose = "make a card for the CSV export";
+        fettle.SendCommand.Execute(null);
+        await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "start"), "Fettle's process to start");
+        var args = app.ClaudeCalls().First(c => (string?)c["kind"] == "start")["args"]!.AsArray().Select(a => (string)a!).ToList();
+        var briefing = File.ReadAllText(args[args.IndexOf("--append-system-prompt-file") + 1]);
+        Assert.Contains(TicketQuality.Shape, briefing);
+        Assert.Contains("refuses a description under amber", briefing);
+        Assert.Contains("{id,name}", briefing); // the board format's braces survive the interpolation
+    }
+
     [AvaloniaFact]
     public async Task With_story_boards_Haiku_is_asked_where_the_card_goes()
     {
@@ -77,7 +130,7 @@ public class NewCardTests
         BoardStore.CreateBoard(app.Boards, "Art", DargApp.Columns, "T");
         await app.Start();
 
-        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen" }))!.AsObject();
+        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen", description = Description }))!.AsObject();
 
         Assert.Equal("Main", (string?)reply["board"]);
         Assert.True((bool)reply["placing"]!);
@@ -94,7 +147,7 @@ public class NewCardTests
         BoardStore.CreateBoard(app.Boards, "Art", DargApp.Columns, "T");
         await app.Start();
 
-        await app.Api("new-card", new { project = "proj", title = "Paint the title screen" });
+        await app.Api("new-card", new { project = "proj", title = "Paint the title screen", description = Description });
 
         await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "ask"), "a Haiku question");
         var args = app.ClaudeCalls().First(c => (string?)c["kind"] == "ask")["args"]!.AsArray().Select(a => (string)a!).ToList();

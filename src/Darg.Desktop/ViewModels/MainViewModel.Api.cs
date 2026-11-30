@@ -67,6 +67,8 @@ public partial class MainViewModel
                             "Refused without a question and two options.", ToAttention);
         Add("new-card", "make a card in a project's backlog, on its inbox board (Inbox, Main or Backlog), as + Card does: {project, title, description?, " +
                         "type?: " + string.Join("|", CardTypes.All) + " (else guessed from the words), labels? (a list, or separated by commas), priority?}. " +
+                        "The description must score at least amber (2 of 3) for ticket quality, or nothing is made and the answer says what's missing: " +
+                        "write it as " + TicketQuality.Shape + ". " +
                         "Returns its id, board, file and link (markdown that opens the card when clicked: put it in your reply); Haiku then moves it to the story board it fits, if the project has others. Use this rather than writing card files. " +
                         "board? and column? (a name, or backlog, qa, attention, rework, done) put it straight there instead, with no placing (the phone's quick-add).", NewCard);
         Add("plan-cards", "make a plan's cards on its story board, as the Design page's Make button does: {project, plan, only?, confirm?, ready?}. plan is a plan's file name, " +
@@ -603,6 +605,9 @@ public partial class MainViewModel
                 ["file"] = at.File, ["link"] = CardLinks.For(added.Id), ["placing"] = false,
             });
         }
+        // WOR-0254: an agent's card (Fettle's, as a rule) is at least amber, or it's refused saying what's missing, and
+        // the agent writes it again; the phone's quick-add above is a person's own + Card and isn't held to it
+        if (TicketQuality.Refusal(description) is { } thin) throw new ApiError(thin);
         Card card;
         try { card = BoardStore.Create(inbox, title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
         catch (ArgumentException e) { throw new ApiError(e.Message); }

@@ -284,7 +284,7 @@ public class BoardTabsTests
         await DargApp.Settle();
 
         // Fettle's next card lands on Art, and Haiku is asked whether it belongs on Main, the other board
-        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen" }))!.AsObject();
+        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen", description = NewCardTests.Description }))!.AsObject();
         Assert.Equal("Art", (string?)reply["board"]);
         Assert.Contains(BoardStore.ReadCards(art), c => c.Title == "Paint the splash screen");
         await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "ask" && ((string?)c["text"] ?? "").Contains("Board: Main")

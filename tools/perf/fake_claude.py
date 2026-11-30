@@ -234,7 +234,10 @@ def permit(n):
 
 def new_card(project, title):
     import urllib.request
-    body = json.dumps({"project": project, "title": title}).encode("utf-8")
+    # as Fettle is told to write one (WOR-0254): new-card refuses a description under amber
+    description = ("**What is wanted:** %s, as asked in the chat, written out by the fake Fettle with enough words to say it.\n"
+                   "**Where:** the project's board.\n**Done when:** the card is on the board." % title)
+    body = json.dumps({"project": project, "title": title, "description": description}).encode("utf-8")
     req = urllib.request.Request(os.environ["DARG_API"] + "/new-card", data=body, method="POST")
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode("utf-8"))

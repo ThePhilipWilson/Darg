@@ -75,6 +75,41 @@ public static partial class TicketQuality
 
     public static TicketScore Score(Card card) => Score(TicketText(card));
 
+    /// <summary>The least a card made by an agent through the API's new-card may score (WOR-0254): amber.</summary>
+    public const int Floor = 2;
+
+    /// <summary>The description's shape that scores green, for Fettle's briefing and new-card's refusal.</summary>
+    public const string Shape =
+        "**What is wanted:** the change in a sentence or two (20 words or more in all); " +
+        "**Where:** the files, folder or screen it lives in, as paths or names in backticks; " +
+        "**Done when:** what shows it works, a line or a short list";
+
+    /// <summary>A new card's description scored as the board will score it once written: its own sections (## Where…)
+    /// count, work sections (## How to check…) don't.</summary>
+    public static TicketScore ScoreDescription(string description)
+    {
+        var text = (description ?? "").Replace("\r\n", "\n");
+        var at = text.StartsWith("## ", StringComparison.Ordinal) ? 0 : text.IndexOf("\n## ", StringComparison.Ordinal);
+        return at < 0 ? Score(TicketText(text, "")) : Score(TicketText(text[..at], text[at..]));
+    }
+
+    /// <summary>Why new-card won't make a card from this description (WOR-0254), or null when it scores at least
+    /// <see cref="Floor"/>. Says what's missing and the shape, so the agent writes it again and retries: a 400 tells
+    /// Fettle what to correct.</summary>
+    public static string? Refusal(string description)
+    {
+        var score = ScoreDescription(description);
+        if (score.Stars >= Floor) return null;
+        var missing = score.Missing.Select(m => m switch
+        {
+            Wanted => $"what's wanted ({WantedWords} words or more of description, besides the title)",
+            Where => "where it lives (a **Where:** line naming files, a folder or the screen)",
+            _ => "when it's done (a **Done when:** line)",
+        });
+        return $"Nothing was made: a new card needs at least {Floor} of {TicketScore.Max} for ticket quality (amber), and this description scores {score.Stars}. " +
+               $"It doesn't say {string.Join("; ", missing)}. Write the description as {Shape}, then call new-card again.";
+    }
+
     /// <summary>Score a ticket's text: its description and any sections of the ticket after it.</summary>
     public static TicketScore Score(string ticket)
     {

@@ -70,7 +70,7 @@ public class CardLinkTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Export the board as CSV" }))!.AsObject();
+        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Export the board as CSV", description = NewCardTests.Description }))!.AsObject();
         Assert.Equal("[T-0001](card:T-0001)", (string?)reply["link"]);
 
         var fettle = app.Main.Mascot;
