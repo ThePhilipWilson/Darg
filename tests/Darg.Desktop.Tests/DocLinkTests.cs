@@ -117,6 +117,23 @@ public class DocLinkTests
         await ReportShows(app, file);
     }
 
+    // as the Home project the card came from: no repo and no docs folder, so its reports are in <instance>/projects/<id>
+    [AvaloniaFact]
+    public async Task A_report_path_opens_in_a_project_with_no_repo_or_docs()
+    {
+        using var app = DargApp.Make();
+        var config = Path.Combine(app.Home, "instance.json");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(config))!;
+        var project = json["projects"]![0]!.AsObject();
+        project.Remove("repos"); project.Remove("docs");
+        File.WriteAllText(config, json.ToJsonString());
+        var file = SeedReport(app);
+        Assert.StartsWith(Path.Combine(app.Home, "projects"), file, StringComparison.OrdinalIgnoreCase);
+        await Show(app, @"The survey is written to `reports\blood-angels-bits-survey.md`.");
+        Click(app, file);
+        await ReportShows(app, file);
+    }
+
     [AvaloniaFact]
     public async Task A_markdown_link_to_a_report_opens_it_in_Reports_not_Docs()
     {
