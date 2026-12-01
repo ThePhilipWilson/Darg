@@ -257,12 +257,12 @@ public sealed class DargBranchTests : IDisposable
         Assert.True(r.TimedOut);
 
         // what a push's credential helper reads is set for that call only
-        var env = new Dictionary<string, string> { ["DARG_GIT_RUNNER_TEST"] = "for this call" };
-        var said = GitRunner.RunWith(_dir, GitRunner.DefaultTimeout, env, null, "-c", "alias.say=!echo \"$DARG_GIT_RUNNER_TEST\"", "say");
+        var env = new Dictionary<string, string> { ["GITRUNNER_TEST_VALUE"] = "for this call" };
+        var said = GitRunner.RunWith(_dir, GitRunner.DefaultTimeout, env, null, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say");
         Assert.True(said.Ok, said.Text);
         Assert.False(said.TimedOut);
         Assert.Equal("for this call", said.Output.Trim());
-        Assert.Equal("", GitRunner.Run(_dir, "-c", "alias.say=!echo \"$DARG_GIT_RUNNER_TEST\"", "say").Output.Trim());
+        Assert.Equal("", GitRunner.Run(_dir, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say").Output.Trim());
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"took {watch.Elapsed}");
 
         var ok = GitRunner.Run(_dir, "--version");

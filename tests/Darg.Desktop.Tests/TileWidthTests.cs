@@ -26,6 +26,7 @@ public class TileWidthTests
         app.Card("short too", description: "x");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Until(() => Tiles(app).Count() == 3, "the three cards' tiles");
         await DargApp.Settle(300);
 
         var tiles = Tiles(app).ToList();
@@ -64,6 +65,8 @@ public class TileWidthTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.Tabs.Single(t => t.Name == "Wide").PickCommand.Execute(null);
+        // the picked board is read off the UI thread: under a loaded machine 300 ms didn't always see its tile drawn
+        await app.Until(() => Tiles(app).Any(t => ((CardViewModel)t.DataContext!).Id == bug.Id), $"{bug.Id}'s tile on the Wide board");
         await DargApp.Settle(300);
 
         var tile = Tiles(app).Single(t => ((CardViewModel)t.DataContext!).Id == bug.Id);
