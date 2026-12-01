@@ -10,7 +10,8 @@ public partial class MainWindow : Window
     void OnMinimize(object? s, Avalonia.Interactivity.RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void OnMaximize(object? s, Avalonia.Interactivity.RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-    void OnClose(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Close();
+    void OnClose(object? s, Avalonia.Interactivity.RoutedEventArgs e) { _byButton = true; Close(); }
+    bool _byButton; // the close came from the title bar's own × (WOR-0258)
 
     readonly ViewModels.MainViewModel _vm;
     Views.StickToBottom? _follow;
@@ -33,7 +34,14 @@ public partial class MainWindow : Window
             Activate();
             Topmost = true; Topmost = false; // Windows won't always let a background app take focus; this at least raises it
         };
-        Closing += (_, _) => vm.SaveAll();
+        Closing += (_, e) =>
+        {
+            // what asked the window to close goes to exits.log first, so a close that hangs still says (WOR-0258)
+            Darg.Core.ExitLog.Write(Darg.Core.InstanceConfig.Folder(), Darg.Core.ExitLog.Why(_byButton, e.CloseReason.ToString(),
+                e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front()));
+            _byButton = false;
+            vm.SaveAll();
+        };
         Closed += (_, _) =>
         {
             vm.Mascot.Close(); // Fettle's spare session (WOR-0235)

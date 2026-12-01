@@ -217,6 +217,7 @@ public partial class RestartViewModel : ObservableObject
             return;
         }
         _saveAll();
+        ExitLog.Write(InstanceConfig.Folder(), staging is null ? "restart asked from the ⟳ menu" : "update asked from the ⟳ menu: the new build goes in as Darg restarts"); // WOR-0258
         if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
     }
 }

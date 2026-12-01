@@ -26,6 +26,18 @@ class Program
             catch (Exception) { }
             Environment.Exit(3);
         }
+        // how this run began and ends goes to exits.log, and a crash off the UI thread to crash.log (WOR-0258: a close
+        // nobody could explain was taken for a crash, and only the UI thread's exceptions were logged)
+        var instance = Darg.Core.InstanceConfig.Folder();
+        Darg.Core.ExitLog.Begin(instance, Environment.ProcessPath ?? "");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            try { System.IO.File.AppendAllText(System.IO.Path.Combine(instance, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss} (off the UI thread; Darg ends)\n{e.ExceptionObject}\n\n"); }
+            catch (Exception) { }
+            var ex = e.ExceptionObject as Exception;
+            Darg.Core.ExitLog.Write(instance, $"crashed: {ex?.GetType().Name ?? "unknown"}: {ex?.Message.Split('\n')[0]} (crash.log has the stack)");
+        };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Darg.Core.ExitLog.Write(instance, $"ended (exit code {Environment.ExitCode})");
         Darg.Core.ChildProcesses.TieToThisProcess();
         // a published copy says where it is, so the live copy and debug builds find it for an installed wait (WOR-0248)
         System.Threading.Tasks.Task.Run(() => Darg.Core.InstalledCopy.NoteThisCopy());
