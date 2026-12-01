@@ -16,7 +16,7 @@ namespace Darg.Core;
 /// quote and comes back with forward slashes, which Windows reads and which stay valid inside JSON.</para></summary>
 public sealed class PathTokens
 {
-    sealed record Root(string Token, string Path, string[] Segments, bool Absolute, bool IgnoreCase, char Separator);
+    sealed record Root(string Token, string Path, string[] Segments, bool Absolute, bool IgnoreCase, char Separator, bool Unc);
 
     readonly List<Root> _roots; // longest first: .darg inside a repo is {darg}, not {repo:…}/.darg
     readonly Dictionary<string, Root> _byToken = new(StringComparer.Ordinal);
@@ -82,8 +82,10 @@ public sealed class PathTokens
         if (segments.Length == 0 || (segments.Length == 1 && !absolute)) return null; // "/" or "C:" alone: everything's under it
         var windows = p.Contains('\\') || (p.Length >= 2 && p[1] == ':' && char.IsAsciiLetter(p[0]));
         var sep = p.Contains('\\') ? '\\' : '/';
-        var canonical = (absolute ? sep.ToString() : "") + string.Join(sep, segments);
-        return new Root(token, canonical, segments, absolute, windows, sep);
+        // \\host\share keeps both leading slashes: with one, Windows reads it as a folder on the current drive
+        var unc = p.Length >= 2 && p[0] is '\\' or '/' && p[1] is '\\' or '/' && p.Contains('\\');
+        var canonical = (unc ? @"\\" : absolute ? sep.ToString() : "") + string.Join(sep, segments);
+        return new Root(token, canonical, segments, absolute, windows || unc, unc ? '\\' : sep, unc);
     }
 
     static string? Leaf(string path) => path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
@@ -132,10 +134,17 @@ public sealed class PathTokens
         var cmp = root.IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         for (var k = 0; k < root.Segments.Length; k++)
         {
-            if (k > 0 || root.Absolute)
+            if (k == 0 && root.Unc)
+            {
+                // two separators (\\ or //), or four back slashes as JSON writes them; one is a different place
+                var run = 0;
+                while (pos + run < text.Length && text[pos + run] is '\\' or '/') run++;
+                if (run == 2 || (run == 4 && text.AsSpan(pos, 4).IndexOf('/') < 0)) pos += run; else return -1;
+            }
+            else if (k > 0 || root.Absolute)
             {
                 if (pos >= text.Length) return -1;
-                if (text[pos] == '\\') { pos++; if (pos < text.Length && text[pos] == '\\') pos++; }
+                if (text[pos] == '\\') { pos++; if (k > 0 && pos < text.Length && text[pos] == '\\') pos++; }
                 else if (text[pos] == '/') pos++;
                 else return -1;
             }
@@ -143,7 +152,12 @@ public sealed class PathTokens
             if (pos + seg.Length > text.Length || string.Compare(text, pos, seg, 0, seg.Length, cmp) != 0) return -1;
             pos += seg.Length;
         }
-        if (pos < text.Length && IsNameChar(text[pos])) return -1; // D:\x\Darg-old isn't under D:\x\Darg
+        if (pos < text.Length && IsNameChar(text[pos]))
+        {
+            // D:\x\Darg-old isn't under D:\x\Darg, but a full stop that ends a sentence isn't part of the name
+            var endsSentence = text[pos] == '.' && (pos + 1 >= text.Length || char.IsWhiteSpace(text[pos + 1]) || text[pos + 1] is '"' or '\'' or '`' or ')');
+            if (!endsSentence) return -1;
+        }
         return pos;
     }
 

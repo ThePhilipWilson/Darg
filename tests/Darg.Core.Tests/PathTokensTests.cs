@@ -92,6 +92,26 @@ public class PathTokensTests : IDisposable
         Assert.Equal(path, Mac.Expand(Win.Tokenise(path)));
     }
 
+    [Theory]
+    [InlineData(@"\\nas\share\Site\src\a.cs")]
+    [InlineData("//nas/share/Site/src/a.cs")]
+    [InlineData(@"\/nas\share/Site\src\a.cs")]
+    [InlineData(@"\\\\nas\\share\\Site\\src\\a.cs")]
+    public void A_UNC_root_keeps_its_two_leading_slashes(string path)
+    {
+        var unc = new PathTokens(null, null, null, [@"\\nas\share\Site"]);
+        Assert.Equal("{repo:Site}/src/a.cs", unc.Tokenise(path));
+        Assert.Equal(@"\\nas\share\Site\src\a.cs", unc.Expand("{repo:Site}/src/a.cs"));
+        Assert.Equal(@"\nas\share\Site\src\a.cs", unc.Tokenise(@"\nas\share\Site\src\a.cs")); // one slash is another place
+    }
+
+    [Fact]
+    public void A_root_ending_a_sentence_is_still_under_a_root()
+    {
+        Assert.Equal("look in {repo:Darg}. Or in {repo:Darg}/docs.", Win.Tokenise(@"look in D:\GitHub\ThePhilipWilson\Darg. Or in D:\GitHub\ThePhilipWilson\Darg\docs."));
+        Assert.Equal(@"D:\GitHub\ThePhilipWilson\Darg.old", Win.Tokenise(@"D:\GitHub\ThePhilipWilson\Darg.old"));
+    }
+
     [Fact]
     public void A_token_with_no_root_here_is_kept_for_a_machine_that_has_it()
     {
