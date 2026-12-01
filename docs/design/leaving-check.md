@@ -63,6 +63,14 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** Only when the project has a commit rule for it, as one line for the whole repo (decided by agent, LEA-0001, 2026-12-01)
 
+### How long does the wait for a turn hold, and what does it hold for?
+- **10 minutes, holding only for agents mid-turn**: a turn ends by itself, so it is worth waiting on; an agent waiting on an answer, a usage reset, its place under the cap or a background task can wait hours, so those stay on the list for the person to decide. Long enough for most turns, short enough that walking away from a closing Darg doesn't leave it open all evening.
+- **5 minutes**: closes sooner, but gives up on many ordinary turns.
+- **30 minutes, or no limit**: catches long turns, but the machine stays on with nobody watching.
+- **Also hold for background tasks**: a render can run for an hour.
+
+**Answer:** 10 minutes, holding only for agents mid-turn (`LeavingWait.Limit`, settable) (decided by agent, LEA-0004, 2026-12-01)
+
 ## Design
 
 ### What it builds on

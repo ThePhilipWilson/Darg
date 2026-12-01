@@ -52,8 +52,10 @@ public sealed record LeavingRepo(string Path, RepoStatus Status, IReadOnlyList<s
     }
 }
 
-/// <summary>What a live agent is doing that leaving would cut short.</summary>
-public enum LeavingAgentState { Working, NeedsYou, CarryOn, Waiting }
+/// <summary>What a live agent is doing that leaving would cut short: mid-turn (or starting one), waiting on the person,
+/// set to carry on after a usage reset, waiting to start under the project's cap, or between turns waiting on a
+/// background task of its own that starts its next turn (WOR-0255).</summary>
+public enum LeavingAgentState { Working, NeedsYou, CarryOn, Waiting, Background }
 
 /// <summary>An agent as the check sees it: id, the name the list shows, its state, and the card and repo it is on.</summary>
 public sealed record LeavingAgent(string Id, string Name, LeavingAgentState State, string? Card = null, string? Repo = null);
@@ -128,16 +130,21 @@ public static class LeavingCheck
 
     static LeavingFinding ForAgent(string project, LeavingAgent a, string there)
     {
-        var on = string.IsNullOrWhiteSpace(a.Card) ? "" : $" on {a.Card}";
+        var on = AgentWhere(a);
         var sentence = a.State switch
         {
-            LeavingAgentState.Working => $"{a.Name}{on} is mid-turn; leaving now cuts its turn off.",
+            LeavingAgentState.Working => $"{a.Name}{on} is mid-turn; leaving anyway ends that turn unfinished.",
             LeavingAgentState.NeedsYou => $"{a.Name}{on} is waiting on your answer, which only this machine can take while its session runs.",
             LeavingAgentState.CarryOn => $"{a.Name}{on} is set to carry on after the usage limit resets, which happens only while Darg runs here.",
+            LeavingAgentState.Background => $"{a.Name}{on} is waiting on a background task of its own; leaving anyway ends the task and the turn it would start.",
             _ => $"{a.Name}{on} is waiting to start, and will start only on this machine.",
         };
         return new LeavingFinding(project, a.Repo ?? "", LeavingKind.LiveAgent, sentence, false);
     }
+
+    /// <summary>Where an agent is, after its name: " on LEA-0004 in Site", " on LEA-0004", " in Site", or nothing.</summary>
+    internal static string AgentWhere(LeavingAgent a) =>
+        (string.IsNullOrWhiteSpace(a.Card) ? "" : $" on {a.Card}") + (string.IsNullOrWhiteSpace(a.Repo) ? "" : $" in {NameOf(a.Repo)}");
 
     static IEnumerable<LeavingFinding> ForDarg(string project, LeavingDarg d, string there)
     {

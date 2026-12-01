@@ -621,6 +621,15 @@ public partial class AgentsViewModel : ObservableObject
     /// with a session to carry on; null when there is none (a new card agent takes it).</summary>
     public AgentViewModel? AskerOf(string cardId, string? agentId) =>
         (agentId is { } id ? Find(id) : null) ?? Agents.Where(a => a.CardId == cardId && a.SessionId is not null).MaxBy(a => a.Created);
+    /// <summary>The leaving check's view of this project's agents (LEA-0004): each one live on this machine that leaving
+    /// would cut short (<see cref="AgentViewModel.Leaving"/>), with the card and repo it is on, in list order.</summary>
+    public List<LeavingAgent> LeavingAgents() => [.. Agents.Select(a => a.Leaving()).OfType<LeavingAgent>()];
+
+    /// <summary>The leaving check's wait step (LEA-0004): holds while any of this project's agents is mid-turn, up to
+    /// <paramref name="limit"/> (default <see cref="LeavingWait.Limit"/>), reading them on the UI thread.</summary>
+    public Task<LeavingWaitResult> WaitForTurns(TimeSpan? limit = null, CancellationToken stop = default,
+        Action<IReadOnlyList<LeavingAgent>>? changed = null) => LeavingWait.Run(LeavingAgents, limit, stop, changed);
+
     /// <summary>The newest agent started on a card that hasn't ended.</summary>
     public AgentViewModel? ForCard(string cardId) =>
         Agents.FirstOrDefault(a => a.CardId == cardId && a.IsLiveOnCard);
@@ -1115,6 +1124,23 @@ public partial class AgentViewModel : ObservableObject
     public bool IsLiveOnCard => State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending || ((LimitHit || ContinueAt is not null) && State is AgentState.Idle or AgentState.Saved)
         || InBackground // its turn ended but a background task will start the next (WOR-0255)
         || RunningElsewhere || _foreignPending is not null; // at work, or waiting to start, on another machine (AGE-0006)
+    /// <summary>What leaving this machine now would cut short (LEA-0004), as the leaving check reads it: mid-turn or starting,
+    /// waiting on the person, set to carry on after a usage reset, waiting to start under the cap, or waiting on a
+    /// background task of its own; null for one that is done, failed, saved, or another machine's (AGE-0006).</summary>
+    public LeavingAgent? Leaving()
+    {
+        if (Gone || RunningElsewhere || OnOtherMachine && State == AgentState.Saved) return null;
+        LeavingAgentState? state = State switch
+        {
+            AgentState.Starting or AgentState.Working => LeavingAgentState.Working,
+            AgentState.NeedsYou => LeavingAgentState.NeedsYou,
+            AgentState.Pending => LeavingAgentState.Waiting,
+            AgentState.Idle or AgentState.Saved when ContinueAt is not null => LeavingAgentState.CarryOn,
+            AgentState.Idle when Background.Count > 0 => LeavingAgentState.Background,
+            _ => null,
+        };
+        return state is { } s ? new LeavingAgent(Id, Name, s, CardId, Cwd) : null;
+    }
     /// <summary>Its turn ended in an error, or its session died or never started.</summary>
     public bool IsFailed => (State == AgentState.Idle && TurnFailed) || State == AgentState.Exited;
     public string StateText => State switch

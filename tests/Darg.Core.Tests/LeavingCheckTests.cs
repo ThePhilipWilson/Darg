@@ -113,10 +113,11 @@ public sealed class LeavingCheckTests
     }
 
     [Theory]
-    [InlineData(LeavingAgentState.Working, "Engineer on LEA-0001 is mid-turn; leaving now cuts its turn off.")]
-    [InlineData(LeavingAgentState.NeedsYou, "Engineer on LEA-0001 is waiting on your answer, which only this machine can take while its session runs.")]
-    [InlineData(LeavingAgentState.CarryOn, "Engineer on LEA-0001 is set to carry on after the usage limit resets, which happens only while Darg runs here.")]
-    [InlineData(LeavingAgentState.Waiting, "Engineer on LEA-0001 is waiting to start, and will start only on this machine.")]
+    [InlineData(LeavingAgentState.Working, "Engineer on LEA-0001 in Site is mid-turn; leaving anyway ends that turn unfinished.")]
+    [InlineData(LeavingAgentState.NeedsYou, "Engineer on LEA-0001 in Site is waiting on your answer, which only this machine can take while its session runs.")]
+    [InlineData(LeavingAgentState.CarryOn, "Engineer on LEA-0001 in Site is set to carry on after the usage limit resets, which happens only while Darg runs here.")]
+    [InlineData(LeavingAgentState.Waiting, "Engineer on LEA-0001 in Site is waiting to start, and will start only on this machine.")]
+    [InlineData(LeavingAgentState.Background, "Engineer on LEA-0001 in Site is waiting on a background task of its own; leaving anyway ends the task and the turn it would start.")]
     public void Live_agents_are_named_with_what_leaving_does(LeavingAgentState state, string sentence)
     {
         var f = Only(Check(agents: [new LeavingAgent("a1", "Engineer", state, "LEA-0001", Repo)]), LeavingKind.LiveAgent);
@@ -129,8 +130,15 @@ public sealed class LeavingCheckTests
     public void A_chat_agent_has_no_card_or_repo()
     {
         var f = Only(Check(agents: [new LeavingAgent("a2", "Fettle chat", LeavingAgentState.Working)]), LeavingKind.LiveAgent);
-        Assert.Equal("Fettle chat is mid-turn; leaving now cuts its turn off.", f.Sentence);
+        Assert.Equal("Fettle chat is mid-turn; leaving anyway ends that turn unfinished.", f.Sentence);
         Assert.Equal("", f.Repo);
+    }
+
+    [Fact]
+    public void An_agent_with_a_repo_and_no_card_names_the_repo()
+    {
+        var f = Only(Check(agents: [new LeavingAgent("a3", "Chat", LeavingAgentState.Working, null, Repo)]), LeavingKind.LiveAgent);
+        Assert.Equal("Chat in Site is mid-turn; leaving anyway ends that turn unfinished.", f.Sentence);
     }
 
     [Fact]
