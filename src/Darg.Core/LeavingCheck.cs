@@ -77,8 +77,12 @@ public enum LeavingAgentState { Working, NeedsYou, CarryOn, Waiting, Background 
 public sealed record LeavingAgent(string Id, string Name, LeavingAgentState State, string? Card = null, string? Repo = null);
 
 /// <summary>The project's <c>.darg</c>: its path, whether it is the synced worktree, changes not committed, commits not
-/// pushed, and whether the project has a remote for it.</summary>
-public sealed record LeavingDarg(string Path, bool Synced, int Changed = 0, int Unpushed = 0, bool HasRemote = false);
+/// pushed, and whether its branch has a remote to go to (<see cref="LeavingDargStep.RemoteFor"/>).</summary>
+public sealed record LeavingDarg(string Path, bool Synced, int Changed = 0, int Unpushed = 0, bool HasRemote = false)
+{
+    /// <summary>Reads <c>.darg</c> with plain git on its worktree; a plain folder is not synced (LEA-0003).</summary>
+    public static LeavingDarg Read(string folder) => LeavingDargStep.Read(folder);
+}
 
 /// <summary>Everything the check reads for one project. <see cref="OtherMachine"/> is how the sentences name where the
 /// work is going ("the Mac", <see cref="Machines.Label"/>); null says "the other machine".</summary>
@@ -316,7 +320,7 @@ public static class LeavingCheck
             yield return Make(LeavingKind.DargNotSynced, $".darg isn't synced yet, so its boards, notes and agents won't reach {there}.");
             yield break;
         }
-        var noRemote = d.HasRemote ? "" : ", and the project has no remote to push it to";
+        var noRemote = d.HasRemote ? "" : ", and its branch has no remote to push to";
         if (d.Changed > 0)
             yield return Make(LeavingKind.DargUncommitted, $".darg has {Count(d.Changed, "change")} not yet committed{noRemote}, so {there} won't have {(d.Changed == 1 ? "it" : "them")}.");
         if (d.Unpushed > 0)

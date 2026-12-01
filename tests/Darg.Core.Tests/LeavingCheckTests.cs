@@ -157,7 +157,7 @@ public sealed class LeavingCheckTests
     public void Darg_with_no_remote_is_reported_but_not_pushable()
     {
         var f = Only(Check(darg: new LeavingDarg("x/.darg", Synced: true, Unpushed: 1)), LeavingKind.DargUnpushed);
-        Assert.Equal(".darg has 1 commit not pushed, and the project has no remote to push it to, so the Mac won't have it.", f.Sentence);
+        Assert.Equal(".darg has 1 commit not pushed, and its branch has no remote to push to, so the Mac won't have it.", f.Sentence);
         Assert.False(f.FixableByPush);
     }
 

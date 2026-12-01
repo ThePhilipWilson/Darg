@@ -84,6 +84,13 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** Its own kind per cause, in place of the line it was meant to fix (decided by agent, LEA-0002, 2026-12-01)
 
+### Until auto-sync lands, where does the check push `.darg`'s branch?
+- **Only where it has gone before: its upstream, else a remote that already holds a `darg` branch (`darg` first, then `origin`)**: the check never picks a remote itself, so a public repo's origin can't get the cards; a branch never pushed is reported as having no remote, and nothing is committed for a push that won't happen.
+- **To origin whenever the project has one**: pushes more often, but a public repo's origin would get every card and note, which the .darg-on-its-own-branch plan rules out.
+- **Through DargRemote's own choice (visibility read as the project's account)**: right in the end, but DargRemote isn't on this branch yet; auto-sync's push-now, which the step takes over to, will carry it.
+
+**Answer:** Only where it has gone before (decided by agent, LEA-0003, 2026-12-01)
+
 ## Design
 
 ### What it builds on

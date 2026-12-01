@@ -24,6 +24,11 @@ public static class ProjectData
         return LegacyRoot(projectId, instance);
     }
 
+    /// <summary>The <c>.darg</c> folder is synced: a git worktree of its own (on the <c>darg</c> branch), not a plain folder
+    /// inside the code repo. Only then may git run in it, since git in a plain one reads the code repo around it (LEA-0003).</summary>
+    public static bool IsSynced(string dargFolder) =>
+        File.Exists(Path.Combine(dargFolder, ".git")) || Directory.Exists(Path.Combine(dargFolder, ".git"));
+
     /// <summary>The old place: <c>&lt;instance&gt;/projects/&lt;id&gt;</c>.</summary>
     public static string LegacyRoot(string projectId, string? instanceFolder = null) =>
         Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "projects", Safe(projectId));
