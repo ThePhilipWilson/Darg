@@ -81,7 +81,7 @@ public class LeavingCheckApiTests
             var answer = await Check(app, args);
             Assert.False((bool)answer["clean"]!);
             Assert.Null(answer["pushed"]);
-            Assert.Equal(["uncommitted", "unpushed", "cardBranch", "liveAgent"], Kinds(answer));
+            Assert.Equal(["uncommitted", "unpushed", "cardBranch", "liveAgent", "dargNotSynced"], Kinds(answer));
             Assert.True((bool)Finding(answer, "unpushed")["fixableByPush"]!);
             Assert.True((bool)Finding(answer, "cardBranch")["fixableByPush"]!);
             Assert.False((bool)Finding(answer, "uncommitted")["fixableByPush"]!);
@@ -101,10 +101,10 @@ public class LeavingCheckApiTests
         Assert.All(pushed, p => Assert.Equal(1, (int)p["commits"]!));
         Assert.Equal(Git(app.Repo, "rev-parse", "HEAD"), RemoteHead(bare, "main"));
         Assert.Equal(Git(tree, "rev-parse", "HEAD"), RemoteHead(bare, branch));
-        Assert.Equal(["uncommitted", "liveAgent"], Kinds(after));
+        Assert.Equal(["uncommitted", "liveAgent", "dargNotSynced"], Kinds(after));
 
         // with no project: every project's, which here is the one
-        Assert.Equal(["uncommitted", "liveAgent"], Kinds(await Check(app, new { })));
+        Assert.Equal(["uncommitted", "liveAgent", "dargNotSynced"], Kinds(await Check(app, new { })));
         turns.Release();
         Assert.Equal("", app.Crashes());
     }
@@ -124,12 +124,31 @@ public class LeavingCheckApiTests
         Assert.False((bool)unpushed["fixableByPush"]!);
         Assert.Contains("the commit rule here is commit", (string)unpushed["text"]!);
         Assert.Equal(pushedMain, RemoteHead(bare, "main"));
+    }
 
-        // and a project with nothing left is clean
-        Git(app.Repo, "push", "-q");
+    [AvaloniaFact]
+    public async Task A_project_with_its_code_pushed_and_darg_synced_is_clean()
+    {
+        using var app = DargApp.Make();
+        Remote(app, "push");
+        // .darg on its own branch, in a worktree of its own, pushed, as the .darg-on-its-own-branch plan keeps it
+        var darg = Path.Combine(app.Repo, ProjectData.FolderName);
+        Git(app.Repo, "worktree", "add", "-q", "--orphan", "-b", "darg", darg);
+        Commit(darg, "README.md", "Darg's working files");
+        Git(darg, "push", "-q", "-u", "origin", "darg");
+        File.AppendAllText(Path.Combine(app.Repo, ".git", "info", "exclude"), ".darg/\n"); // as Darg excludes the .darg it makes
+        await app.Start();
+
         var clean = await Check(app, new { project = "proj" });
         Assert.True((bool)clean["clean"]!, clean.ToJsonString());
         Assert.Empty(clean["findings"]!.AsArray());
+
+        // a change in .darg is its own line, and push: true commits and pushes it
+        File.WriteAllText(Path.Combine(darg, "note.md"), "jotted");
+        Assert.Equal(["dargUncommitted"], Kinds(await Check(app, new { project = "proj" })));
+        var pushed = await Check(app, new { project = "proj", push = true });
+        Assert.True((bool)pushed["clean"]!, pushed.ToJsonString());
+        Assert.Equal("darg", (string?)Assert.Single(pushed["pushed"]!.AsArray())!["branch"]);
     }
 
     [AvaloniaFact]

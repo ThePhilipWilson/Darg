@@ -6,11 +6,12 @@ public sealed record LeavingCardWork(string Repo, string Branch);
 
 /// <summary>Reading a real project for the leaving check (LEA-0007's API command): <see cref="Read"/> gathers its
 /// <see cref="LeavingState"/> with git, for <see cref="LeavingCheck.Check"/> or the push step (<see cref="LeavingCheck.Push"/>).
-/// Runs git, so off the UI thread. <c>.darg</c> isn't read here yet (LEA-0003).</summary>
+/// Runs git, so off the UI thread.</summary>
 public static class LeavingRun
 {
     /// <summary>The project's state: every repo of it on this machine, in order, with its commit rule and the card
-    /// branches of <paramref name="cardWork"/> in it, plus the agents given.</summary>
+    /// branches of <paramref name="cardWork"/> in it, the agents given, and the <c>.darg</c> in its first repo (none for a
+    /// project with no repo here, whose working files stay in the instance's data).</summary>
     public static LeavingState Read(ProjectConfig project, IReadOnlyList<LeavingAgent>? agents = null,
         IEnumerable<LeavingCardWork>? cardWork = null, string? otherMachine = null)
     {
@@ -19,7 +20,8 @@ public static class LeavingRun
             .Select(path => LeavingRepo.Read(path, LeavingCheck.RuleFor(project, path),
                 work.Where(w => Same(w.Repo, path)).Select(w => w.Branch)))
             .ToList();
-        return new LeavingState(project.Id, repos, agents, null, otherMachine);
+        var darg = project.ExistingRepos().FirstOrDefault() is { } first ? LeavingDarg.Read(Path.Combine(first, ProjectData.FolderName)) : null;
+        return new LeavingState(project.Id, repos, agents, darg, otherMachine);
     }
 
     static bool Same(string a, string b) =>

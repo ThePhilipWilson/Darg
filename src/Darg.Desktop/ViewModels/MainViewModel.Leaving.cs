@@ -12,10 +12,11 @@ public partial class MainViewModel
 {
     public const string LeavingCheckUsage =
         "what won't reach the other machine if Philip leaves this one now: {project?, push?}. No project: every project, the one on screen first. " +
-        "Answers clean (true when nothing is left) and findings, each: project, repo (its path; an agent's folder for an agent), repoName, branch (when it is about one), " +
-        "kind (uncommitted, unpushed, noUpstream, noRemote, cardBranch, liveAgent; after a push: behind, pushRejected, signIn, offline), text (the sentence to tell him) " +
-        "and fixableByPush (the repo's commit rule is push and it has a remote). push: true first pushes what is fixable by push (each checked-out branch and card " +
-        "branch to its own upstream, never forced; a card branch with none where card branches travel), lists what went in pushed (project, repo, branch, to, commits), " +
+        "Answers clean (true when nothing is left) and findings, each: project, repo (its path; an agent's folder for an agent, the .darg folder for its lines), repoName, " +
+        "branch (when it is about one), kind (uncommitted, unpushed, noUpstream, noRemote, cardBranch, liveAgent, dargNotSynced, dargUncommitted, dargUnpushed; " +
+        "after a push: behind, pushRejected, signIn, offline), text (the sentence to tell him) and fixableByPush (the repo's commit rule is push and it has a remote; " +
+        ".darg when its branch has one). push: true first pushes what is fixable by push (each checked-out branch and card branch to its own upstream, never forced; " +
+        "a card branch with none where card branches travel; .darg committed and pushed), lists what went in pushed (project, repo, branch, to, commits), " +
         "and answers what is left, a failed push as its own finding; without it nothing is pushed. Ask it when he asks whether he can leave or switch machines; push only when he asks.";
 
     void RegisterLeavingApi(DargApi api) => api.Add("leaving-check", LeavingCheckUsage, LeavingCheckApi);
