@@ -33,6 +33,7 @@
       <Setter Property="Background" Value="Transparent"/>
     </Style>
     <Style Selector="Border.rowdivider:pointerover > Border"><Setter Property="Background" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Border.colgrip:pointerover > Border"><Setter Property="Background" Value="{DynamicResource Accent}"/></Style>
     <Style Selector="Button.bulk">
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="Padding" Value="6,2"/>
@@ -95,7 +96,8 @@
   <UserControl.Resources>
     <!-- a card's tile, in a list or in one of its state sub-columns (WOR-0214) -->
     <DataTemplate x:Key="CardTile" x:DataType="vm:CardViewModel">
-      <Border Classes="card" Classes.picked="{Binding IsPicked}" Cursor="Hand" ToolTip.Tip="{Binding Description}" Tag="{Binding}" Margin="0,0,0,7">
+      <!-- WOR-0257: the tile class tells the card how wide it's drawn (TileFit), and it shows less or more to suit -->
+      <Border Classes="card tile" Classes.picked="{Binding IsPicked}" Cursor="Hand" ToolTip.Tip="{Binding Description}" Tag="{Binding}" Margin="0,0,0,7">
         <Border.ContextMenu>
           <ContextMenu ItemsSource="{Binding MoveTargets}">
             <ContextMenu.Styles>
@@ -117,30 +119,33 @@
                  fits too -->
             <WrapPanel VerticalAlignment="Center" ItemSpacing="4">
               <TextBlock Classes="dim mono" FontSize="11" Text="{Binding Id}" Margin="0,1" VerticalAlignment="Center"/>
-              <TextBlock Classes="dim" FontSize="10" Text="{Binding BoardName}" IsVisible="{Binding ShowsBoard}" Margin="0,1"
+              <TextBlock Classes="dim" FontSize="10" Text="{Binding BoardName}" IsVisible="{Binding ShowsBoardHere}" Margin="0,1"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding BoardName, StringFormat='On the board {0}'}"/>
               <TextBlock Classes="quality" Classes.zero="{Binding Quality.Zero}" Classes.amber="{Binding Quality.Amber}" Classes.green="{Binding Quality.Green}"
                          FontSize="11" Text="{Binding Quality.Text}" Margin="0,1" VerticalAlignment="Center"
                          ToolTip.Tip="{Binding Quality.Tip}" AutomationProperties.Name="{Binding Quality.Tip}"/>
-              <Button Classes="workon" Margin="0,1" VerticalAlignment="Center" Content="✦ Improve" Command="{Binding ImproveCommand}" IsVisible="{Binding ShowImprove}"
+              <Button Classes="workon" Margin="0,1" VerticalAlignment="Center" Content="✦ Improve" Command="{Binding ImproveCommand}" IsVisible="{Binding ShowImproveHere}"
                       AutomationProperties.Name="Improve card" ToolTip.Tip="An agent fills this thin card out: what's wanted, where, done when"/>
-              <Border IsVisible="{Binding ShowsKind}" Classes="kind" Classes.bug="{Binding IsBug}"
+              <Border IsVisible="{Binding ShowsKindHere}" Classes="kind" Classes.bug="{Binding IsBug}"
                       CornerRadius="8" Padding="5,0" Margin="0,1" VerticalAlignment="Center" ToolTip.Tip="Its type">
                 <TextBlock Text="{Binding Kind}" FontSize="10"/>
               </Border>
-              <Border IsVisible="{Binding HasPriority}" Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="5,0"
+              <Border IsVisible="{Binding HasPriorityHere}" Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="5,0"
                       Margin="0,1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Priority}" FontSize="10" Foreground="{DynamicResource Accent}"/>
               </Border>
             </WrapPanel>
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-              <Button Classes="workon" Content="🧪 Run QA" Command="{Binding RunQaCommand}"
+              <Button Classes="workon" Content="{Binding RunQaText}" Command="{Binding RunQaCommand}"
                       IsVisible="{Binding ShowRunQa}" ToolTip.Tip="An agent checks this card from its How to check section; the card stays in QA"/>
-              <Button Classes="workon" Content="▶ Work on" Command="{Binding WorkOnCommand}"
+              <Button Classes="workon" Content="{Binding WorkOnText}" Command="{Binding WorkOnCommand}"
                       IsVisible="{Binding CanStart}" ToolTip.Tip="Start an agent on this card"/>
             </StackPanel>
           </views:TileHead>
-          <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxLines="{Binding TitleLines}" TextTrimming="CharacterEllipsis"/>
+          <!-- WOR-0257: a wide tile has room for the description's first lines -->
+          <TextBlock Classes="dim" FontSize="11" Text="{Binding Excerpt}" IsVisible="{Binding ShowsExcerpt}" TextWrapping="Wrap" MaxLines="5"
+                     TextTrimming="CharacterEllipsis"/>
           <!-- WOR-0212: a chip per queue it's in, with its place -->
           <ItemsControl ItemsSource="{Binding QueueChips}" IsVisible="{Binding InQueue}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -172,7 +177,7 @@
               <Button Classes="workon" Content="Cancel" Command="{Binding CancelBlockedCommand}"/>
             </StackPanel>
           </StackPanel>
-          <ItemsControl ItemsSource="{Binding Labels}">
+          <ItemsControl ItemsSource="{Binding Labels}" IsVisible="{Binding ShowsExtras}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
@@ -196,6 +201,7 @@
                          Foreground="{DynamicResource Accent}" IsVisible="{Binding Agent.NeedsYou, FallbackValue=False}"/>
             </StackPanel>
           </Button>
+          <TextBlock Classes="dim" FontSize="10" Text="{Binding Age}" IsVisible="{Binding ShowsAge}"/>
         </StackPanel>
       </Border>
     </DataTemplate>
@@ -577,6 +583,19 @@
                 </ItemsControl>
                 </Panel>
               </DockPanel>
+            </Border>
+            <!-- WOR-0257: the column's right edge drags it wider or narrower (kept for this list); double-click for the usual width -->
+            <!-- it straddles the edge, mostly in the gap to the next column, so the list's own scroll bar stays grabbable -->
+            <Border Classes="colgrip" Tag="{Binding}" HorizontalAlignment="Right" Width="10" Margin="0,0,-7,0" Background="Transparent" Cursor="SizeWestEast"
+                    ToolTip.Tip="Drag to make this column wider or narrower; its cards show more or less to suit. Double-click for the usual width."
+                    AutomationProperties.Name="{Binding Name, StringFormat='Resize {0}'}">
+              <Border.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsOpen"/>
+                  <Binding Path="CanResize"/>
+                </MultiBinding>
+              </Border.IsVisible>
+              <Border Width="3" Margin="0,12" CornerRadius="2" HorizontalAlignment="Center" Background="Transparent"/>
             </Border>
             </Panel>
           </DataTemplate>

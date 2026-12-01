@@ -95,6 +95,22 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         ColumnSorts.Save(_project.Id, all);
         Root.ApplyAll();
     }
+    Dictionary<string, double>? _widths;
+
+    /// <summary>A list's width as its edge was dragged (WOR-0257), kept per project beside the sorts, by <see cref="ListViewModel.Key"/>.</summary>
+    public double WidthOf(string key) =>
+        (Root._widths ??= ColumnWidths.Load(_project.Id)).GetValueOrDefault(key, ColumnWidths.Default);
+
+    /// <summary>A list's edge dragged (or double-clicked, <paramref name="width"/> null: the usual width again). Written to
+    /// the file once <paramref name="save"/>, as the drag lets go.</summary>
+    public void SetWidth(ListViewModel list, double? width, bool save)
+    {
+        var all = Root._widths ??= ColumnWidths.Load(_project.Id);
+        if (width is { } w && ColumnWidths.Clamp(w) != ColumnWidths.Default) all[list.Key] = ColumnWidths.Clamp(w);
+        else if (!all.Remove(list.Key) && !save) return;
+        list.WidthChanged();
+        if (save) ColumnWidths.Save(_project.Id, all);
+    }
     /// <summary>Set by the project: the newest report written for a card (its file), or null.</summary>
     public Func<string, string?>? ReportFor { get => _parent is null ? field : _parent.ReportFor; set; }
     /// <summary>Set by the project: show a report in Reports.</summary>
@@ -1654,8 +1670,16 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     public ObservableCollection<StateGroup> Groups { get; } = [];
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Unsplit))] public partial bool IsSplit { get; set; }
     public bool Unsplit => !IsSplit;
-    /// <summary>The list's width: one column's, or a sub-column's for each state it shows.</summary>
-    public double Width => IsSplit ? Math.Max(240, Math.Max(1, Groups.Count) * (StateGroup.Width + 6) + 8) : 290;
+    /// <summary>The list's width: a sub-column's for each state it shows, else as its edge was dragged (WOR-0257), else
+    /// <see cref="ColumnWidths.Default"/>.</summary>
+    public double Width => IsSplit ? Math.Max(240, Math.Max(1, Groups.Count) * (StateGroup.Width + 6) + 8) : Board.WidthOf(Key);
+    /// <summary>Its right edge drags it wider or narrower; not while split by state, whose sub-columns set its width.</summary>
+    public bool CanResize => !IsSplit;
+    /// <summary>Its right edge dragged to <paramref name="width"/>: kept for this list once <paramref name="save"/> (let go).</summary>
+    public void Resize(double width, bool save) => Board.SetWidth(this, width, save);
+    /// <summary>Its edge double-clicked: back to the usual width.</summary>
+    [RelayCommand] void ResetWidth() => Board.SetWidth(this, null, save: true);
+    public void WidthChanged() { if (Width != _width) { _width = Width; OnPropertyChanged(nameof(Width)); } }
 
     /// <summary>The sub-columns made again from the cards' states now (or none, when the board isn't split).</summary>
     public void Regroup()
@@ -1676,9 +1700,10 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
             ListSync.Sync(Groups, want);
             IsSplit = true;
         }
-        if (Width != _width) { _width = Width; OnPropertyChanged(nameof(Width)); }
+        WidthChanged();
+        OnPropertyChanged(nameof(CanResize));
     }
-    double _width = 290;
+    double _width = ColumnWidths.Default;
     /// <summary>The board's last column, its done column: the one that can be wrapped up into stories.</summary>
     public bool IsDoneColumn => IsColumn && Board.Columns.LastOrDefault()?.Id == Id;
     [RelayCommand] void WrapUp() => Board.WrapUp();

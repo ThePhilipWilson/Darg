@@ -11,7 +11,7 @@ namespace Darg.Desktop.Views;
 /// picks every card showing (a column header's Pick all, just that column), Escape unpicks them; picked cards can each be given an agent in one go.</summary>
 public partial class BoardView : UserControl
 {
-    static BoardView() => RenameBox.Hook();
+    static BoardView() { RenameBox.Hook(); TileFit.Hook(); }
 
     /// <summary>A queue's works-with box opened: read profiles.md and the flow files again (WOR-0246), they're edited outside.</summary>
     void OnWithOpened(object? sender, EventArgs e)
@@ -47,6 +47,7 @@ public partial class BoardView : UserControl
         RowsScroll.SizeChanged += (_, _) => Fit();
         DataContextChanged += (_, _) => Fit();
         RowDividers(this);
+        ColumnGrips(this);
         // a board tab dragged along the row moves there, and the order is kept (WOR-0213)
         TabDrag.Attach(BoardTabs, (from, to) => (DataContext as BoardViewModel)?.MoveBoard(from, to), tabIsButton: true);
         // a queue's lane dragged by its grip moves among the queues, and the order is kept (WOR-0220)
@@ -145,6 +146,45 @@ public partial class BoardView : UserControl
             if (row is null) return;
             row.ResizeRow(row.RowHeight, save: true);
             row = null;
+        });
+    }
+
+    /// <summary>A column's right edge (WOR-0257): dragged, the column follows the pointer (kept for that list when let
+    /// go); double-clicked, it goes back to the usual width.</summary>
+    static void ColumnGrips(Control host)
+    {
+        ListViewModel? list = null;
+        double startX = 0, startW = 0;
+        host.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, e) =>
+        {
+            if ((e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("colgrip")) is not { Tag: ListViewModel l }
+                || !e.GetCurrentPoint(host).Properties.IsLeftButtonPressed) return;
+            e.Handled = true;
+            if (e.ClickCount == 2) { l.ResetWidthCommand.Execute(null); return; }
+            list = l;
+            startX = e.GetPosition(host).X;
+            startW = l.Width;
+            e.Pointer.Capture(host);
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        host.AddHandler(Avalonia.Input.InputElement.PointerMovedEvent, (_, e) =>
+        {
+            if (list is null) return;
+            list.Resize(startW + e.GetPosition(host).X - startX, save: false);
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        host.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, (_, e) =>
+        {
+            if (list is null) return;
+            list.Resize(startW + e.GetPosition(host).X - startX, save: true);
+            list = null;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        host.AddHandler(Avalonia.Input.InputElement.PointerCaptureLostEvent, (_, _) =>
+        {
+            if (list is null) return;
+            list.Resize(list.Width, save: true);
+            list = null;
         });
     }
 
