@@ -71,7 +71,7 @@ public sealed class LeavingDargTests : IDisposable
         var pushed = LeavingDargStep.Push(_darg);
 
         Assert.True(pushed.Done, pushed.Note);
-        Assert.Equal("Pushed .darg to origin.", pushed.Note);
+        Assert.Equal("Pushed .darg to origin/darg.", pushed.Note);
         Assert.Equal(new LeavingDarg(_darg, Synced: true, Changed: 0, Unpushed: 0, HasRemote: true), pushed.After);
         Assert.Empty(Check(pushed.After));
         Assert.Equal(Git(_darg, "rev-parse", "HEAD").Trim(), RemoteDarg());
@@ -202,7 +202,8 @@ public sealed class LeavingDargTests : IDisposable
         var pushed = LeavingDargStep.Push(_darg);
 
         Assert.False(pushed.Done);
-        Assert.StartsWith("Couldn't push .darg to origin:", pushed.Note);
+        Assert.StartsWith("Couldn't push .darg to origin/darg:", pushed.Note);
+        Assert.Equal(LeavingCheck.PushOutcome.Behind, pushed.Outcome);
         Assert.Equal(new LeavingDarg(_darg, Synced: true, Changed: 0, Unpushed: 2, HasRemote: true), pushed.After);
         Assert.Equal([LeavingKind.DargUnpushed], Check(pushed.After).Select(f => f.Kind));
     }
@@ -217,8 +218,55 @@ public sealed class LeavingDargTests : IDisposable
         var pushed = LeavingDargStep.Push(_darg);
 
         Assert.False(pushed.Done);
-        Assert.StartsWith("Couldn't push .darg to origin:", pushed.Note);
+        Assert.StartsWith("Couldn't push .darg to origin/darg:", pushed.Note);
+        Assert.NotEqual(LeavingCheck.PushOutcome.Pushed, pushed.Outcome);
         Assert.Equal(2, pushed.After.Unpushed);
+    }
+
+    [Fact]
+    public void The_check_s_push_step_pushes_darg_and_its_lines_go()
+    {
+        Attach();
+        ChangeAndCommitOne();
+        var state = new LeavingState("proj", [], null, LeavingDarg.Read(_darg), "the Mac");
+        Assert.Equal([LeavingKind.DargUncommitted, LeavingKind.DargUnpushed], LeavingCheck.Check(state).Select(f => f.Kind));
+
+        var result = LeavingCheck.Push(state, account: null);
+
+        Assert.Empty(result.Findings);
+        var p = Assert.Single(result.Pushed);
+        Assert.Equal((_darg, "darg", "origin/darg", 2), (p.Repo, p.Branch, p.To, p.Commits));
+        Assert.Equal(Git(_darg, "rev-parse", "HEAD").Trim(), RemoteDarg());
+    }
+
+    [Fact]
+    public void In_the_check_s_push_step_a_refused_darg_push_stands_in_for_its_unpushed_line()
+    {
+        Attach();
+        var mac = Path.Combine(_dir, "mac", "Repo");
+        Git(_dir, "clone", "-q", "-b", "darg", _remote, mac);
+        File.WriteAllText(Path.Combine(mac, "from-the-mac.md"), "mac");
+        Git(mac, "add", "."); Git(mac, "commit", "-q", "-m", "mac");
+        Git(mac, "push", "-q", "origin", "darg");
+        ChangeAndCommitOne();
+
+        var result = LeavingCheck.Push(new LeavingState("proj", [], null, LeavingDarg.Read(_darg), "the Mac"), account: null);
+
+        Assert.Empty(result.Pushed);
+        var f = Assert.Single(result.Findings);
+        Assert.Equal(LeavingKind.Behind, f.Kind);
+        Assert.Equal(_darg, f.Repo);
+        Assert.StartsWith(".darg: origin/darg has moved on", f.Sentence);
+    }
+
+    [Fact]
+    public void The_check_s_push_step_leaves_a_plain_darg_alone()
+    {
+        Directory.CreateDirectory(_darg);
+        WriteCard("LEA-0001 - First card.md");
+        var plain = LeavingCheck.Push(new LeavingState("proj", [], null, LeavingDarg.Read(_darg)), account: null);
+        Assert.Equal([LeavingKind.DargNotSynced], plain.Findings.Select(f => f.Kind));
+        Assert.Empty(plain.Pushed);
     }
 
     static string Git(string cwd, params string[] args)

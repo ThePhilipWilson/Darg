@@ -152,8 +152,9 @@ public static class LeavingCheck
     public static readonly TimeSpan PushWait = TimeSpan.FromSeconds(15);
 
     /// <summary><see cref="Push"/> on a pool thread, so the UI thread never waits on the network.</summary>
-    public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null) =>
-        Task.Run(() => Push(state, account, wait, visibility));
+    public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null,
+        Func<string, (bool Done, string Note)>? dargPushNow = null) =>
+        Task.Run(() => Push(state, account, wait, visibility, dargPushNow));
 
     /// <summary>The push step (LEA-0002): in each repo whose rule is <c>push</c> and which has a remote, pushes what the
     /// check says a push would fix: the checked-out branch to its own upstream, and each card branch with commits on no
@@ -162,9 +163,12 @@ public static class LeavingCheck
     /// Never forced, signed in as <paramref name="account"/> (the project's GitHub account), each push ended after
     /// <paramref name="wait"/> (<see cref="PushWait"/>). A refused push, a remote that has moved on, a failed sign-in or no
     /// answer is a finding, never an exception; once a remote hasn't answered, the repo's other pushes to it aren't tried.
-    /// Then the pushed repos are read again and the check run on them. Runs git, so off the UI thread (<see cref="PushAsync"/>).</summary>
+    /// Then the pushed repos are read again and the check run on them. Runs git, so off the UI thread (<see cref="PushAsync"/>).
+    /// Then <c>.darg</c>'s changes are committed and its branch pushed (<see cref="LeavingDargStep.Push"/>, LEA-0003).</summary>
     /// <param name="visibility">Known already (the tests); null: read through gh, only for a card branch with no upstream.</param>
-    public static LeavingPushResult Push(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null)
+    /// <param name="dargPushNow">Auto-sync's push-now, once it exists: it then commits and pushes <c>.darg</c> instead.</param>
+    public static LeavingPushResult Push(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null,
+        Func<string, (bool Done, string Note)>? dargPushNow = null)
     {
         var limit = wait ?? PushWait;
         var there = string.IsNullOrWhiteSpace(state.OtherMachine) ? "the other machine" : state.OtherMachine.Trim();
@@ -205,6 +209,19 @@ public static class LeavingCheck
             repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
         }
 
+        // .darg (LEA-0003): committed and pushed where its branch has gone before, or by auto-sync's push-now when handed in;
+        // whatever the code repos' rules say, since .darg is Darg's own
+        var darg = state.Darg;
+        LeavingFinding? dargFailed = null;
+        if (darg is { Synced: true } && (dargPushNow is not null || darg is { HasRemote: true } && (darg.Changed > 0 || darg.Unpushed > 0)))
+        {
+            var step = LeavingDargStep.Push(darg.Path, account, limit, dargPushNow);
+            darg = step.After;
+            if (step is { Done: true, To: { } to, Commits: > 0 }) pushed.Add(new LeavingPushed(darg.Path, step.Branch, to, step.Commits));
+            else if (step is { Outcome: { } o, To: { } at } && o != PushOutcome.Pushed)
+                dargFailed = Failed(state.Project, darg.Path, ".darg", step.Branch, step.Commits, at, there, o, step.Reply, limit, account);
+        }
+
         // each repo's lines, a failed push's line standing in for the one it was meant to fix (so each branch is said
         // once), then agents and .darg as the check orders them
         var findings = new List<LeavingFinding>();
@@ -215,7 +232,8 @@ public static class LeavingCheck
                 .Where(f => !(f.Kind is LeavingKind.Unpushed or LeavingKind.CardBranch && mine.Any(x => x.Branch == f.Branch))));
             findings.AddRange(mine);
         }
-        findings.AddRange(Check(state with { Repos = [] }));
+        findings.AddRange(Check(state with { Repos = [], Darg = darg }).Where(f => !(dargFailed is not null && f.Kind == LeavingKind.DargUnpushed)));
+        if (dargFailed is not null) findings.Add(dargFailed);
         return new LeavingPushResult(findings, pushed);
     }
 
