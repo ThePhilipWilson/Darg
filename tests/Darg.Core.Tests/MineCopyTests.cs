@@ -22,6 +22,10 @@ public sealed class MineCopyTests : IDisposable
     [InlineData("C:/x/.darg/tasks/Main/items/WOR-0201 - Title.MINE.md", true)]
     [InlineData("agent.mine.json", true)]
     [InlineData("notes.mine", true)]
+    [InlineData("WOR-0201 - Title.mine.2.md", true)]
+    [InlineData("board.mine.12.json", true)]
+    [InlineData("shown-boards.mine.3", true)]
+    [InlineData("WOR-0204 - Version 1.2.md", false)]
     [InlineData("WOR-0201 - Title.md", false)]
     [InlineData("WOR-0202 - Mine.md", false)]
     [InlineData("WOR-0203 - Determine it.md", false)]
@@ -52,14 +56,17 @@ public sealed class MineCopyTests : IDisposable
         Assert.Equal("WOR-0002", BoardStore.Create(board, "The next one").Id);
     }
 
-    [Fact]
-    public void A_card_titled_mine_keeps_a_file_every_reader_reads()
+    [Theory]
+    [InlineData("Rename wall.mine")]
+    [InlineData("Rename wall.mine.2")]
+    [InlineData("Gold.MINE.2023")]
+    public void A_card_titled_mine_keeps_a_file_every_reader_reads(string title)
     {
         var board = BoardStore.CreateBoard(Path.Combine(_dir, "tasks"), "Main", prefix: "WOR");
-        var card = BoardStore.Create(board, "Rename wall.mine");
+        var card = BoardStore.Create(board, title);
         Assert.False(MineCopy.Is(card.File));
         Assert.Equal([card.Id], BoardStore.ReadCards(board).Select(c => c.Id));
-        Assert.Equal("Rename wall.mine", card.Title);
+        Assert.Equal(title, card.Title);
     }
 
     [Fact]

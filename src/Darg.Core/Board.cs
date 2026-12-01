@@ -727,8 +727,7 @@ public static class BoardStore
         if (s.Length > 60) s = s[..60];
         s = s.TrimEnd(' ', '.');
         // a title ending ".mine" would make the file look like a sync conflict's copy, which every reader skips
-        while (s.EndsWith(MineCopy.Mark, StringComparison.OrdinalIgnoreCase)) s = s[..^MineCopy.Mark.Length].TrimEnd(' ', '.') + " mine";
-        return s;
+        return MineCopy.OutOfTheWay(s);
     }
 
     static string SetField(string text, string name, string value)

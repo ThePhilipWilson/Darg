@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace Darg.Core;
 
@@ -103,24 +102,10 @@ public static class SyncConflicts
         return p;
     }
 
-    /// <summary>The <c>.mine</c> name beside a file: <c>WOR-0201 - Title.md</c> to <c>WOR-0201 - Title.mine.md</c>,
-    /// <c>board.json</c> to <c>board.mine.json</c>, a file with no extension (or a dotfile) to <c>name.mine</c>; a number
-    /// before the extension (<c>.mine.2.md</c>) when <paramref name="n"/> is over 1.</summary>
-    public static string MineName(string path, int n = 1)
-    {
-        var p = path.Replace('\\', '/');
-        var slash = p.LastIndexOf('/');
-        var dir = slash < 0 ? "" : p[..(slash + 1)];
-        var name = p[(slash + 1)..];
-        var dot = name.LastIndexOf('.');
-        var (stem, ext) = dot > 0 ? (name[..dot], name[dot..]) : (name, "");
-        return $"{dir}{stem}.mine{(n > 1 ? "." + n.ToString(CultureInfo.InvariantCulture) : "")}{ext}";
-    }
-
-    static readonly Regex MinePattern = new(@"\.mine(\.\d+)?(\.[^./\\]+)?$", RegexOptions.Compiled);
-
-    /// <summary>Whether a file is a <c>.mine</c> copy a conflict left (the readers of <c>.darg</c> skip them, AUT-0002).</summary>
-    public static bool IsMineFile(string path) => MinePattern.IsMatch(Path.GetFileName(path.Replace('\\', '/')));
+    /// <summary>The <c>.mine</c> name beside a file, as a row keeps it (forward slashes): <c>WOR-0201 - Title.md</c> to
+    /// <c>WOR-0201 - Title.mine.md</c>, numbered (<c>.mine.2.md</c>) when <paramref name="n"/> is over 1. The naming is
+    /// <see cref="MineCopy.For"/>'s, so every reader of <c>.darg</c> skips it (<see cref="MineCopy.Is"/>).</summary>
+    public static string MineName(string path, int n = 1) => MineCopy.For(path.Replace('\\', '/'), n);
 
     /// <summary>The conflicts recorded in the folder, by path; none when there is no record or it doesn't read.</summary>
     public static List<SyncConflict> List(string root) => Parse(ReadText(FileIn(root)));

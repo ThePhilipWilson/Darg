@@ -59,14 +59,35 @@ public class SyncConflictsTests : IDisposable
         Assert.Equal("wall.mine.json", SyncConflicts.MineName("wall.json"));
         Assert.Equal("a/b/WOR-0201 - Title.mine.md", SyncConflicts.MineName(@"a\b\WOR-0201 - Title.md"));
         Assert.Equal("shown-boards.mine", SyncConflicts.MineName("shown-boards"));
-        Assert.Equal("flows/.starters.mine", SyncConflicts.MineName("flows/.starters"));
         Assert.Equal("x.mine.2.md", SyncConflicts.MineName("x.md", 2));
-        Assert.True(SyncConflicts.IsMineFile(CardMine));
-        Assert.True(SyncConflicts.IsMineFile("x.mine.2.md"));
-        Assert.True(SyncConflicts.IsMineFile("shown-boards.mine"));
-        Assert.False(SyncConflicts.IsMineFile(Card));
-        Assert.False(SyncConflicts.IsMineFile("notes/Make it mine.md"));
-        Assert.False(SyncConflicts.IsMineFile("notes/minestrone.md"));
+    }
+
+    [Theory]
+    [InlineData(Card)]
+    [InlineData("tasks/Main/board.json")]
+    [InlineData("notes/wall.json")]
+    [InlineData("shown-boards")]
+    [InlineData("flows/.starters")]
+    [InlineData("artifacts/abc/page.html")]
+    public void Every_copy_it_names_is_one_the_readers_skip_numbered_or_not(string path)
+    {
+        Assert.False(MineCopy.Is(path));
+        for (var n = 1; n <= 12; n++) Assert.True(MineCopy.Is(SyncConflicts.MineName(path, n)), SyncConflicts.MineName(path, n));
+    }
+
+    [Fact]
+    public void A_board_shows_one_card_with_two_copies_beside_it()
+    {
+        var board = BoardStore.CreateBoard(Path.Combine(_root, "tasks"), "Main", prefix: "WOR");
+        var card = BoardStore.Create(board, "Keep both sides");
+        var path = Path.GetRelativePath(_root, Path.Combine(board, "items", card.File)).Replace('\\', '/');
+        var text = File.ReadAllText(FileAt(path));
+
+        SyncConflicts.Keep(_root, new SyncSides(path, SyncSide.Text(text + "\nPC first", Pc), SyncSide.Text(text + "\nMac first", Mac)));
+        SyncConflicts.Keep(_root, new SyncSides(path, SyncSide.Text(text + "\nPC second", Pc), SyncSide.Text(text + "\nMac second", Mac)));
+
+        Assert.Equal(3, Directory.GetFiles(Path.Combine(board, "items")).Length);
+        Assert.Equal([card.Id], BoardStore.ReadCards(board).Select(c => c.Id));
     }
 
     [Fact]
