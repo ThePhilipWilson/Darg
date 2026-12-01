@@ -79,6 +79,13 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** On its first Sync now, after one inline confirm (Philip, 2026-11-24)
 
+### How does the untracking commit land on the branch the main checkout is on?
+- **Move the branch ref with `git update-ref`, then bring only the code files the commit changed up to date (`git checkout HEAD -- <those files>`), with `.darg` already out of the index**: the branch moves without git touching `.darg`, and the card files are backed up and compared either side.
+- **A plain `git merge --ff-only`**: removes every unmodified tracked card file from disk, and refuses on the modified ones.
+- **Untrack `.darg` in the main checkout's index first, then fast-forward**: tried; git still counts the files as ones the merge removes and refuses ("untracked working tree files would be removed by merge"), so nothing lands.
+
+**Answer:** Move the ref with `git update-ref` and update only the changed code files (decided by agent, DAR-0001, 2026-12-01)
+
 ## Design
 
 ### What it builds on
