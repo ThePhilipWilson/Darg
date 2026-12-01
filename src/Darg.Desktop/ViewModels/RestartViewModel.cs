@@ -90,7 +90,10 @@ public partial class RestartViewModel : ObservableObject
 
     /// <param name="install">The folder this copy runs from (tests give one; else the exe's).</param>
     /// <param name="live">This copy as a live one (tests; else read from the environment tools/live.ps1 sets).</param>
-    public RestartViewModel(Func<IReadOnlyList<string>> busyAgents, Action saveAll, string? install = null, LiveCopy? live = null)
+    /// <param name="rebuild">How a live copy rebuilds the installed one (tests; else the installed copy found, settings.json's
+    /// interval and the instance's log, WOR-0260).</param>
+    public RestartViewModel(Func<IReadOnlyList<string>> busyAgents, Action saveAll, string? install = null, LiveCopy? live = null,
+        RebuildSetup? rebuild = null)
     {
         _busyAgents = busyAgents;
         _saveAll = saveAll;
@@ -109,6 +112,89 @@ public partial class RestartViewModel : ObservableObject
             timer.Tick += async (_, _) => await CheckSource();
             timer.Start();
         }
+        // a live copy keeps the installed one from drifting behind the repo: it looks every minute whether a rebuild is due (WOR-0260)
+        _rebuild = rebuild ?? (install is null && Live is not null
+            ? new RebuildSetup(InstalledCopy.Folder, InstalledRebuild.LogFile(), AppSettings.Load().InstalledRebuildMinutes) : null);
+        if (_rebuild is not null)
+        {
+            var looks = InstalledRebuild.Read(_rebuild.Log);
+            LastLook = looks.LastOrDefault();
+            LastRebuilt = looks.LastOrDefault(r => r.Outcome == InstalledRebuild.Outcome.Rebuilt);
+            if (rebuild is null)
+            {
+                var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+                timer.Tick += async (_, _) => await RebuildTick(DateTime.Now);
+                timer.Start();
+            }
+        }
+    }
+
+    /// <summary>What a live copy needs to rebuild the installed one (WOR-0260): where it is (asked each look, as one may be
+    /// published meanwhile), the log its looks go to, the minutes between looks (0: off), and for the tests the in-use check
+    /// and the build.</summary>
+    public sealed record RebuildSetup(Func<string?> Install, string Log, int Minutes, Func<string, bool>? InUse = null,
+        Func<string, string, Action<string>?, CancellationToken, Task<string?>>? Build = null);
+
+    readonly RebuildSetup? _rebuild;
+    readonly DateTime _started = DateTime.Now;
+    /// <summary>Whether this copy rebuilds the installed one: a live copy does.</summary>
+    public bool RebuildsInstalled => _rebuild is not null;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(RebuildNote))] public partial InstalledRebuild.Result? LastLook { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(RebuildNote))] public partial InstalledRebuild.Result? LastRebuilt { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(RebuildNote), nameof(RebuildNowLabel))] public partial bool Rebuilding { get; set; }
+    public string RebuildNowLabel => Rebuilding ? "Rebuilding installed…" : "Rebuild installed now";
+
+    /// <summary>When the next scheduled look is, or null when off.</summary>
+    public DateTime? RebuildDue => _rebuild is { } r ? InstalledRebuild.Due(LastLook, _started, r.Minutes) : null;
+
+    /// <summary>The ⟳ menu's line on it: the interval, the last look and rebuild, and when the next look is.</summary>
+    public string RebuildNote
+    {
+        get
+        {
+            if (_rebuild is not { } r) return "";
+            var text = r.Minutes <= 0
+                ? "Rebuilding the installed copy on a schedule is off (installedRebuildMinutes in settings.json)."
+                : $"The installed copy is rebuilt from its repo every {Every(r.Minutes)} while this live copy runs, when the repo has changed "
+                  + "and the installed copy isn't open.";
+            if (Rebuilding) return text + " Rebuilding it now…";
+            if (LastLook is { } last)
+            {
+                text += $" Last look {When(last.At)}: {last.Said}";
+                if (last.Outcome == InstalledRebuild.Outcome.Failed) text += $" ({Cut(last.Text, 240)})";
+                text += ".";
+                if (last.Outcome != InstalledRebuild.Outcome.Rebuilt)
+                    text += LastRebuilt is { } built ? $" Last rebuilt {When(built.At)}." : " Not rebuilt yet.";
+            }
+            if (RebuildDue is { } due) text += $" Next look {When(due)}.";
+            return text + " Each look is a line in installed-rebuild.log beside instance.json.";
+        }
+    }
+
+    static string Every(int minutes) => minutes % 60 == 0 ? (minutes == 60 ? "hour" : $"{minutes / 60} hours") : $"{minutes} min";
+    static string When(DateTime at) => at.Date == DateTime.Today ? $"at {at:HH:mm}" : $"on {at:d MMM} at {at:HH:mm}";
+    static string Cut(string s, int max) => s.Length <= max ? s : s[..max] + "…";
+
+    /// <summary>The live copy's minute timer: look when a look is due and none runs.</summary>
+    public async Task RebuildTick(DateTime now)
+    {
+        if (_rebuild is null || Rebuilding || RebuildDue is not { } due || now < due) return;
+        await RebuildNow();
+    }
+
+    /// <summary>Look now: rebuild the installed copy if it is behind and not open, off the UI thread.</summary>
+    [RelayCommand]
+    public async Task RebuildNow()
+    {
+        if (_rebuild is not { } r || Rebuilding) return;
+        Rebuilding = true;
+        try
+        {
+            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), r.Log, r.InUse, r.Build));
+            LastLook = result;
+            if (result.Outcome == InstalledRebuild.Outcome.Rebuilt) LastRebuilt = result;
+        }
+        finally { Rebuilding = false; }
     }
 
     /// <summary>The installed copy: whether its repo has changes it doesn't, read off the UI thread (the read walks src/).

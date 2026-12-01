@@ -6,6 +6,18 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $env:NUGET_PACKAGES) { $env:NUGET_PACKAGES = 'D:\nuget\packages' }
 
+# the live copy rebuilds this install on a schedule (WOR-0260) and ⟳ Update builds it too: wait for any build of it holding the lock
+$lockPath = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($To)) + '.lock'
+$lock = $null
+for ($i = 0; -not $lock; $i++) {
+    try { $lock = [IO.FileStream]::new($lockPath, 'OpenOrCreate', 'ReadWrite', 'None', 1, 'DeleteOnClose') }
+    catch [IO.IOException] {
+        if ($i -ge 120) { Write-Error "Another build of $To has held $lockPath for 10 minutes; try again once it's done."; exit 1 }
+        if ($i -eq 0) { "Another build of $To is running (the live copy's scheduled rebuild, or ⟳ Update); waiting for it..." }
+        Start-Sleep -Seconds 5
+    }
+}
+
 # a copy running from the install folder holds its files: close it (its agents are saved after every turn)
 $running = @(Get-CimInstance Win32_Process -Filter "Name='Darg.Desktop.exe' OR Name='Workbench.Desktop.exe'" |
     Where-Object { $p = $_.ExecutablePath; $p -and (@($To, (Join-Path (Split-Path $To) 'Workbench')) | Where-Object { $p.StartsWith($_.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) }) })
@@ -32,7 +44,7 @@ foreach ($f in 'Directory.Build.props', 'Directory.Packages.props', 'global.json
     $fp = Join-Path $repo $f; if (Test-Path -LiteralPath $fp) { $stamp = [Math]::Max($stamp, (Get-Item -LiteralPath $fp).LastWriteTimeUtc.Ticks) }
 }
 dotnet publish (Join-Path $repo 'src/Darg.Desktop') -c Release -r $rid --self-contained false -o $To -v q --nologo
-if ($LASTEXITCODE -ne 0) { throw "publish failed ($LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { $lock.Dispose(); throw "publish failed ($LASTEXITCODE)" }
 $exe = Join-Path $To 'Darg.Desktop.exe'
 # where this build came from, so the app's ⟳ Update can rebuild it from here
 Set-Content -LiteralPath (Join-Path $To 'source.txt') -Value $repo
@@ -41,6 +53,7 @@ Set-Content -LiteralPath (Join-Path $To 'built-from.txt') -Value $stamp
 $record = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Darg/installed-copy.txt'
 New-Item -ItemType Directory -Force (Split-Path $record) | Out-Null
 Set-Content -LiteralPath $record -Value (Resolve-Path -LiteralPath $To).Path
+$lock.Dispose()
 "published to $To"
 
 if ($NoShortcuts -or -not $IsWindows) { return }

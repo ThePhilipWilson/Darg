@@ -112,7 +112,17 @@ public static class Updater
     /// (the error lines, or the tail of the output).</summary>
     public static async Task<string?> Build(string repo, string installFolder, Action<string>? progress = null, CancellationToken ct = default)
     {
-        var staging = StagingFolder(installFolder);
+        // the live copy's scheduled rebuild of this install (WOR-0260) and tools/publish.ps1 hold the same lock
+        using var held = InstalledRebuild.TryLock(installFolder);
+        if (held is null)
+            return "Another build of this copy is running (the live copy's scheduled rebuild, or tools/publish.ps1). Try again in a few minutes.";
+        return await BuildInto(repo, StagingFolder(installFolder), progress, ct);
+    }
+
+    /// <summary>Publish <paramref name="repo"/> into <paramref name="staging"/> (emptied first) and stamp it. Null when it
+    /// built, else what went wrong.</summary>
+    public static async Task<string?> BuildInto(string repo, string staging, Action<string>? progress = null, CancellationToken ct = default)
+    {
         try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't clear {staging}: {e.Message}"; }
 

@@ -134,6 +134,10 @@ public sealed class AppSettings
     /// resumes on the next message, WOR-0209). 0 never closes one.</summary>
     [JsonPropertyName("idleCloseMinutes")] public int IdleCloseMinutes { get; set; } = IdleClose.DefaultMinutes;
 
+    /// <summary>Minutes between the live copy's looks at rebuilding the installed copy (WOR-0260, <see cref="InstalledRebuild"/>).
+    /// 0 never rebuilds it.</summary>
+    [JsonPropertyName("installedRebuildMinutes")] public int InstalledRebuildMinutes { get; set; } = InstalledRebuild.DefaultMinutes;
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "settings.json");

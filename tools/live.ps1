@@ -7,6 +7,11 @@
 # itself, which stops agents mid-turn as a restart would. Agents' half-made edits in the repo never reach
 # it: only what has landed on the branch does, and only when pulled in.
 #
+# While it runs, the live copy also rebuilds the installed copy every hour (WOR-0260, InstalledRebuild in Core): only when
+# the repo has changed since it was built, never while it is open or another build of it holds <install>.lock. The ⟳ menu
+# says when it last looked; installed-rebuild.log beside instance.json has every look; installedRebuildMinutes in
+# settings.json sets the interval (0: off).
+#
 #   pwsh -File tools/live.ps1 [-Branch main] [-Tree <worktree>] [-Shortcut] [-Force]
 #
 # It opens a console window of its own showing dotnet watch, and that window goes when Darg is closed.

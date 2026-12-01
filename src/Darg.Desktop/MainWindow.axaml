@@ -53,6 +53,12 @@
                 </StackPanel>
                 <TextBlock Classes="dim small" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                            TextWrapping="Wrap"/>
+                <!-- the live copy rebuilds the installed one on a schedule (WOR-0260) -->
+                <StackPanel Spacing="6" IsVisible="{Binding RebuildsInstalled}">
+                  <TextBlock Classes="dim small" Text="{Binding RebuildNote}" TextWrapping="Wrap"/>
+                  <Button Content="{Binding RebuildNowLabel}" Command="{Binding RebuildNowCommand}" IsEnabled="{Binding !Rebuilding}"
+                          ToolTip.Tip="Rebuild the installed copy from its repo now, if it is behind and isn't open; this live copy keeps running"/>
+                </StackPanel>
                 <DockPanel IsVisible="{Binding HasFailure}">
                   <Button DockPanel.Dock="Right" Content="×" Command="{Binding DismissCommand}" Background="Transparent" Padding="6,0"
                           VerticalAlignment="Top" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss update error"/>

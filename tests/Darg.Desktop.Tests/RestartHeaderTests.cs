@@ -83,4 +83,60 @@ public class RestartHeaderTests
         Assert.Contains("debug copy", ToolTip.GetTip(button) as string);
         app.Shot("header");
     }
+
+    /// <summary>WOR-0260: the live copy rebuilds the installed one on a schedule, and its ⟳ menu says how often, when it last
+    /// looked and rebuilt, and when it looks next; the installed copy is left alone while it is open.</summary>
+    [AvaloniaFact]
+    public async Task The_live_copy_rebuilds_the_installed_copy_on_a_schedule_and_says_when()
+    {
+        var (install, repo, src) = Installed();
+        var log = Path.Combine(Path.GetDirectoryName(install)!, "instance", "installed-rebuild.log");
+        var open = false; var builds = 0;
+        Task<string?> Build(string r, string staging, Action<string>? progress, CancellationToken ct)
+        {
+            builds++;
+            Directory.CreateDirectory(staging);
+            File.WriteAllText(Path.Combine(staging, "Darg.Desktop.dll"), "new");
+            Updater.WriteStamp(staging, Updater.SourceStamp(r));
+            return Task.FromResult<string?>(null);
+        }
+        var setup = new RestartViewModel.RebuildSetup(() => install, log, 60, _ => open, Build);
+        var vm = new RestartViewModel(() => [], () => { }, install, new LiveCopy(install, "main", "live.ps1", null), setup);
+
+        Assert.True(vm.RebuildsInstalled);
+        Assert.Contains("every hour", vm.RebuildNote);
+        Assert.Contains("Next look at", vm.RebuildNote);
+
+        // not due yet straight after starting: nothing is built
+        var file = Path.Combine(src, "New.cs");
+        File.WriteAllText(file, "class New {}");
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+        await vm.RebuildTick(DateTime.Now);
+        Assert.Equal(0, builds);
+
+        // due, but the installed copy is open: skipped, said, and nothing built
+        open = true;
+        await vm.RebuildTick(DateTime.Now + InstalledRebuild.StartGrace + TimeSpan.FromSeconds(1));
+        Assert.Equal(0, builds);
+        Assert.Contains("skipped, the installed copy was open", vm.RebuildNote);
+        Assert.Contains("Not rebuilt yet", vm.RebuildNote);
+
+        // the next look an hour on finds it closed and rebuilds it
+        open = false;
+        await vm.RebuildTick(DateTime.Now.AddMinutes(30));
+        Assert.Equal(0, builds); // within the hour since the last look
+        await vm.RebuildTick(DateTime.Now.AddMinutes(61));
+        Assert.Equal(1, builds);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Darg.Desktop.dll")));
+        Assert.Contains($"Last look at {DateTime.Now:HH:mm}: rebuilt", vm.RebuildNote);
+        Assert.Equal(2, InstalledRebuild.Read(log).Count);
+
+        // a live copy started again (dotnet watch restarts it) reads the last rebuild back from the log
+        var again = new RestartViewModel(() => [], () => { }, install, new LiveCopy(install, "main", "live.ps1", null), setup);
+        Assert.Equal(InstalledRebuild.Outcome.Rebuilt, again.LastRebuilt?.Outcome);
+        Assert.Contains(": rebuilt", again.RebuildNote);
+
+        // the installed and debug copies don't rebuild anything
+        Assert.False(new RestartViewModel(() => [], () => { }, install).RebuildsInstalled);
+    }
 }
