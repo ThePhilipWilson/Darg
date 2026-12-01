@@ -88,6 +88,56 @@ public class DocLinkTests
         Assert.Contains("Nope.md", app.Project.Docs.Status);
     }
 
+    /// <summary>A report the agent wrote, as a test agent writes one (no card properties, only read:).</summary>
+    static string SeedReport(DargApp app, string name = "blood-angels-bits-survey.md")
+    {
+        var folder = Directory.CreateDirectory(ReportStore.FolderFor("proj", app.Home)).FullName;
+        var file = Path.Combine(folder, name);
+        File.WriteAllText(file, "---\nread: false\n---\n\n# Blood Angels _Bits survey\n\nUnits with a _Builder.\n");
+        return Path.GetFullPath(file);
+    }
+
+    static async Task ReportShows(DargApp app, string file)
+    {
+        await app.Until(() => app.Project.Section == Section.Reports
+            && app.Project.Reports?.Selected?.Report.File is { } f && string.Equals(Path.GetFullPath(f), file, StringComparison.OrdinalIgnoreCase),
+            "the survey picked in Reports");
+        app.Shot("report-open");
+        Assert.Equal("", app.Crashes());
+    }
+
+    // WOR-0261: the agent's own words, a path relative to the project's working files in backticks with a backslash
+    [AvaloniaFact]
+    public async Task A_backticked_report_path_in_a_reply_opens_the_report_in_Reports()
+    {
+        using var app = DargApp.Make();
+        var file = SeedReport(app);
+        await Show(app, @"The survey is written to `reports\blood-angels-bits-survey.md`. It lists the units that have a `_Builder`.");
+        Click(app, file);
+        await ReportShows(app, file);
+    }
+
+    [AvaloniaFact]
+    public async Task A_markdown_link_to_a_report_opens_it_in_Reports_not_Docs()
+    {
+        using var app = DargApp.Make();
+        var file = SeedReport(app);
+        await Show(app, "See [the survey](.darg/reports/blood-angels-bits-survey.md).");
+        Click(app, ".darg/reports/blood-angels-bits-survey.md");
+        await ReportShows(app, file);
+    }
+
+    [AvaloniaFact]
+    public async Task Backticked_code_that_names_no_file_here_stays_code()
+    {
+        using var app = DargApp.Make();
+        SeedReport(app);
+        await Show(app, "Not written yet: `reports/nope.md`, and `git status`.");
+        var tips = app.Window.GetVisualDescendants().OfType<TextBlock>().Select(t => ToolTip.GetTip(t) as string).OfType<string>().ToList();
+        Assert.DoesNotContain(tips, t => t.Contains("nope.md"));
+        Assert.Equal(Section.Agents, app.Project.Section);
+    }
+
     [Theory]
     [InlineData("docs/Work/X.md", true)]
     [InlineData("D:/repo/X.md#part", true)]

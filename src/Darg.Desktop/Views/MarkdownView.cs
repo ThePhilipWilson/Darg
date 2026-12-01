@@ -44,6 +44,9 @@ public sealed class MarkdownView : StackPanel
     /// in the Docs viewer. A view with no LinkClicked handler (transcripts, Fettle) tries it before handing a link
     /// to the OS. Unset, such links go to the OS as before.</summary>
     public static Func<string, bool>? OpenDoc { get; set; }
+    /// <summary>Set by the app (WOR-0261): the full path of the file a path in a reply names, when it exists here (a
+    /// relative one looked for from the projects' folders), else null. Unset, inline code is never a link.</summary>
+    public static Func<string, string?>? FindFile { get; set; }
 
     /// <summary>A link to a markdown file: a path ending in .md or .markdown (fragment and query left off); web, mail,
     /// card, wiki and other-scheme links aren't. A drive path (D:/x.md) and a file: link are.</summary>
@@ -239,13 +242,14 @@ public sealed class MarkdownView : StackPanel
             if (s.Bold) run.FontWeight = FontWeight.Bold;
             if (s.Italic) run.FontStyle = FontStyle.Italic;
             if (s.Code) { run.FontFamily = Mono; run.FontSize = 12.5; run.Background = InlineCodeBg; }
-            if (s.Link is not null)
+            var linkTo = s.Link ?? CodePath(s);
+            if (linkTo is not null)
             {
                 run.Foreground = Link; run.TextDecorations = TextDecorations.Underline;
-                if (LinkClicked is not null || IsWeb(s.Link) || (OpenDoc is not null && IsDocLink(s.Link)) || (OpenCard is not null && CardLinks.IdOf(s.Link) is not null))
+                if (LinkClicked is not null || IsWeb(linkTo) || (OpenDoc is not null && IsDocLink(linkTo)) || (OpenCard is not null && CardLinks.IdOf(linkTo) is not null))
                 {
                     // a clickable link: the run inside a small text block that takes the click
-                    var target = s.Link;
+                    var target = linkTo;
                     var link = new TextBlock { Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
                     ToolTip.SetTip(link, CardLinks.IdOf(target) is { } cardId ? $"Open {cardId}" : target.StartsWith("wiki:", StringComparison.Ordinal) ? target[5..] : target);
                     link.Inlines!.Add(run);
@@ -276,6 +280,13 @@ public sealed class MarkdownView : StackPanel
         if (codes.Count > 0) CopyOnClick(tb, codes);
         return tb;
     }
+
+    /// <summary>Inline code naming a markdown file that exists here (`reports\survey.md`, WOR-0261): the file's full
+    /// path, so the code opens it as a link would (a report in Reports, else Docs). Only where links go to
+    /// <see cref="OpenDoc"/> (transcripts, Fettle); elsewhere, and for any other code, null: it copies on a click.</summary>
+    string? CodePath(Span s) =>
+        s.Code && LinkClicked is null && OpenDoc is not null && FindFile is { } find && s.Text.Length < 400
+            && !s.Text.Contains('\n') && IsDocLink(s.Text) ? find(s.Text) : null;
 
     static bool IsWeb(string link) =>
         link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)

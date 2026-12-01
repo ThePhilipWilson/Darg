@@ -103,11 +103,15 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     {
         await ReloadAsync();
         UnreadOnly = false;
-        ShowArchived = _archived.Any(r => r.File == file);
+        ShowArchived = _archived.Any(r => SameFile(r.File, file));
         KindIndex = 0;
         StoryIndex = 0;
-        Selected = Reports.FirstOrDefault(r => r.Report.File == file);
+        Selected = Reports.FirstOrDefault(r => SameFile(r.Report.File, file));
     }
+
+    // a path from a link (WOR-0261) may differ from the listing's in slashes or case
+    static bool SameFile(string a, string b) =>
+        a == b || string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>Set by the project (WOR-0112): archive the QA reports of done cards and write any missing done report; says what it did.</summary>
     public Func<string>? CleanUpDone { get; set; }

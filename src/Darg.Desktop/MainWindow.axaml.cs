@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         // card links in any transcript or doc open the card (WOR-0158)
         Views.MarkdownView.OpenCard = vm.OpenCardLink;
         Views.MarkdownView.OpenDoc = vm.OpenDocLink; // md links in transcripts open in Docs (WOR-0192)
+        Views.MarkdownView.FindFile = vm.FindLinkedFile; // a backticked report path opens it (WOR-0261)
         Views.MarkdownView.IsCardPrefix = vm.IsCardPrefix;
         Activated +=(_, _) => vm.WindowActive = true;
         Deactivated += (_, _) => vm.WindowActive = false;
@@ -41,6 +42,7 @@ public partial class MainWindow : Window
             vm.Unhook();
             if (Views.MarkdownView.OpenCard?.Target == vm) Views.MarkdownView.OpenCard = null;
             if (Views.MarkdownView.OpenDoc?.Target == vm) Views.MarkdownView.OpenDoc = null;
+            if (Views.MarkdownView.FindFile?.Target == vm) Views.MarkdownView.FindFile = null;
             if (Views.MarkdownView.IsCardPrefix?.Target == vm) Views.MarkdownView.IsCardPrefix = null;
         };
         // the maximize button shows "restore" while maximized

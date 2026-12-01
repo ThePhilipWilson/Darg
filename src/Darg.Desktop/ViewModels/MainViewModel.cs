@@ -235,10 +235,12 @@ public partial class MainViewModel : ObservableObject
         }
         catch (UriFormatException) { return false; }
         path = path.Replace('\\', '/');
+        // a report (WOR-0261) opens in its project's Reports section, whether or not the project has docs
+        if (FindLinkedFile(path) is { } found && ShowReportFile(found)) return true;
         var order = Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected)).Where(p => p.Docs is not null).ToList();
         if (order.Count == 0) return false;
         string? full = null;
-        if (Path.IsPathRooted(path) && path.Length > 1 && (path[1] == ':' || path[0] == '/')) full = Path.GetFullPath(path);
+        if (IsAbsolute(path)) full = Path.GetFullPath(path);
         else
         {
             foreach (var p in order)
@@ -258,6 +260,50 @@ public partial class MainViewModel : ObservableObject
         owner.OpenCommand.Execute(nameof(Section.Docs));
         owner.Docs!.Show(full);
         return true;
+    }
+
+    static bool IsAbsolute(string path) => Path.IsPathRooted(path) && path.Length > 1 && (path[1] == ':' || path[0] == '/');
+
+    /// <summary>The file a path in a reply names, when it exists here (WOR-0261): an absolute path as it is, a relative
+    /// one looked for from each project's repos, working-files folder (.darg, where reports/ is), reports folder and
+    /// docs folder and the folder above it, the project on screen first. Null when none has it. A network path isn't
+    /// looked at: this runs as a reply is drawn, and an unreachable share would hold the UI.</summary>
+    public string? FindLinkedFile(string path)
+    {
+        path = path.Trim().Trim('<', '>').Replace('\\', '/');
+        if (path.Length == 0 || path.StartsWith("//", StringComparison.Ordinal)) return null;
+        try
+        {
+            if (IsAbsolute(path)) return File.Exists(path) ? Path.GetFullPath(path) : null;
+            var rel = path.TrimStart('/');
+            foreach (var p in Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected)))
+            {
+                var bases = p.Config.ExistingRepos().ToList();
+                if (p.Reports is { } r) { bases.Add(Path.GetDirectoryName(Path.GetFullPath(r.Folder)) ?? ""); bases.Add(r.Folder); }
+                if (p.Docs is { } d) { bases.Add(d.Folder); bases.Add(Path.GetDirectoryName(Path.GetFullPath(d.Folder)) ?? ""); }
+                if (bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, rel))).FirstOrDefault(File.Exists) is { } full) return full;
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// <summary>A file in a project's reports folder (or its archive) opens in that project's Reports section, picked.
+    /// False when it isn't one.</summary>
+    bool ShowReportFile(string full)
+    {
+        foreach (var p in Projects)
+        {
+            if (p.Reports is not { } reports) continue;
+            var rel = Path.GetRelativePath(Path.GetFullPath(reports.Folder), full);
+            if (rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar) || Path.IsPathRooted(rel)) continue;
+            Setup = null; ToolsPage = null; SettingsPage = null;
+            Selected = p;
+            p.OpenCommand.Execute(nameof(Section.Reports));
+            _ = reports.Show(full);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>A doc link that left a project's docs folder: if another project's docs hold the doc, that
