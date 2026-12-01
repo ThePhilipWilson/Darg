@@ -69,6 +69,24 @@ public abstract record QueueStep
 /// <summary>How a queued card's agents stand, as the queue sees it.</summary>
 public enum QueueAgent { None, Working, Asking, Failed, Stopped }
 
+/// <summary>One agent on a card, as the queue reads it: live on the card (at work, asking, pending), asking the person,
+/// carrying on though not live (a flow on the card that hasn't ended, or an agent cut off by a restart that Darg resumes
+/// once the boards are read), when it was made, and whether it ended in an error.</summary>
+public readonly record struct QueueAgentFacts(bool Live, bool Asking, bool CarriesOn, DateTime Created, bool Failed);
+
+public static class QueueAgents
+{
+    /// <summary>How a card's agents stand: at work or asking (any live one), else still at work while one carries on
+    /// (WOR-0253: a flow between stages, a cut-off agent about to resume; read as stopped, they paused the queue on a card
+    /// that was carrying on, and Resume then moved on past it while it worked), else its newest failed or stopped, or none.</summary>
+    public static QueueAgent Of(IReadOnlyCollection<QueueAgentFacts> on)
+    {
+        if (on.Any(a => a.Live)) return on.Any(a => a.Asking) ? QueueAgent.Asking : QueueAgent.Working;
+        if (on.Any(a => a.CarriesOn)) return QueueAgent.Working;
+        return on.Count == 0 ? QueueAgent.None : on.MaxBy(a => a.Created).Failed ? QueueAgent.Failed : QueueAgent.Stopped;
+    }
+}
+
 /// <summary>The queue's rules (WOR-0212, Philip's picks on 2026-11-25): one card at a time; the next starts once the one
 /// before is done, or is in QA and a quick check says nothing waits on that QA; a card waiting on the person (in For Human
 /// Attention, or its agent asking) holds its place while the queue carries on; only a failure pauses it (an agent's turn

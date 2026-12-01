@@ -71,14 +71,30 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>What a queue can work its cards with (WOR-0246): the default agent, each model profile, each flow. Read again
     /// whenever the form opens or a lane's box is, since profiles.md and the flow files are edited outside.</summary>
     public ObservableCollection<string> WithChoices { get; } = [QueueWith.Default];
-    [ObservableProperty] public partial string NewWith { get; set; } = QueueWith.Default;
+    /// <summary>The form's pick. A blank one is a box that lost its selection as its choices were read again, not a pick
+    /// (WOR-0253): it is ignored, as the lane's <see cref="QueueViewModel.With"/> ignores one.</summary>
+    public string NewWith
+    {
+        get => _newWith;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) { Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(NewWith))); return; }
+            SetProperty(ref _newWith, value);
+        }
+    }
+    string _newWith = QueueWith.Default;
     public IReadOnlyList<string> ProfileNames() => ModelProfiles.Load().Profiles.Select(p => p.Name).ToList();
     public IReadOnlyList<string> FlowNames() { _agents.ReloadFlows(); return _agents.Flows.Select(f => f.Name).ToList(); } // the files are edited outside
-    public void RefreshChoices()
+    public void RefreshChoices() => SyncChoices(QueueWith.Choices(ProfileNames(), FlowNames()));
+
+    /// <summary>Put the choices in the boxes, each queue's own among them: a queue naming something that has gone still
+    /// shows it, so its box isn't blank. A choice already listed keeps its string (WOR-0253): <see cref="ListSync"/> goes by
+    /// reference, so a fresh "Flow Full sweep" took the listed one out from under every box showing it, each box's
+    /// selection went blank, and the blank was saved as Default agent, so making a second queue reset the first.</summary>
+    void SyncChoices(List<string> now)
     {
-        var now = QueueWith.Choices(ProfileNames(), FlowNames());
-        // a queue naming something that has gone still shows it, so its box isn't blank
         foreach (var q in _queues) if (QueueWith.Label(q) is var l && !now.Contains(l, StringComparer.OrdinalIgnoreCase)) now.Add(l);
+        for (var i = 0; i < now.Count; i++) if (WithChoices.FirstOrDefault(c => c == now[i]) is { } listed) now[i] = listed;
         ListSync.Sync(WithChoices, now);
     }
     public string MakeHint => MakeFrom is null ? "An empty queue: add cards from their menus." : $"Filled with {MakeFrom}'s open cards, each after what it waits on.";
@@ -90,6 +106,7 @@ public partial class QueuesViewModel : ObservableObject
         _agents = agents;
         _file = file ?? QueueStore.PathFor(config.Id);
         _queues = QueueStore.Load(_file);
+        SyncChoices([QueueWith.Default]); // each queue's own, so its box shows it before the files are read (as a box opens)
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => Look());
         Show();
         Look();
@@ -359,17 +376,12 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>The card's live agent, as its tile shows it (a plain lane tile draws its line too).</summary>
     public AgentViewModel? LiveAgent(string id) => _agents.ForCard(id);
 
-    /// <summary>How the card's agents stand: at work or asking (any live one), else its newest one failed or stopped, or none.
-    /// Still at work (WOR-0253): a flow on the card that hasn't ended (between stages, or waiting out a usage limit), and an
-    /// agent cut off by a restart or an update, which Darg resumes once the boards are read (WOR-0221): read as stopped,
-    /// they paused the queue on a card that was carrying on, and Resume then moved on past it with it still at work.</summary>
-    public QueueAgent AgentOf(string id)
-    {
-        var on = OnCard(id);
-        if (on.Any(a => a.IsLiveOnCard)) return on.Any(a => a.State == AgentState.NeedsYou) ? QueueAgent.Asking : QueueAgent.Working;
-        if (on.Any(a => a.Flow is { Running: true } || a.CutOff)) return QueueAgent.Working;
-        return on.MaxBy(a => a.Created) is not { } last ? QueueAgent.None : last.EndedInError ? QueueAgent.Failed : QueueAgent.Stopped;
-    }
+    /// <summary>How the card's agents stand (<see cref="QueueAgents.Of"/>). Carrying on though not live (WOR-0253): a flow
+    /// on the card that hasn't ended (between stages, or waiting out a usage limit), and an agent cut off by a restart or an
+    /// update, which Darg resumes once the boards are read (WOR-0221).</summary>
+    public QueueAgent AgentOf(string id) =>
+        QueueAgents.Of(OnCard(id).Select(a => new QueueAgentFacts(a.IsLiveOnCard, a.State == AgentState.NeedsYou,
+            a.Flow is { Running: true } || a.CutOff, a.Created, a.EndedInError)).ToList());
 
     /// <summary>What the card's agent is at, or how it ended, in a few words for the lane's line (WOR-0253): a flow's own
     /// line ("Full sweep: QA · stage 2 of 2"; "Full sweep: QA still says FAIL after 3 round(s) of fixes"), else the agent's
@@ -519,6 +531,9 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
         get => QueueWith.Label(Queue);
         set
         {
+            // blank: the box lost its selection (its choice left the list as the choices were read again), which is no
+            // pick; put the queue's own back in the box rather than saving it as Default agent (WOR-0253)
+            if (string.IsNullOrWhiteSpace(value)) { Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(With))); return; }
             if (QueueWith.Parse(value) is not { } w || value == With) return;
             WithError = owner.SetWith(Queue, w.Profile, w.Flow) ?? "";
             OnPropertyChanged();

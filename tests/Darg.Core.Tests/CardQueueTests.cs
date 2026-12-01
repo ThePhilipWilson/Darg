@@ -462,4 +462,26 @@ public class QueueWithCoreTests
         }
         finally { try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch (IOException) { } }
     }
+
+    /// <summary>WOR-0253: a card's agents as the queue reads them. One carrying on though not live (a flow between stages,
+    /// an agent cut off by a restart that Darg resumes) is still at work: read as stopped, it paused the queue on a card
+    /// that was carrying on, and Resume moved on past it while it worked.</summary>
+    [Fact]
+    public void A_card_whose_flow_or_cut_off_agent_carries_on_is_still_at_work()
+    {
+        var t = new DateTime(2026, 12, 1, 20, 0, 0);
+        QueueAgentFacts A(bool live = false, bool asking = false, bool carriesOn = false, int at = 0, bool failed = false) =>
+            new(live, asking, carriesOn, t.AddMinutes(at), failed);
+
+        Assert.Equal(QueueAgent.None, QueueAgents.Of([]));
+        Assert.Equal(QueueAgent.Working, QueueAgents.Of([A(live: true)]));
+        Assert.Equal(QueueAgent.Asking, QueueAgents.Of([A(live: true), A(asking: true, at: 1)]));
+        // a flow's engineer stopped, its QA not yet started: the flow is still running
+        Assert.Equal(QueueAgent.Working, QueueAgents.Of([A(carriesOn: true)]));
+        // an older stage failed but the flow (or a cut-off agent) carries on
+        Assert.Equal(QueueAgent.Working, QueueAgents.Of([A(failed: true, at: 2), A(carriesOn: true)]));
+        // nothing carries on: the newest says how it ended
+        Assert.Equal(QueueAgent.Failed, QueueAgents.Of([A(at: 0), A(failed: true, at: 1)]));
+        Assert.Equal(QueueAgent.Stopped, QueueAgents.Of([A(failed: true, at: 0), A(at: 1)]));
+    }
 }

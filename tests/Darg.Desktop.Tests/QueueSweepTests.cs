@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
@@ -119,6 +121,54 @@ public class QueueSweepTests
         Assert.False(q.Paused); // never paused again on the card it moved on past
         Assert.Equal("In Progress", app.Read(failing.Id).Status);
         app.Shot("finished");
+        Assert.Equal("", app.Crashes());
+    }
+
+    /// <summary>Making a queue read the "works with" choices again, and each was a fresh string: the lane boxes showing the
+    /// one taken out went blank, and the blank was saved as Default agent, so a Full sweep queue made before a Default agent
+    /// one (as Fettle makes them, through the API, with the board showing) quietly stopped each card in QA, and stayed so
+    /// after a restart (second QA pass, finding 4). A queue whose flow file has gone keeps naming it too (finding 2).</summary>
+    [AvaloniaFact]
+    public async Task Making_another_queue_or_losing_a_flow_file_never_changes_what_a_queue_works_with()
+    {
+        using var app = DargApp.Make();
+        app.Card("a card", "Backlog");
+        var flows = FlowStore.Folder(app.Home);
+        Directory.CreateDirectory(flows);
+        var mine = Path.Combine(flows, "mine.md");
+        File.WriteAllLines(mine, ["# Mine", "A flow.", "Max rounds: 1", "", "## Engineer", "Do it."]);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Sweep" });
+        await app.Api("queue-new", new { project = "proj", name = "Named", flow = "Mine" });
+        await app.Api("queue-new", new { project = "proj", name = "Plain", flow = "none" });
+        await DargApp.Settle(500);
+
+        string Flows() => string.Join(", ", new[] { "Sweep", "Named", "Plain" }.Select(n => $"{n}={Queue(app, n).Flow ?? "none"}"));
+        void Kept(string when)
+        {
+            Assert.True(Queue(app, "Sweep").Flow == FlowStore.FullSweepName && Queue(app, "Named").Flow == "Mine" && Queue(app, "Plain").Flow is null,
+                $"{when}: {Flows()}");
+            // the boxes on screen show each queue's own, not a blank the next read would save
+            var boxes = app.Window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("queuewith")).ToList();
+            Assert.Equal(3, boxes.Count);
+            foreach (var box in boxes) Assert.Equal(((QueueViewModel)box.Tag!).With, box.SelectedItem as string);
+            Assert.Equal("Flow " + FlowStore.FullSweepName, Lane(app, "Sweep").With);
+        }
+        Kept("made");
+
+        // the flow file goes and a box is opened, which reads the flows again
+        File.Delete(mine);
+        Lane(app, "Plain").RefreshWith();
+        await DargApp.Settle(300);
+        Kept("flow file deleted");
+        Assert.Contains("Flow Mine", app.Project.Queues!.WithChoices);
+
+        await app.Reopen();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await DargApp.Settle(1000);
+        Kept("reopened");
+        app.Shot("kept");
         Assert.Equal("", app.Crashes());
     }
 }
