@@ -32,8 +32,12 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
 public sealed record SyncPulled(string Folder, IReadOnlyList<string> Files);
 
 /// <summary>How a round went: the state it ended in, the commit message it made (null when nothing was changed here), the
-/// files the merge changed, the conflicts it met (both sides kept), and whether the push went.</summary>
-public sealed record SyncResult(SyncState State, string? Committed, IReadOnlyList<string> Pulled, IReadOnlyList<SyncConflict> Conflicts, bool Pushed);
+/// files the merge changed, the conflicts it met (both sides kept), and whether the push went. <see cref="Restored"/>: the
+/// files a mass deletion took that the round put back from the last commit (DAR-0005), relative with forward slashes.</summary>
+public sealed record SyncResult(SyncState State, string? Committed, IReadOnlyList<string> Pulled, IReadOnlyList<SyncConflict> Conflicts, bool Pushed)
+{
+    public IReadOnlyList<string> Restored { get; init; } = [];
+}
 
 /// <summary>One sync round on a folder of its own branch (AUT-0003), safe to run with nobody watching: takes the sync lock
 /// (<see cref="SyncLock"/>), commits every change with a message of counts only and a <c>Machine:</c> trailer
@@ -61,7 +65,9 @@ public static class SyncRound
         {
             if (held is null)
                 return Done(new SyncState(SyncKind.Syncing, DateTimeOffset.Now, Ahead(r), Conflicts(r.Folder), "another copy of Darg is syncing this folder"));
-            result = Locked(r, machine);
+            var restored = new List<string>();
+            result = Locked(r, machine, restored);
+            if (restored.Count > 0) result = result with { Restored = restored, State = result.State with { Restored = restored.Count } };
         }
         if (result.Pulled.Count > 0) Pulled?.Invoke(new SyncPulled(r.Folder, result.Pulled));
         return result;
@@ -69,13 +75,13 @@ public static class SyncRound
 
     static SyncResult Done(SyncState s) => new(s, null, [], [], false);
 
-    static SyncResult Locked(SyncRequest r, MachineMark machine)
+    static SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored)
     {
         var f = r.Folder;
         // a merge a crash left half done: start it again from this machine's last commit
         if (Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0) Git(f, "merge", "--abort");
 
-        var (committed, commitError) = Commit(f, machine);
+        var (committed, commitError) = Commit(f, machine, restored);
         if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
 
         if (r.Remote is null || !Git(f, "remote").Out.Split('\n').Select(l => l.Trim()).Contains(r.Remote))
@@ -93,7 +99,7 @@ public static class SyncRound
 
             if (remoteHasIt)
             {
-                var merged = Merge(r, machine);
+                var merged = Merge(r, machine, restored);
                 pulled.AddRange(merged.Changed.Where(p => !pulled.Contains(p)));
                 met.AddRange(merged.Kept);
                 if (merged.Error is not null) return new(State(SyncKind.CantPush, r, merged.Error), committed, pulled, met, false);
@@ -144,21 +150,70 @@ public static class SyncRound
     }
 
     /// <summary>Stages everything and commits it with <see cref="Message"/>; answers the message (null when nothing changed)
-    /// or why the commit failed.</summary>
-    static (string? Message, string? Error) Commit(string f, MachineMark machine)
+    /// or why the commit failed. A mass deletion (<see cref="Guard"/>) is put back first and never committed.</summary>
+    static (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored)
     {
         var add = Git(f, "add", "-A");
         if (add.Code != 0) return (null, FirstLine(add.Err + add.Out));
+        if (Guard(f, restored) is { } guardError) return (null, guardError);
         var staged = Changes(Git(f, "diff", "--cached", "--name-status", "--no-renames", "-z").Out);
         if (staged.Count == 0) return (null, null);
         var message = Message(staged);
         var commit = Git(f, "commit", "-q", "-m", message, "-m", Trailer(machine));
-        return commit.Code == 0 ? (message, null) : (null, FirstLine(commit.Err + commit.Out));
+        if (commit.Code != 0) return (null, FirstLine(commit.Err + commit.Out));
+        DargSync.Committed(staged.Where(c => c.Status == 'D').Select(c => Path.Combine(f, c.Path)));
+        return (message, null);
+    }
+
+    // ----- the mass-delete guard (DAR-0005) -----
+
+    /// <summary>More deleted files than this in one round, that Darg didn't delete itself, are put back rather than
+    /// committed (the plan's Question: a loss like the 210 cards a git command took would otherwise reach the other machine
+    /// on the next push).</summary>
+    public const int MassDelete = 10;
+
+    /// <summary>With everything staged, the files the stage deletes from the last commit, less those that moved (git finds
+    /// them again elsewhere in the folder, as an archived report or a card moved to another board) and those
+    /// <see cref="DargSync.Deleting(string[])"/> marked as Darg's own. If over <see cref="MassDelete"/> are left, or they
+    /// hold every file a board folder had, all of them are put back from the last commit, in the folder and the index, and
+    /// added to <paramref name="restored"/>; fewer go as usual. Answers why it couldn't put them back, if so.</summary>
+    static string? Guard(string f, List<string> restored)
+    {
+        if (Git(f, "rev-parse", "-q", "--verify", "HEAD").Code != 0) return null; // nothing committed yet: nothing to lose
+        var lost = Changes(Git(f, "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD").Out, renames: true)
+            .Where(c => c.Status == 'D' && !DargSync.MadeByDarg(Path.Combine(f, c.Path)))
+            .Select(c => c.Path).ToList();
+        if (lost.Count == 0 || (lost.Count <= MassDelete && !AWholeBoard(f, lost))) return null;
+
+        // a file of paths, as 200 of them on one command line would pass Windows' limit
+        var list = Path.Combine(Path.GetTempPath(), $"darg-restore-{Guid.NewGuid():N}.txt");
+        try
+        {
+            File.WriteAllText(list, string.Concat(lost.Select(p => p + "\0")), new UTF8Encoding(false));
+            var back = Git(f, "--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree",
+                $"--pathspec-from-file={list}", "--pathspec-file-nul");
+            if (back.Code != 0) return $"couldn't put back {Count(lost.Count, "deleted file")}: {FirstLine(back.Err + back.Out)}";
+        }
+        finally { try { File.Delete(list); } catch (IOException) { } }
+        restored.AddRange(lost.Where(p => !restored.Contains(p)));
+        return null;
+    }
+
+    /// <summary>The deleted files hold every file some board folder (<c>tasks/&lt;board&gt;/</c>) had in the last commit.</summary>
+    static bool AWholeBoard(string f, IReadOnlyCollection<string> lost)
+    {
+        var gone = lost.Where(p => p.StartsWith("tasks/", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        foreach (var board in gone.Select(p => p.Split('/')).Where(s => s.Length > 2).Select(s => s[1]).Distinct())
+        {
+            var had = Paths(Git(f, "--literal-pathspecs", "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", $"tasks/{board}/").Out);
+            if (had.Count > 0 && had.All(gone.Contains)) return true;
+        }
+        return false;
     }
 
     sealed record MergeOutcome(IReadOnlyList<string> Changed, IReadOnlyList<SyncConflict> Kept, string? Committed, string? Error);
 
-    static MergeOutcome Merge(SyncRequest r, MachineMark machine)
+    static MergeOutcome Merge(SyncRequest r, MachineMark machine, List<string> restored)
     {
         var f = r.Folder;
         var theirs = $"refs/remotes/{r.Remote}/{r.Branch}";
@@ -172,7 +227,7 @@ public static class SyncRound
                 "-m", Trailer(machine), theirs);
             if (merge.Code == 0 || !WroteMeanwhile(merge.Err + merge.Out)) break;
             // Darg wrote a file the merge would change, between the commit and the merge: commit it too, and try once more
-            var (again, error) = Commit(f, machine);
+            var (again, error) = Commit(f, machine, restored);
             if (error is not null) return new([], [], committed, $"couldn't commit: {error}");
             committed = committed is null ? again : again is null ? committed : $"{committed}; {again}";
         }
@@ -288,12 +343,19 @@ public static class SyncRound
 
     static string Count(int n, string kind) => $"{n} {Plural(kind, n)}";
 
-    static List<(char Status, string Path)> Changes(string nameStatusZ)
+    /// <summary>git's <c>--name-status -z</c> read back; with <paramref name="renames"/>, a rename or copy (two paths
+    /// after its status) is one entry under its new path.</summary>
+    static List<(char Status, string Path)> Changes(string nameStatusZ, bool renames = false)
     {
         var parts = nameStatusZ.Split('\0');
         var list = new List<(char, string)>();
         for (var i = 0; i + 1 < parts.Length; i += 2)
-            if (parts[i].Length > 0) list.Add((parts[i][0], parts[i + 1]));
+        {
+            if (parts[i].Length == 0) continue;
+            var status = parts[i][0];
+            if (renames && status is 'R' or 'C' && i + 2 < parts.Length) { list.Add((status, parts[i + 2])); i++; }
+            else list.Add((status, parts[i + 1]));
+        }
         return list;
     }
 

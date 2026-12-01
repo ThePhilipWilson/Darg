@@ -74,6 +74,7 @@ public static class ReportArchive
             Directory.CreateDirectory(dir);
             var to = Path.Combine(dir, Path.GetFileName(r.File));
             if (File.Exists(to)) continue;
+            DargSync.Deleting(r.File);
             File.Move(r.File, to);
             n++;
         }
@@ -88,6 +89,7 @@ public static class ReportArchive
         {
             var to = Path.Combine(reportsFolder, Path.GetFileName(r.File));
             if (File.Exists(to)) continue;
+            DargSync.Deleting(r.File);
             File.Move(r.File, to);
             n++;
         }

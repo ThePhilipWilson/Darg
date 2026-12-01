@@ -200,9 +200,11 @@ public static class SyncConflicts
                 break;
             case (ConflictKind.MineDeleted, SyncKeep.Mine):
             case (ConflictKind.TheirsDeleted, SyncKeep.Theirs):
+                DargSync.Deleting(file);
                 if (File.Exists(file)) File.Delete(file);
                 break;
         }
+        DargSync.Deleting(row.MineFiles.Select(f => Full(root, f)));
         foreach (var f in row.MineFiles)
             if (File.Exists(Full(root, f))) File.Delete(Full(root, f));
         rows.Remove(row);

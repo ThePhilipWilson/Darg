@@ -616,6 +616,7 @@ public static class BoardStore
         Directory.CreateDirectory(items);
         var target = Path.Combine(items, card.File);
         if (File.Exists(target)) throw new ArgumentException($"The other board already has a file {card.File}.", nameof(cardId));
+        DargSync.Deleting(Path.Combine(fromFolder, "items", card.File));
         File.Move(Path.Combine(fromFolder, "items", card.File), target);
         if (place == Board.Backlog && !card.Status.Equals("backlog", StringComparison.OrdinalIgnoreCase))
         {
@@ -652,6 +653,7 @@ public static class BoardStore
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var bin = Path.Combine(folder, ".deleted");
         Directory.CreateDirectory(bin);
+        DargSync.Deleting(Path.Combine(folder, "items", card.File));
         File.Move(Path.Combine(folder, "items", card.File), Path.Combine(bin, card.File), overwrite: true);
         var boardPath = Path.Combine(folder, "board.json");
         var json = JsonNode.Parse(File.ReadAllText(boardPath))!.AsObject();
@@ -712,7 +714,7 @@ public static class BoardStore
         {
             var wanted = $"{cardId} - {FileTitle(title)}.md";
             var to = Path.Combine(folder, "items", wanted);
-            if (wanted != card.File && !File.Exists(to)) { File.Move(path, to); file = wanted; }
+            if (wanted != card.File && !File.Exists(to)) { DargSync.Deleting(path); File.Move(path, to); file = wanted; }
         }
         return Parse(text, file)!;
     }

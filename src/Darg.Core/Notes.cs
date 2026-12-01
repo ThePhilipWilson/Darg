@@ -226,6 +226,7 @@ public static class NoteStore
         if (!File.Exists(from)) return;
         var bin = Path.Combine(folder, ".deleted");
         Directory.CreateDirectory(bin);
+        DargSync.Deleting(from);
         File.Move(from, Path.Combine(bin, id + ".md"), overwrite: true);
     }
 
@@ -355,6 +356,7 @@ public static class NoteStore
         var archiveFolder = ArchiveFolder(folder);
         var toArchive = notes.Where(n => n.Ticket.Length > 0 && statuses.TryGetValue(n.Ticket, out var s) && IsCompleted(s)).ToList();
         var toWall = archive.Where(n => n.Ticket.Length > 0 && statuses.TryGetValue(n.Ticket, out var s) && !IsCompleted(s)).ToList();
+        DargSync.Deleting(toArchive.Select(n => Path.Combine(folder, n.Id + ".md")).Concat(toWall.Select(n => Path.Combine(archiveFolder, n.Id + ".md"))));
         foreach (var n in toArchive)
         {
             Directory.CreateDirectory(archiveFolder);

@@ -89,6 +89,7 @@ public static class AgentPictures
         var from = Folder(fromAgentFolder);
         if (!Directory.Exists(from)) return;
         var to = Folder(toAgentFolder);
+        DargSync.Deleting(from);
         try
         {
             Directory.CreateDirectory(to);

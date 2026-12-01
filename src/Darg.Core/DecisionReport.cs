@@ -147,6 +147,7 @@ public static partial class DecisionReport
                 Directory.CreateDirectory(archive);
                 var to = Path.Combine(archive, Path.GetFileName(r.File));
                 if (System.IO.File.Exists(to)) to = Path.Combine(archive, DateTime.Now.ToString("HHmmssfff") + "-" + Path.GetFileName(r.File));
+                DargSync.Deleting(r.File);
                 System.IO.File.Move(r.File, to);
                 moved.Add(r with { File = to });
             }

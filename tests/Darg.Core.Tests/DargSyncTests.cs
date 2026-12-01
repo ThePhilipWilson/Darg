@@ -68,6 +68,135 @@ public sealed class DargSyncTests : SyncTestBase
         Assert.Contains("no remote", r.Note);
     }
 
+    // ----- DAR-0005: a mass delete never goes out -----
+
+    string Board => Pc.PathOf("tasks/Main");
+
+    /// <summary>n cards made on the PC's Main board as Darg makes them, committed and pushed.</summary>
+    List<string> Cards(int n)
+    {
+        var files = Enumerable.Range(1, n).Select(i => BoardStore.Create(Board, $"Card {i}").File).ToList();
+        Assert.True(Round(Pc).Pushed);
+        return files.Select(f => $"tasks/Main/items/{f}").ToList();
+    }
+
+    /// <summary>What the remote's branch has under a folder.</summary>
+    List<string> RemoteFiles(string folder) =>
+        TwoMachines.Git(_m.Remote, "ls-tree", "-r", "--name-only", TwoMachines.Branch, "--", folder)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    [Fact]
+    public void Fifty_cards_deleted_behind_Dargs_back_are_put_back_and_no_deletion_is_committed()
+    {
+        var cards = Cards(50);
+        var head = Pc.Git("rev-parse", "HEAD").Trim();
+        foreach (var c in cards) Pc.Delete(c);
+        Pc.Write(TwoMachines.Side.Card("SYN-0099", "Made meanwhile"), "a card made as they went");
+
+        var r = Round(Pc);
+
+        Assert.All(cards, c => Assert.True(File.Exists(Pc.PathOf(c)), $"{c} wasn't put back"));
+        Assert.Equal(50, r.Round.Restored.Count);
+        Assert.Equal(50, r.State.Restored);
+        Assert.Contains("put back 50 deleted files", r.State.Text);
+        Assert.Equal("Darg: 1 new card", r.Round.Committed); // the rest of the round still went
+        Assert.Equal("", Pc.Git("log", "--diff-filter=D", "--name-only", "--format=", $"{head}..HEAD").Trim());
+        Assert.Equal(51, RemoteFiles("tasks/Main/items").Count);
+        Assert.Equal("", Pc.Git("status", "--porcelain").Trim());
+    }
+
+    [Fact]
+    public void A_whole_board_folder_deleted_behind_Dargs_back_comes_back_though_it_held_few_files()
+    {
+        var other = Pc.PathOf("tasks/Other");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "board.json"), "{ \"prefix\": \"OTH\" }\n");
+        BoardStore.Create(other, "One");
+        BoardStore.Create(other, "Two");
+        Round(Pc);
+
+        Directory.Delete(other, recursive: true);
+        var r = Round(Pc);
+
+        Assert.Equal(3, r.Round.Restored.Count);
+        Assert.Equal(2, BoardStore.ReadCards(other).Count);
+        Assert.Equal(3, RemoteFiles("tasks/Other").Count);
+    }
+
+    [Fact]
+    public void A_few_files_deleted_by_hand_still_commit()
+    {
+        var cards = Cards(5);
+        foreach (var c in cards.Take(3)) Pc.Delete(c);
+        var r = Round(Pc);
+        Assert.Empty(r.Round.Restored);
+        Assert.Equal("Darg: 3 cards deleted", r.Round.Committed);
+        Assert.Equal(2, RemoteFiles("tasks/Main/items").Count);
+    }
+
+    [Fact]
+    public void Cards_deleted_through_the_board_commit_their_deletion()
+    {
+        var cards = Cards(15);
+        foreach (var id in BoardStore.ReadCards(Board).Take(12).Select(c => c.Id).ToList()) BoardStore.Delete(Board, id);
+
+        var r = Round(Pc);
+
+        Assert.Empty(r.Round.Restored);
+        Assert.Equal(3, RemoteFiles("tasks/Main/items").Count);
+        Assert.Equal(12, RemoteFiles("tasks/Main/.deleted").Count);
+        Assert.Equal(12, cards.Count(c => !File.Exists(Pc.PathOf(c))));
+    }
+
+    [Fact]
+    public void Archived_reports_commit_their_move()
+    {
+        var reports = Pc.PathOf("reports");
+        for (var i = 1; i <= 15; i++)
+            Pc.Write($"reports/20261201-12{i:00}-SYN-{i:0000}.md", $"---\nstatus: done\ncard: SYN-{i:0000}\ntitle: report {i}\ndate: 2026-12-01 12:{i:00}\nread: true\n---\n\n## Done\nx\n");
+        Round(Pc);
+
+        Assert.Equal(15, ReportArchive.Archive(reports, "Main", ReportStore.List(reports)));
+        var r = Round(Pc);
+
+        Assert.Empty(r.Round.Restored);
+        Assert.Empty(ReportStore.List(reports));
+        Assert.Equal(15, RemoteFiles("reports/archive").Count);
+        Assert.Equal(15, RemoteFiles("reports").Count); // only the archived copies
+    }
+
+    [Fact]
+    public void Forgotten_agents_folders_commit_their_deletion()
+    {
+        var store = Pc.PathOf("agents");
+        for (var i = 0; i < 12; i++) AgentStore.Save(store, new AgentRecord { Id = $"a{i:00}", Cwd = Pc.Repo });
+        AgentStore.Flush();
+        Round(Pc);
+        Assert.True(RemoteFiles("agents").Count >= 12);
+
+        for (var i = 0; i < 12; i++) AgentStore.Delete(store, $"a{i:00}");
+        var r = Round(Pc);
+
+        Assert.Empty(r.Round.Restored);
+        Assert.Empty(RemoteFiles("agents"));
+        Assert.False(Directory.Exists(AgentStore.AgentFolder(store, "a00")));
+    }
+
+    [Fact]
+    public void Files_Darg_marks_as_going_commit_and_the_same_deleted_unmarked_come_back()
+    {
+        var cards = Cards(24);
+        var marked = cards.Take(12).ToList();
+        DargSync.Deleting(marked.Select(Pc.PathOf));
+        foreach (var c in cards) Pc.Delete(c);
+
+        var r = Round(Pc);
+
+        Assert.Equal(cards.Skip(12).Order(), r.Round.Restored.Order());
+        Assert.All(marked, c => Assert.False(File.Exists(Pc.PathOf(c))));
+        Assert.Equal(12, RemoteFiles("tasks/Main/items").Count);
+    }
+
     [Fact]
     public void A_repo_whose_visibility_cant_be_read_commits_only()
     {

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Darg.Core;
 
 /// <summary>What a project's sync round did (DAR-0004): the round's result, and the words about where the branch went
@@ -30,5 +32,61 @@ public static class DargSync
         var request = new SyncRequest(folder, DargRemote.Branch, target.Remote, machine, account);
         var result = SyncRound.Run(with is null ? request : with(request));
         return new DargSyncResult(result, target.Note);
+    }
+
+    // ----- deletions Darg makes itself (DAR-0005) -----
+
+    /// <summary>How long a mark stands: long enough for the next round, which Auto-sync runs within a minute of a change,
+    /// or the next Sync now; short enough that a path marked and never deleted can't hide a later loss for long.</summary>
+    public static readonly TimeSpan MarkKept = TimeSpan.FromDays(1);
+
+    static readonly ConcurrentDictionary<string, DateTime> Marks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Darg is about to delete or move these files or folders (a folder covers everything in it), so a round's
+    /// mass-delete guard (<see cref="SyncRound"/>) commits their going rather than putting them back. Every delete or move
+    /// Darg makes in a project's data calls it first: a forgotten agent's folder, archived reports, a card deleted or moved
+    /// on a board. Kept in this process only: Darg deletes and syncs in the same process, and a mark lost to a crash only
+    /// means the files come back on the next round, never that a loss goes out.</summary>
+    public static void Deleting(params string[] paths) => Deleting((IEnumerable<string>)paths);
+
+    /// <inheritdoc cref="Deleting(string[])"/>
+    public static void Deleting(IEnumerable<string> paths)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var p in paths)
+            if (Key(p) is { } k) Marks[k] = now;
+        if (Marks.Count > 2000)
+            foreach (var (k, when) in Marks)
+                if (now - when > MarkKept) Marks.TryRemove(k, out _);
+    }
+
+    /// <summary>Darg marked this file, or a folder holding it, as going within <see cref="MarkKept"/>.</summary>
+    public static bool MadeByDarg(string path)
+    {
+        var now = DateTime.UtcNow;
+        for (var k = Key(path); k is not null; k = Parent(k))
+            if (Marks.TryGetValue(k, out var when) && now - when <= MarkKept) return true;
+        return false;
+    }
+
+    /// <summary>Forgets the marks on these paths once a round has committed their going (a folder's mark stays until it
+    /// runs out, as more of the folder may still go).</summary>
+    public static void Committed(IEnumerable<string> paths)
+    {
+        foreach (var p in paths)
+            if (Key(p) is { } k) Marks.TryRemove(k, out _);
+    }
+
+    static string? Key(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return Path.GetFullPath(path).Replace('\\', '/').TrimEnd('/'); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    static string? Parent(string key)
+    {
+        var i = key.LastIndexOf('/');
+        return i <= 0 ? null : key[..i];
     }
 }

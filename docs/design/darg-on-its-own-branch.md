@@ -113,6 +113,12 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** The first (decided by agent, DAR-0009, 2026-12-01)
 
+### Where does the mass-delete guard run, and how does it tell Darg's own deletions?
+- **In `SyncRound`'s commit step, after `git add -A` and before the commit, with git's rename detection and an in-memory `DargSync.Deleting` record** (recommended): Auto-sync calls `SyncRound.Run` directly, so a guard only in `DargSync.Round` would miss it; the commit step also runs again when a merge is retried. A deleted file git finds again elsewhere (an archived report, a card moved to `.deleted` or another board) is a move, not a loss. Marks live in the process for a day: a crash between a delete and the round only brings the files back, never sends a loss out.
+- **Before staging, from `git status` alone, with marks written to a file in the worktree's git folder**: matches the card's wording, survives a crash, but git's status pairs no renames before staging, so every archive and board move would need a mark, and the file needs its own locking.
+
+**Answer:** In `SyncRound`'s commit step, after `git add -A`, with rename detection and an in-memory record (decided by agent, DAR-0005, 2026-12-01)
+
 ## Design
 
 ### What it builds on

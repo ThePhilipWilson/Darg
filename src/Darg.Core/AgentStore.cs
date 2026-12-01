@@ -301,6 +301,7 @@ public static class AgentStore
     static void DeleteFolder(string file)
     {
         var dir = Path.GetDirectoryName(file)!;
+        DargSync.Deleting(dir);
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

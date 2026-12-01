@@ -28,9 +28,20 @@ public sealed record SyncState(SyncKind Kind, DateTimeOffset When, int Ahead = 0
 {
     public static SyncState Off(string reason = "") => new(SyncKind.Off, DateTimeOffset.Now, Reason: reason);
 
+    /// <summary>Files a mass deletion took that the round put back rather than committing their going (DAR-0005).</summary>
+    public int Restored { get; init; }
+
     /// <summary>The state in a few words, as the footer says it: "synced", "syncing…", "3 changes to push", "offline · 3
-    /// changes to push", "can't push: …", "1 conflict", "no remote", "off".</summary>
-    public string Text => Kind switch
+    /// changes to push", "can't push: …", "1 conflict", "no remote", "off"; after a round that put deleted files back,
+    /// "synced · put back 50 deleted files".</summary>
+    public string Text => Restored switch
+    {
+        0 => Words,
+        1 => $"{Words} · put back 1 deleted file",
+        var n => $"{Words} · put back {n} deleted files",
+    };
+
+    string Words => Kind switch
     {
         SyncKind.Synced => "synced",
         SyncKind.Syncing => "syncing…",
