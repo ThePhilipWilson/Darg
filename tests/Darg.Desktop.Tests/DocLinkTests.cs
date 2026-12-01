@@ -144,6 +144,36 @@ public class DocLinkTests
         await ReportShows(app, file);
     }
 
+    // QA on WOR-0261: the report flow archives a done card's QA reports flat in reports/archive/, which Reports doesn't
+    // list; a link to one opened an empty Reports page. It opens in Docs, as a .md link did before this card.
+    [AvaloniaFact]
+    public async Task A_link_to_a_report_archived_flat_opens_in_Docs_not_an_empty_Reports()
+    {
+        using var app = DargApp.Make();
+        Directory.CreateDirectory(Path.Combine(ReportStore.FolderFor("proj", app.Home), ReportArchive.FolderName));
+        var file = SeedReport(app, Path.Combine(ReportArchive.FolderName, "20261201-1000-WOR-0001-qa.md"));
+        await Show(app, "The old QA report: `.darg/reports/archive/20261201-1000-WOR-0001-qa.md`.");
+        Click(app, file);
+        await DargApp.Settle();
+        Assert.Equal(Section.Docs, app.Project.Section);
+        Assert.EndsWith(".darg/reports/archive/20261201-1000-WOR-0001-qa.md", app.Project.Docs!.Selected!.Path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        app.Shot("flat-archive-in-docs");
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task A_link_to_a_report_in_a_story_archive_opens_it_in_Reports()
+    {
+        using var app = DargApp.Make();
+        // short names: a path that wraps in Fettle's narrow box puts the middle of its box between the lines, where a click lands on nothing
+        Directory.CreateDirectory(Path.Combine(ReportStore.FolderFor("proj", app.Home), ReportArchive.FolderName, "Print"));
+        var file = SeedReport(app, Path.Combine(ReportArchive.FolderName, "Print", "survey.md"));
+        await Show(app, @"`reports\archive\Print\survey.md`");
+        Click(app, file);
+        await ReportShows(app, file);
+        Assert.True(app.Project.Reports!.ShowArchived);
+    }
+
     [AvaloniaFact]
     public async Task Backticked_code_that_names_no_file_here_stays_code()
     {

@@ -47,6 +47,23 @@ public static class ReportArchive
         return all.OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>Whether the Reports section lists this file (WOR-0261): a report at the top of the reports folder
+    /// (<see cref="ReportStore.List"/>) or in a story's archive folder (<see cref="List"/>), never a sync conflict's
+    /// copy. A QA report archived flat in <c>archive/</c> by the report flow, or anything deeper, is not listed, so a
+    /// link to one must not land on Reports with nothing picked.</summary>
+    public static bool Lists(string reportsFolder, string file)
+    {
+        string root, dir;
+        try { root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(reportsFolder)); file = Path.GetFullPath(file); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || MineCopy.Is(file)) return false;
+        dir = Path.GetDirectoryName(file) ?? "";
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(dir, root, cmp)) return true;
+        var story = Path.GetDirectoryName(dir) ?? "";
+        return string.Equals(story, Path.Combine(root, FolderName), cmp);
+    }
+
     /// <summary>Move reports into a story's archive folder; returns how many moved. Reports that still need the person are left.</summary>
     public static int Archive(string reportsFolder, string story, IEnumerable<AgentReport> reports)
     {

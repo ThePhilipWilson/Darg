@@ -290,15 +290,14 @@ public partial class MainViewModel : ObservableObject
         return null;
     }
 
-    /// <summary>A file in a project's reports folder (or its archive) opens in that project's Reports section, picked.
-    /// False when it isn't one.</summary>
+    /// <summary>A report the Reports section lists (the top of a project's reports folder, or a story's archive folder)
+    /// opens in that project's Reports section, picked. False for anything else, a QA report archived flat in
+    /// <c>archive/</c> included, which then opens as any .md link does.</summary>
     bool ShowReportFile(string full)
     {
         foreach (var p in Projects)
         {
-            if (p.Reports is not { } reports) continue;
-            var rel = Path.GetRelativePath(Path.GetFullPath(reports.Folder), full);
-            if (rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar) || Path.IsPathRooted(rel)) continue;
+            if (p.Reports is not { } reports || !ReportArchive.Lists(reports.Folder, full)) continue;
             Setup = null; ToolsPage = null; SettingsPage = null;
             Selected = p;
             p.OpenCommand.Execute(nameof(Section.Reports));

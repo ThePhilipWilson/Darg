@@ -36,4 +36,22 @@ public class ReportArchiveTests
         }
         finally { Directory.Delete(f, true); }
     }
+
+    // WOR-0261: a link to a report lands on Reports only for a file the section lists; the report flow's flat archive
+    // (archive/<file>) and anything deeper isn't, nor a sync conflict's copy or a file outside the folder
+    [Theory]
+    [InlineData("20261117-1000-WOR-1.md", true)]
+    [InlineData("archive/Printing/20261117-1000-WOR-1.md", true)]
+    [InlineData("archive/20261117-1000-WOR-1-qa.md", false)]
+    [InlineData("archive/Printing/old/20261117-1000-WOR-1.md", false)]
+    [InlineData("20261117-1000-WOR-1.mine.md", false)]
+    [InlineData("notes.txt", false)]
+    [InlineData("../elsewhere.md", false)]
+    public void Lists_only_what_the_Reports_section_shows(string rel, bool expected)
+    {
+        var f = Path.Combine(Path.GetTempPath(), "darg-reports-x", "reports");
+        Assert.Equal(expected, ReportArchive.Lists(f, Path.Combine(f, rel)));
+        // the folder with a trailing slash and the file in forward slashes, as a link writes it
+        Assert.Equal(expected, ReportArchive.Lists(f + Path.DirectorySeparatorChar, Path.Combine(f, rel).Replace(Path.DirectorySeparatorChar, '/')));
+    }
 }
