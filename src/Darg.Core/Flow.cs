@@ -103,7 +103,7 @@ public static partial class FlowStore
     {
         var flows = new List<Flow>();
         if (!Directory.Exists(folder)) return flows;
-        foreach (var f in Directory.GetFiles(folder, "*.md"))
+        foreach (var f in Directory.GetFiles(folder, "*.md").Where(f => !MineCopy.Is(f)))
             try { if (Parse(File.ReadAllText(f), f) is { } flow) flows.Add(flow); }
             catch (IOException) { }
         return flows;

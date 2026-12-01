@@ -277,6 +277,7 @@ public static class BoardStore
         var cards = new List<Card>();
         foreach (var file in Directory.GetFiles(items, "*.md"))
         {
+            if (MineCopy.Is(file)) continue; // a sync conflict's copy, not a second card (AUT-0002)
             var card = Parse(File.ReadAllText(file), Path.GetFileName(file));
             if (card is not null) cards.Add(card);
         }
@@ -724,7 +725,10 @@ public static class BoardStore
         s = Regex.Replace(s, @"[<>:""|?*\x00-\x1f]", "");
         s = Regex.Replace(s, @"\s+", " ").Trim();
         if (s.Length > 60) s = s[..60];
-        return s.TrimEnd(' ', '.');
+        s = s.TrimEnd(' ', '.');
+        // a title ending ".mine" would make the file look like a sync conflict's copy, which every reader skips
+        while (s.EndsWith(MineCopy.Mark, StringComparison.OrdinalIgnoreCase)) s = s[..^MineCopy.Mark.Length].TrimEnd(' ', '.') + " mine";
+        return s;
     }
 
     static string SetField(string text, string name, string value)

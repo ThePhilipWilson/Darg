@@ -165,7 +165,7 @@ public static class NoteStore
         if (!Directory.Exists(folder)) return [];
         var notes = new List<Note>();
         foreach (var f in Directory.GetFiles(folder, "*.md"))
-            if (Parse(File.ReadAllText(f), Path.GetFileNameWithoutExtension(f)) is { } n) notes.Add(n);
+            if (!MineCopy.Is(f) && Parse(File.ReadAllText(f), Path.GetFileNameWithoutExtension(f)) is { } n) notes.Add(n);
         return Sorted(notes);
     }
 
@@ -310,6 +310,7 @@ public static class NoteStore
             if (!Directory.Exists(items)) continue;
             foreach (var file in Directory.EnumerateFiles(items, "*.md"))
             {
+                if (MineCopy.Is(file)) continue;
                 var id = CardFileId(Path.GetFileName(file));
                 if (id is null) unnamed.Add(file);
                 else if (wanted.Contains(id) && !map.ContainsKey(id) && ReadCard(file) is { } card) map.TryAdd(card.Id, card.Status);

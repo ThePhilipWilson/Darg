@@ -57,8 +57,8 @@ public static class ArtifactStore
     public const string ReviewSuffix = ".review.json";
 
     /// <summary>An HTML page or an image review.</summary>
-    public static bool IsArtifact(string file) =>
-        file.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".htm", StringComparison.OrdinalIgnoreCase) || IsReview(file);
+    public static bool IsArtifact(string file) => !MineCopy.Is(file) && (
+        file.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".htm", StringComparison.OrdinalIgnoreCase) || IsReview(file));
 
     public static bool IsReview(string file) => file.EndsWith(ReviewSuffix, StringComparison.OrdinalIgnoreCase);
 

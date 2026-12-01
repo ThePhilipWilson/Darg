@@ -69,6 +69,12 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** Footer and rail only (Philip, 2026-11-24)
 
+### A card whose title ends in ".mine": what is its file called?
+- **The file name says "mine" without the dot** (`WOR-0300 - Rename wall mine.md`), the title in the card unchanged: every reader skips `*.mine.*`, so the file has to keep out of that shape.
+- **Readers skip a `.mine` file only when its original is beside it**: no renaming, but every listing has to look for a twin, and a copy whose original was deleted on the other machine would show as a second card again.
+
+**Answer:** The file name says "mine" without the dot (decided by agent, AUT-0002, 2026-12-01)
+
 ## Design
 
 ### What it builds on

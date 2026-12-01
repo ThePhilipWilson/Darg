@@ -116,7 +116,7 @@ public static partial class ReportCache
     public static List<AgentReport> Folder(string folder)
     {
         if (!Directory.Exists(folder)) return [];
-        var files = Directory.GetFiles(folder, "*.md");
+        var files = Directory.GetFiles(folder, "*.md").Where(f => !MineCopy.Is(f)).ToArray(); // a sync conflict's copy isn't a report (AUT-0002)
         var all = new List<AgentReport>(files.Length);
         foreach (var f in files) if (Get(f) is { } r) all.Add(r);
         // a report moved to the archive or deleted: drop what was kept of it
