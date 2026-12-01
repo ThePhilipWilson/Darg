@@ -27,6 +27,8 @@
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- the fake ntfy server (AND-0006), shared with the unit tests -->
     <Compile Include="../Darg.Core.Tests/FakeNtfy.cs" Link="FakeNtfy.cs" />
+    <!-- two machines syncing .darg through a bare remote (AUT-0003), shared with the unit tests -->
+    <Compile Include="../Darg.Core.Tests/TwoMachines.cs" Link="TwoMachines.cs" />
   </ItemGroup>
 
   <ItemGroup>

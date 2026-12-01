@@ -87,6 +87,25 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** Three-way, with git's common ancestor (decided by agent, AUT-0001, 2026-12-01)
 
+### The round this feature hardens isn't built yet: who writes it?
+- **This feature, as one generic round in Core** (`SyncRound.Run` over any worktree folder, remote and branch): the lock, messages, merge, conflict keeping, push, `Pulled` and the state in one place; the `.darg` feature's DAR-0004 then wraps it with `DargRemote` and its mass-delete guard instead of writing a second round.
+- **Wait for DAR-0004** and add it to this card's Blocked by, as the Order section planned.
+- **Only the parts that stand alone now** (lock, messages, state, test helper), the round's steps after DAR-0004.
+
+**Answer:** This feature, as one generic round in Core (Philip, 2026-12-01)
+
+### Another copy of Darg holds the sync lock: does a round wait or give up?
+- **Waits, up to 3 minutes, then ends as syncing** ("another copy of Darg is syncing this folder"), so a trigger is never lost to a short overlap and a stuck holder never blocks a caller forever.
+- **Gives up at once as syncing**: never waits, but a timer round landing during another copy's round does nothing until the next trigger.
+
+**Answer:** Waits, up to 3 minutes, then ends as syncing (decided by agent, AUT-0003, 2026-12-01)
+
+### What do the commit message's counts say about a card?
+- **New, changed or deleted, per kind** ("Darg: 1 new card, 3 cards changed, 1 new report"), worked out from git's file status alone; an agent's or chat's folder counts once.
+- **Moved, from the card's Status line**: closer to the example "3 cards moved", but needs each changed card read and its old version compared, for a message nobody reads closely.
+
+**Answer:** New, changed or deleted, per kind (decided by agent, AUT-0003, 2026-12-01)
+
 ## Design
 
 ### What it builds on

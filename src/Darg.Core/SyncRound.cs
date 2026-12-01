@@ -1,0 +1,352 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Darg.Core;
+
+/// <summary>What a round is asked to sync: a folder that is a git worktree (or repo) of its own, the branch it is on, the
+/// remote it goes to (null: none, so the round only commits; the <c>.darg</c> feature's <c>DargRemote</c> picks it, never
+/// this), the machine committing, and the GitHub account an HTTPS remote signs in as. <see cref="On"/> false (the project's
+/// switch in Setup) makes the round do nothing but say so.</summary>
+public sealed record SyncRequest(string Folder, string Branch = "darg", string? Remote = null, MachineMark? Machine = null, string? Account = null)
+{
+    public bool On { get; init; } = true;
+
+    /// <summary>How long a fetch or push may take before it counts as offline.</summary>
+    public TimeSpan NetworkWait { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long to wait for another copy of Darg holding the lock before giving up as syncing.</summary>
+    public TimeSpan LockWait { get; init; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>Stands in for <see cref="SyncLock.TakeOverAfter"/> (tests).</summary>
+    public TimeSpan? TakeOverAfter { get; init; }
+
+    /// <summary>Runs between the commit and each merge try (0, then 1 on the retry): tests write a file there, as Darg
+    /// writing meanwhile would.</summary>
+    public Action<int>? BeforeMerge { get; init; }
+
+    public CancellationToken Cancel { get; init; }
+}
+
+/// <summary>A pull changed files in a synced folder: which, relative to it with forward slashes (AUT-0003). Merge-safe boards
+/// hooks its id check on this.</summary>
+public sealed record SyncPulled(string Folder, IReadOnlyList<string> Files);
+
+/// <summary>How a round went: the state it ended in, the commit message it made (null when nothing was changed here), the
+/// files the merge changed, the conflicts it met (both sides kept), and whether the push went.</summary>
+public sealed record SyncResult(SyncState State, string? Committed, IReadOnlyList<string> Pulled, IReadOnlyList<SyncConflict> Conflicts, bool Pushed);
+
+/// <summary>One sync round on a folder of its own branch (AUT-0003), safe to run with nobody watching: takes the sync lock
+/// (<see cref="SyncLock"/>), commits every change with a message of counts only and a <c>Machine:</c> trailer
+/// (<see cref="Message"/>), fetches and merges the remote branch (a merge, not a rebase, unrelated histories allowed),
+/// trying once more when Darg wrote a file meanwhile, keeps both sides of every conflicted file (<see cref="SyncConflicts"/>),
+/// pushes (never forced; once more after a fetch when the remote moved meanwhile), raises <see cref="Pulled"/> with what
+/// the merge changed, and answers a <see cref="SyncState"/>. Every git call runs in the folder, never in a code checkout
+/// around it. Blocking: run it off the UI thread.</summary>
+public static class SyncRound
+{
+    /// <summary>A round's merge changed files. Raised after the lock is let go, on the round's thread.</summary>
+    public static event Action<SyncPulled>? Pulled;
+
+    /// <summary>The trailer naming the machine that made a commit (the Sync panel says whose version is whose from it).</summary>
+    public const string MachineTrailer = "Machine";
+
+    public static SyncResult Run(SyncRequest r)
+    {
+        if (!r.On) return Done(SyncState.Off("sync is switched off for this project"));
+        if (!ProjectData.IsSynced(r.Folder)) return Done(SyncState.Off("this folder isn't on its own branch yet"));
+        var machine = r.Machine ?? Machines.This();
+
+        SyncResult result;
+        using (var held = SyncLock.Take(r.Folder, r.LockWait, r.TakeOverAfter, cancel: r.Cancel))
+        {
+            if (held is null)
+                return Done(new SyncState(SyncKind.Syncing, DateTimeOffset.Now, Ahead(r), Conflicts(r.Folder), "another copy of Darg is syncing this folder"));
+            result = Locked(r, machine);
+        }
+        if (result.Pulled.Count > 0) Pulled?.Invoke(new SyncPulled(r.Folder, result.Pulled));
+        return result;
+    }
+
+    static SyncResult Done(SyncState s) => new(s, null, [], [], false);
+
+    static SyncResult Locked(SyncRequest r, MachineMark machine)
+    {
+        var f = r.Folder;
+        // a merge a crash left half done: start it again from this machine's last commit
+        if (Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0) Git(f, "merge", "--abort");
+
+        var (committed, commitError) = Commit(f, machine);
+        if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
+
+        if (r.Remote is null || !Git(f, "remote").Out.Split('\n').Select(l => l.Trim()).Contains(r.Remote))
+            return new(State(SyncKind.NoRemote, r), committed, [], [], false);
+
+        var pulled = new List<string>();
+        var met = new List<SyncConflict>();
+        for (var attempt = 0; ; attempt++)
+        {
+            var fetch = Repo.Talk(f, r.Remote, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
+                $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
+            var remoteHasIt = fetch.Code == 0;
+            if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
+                return new(Failed(r, fetch), committed, pulled, met, false);
+
+            if (remoteHasIt)
+            {
+                var merged = Merge(r, machine);
+                pulled.AddRange(merged.Changed.Where(p => !pulled.Contains(p)));
+                met.AddRange(merged.Kept);
+                if (merged.Error is not null) return new(State(SyncKind.CantPush, r, merged.Error), committed, pulled, met, false);
+                if (merged.Committed is not null) committed = committed is null ? merged.Committed : $"{committed}; {merged.Committed}";
+            }
+
+            if (Ahead(r) == 0 && remoteHasIt) return new(State(SyncKind.Synced, r), committed, pulled, met, false);
+            var push = Repo.Push(f, r.Remote, r.Branch, $"refs/heads/{r.Branch}", r.Account, r.NetworkWait);
+            var outcome = LeavingCheck.Outcome(push);
+            if (outcome == LeavingCheck.PushOutcome.Pushed)
+            {
+                // the remote-tracking ref follows the push, so the next round's ahead count starts from here
+                Git(f, "update-ref", $"refs/remotes/{r.Remote}/{r.Branch}", "HEAD");
+                return new(State(SyncKind.Synced, r), committed, pulled, met, true);
+            }
+            if (outcome == LeavingCheck.PushOutcome.Behind && attempt == 0) continue; // the other machine pushed meanwhile
+            return new(Failed(r, push), committed, pulled, met, false);
+        }
+    }
+
+    /// <summary>The state after a fetch or push that failed: offline for a network failure, else can't push with git's reason.</summary>
+    static SyncState Failed(SyncRequest r, GitReply reply) =>
+        LeavingCheck.Outcome(reply) == LeavingCheck.PushOutcome.Offline
+            ? State(SyncKind.Offline, r, FirstLine(reply))
+            : State(SyncKind.CantPush, r, FirstLine(reply));
+
+    /// <summary>The round's end state: unsettled conflicts win over everything but off (the footer's "1 conflict"), and every
+    /// count is filled in whatever the kind.</summary>
+    static SyncState State(SyncKind kind, SyncRequest r, string reason = "")
+    {
+        var conflicts = Conflicts(r.Folder);
+        var ahead = Ahead(r);
+        if (kind == SyncKind.Synced && ahead > 0) kind = SyncKind.ToPush;
+        if (conflicts > 0 && kind is not SyncKind.Off) kind = SyncKind.Conflict;
+        return new SyncState(kind, DateTimeOffset.Now, ahead, conflicts, reason);
+    }
+
+    static int Conflicts(string folder) => SyncConflicts.List(folder).Count;
+
+    /// <summary>Commits on the branch the remote's copy (as last fetched) hasn't got; with none fetched, those on no remote.</summary>
+    static int Ahead(SyncRequest r)
+    {
+        var tracking = r.Remote is null ? null : $"refs/remotes/{r.Remote}/{r.Branch}";
+        string[] range = tracking is not null && Git(r.Folder, "rev-parse", "-q", "--verify", tracking).Code == 0
+            ? [$"{tracking}..HEAD"] : ["HEAD", "--not", "--remotes"];
+        var (code, output, _) = Git(r.Folder, ["rev-list", "--count", .. range]);
+        return code == 0 && int.TryParse(output.Trim(), out var n) ? n : 0;
+    }
+
+    /// <summary>Stages everything and commits it with <see cref="Message"/>; answers the message (null when nothing changed)
+    /// or why the commit failed.</summary>
+    static (string? Message, string? Error) Commit(string f, MachineMark machine)
+    {
+        var add = Git(f, "add", "-A");
+        if (add.Code != 0) return (null, FirstLine(add.Err + add.Out));
+        var staged = Changes(Git(f, "diff", "--cached", "--name-status", "--no-renames", "-z").Out);
+        if (staged.Count == 0) return (null, null);
+        var message = Message(staged);
+        var commit = Git(f, "commit", "-q", "-m", message, "-m", Trailer(machine));
+        return commit.Code == 0 ? (message, null) : (null, FirstLine(commit.Err + commit.Out));
+    }
+
+    sealed record MergeOutcome(IReadOnlyList<string> Changed, IReadOnlyList<SyncConflict> Kept, string? Committed, string? Error);
+
+    static MergeOutcome Merge(SyncRequest r, MachineMark machine)
+    {
+        var f = r.Folder;
+        var theirs = $"refs/remotes/{r.Remote}/{r.Branch}";
+        var before = Git(f, "rev-parse", "HEAD").Out.Trim();
+        string? committed = null;
+        (int Code, string Out, string Err) merge = default;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            r.BeforeMerge?.Invoke(attempt);
+            merge = Git(f, "merge", "--no-edit", "--allow-unrelated-histories", "-m", "Darg: merged the other machine's changes",
+                "-m", Trailer(machine), theirs);
+            if (merge.Code == 0 || !WroteMeanwhile(merge.Err + merge.Out)) break;
+            // Darg wrote a file the merge would change, between the commit and the merge: commit it too, and try once more
+            var (again, error) = Commit(f, machine);
+            if (error is not null) return new([], [], committed, $"couldn't commit: {error}");
+            committed = committed is null ? again : again is null ? committed : $"{committed}; {again}";
+        }
+
+        var kept = new List<SyncConflict>();
+        if (merge.Code != 0)
+        {
+            var unmerged = Paths(Git(f, "diff", "--name-only", "--diff-filter=U", "-z").Out);
+            if (unmerged.Count == 0)
+            {
+                if (Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0) Git(f, "merge", "--abort");
+                return new([], [], committed, $"couldn't merge: {FirstLine(merge.Err + merge.Out)}");
+            }
+            var sides = unmerged.Select(p => new SyncSides(p,
+                new SyncSide(Blob(f, $":2:{p}"), machine),
+                new SyncSide(Blob(f, $":3:{p}"), MachineOf(f, "MERGE_HEAD", p)),
+                Blob(f, $":1:{p}"))).ToList();
+            kept.AddRange(SyncConflicts.KeepAll(f, sides));
+            var add = Git(f, "add", "-A");
+            var done = add.Code == 0 ? Git(f, "commit", "-q", "--no-edit", "-m", $"Darg: merged the other machine's changes, {Count(sides.Count, "conflict")} kept both sides", "-m", Trailer(machine)) : add;
+            if (done.Code != 0)
+            {
+                Git(f, "merge", "--abort");
+                return new([], [], committed, $"couldn't finish the merge: {FirstLine(done.Err + done.Out)}");
+            }
+        }
+        var changed = Paths(Git(f, "diff", "--name-only", "--no-renames", "-z", before, "HEAD").Out);
+        return new(changed, kept, committed, null);
+    }
+
+    /// <summary>Git refused a merge because a file in the folder, changed and not committed, would be overwritten: Darg wrote it
+    /// between the commit and the merge. Both of git's spellings (a tracked file changed, an untracked one in the way).</summary>
+    static bool WroteMeanwhile(string said) =>
+        said.Contains("local changes to the following files would be overwritten", StringComparison.OrdinalIgnoreCase)
+        || said.Contains("untracked working tree files would be overwritten", StringComparison.OrdinalIgnoreCase)
+        || said.Contains("untracked working tree files would be removed", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The trailer line for <paramref name="m"/>: <c>Machine: PC (id, windows)</c>.</summary>
+    public static string Trailer(MachineMark m) => $"{MachineTrailer}: {m.Name} ({m.Id}, {m.Os})";
+
+    /// <summary>A <c>Machine:</c> trailer's value read back; null when it doesn't read.</summary>
+    public static MachineMark? ParseTrailer(string? value)
+    {
+        var v = value?.Trim() ?? "";
+        var open = v.LastIndexOf('(');
+        if (open < 0 || !v.EndsWith(')')) return null;
+        var parts = v[(open + 1)..^1].Split(',', 2, StringSplitOptions.TrimEntries);
+        return parts.Length == 2 && parts[0].Length > 0 ? new MachineMark(parts[0], v[..open].Trim(), parts[1]) : null;
+    }
+
+    /// <summary>The machine whose commit last touched <paramref name="path"/> on <paramref name="rev"/>, from its trailer.</summary>
+    static MachineMark? MachineOf(string f, string rev, string path)
+    {
+        var (code, output, _) = Git(f, "log", "-1", $"--format=%(trailers:key={MachineTrailer},valueonly)", rev, "--", path);
+        return code == 0 ? ParseTrailer(output.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)) : null;
+    }
+
+    // ----- the message: counts only -----
+
+    /// <summary>A commit message for these changes (git's status letter and path relative to the folder) from counts only,
+    /// never a file name or a title, so no name from the never-commit list can reach a commit message: "Darg: 1 new card,
+    /// 3 cards changed, 1 new report, 2 notes changed". Agents' and chats' folders count once each, whatever files in them
+    /// changed.</summary>
+    public static string Message(IEnumerable<(char Status, string Path)> changes)
+    {
+        var units = new Dictionary<(string Kind, string Unit), char>();
+        foreach (var (status, path) in changes)
+        {
+            var (kind, unit) = KindOf(path.Replace('\\', '/'));
+            var s = status is 'A' or 'D' ? status : 'M';
+            units[(kind, unit)] = units.TryGetValue((kind, unit), out var had) && had != s ? 'M' : s;
+        }
+        if (units.Count == 0) return "Darg: nothing changed";
+        var parts = new List<string>();
+        foreach (var kind in KindOrder)
+        {
+            var mine = units.Where(u => u.Key.Kind == kind).Select(u => u.Value).ToList();
+            if (mine.Count == 0) continue;
+            var added = mine.Count(s => s == 'A');
+            var changedN = mine.Count(s => s == 'M');
+            var deleted = mine.Count(s => s == 'D');
+            if (added > 0) parts.Add($"{added} new {Plural(kind, added)}");
+            if (changedN > 0) parts.Add($"{Count(changedN, kind)} changed");
+            if (deleted > 0) parts.Add($"{Count(deleted, kind)} deleted");
+        }
+        return "Darg: " + string.Join(", ", parts);
+    }
+
+    static readonly string[] KindOrder = ["card", "board", "note", "report", "mistake log", "artifact", "agent", "chat", "flow", "conflict record", "conflict copy", "file"];
+
+    static (string Kind, string Unit) KindOf(string path)
+    {
+        if (MineCopy.Is(path)) return ("conflict copy", path);
+        var seg = path.Split('/');
+        var top = seg[0].ToLowerInvariant();
+        switch (top)
+        {
+            case "tasks":
+                return seg.Length >= 4 && seg[2] == "items" && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? ("card", path) : ("board", seg.Length > 1 ? seg[1] : path);
+            case "notes": return ("note", path);
+            case "reports": return ("report", path);
+            case "mistakes": return ("mistake log", path);
+            case "artifacts": return ("artifact", path);
+            case "agents": return ("agent", seg.Length > 1 ? seg[1] : path);
+            case "chats": return ("chat", seg.Length > 1 ? seg[1] : path);
+            case "flows": return ("flow", path);
+            case "sync": return ("conflict record", path);
+            default: return ("file", path);
+        }
+    }
+
+    static string Plural(string kind, int n) => n == 1 ? kind : kind.EndsWith('y') ? kind[..^1] + "ies" : kind + "s";
+
+    static string Count(int n, string kind) => $"{n} {Plural(kind, n)}";
+
+    static List<(char Status, string Path)> Changes(string nameStatusZ)
+    {
+        var parts = nameStatusZ.Split('\0');
+        var list = new List<(char, string)>();
+        for (var i = 0; i + 1 < parts.Length; i += 2)
+            if (parts[i].Length > 0) list.Add((parts[i][0], parts[i + 1]));
+        return list;
+    }
+
+    static List<string> Paths(string z) => z.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim('\n')).Where(p => p.Length > 0).ToList();
+
+    static string FirstLine(GitReply reply) => reply.TimedOut ? "git took too long" : FirstLine(reply.Error + "\n" + reply.Output);
+
+    static string FirstLine(string said) =>
+        said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.StartsWith("fatal: ", StringComparison.Ordinal) ? l["fatal: ".Length..] : l.StartsWith("error: ", StringComparison.Ordinal) ? l["error: ".Length..] : l)
+            .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal) && !l.StartsWith("To ", StringComparison.Ordinal)) ?? "git gave no reason";
+
+    // ----- git -----
+
+    static (int Code, string Out, string Err) Git(string folder, params string[] args)
+    {
+        var (code, output, error) = RunGit(folder, args);
+        return (code, output is null ? "" : Encoding.UTF8.GetString(output), error);
+    }
+
+    /// <summary>A blob's bytes (<c>:2:path</c> for ours, <c>:3:</c> theirs, <c>:1:</c> the ancestor); null when that stage
+    /// has none (that side deleted it).</summary>
+    static byte[]? Blob(string folder, string spec)
+    {
+        var (code, output, _) = RunGit(folder, "cat-file", "blob", spec);
+        return code == 0 ? output : null;
+    }
+
+    static (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        try
+        {
+            using var p = Process.Start(psi)!;
+            using var buffer = new MemoryStream();
+            var copy = p.StandardOutput.BaseStream.CopyToAsync(buffer);
+            var error = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(TimeSpan.FromSeconds(60)))
+            {
+                try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                return (-1, null, "git took too long");
+            }
+            p.WaitForExit();
+            copy.Wait();
+            return (p.ExitCode, buffer.ToArray(), error.Result);
+        }
+        catch (System.ComponentModel.Win32Exception) { return (-1, null, "git isn't installed or isn't on PATH"); }
+    }
+}
