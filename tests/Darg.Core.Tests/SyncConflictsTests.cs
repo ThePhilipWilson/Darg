@@ -188,20 +188,11 @@ public class SyncConflictsTests : IDisposable
     static SyncConflict Row(string path, DateTimeOffset when, MachineMark mine, MachineMark theirs) =>
         new(path, when, ConflictKind.Edited, theirs, mine, [SyncConflicts.MineName(path)]);
 
-    static string Record(params SyncConflict[] rows)
-    {
-        var root = Path.Combine(Path.GetTempPath(), "darg-sync-rec-" + Guid.NewGuid().ToString("N")[..8]);
-        try
+    static string Record(params SyncConflict[] rows) =>
+        new System.Text.Json.Nodes.JsonObject
         {
-            foreach (var r in rows)
-            {
-                var other = new SyncSides(r.Path, SyncSide.Text("mine", r.Mine), SyncSide.Text("theirs", r.Theirs));
-                SyncConflicts.Keep(root, other, r.When);
-            }
-            return File.Exists(SyncConflicts.FileIn(root)) ? File.ReadAllText(SyncConflicts.FileIn(root)) : "";
-        }
-        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
-    }
+            ["conflicts"] = new System.Text.Json.Nodes.JsonArray(rows.Select(r => (System.Text.Json.Nodes.JsonNode)r.ToJson()).ToArray()),
+        }.ToJsonString();
 
     static List<string> Paths(string json) => Rows(json).Select(r => r.Path).ToList();
 
