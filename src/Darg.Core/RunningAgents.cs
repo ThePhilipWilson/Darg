@@ -1,0 +1,200 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Darg.Core;
+
+/// <summary>One agent that was running (WOR-0259): enough to say what it was and to start it again when its own record is
+/// gone (a task agent's record goes once it stops, WOR-0183), kept in <see cref="RunningAgents"/>.</summary>
+public sealed class RunningEntry
+{
+    public string Id { get; set; } = "";
+    /// <summary>The project's id, and its name as it showed.</summary>
+    public string Project { get; set; } = "";
+    public string ProjectName { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Card { get; set; }
+    public string? Purpose { get; set; }
+    /// <summary>Claude's session id: what a restart resumes.</summary>
+    public string? Session { get; set; }
+    public string Cwd { get; set; } = "";
+    /// <summary>What it was first asked, cut to <see cref="RunningAgents.PromptLength"/> characters.</summary>
+    public string Prompt { get; set; } = "";
+    /// <summary>When it was first seen running in that run of Darg.</summary>
+    public DateTimeOffset Since { get; set; }
+    /// <summary>Its record as it was then, with no transcript but its first message: what a restart lists again when the
+    /// agent's own file is gone. Paths in it are this machine's (the file is in the instance folder, which is this machine's).</summary>
+    public AgentRecord? Record { get; set; }
+}
+
+/// <summary>Which agents are running, kept on disk as they start and stop (WOR-0259): after Darg crashed on 2026-12-01 the
+/// Agents list was empty in every project, because a card agent's record is deleted once it stops (WOR-0183) and nothing
+/// else said what had been running. <c>running-agents.json</c> in the instance folder holds this run's running agents; a
+/// crash or close leaves it as it was, so when Darg starts again (<see cref="Start"/>) what it holds is moved into
+/// <c>was-running.json</c>, which each project's Agents view lists with Restart until dismissed. Written off the caller's
+/// thread, in order, whole each time (a temp file moved over), so a crash leaves the last complete write.</summary>
+public sealed class RunningAgents
+{
+    public const string FileName = "running-agents.json", WasFileName = "was-running.json";
+    /// <summary>How much of an agent's first message is kept.</summary>
+    public const int PromptLength = 2000;
+
+    static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+    static readonly ConcurrentDictionary<string, RunningAgents> Opened = new(StringComparer.OrdinalIgnoreCase);
+
+    readonly string _folder;
+    readonly object _gate = new();
+    readonly Dictionary<string, RunningEntry> _now = new(StringComparer.Ordinal);
+    readonly List<RunningEntry> _was;
+    bool _frozen;
+    Task _writer = Task.CompletedTask;
+
+    RunningAgents(string folder, List<RunningEntry> was)
+    {
+        _folder = folder;
+        _was = was;
+    }
+
+    public string RunningFile => Path.Combine(_folder, FileName);
+    public string WasFile => Path.Combine(_folder, WasFileName);
+
+    static string Key(string? instanceFolder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder()));
+
+    /// <summary>Darg is starting: what the last run left in the running file (it crashed or closed with them running) joins
+    /// those not yet seen to, and this run's record starts empty.</summary>
+    public static RunningAgents Start(string? instanceFolder = null)
+    {
+        var folder = Key(instanceFolder);
+        if (Opened.TryGetValue(folder, out var old)) old.Freeze(); // a reopen in the same process: the old one writes no more
+        var was = Read(Path.Combine(folder, WasFileName));
+        foreach (var e in Read(Path.Combine(folder, FileName)))
+        {
+            was.RemoveAll(w => w.Id == e.Id); // the newer run's account of it stands
+            was.Add(e);
+        }
+        var log = new RunningAgents(folder, was);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            WriteFile(log.WasFile, was);
+            File.Delete(log.RunningFile);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Opened[folder] = log;
+        return log;
+    }
+
+    /// <summary>This run's record for the instance, started on first use.</summary>
+    public static RunningAgents For(string? instanceFolder = null)
+    {
+        var folder = Key(instanceFolder);
+        return Opened.TryGetValue(folder, out var log) ? log : Start(folder);
+    }
+
+    /// <summary>An agent is running (at work, waiting on the person mid-turn, or waiting on a background task of its own).
+    /// Keeps <see cref="RunningEntry.Since"/> from its first note; writes only when what is kept changes.</summary>
+    public void Running(RunningEntry e)
+    {
+        lock (_gate)
+        {
+            if (_frozen) return;
+            if (_now.TryGetValue(e.Id, out var had))
+            {
+                e.Since = had.Since;
+                if (had.Session == e.Session && had.Name == e.Name && had.Cwd == e.Cwd && had.Card == e.Card) return;
+            }
+            _now[e.Id] = e;
+        }
+        WriteLater();
+    }
+
+    /// <summary>It stopped (its turn ended, it was closed or forgotten): no longer running.</summary>
+    public void Stopped(string id)
+    {
+        lock (_gate)
+        {
+            if (_frozen || !_now.Remove(id)) return;
+        }
+        WriteLater();
+    }
+
+    /// <summary>Darg is closing: what is running now stays in the file, as a crash leaves it, so the next start lists it.
+    /// Agents ending as the app goes no longer take themselves off.</summary>
+    public void Freeze()
+    {
+        lock (_gate) _frozen = true;
+        Flush();
+    }
+
+    /// <summary>The agents running now, as the file has them.</summary>
+    public IReadOnlyList<RunningEntry> Now() { lock (_gate) return [.. _now.Values]; }
+
+    /// <summary>What a project had running when Darg last stopped and hasn't been seen to, oldest first.</summary>
+    public IReadOnlyList<RunningEntry> WasRunning(string projectId)
+    {
+        lock (_gate) return _was.Where(e => e.Project == projectId).OrderBy(e => e.Since).ToList();
+    }
+
+    /// <summary>Seen to: restarted, or dismissed. Null <paramref name="id"/>: every one of the project's.</summary>
+    public void Dismiss(string projectId, string? id = null)
+    {
+        lock (_gate)
+        {
+            if (_was.RemoveAll(e => e.Project == projectId && (id is null || e.Id == id)) == 0) return;
+        }
+        WriteLater();
+    }
+
+    /// <summary>Wait for the writes asked for so far (closing, and tests).</summary>
+    public void Flush(TimeSpan? timeout = null)
+    {
+        Task w;
+        lock (_gate) w = _writer;
+        try { w.Wait(timeout ?? TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+    }
+
+    void WriteLater()
+    {
+        lock (_gate) _writer = _writer.ContinueWith(_ => WriteNow(), TaskScheduler.Default);
+    }
+
+    void WriteNow()
+    {
+        List<RunningEntry> now, was;
+        lock (_gate) { now = [.. _now.Values.OrderBy(e => e.Since)]; was = [.. _was]; }
+        try
+        {
+            Directory.CreateDirectory(_folder);
+            WriteFile(RunningFile, now);
+            WriteFile(WasFile, was);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next write tries again */ }
+    }
+
+    static void WriteFile(string path, List<RunningEntry> entries)
+    {
+        if (entries.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(entries, Json));
+        File.Move(tmp, path, overwrite: true); // never a half-written file
+    }
+
+    /// <summary>The entries in a file; none when it's missing or won't read (a half-written one never replaces a whole one).</summary>
+    public static List<RunningEntry> Read(string path)
+    {
+        try
+        {
+            return File.Exists(path) && JsonSerializer.Deserialize<List<RunningEntry>>(File.ReadAllText(path), Json) is { } list
+                ? list.Where(e => e.Id.Length > 0).ToList() : [];
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>A first message as kept: whole up to <see cref="PromptLength"/>, then cut with an ellipsis.</summary>
+    public static string Clip(string? prompt) =>
+        prompt is null ? "" : prompt.Length <= PromptLength ? prompt : prompt[..PromptLength] + "…";
+}

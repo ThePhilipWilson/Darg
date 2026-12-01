@@ -100,7 +100,7 @@ public sealed class AgentRecord
     public List<ItemRecord> Items { get; set; } = [];
 
     /// <summary>A copy with lists of its own (the items themselves are shared: nothing changes one once made).</summary>
-    internal AgentRecord Clone()
+    public AgentRecord Clone()
     {
         var c = (AgentRecord)MemberwiseClone();
         c.Args = [.. Args];

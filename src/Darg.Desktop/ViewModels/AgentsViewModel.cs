@@ -21,8 +21,9 @@ public partial class AgentsViewModel : ObservableObject
         _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
         _reports = ReportStore.FolderFor(project.Id);
         SelectedRepo = RepoChoices.FirstOrDefault();
-        Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); };
+        Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
         foreach (var r in AgentStore.List(_store)) Add(new AgentViewModel(r, _store), select: false);
+        LoadWasRunning(); // WOR-0259: what was running when Darg last stopped, to restart
         // agents waiting to start when Darg last closed wait again, first asked first (WOR-0245)
         // once the agents cut off mid-turn have resumed (RefreshCards, as the boards are read), so they count; a project
         // with no boards has none to resume
@@ -129,6 +130,7 @@ public partial class AgentsViewModel : ObservableObject
     {
         a.Gone = true; // nothing writes it back now
         a.End();
+        _running.Stopped(a.Id); // WOR-0259
         Agents.Remove(a);
         Fill();
         if (Selected == a) Selected = Agents.FirstOrDefault();
@@ -285,6 +287,7 @@ public partial class AgentsViewModel : ObservableObject
         if (a is null) return;
         a.Gone = true; // its session's end, which arrives after this, mustn't save it back
         a.End();
+        _running.Stopped(a.Id); // WOR-0259: not running now
         _forgottenAt[a.Id] = DateTime.Now; // a read of the store already under way still has it (AGE-0007)
         AgentStore.Delete(_store, a.Id);
         Agents.Remove(a);
@@ -483,8 +486,14 @@ public partial class AgentsViewModel : ObservableObject
         if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
+        NoteRunning(agent); // WOR-0259: kept on disk while it runs, so a crash leaves a record of it
         agent.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.Background) or nameof(AgentViewModel.SessionId))
+            {
+                NoteRunning(agent);
+                RefreshWasRunning();
+            }
             if (e.PropertyName == nameof(AgentViewModel.CanContinueAfterReset)) AnyOutOfUsage = Agents.Any(a => a.CanContinueAfterReset);
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && SortByStatus) Resort();
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) or nameof(AgentViewModel.Background) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
@@ -930,8 +939,9 @@ public partial class AgentViewModel : ObservableObject
     public event Action<bool>? TurnEnded;
     [ObservableProperty] public partial string Name { get; set; }
     public string Cwd { get; }
-    /// <summary>Claude Code's id for the conversation: what --resume takes.</summary>
-    public string? SessionId { get; private set; }
+    /// <summary>Claude Code's id for the conversation: what --resume takes.
+    /// Raises PropertyChanged, so the record of running agents (WOR-0259) has a fresh session's id.</summary>
+    public string? SessionId { get; private set => SetProperty(ref field, value); }
     /// <summary>Where this agent is saved (set by its owner); null: not saved.</summary>
     public string? StoreFolder { get; set; }
     /// <summary>Where it's saved now, asked on every save (a Fettle chat's follows the project it joins, AGE-0003): a
@@ -1888,15 +1898,37 @@ public partial class AgentViewModel : ObservableObject
             // the record is a snapshot taken here; it is written in the background (WOR-0076)
             SavedUpdated = SaveAskedAt;
             _machine ??= _here; // a record from before machines were marked was this machine's (AGE-0006)
-            AgentStore.SaveLater(StoreFolder, new AgentRecord
-            {
-                Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
-                Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
-                NoHooks = NoHooks, Pending = PendingMessage ?? _foreignPending, Machine = _machine, TurnStarted = _turnStarted,
-                Created = _created, Updated = SavedUpdated, Items = Items.Select(ToRecord).OfType<ItemRecord>().ToList(),
-            });
+            AgentStore.SaveLater(StoreFolder, Record(Items.Select(ToRecord).OfType<ItemRecord>().ToList()));
         }
         catch (Exception) { /* a failed save must never take the agent down */ }
+    }
+
+    /// <summary>Its record as saved, holding <paramref name="items"/> as its transcript.</summary>
+    AgentRecord Record(List<ItemRecord> items) => new()
+    {
+        Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
+        Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
+        NoHooks = NoHooks, Pending = PendingMessage ?? _foreignPending, Machine = _machine, TurnStarted = _turnStarted,
+        Created = _created, Updated = SavedUpdated, Items = items,
+    };
+
+    /// <summary>Running here (WOR-0259, <see cref="RunningAgents"/>): at work, waiting on the person mid-turn, or waiting on a
+    /// background task of its own. Not one waiting to start, which its record keeps (WOR-0245), nor another machine's.</summary>
+    public bool RunningHere => !Gone && !RunningElsewhere && (State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou || InBackground);
+
+    /// <summary>What <see cref="RunningAgents"/> keeps of it: who it is, what it was asked, its session, and its record with
+    /// only that first message, so it can be listed again after a crash even once its own file is gone.</summary>
+    public RunningEntry AsRunning(string projectId, string projectName)
+    {
+        var first = Items.OfType<UserItem>().FirstOrDefault()?.Text;
+        var record = Record(first is null ? [] : [new() { Kind = "user", Text = RunningAgents.Clip(first) }]);
+        record.Pending = null;
+        record.TurnStarted = null;
+        return new()
+        {
+            Id = Id, Project = projectId, ProjectName = projectName, Name = Name, Card = CardId, Purpose = Purpose, Session = SessionId,
+            Cwd = Cwd, Prompt = RunningAgents.Clip(first), Since = DateTimeOffset.Now, Record = record,
+        };
     }
 
     static ItemRecord? ToRecord(TranscriptItem i) => i switch
@@ -1937,9 +1969,13 @@ public partial class AgentViewModel : ObservableObject
     void On(AgentEvent e)
     {
         using var timing = StallWatch.Shared.Section("Agent event " + e.GetType().Name);
-        if (e is TurnFinished used) NoteTokens(used);
+        if (e is TurnFinished { NoTurn: false } used) NoteTokens(used);
         switch (e)
         {
+            // WOR-0259: a task notification Claude Code took without a turn (a resumed session's leftover background task
+            // reported stopped, before it reads the message it was resumed with): the turn under way goes on
+            case TurnFinished { NoTurn: true }:
+                break;
             case SessionStarted s:
                 // what it is, for agents.log's summary (WOR-0224): a chat with Wrap set is one of Fettle's
                 _session?.Timings?.Describe(Purpose ?? (Wrap is not null ? "fettle" : AgentPurposes.Chat));

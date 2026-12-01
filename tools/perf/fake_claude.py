@@ -17,6 +17,9 @@ FAKE_LOG      a file: each start (its args and folder), each message it is sent,
 FAKE_NO_SESSION  1 / result, exit or turn: refuse every --resume, as Claude Code does for a conversation it hasn't got
               (AGE-0002; the shapes are described where it's read), logging "refused"; missing: refuse (as result does)
               only a --resume whose conversation file isn't under this folder's key, as the real CLI decides (AGE-0009)
+FAKE_RESUME_NOTICE  1: a --resume first reports a background task left over from the process before as stopped, as
+              Claude Code 2.1.326 did on 2026-12-01 (WOR-0259): an init line, then a result line with num_turns 0, no API
+              time and origin {"kind": "task-notification"}, before it reads the message it was resumed with
 FAKE_PICK_SECONDS  a model pick's question (WOR-0233) waits this long before it answers, then logs "answer", so a
               test can see what an agent did while its model was being picked
 
@@ -234,6 +237,15 @@ if refuse and "--resume" in args and refuse != "turn":
               "num_turns": 0, "stop_reason": None, "session_id": gone, "total_cost_usd": 0, "permission_denials": [],
               "errors": [reason], "result_index": 0})
     sys.exit(1)
+
+# FAKE_RESUME_NOTICE (WOR-0259): the stopped background task's account, which ends no turn, ahead of the message
+if os.environ.get("FAKE_RESUME_NOTICE") == "1" and "--resume" in args:
+    time.sleep(0.3)  # the host has sent its message by now, as Darg had on 2026-12-01
+    emit({"type": "system", "subtype": "init", "session_id": sid, "model": "fake", "cwd": os.getcwd(),
+          "apiKeySource": "none", "permissionMode": "auto", "mcp_servers": []})
+    emit({"type": "result", "subtype": "success", "is_error": False, "duration_ms": 150, "duration_api_ms": 0, "num_turns": 0,
+          "result": "", "stop_reason": None, "session_id": sid, "total_cost_usd": 0, "origin": {"kind": "task-notification"}})
+    log("resume-notice", session=sid)
 
 rate = float(os.environ.get("FAKE_RATE", "5"))
 seconds = float(os.environ.get("FAKE_SECONDS", "60"))

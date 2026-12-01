@@ -141,6 +141,11 @@ public sealed record TurnFinished(bool IsError, string Text, double? CostUsd) : 
     public IReadOnlyList<ModelTokens> Totals { get; init; } = [];
     /// <summary>What this turn alone used, per model: set by <see cref="AgentSession"/> from <see cref="Totals"/>.</summary>
     public IReadOnlyList<ModelTokens> Used { get; init; } = [];
+    /// <summary>Not the end of a turn (WOR-0259): Claude Code's account of a task notification it took without calling the
+    /// model (<c>num_turns</c> 0, <c>origin.kind</c> task-notification). A session resumed with a background task left over
+    /// from the process before reports that task stopped this way, before it reads the message it was resumed with
+    /// (measured on 2.1.326, 2026-12-01), so taken as the turn's end it ended a carried-on card agent's turn as it began.</summary>
+    public bool NoTurn { get; init; }
 }
 public sealed record SessionExited(int ExitCode, string Stderr) : AgentEvent;
 /// <summary>The session's background tasks still running (WOR-0255): a Bash run in the background, a Monitor, a
@@ -237,10 +242,20 @@ public static class StreamParser
                 var text = Str(m["result"]) is { Length: > 0 } said ? said
                     : string.Join(" ", (m["errors"] as JsonArray ?? []).Select(Str).OfType<string>());
                 yield return new TurnFinished((bool?)m["is_error"] ?? false, text, (double?)m["total_cost_usd"])
-                    { Totals = ModelTokens.FromModelUsage(m["modelUsage"]) };
+                {
+                    Totals = ModelTokens.FromModelUsage(m["modelUsage"]),
+                    // WOR-0259: no model turn, for a task notification (a resumed session's background task reported stopped)
+                    NoTurn = IsNoTurn(m),
+                };
                 break;
         }
     }
+
+    /// <summary>A result line that ends no turn (WOR-0259, <see cref="TurnFinished.NoTurn"/>): a task notification taken
+    /// without calling the model.</summary>
+    public static bool IsNoTurn(JsonObject m) =>
+        !((bool?)m["is_error"] ?? false) && Number(m["num_turns"]) == 0
+        && m["origin"] is JsonObject origin && Str(origin["kind"]) == "task-notification";
 
     // tolerant reads for the rate_limit_event, whose fields have changed shape between CLI versions
     static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;

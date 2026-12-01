@@ -1,0 +1,106 @@
+using Darg.Core;
+
+namespace Darg.Core.Tests;
+
+/// <summary>WOR-0259: which agents are running is kept on disk, so a crash leaves a record of them; and the line a resumed
+/// session sends first for a leftover background task ends no turn.</summary>
+public class RunningAgentsTests : IDisposable
+{
+    readonly string _home = Path.Combine(Path.GetTempPath(), "darg-running-" + Guid.NewGuid().ToString("N"));
+
+    public RunningAgentsTests() => Directory.CreateDirectory(_home);
+    public void Dispose() { try { Directory.Delete(_home, true); } catch (IOException) { } }
+
+    static RunningEntry Entry(string id, string project = "proj", string? session = "s-" + "1") => new()
+    {
+        Id = id, Project = project, ProjectName = "Proj", Name = id + " work", Card = "WOR-0001", Purpose = "work", Session = session,
+        Cwd = "D:/repo", Prompt = "fix it", Since = DateTimeOffset.Now,
+        Record = new AgentRecord { Id = id, Name = id + " work", Cwd = "D:/repo", CardId = "WOR-0001", SessionId = session, Items = [new() { Kind = "user", Text = "fix it" }] },
+    };
+
+    [Fact]
+    public void What_was_running_when_the_run_ended_is_listed_next_start_and_nothing_else()
+    {
+        var run = RunningAgents.Start(_home);
+        run.Running(Entry("a"));
+        run.Running(Entry("b"));
+        run.Running(Entry("c", project: "other"));
+        run.Stopped("b"); // its turn ended
+        run.Flush();
+        Assert.Equal(["a", "c"], RunningAgents.Read(run.RunningFile).Select(e => e.Id).Order());
+
+        // a crash: nothing more is written, and the next start reads what the file holds
+        var next = RunningAgents.Start(_home);
+        Assert.Equal(["a"], next.WasRunning("proj").Select(e => e.Id));
+        Assert.Equal(["c"], next.WasRunning("other").Select(e => e.Id));
+        Assert.False(File.Exists(next.RunningFile)); // this run's record starts empty
+        var kept = next.WasRunning("proj")[0];
+        Assert.Equal("s-1", kept.Session);
+        Assert.Equal("fix it", kept.Record!.Items.Single().Text);
+        Assert.Equal("WOR-0001", kept.Record.CardId);
+    }
+
+    [Fact]
+    public void Not_seen_to_it_is_still_listed_after_another_restart_until_dismissed()
+    {
+        RunningAgents.Start(_home).Running(Entry("a"));
+        RunningAgents.For(_home).Flush();
+        RunningAgents.Start(_home);
+        var third = RunningAgents.Start(_home); // restarted again without restarting or dismissing it
+        Assert.Single(third.WasRunning("proj"));
+        third.Dismiss("proj", "a");
+        third.Flush();
+        Assert.Empty(RunningAgents.Start(_home).WasRunning("proj"));
+    }
+
+    [Fact]
+    public void Closing_freezes_the_record_so_agents_ending_as_the_app_goes_stay_listed()
+    {
+        var run = RunningAgents.Start(_home);
+        run.Running(Entry("a"));
+        run.Freeze();
+        run.Stopped("a"); // its session ending as Darg closes
+        Assert.Single(RunningAgents.Start(_home).WasRunning("proj"));
+    }
+
+    [Fact]
+    public void An_entry_noted_again_keeps_when_it_was_first_seen_running()
+    {
+        var run = RunningAgents.Start(_home);
+        var first = Entry("a");
+        first.Since = new DateTimeOffset(2026, 12, 1, 5, 0, 0, TimeSpan.Zero);
+        run.Running(first);
+        run.Running(Entry("a", session: "s-2")); // a fresh session: written again, still since 05:00
+        run.Flush();
+        var e = Assert.Single(RunningAgents.Read(run.RunningFile));
+        Assert.Equal("s-2", e.Session);
+        Assert.Equal(first.Since, e.Since);
+    }
+
+    [Fact]
+    public void A_file_that_will_not_read_is_none_and_a_long_prompt_is_clipped()
+    {
+        File.WriteAllText(Path.Combine(_home, RunningAgents.FileName), "{ half written");
+        Assert.Empty(RunningAgents.Start(_home).WasRunning("proj"));
+        var clipped = RunningAgents.Clip(new string('x', RunningAgents.PromptLength + 50));
+        Assert.Equal(RunningAgents.PromptLength + 1, clipped.Length);
+        Assert.EndsWith("…", clipped);
+    }
+
+    // ---- the resume's task notification (measured on Claude Code 2.1.326, 2026-12-01)
+
+    [Fact]
+    public void A_task_notification_taken_without_a_turn_is_marked_as_ending_none()
+    {
+        var notice = Assert.IsType<TurnFinished>(Assert.Single(StreamParser.Parse(
+            """{"type":"result","subtype":"success","is_error":false,"duration_api_ms":0,"num_turns":0,"result":"","total_cost_usd":0,"origin":{"kind":"task-notification"}}""")));
+        Assert.True(notice.NoTurn);
+        // a real turn's end, a self-started turn that called the model, and a failure all still end a turn
+        Assert.False(Assert.IsType<TurnFinished>(Assert.Single(StreamParser.Parse(
+            """{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"banana","total_cost_usd":0.001}"""))).NoTurn);
+        Assert.False(Assert.IsType<TurnFinished>(Assert.Single(StreamParser.Parse(
+            """{"type":"result","subtype":"success","is_error":false,"num_turns":2,"result":"took it","origin":{"kind":"task-notification"}}"""))).NoTurn);
+        Assert.False(Assert.IsType<TurnFinished>(Assert.Single(StreamParser.Parse(
+            """{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found"],"origin":{"kind":"task-notification"}}"""))).NoTurn);
+    }
+}

@@ -28,6 +28,8 @@ public partial class MainViewModel : ObservableObject
     {
         // before anything opens a path: a project's working files move into .darg in its repo (WOR-0144)
         try { Moved = ProjectData.Migrate(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        // WOR-0259: what the last run left running (a crash or close) becomes each project's "was running" list
+        RunningAgents.Start();
         var config = InstanceConfig.Load();
         InstanceFile = InstanceConfig.FilePath();
         foreach (var p in config.Projects) Projects.Add(Make(p));
@@ -387,6 +389,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Save every agent (on closing, so nothing since the last turn is lost).</summary>
     public void SaveAll()
     {
+        RunningAgents.For().Freeze(); // WOR-0259: agents ending as the app goes stay on record as running, as after a crash
         foreach (var p in Projects) p.Agents?.SaveAll();
         Mascot.SaveAll();
         AgentStore.Flush(); // saves are written in the background: all of them before the app goes

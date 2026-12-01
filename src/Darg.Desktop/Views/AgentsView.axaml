@@ -39,6 +39,40 @@
         </Button>
         <ScrollViewer>
         <StackPanel>
+        <!-- WOR-0259: what was running when Darg last stopped (a crash or close), each with Restart, until dismissed -->
+        <Border IsVisible="{Binding HasWasRunning}" Margin="8,8,8,2" Padding="8,6" CornerRadius="6" BorderThickness="1"
+                BorderBrush="{DynamicResource Warn}" AutomationProperties.Name="Was running">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding WasRunningTitle}" Classes="small" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button Content="↻ Restart all" FontSize="11" Padding="6,1" MinHeight="0"
+                      Command="{Binding RestartAllWasRunningCommand}" IsVisible="{Binding CanRestartAll}"
+                      AutomationProperties.Name="Restart all that were running"
+                      ToolTip.Tip="Restart every agent below that isn't running: each resumes its own Claude session with a carry-on message."/>
+              <Button Content="Dismiss" FontSize="11" Padding="6,1" MinHeight="0" Background="Transparent"
+                      Command="{Binding DismissWasRunningCommand}" AutomationProperties.Name="Dismiss was running"
+                      ToolTip.Tip="Done with this list: it goes. The agents stay as they are."/>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding WasRunning}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WasRunningRow">
+                  <DockPanel Margin="0,2">
+                    <Button DockPanel.Dock="Right" Content="↻ Restart" FontSize="11" Padding="6,1" MinHeight="0" VerticalAlignment="Top"
+                            IsVisible="{Binding CanRestart}"
+                            Command="{Binding $parent[UserControl].((vm:AgentsViewModel)DataContext).RestartWasRunningCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Title, StringFormat='Restart {0}'}"
+                            ToolTip.Tip="Resume its Claude session with a carry-on message (listed again if its record had gone)"/>
+                    <StackPanel Spacing="1" ToolTip.Tip="{Binding Prompt}">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Detail}" Classes="dim small" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Now}" Classes="dim small" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
         <DockPanel Margin="12,6,8,0">
           <ToggleButton DockPanel.Dock="Right" Content="By status" FontSize="11" Padding="6,1" MinHeight="0" Background="Transparent"
                         IsChecked="{Binding SortByStatus}" Margin="0,0,4,0" AutomationProperties.Name="Sort agents by status"

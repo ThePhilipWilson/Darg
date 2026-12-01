@@ -104,7 +104,7 @@ public sealed class AgentTimings
                 _textShown = true;
                 Mark($"first text shown ({lag.TotalMilliseconds:0} ms after it was read)");
                 break;
-            case TurnFinished:
+            case TurnFinished { NoTurn: false }:
                 _turnsShown++;
                 Mark($"turn {_turnsShown} shown ({lag.TotalMilliseconds:0} ms after it was read, the turn's longest wait {_lagMax.TotalMilliseconds:0} ms)");
                 _textShown = false;
@@ -206,6 +206,9 @@ public sealed class AgentTimings
                     break;
                 case "control_request" when Str(m["request"]?["subtype"]) == "can_use_tool":
                     Mark($"permission asked {Str(m["request"]?["tool_name"])} ({Str(m["request_id"])})");
+                    break;
+                case "result" when StreamParser.IsNoTurn(m): // WOR-0259: not the turn's end
+                    Mark("task notification taken without a turn");
                     break;
                 case "result":
                     EndTurn(m);
