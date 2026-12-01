@@ -71,6 +71,19 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** 10 minutes, holding only for agents mid-turn (`LeavingWait.Limit`, settable) (decided by agent, LEA-0004, 2026-12-01)
 
+### Where does the push step send a card branch with no upstream?
+- **Where card branches already travel (`CardTravel.RemoteFor`)**: a private repo's origin, a public repo's private `darg` remote, nowhere when gh can't say which; a card branch that does track a remote branch goes there. One rule for card branches whoever pushes them, and work in progress never lands on a public origin.
+- **Only card branches with an upstream**: the strictest reading of "its own upstream", but card agents' branches never get one (AGE-0008 pushes them without `-u`), so nothing would ever be pushed and every card branch line would stay.
+- **Origin, same name**: simple, but a public repo's origin would get work in progress.
+
+**Answer:** Where card branches already travel (`CardTravel.RemoteFor`) (decided by agent, LEA-0002, 2026-12-01)
+
+### How does a failed push show?
+- **Its own kind per cause, in place of the line it was meant to fix**: `Behind` (the remote moved on), `SignIn`, `Offline` (no answer in 15 seconds, or unreachable; the only one a later push may fix) and `PushRejected` (a hook, a protected branch, nowhere safe to push). Once a remote hasn't answered, the repo's other pushes to it aren't tried, so a dead network costs one wait per remote.
+- **One `PushFailed` kind with git's message**: fewer kinds, but the panel couldn't offer push again only where it might help.
+
+**Answer:** Its own kind per cause, in place of the line it was meant to fix (decided by agent, LEA-0002, 2026-12-01)
+
 ## Design
 
 ### What it builds on

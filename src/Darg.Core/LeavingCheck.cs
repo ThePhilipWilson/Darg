@@ -21,12 +21,28 @@ public enum LeavingKind
     DargUncommitted,
     /// <summary>Commits on the <c>.darg</c> branch not pushed.</summary>
     DargUnpushed,
+    /// <summary>The push step's push was refused because the remote's branch has moved on: this machine is behind it.</summary>
+    Behind,
+    /// <summary>The push step's push was refused for another reason (a hook, a protected branch, nowhere safe to push).</summary>
+    PushRejected,
+    /// <summary>The push step couldn't sign in to the remote.</summary>
+    SignIn,
+    /// <summary>The push step couldn't reach the remote, or it didn't answer in time.</summary>
+    Offline,
 }
 
 /// <summary>One thing that won't be on the other machine: the project, the repo (its path; an agent's repo or "" for an
 /// agent, the <c>.darg</c> folder for its lines), the kind, a sentence saying it, and whether a push would fix it (only
-/// where the repo's commit rule is <c>push</c> and it has a remote; <c>.darg</c> when the project has a remote for it).</summary>
-public sealed record LeavingFinding(string Project, string Repo, LeavingKind Kind, string Sentence, bool FixableByPush);
+/// where the repo's commit rule is <c>push</c> and it has a remote; <c>.darg</c> when the project has a remote for it).
+/// <see cref="Branch"/> is the branch it is about, for the lines about one.</summary>
+public sealed record LeavingFinding(string Project, string Repo, LeavingKind Kind, string Sentence, bool FixableByPush, string? Branch = null);
+
+/// <summary>A branch the push step pushed: the repo, the branch, where it went (<c>origin/main</c>) and how many commits.</summary>
+public sealed record LeavingPushed(string Repo, string Branch, string To, int Commits);
+
+/// <summary>What the push step did: the findings left once it had pushed (the check read again, with a line for each
+/// push that failed in place of the line it was meant to fix), and what it pushed.</summary>
+public sealed record LeavingPushResult(List<LeavingFinding> Findings, List<LeavingPushed> Pushed);
 
 /// <summary>A card's branch in a repo, with how many of its commits no remote has.</summary>
 public sealed record LeavingBranch(string Name, int Unpushed);
@@ -70,8 +86,8 @@ public sealed record LeavingState(string Project, IReadOnlyList<LeavingRepo> Rep
     LeavingDarg? Darg = null, string? OtherMachine = null);
 
 /// <summary>The leaving check's report (LEA-0001): what in a project won't reach the other machine, from data read
-/// beforehand, so it is pure. It pushes nothing and commits nothing; <see cref="LeavingFinding.FixableByPush"/> says
-/// what the push step may fix, which is only what the repo's commit rule lets Darg push.</summary>
+/// beforehand, so <see cref="Check"/> is pure. <see cref="LeavingFinding.FixableByPush"/> says what the push step
+/// (<see cref="Push"/>, LEA-0002) may fix, which is only what the repo's commit rule lets Darg push. Nothing here commits.</summary>
 public static class LeavingCheck
 {
     /// <summary>The commit rule the check uses for a repo: the project's rule for that folder, or null for none.</summary>
@@ -92,7 +108,7 @@ public static class LeavingCheck
     static IEnumerable<LeavingFinding> ForRepo(string project, LeavingRepo repo, string there)
     {
         var name = NameOf(repo.Path);
-        LeavingFinding Make(LeavingKind kind, string sentence, bool fixable) => new(project, repo.Path, kind, sentence, fixable);
+        LeavingFinding Make(LeavingKind kind, string sentence, bool fixable, string? branch = null) => new(project, repo.Path, kind, sentence, fixable, branch);
 
         if (repo.Remotes.Count == 0)
         {
@@ -114,18 +130,164 @@ public static class LeavingCheck
             if (s.Upstream is not null && s.Ahead > 0)
                 yield return Make(LeavingKind.Unpushed,
                     $"{name}: {Count(s.Ahead, "commit")} on {s.Branch} {(s.Ahead == 1 ? "isn't" : "aren't")} pushed to {s.Upstream}{WhyNot(repo.Rule)}.",
-                    canPush);
+                    canPush, s.Branch);
             else if (s.Upstream is null && repo.HeadUnpushed is not 0)
                 yield return Make(LeavingKind.NoUpstream,
                     $"{name}: branch {s.Branch} tracks no remote branch{(repo.HeadUnpushed is { } n ? $", and {Count(n, "commit")} on it {(n == 1 ? "is" : "are")} on no remote" : "")}, so {there} won't have it.",
-                    false);
+                    false, s.Branch);
         }
 
         foreach (var b in repo.CardBranches ?? [])
             if (b.Unpushed > 0 && b.Name != s.Branch)
                 yield return Make(LeavingKind.CardBranch,
                     $"{name}: card branch {b.Name} has {Count(b.Unpushed, "commit")} on no remote{WhyNot(repo.Rule)}.",
-                    canPush);
+                    canPush, b.Name);
+    }
+
+    /// <summary>How long one push may take before the remote counts as offline.</summary>
+    public static readonly TimeSpan PushWait = TimeSpan.FromSeconds(15);
+
+    /// <summary><see cref="Push"/> on a pool thread, so the UI thread never waits on the network.</summary>
+    public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null) =>
+        Task.Run(() => Push(state, account, wait, visibility));
+
+    /// <summary>The push step (LEA-0002): in each repo whose rule is <c>push</c> and which has a remote, pushes what the
+    /// check says a push would fix: the checked-out branch to its own upstream, and each card branch with commits on no
+    /// remote to its own upstream, or where card branches travel when it has none (<see cref="CardTravel.RemoteFor"/>: a
+    /// private repo's origin, a public one's private <c>darg</c> remote, nowhere when the repo's visibility is unknown).
+    /// Never forced, signed in as <paramref name="account"/> (the project's GitHub account), each push ended after
+    /// <paramref name="wait"/> (<see cref="PushWait"/>). A refused push, a remote that has moved on, a failed sign-in or no
+    /// answer is a finding, never an exception; once a remote hasn't answered, the repo's other pushes to it aren't tried.
+    /// Then the pushed repos are read again and the check run on them. Runs git, so off the UI thread (<see cref="PushAsync"/>).</summary>
+    /// <param name="visibility">Known already (the tests); null: read through gh, only for a card branch with no upstream.</param>
+    public static LeavingPushResult Push(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null)
+    {
+        var limit = wait ?? PushWait;
+        var there = string.IsNullOrWhiteSpace(state.OtherMachine) ? "the other machine" : state.OtherMachine.Trim();
+        var pushed = new List<LeavingPushed>();
+        var failed = new List<LeavingFinding>();
+        var repos = new List<LeavingRepo>();
+        foreach (var repo in state.Repos)
+        {
+            if (repo.Rule != CommitRule.Push || repo.Remotes.Count == 0) { repos.Add(repo); continue; }
+            var name = NameOf(repo.Path);
+            var offline = new HashSet<string>(StringComparer.Ordinal);
+            var any = false;
+
+            void Send(string branch, int commits, string remote, string remoteRef)
+            {
+                var to = $"{remote}/{(remoteRef.StartsWith("refs/heads/", StringComparison.Ordinal) ? remoteRef["refs/heads/".Length..] : remoteRef)}";
+                var reply = offline.Contains(remote) ? null : Repo.Push(repo.Path, remote, branch, remoteRef, account, limit);
+                var outcome = reply is null ? PushOutcome.Offline : Outcome(reply);
+                if (outcome == PushOutcome.Pushed) { pushed.Add(new LeavingPushed(repo.Path, branch, to, commits)); any = true; return; }
+                if (outcome == PushOutcome.Offline) offline.Add(remote);
+                failed.Add(Failed(state.Project, repo.Path, name, branch, commits, to, there, outcome, reply, limit, account));
+            }
+
+            var s = repo.Status;
+            if (!s.Detached && s.Branch.Length > 0 && s.Upstream is not null && s.Ahead > 0 && Repo.UpstreamOf(repo.Path, s.Branch) is { } up)
+                Send(s.Branch, s.Ahead, up.Remote, up.Ref);
+
+            foreach (var b in repo.CardBranches ?? [])
+            {
+                if (b.Unpushed <= 0 || b.Name == s.Branch) continue;
+                if (Repo.UpstreamOf(repo.Path, b.Name) is { } own) { Send(b.Name, b.Unpushed, own.Remote, own.Ref); continue; }
+                var (remote, why) = CardTravel.RemoteFor(repo.Path, visibility ?? CardTravel.VisibilityOf(repo.Path, account), repo.Rule);
+                if (remote is not null) Send(b.Name, b.Unpushed, remote, $"refs/heads/{b.Name}");
+                else failed.Add(new LeavingFinding(state.Project, repo.Path, LeavingKind.PushRejected,
+                    $"{name}: card branch {b.Name} has {Count(b.Unpushed, "commit")} on no remote, and Darg didn't push it: {why}.", false, b.Name));
+            }
+
+            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
+        }
+
+        // each repo's lines, a failed push's line standing in for the one it was meant to fix (so each branch is said
+        // once), then agents and .darg as the check orders them
+        var findings = new List<LeavingFinding>();
+        foreach (var repo in repos)
+        {
+            var mine = failed.Where(f => f.Repo == repo.Path).ToList();
+            findings.AddRange(Check(new LeavingState(state.Project, [repo], OtherMachine: state.OtherMachine))
+                .Where(f => !(f.Kind is LeavingKind.Unpushed or LeavingKind.CardBranch && mine.Any(x => x.Branch == f.Branch))));
+            findings.AddRange(mine);
+        }
+        findings.AddRange(Check(state with { Repos = [] }));
+        return new LeavingPushResult(findings, pushed);
+    }
+
+    /// <summary>How a push went, from what git said.</summary>
+    public enum PushOutcome { Pushed, Behind, Rejected, SignIn, Offline }
+
+    /// <summary>Reads a push's reply. Every message names a class of failure that has several spellings across git's
+    /// transports and credential helpers, so each list names them all; anything else that failed counts as refused.</summary>
+    public static PushOutcome Outcome(GitReply reply)
+    {
+        if (reply.TimedOut) return PushOutcome.Offline;
+        var said = reply.Error + "\n" + reply.Output;
+        // --porcelain: one line per ref, "!" for one refused, with git's reason in brackets
+        var refused = said.Split('\n').FirstOrDefault(l => l.StartsWith("!\t", StringComparison.Ordinal));
+        if (refused is not null)
+            return refused.Contains("(fetch first)") || refused.Contains("(non-fast-forward)") || refused.Contains("(stale info)")
+                ? PushOutcome.Behind : PushOutcome.Rejected;
+        if (reply.Code == 0) return PushOutcome.Pushed;
+        if (Has(said, SignInSigns)) return PushOutcome.SignIn;
+        if (Has(said, OfflineSigns)) return PushOutcome.Offline;
+        if (Has(said, BehindSigns)) return PushOutcome.Behind;
+        return PushOutcome.Rejected;
+    }
+
+    static readonly string[] SignInSigns =
+    [
+        "Authentication failed", "could not read Username", "could not read Password", "terminal prompts disabled",
+        "Permission denied", "Invalid username or password", "invalid credentials", "returned error: 401", "returned error: 403",
+        "Host key verification failed", "Write access to repository not granted",
+    ];
+
+    static readonly string[] OfflineSigns =
+    [
+        "Could not resolve host", "Could not resolve hostname", "Failed to connect", "Connection refused", "Connection timed out",
+        "Connection reset", "Network is unreachable", "No route to host", "Operation timed out", "unable to access",
+        "Could not read from remote repository", "early EOF", "the remote end hung up unexpectedly", "SSL connect error",
+    ];
+
+    static readonly string[] BehindSigns = ["fetch first", "non-fast-forward", "Updates were rejected because"];
+
+    static bool Has(string said, string[] signs) => signs.Any(s => said.Contains(s, StringComparison.OrdinalIgnoreCase));
+
+    static LeavingFinding Failed(string project, string repo, string name, string branch, int commits, string to, string there,
+        PushOutcome outcome, GitReply? reply, TimeSpan wait, string? account)
+    {
+        var them = Count(commits, "commit");
+        var (kind, sentence, fixable) = outcome switch
+        {
+            PushOutcome.Behind => (LeavingKind.Behind,
+                $"{name}: {to} has moved on since this machine last fetched, so {branch}'s {them} couldn't be pushed; pull and merge, then push, or {there} won't have {(commits == 1 ? "it" : "them")}.",
+                false),
+            PushOutcome.SignIn => (LeavingKind.SignIn,
+                $"{name}: couldn't sign in to push {branch} to {to}{(account is { Length: > 0 } ? $" as {account}" : "")} ({Why(reply)}), so its {them} won't reach {there}.",
+                false),
+            PushOutcome.Offline => (LeavingKind.Offline,
+                reply is null
+                    ? $"{name}: offline: {to} had already failed to answer, so {branch}'s {them} {(commits == 1 ? "is" : "are")} still only here."
+                    : reply.TimedOut
+                        ? $"{name}: offline: {to} didn't answer in {wait.TotalSeconds:0} seconds, so {branch}'s {them} {(commits == 1 ? "is" : "are")} still only here."
+                        : $"{name}: offline: couldn't reach {to} ({Why(reply)}), so {branch}'s {them} {(commits == 1 ? "is" : "are")} still only here.",
+                true),
+            _ => (LeavingKind.PushRejected, $"{name}: pushing {branch} to {to} was refused ({Why(reply)}), so its {them} won't reach {there}.", false),
+        };
+        return new LeavingFinding(project, repo, kind, sentence, fixable, branch);
+    }
+
+    /// <summary>What git said about a failed push in a line: the refused ref's reason, else the first line that isn't a hint.</summary>
+    static string Why(GitReply? reply)
+    {
+        if (reply is null) return "no answer";
+        var lines = (reply.Error + "\n" + reply.Output).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.FirstOrDefault(l => l.StartsWith('!')) is { } refused && refused.Split('\t') is { Length: >= 3 } parts)
+            return parts[2].Trim();
+        return lines.FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal) && !l.StartsWith("To ", StringComparison.Ordinal)
+                                         && l != "Done" && !l.StartsWith("error: failed to push", StringComparison.Ordinal))
+               ?? lines.FirstOrDefault() ?? "git gave no reason";
     }
 
     static LeavingFinding ForAgent(string project, LeavingAgent a, string there)

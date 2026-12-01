@@ -188,18 +188,11 @@ public static class CardTravel
         said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal)) ?? "git gave no reason";
 
-    /// <summary>A git call that talks to <paramref name="remote"/>: an HTTPS remote signs in with the project's account's
-    /// token for this call only (an SSH one with its own key, as its URL's host alias picks). Never prompts.</summary>
+    /// <summary>A git call that talks to <paramref name="remote"/>, signed in as the project's account (<see cref="Repo.Talk"/>).</summary>
     static (int Code, string Output) GitAs(string repo, string remote, string? account, params string[] args)
     {
-        var url = Git(repo, "remote", "get-url", remote).Output.Trim();
-        var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" };
-        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account) is { } token)
-        {
-            env["CARD_PUSH_TOKEN"] = token;
-            args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
-        }
-        return Git(repo, env, TimeSpan.FromMinutes(2), args);
+        var r = Repo.Talk(repo, remote, account, TimeSpan.FromMinutes(2), args);
+        return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
     }
 
     static (int Code, string Output) Git(string repo, params string[] args) => Git(repo, null, TimeSpan.FromSeconds(30), args);

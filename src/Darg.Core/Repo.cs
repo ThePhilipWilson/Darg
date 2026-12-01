@@ -16,8 +16,12 @@ public sealed record RepoStatus(string Branch, int Ahead, int Behind, IReadOnlyD
 /// <summary>A commit as the Home page lists it: short hash, subject line, author, when.</summary>
 public sealed record Commit(string Hash, string Subject, string Author, DateTimeOffset When);
 
+/// <summary>What a git call that talks to a remote said: its exit code, stdout, stderr, and whether it was ended for
+/// taking too long (<see cref="Repo.Talk"/>).</summary>
+public sealed record GitReply(int Code, string Output, string Error, bool TimedOut = false);
+
 /// <summary>Reading a repo for the code view: its files (git's own list, so ignored folders stay out)
-/// and its status. Read-only: nothing here changes a repo.</summary>
+/// and its status. Nothing here changes a repo; <see cref="Push"/> sends a branch to a remote.</summary>
 public static class Repo
 {
     static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase)
@@ -147,6 +151,59 @@ public static class Repo
         var dir = Path.GetDirectoryName(Path.GetFullPath(file));
         if (dir is null || !Directory.Exists(dir)) return false;
         return Git(dir, "ls-files", "--error-unmatch", "--", Path.GetFileName(file)).Code == 0;
+    }
+
+    /// <summary>The remote and remote ref (<c>refs/heads/main</c>) local branch <paramref name="branch"/> tracks, or null
+    /// when it tracks none (or there is no such branch, or no git).</summary>
+    public static (string Remote, string Ref)? UpstreamOf(string root, string branch)
+    {
+        if (!IsGit(root) || string.IsNullOrWhiteSpace(branch)) return null;
+        var (code, output) = Git(root, "for-each-ref", "--format=%(upstream:remotename)%09%(upstream:remoteref)", $"refs/heads/{branch}");
+        if (code != 0) return null;
+        var parts = output.Trim().Split('\t');
+        return parts.Length == 2 && parts[0].Length > 0 && parts[1].StartsWith("refs/heads/", StringComparison.Ordinal) ? (parts[0], parts[1]) : null;
+    }
+
+    /// <summary>Pushes local branch <paramref name="branch"/> to <paramref name="remoteRef"/> on <paramref name="remote"/>,
+    /// never forced (no <c>--force</c>, no <c>+</c>), running the repo's own hooks, signed in as <paramref name="account"/>
+    /// (<see cref="Talk"/>). The one call here that changes anything, and only on the remote.</summary>
+    public static GitReply Push(string root, string remote, string branch, string remoteRef, string? account, TimeSpan wait) =>
+        Talk(root, remote, account, wait, "push", "--porcelain", remote, $"refs/heads/{branch}:{remoteRef}");
+
+    /// <summary>A git call that talks to <paramref name="remote"/>: an HTTPS remote signs in with the project's account's
+    /// token for this call only (an SSH one with its own key, as its URL's host alias picks). It never prompts, in the
+    /// terminal or in a credential manager's window, and is ended (with whatever it started) after <paramref name="wait"/>.</summary>
+    internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, params string[] args)
+    {
+        var url = Git(root, "remote", "get-url", remote).Output.Trim();
+        var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never" };
+        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account) is { } token)
+        {
+            env["CARD_PUSH_TOKEN"] = token;
+            args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
+        }
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
+        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in env) psi.Environment[k] = v;
+        try
+        {
+            using var p = Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEndAsync();
+            var error = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(wait))
+            {
+                try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                return new GitReply(-1, "", "git took too long", TimedOut: true);
+            }
+            p.WaitForExit(); // the pipes' last lines
+            return new GitReply(p.ExitCode, output.Result, error.Result);
+        }
+        catch (System.ComponentModel.Win32Exception) { return new GitReply(-1, "", "git isn't installed or isn't on PATH"); }
     }
 
     static (int Code, string Output) Git(string root, params string[] args)
