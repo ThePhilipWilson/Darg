@@ -50,6 +50,9 @@ public partial class DocsViewModel : ObservableObject
         catch (Exception) { }
     }
 
+    /// <summary>The project is closing (or letting go of its folders for a first sync, DAR-0006): stop watching.</summary>
+    public void Dispose() { _watch?.Dispose(); _debounce.Stop(); }
+
     void Scan()
     {
         _all.Clear();

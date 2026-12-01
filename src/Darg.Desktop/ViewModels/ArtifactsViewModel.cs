@@ -79,6 +79,9 @@ public partial class ArtifactsViewModel : ObservableObject
     /// agents' folders are closed. The task ends once it shows.</summary>
     public Task Refresh() => _read.Run();
 
+    /// <summary>The project is closing (or letting go of its .darg for a first sync, DAR-0006): stop watching.</summary>
+    public void Dispose() { _watch?.Dispose(); _debounce.Stop(); }
+
     void Apply(List<Artifact> all)
     {
         using var timing = StallWatch.Shared.Section("Artifacts.Refresh");

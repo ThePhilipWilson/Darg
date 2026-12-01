@@ -119,6 +119,13 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** In `SyncRound`'s commit step, after `git add -A`, with rename detection and an in-memory record (decided by agent, DAR-0005, 2026-12-01)
 
+### The first Sync now: how do the project's views let go of `.darg`, and what if its agents are at work?
+- **Close the project's view model (every watcher goes with it) and Fettle's chats watchers, move, then open the project again from instance.json; refuse while any of its agents is at work, naming them**: one path that also picks up the boards and notes the move repointed, and the plan's risks already say the first sync should run with no agents running. Idle agents are saved and come back with the project.
+- **Pause each view's watchers in place and start them again after**: agents carry on, but every view needs a pause, and the board and notes views would still point at the vault's old folders until a restart.
+- **Close and reopen even with agents at work**: nothing to wait for, but their turns stop mid-way.
+
+**Answer:** Close and reopen, refusing while its agents are at work (decided by agent, DAR-0006, 2026-12-01)
+
 ## Design
 
 ### What it builds on

@@ -627,6 +627,8 @@ public partial class MainViewModel : ObservableObject
         if (_movedShown) Moved = ""; // the first pick is the project opened at start; the next one clears the note
         _movedShown = true;
         OnPropertyChanged(nameof(FooterLine));
+        OnPropertyChanged(nameof(SyncLine)); // DAR-0006: each project's own last Sync now line
+        if (_confirmFor is not null && !string.Equals(_confirmFor, value?.Config.Id, StringComparison.OrdinalIgnoreCase)) CancelSync();
         foreach (var p in Projects) p.IsActive = p == value;
         OnPropertyChanged(nameof(FettleLight)); OnPropertyChanged(nameof(FettleDark));
         OnPropertyChanged(nameof(FettleShaving)); OnPropertyChanged(nameof(FettleEdge));
@@ -1182,6 +1184,9 @@ public partial class ProjectViewModel : ObservableObject
         Queues?.Close();
         Agents?.Close();
         Board?.Dispose();
+        Notes?.Dispose();
+        Docs?.Dispose();
+        Artifacts?.Dispose();
         Mistakes?.Dispose();
         Reports?.Dispose();
         Preview?.Close();

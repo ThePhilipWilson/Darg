@@ -117,6 +117,26 @@ public sealed class DargRemoteTests : IDisposable
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"switch\""));
     }
 
+    /// <summary>DAR-0006: the first Sync now's confirm says what would be made and added, and asking makes and adds nothing.</summary>
+    [Theory]
+    [InlineData(false, "Makes the private")]
+    [InlineData(true, "Adds the private")]
+    public void A_preview_says_what_a_public_repo_would_get_and_does_none_of_it(bool dargRepoThere, string says)
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        if (dargRepoThere) GitHubHas((_name, "PUBLIC"), (_name + "-darg", "PRIVATE")); else GitHubHas((_name, "PUBLIC"));
+
+        var preview = DargRemote.Preview(_repo, _account);
+
+        Assert.Equal(DargRemote.Name, preview.Remote);
+        Assert.StartsWith(says, preview.Note);
+        Assert.Contains($"{Owner}/{_name}-darg", preview.Note);
+        Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
+        Assert.Equal(dargRepoThere ? 2 : 1, GitHubNow().Count);
+        Assert.DoesNotContain(DargRemote.Name, Git(_repo, "remote").Split('\n', StringSplitOptions.TrimEntries));
+    }
+
     [Fact]
     public void A_public_repo_whose_darg_repo_exists_adds_it_without_making_one()
     {

@@ -37,7 +37,16 @@ public static class DargRemote
     /// <param name="markedPrivate">The person has said the repo is private (the visibility Question's override): a repo
     /// whose visibility can't be read pushes to origin. GitHub saying it is public still wins.</param>
     /// <param name="now">The tests' clock, for the 10 minutes a visibility read is kept.</param>
-    public static Target For(string repo, string? account, bool markedPrivate = false, DateTime? now = null)
+    public static Target For(string repo, string? account, bool markedPrivate = false, DateTime? now = null) =>
+        Decide(repo, account, markedPrivate, now, make: true);
+
+    /// <summary>Where <see cref="For"/> would send the branch, deciding the same way but making and adding nothing (the
+    /// first Sync now's confirm, DAR-0006): a public repo's <c>-darg</c> repo that isn't there yet, or isn't a remote yet,
+    /// comes back as <see cref="Name"/> with a <see cref="Target.Note"/> saying it would be made or added.</summary>
+    public static Target Preview(string repo, string? account, bool markedPrivate = false, DateTime? now = null) =>
+        Decide(repo, account, markedPrivate, now, make: false);
+
+    static Target Decide(string repo, string? account, bool markedPrivate, DateTime? now, bool make)
     {
         var remotes = CardTravel.Git(repo, "remote").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (remotes.Length == 0) return new(null, "The repo has no remote, so its darg branch is committed here only.");
@@ -54,7 +63,7 @@ public static class DargRemote
         return GitHub.Visibility(owner, name, account, now) switch
         {
             RepoVisibility.Private => new("origin", ""),
-            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, remotes, now),
+            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, remotes, now, make),
             _ when markedPrivate => new("origin", ""),
             _ => new(null, $"Darg couldn't read whether {owner}/{name} is private as {AccountName(account)}, so its darg branch is committed here only."),
         };
@@ -90,7 +99,7 @@ public static class DargRemote
     }
 
     /// <summary>A public repo: its private <c>-darg</c> repo, made and added the first time; never origin.</summary>
-    static Target Public(string repo, string? account, string originUrl, string owner, string name, string[] remotes, DateTime? now)
+    static Target Public(string repo, string? account, string originUrl, string owner, string name, string[] remotes, DateTime? now, bool make = true)
     {
         if (OnOrigin(repo, account))
             return new(null, $"{owner}/{name} is public now and its darg branch is on origin, so Darg has stopped pushing it: "
@@ -114,6 +123,8 @@ public static class DargRemote
             case RepoVisibility.Private: break;
             case RepoVisibility.Public:
                 return new(null, $"{owner}/{name} is public and {owner}/{darg} is public too, so Darg pushes its darg branch nowhere: make {owner}/{darg} private.");
+            case RepoVisibility.Missing when !make:
+                return new(Name, $"Makes the private {owner}/{darg} for the darg branch.");
             case RepoVisibility.Missing:
                 var (code, said) = GitHub.Run(null, GitHub.Token(account), "gh", "repo", "create", $"{owner}/{darg}", "--private",
                     "--description", $"Darg's working files for {owner}/{name}");
@@ -125,6 +136,7 @@ public static class DargRemote
                 return new(null, $"{owner}/{name} is public and Darg couldn't read whether {owner}/{darg} exists as {AccountName(account)}, so its darg branch is committed here only.");
         }
         if (UrlFor(originUrl) is not { } dargUrl) return new(null, $"Darg couldn't make a URL for {owner}/{darg} from origin's {originUrl}.");
+        if (!make) return new(Name, $"Adds the private {owner}/{darg} as the {Name} remote.");
         var add = CardTravel.Git(repo, "remote", "add", Name, dargUrl);
         if (add.Code != 0) return new(null, $"Couldn't add {owner}/{darg} as the {Name} remote: {CardTravel.FirstLine(add.Output)}");
         return new(Name, made ? $"Made the private {owner}/{darg} for the darg branch." : $"Added the private {owner}/{darg} as the {Name} remote.");

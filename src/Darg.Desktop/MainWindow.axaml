@@ -385,7 +385,24 @@
     </ContentControl>
 
     <Border Grid.Row="2" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,4">
-      <TextBlock Classes="dim small" Text="{Binding FooterLine, FallbackValue=''}"/>
+      <!-- DAR-0006: Sync now on the right, its first-sync confirm inline beside it, its result under the status line -->
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="6" Name="SyncConfirmBox"
+                      IsVisible="{Binding SyncConfirm, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Classes="small" Text="{Binding SyncConfirm}" TextWrapping="Wrap" MaxWidth="520" VerticalAlignment="Center"/>
+            <Button Classes="chip any" Margin="0" Content="Yes, sync" Command="{Binding ConfirmSyncCommand}" VerticalAlignment="Center"/>
+            <Button Classes="chip" Margin="0" Content="Cancel" Command="{Binding CancelSyncCommand}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Button Classes="chip" Margin="0" Name="SyncNowButton" Content="{Binding SyncButtonText}" Command="{Binding SyncNowCommand}"
+                  ToolTip.Tip="Sync this project's .darg with its darg branch: commit, pull and push" VerticalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Classes="dim small" Text="{Binding FooterLine, FallbackValue=''}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Classes="dim small" Text="{Binding SyncLine}" TextWrapping="Wrap"
+                     IsVisible="{Binding SyncLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+      </DockPanel>
     </Border>
   </Grid>
 </Window>

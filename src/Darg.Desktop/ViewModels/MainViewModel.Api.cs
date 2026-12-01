@@ -133,6 +133,7 @@ public partial class MainViewModel
         RegisterNeedsYouApi(api);
         RegisterQueueApi(api);
         RegisterLeavingApi(api); // LEA-0007: what won't reach the other machine
+        RegisterSyncApi(api); // DAR-0006: Sync now
         Add("terminal", "read what a console in a project's Terminal section shows now: {project, lines?: how many of the last lines (default 50, up to 2000), console?: its tab name or number (default the selected one)}. " +
                         "Use it when Philip asks what's in, or has gone wrong in, his terminal.", ReadTerminal);
     }

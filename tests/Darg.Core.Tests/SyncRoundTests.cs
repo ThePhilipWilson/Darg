@@ -342,7 +342,8 @@ public sealed class SyncLockTests : SyncTestBase
             Thread.Sleep(300);
             Interlocked.Decrement(ref inRound);
         };
-        var rounds = Enumerable.Range(0, 2).Select(_ => Task.Run(() => Pc.Round(q => q with { BeforeMerge = watch }))).ToArray();
+        // the second waits out the first, which under a loaded suite took longer than TwoMachines' 10 s lock wait (DAR-0006's run)
+        var rounds = Enumerable.Range(0, 2).Select(_ => Task.Run(() => Pc.Round(q => q with { BeforeMerge = watch, LockWait = TimeSpan.FromSeconds(50) }))).ToArray();
         Task.WaitAll(rounds, TimeSpan.FromSeconds(60));
         Assert.Equal(1, most);
         Assert.All(rounds, t => Assert.Equal(SyncKind.Synced, t.Result.State.Kind));

@@ -116,6 +116,14 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             catch (Exception) { } // a folder that can't be made or watched: its chats are as last read
     }
 
+    /// <summary>Stop watching the chats folders until <see cref="Projects"/> is set again (DAR-0006: a project's first sync
+    /// moves its <c>.darg</c>, which a watcher on its <c>chats</c> would stop).</summary>
+    public void LetGoOfChats()
+    {
+        foreach (var w in _watches) w.Dispose();
+        _watches.Clear();
+    }
+
     void FollowSoon()
     {
         if (_closed) return;

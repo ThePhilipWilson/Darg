@@ -363,6 +363,26 @@ public static class DargBranch
         }
     }
 
+    /// <summary>What <see cref="MoveVault"/> would move, for the first Sync now's confirm (DAR-0006): each of the project's
+    /// boards and notes folders that is on this machine, outside its repos and <c>.darg</c>, and holds nothing else the
+    /// config names, as ("boards" or "notes", the folder). Moves nothing.</summary>
+    public static IReadOnlyList<(string What, string From)> VaultPlan(string instanceFolder, string projectId)
+    {
+        var p = FindProject(instanceFolder, projectId, out var config);
+        if (p is null || config is null || ProjectData.RepoOf(projectId, instanceFolder) is not { } repo) return [];
+        var darg = Path.Combine(repo, ProjectData.FolderName);
+        var boards = p.Boards is { Length: > 0 } b ? Full(b) : null;
+        var notes = p.NotesFolder() is { } n ? Full(n) : null;
+        var list = new List<(string, string)>();
+        if (Moves("boards", boards)) list.Add(("boards", boards!));
+        if (!(notes is not null && boards is not null && Inside(notes, boards)) && Moves("notes", notes)) list.Add(("notes", notes!));
+        return list;
+
+        bool Moves(string what, string? from) =>
+            from is not null && !Inside(from, darg) && !p.Repos.Where(Directory.Exists).Any(r => Inside(from, Full(r)))
+            && (Directory.Exists(from) || Directory.Exists(from + MovedMark)) && Holds(config, p, from, what) is null;
+    }
+
     static ProjectConfig? FindProject(string instanceFolder, string projectId, out InstanceConfig? config)
     {
         try { config = InstanceConfig.Load(instanceFolder); }

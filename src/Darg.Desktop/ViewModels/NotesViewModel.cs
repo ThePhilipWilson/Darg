@@ -171,6 +171,10 @@ public partial class NotesViewModel : ObservableObject
         catch (Exception e) { _notice = $"Can't watch {boards}: {e.Message}"; }
     }
 
+    /// <summary>The project is closing (or letting go of its folders for a first sync, DAR-0006): stop watching. A watcher
+    /// inside a folder stops that folder being renamed.</summary>
+    public void Dispose() { _watch?.Dispose(); _watchWall?.Dispose(); _watchBoards?.Dispose(); _debounce.Stop(); }
+
     /// <summary>Whether a change on the boards is to a card a note is ticketed to (or to a file not named for a
     /// card, which might be one): only then can the wall change.</summary>
     bool TouchesTicket(FileSystemEventArgs e)
