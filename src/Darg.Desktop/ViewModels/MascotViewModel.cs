@@ -385,6 +385,25 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     bool CanClearCompose() => Compose.Length > 0;
     partial void OnComposeChanged(string value) => ClearComposeCommand.NotifyCanExecuteChanged();
 
+    /// <summary>WOR-0256: a screenshot of the app taken from the box: <paramref name="save"/> writes the PNG to the path
+    /// given (in the instance's <c>shots</c> folder, which Fettle works from), and a line naming it goes into what's
+    /// typed, for Fettle to read when it's sent. Returns the path, or null when nothing could be saved.</summary>
+    public string? AttachScreenshot(Action<string> save)
+    {
+        try
+        {
+            var folder = Path.Combine(InstanceConfig.Folder(), "shots");
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"fettle-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png").Replace('\\', '/');
+            save(path);
+            if (!File.Exists(path)) return null;
+            var line = $"[screenshot of Darg: {path}]";
+            Compose = Compose.Length == 0 ? line + Environment.NewLine : Compose.TrimEnd() + Environment.NewLine + line + Environment.NewLine;
+            return path;
+        }
+        catch (Exception) { return null; } // a window that won't render: no attachment, the box left as it was
+    }
+
     [RelayCommand]
     void Send()
     {

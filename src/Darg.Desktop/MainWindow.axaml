@@ -258,6 +258,9 @@
                 </Style>
               </Button.Styles>
             </Button>
+            <Button DockPanel.Dock="Right" Content="📷" Click="FettleShotClicked" Background="Transparent"
+                    AutomationProperties.Name="Attach screenshot to Fettle" ToolTip.Tip="Take a screenshot of Darg and attach it to the message"
+                    VerticalAlignment="Bottom" Margin="0,0,0,6"/>
             <Button DockPanel.Dock="Right" Content="🎙" views:Dictation.Target="{Binding #MascotBox}" Background="Transparent"
                     AutomationProperties.Name="Dictate to Fettle" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
             <TextBox x:Name="MascotBox" Text="{Binding Mascot.Compose}" BorderThickness="0,1,0,0" CornerRadius="0,0,0,14"

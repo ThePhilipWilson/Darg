@@ -91,6 +91,19 @@ public partial class MainWindow : Window
 
     void HideUsage() => UsageButton.Flyout?.Hide();
 
+    /// <summary>WOR-0256: 📷 in Fettle's box draws this window to a PNG and attaches it to the message.</summary>
+    void FettleShotClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        _vm.Mascot.AttachScreenshot(path =>
+        {
+            var size = new PixelSize(Math.Max(1, (int)Bounds.Width), Math.Max(1, (int)Bounds.Height));
+            using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
+            bmp.Render(this);
+            bmp.Save(path);
+        });
+        MascotBox.Focus();
+    }
+
     // WOR-0190: the ✕ beside Fettle's box clears it (the command) and puts the cursor back in it
     void ClearFettleBoxClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => MascotBox.Focus();
 
