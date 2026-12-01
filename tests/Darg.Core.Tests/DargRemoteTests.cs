@@ -1,0 +1,277 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Darg.Core;
+
+namespace Darg.Core.Tests;
+
+/// <summary>DAR-0003: where a repo's darg branch is pushed. gh is tools/perf/fake_gh.py with a file of the repos GitHub
+/// has (FAKE_GH_REPOS); origin is a GitHub URL that git's insteadOf points at a bare repo in the test's folder, as is
+/// the private -darg repo's, so pushes land somewhere a test can look.</summary>
+public sealed class DargRemoteTests : IDisposable
+{
+    const string Owner = "example-studio";
+    readonly string _dir = Directory.CreateTempSubdirectory("darg-remote-").FullName;
+    // a name of its own per test: visibility reads are kept by owner/name for 10 minutes across the process
+    readonly string _name = "Proj" + Guid.NewGuid().ToString("N")[..8];
+    readonly string _account = "acct-" + Guid.NewGuid().ToString("N")[..8];
+    readonly string _repo, _origin, _dargBare, _repos, _log, _gh;
+
+    public DargRemoteTests()
+    {
+        _origin = Path.Combine(_dir, "origin.git");
+        _dargBare = Path.Combine(_dir, "origin-darg.git");
+        Git(_dir, "init", "-q", "--bare", "-b", "main", _origin);
+        Git(_dir, "init", "-q", "--bare", "-b", "main", _dargBare);
+        _repo = Path.Combine(_dir, "Repo");
+        Git(_dir, "init", "-q", "-b", "main", _repo);
+        File.WriteAllText(Path.Combine(_repo, "a.txt"), "code");
+        Git(_repo, "add", "."); Git(_repo, "commit", "-q", "-m", "code");
+        // the darg branch, as DargBranch makes it: no code history
+        var root = Git(_repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "Darg").Trim();
+        Git(_repo, "branch", DargRemote.Branch, root);
+        _repos = Path.Combine(_dir, "repos.json");
+        _log = Path.Combine(_dir, "gh.jsonl");
+        _gh = MakeGh(_dir);
+    }
+
+    string Origin(bool ssh) => ssh ? $"git@github.com-thephilipwilson:{Owner}/{_name}.git" : $"https://github.com/{Owner}/{_name}.git";
+
+    /// <summary>origin at the GitHub URL, with git sent to the bare repos for it and for the -darg URL made from it.</summary>
+    void SetOrigin(string url)
+    {
+        Git(_repo, "remote", "add", "origin", url);
+        Git(_repo, "config", $"url.{_origin.Replace('\\', '/')}.insteadOf", url);
+        Git(_repo, "config", $"url.{_dargBare.Replace('\\', '/')}.insteadOf", DargRemote.UrlFor(url)!);
+    }
+
+    void GitHubHas(params (string Name, string Visibility)[] repos)
+    {
+        var o = new JsonObject();
+        foreach (var (n, v) in repos) o[$"{Owner}/{n}"] = new JsonObject { ["visibility"] = v };
+        File.WriteAllText(_repos, o.ToJsonString());
+    }
+
+    JsonObject GitHubNow() => JsonNode.Parse(File.ReadAllText(_repos))!.AsObject();
+
+    IDisposable Gh(bool noLogin = false)
+    {
+        var env = new Dictionary<string, string> { ["FAKE_GH_REPOS"] = _repos, ["FAKE_GH_LOG"] = _log };
+        if (noLogin) env["FAKE_GH_NO_LOGIN"] = "1";
+        return GitHub.UseGh(_gh, env);
+    }
+
+    List<string> GhCalls() => File.Exists(_log) ? File.ReadAllLines(_log).ToList() : [];
+
+    string? Tip(string bare) => Git(bare, "branch", "--list", DargRemote.Branch).Trim().Length > 0 ? Git(bare, "rev-parse", DargRemote.Branch).Trim() : null;
+
+    string DargTip => Git(_repo, "rev-parse", DargRemote.Branch).Trim();
+
+    [Fact]
+    public void A_private_repo_pushes_to_origin()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "PRIVATE"));
+        var target = DargRemote.For(_repo, _account);
+        Assert.Equal("origin", target.Remote);
+        var pushed = DargRemote.Push(_repo, _account, target);
+        Assert.True(pushed.Done, pushed.Note);
+        Assert.Equal(DargTip, Tip(_origin));
+        Assert.Null(Tip(_dargBare));
+        Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
+        Assert.DoesNotContain(DargRemote.Name, Git(_repo, "remote").Split('\n', StringSplitOptions.TrimEntries));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_public_repo_makes_its_private_darg_repo_once_and_pushes_only_there(bool ssh)
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh));
+        GitHubHas((_name, "PUBLIC"));
+        var t0 = DateTime.UtcNow;
+
+        var target = DargRemote.For(_repo, _account, now: t0);
+        Assert.Equal(DargRemote.Name, target.Remote);
+        Assert.Contains($"Made the private {Owner}/{_name}-darg", target.Note);
+        var made = GitHubNow()[$"{Owner}/{_name}-darg"]!;
+        Assert.Equal("PRIVATE", (string?)made["visibility"]);
+        Assert.Equal($"fake-token-{_account}", (string?)made["token"]); // made as the project's account
+        // in origin's form: the SSH host alias, or HTTPS, carries over
+        Assert.Equal(ssh ? $"git@github.com-thephilipwilson:{Owner}/{_name}-darg.git" : $"https://github.com/{Owner}/{_name}-darg.git",
+            Git(_repo, "config", "--get", "remote.darg.url").Trim());
+
+        var pushed = DargRemote.Push(_repo, _account, target);
+        Assert.True(pushed.Done, pushed.Note);
+        Assert.Equal(DargTip, Tip(_dargBare));
+        Assert.Null(Tip(_origin)); // never the public one
+
+        // the next rounds, before and after the 10 minutes are up, use the remote it made
+        foreach (var later in new[] { t0.AddMinutes(1), t0.AddMinutes(11) })
+        {
+            var again = DargRemote.For(_repo, _account, now: later);
+            Assert.Equal(new DargRemote.Target(DargRemote.Name, ""), again);
+        }
+        Assert.Single(GhCalls(), c => c.Contains("\"create\""));
+        Assert.DoesNotContain(GhCalls(), c => c.Contains("\"switch\""));
+    }
+
+    [Fact]
+    public void A_public_repo_whose_darg_repo_exists_adds_it_without_making_one()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "PUBLIC"), (_name + "-darg", "PRIVATE"));
+        var target = DargRemote.For(_repo, _account);
+        Assert.Equal(DargRemote.Name, target.Remote);
+        Assert.StartsWith("Added the private", target.Note);
+        Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
+    }
+
+    [Fact]
+    public void A_public_repo_whose_darg_repo_is_public_too_pushes_nowhere()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: false));
+        GitHubHas((_name, "PUBLIC"), (_name + "-darg", "PUBLIC"));
+        var pushed = DargRemote.Push(_repo, _account);
+        Assert.False(pushed.Done);
+        Assert.Contains("is public too", pushed.Note);
+        Assert.Null(Tip(_origin));
+        Assert.Null(Tip(_dargBare));
+    }
+
+    public enum Unreadable { NotGitHub, GhFails, NoLogin, CantSeeIt }
+
+    [Theory]
+    [InlineData(Unreadable.NotGitHub)]
+    [InlineData(Unreadable.GhFails)]
+    [InlineData(Unreadable.NoLogin)]
+    [InlineData(Unreadable.CantSeeIt)]
+    public void A_visibility_that_cant_be_read_pushes_nowhere_and_says_why(Unreadable how)
+    {
+        using var gh = Gh(noLogin: how == Unreadable.NoLogin);
+        if (how == Unreadable.NotGitHub)
+        {
+            var url = $"git@gitlab.com:{Owner}/{_name}.git";
+            Git(_repo, "remote", "add", "origin", url);
+            Git(_repo, "config", $"url.{_origin.Replace('\\', '/')}.insteadOf", url);
+        }
+        else SetOrigin(Origin(ssh: true));
+        if (how == Unreadable.CantSeeIt) GitHubHas();
+        else GitHubHas((_name, how == Unreadable.GhFails ? "ERROR" : "PRIVATE"));
+
+        var target = DargRemote.For(_repo, _account);
+        Assert.Null(target.Remote);
+        Assert.Contains("committed here only", target.Note);
+        if (how == Unreadable.NotGitHub) Assert.Contains("gitlab.com", target.Note);
+        if (how == Unreadable.NoLogin) Assert.Contains($"no login for {_account}", target.Note);
+        var pushed = DargRemote.Push(_repo, _account, target);
+        Assert.False(pushed.Done);
+        Assert.Equal(target.Note, pushed.Note);
+        Assert.Null(Tip(_origin));
+        Assert.Null(Tip(_dargBare));
+        Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
+
+        // the person's "this repo is private" tick sends it to origin
+        Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true).Remote);
+    }
+
+    [Fact]
+    public void A_public_repo_is_never_sent_to_origin_even_marked_private()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "PUBLIC"));
+        Assert.Equal(DargRemote.Name, DargRemote.For(_repo, _account, markedPrivate: true).Remote);
+    }
+
+    [Fact]
+    public void A_repo_that_has_gone_public_stops_pushing_to_origin_once_read_again()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "PRIVATE"));
+        var t0 = DateTime.UtcNow;
+        Assert.True(DargRemote.Push(_repo, _account, now: t0).Done);
+        var first = DargTip;
+        Assert.Equal(first, Tip(_origin));
+
+        // made public on GitHub; a new commit on the darg branch
+        GitHubHas((_name, "PUBLIC"));
+        Git(_repo, "branch", "-f", DargRemote.Branch, Git(_repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-p", first, "-m", "more").Trim());
+
+        // within the 10 minutes the last read stands
+        Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(5)).Remote);
+
+        // past them it is read again: no push, and it says what to do
+        var pushed = DargRemote.Push(_repo, _account, now: t0.AddMinutes(11));
+        Assert.False(pushed.Done);
+        Assert.Contains($"{Owner}/{_name} is public now and its darg branch is on origin", pushed.Note);
+        Assert.Contains("delete origin's darg branch", pushed.Note);
+        Assert.Equal(first, Tip(_origin)); // origin keeps only what it had
+        Assert.Null(Tip(_dargBare));
+        Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
+        Assert.Equal(2, GhCalls().Count(c => c.Contains("\"view\"") && c.Contains($"{Owner}/{_name}\"")));
+    }
+
+    [Fact]
+    public void No_remote_commits_only()
+    {
+        using var gh = Gh();
+        var target = DargRemote.For(_repo, _account);
+        Assert.Null(target.Remote);
+        Assert.Contains("no remote", target.Note);
+        Assert.Empty(GhCalls());
+    }
+
+    [Theory]
+    [InlineData("git@github.com-thephilipwilson:ThePhilipWilson/Darg.git", "git@github.com-thephilipwilson:ThePhilipWilson/Darg-darg.git")]
+    [InlineData("git@github.com:Owner/Repo", "git@github.com:Owner/Repo-darg")]
+    [InlineData("https://github.com/Owner/Repo.git", "https://github.com/Owner/Repo-darg.git")]
+    [InlineData("https://github.com/Owner/Repo/", "https://github.com/Owner/Repo-darg")]
+    [InlineData("ssh://git@github.com/Owner/Repo.git", "ssh://git@github.com/Owner/Repo-darg.git")]
+    public void The_darg_url_keeps_origins_form(string origin, string darg) => Assert.Equal(darg, DargRemote.UrlFor(origin));
+
+    /// <summary>A gh that runs tools/perf/fake_gh.py.</summary>
+    static string MakeGh(string dir)
+    {
+        var python = Environment.GetEnvironmentVariable("DARG_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3");
+        var repoRoot = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(repoRoot, "tools", "perf", "fake_gh.py"))) repoRoot = Path.GetDirectoryName(repoRoot.TrimEnd(Path.DirectorySeparatorChar))!;
+        var fake = Path.Combine(repoRoot, "tools", "perf", "fake_gh.py");
+        if (OperatingSystem.IsWindows())
+        {
+            var cmd = Path.Combine(dir, "gh.cmd");
+            File.WriteAllText(cmd, $"@\"{python}\" \"{fake}\" %*\r\n");
+            return cmd;
+        }
+        var sh = Path.Combine(dir, "gh");
+        File.WriteAllText(sh, $"#!/bin/sh\nexec \"{python}\" \"{fake}\" \"$@\"\n");
+        File.SetUnixFileMode(sh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return sh;
+    }
+
+    static string Git(string cwd, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" }.Concat(args)) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var output = p.StandardOutput.ReadToEndAsync();
+        var error = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
+        return output.Result;
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}

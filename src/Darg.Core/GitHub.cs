@@ -289,9 +289,67 @@ public static class GitHub
         }
     }
 
+    static readonly ConcurrentDictionary<string, (RepoVisibility Seen, DateTime At)> Seen = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How long a repo's visibility is taken as read before it is read again.</summary>
+    public static readonly TimeSpan VisibilityKept = TimeSpan.FromMinutes(10);
+
+    /// <summary>Whether <paramref name="owner"/>/<paramref name="name"/> is private, as <paramref name="account"/> sees it
+    /// (<c>gh repo view --json visibility</c> with its token), kept <see cref="VisibilityKept"/>. Missing when GitHub has no
+    /// such repo the account can see (a private one it can't see answers the same); Unknown when gh has no login for the
+    /// account or can't say. <paramref name="now"/> is the tests' clock.</summary>
+    public static RepoVisibility Visibility(string owner, string name, string? account, DateTime? now = null)
+    {
+        var at = now ?? DateTime.UtcNow;
+        var key = $"{owner}/{name}|{account}";
+        if (Seen.TryGetValue(key, out var s) && at >= s.At && at - s.At < VisibilityKept) return s.Seen;
+        var seen = ReadVisibility(owner, name, account);
+        Seen[key] = (seen, at);
+        return seen;
+    }
+
+    /// <summary>A visibility known without asking (a repo just made private), kept as a read would be.</summary>
+    internal static void Saw(string owner, string name, string? account, RepoVisibility seen, DateTime? now = null) =>
+        Seen[$"{owner}/{name}|{account}"] = (seen, now ?? DateTime.UtcNow);
+
+    static RepoVisibility ReadVisibility(string owner, string name, string? account)
+    {
+        var token = Token(account);
+        if (account is { Length: > 0 } && token is null) return RepoVisibility.Unknown;
+        var (code, output) = Run(null, token, "gh", "repo", "view", $"{owner}/{name}", "--json", "visibility", "--jq", ".visibility");
+        if (code != 0)
+            return output.Contains("Could not resolve to a Repository", StringComparison.OrdinalIgnoreCase) ? RepoVisibility.Missing : RepoVisibility.Unknown;
+        return output.Trim().ToUpperInvariant() switch
+        {
+            "PRIVATE" or "INTERNAL" => RepoVisibility.Private,
+            "PUBLIC" => RepoVisibility.Public,
+            _ => RepoVisibility.Unknown,
+        };
+    }
+
+    sealed record GhStandIn(string Path, IReadOnlyDictionary<string, string> Env);
+    static readonly AsyncLocal<GhStandIn?> StandIn = new();
+
+    /// <summary>Run every gh call made from here on in this async flow with <paramref name="path"/> instead, given
+    /// <paramref name="env"/> too: a unit test's fake (tools/perf/fake_gh.py). Unlike GH_PATH, the tests running beside it
+    /// don't see it. Disposing puts back what was there.</summary>
+    public static IDisposable UseGh(string path, IReadOnlyDictionary<string, string>? env = null)
+    {
+        var before = StandIn.Value;
+        StandIn.Value = new GhStandIn(path, env ?? new Dictionary<string, string>());
+        return new PutBack(() => StandIn.Value = before);
+    }
+
+    sealed class PutBack(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
     internal static (int Code, string Output) Run(string? cwd, string? token, string exe, params string[] args)
     {
-        if (exe == "gh" && Environment.GetEnvironmentVariable("GH_PATH") is { Length: > 0 } fake) exe = fake;
+        var standIn = exe == "gh" ? StandIn.Value : null;
+        if (standIn is not null) exe = standIn.Path;
+        else if (exe == "gh" && Environment.GetEnvironmentVariable("GH_PATH") is { Length: > 0 } fake) exe = fake;
         var psi = new ProcessStartInfo(exe)
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
@@ -301,6 +359,7 @@ public static class GitHub
         foreach (var a in args) psi.ArgumentList.Add(a);
         if (token is not null) psi.Environment["GH_TOKEN"] = token;
         psi.Environment["GH_PROMPT_DISABLED"] = "1";
+        if (standIn is not null) foreach (var (k, v) in standIn.Env) psi.Environment[k] = v;
         try
         {
             using var p = Process.Start(psi)!;

@@ -86,6 +86,13 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** Move the ref with `git update-ref` and update only the changed code files (decided by agent, DAR-0001, 2026-12-01)
 
+### How does Darg tell that a repo gone public has its `darg` branch on origin?
+- **Ask origin (`git ls-remote --heads origin darg`) whenever it reads the repo as public, falling back to the last fetch's `origin/darg` when origin can't be reached**: one network call per round for a public repo, and it clears by itself once `origin/darg` is deleted on GitHub.
+- **The last fetch's `origin/darg` only**: no network call, but a stale ref after the branch is deleted on GitHub would block pushing until a `fetch --prune`, and a machine that never fetched it wouldn't know.
+- **A mark in the repo's git config when Darg pushes `darg` to origin**: local and cheap, but only the machine that pushed knows.
+
+**Answer:** Ask origin, falling back to the last fetch's `origin/darg` (decided by agent, DAR-0003, 2026-12-01)
+
 ## Design
 
 ### What it builds on

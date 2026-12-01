@@ -1,11 +1,11 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
 namespace Darg.Core;
 
-/// <summary>Whether a repo's origin is private, as GitHub says (<see cref="CardTravel.VisibilityOf"/>).</summary>
-public enum RepoVisibility { Unknown, Private, Public }
+/// <summary>Whether a repo is private, as GitHub says (<see cref="GitHub.Visibility"/>). Missing: no such repo the account
+/// can see (a private one it can't see answers the same).</summary>
+public enum RepoVisibility { Unknown, Private, Public, Missing }
 
 /// <summary>A card agent's branch, where it is: the repo it works in (its main checkout), the branch
 /// (<see cref="CardBranch.Of"/>), the project's gh account and its commit rule for the repo. <see cref="Visibility"/> is for
@@ -22,7 +22,7 @@ public sealed record CardBranchAt(string Repo, string Branch, string? Account, C
 public static class CardTravel
 {
     /// <summary>The remote a public repo's private <c>&lt;repo&gt;-darg</c> repo is added as (the .darg-on-its-own-branch plan).</summary>
-    public const string DargRemote = "darg";
+    public const string DargRemote = Darg.Core.DargRemote.Name;
 
     /// <summary>What happened, as the transcript says it; an empty <see cref="Note"/> is nothing worth a line (no branch,
     /// nothing new, no remote at all).</summary>
@@ -50,33 +50,14 @@ public static class CardTravel
         };
     }
 
-    static readonly ConcurrentDictionary<string, (RepoVisibility Seen, DateTime At)> Seen = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>Whether <paramref name="repo"/>'s origin is private, read through gh as the project's account
-    /// (<c>gh repo view --json visibility</c>), kept 10 minutes. Not on GitHub, or gh can't say: Unknown.</summary>
+    /// (<see cref="GitHub.Visibility"/>, kept 10 minutes). Not on GitHub, or gh can't say: Unknown.</summary>
     public static RepoVisibility VisibilityOf(string repo, string? account)
     {
-        var key = $"{repo}|{account}";
-        if (Seen.TryGetValue(key, out var s) && DateTime.UtcNow - s.At < TimeSpan.FromMinutes(10)) return s.Seen;
-        var seen = RepoVisibility.Unknown;
         // origin's URL as configured, not as insteadOf rewrites it: that names the GitHub repo
-        if (GitHub.ParseRemote(Git(repo, "config", "--get", "remote.origin.url").Output) is { } gh)
-        {
-            var token = GitHub.Token(account);
-            if (account is not { Length: > 0 } || token is not null)
-            {
-                var (code, output) = GitHub.Run(null, token, "gh", "repo", "view", $"{gh.Owner}/{gh.Name}", "--json", "visibility", "--jq", ".visibility");
-                if (code == 0)
-                    seen = output.Trim().ToUpperInvariant() switch
-                    {
-                        "PRIVATE" or "INTERNAL" => RepoVisibility.Private,
-                        "PUBLIC" => RepoVisibility.Public,
-                        _ => RepoVisibility.Unknown,
-                    };
-            }
-        }
-        Seen[key] = (seen, DateTime.UtcNow);
-        return seen;
+        if (GitHub.ParseRemote(Git(repo, "config", "--get", "remote.origin.url").Output) is not { } gh) return RepoVisibility.Unknown;
+        var seen = GitHub.Visibility(gh.Owner, gh.Name, account);
+        return seen == RepoVisibility.Missing ? RepoVisibility.Unknown : seen;
     }
 
     /// <summary>After a turn: push <paramref name="branch"/> when it has commits no remote has.</summary>
@@ -184,18 +165,18 @@ public static class CardTravel
 
     static string CommitCount(int n) => n == 1 ? "1 commit" : $"{n} commits";
 
-    static string FirstLine(string said) =>
+    internal static string FirstLine(string said) =>
         said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal)) ?? "git gave no reason";
 
     /// <summary>A git call that talks to <paramref name="remote"/>, signed in as the project's account (<see cref="Repo.Talk"/>).</summary>
-    static (int Code, string Output) GitAs(string repo, string remote, string? account, params string[] args)
+    internal static (int Code, string Output) GitAs(string repo, string remote, string? account, params string[] args)
     {
         var r = Repo.Talk(repo, remote, account, TimeSpan.FromMinutes(2), args);
         return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
     }
 
-    static (int Code, string Output) Git(string repo, params string[] args) => Git(repo, null, TimeSpan.FromSeconds(30), args);
+    internal static (int Code, string Output) Git(string repo, params string[] args) => Git(repo, null, TimeSpan.FromSeconds(30), args);
 
     /// <summary>git in <paramref name="repo"/>: its output, or on failure what it said on stderr then stdout.</summary>
     static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args)

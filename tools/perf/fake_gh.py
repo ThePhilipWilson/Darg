@@ -5,6 +5,11 @@ failed run's jobs, annotations and log, a commit, notifications, marking one rea
 
 FAKE_GH_LOG   a file: each call's arguments are appended to it as a JSON line
 FAKE_GH_VISIBILITY   what `gh repo view --json visibility` answers (PRIVATE when not set)
+FAKE_GH_REPOS   a JSON file of the repos GitHub has, {"owner/name": {"visibility": "PUBLIC"}} (DAR-0003's darg remote):
+                `repo view` answers from it (one not there is GitHub's "Could not resolve to a Repository", one whose
+                visibility is ERROR a server error), and `repo create` adds to it, keeping the GH_TOKEN it was made with
+                (refused when the repo is there already); FAKE_GH_VISIBILITY is then not read
+FAKE_GH_NO_LOGIN   when set, `gh auth token` finds no login (gh not signed in to the account)
 """
 import json, os, re, sys
 
@@ -23,9 +28,32 @@ def fail(msg):
     sys.exit(1)
 
 if args[:2] == ["auth", "token"]:
-    out("fake-token")
+    if os.environ.get("FAKE_GH_NO_LOGIN"):
+        fail("no oauth token found for github.com")
+    # a token per account, so a test can tell which one a call was made as
+    user = args[args.index("--user") + 1] if "--user" in args and os.environ.get("FAKE_GH_REPOS") else None
+    out(f"fake-token-{user}" if user else "fake-token")
 if args[:2] == ["auth", "status"]:
     out("")
+# the repos GitHub has (DAR-0003): read, and made by `repo create`
+repos_file = os.environ.get("FAKE_GH_REPOS")
+if repos_file and args[:2] in (["repo", "view"], ["repo", "create"]):
+    with open(repos_file, encoding="utf-8") as f:
+        repos = json.load(f)
+    name = args[2]
+    if args[1] == "view":
+        if name not in repos:
+            fail(f"GraphQL: Could not resolve to a Repository with the name '{name}'. (repository)")
+        if repos[name]["visibility"] == "ERROR":
+            fail("HTTP 502: Bad Gateway (https://api.github.com/graphql)")
+        out(repos[name]["visibility"])
+    if name in repos:
+        fail("GraphQL: Name already exists on this account (createRepository)")
+    visibility = "PRIVATE" if "--private" in args else "INTERNAL" if "--internal" in args else "PUBLIC"
+    repos[name] = {"visibility": visibility, "token": os.environ.get("GH_TOKEN", "")}
+    with open(repos_file, "w", encoding="utf-8") as f:
+        json.dump(repos, f)
+    out(f"https://github.com/{name}\n")
 # a repo's visibility (AGE-0008's card branch push): FAKE_GH_VISIBILITY, else private
 if args[:2] == ["repo", "view"] and "visibility" in args:
     out(os.environ.get("FAKE_GH_VISIBILITY", "PRIVATE"))
