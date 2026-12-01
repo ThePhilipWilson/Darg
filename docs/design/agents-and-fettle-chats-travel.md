@@ -146,6 +146,12 @@ A repo whose visibility can't be read follows the `.darg` plan's answer for that
 
 **Answer:** A tick on the project's Setup page (decided by agent, AGE-0004, 2026-11-29)
 
+### How does the two-machine test run the PC and the Mac?
+- **Two instances open at once in the test process**, each with its own copy of the repo at its own path, the test copying `.darg/agents` between them as a sync would and making whichever acts the process's instance first (`DargApp.Be`). It is driven through the view models like every other integration test, and fake claude refuses a resume whose conversation isn't under its folder's key (`FAKE_NO_SESSION=missing`), as the real CLI does. Both stand-ins are this PC, so each calls the other "the PC (name)"; the test checks machine ids rather than words.
+- **A second Darg process for the Mac**, driven over its HTTP API: closer to two machines, but it opens a real window during the test run, counts against the cap on debug copies, and can only be checked through what the API returns, not its view models or a picture of it.
+
+**Answer:** Two instances open at once in the test process (decided by agent, AGE-0009, 2026-11-30)
+
 ## Design
 
 ### What it builds on

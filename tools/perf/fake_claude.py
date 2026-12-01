@@ -15,7 +15,8 @@ FAKE_LOG      a file: each start (its args and folder), each message it is sent,
               (set_model, apply_flag_settings...) and each one-shot question is appended to it as a JSON line, for the
               integration tests (WOR-0127) to check what an agent was given
 FAKE_NO_SESSION  1 / result, exit or turn: refuse every --resume, as Claude Code does for a conversation it hasn't got
-              (AGE-0002; the shapes are described where it's read), logging "refused"
+              (AGE-0002; the shapes are described where it's read), logging "refused"; missing: refuse (as result does)
+              only a --resume whose conversation file isn't under this folder's key, as the real CLI decides (AGE-0009)
 FAKE_PICK_SECONDS  a model pick's question (WOR-0233) waits this long before it answers, then logs "answer", so a
               test can see what an agent did while its model was being picked
 
@@ -220,6 +221,8 @@ log("start", args=args, cwd=os.getcwd(), darg_api=os.environ.get("DARG_API"),
 # before any message is read. "exit" prints the reason on stderr and exits 1 with no result line. "turn" starts the
 # session (init) and ends its first turn in an error about the conversation, staying up as a live session does.
 refuse = os.environ.get("FAKE_NO_SESSION")
+if refuse == "missing":  # AGE-0009: only what the real CLI refuses, a conversation not under this folder's key
+    refuse = "result" if not (conversation and os.path.exists(conversation)) else None
 if refuse and "--resume" in args and refuse != "turn":
     gone = args[args.index("--resume") + 1]
     reason = "No conversation found with session ID: %s" % gone

@@ -120,8 +120,7 @@ public sealed class DargApp : IDisposable
     /// <summary>Open the app on this instance: the main window, shown, with its view model.</summary>
     public async Task Start()
     {
-        Environment.SetEnvironmentVariable("DARG_HOME", Home);
-        Environment.SetEnvironmentVariable("FAKE_LOG", ClaudeLog);
+        Be();
         Sandbox.Check();
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         // the shared usage meter outlives a test: it starts empty, as a new process does, and reads this instance's usage.json
@@ -129,6 +128,15 @@ public sealed class DargApp : IDisposable
         _window = new MainWindow { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
+    }
+
+    /// <summary>Make this the instance the process is (DARG_HOME) and the log fake claude writes to (FAKE_LOG), as Start does.
+    /// A test with two apps open at once (TwoMachinesTests: the PC and the Mac) calls it before each one acts, since what
+    /// is read or started then (a machine's id, an agent's process) takes the instance from these.</summary>
+    public void Be()
+    {
+        Environment.SetEnvironmentVariable("DARG_HOME", Home);
+        Environment.SetEnvironmentVariable("FAKE_LOG", ClaudeLog);
     }
 
     /// <summary>Run one of the app's Darg API commands, as Fettle or a script would. Throws on an ApiError (a 400).</summary>
