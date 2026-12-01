@@ -3,13 +3,14 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>DAR-0003: Darg's own boards and cards (.darg/tasks) are committed, cards made later too. A one-off force-add
-/// left every new card ignored by the .darg/ line Darg writes into .git/info/exclude: those cards never reached a clone,
-/// and git overwrote or left behind the ignored files on checkout (a board.json replaced by another machine's, a
-/// renamed card's old file left as a duplicate). The repo's .gitignore takes .darg/tasks back in.</summary>
-public sealed class DargTasksTrackedTests : IDisposable
+/// <summary>DAR-0001 (the darg-on-its-own-branch plan): Darg's own boards and cards stay off its code branches.
+/// DAR-0003 had force-added .darg/tasks and taken it back in with a .gitignore rule, and a checkout of a branch that
+/// tracked it in the main checkout deleted 210 card files, since git overwrites and removes ignored files without
+/// asking. So nothing under .darg is tracked here, and the .darg/ line Darg writes into .git/info/exclude is left to
+/// keep every file there (cards included) out of an agent's git add -A.</summary>
+public sealed class DargStaysOffCodeBranchesTests : IDisposable
 {
-    readonly string _dir = Directory.CreateTempSubdirectory("wb-dargtasks-").FullName;
+    readonly string _dir = Directory.CreateTempSubdirectory("wb-dargoff-").FullName;
 
     static string Root()
     {
@@ -19,7 +20,13 @@ public sealed class DargTasksTrackedTests : IDisposable
     }
 
     [Fact]
-    public void New_cards_are_seen_by_git_and_the_rest_of_dot_darg_stays_ignored()
+    public void This_repo_tracks_nothing_under_dot_darg()
+    {
+        Assert.Equal("", Git(Root(), "ls-files", "--", ".darg").Trim());
+    }
+
+    [Fact]
+    public void New_cards_stay_ignored_with_the_repos_gitignore()
     {
         var repo = Directory.CreateDirectory(Path.Combine(_dir, "repo")).FullName;
         var instance = Directory.CreateDirectory(Path.Combine(_dir, "inst")).FullName;
@@ -36,9 +43,8 @@ public sealed class DargTasksTrackedTests : IDisposable
         File.WriteAllText(Path.Combine(items, "WOR-0001 - a card made today.md"), "# WOR-0001: a card made today\n");
 
         var seen = Git(repo, "status", "--porcelain", "--untracked-files=all").Split('\n').Select(l => l.Trim()).ToList();
-        Assert.Contains("?? .darg/tasks/Main/board.json", seen);
-        Assert.Contains("?? \".darg/tasks/Main/items/WOR-0001 - a card made today.md\"", seen);
-        Assert.DoesNotContain(seen, l => l.Contains(".darg/reports"));
+        Assert.DoesNotContain(seen, l => l.Contains(".darg"));
+        Assert.Contains("?? .gitignore", seen);
     }
 
     static string Git(string cwd, params string[] args)
