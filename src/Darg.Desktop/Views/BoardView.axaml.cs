@@ -33,7 +33,7 @@ public partial class BoardView : UserControl
             drop: (items, list, before) =>
             {
                 if (list.StartsWith("queue:") && DataContext is BoardViewModel qb)
-                    qb.Queues?.DropOnKey(list, items.OfType<CardViewModel>().Select(c => c.Id).ToList());
+                    qb.Queues?.DropOnKey(list, items.OfType<CardViewModel>().Select(c => c.Id).ToList(), (before as CardViewModel)?.Id);
                 else if (DataContext is BoardViewModel board && board.ListByKey(list) is { } l)
                 {
                     // queued cards dragged out of a lane leave their queue (WOR-0241)

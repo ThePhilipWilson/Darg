@@ -463,6 +463,24 @@ public class QueueTests
         Assert.Contains(d.Id, Queue(app).Cards);
     }
 
+    /// <summary>WOR-0237: a card dropped on its own lane, before another card, moves there; the order is kept.</summary>
+    [AvaloniaFact]
+    public async Task Dropping_a_queued_card_before_another_on_its_lane_reorders_the_queue()
+    {
+        using var app = DargApp.Make();
+        var a = app.Card("alpha", "Backlog");
+        var b = app.Card("beta", "Backlog");
+        var c = app.Card("gamma", "Backlog");
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Q", cards = $"{a.Id},{b.Id},{c.Id}" });
+        await app.Until(() => app.Board.LaneTile(c.Id) is not null, "the lane's tiles");
+        app.Project.Queues!.DropOnKey("queue:Q", [c.Id], a.Id);
+        Assert.Equal([c.Id, a.Id, b.Id], Queue(app).Cards);
+        app.Project.Queues!.DropOnKey("queue:Q", [c.Id], null);
+        Assert.Equal([a.Id, b.Id, c.Id], Queue(app).Cards);
+    }
+
     /// <summary>WOR-0241: cards leave a queue the way they joined: Ctrl+picked lane tiles and a right-click take every picked one out,
     /// and a drop of them on a board's list (what DragLift calls: TakeOut) does too; a done card in a queue has the entry as well.</summary>
     [AvaloniaFact]

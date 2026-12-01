@@ -440,9 +440,15 @@ public partial class QueuesViewModel : ObservableObject
     }
 
     /// <summary>A lane's drop target key to its queue.</summary>
-    public void DropOnKey(string key, IReadOnlyList<string> ids)
+    public void DropOnKey(string key, IReadOnlyList<string> ids, string? before = null)
     {
-        if (Queues.FirstOrDefault(r => r.Key == key) is { } row) DropOn(row.Queue, ids);
+        if (Queues.FirstOrDefault(r => r.Key == key) is not { } row) return;
+        // cards already in the queue move to where they were dropped (WOR-0237); new ones are added, then placed too
+        var added = ids.Where(i => !row.Queue.Has(i)).ToList();
+        var moved = QueueOrder.MoveBefore(row.Queue, ids, before);
+        if (added.Count > 0) { DropOn(row.Queue, added); if (QueueOrder.MoveBefore(row.Queue, ids, before)) Saved(); }
+        else if (moved) { Saved(); row.Doing = "Moved."; }
+        else row.Doing = "Added nothing: those are in the queue already, or no board has them.";
     }
 
     QueueViewModel? Row(CardQueue q) => Queues.FirstOrDefault(r => r.Queue == q);

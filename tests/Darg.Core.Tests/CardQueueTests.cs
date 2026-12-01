@@ -78,6 +78,19 @@ public sealed class CardQueueTests : IDisposable
         Assert.IsType<QueueStep.Finished>(w.Next(q));
     }
 
+    /// <summary>WOR-0237: cards already in a queue move to where they are dropped, keeping their own order.</summary>
+    [Fact]
+    public void MoveBefore_reorders_queued_cards_and_ignores_others()
+    {
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2", "A-3", "A-4"] };
+        Assert.True(QueueOrder.MoveBefore(q, ["A-4"], "A-2"));
+        Assert.Equal(["A-1", "A-4", "A-2", "A-3"], q.Cards);
+        Assert.True(QueueOrder.MoveBefore(q, ["a-1", "A-4"], null));
+        Assert.Equal(["A-2", "A-3", "A-1", "A-4"], q.Cards);
+        Assert.False(QueueOrder.MoveBefore(q, ["A-4"], null));
+        Assert.False(QueueOrder.MoveBefore(q, ["Z-9"], "A-2"));
+    }
+
     [Fact]
     public void In_QA_it_asks_once_whether_that_blocks_the_next_and_does_as_told()
     {

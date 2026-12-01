@@ -347,6 +347,22 @@ public static class QueueOrder
         if (q.PausedOn?.Equals(id, StringComparison.OrdinalIgnoreCase) == true) q.PausedOn = null;
     }
 
+    /// <summary>Move cards already in the queue to just before <paramref name="before"/> (the end when null or not in the
+    /// queue), keeping their own order (WOR-0237: a drag within a lane). Ids not in the queue are left out; says whether
+    /// the order changed.</summary>
+    public static bool MoveBefore(CardQueue q, IEnumerable<string> ids, string? before)
+    {
+        var moving = ids.Select(i => q.Cards.FirstOrDefault(c => c.Equals(i, StringComparison.OrdinalIgnoreCase))).OfType<string>().Distinct().ToList();
+        if (moving.Count == 0) return false;
+        var old = q.Cards.ToList();
+        var rest = old.Where(c => !moving.Contains(c)).ToList();
+        var at = before is null ? -1 : rest.FindIndex(c => c.Equals(before, StringComparison.OrdinalIgnoreCase));
+        rest.InsertRange(at < 0 ? rest.Count : at, moving);
+        if (rest.SequenceEqual(old)) return false;
+        q.Cards.Clear(); q.Cards.AddRange(rest);
+        return true;
+    }
+
     /// <summary>Move a card up (-1) or down (+1) one place.</summary>
     public static bool Shift(CardQueue q, string id, int by)
     {

@@ -168,10 +168,12 @@ public sealed class DragLift
         var borders = list.GetVisualDescendants().OfType<Border>()
             .Where(b => b.Classes.Contains(_itemClass) && b.Tag is not null && !_carry.Contains(b.Tag)).ToList();
         Border? lineAt = null; var above = true;
+        // a queue lane lays its cards along a row, whatever the board lists do (WOR-0237)
+        var horizontal = _horizontal || list.Classes.Contains("queuelane");
         foreach (var b in borders)
         {
             var top = b.TranslatePoint(new Point(0, 0), _host) ?? default;
-            if (_horizontal ? at.X < top.X + b.Bounds.Width / 2 : at.Y < top.Y + b.Bounds.Height / 2) { _before = b.Tag; lineAt = b; break; }
+            if (horizontal ? at.X < top.X + b.Bounds.Width / 2 : at.Y < top.Y + b.Bounds.Height / 2) { _before = b.Tag; lineAt = b; break; }
             lineAt = b; above = false;
         }
         if (_before is null && lineAt is not null)
@@ -190,7 +192,7 @@ public sealed class DragLift
             _line!.IsVisible = false; // an empty list: it lights up, that's enough
             return;
         }
-        if (_horizontal)
+        if (horizontal)
         {
             var q = lineAt.TranslatePoint(new Point(above ? -10 : lineAt.Bounds.Width + 7, 0), _host) ?? default;
             Canvas.SetLeft(_line!, q.X);
