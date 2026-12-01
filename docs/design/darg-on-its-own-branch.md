@@ -132,6 +132,19 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** A board of its own for the Mac's card (decided by agent, DAR-0007, 2026-12-02)
 
+### Git writes over the `.darg` worktree when the main checkout goes onto a commit that tracks `.darg`. What does a round do?
+- **While the main checkout is on such a commit, the round syncs nothing and says why (as can't push); once it's off, the round also puts back any deleted file that a commit the main checkout had checked out in the last day tracked, however few** (recommended): DAR-0008's replay shows git writing that commit's old copies over the cards mid-rebase and deleting them on the abort. A round in between would commit the old text, and a small loss (under 11 files, not a whole board) would pass the mass-delete guard. Both checks read the main checkout's HEAD and reflog through `.darg`'s own git (`main-worktree/HEAD`), so nothing runs in the main checkout.
+- **Leave it to the mass-delete guard**: catches a loss of tonight's size, but a round mid-rebase sends the old text out, and a handful of cards taken this way commit as deletions.
+- **Make the main checkout sparse, leaving `.darg/` out**: would stop git touching the folder at all, but it changes the person's checkout, and a first try didn't give a clean result.
+
+**Answer:** The first (decided by agent, DAR-0008, 2026-12-01)
+
+### Which agents get the two git lines?
+- **The planner's and card agents' prompts, Fettle's briefing, and every project agent's system-prompt briefing (chats, flow stages, QA, Improve)** (recommended): tonight's loss came from a planner, but any agent in the main checkout can pull. Card agents and planners read the lines twice.
+- **Only the planner's and card agents' prompts and Fettle's briefing**: what the card names; chats and flow stages go without.
+
+**Answer:** The first (decided by agent, DAR-0008, 2026-12-01)
+
 ## Design
 
 ### What it builds on

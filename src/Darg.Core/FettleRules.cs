@@ -20,4 +20,19 @@ public static class FettleRules
         "before the first tool call (On it: a card for the GitHub page.). " +
         "When it is done, end with a line saying what you did, naming any card you made by its ID as a link that opens it (Made [WOR-0151](card:WOR-0151) in the backlog). " +
         "If you could not do it, say so and why. Never end a turn that did something, or tried to, without a reply.";
+
+    /// <summary>DAR-0008, for every agent (Fettle, planners, card agents, every project agent's briefing): <c>.darg</c> is a
+    /// worktree on Darg's own branch, which Darg commits and syncs. Same character rules as <see cref="ChangeRequests"/>.</summary>
+    public const string DargIsDargs =
+        "The .darg folder in a project's repo is Darg's: a git worktree on its own darg branch, which Darg commits and syncs. " +
+        "Edit the cards, reports and notes in it as you are asked, but never git add, commit, stash or clean it, and never remove it " +
+        "(no git worktree remove or prune on it, no deleting the folder).";
+
+    /// <summary>DAR-0008: tonight's 210 cards went to a planner's pull with rebase and autostash in the main checkout, which
+    /// checked out a commit that tracks .darg; git wrote over the cards and deleted them when the rebase was aborted. Same
+    /// character rules as <see cref="ChangeRequests"/>.</summary>
+    public const string MainCheckout =
+        "In a project's main checkout (the repo's own folder, not a worktree of yours), never pull, rebase, stash, or switch or check out " +
+        "another branch or commit: a checkout of a commit that tracks .darg writes over Darg's files and deletes them on the way back. " +
+        "Commit there and push; if the push is refused, stop and say so rather than pulling.";
 }

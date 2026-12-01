@@ -91,6 +91,10 @@ public static class SyncRound
         // a merge a crash left half done: start it again from this machine's last commit
         if (Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0) Git(f, "merge", "--abort");
 
+        // DAR-0008: the code checkout around the folder is on a commit that tracks the folder's files, so git has written
+        // that commit's copies over them: a commit now would send the old text out, so nothing happens until it moves off
+        if (CheckoutTracking(f) is { } why) return Done(State(SyncKind.CantPush, r, why));
+
         var (committed, commitError) = Commit(f, machine, restored);
         if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
 
@@ -186,14 +190,18 @@ public static class SyncRound
     /// them again elsewhere in the folder, as an archived report or a card moved to another board) and those
     /// <see cref="DargSync.Deleting(string[])"/> marked as Darg's own. If over <see cref="MassDelete"/> are left, or they
     /// hold every file a board folder had, all of them are put back from the last commit, in the folder and the index, and
-    /// added to <paramref name="restored"/>; fewer go as usual. Answers why it couldn't put them back, if so.</summary>
+    /// added to <paramref name="restored"/>; fewer go as usual, but for those a commit the code checkout around the folder
+    /// had checked out tracks (<see cref="TakenByCheckout"/>: git took them on the way back off it), which are put back
+    /// however few. Answers why it couldn't put them back, if so.</summary>
     static string? Guard(string f, List<string> restored)
     {
         if (Git(f, "rev-parse", "-q", "--verify", "HEAD").Code != 0) return null; // nothing committed yet: nothing to lose
-        var lost = Changes(Git(f, "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD").Out, renames: true)
+        var deleted = Changes(Git(f, "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD").Out, renames: true)
             .Where(c => c.Status == 'D' && !DargSync.MadeByDarg(Path.Combine(f, c.Path)))
             .Select(c => c.Path).ToList();
-        if (lost.Count == 0 || (lost.Count <= MassDelete && !AWholeBoard(f, lost))) return null;
+        if (deleted.Count == 0) return null;
+        var lost = deleted.Count > MassDelete || AWholeBoard(f, deleted) ? deleted : TakenByCheckout(f, deleted);
+        if (lost.Count == 0) return null;
 
         // a file of paths, as 200 of them on one command line would pass Windows' limit
         var list = Path.Combine(Path.GetTempPath(), $"darg-restore-{Guid.NewGuid():N}.txt");
@@ -219,6 +227,66 @@ public static class SyncRound
             if (had.Count > 0 && had.All(gone.Contains)) return true;
         }
         return false;
+    }
+
+    // ----- the code checkout around the folder (DAR-0008) -----
+
+    /// <summary>Where the folder sits in the main checkout of the repo it is a linked worktree of (<c>.darg</c>), with forward
+    /// slashes; null when it isn't a worktree inside that checkout (a repo of its own, a bare repo's worktree).</summary>
+    static string? InCodeCheckout(string f)
+    {
+        var common = Git(f, "rev-parse", "--path-format=absolute", "--git-common-dir");
+        if (common.Code != 0) return null;
+        var gitDir = Path.GetFullPath(common.Out.Trim().TrimEnd('/', '\\'));
+        if (!string.Equals(Path.GetFileName(gitDir), ".git", StringComparison.OrdinalIgnoreCase)) return null;
+        var rel = Path.GetRelativePath(Path.GetDirectoryName(gitDir)!, Path.GetFullPath(f));
+        return rel == "." || rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel) ? null : rel.Replace('\\', '/');
+    }
+
+    /// <summary>Why a round can't run now, or null: the code checkout around the folder is on a commit that tracks files in it
+    /// (a checkout of such a commit, or a pull or rebase stopped part way on one). Git writes such a commit's copies over the
+    /// folder's files, ignored or not, and takes them away again when the checkout moves off (DAR-0008 replayed it).</summary>
+    static string? CheckoutTracking(string f)
+    {
+        if (InCodeCheckout(f) is not { } rel) return null;
+        var tracked = Git(f, "ls-tree", "-r", "--name-only", "-z", "main-worktree/HEAD", "--", rel + "/");
+        if (tracked.Code != 0) return null; // nothing checked out there yet
+        var n = Paths(tracked.Out).Count;
+        return n == 0 ? null
+            : $"the code checkout is on a commit that tracks {Count(n, "file")} in {rel} (a checkout, or a pull or rebase stopped part way), " +
+              "so nothing is synced until it moves off it";
+    }
+
+    /// <summary>Of <paramref name="deleted"/> (relative to the folder), those a commit the code checkout around the folder had
+    /// checked out within <see cref="DargSync.MarkKept"/> tracks: git wrote them from that commit and took them away again on
+    /// the way back (tonight's loss, DAR-0008). Read from the code checkout's reflog through the folder's own git, so nothing
+    /// runs in the code checkout.</summary>
+    static List<string> TakenByCheckout(string f, IReadOnlyList<string> deleted)
+    {
+        if (InCodeCheckout(f) is not { } rel) return [];
+        var log = Git(f, "log", "-g", "--format=%H %gd", "--date=unix", "-n", "1000", "main-worktree/HEAD");
+        if (log.Code != 0) return [];
+        var since = DateTimeOffset.UtcNow - DargSync.MarkKept;
+        var commits = log.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.Split(' ', 2)).Where(p => p.Length == 2 && Moved(p[1]) is { } at && at >= since)
+            .Select(p => p[0]).Distinct().ToList();
+        if (commits.Count == 0) return [];
+
+        // which of them track the folder at all (most don't), as the folder's tree in each: one call, ASCII only
+        var check = GitRunner.RunWithInput(f, GitRunner.DefaultTimeout, string.Concat(commits.Select(c => $"{c}:{rel}\n")), "cat-file", "--batch-check");
+        if (!check.Ok) return [];
+        var trees = check.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.Split(' ')).Where(p => p.Length == 3 && p[1] == "tree").Select(p => p[0]).Distinct();
+        var had = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tree in trees) had.UnionWith(Paths(Git(f, "ls-tree", "-r", "--name-only", "-z", tree).Out));
+        return deleted.Where(had.Contains).ToList();
+
+        // main-worktree/HEAD@{1796143635}: when the checkout moved there
+        static DateTimeOffset? Moved(string selector)
+        {
+            var open = selector.LastIndexOf("@{", StringComparison.Ordinal);
+            return open >= 0 && long.TryParse(selector[(open + 2)..].TrimEnd('}'), out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix) : null;
+        }
     }
 
     sealed record MergeOutcome(IReadOnlyList<string> Changed, IReadOnlyList<SyncConflict> Kept, string? Committed, string? Error);

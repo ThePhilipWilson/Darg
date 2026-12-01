@@ -900,9 +900,11 @@ public partial class AgentsViewModel : ObservableObject
             List<string> reports = [];
             try { Directory.CreateDirectory(_reports); reports = ["--add-dir", _reports]; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // DAR-0008: every agent, chats and flow stages too, keeps git off .darg and out of the main checkout
+            var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout;
             return log is null
-                ? ["--add-dir", dir, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + Decisions.Briefing]
-                : ["--add-dir", dir, "--add-dir", Path.GetDirectoryName(log)!, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(log) + " " + Decisions.Briefing];
+                ? ["--add-dir", dir, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + Decisions.Briefing + git]
+                : ["--add-dir", dir, "--add-dir", Path.GetDirectoryName(log)!, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(log) + " " + Decisions.Briefing + git];
         }
         catch (Exception) { return []; } // no folder, no artifacts; the agent still runs
     }

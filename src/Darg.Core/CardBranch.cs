@@ -76,5 +76,7 @@ public static partial class CardBranch
             : $"When the work is done: push `{branch}` if the project's rules say to, and leave it for the next card on it. " +
               $"Step out before cleaning up: ExitWorktree with keep, then `cd {repo}`, then `git -C {repo} worktree remove {dir}` " +
               "(the branch stays).";
+        // DAR-0008: the merge and push above are the only git a card agent runs in the main checkout
+        yield return FettleRules.DargIsDargs + " " + FettleRules.MainCheckout;
     }
 }

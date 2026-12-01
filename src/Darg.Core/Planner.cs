@@ -148,6 +148,8 @@ public static partial class Planner
             $"{(project ? 3 : 4)}. Read the file back: the properties, a # name line, then the ## parts in the order above. Write no other file and make no cards: " +
             "I tick the cards on the Design page and Darg makes them.",
             commits is null ? $"{(project ? 4 : 5)}. Don't commit the plan." : $"{(project ? 4 : 5)}. {commits} Commit only the plan file, nothing else that's changed there.",
+            // DAR-0008: a planner's pull with rebase in the main checkout is what cost 210 cards
+            FettleRules.DargIsDargs + " " + FettleRules.MainCheckout,
             "",
             "When you stop, say in two lines what the plan proposes and how many questions wait on me. The Design page opens the plan when your turn ends.",
             "",
@@ -178,6 +180,7 @@ public static partial class Planner
         "Write only the plan file and make no cards. " + (commits is null ? "Don't commit it." : commits + " Commit only the plan file."),
         "When I ask you to change one part, change only that part's lines and leave every other line as it is.",
         KeepProperties,
+        FettleRules.DargIsDargs + " " + FettleRules.MainCheckout, // DAR-0008
         "",
     ]);
 
