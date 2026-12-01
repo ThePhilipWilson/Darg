@@ -75,6 +75,18 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** The file name says "mine" without the dot (decided by agent, AUT-0002, 2026-12-01)
 
+### A file conflicts again before the first conflict is settled: what happens to the earlier `.mine`?
+- **Kept, and the new one numbered after it** (`Title.mine.2.md`), the row listing both; keep mine takes the newest, and settling deletes them all.
+- **Overwritten by the newer one**: one `.mine` file always, but the earlier version is then only in git history.
+
+**Answer:** Kept, and the new one numbered after it (decided by agent, AUT-0001, 2026-12-01)
+
+### How does merging two `conflicts.json` by path treat a row only one side has?
+- **Three-way, with git's common ancestor**: a row the ancestor had unchanged and the other side dropped was settled there and stays settled; a row new on one side is kept; a row changed on both is the one met later. With no ancestor, every row is kept.
+- **Union of both**: simpler, but a conflict settled on one machine comes back after the next pull.
+
+**Answer:** Three-way, with git's common ancestor (decided by agent, AUT-0001, 2026-12-01)
+
 ## Design
 
 ### What it builds on
