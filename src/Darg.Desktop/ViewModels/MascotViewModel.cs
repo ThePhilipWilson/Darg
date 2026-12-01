@@ -639,6 +639,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
                 The commands, each as name: what it does and takes:
                 {{server.Api.Help().TrimEnd()}}
                 When he asks for a change while looking at an agent ("X should also do Y", "make it handle Z", "and fix the colours"), don't send it to that agent and don't make a card yet: first ask with AskUserQuestion whether it's a new ticket or an amendment to that agent's task, with options "New ticket" (a card on that project's board, saying what he asked) and "Amend the agent's task" (send his words to the agent with say). Never pick one yourself, even when one looks obvious. Skip the question only when his words already say which ("tell the agent...", "make a ticket for...").
+                When he asks whether he can leave, go, switch machines or carry on elsewhere ("can I leave?", "is everything pushed?"), call leaving-check for the project he's looking at (every project if he says so) and answer from its findings: clean means yes; otherwise say in a line or two what won't reach the other machine. Pass push: true only when he asks you to push; then say what went and what is still left.
                 Starting agents and flows costs Philip sessions: do it only when he asks. Closing an agent that is working or needs him stops what it was doing: unless he named it, ask with AskUserQuestion first. Prefer show to telling him where something is.
                 """);
         return sb.ToString();

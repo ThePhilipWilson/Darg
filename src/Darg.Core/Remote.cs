@@ -31,8 +31,8 @@ public static class RemoteAccess
     /// <summary>The Darg API commands a phone may call: reading projects, cards, agents, notes, docs and reports, and the things worth doing
     /// from the sofa (answer a decision, send a card back, message an agent, start work on a card, jot a card down).
     /// Left out: what drives the PC's own screen (show, where, theme), what runs open-ended work from free text
-    /// (start-agent, run-command, flows' new-flow and run-flow), bulk starts, forgetting agents, and the phone-*
-    /// commands, so a phone can never pair another.</summary>
+    /// (start-agent, run-command, flows' new-flow and run-flow), bulk starts, forgetting agents, leaving-check (it pushes,
+    /// LEA-0007), and the phone-* commands, so a phone can never pair another.</summary>
     public static readonly IReadOnlySet<string> Commands = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "projects", "overview", "agents", "agent", "cards", "card", "flows",
