@@ -4,8 +4,9 @@ using System.Text;
 namespace Darg.Core;
 
 /// <summary>What a git call gave back: its exit code (-1 when git wasn't there or ran past its time), what it wrote to
-/// standard output, and what it wrote to standard error (or why it never ran).</summary>
-public sealed record GitResult(int Code, string Output, string Error)
+/// standard output, what it wrote to standard error (or why it never ran), and whether it was ended for running past
+/// its time.</summary>
+public sealed record GitResult(int Code, string Output, string Error, bool TimedOut = false)
 {
     public bool Ok => Code == 0;
 
@@ -13,7 +14,8 @@ public sealed record GitResult(int Code, string Output, string Error)
     public string Text => (Output + Error).Trim();
 }
 
-/// <summary>Runs git once and waits, at most <c>timeout</c> (DAR-0002): what Repo and LiveCopy each had a copy of.
+/// <summary>Runs git once and waits, at most <c>timeout</c> (DAR-0002): what Repo (its reads and its push) and LiveCopy
+/// each had a copy of.
 /// Paths come back unquoted (<c>core.quotepath=off</c>), both streams are read as they come so a big one can't block
 /// the other, git never stops to ask for a password (<c>GIT_TERMINAL_PROMPT=0</c>), and a call past its time is killed
 /// with what it started.</summary>
@@ -27,7 +29,12 @@ public static class GitRunner
 
     /// <summary>git <paramref name="args"/> in <paramref name="dir"/>, with <paramref name="input"/> written to its stdin
     /// when given (closed at once otherwise, so a command that reads it never waits).</summary>
-    public static GitResult RunWithInput(string dir, TimeSpan timeout, string? input, params string[] args)
+    public static GitResult RunWithInput(string dir, TimeSpan timeout, string? input, params string[] args) =>
+        RunWith(dir, timeout, null, input, args);
+
+    /// <summary>As <see cref="RunWithInput"/>, with <paramref name="env"/> set for this call only (a token a credential
+    /// helper reads, say).</summary>
+    public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
     {
         var psi = new ProcessStartInfo("git")
         {
@@ -37,6 +44,7 @@ public static class GitRunner
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
         foreach (var a in args) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in env ?? new Dictionary<string, string>()) psi.Environment[k] = v;
         try
         {
             using var p = Process.Start(psi)!;
@@ -51,7 +59,7 @@ public static class GitRunner
             if (!p.WaitForExit(timeout))
             {
                 try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return new GitResult(-1, "", $"git {string.Join(' ', args)} took over {Describe(timeout)}");
+                return new GitResult(-1, "", $"git {string.Join(' ', args)} took over {Describe(timeout)}", TimedOut: true);
             }
             p.WaitForExit(); // the streams' last lines
             return new GitResult(p.ExitCode, output.Result, error.Result);

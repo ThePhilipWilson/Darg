@@ -181,28 +181,8 @@ public static class Repo
             env["CARD_PUSH_TOKEN"] = token;
             args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
         }
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        foreach (var (k, v) in env) psi.Environment[k] = v;
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            var error = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(wait))
-            {
-                try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return new GitReply(-1, "", "git took too long", TimedOut: true);
-            }
-            p.WaitForExit(); // the pipes' last lines
-            return new GitReply(p.ExitCode, output.Result, error.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return new GitReply(-1, "", "git isn't installed or isn't on PATH"); }
+        var r = GitRunner.RunWith(root, wait, env, null, args);
+        return r.TimedOut ? new GitReply(-1, "", "git took too long", TimedOut: true) : new GitReply(r.Code, r.Output, r.Error);
     }
 
     static (int Code, string Output) Git(string root, params string[] args)
