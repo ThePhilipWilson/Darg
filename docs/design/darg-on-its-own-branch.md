@@ -240,3 +240,9 @@ Bring the docs up to what was built: in CLAUDE.md's working-files paragraph, `.d
 **Where:** `CLAUDE.md`, `docs/architecture.md`, `docs/guide.md`, `docs/decisions-and-gotchas.md`
 **Done when:** each file describes the branch, the remote rule and Sync now, nothing in them says `.darg` is committed to code branches, and `git grep -n "DAR-0003"` finds only tests and history.
 **Blocked by:** Sync now in the footer and the API, Take the force-added .darg off Darg's branches
+
+### How does `DargSync.Round` handle a conflict, given AUT-0003's round?
+- **Call `SyncRound.Run` as it is, keeping both sides** (recommended): the round already keeps theirs in the file and mine beside it and reports the files, so nothing is lost and no second round is written.
+- **Abort the merge and keep only the local commit**: the card's first wording; leaves the remote's side unseen until the person settles it.
+
+**Answer:** Call `SyncRound.Run` as it is, keeping both sides (decided by agent, DAR-0004, 2026-12-01)
