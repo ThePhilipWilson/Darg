@@ -329,6 +329,13 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
       <Setter Property="FontWeight" Value="Bold"/>
     </Style>
+    <!-- WOR-0262: a board tab holding a card whose agent needs the person -->
+    <Style Selector="Button.chip.boardtab.needs:not(.all)">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
     <Style Selector="Button.chip.all:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentHover}"/>
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>

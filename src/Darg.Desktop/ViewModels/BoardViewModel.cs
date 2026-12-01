@@ -931,6 +931,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>A card's agent changed state (WOR-0243): started or stopped asking, so its open panel shows what it asks now.</summary>
     public void CardAgentChanged(string cardId)
     {
+        Root.MarkNeeds();
         if (Root.Editor is { } e && e.CardId == cardId) e.AgentChanged();
         // WOR-0248: an agent that marked its card blocked has stopped: the card goes back to the backlog now, not at the next read
         if (Root._all?.Boards.Any(b => b.AllCards.Any(c => c.Blocked is not null && c.Id.Equals(cardId, StringComparison.OrdinalIgnoreCase))) == true)
@@ -1853,6 +1854,8 @@ public sealed partial class BoardTab(BoardViewModel board, string name) : Observ
     [ObservableProperty] public partial bool IsShown { get; set; }
     /// <summary>New cards land on this board (WOR-0219): its menu's Set as default is ticked.</summary>
     [ObservableProperty] public partial bool IsDefault { get; set; }
+    /// <summary>A card on this board has an agent waiting on the person (WOR-0262): the tab is lit so the board can be found.</summary>
+    [ObservableProperty] public partial bool NeedsYou { get; set; }
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     void Pick() { var ctrl = board.TabCtrl; board.TabCtrl = false; board.PickBoard(Name, ctrl); }
     /// <summary>The tab's right-click menu: new cards land on this board from now on.</summary>

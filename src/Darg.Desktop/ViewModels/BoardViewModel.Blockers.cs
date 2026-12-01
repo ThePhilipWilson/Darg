@@ -71,6 +71,23 @@ public partial class BoardViewModel
             _blockBoards[board.Name] = new BlockBoard(CardIndex.Cards(board.Name, board), stamps.GetValueOrDefault(board.Name));
         _blockAllRead = true;
         _blockIndex = null;
+        MarkNeeds();
+    }
+
+    /// <summary>The tabs of the boards holding a card whose agent needs the person are lit (WOR-0262), and the All tab when
+    /// any is. Read from the boards in memory and the live agents, so nothing is read from disk.</summary>
+    public void MarkNeeds()
+    {
+        var root = Root;
+        if (AgentFor is not { } agentFor) return;
+        var any = false;
+        foreach (var tab in root.Tabs)
+        {
+            var on = root._blockBoards.TryGetValue(tab.Name, out var b) && b.Cards.Any(c => agentFor(c.Card.Id) is { NeedsYou: true });
+            tab.NeedsYou = on;
+            any |= on;
+        }
+        root.AnyNeedsYou = any;
     }
 
     /// <summary>Before starting anything (WOR-0173), catch up with the boards as they are now: each board.json's write time is

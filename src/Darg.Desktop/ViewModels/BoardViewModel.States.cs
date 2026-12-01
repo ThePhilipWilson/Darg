@@ -34,6 +34,8 @@ public partial class BoardViewModel
     public BoardViewModel? AllRow => _allRow;
     /// <summary>The rows the view draws: the boards' own, or the All board alone.</summary>
     public ObservableCollection<BoardViewModel> ShownRows => ShowingAll ? _allRows : Rows;
+    /// <summary>Some board holds a card whose agent needs the person (WOR-0262): the All tab is lit.</summary>
+    [ObservableProperty] public partial bool AnyNeedsYou { get; set; }
     /// <summary>The All tab is there once the project has two boards or more.</summary>
     public bool HasAllTab => _parent is null && Boards.Count > 1;
 
