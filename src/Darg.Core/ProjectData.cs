@@ -290,7 +290,7 @@ public static class ProjectData
     /// <summary>Saved agents carry the old folders in their saved arguments (--add-dir, the report path): point them at the
     /// new ones. Wherever they are: the project's agents and chats in their folders (AGE-0003; the old data folder held them
     /// when the project had no repo, and has just moved into .darg with them), and the flat files from before that.</summary>
-    static void Rewrite(string instance, string projectId, string old, string target)
+    internal static void Rewrite(string instance, string projectId, string old, string target)
     {
         var places = new List<(string Folder, string[] Files)>();
         void Add(string folder, Func<string, string[]> files)

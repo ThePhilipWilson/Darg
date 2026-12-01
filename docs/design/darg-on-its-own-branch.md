@@ -101,6 +101,18 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** The same: dropped, the branch's copy kept (decided by agent, DAR-0002, 2026-12-01)
 
+### Moving vault boards in: rename the vault's folder before or after the copy?
+- **Before: rename it to `<folder>.moved-to-repo`, copy from there, check, then repoint**: the rename is one step that fails whole when a file is held open (Obsidian, a board app), so nothing is copied that the vault then changes underneath; a check that fails takes the copies out and renames it back; a stop part way carries on from the renamed folder.
+- **After: copy, check, repoint, then rename**: as the card words it, but a rename failing after the copy leaves copies in `.darg` that the next sync commits while the vault stays the one in use, and the next try then keeps the stale copy over the vault's newer edits.
+
+**Answer:** Before (decided by agent, DAR-0009, 2026-12-01)
+
+### Moving vault boards in: which folders stay where they are?
+- **A folder inside one of the project's repos, or holding or inside another configured folder (another project's boards or notes, any docs, repos or plugins), stays, and the result says why**: a board committed with its code isn't the vault's, and renaming a folder another project reads would take its files away.
+- **Every folder outside `.darg` moves**: simpler, but would rename a board folder tracked in a code repo, or a shared folder another project points at.
+
+**Answer:** The first (decided by agent, DAR-0009, 2026-12-01)
+
 ## Design
 
 ### What it builds on

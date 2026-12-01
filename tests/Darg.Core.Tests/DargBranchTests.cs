@@ -238,6 +238,227 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal("", Status(repo));
     }
 
+    // DAR-0009: boards and notes set outside the repo (the vault) come into .darg on the project's first sync
+
+    const string BoardJson = "{\"prefix\":\"VLT\",\"nextId\":3,\"columns\":[{\"id\":\"c1\",\"name\":\"To Do\"},{\"id\":\"c2\",\"name\":\"Done\"}]}\n";
+
+    /// <summary>A vault folder with a board (two cards, one written with CRLF) and a notes wall beside it (a note, an archived
+    /// one, wall.json), and an instance whose project points its boards there, leaving the notes at their default.</summary>
+    (string Instance, string Repo, string Boards, string Notes) VaultProject(string? notes = null)
+    {
+        var repo = NewRepo("Repo");
+        Put(Path.Combine(repo, ".darg"), "reports/20261201-0400-VLT-0001.md", "---\ncard: VLT-0001\n---\n");
+        var vault = Path.Combine(_dir, "vault", "Code", "Proj");
+        var boards = Path.Combine(vault, "tasks");
+        Put(boards, "Main/board.json", BoardJson);
+        Put(boards, "Main/items/VLT-0001 - First card.md", "# VLT-0001: First card\r\n\r\n- **Status:** To Do\r\n\r\n## Description\r\n\r\nWritten in the vault.\r\n");
+        Put(boards, "Main/items/VLT-0002 - Second card.md", "# VLT-0002: Second card\n\n- **Status:** Done\n\n## Description\n\nAlso there.\n");
+        var wall = notes ?? Path.Combine(vault, "notes");
+        Put(wall, "n1.md", "---\ncolumn: Loose\ncreated: 2026-11-30 10:00\n---\nRemember the milk\n");
+        Put(wall, "archive/n0.md", "---\ncolumn: Loose\ncreated: 2026-11-01 10:00\n---\nAn old one\n");
+        Put(wall, "wall.json", "{\"columns\":[\"Loose\",\"Parked\"]}\n");
+        Put(vault, "Proj.md", "the project's doc page, which stays");
+
+        var instance = Path.Combine(_dir, "instance");
+        new InstanceConfig
+        {
+            Projects = [new ProjectConfig { Id = "proj", Name = "Proj", Boards = boards, Notes = notes, Repos = [repo], Docs = Path.Combine(vault, "docs") }],
+        }.Save(instance);
+        return (instance, repo, boards, wall);
+    }
+
+    static Dictionary<string, byte[]> Snapshot(string folder) =>
+        Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .ToDictionary(f => Path.GetRelativePath(folder, f).Replace('\\', '/'), File.ReadAllBytes);
+
+    static string Cards(string board) =>
+        string.Join("\n", BoardStore.Load(board).AllCards.OrderBy(c => c.Id).Select(c => $"{c.Id} {c.Title} {c.Status} {c.Description.Trim()}"));
+
+    static ProjectConfig Proj(string instance) => InstanceConfig.Load(instance).Projects.Single();
+
+    [Fact]
+    public void A_vault_board_and_notes_move_into_darg_the_config_points_there_and_the_vault_folder_is_renamed_not_gone()
+    {
+        var (instance, repo, boards, notes) = VaultProject();
+        var boardFiles = Snapshot(boards);
+        var noteFiles = Snapshot(notes);
+        var cardsBefore = Cards(Path.Combine(boards, "Main"));
+        var notesBefore = NoteStore.List(notes).Select(n => n.Text).ToList();
+        Assert.Equal(2, BoardStore.Load(Path.Combine(boards, "Main")).AllCards.Count());
+        Assert.Single(notesBefore);
+
+        var result = DargBranch.AttachProject(instance, "proj", machine: Pc);
+
+        Assert.True(result.Ok, result.Message);
+        Assert.True(DargBranch.IsAttached(repo));
+        var vault = result.Vault!;
+        Assert.True(vault.Ok, vault.Message);
+        Assert.Equal(boardFiles.Count + noteFiles.Count, vault.Copied);
+        Assert.Contains("Moved Proj's boards", result.Message);
+        Assert.Contains("Moved Proj's notes", result.Message);
+
+        // every file in .darg with the same bytes
+        var darg = Path.Combine(repo, ".darg");
+        foreach (var (path, bytes) in boardFiles) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, "tasks", path)));
+        foreach (var (path, bytes) in noteFiles) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, "notes", path)));
+        Assert.True(File.Exists(Path.Combine(darg, "reports", "20261201-0400-VLT-0001.md"))); // what .darg had stays
+
+        // the config points there, and the board and wall read the same
+        var p = Proj(instance);
+        Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(p.Boards!));
+        Assert.Equal(Path.Combine(darg, "notes"), Path.GetFullPath(p.NotesFolder()!));
+        Assert.Equal(cardsBefore, Cards(Path.Combine(p.Boards!, "Main")));
+        Assert.Equal(notesBefore, NoteStore.List(p.NotesFolder()!).Select(n => n.Text).ToList());
+
+        // the vault's folders renamed, with every file still in them; the rest of the vault untouched
+        Assert.False(Directory.Exists(boards));
+        Assert.False(Directory.Exists(notes));
+        Assert.Equal(boardFiles.Keys.Order(), Snapshot(boards + DargBranch.MovedMark).Keys.Order());
+        foreach (var (path, bytes) in boardFiles) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(boards + DargBranch.MovedMark, path)));
+        foreach (var (path, bytes) in noteFiles) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(notes + DargBranch.MovedMark, path)));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(boards)!, "Proj.md")));
+        Assert.Equal(2, vault.RenamedFolders.Count);
+
+        // committed on the branch; the main checkout sees nothing
+        var tracked = Git(repo, "ls-tree", "-r", "--name-only", "darg");
+        Assert.Contains("tasks/Main/items/VLT-0001 - First card.md", tracked);
+        Assert.Contains("notes/archive/n0.md", tracked);
+        Assert.Contains("brought in the boards and notes from outside the repo, 6 files", Git(repo, "log", "-1", "--format=%s", "darg"));
+        Assert.Equal("", Status(darg));
+        Assert.Equal("", Status(repo));
+
+        // again: nothing left to move
+        var again = DargBranch.AttachProject(instance, "proj", machine: Pc);
+        Assert.True(again.Ok, again.Message);
+        Assert.Equal(0, again.Vault!.Copied + again.Vault.Same + again.Vault.Kept);
+        Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(Proj(instance).Boards!));
+    }
+
+    [Fact]
+    public void A_vault_card_at_a_path_darg_already_has_keeps_both_and_one_already_the_same_is_dropped()
+    {
+        var (instance, repo, boards, _) = VaultProject();
+        var darg = Path.Combine(repo, ".darg");
+        // .darg has its own copy of the board: a differing first card, the same second one (in LF), and a card of its own
+        // with an id the vault's board also uses (a different file, so both are simply there)
+        Put(darg, "tasks/Main/items/VLT-0001 - First card.md", "# VLT-0001: First card\n\nEdited on the other machine.\n");
+        Put(darg, "tasks/Main/items/VLT-0002 - Second card.md", File.ReadAllBytes(Path.Combine(boards, "Main/items/VLT-0002 - Second card.md")));
+        Put(darg, "tasks/Main/items/VLT-0002 - Made elsewhere.md", "# VLT-0002: Made elsewhere\n");
+        var vaultFirst = File.ReadAllBytes(Path.Combine(boards, "Main/items/VLT-0001 - First card.md"));
+
+        var result = DargBranch.AttachProject(instance, "proj", machine: Pc);
+
+        Assert.True(result.Ok, result.Message);
+        Assert.True(result.Vault!.Ok, result.Vault.Message);
+        Assert.Equal(1, result.Vault.Kept);
+        Assert.Equal(1, result.Vault.Same);
+        var items = Path.Combine(darg, "tasks", "Main", "items");
+        Assert.Equal("# VLT-0001: First card\n\nEdited on the other machine.\n", File.ReadAllText(Path.Combine(items, "VLT-0001 - First card.md")));
+        Assert.Equal(vaultFirst, File.ReadAllBytes(Path.Combine(items, "VLT-0001 - First card.mine.md")));
+        Assert.True(File.Exists(Path.Combine(items, "VLT-0002 - Made elsewhere.md")));
+        var row = Assert.Single(SyncConflicts.List(darg));
+        Assert.Equal("tasks/Main/items/VLT-0001 - First card.md", row.Path);
+        Assert.Equal(Pc, row.Mine);
+        Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(Proj(instance).Boards!));
+        Assert.True(Directory.Exists(boards + DargBranch.MovedMark));
+    }
+
+    [Fact]
+    public void A_vault_file_held_open_moves_nothing_and_the_board_still_reads_the_vault()
+    {
+        if (!OperatingSystem.IsWindows()) return; // only Windows refuses to rename a folder with a file open in it
+        var (instance, repo, boards, notes) = VaultProject();
+        var before = File.ReadAllText(InstanceConfig.FilePath(instance));
+
+        DargAttach result;
+        using (new FileStream(Path.Combine(boards, "Main", "board.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            result = DargBranch.AttachProject(instance, "proj", machine: Pc);
+
+        // .darg went on the branch, the boards didn't move; the notes, a folder of their own, did, and the config says so
+        Assert.True(result.Ok, result.Message);
+        Assert.False(result.Vault!.Ok);
+        Assert.Contains("holds a file in Proj's boards folder", result.Message);
+        Assert.True(Directory.Exists(boards));
+        Assert.False(Directory.Exists(boards + DargBranch.MovedMark));
+        Assert.False(Directory.Exists(Path.Combine(repo, ".darg", "tasks")));
+        var p = Proj(instance);
+        Assert.Equal(boards, Path.GetFullPath(p.Boards!));
+        Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(p.NotesFolder()!));
+        Assert.NotEqual(before, File.ReadAllText(InstanceConfig.FilePath(instance)));
+
+        // let go, and the boards follow
+        var again = DargBranch.MoveVault(instance, "proj", Pc);
+        Assert.True(again.Ok, again.Message);
+        Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
+        Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(Proj(instance).NotesFolder()!));
+        Assert.Equal(2, BoardStore.Load(Path.Combine(repo, ".darg", "tasks", "Main")).AllCards.Count());
+        Assert.False(Directory.Exists(boards));
+        Assert.True(Directory.Exists(notes + DargBranch.MovedMark));
+    }
+
+    [Fact]
+    public void The_boards_moving_without_their_notes_keeps_the_wall_where_it_is()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (instance, repo, boards, notes) = VaultProject();
+        using (new FileStream(Path.Combine(notes, "n1.md"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.False(DargBranch.AttachProject(instance, "proj", machine: Pc).Vault!.Ok);
+
+        var p = Proj(instance);
+        Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(p.Boards!));
+        Assert.Equal(notes, Path.GetFullPath(p.NotesFolder()!)); // not the default beside the boards' new place
+        Assert.Single(NoteStore.List(p.NotesFolder()!));
+    }
+
+    [Fact]
+    public void Carries_on_from_a_vault_folder_renamed_before_a_stop()
+    {
+        var (instance, repo, boards, _) = VaultProject();
+        Assert.True(DargBranch.Attach(repo).Ok);
+        Directory.Move(boards, boards + DargBranch.MovedMark); // stopped after the rename, before the copy
+
+        var result = DargBranch.MoveVault(instance, "proj", Pc);
+
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
+        Assert.Equal(2, BoardStore.Load(Path.Combine(repo, ".darg", "tasks", "Main")).AllCards.Count());
+        Assert.True(Directory.Exists(boards + DargBranch.MovedMark));
+    }
+
+    [Fact]
+    public void Boards_in_a_repo_or_holding_another_projects_folder_stay_where_they_are()
+    {
+        // notes set inside another project's boards: renaming that folder would take them too
+        var shared = Path.Combine(_dir, "vault", "Shared");
+        var (instance, repo, boards, _) = VaultProject(notes: Path.Combine(shared, "notes"));
+        var config = InstanceConfig.Load(instance);
+        var other = NewRepo("Other");
+        Put(other, "board/Main/board.json", BoardJson);
+        config.Projects[0].Notes = Path.Combine(shared, "notes");
+        config.Projects.Add(new ProjectConfig { Id = "other", Name = "Other", Boards = shared, Repos = [Path.Combine(_dir, "nowhere")] });
+        // and a third project whose boards are committed in its own repo
+        config.Projects.Add(new ProjectConfig { Id = "third", Name = "Third", Boards = Path.Combine(other, "board"), Repos = [other] });
+        config.Save(instance);
+
+        var proj = DargBranch.AttachProject(instance, "proj", machine: Pc);
+        Assert.True(proj.Ok, proj.Message);
+        Assert.False(proj.Vault!.Ok);
+        Assert.Contains("Proj's notes stay in", proj.Message);
+        Assert.Contains("it is inside Other's boards", proj.Message);
+        Assert.True(Directory.Exists(Path.Combine(shared, "notes")));
+        Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance, "proj").Boards!)); // its boards still moved
+        Assert.False(Directory.Exists(boards));
+
+        var third = DargBranch.AttachProject(instance, "third", machine: Pc);
+        Assert.True(third.Ok, third.Message);
+        Assert.True(third.Vault!.Ok, third.Vault.Message);
+        Assert.Equal(0, third.Vault.Copied);
+        Assert.Equal(Path.Combine(other, "board"), Path.GetFullPath(Proj(instance, "third").Boards!));
+        Assert.True(File.Exists(Path.Combine(other, "board", "Main", "board.json")));
+    }
+
+    static ProjectConfig Proj(string instance, string id) => InstanceConfig.Load(instance).Projects.Single(p => p.Id == id);
+
     [Fact]
     public void Text_differing_only_in_line_endings_is_the_same_file_but_a_picture_is_compared_byte_for_byte()
     {
