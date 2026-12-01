@@ -4,10 +4,13 @@ using System.Text;
 namespace Darg.Core;
 
 /// <summary>A repo's state as git reports it: branch, how far it is from its upstream, and changed files
-/// (repo-relative path, forward slashes, to the two-letter porcelain code).</summary>
-public sealed record RepoStatus(string Branch, int Ahead, int Behind, IReadOnlyDictionary<string, string> Changed)
+/// (repo-relative path, forward slashes, to the two-letter porcelain code). <see cref="Upstream"/> is the branch it
+/// tracks (<c>origin/main</c>), null when it tracks none; <see cref="Detached"/> is a HEAD on no branch.</summary>
+public sealed record RepoStatus(string Branch, int Ahead, int Behind, IReadOnlyDictionary<string, string> Changed, string? Upstream = null)
 {
     public static readonly RepoStatus None = new("", 0, 0, new Dictionary<string, string>());
+
+    public bool Detached => Branch.StartsWith("HEAD (no branch)", StringComparison.Ordinal);
 }
 
 /// <summary>A commit as the Home page lists it: short hash, subject line, author, when.</summary>
@@ -59,7 +62,7 @@ public static class Repo
     public static RepoStatus ParseStatus(string output)
     {
         var entries = output.Split('\0');
-        string branch = ""; int ahead = 0, behind = 0;
+        string branch = ""; string? upstream = null; int ahead = 0, behind = 0;
         var changed = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < entries.Length; i++)
         {
@@ -71,6 +74,7 @@ public static class Repo
                 var dots = head.IndexOf("...", StringComparison.Ordinal);
                 var bracket = head.IndexOf(" [", StringComparison.Ordinal);
                 branch = dots >= 0 ? head[..dots] : bracket >= 0 ? head[..bracket] : head;
+                if (dots >= 0) upstream = bracket > dots ? head[(dots + 3)..bracket] : head[(dots + 3)..];
                 if (branch.StartsWith("No commits yet on ")) branch = branch["No commits yet on ".Length..];
                 if (bracket >= 0)
                     foreach (var part in head[(bracket + 2)..].TrimEnd(']').Split(", "))
@@ -84,7 +88,7 @@ public static class Repo
             changed[e[3..]] = xy;
             if (xy[0] is 'R' or 'C') i++; // a rename's old path follows; skip it
         }
-        return new RepoStatus(branch, ahead, behind, changed);
+        return new RepoStatus(branch, ahead, behind, changed, upstream);
     }
 
     /// <summary>The last commits on the checked-out branch, newest first; none outside git or in a repo without any.</summary>
@@ -117,6 +121,23 @@ public static class Repo
         var bytes = File.ReadAllBytes(path);
         if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).Contains((byte)0)) return (null, "A binary file.");
         return (Encoding.UTF8.GetString(bytes).TrimStart('﻿'), "");
+    }
+
+    /// <summary>The repo's remotes by name (<c>origin</c>, <c>darg</c>); none outside git or with no remote.</summary>
+    public static List<string> Remotes(string root)
+    {
+        if (!IsGit(root)) return [];
+        var (code, output) = Git(root, "remote");
+        return code == 0 ? output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList() : [];
+    }
+
+    /// <summary>How many commits on local branch <paramref name="branch"/> no remote has (as last fetched): 0 once every one
+    /// is pushed somewhere, a merged-and-pushed branch included; null when there is no such branch or no git.</summary>
+    public static int? Unpushed(string root, string branch)
+    {
+        if (!IsGit(root) || string.IsNullOrWhiteSpace(branch)) return null;
+        var (code, output) = Git(root, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
+        return code == 0 && int.TryParse(output.Trim(), out var n) ? n : null;
     }
 
     /// <summary>Git tracks this file in the repo or worktree holding it (so a clone has it): false for an ignored or

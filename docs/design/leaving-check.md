@@ -51,6 +51,18 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** No: report it only (Philip, 2026-11-24)
 
+### Is a checked-out branch with no upstream fixable by push?
+- **No: report it only**: pushing it would give it an upstream it never had, and the push step only pushes a branch to its own upstream. A branch with no upstream whose commits are all on some remote is left out.
+- **Yes, pushed to a branch of the same name on origin**: one less thing to do by hand, but a work-in-progress branch could land on a public repo's origin.
+
+**Answer:** No: report it only (decided by agent, LEA-0001, 2026-12-01)
+
+### What does the check say about a repo with no remote?
+- **Only when the project has a commit rule for it, as one line for the whole repo**: a rule says the person means the repo to move; with no rule it is a local repo and saying anything about it every time is crying wolf (Risks).
+- **Always, with its uncommitted files and commits as well**: complete, but the same lines on every close for a repo that was never meant to leave the machine.
+
+**Answer:** Only when the project has a commit rule for it, as one line for the whole repo (decided by agent, LEA-0001, 2026-12-01)
+
 ## Design
 
 ### What it builds on
