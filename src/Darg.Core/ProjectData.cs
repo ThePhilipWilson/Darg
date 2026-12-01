@@ -84,17 +84,18 @@ public static class ProjectData
         return folder;
     }
 
-    /// <summary>Adds <c>.darg/</c> to the repo's .git/info/exclude unless a line for it is already there. Works for a
-    /// worktree or submodule too (a .git file pointing at the real folder). Returns whether it wrote one.</summary>
-    public static bool Exclude(string repo)
+    /// <summary>Adds <c>.darg/</c> (or another top-level folder, <paramref name="folder"/>) to the repo's .git/info/exclude
+    /// unless a line for it is already there. Works for a worktree or submodule too (a .git file pointing at the real
+    /// folder). Returns whether it wrote one.</summary>
+    public static bool Exclude(string repo, string folder = FolderName)
     {
         var git = GitDir(repo);
         if (git is null) return false;
         var file = Path.Combine(git, "info", "exclude");
         var text = File.Exists(file) ? File.ReadAllText(file) : "";
-        if (text.Split('\n').Any(l => l.Trim() is ".darg" or ".darg/" or "/.darg" or "/.darg/")) return false;
+        if (text.Split('\n').Any(l => l.Trim().Trim('/') == folder)) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + $"{FolderName}/\n");
+        File.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + $"{folder}/\n");
         return true;
     }
 
@@ -227,8 +228,12 @@ public static class ProjectData
     /// keeping the file already there; returns how many entries went. The instance's data is usually on C: and repos
     /// on another drive, where <see cref="Directory.Move"/> refuses (WOR-0152: nothing moved, so reports, artifacts and
     /// notes vanished from view): a folder then goes file by file. An entry that can't move (a file held open) stays
-    /// behind for the next start, and the rest still go.</summary>
-    static int MoveInto(string from, string to)
+    /// behind for the next start, and the rest still go.
+    ///
+    /// <paramref name="whenBoth"/> settles a file that is in both (DAR-0002's bring-in compares their contents): given
+    /// the file moving and the one there, it deals with the one moving and says whether it went. Without it the one
+    /// there is kept and the other stays behind.</summary>
+    internal static int MoveInto(string from, string to, Func<string, string, bool>? whenBoth = null)
     {
         var n = 0;
         Directory.CreateDirectory(to);
@@ -242,10 +247,11 @@ public static class ProjectData
                     if (!Directory.Exists(dest) && SameVolume(entry, dest))
                         try { Directory.Move(entry, dest); n++; continue; }
                         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // held open, or a mount point: go file by file
-                    if (MoveInto(entry, dest) > 0) n++;
+                    if (MoveInto(entry, dest, whenBoth) > 0) n++;
                     TryDelete(entry);
                 }
-                else if (!File.Exists(dest)) { File.Move(entry, dest); n++; }
+                else if (!File.Exists(dest) && !Directory.Exists(dest)) { File.Move(entry, dest); n++; }
+                else if (File.Exists(dest) && whenBoth?.Invoke(entry, dest) == true) n++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -255,7 +261,7 @@ public static class ProjectData
     static bool SameVolume(string a, string b) =>
         string.Equals(Path.GetPathRoot(Path.GetFullPath(a)), Path.GetPathRoot(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
-    static void TryDelete(string dir)
+    internal static void TryDelete(string dir)
     {
         try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

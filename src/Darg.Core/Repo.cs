@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 
 namespace Darg.Core;
@@ -208,17 +207,7 @@ public static class Repo
 
     static (int Code, string Output) Git(string root, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            p.StandardError.ReadToEnd();
-            if (!p.WaitForExit(30_000)) { p.Kill(); return (-1, ""); }
-            return (p.ExitCode, output.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return (-1, ""); } // no git on PATH
+        var r = GitRunner.Run(root, TimeSpan.FromSeconds(30), args);
+        return (r.Code, r.Output);
     }
 }

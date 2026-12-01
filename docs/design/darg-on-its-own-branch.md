@@ -93,6 +93,14 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** Ask origin, falling back to the last fetch's `origin/darg` (decided by agent, DAR-0003, 2026-12-01)
 
+### Bringing files in: is a file that differs only in line endings the same file?
+- **The same: dropped, the branch's copy kept**: under the branch's `* text=auto eol=lf`, git stores both as one blob, so a card written with CRLF on Windows and checked out with LF from the Mac's branch isn't a real difference. Binary files (a NUL in the first 8000 bytes) are still compared byte for byte.
+- **Different: both sides kept**: byte for byte only. Every text file Windows wrote with CRLF would become a conflict with a `.mine` copy on the PC's first sync after the Mac's.
+
+**Context:** the bring-in compares this machine's plain `.darg` with what the branch from the remote holds.
+
+**Answer:** The same: dropped, the branch's copy kept (decided by agent, DAR-0002, 2026-12-01)
+
 ## Design
 
 ### What it builds on

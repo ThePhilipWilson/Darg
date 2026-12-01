@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 
 namespace Darg.Core;
@@ -66,16 +65,7 @@ public sealed record LiveCopy(string Tree, string Branch, string Script, int? Ho
 
     static (int Code, string Output) Git(string root, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            var error = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(60_000)) { p.Kill(); return (-1, "git took over a minute"); }
-            return (p.ExitCode, output.Result + error.Result);
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return (-1, e.Message); }
+        var r = GitRunner.Run(root, args);
+        return (r.Code, r.Code == -1 ? r.Error : r.Output + r.Error);
     }
 }
