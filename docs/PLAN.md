@@ -2,7 +2,7 @@
 
 One app for everything Philip does across projects: docs, tickets, notes, code, agents, servers, art tools. AI everywhere. Everything except running Unity happens in here.
 
-Started 2026-11-16 from Philip's freestyle, after trying Tim's Tatty. Tatty is good, but making it fit this would stop it being what Tim wants, so this is a separate build. Mockup: [mockup-v1.html](mockup-v1.html), opened locally in a browser.
+Started 2026-11-16 from Philip's freestyle, as a separate build. Mockup: [mockup-v1.html](mockup-v1.html), opened locally in a browser.
 
 ## What it has to do
 
