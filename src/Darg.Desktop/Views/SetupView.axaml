@@ -88,8 +88,33 @@
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock Text="Repos, one per line (agents and the terminal start in the first)" Classes="dim small"/>
-          <TextBox Text="{Binding ReposText}" Classes="mono" AcceptsReturn="True" MinHeight="70"/>
+          <TextBox Text="{Binding ReposText}" Classes="mono" AcceptsReturn="True" MinHeight="70" AutomationProperties.Name="Repos"/>
         </StackPanel>
+        <!-- the project's repos that aren't on this machine (PRO-0008): each with its remote and a Clone button -->
+        <Border IsVisible="{Binding HasMissing}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="6" Padding="12,8">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Not on this machine" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Warn}"/>
+            <ItemsControl ItemsSource="{Binding Missing}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MissingRepoRow">
+                  <StackPanel Spacing="2" Margin="0,2">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Clone…" Command="{Binding CloneCommand}" IsVisible="{Binding CanClone}" Margin="8,0,0,0"
+                              AutomationProperties.Name="{Binding Folder, StringFormat='Clone {0}'}"
+                              ToolTip.Tip="Pick a folder: the repo is cloned into a folder of its name there and added to this project's repos"/>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Folder}" FontWeight="SemiBold"/>
+                        <SelectableTextBlock Text="{Binding Remote}" Classes="dim small mono" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" FontSize="12"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <TextBlock IsVisible="{Binding HasCloneNote}" Text="{Binding CloneNote}" Foreground="{DynamicResource Ok}" TextWrapping="Wrap" FontSize="12"/>
 
         <StackPanel Spacing="4">
           <TextBlock Text="Saved commands, one per line as Name: command (each opens a console running it)" Classes="dim small"/>

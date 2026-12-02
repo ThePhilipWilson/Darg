@@ -14,12 +14,18 @@ public partial class AgentsViewModel : ObservableObject
     readonly string _store;
     readonly string _reports;
 
+    /// <summary>The project's repos not on this machine, said until they are cloned from Setup (PRO-0008): an agent here
+    /// can't work in them. Empty when none.</summary>
+    public string MissingRepoText { get; }
+    public bool HasMissingRepo => MissingRepoText.Length > 0;
+
     /// <summary>A project's agents, with the ones saved by earlier runs listed (newest first) to carry on.</summary>
     public AgentsViewModel(ProjectConfig project)
     {
         this.project = project;
         _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
         _reports = ReportStore.FolderFor(project.Id);
+        MissingRepoText = MissingRepos.Say(MissingRepos.Of(project));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
         foreach (var r in AgentStore.List(_store)) Add(new AgentViewModel(r, _store), select: false);

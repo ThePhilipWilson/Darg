@@ -8,6 +8,10 @@
     <!-- agent list -->
     <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
+        <!-- the project's repos not on this machine (PRO-0008), until cloned from Setup -->
+        <Border DockPanel.Dock="Top" IsVisible="{Binding HasMissingRepo}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="10,10,10,0">
+          <TextBlock Text="{Binding MissingRepoText}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" FontSize="12" AutomationProperties.Name="Missing repos"/>
+        </Border>
         <!-- the new-agent box is a popup (WOR-0240): + New agent opens it, starting an agent closes it -->
         <Button x:Name="NewAgentButton" DockPanel.Dock="Bottom" Classes="primary" Margin="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                 Content="+ New agent" AutomationProperties.Name="New agent">

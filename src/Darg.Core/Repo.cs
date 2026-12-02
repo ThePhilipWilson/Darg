@@ -202,17 +202,56 @@ public static class Repo
     /// <summary>A git call that talks to <paramref name="remote"/>: an HTTPS remote signs in with the project's account's
     /// token for this call only (an SSH one with its own key, as its URL's host alias picks). It never prompts, in the
     /// terminal or in a credential manager's window, and is ended (with whatever it started) after <paramref name="wait"/>.</summary>
-    internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, params string[] args)
+    internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, params string[] args) =>
+        TalkTo(root, Git(root, "remote", "get-url", remote).Output.Trim(), account, wait, args);
+
+    /// <summary>A git call in <paramref name="dir"/> that talks to <paramref name="url"/>, signed in as <see cref="Talk"/> is.
+    /// The account's token is gh's for that account (<c>gh auth token --user</c>), so gh's active account is never switched.</summary>
+    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args)
     {
-        var url = Git(root, "remote", "get-url", remote).Output.Trim();
         var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never" };
         if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account) is { } token)
         {
             env["CARD_PUSH_TOKEN"] = token;
             args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
         }
-        var r = GitRunner.RunWith(root, wait, env, null, args);
+        var r = GitRunner.RunWith(dir, wait, env, null, args);
         return r.TimedOut ? new GitReply(-1, "", "git took too long", TimedOut: true) : new GitReply(r.Code, r.Output, r.Error);
+    }
+
+    /// <summary>Clones <paramref name="url"/> into <paramref name="target"/> (PRO-0008), signed in as
+    /// <paramref name="account"/> the way <see cref="Talk"/> is, never prompting, ended after <paramref name="wait"/>.
+    /// A target that is already there and not empty is refused before git runs. A clone that fails leaves nothing behind:
+    /// a target folder that wasn't there before is deleted again (git does so itself, except when it is ended for taking
+    /// too long). Blocking: call it off the UI thread. Null when it cloned, else what went wrong, in git's own words.</summary>
+    public static string? Clone(string url, string target, string? account, TimeSpan wait)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
+        target = Path.GetFullPath(target).TrimEnd('\\', '/');
+        var parent = Path.GetDirectoryName(target);
+        if (parent is null || !Directory.Exists(parent)) return $"{parent ?? target} isn't there.";
+        var existed = Directory.Exists(target) || File.Exists(target);
+        if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
+            return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
+        var r = TalkTo(parent, url, account, wait, ["clone", "--", url, target]);
+        if (r.Code == 0 && IsGit(target)) return null;
+        if (!existed) DeleteAll(target);
+        // git's own reason, without its "Cloning into '…'..." line
+        var said = string.Join(Environment.NewLine, (r.Error + "\n" + r.Output).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(l => !l.StartsWith("Cloning into ", StringComparison.Ordinal)));
+        return said.Length > 0 ? said : $"git clone ended with code {r.Code}.";
+    }
+
+    /// <summary>A folder deleted with all it holds, read-only files too (git makes its objects read-only); what is held is left.</summary>
+    static void DeleteAll(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(folder, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static (int Code, string Output) Git(string root, params string[] args)

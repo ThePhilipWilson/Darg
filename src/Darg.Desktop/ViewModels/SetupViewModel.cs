@@ -20,6 +20,11 @@ public partial class SetupViewModel : ObservableObject
     [ObservableProperty] public partial string InstanceName { get; set; }
     [ObservableProperty] public partial string Error { get; set; } = "";
     public string InstanceFile => InstanceConfig.FilePath();
+    /// <summary>Asks for a folder (title, folder to start in), null when none is picked: the view's folder picker, a test's
+    /// stand-in. Clone (PRO-0008) asks it where a repo goes.</summary>
+    public Func<string, string?, Task<string?>>? PickFolder { get; set; }
+    /// <summary>How long a clone may take before it is ended.</summary>
+    public static TimeSpan CloneWait { get; set; } = TimeSpan.FromMinutes(30);
 
     public SetupViewModel(MainViewModel main, InstanceConfig config)
     {
@@ -99,6 +104,25 @@ public partial class SetupViewModel : ObservableObject
 
     [RelayCommand] void Close() => _main.CloseSetup();
 
+    /// <summary>A repo just cloned for a project (PRO-0008): its path goes into instance.json at once, the project's other
+    /// settings as they are on disk (what else is being edited here waits for Save), and the open project is rebuilt with
+    /// it while Setup stays open. Saved is false for a project not in instance.json yet, which gets it in its Repos box
+    /// only, for Save; Error says why a save failed.</summary>
+    internal (bool Saved, string? Error) Cloned(ProjectSetup p, List<string> repos)
+    {
+        if (p.Id.Length == 0) return (false, null);
+        try
+        {
+            var config = InstanceConfig.Load();
+            if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Id, StringComparison.OrdinalIgnoreCase)) is not { } saved) return (false, null);
+            saved.Repos = repos;
+            config.Save();
+            _main.Apply(config, closeSetup: false);
+            return (true, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return (false, e.Message); }
+    }
+
     static string Slug(string name)
     {
         var s = new string(name.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
@@ -128,6 +152,9 @@ public partial class ProjectSetup : ObservableObject
     readonly SetupViewModel _setup;
     readonly string _id;
     readonly ProjectConfig _keep;
+    /// <summary>The project's project.json as read when Setup opened (PRO-0008): which repos it lists, with their remotes.</summary>
+    readonly ProjectFile? _file;
+    public string Id => _id;
     [ObservableProperty] public partial string Name { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Brush))] public partial string Color { get; set; }
     [ObservableProperty] public partial string Boards { get; set; }
@@ -152,6 +179,12 @@ public partial class ProjectSetup : ObservableObject
     /// <summary>What was worked out from the folder, for a project just added from one.</summary>
     public string Found { get; init; } = "";
     public bool HasFound => Found.Length > 0;
+    /// <summary>The project's repos that aren't on this machine, each with a Clone button when its remote is known (PRO-0008).</summary>
+    public ObservableCollection<MissingRepoRow> Missing { get; } = [];
+    public bool HasMissing => Missing.Count > 0;
+    /// <summary>What the last clone did, said under the missing repos.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCloneNote))] public partial string CloneNote { get; set; } = "";
+    public bool HasCloneNote => CloneNote.Length > 0;
     /// <summary>The gh accounts this machine is logged in to, as a hint under the box.</summary>
     public string AccountsHint { get; } = GitHub.Accounts() is { Count: > 0 } a ? "Logged in to gh: " + string.Join(", ", a) : "gh isn't logged in to any account.";
     public ObservableCollection<FeatureTick> Features { get; } = [];
@@ -175,9 +208,57 @@ public partial class ProjectSetup : ObservableObject
         Sync = p.Syncs;
         DefaultFlowText = p.DefaultFlow ?? "";
         _keep = p;
+        _file = MissingRepos.FileOf(p);
+        FindMissing();
         foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
         RemoveCommand = new RelayCommand(() => _setup.Remove(this));
+    }
+
+    partial void OnReposTextChanged(string value)
+    {
+        if (_keep is not null) FindMissing(); // the constructor sets the box before _keep, and finds them itself
+    }
+
+    /// <summary>The missing repos, read again from the Repos box as it is now.</summary>
+    void FindMissing()
+    {
+        var now = MissingRepos.Of(new ProjectConfig { Id = _id, Repos = RepoLines() }, _file);
+        if (now.SequenceEqual(Missing.Select(m => m.Repo))) return;
+        Missing.Clear();
+        foreach (var m in now) Missing.Add(new MissingRepoRow(this, m));
+        OnPropertyChanged(nameof(HasMissing));
+    }
+
+    List<string> RepoLines() => ReposText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    /// <summary>Clones a missing repo into a folder picked (PRO-0008): off the UI thread, signed in as the project's GitHub
+    /// account (gh's active account is never switched), into a folder of the repo's name there. Then its path goes into the
+    /// Repos box and instance.json (<see cref="SetupViewModel.Cloned"/>). A clone that fails says git's message and
+    /// changes nothing.</summary>
+    internal async Task Clone(MissingRepoRow row)
+    {
+        if (row.Repo.Remote is not { } url || _setup.PickFolder is not { } pick) return;
+        var start = RepoLines().FirstOrDefault(Directory.Exists) is { } first ? Path.GetDirectoryName(Path.GetFullPath(first).TrimEnd('\\', '/')) : null;
+        if (await pick($"Pick the folder to clone {row.Repo.Folder} into", start) is not { Length: > 0 } picked) return;
+        var target = MissingRepos.Target(picked, row.Repo);
+        var shown = target.Replace('\\', '/');
+        var account = GitHubAccount.Trim().Length > 0 ? GitHubAccount.Trim() : null;
+        row.Error = "";
+        CloneNote = $"Cloning {row.Repo.Folder} into {shown}…";
+        var error = await Task.Run(() => Repo.Clone(url, target, account, SetupViewModel.CloneWait));
+        if (error is not null)
+        {
+            CloneNote = "";
+            row.Error = $"Couldn't clone {row.Repo.Folder}: {error}";
+            return;
+        }
+        var repos = MissingRepos.Placed(new ProjectConfig { Repos = RepoLines() }, _file, row.Repo, target);
+        ReposText = string.Join(Environment.NewLine, repos);
+        var (saved, why) = _setup.Cloned(this, repos);
+        CloneNote = why is not null ? $"Cloned {row.Repo.Folder} into {shown}, but couldn't save it: {why} Save to keep it."
+            : saved ? $"Cloned {row.Repo.Folder} into {shown} and added it to the project's repos."
+            : $"Cloned {row.Repo.Folder} into {shown}. Save to add the project with it.";
     }
 
     public ProjectConfig ToConfig()
@@ -189,7 +270,7 @@ public partial class ProjectSetup : ObservableObject
             Boards = Boards.Trim().Length > 0 ? Boards.Trim() : null,
             Notes = Notes.Trim().Length > 0 ? Notes.Trim() : null,
             Docs = Docs.Trim().Length > 0 ? Docs.Trim() : null,
-            Repos = ReposText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList(),
+            Repos = RepoLines(),
             GitHub = GitHubAccount.Trim().Length > 0 ? GitHubAccount.Trim() : null,
             // a command's own folder isn't editable here yet: keep it when the command is unchanged
             Commands = SavedCommand.Parse(CommandsText).Select(c => _keep.Commands.FirstOrDefault(o => o.Name == c.Name && o.Command == c.Command) ?? c).ToList(),
@@ -206,6 +287,19 @@ public partial class ProjectSetup : ObservableObject
             Features = on.Count == Core.Features.All.Length ? [] : on,
         };
     }
+}
+
+/// <summary>A repo of the project not on this machine, in Setup (PRO-0008): its name and remote, and Clone when the remote is known.</summary>
+public partial class MissingRepoRow(ProjectSetup project, MissingRepo repo) : ObservableObject
+{
+    public MissingRepo Repo { get; } = repo;
+    public string Folder => Repo.Folder;
+    public string Remote => Repo.Remote ?? "no remote known: clone it yourself and add its folder to Repos";
+    public bool CanClone => Repo.Remote is { Length: > 0 };
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasError))] public partial string Error { get; set; } = "";
+    public bool HasError => Error.Length > 0;
+
+    [RelayCommand] Task Clone() => project.Clone(this);
 }
 
 public partial class FeatureTick(string name, bool on) : ObservableObject

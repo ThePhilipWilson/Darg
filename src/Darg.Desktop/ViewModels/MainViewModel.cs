@@ -493,8 +493,9 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>A saved instance config, applied: projects whose settings didn't change stay exactly as
-    /// they are (their agents and terminals keep running); changed ones are rebuilt; removed ones close.</summary>
-    public void Apply(InstanceConfig config)
+    /// they are (their agents and terminals keep running); changed ones are rebuilt; removed ones close. Setup closes, except
+    /// for a clone made from it (PRO-0008), which applies its new repo while Setup stays open.</summary>
+    public void Apply(InstanceConfig config, bool closeSetup = true)
     {
         var old = Projects.ToDictionary(p => p.Config.Id, StringComparer.OrdinalIgnoreCase);
         var keep = new List<ProjectViewModel>();
@@ -518,7 +519,7 @@ public partial class MainViewModel : ObservableObject
         Mascot.Projects = config.Projects;
         SyncProjects();
         OnPropertyChanged(nameof(Empty));
-        Setup = null;
+        if (closeSetup) Setup = null;
     }
 
     /// <summary>For checking the app without clicking: DARG_SECTION opens a section of the first

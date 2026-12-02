@@ -9,6 +9,10 @@
     <Border Grid.RowSpan="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="10" Spacing="6">
+          <!-- the project's repos not on this machine (PRO-0008), until cloned from Setup -->
+          <Border IsVisible="{Binding HasMissing}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0">
+            <TextBlock Text="{Binding MissingText}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" FontSize="12" AutomationProperties.Name="Missing repos"/>
+          </Border>
           <TextBox Text="{Binding Find}" PlaceholderText="Find a file…"/>
           <DockPanel>
             <Button DockPanel.Dock="Right" Content="↻" Command="{Binding ReloadCommand}" ToolTip.Tip="Read the repos again" Padding="8,2"/>

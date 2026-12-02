@@ -23,6 +23,9 @@ public partial class CodeViewModel(ProjectConfig project) : ObservableObject
     [ObservableProperty] public partial OpenFile? Current { get; set; }
     [ObservableProperty] public partial string Status { get; set; } = "";
     public bool Finding => Find.Trim().Length > 0 || ChangedOnly;
+    /// <summary>The project's repos not on this machine, said until they are cloned from Setup (PRO-0008); empty when none.</summary>
+    public string MissingText { get; } = MissingRepos.Say(MissingRepos.Of(project));
+    public bool HasMissing => MissingText.Length > 0;
 
     public async void Load()
     {
@@ -36,7 +39,7 @@ public partial class CodeViewModel(ProjectConfig project) : ObservableObject
             Roots.Add(r.Root);
             _all.AddRange(r.Files.Select(f => (r, f)));
         }
-        Status = repos.Count == 0 ? "This project has no repos set." : string.Join(" · ", built.Select(r => r.Summary));
+        Status = repos.Count == 0 ? (HasMissing ? "None of the project's repos is on this machine." : "This project has no repos set.") : string.Join(" · ", built.Select(r => r.Summary));
     }
 
     public void Refresh()

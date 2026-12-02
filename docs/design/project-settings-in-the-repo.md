@@ -135,6 +135,18 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** Only on a start that moves some project's settings (decided by agent, PRO-0004, 2026-12-02)
 
+### When does a repo cloned from Setup reach instance.json?
+- **At once, with only its path: the project rebuilt and Setup left open**: the clone is kept even if Setup is then cancelled, and the project's Code and Agents stop saying it is missing straight away; other edits in Setup still wait for Save. A project not saved yet gets the path in its Repos box, for Save.
+- **On Save, like any other edit**: one write path for Setup, but a clone left unsaved is on disk and not in the project, and Save closes Setup.
+
+**Answer:** At once, with only its path, Setup left open (decided by agent, PRO-0008, 2026-12-02)
+
+### Where in the folder picked does the clone go?
+- **A folder of the repo's name inside it** (`<picked>/Workspace`): the name the other machine uses, so commit rules keyed by repo name (PRO-0003) match; a folder already there and not empty is refused.
+- **The folder picked itself**: one fewer level, but the repo's folder name then depends on the pick, and rules keyed by name can miss.
+
+**Answer:** A folder of the repo's name inside it (decided by agent, PRO-0008, 2026-12-02)
+
 ## Design
 
 ### What it builds on

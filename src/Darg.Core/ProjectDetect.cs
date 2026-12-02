@@ -171,7 +171,7 @@ public static class ProjectDetect
     }
 
     /// <summary>A remote URL reduced so the https, ssh and alias forms of one repo compare equal; null for none.</summary>
-    static string? RemoteKey(string? url)
+    internal static string? RemoteKey(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
         if (GitHub.ParseRemote(url) is { } gh) return $"github.com/{gh.Owner}/{gh.Name}".ToLowerInvariant();

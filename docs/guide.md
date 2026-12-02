@@ -2,7 +2,7 @@
 
 What each section of the app is for and how to use it, in the order the rail lists them, then the header's pages and Fettle. How the parts work underneath is in [architecture.md](architecture.md); what happens to a card as it moves is in [cards-and-qa.md](cards-and-qa.md).
 
-Each project is a tab across the top (the tab bar is also the title bar; drag it to move the window). Each project's rail lists the sections that project has switched on in [Setup](#setup). The header carries the usage bar, 🍃 Optimise tokens, the `today …` timer, 🎨 Settings, 🔧 Tools, the ⟳ menu (Update or Restart) and Setup ([architecture.md](architecture.md#things-that-run-beside-the-app)). Fettle sits in the corner.
+Each project is a tab across the top (the tab bar is also the title bar; drag it to move the window). Each project's rail lists the sections that project has switched on in [Setup](#setup). The header carries the usage bar, 🍃 Optimise tokens, the `today …` timer, the 🎨 button (Settings), 🔧 Tools, the ⟳ menu (Update or Restart) and Setup ([architecture.md](architecture.md#things-that-run-beside-the-app)). Fettle sits in the corner.
 
 ## Home
 
@@ -131,7 +131,7 @@ To bring a second machine in:
 
 ## Settings
 
-The header's 🎨 Settings.
+The header's 🎨 button opens it.
 
 - **Themes**: a card per theme (Dark, Light, Girlypop), saved in `settings.json`. How themes work is in [architecture.md](architecture.md#themes).
 - **Phone** (AND-0002): 📱 Pair a phone shows a QR and a code; each paired phone has a Revoke button. How the phone connects is in [REMOTE.md](REMOTE.md).
