@@ -21,6 +21,10 @@ public sealed class PathTokens
     readonly List<Root> _roots; // longest first: .darg inside a repo is {darg}, not {repo:…}/.darg
     readonly Dictionary<string, Root> _byToken = new(StringComparer.Ordinal);
 
+    /// <summary>Whether a root spelled <c>//host/share</c> is a Windows share (true on Windows) or the POSIX <c>/host/share</c>.
+    /// </summary>
+    static readonly bool UncForwardSlashes = OperatingSystem.IsWindows();
+
     /// <summary>No roots: every path stays as it is.</summary>
     public static readonly PathTokens None = new(null, null, null, []);
 
@@ -82,10 +86,13 @@ public sealed class PathTokens
         if (segments.Length == 0 || (segments.Length == 1 && !absolute)) return null; // "/" or "C:" alone: everything's under it
         var windows = p.Contains('\\') || (p.Length >= 2 && p[1] == ':' && char.IsAsciiLetter(p[0]));
         var sep = p.Contains('\\') ? '\\' : '/';
-        // \\host\share keeps both leading slashes: with one, Windows reads it as a folder on the current drive
-        var unc = p.Length >= 2 && p[0] is '\\' or '/' && p[1] is '\\' or '/' && p.Contains('\\');
+        // \\host\share keeps both leading slashes: with one, Windows reads it as a folder on the current drive. Spelled
+        // //host/share (ProjectDetect writes every repo with forward slashes) it's the same place on Windows; on the Mac,
+        // POSIX makes //x the same as /x, so there only a back slash says it's a Windows share.
+        var unc = p.Length >= 2 && p[0] is '\\' or '/' && p[1] is '\\' or '/' && (p.Contains('\\') || UncForwardSlashes);
+        if (unc) sep = '\\';
         var canonical = (unc ? @"\\" : absolute ? sep.ToString() : "") + string.Join(sep, segments);
-        return new Root(token, canonical, segments, absolute, windows || unc, unc ? '\\' : sep, unc);
+        return new Root(token, canonical, segments, absolute, windows || unc, sep, unc);
     }
 
     static string? Leaf(string path) => path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault();

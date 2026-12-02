@@ -103,6 +103,24 @@ public class PathTokensTests : IDisposable
         Assert.Equal("{repo:Site}/src/a.cs", unc.Tokenise(path));
         Assert.Equal(@"\\nas\share\Site\src\a.cs", unc.Expand("{repo:Site}/src/a.cs"));
         Assert.Equal(@"\nas\share\Site\src\a.cs", unc.Tokenise(@"\nas\share\Site\src\a.cs")); // one slash is another place
+        Assert.Equal("/nas/share/Site/src/a.cs", unc.Tokenise("/nas/share/Site/src/a.cs"));
+    }
+
+    // ProjectDetect writes every repo with forward slashes, so a share found at \\nas\share\Site is listed in instance.json
+    // as //nas/share/Site. On Windows that's the same share; on the Mac POSIX reads //x as /x, so it stays a plain path there.
+    [Theory]
+    [InlineData(@"\\nas\share\Site\src\a.cs")]
+    [InlineData("//nas/share/Site/src/a.cs")]
+    [InlineData(@"\/nas\share/Site\src\a.cs")]
+    [InlineData(@"\\\\nas\\share\\Site\\src\\a.cs")]
+    public void A_UNC_root_written_with_forward_slashes_is_the_same_share_on_Windows(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var unc = new PathTokens(null, null, null, ["//nas/share/Site"]);
+        Assert.Equal("{repo:Site}/src/a.cs", unc.Tokenise(path));
+        Assert.Equal(@"\\nas\share\Site\src\a.cs", unc.Expand("{repo:Site}/src/a.cs"));
+        Assert.Equal("/nas/share/Site/src/a.cs", unc.Tokenise("/nas/share/Site/src/a.cs")); // one slash is another place
+        Assert.Equal(@"\nas\share\Site\src\a.cs", unc.Tokenise(@"\nas\share\Site\src\a.cs"));
     }
 
     [Fact]
