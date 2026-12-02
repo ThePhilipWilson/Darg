@@ -26,10 +26,15 @@ public partial class SetupViewModel : ObservableObject
     public Func<string, string?, Task<string?>>? PickFolder { get; set; }
     /// <summary>How long a clone may take before it is ended.</summary>
     public static TimeSpan CloneWait { get; set; } = TimeSpan.FromMinutes(30);
+    /// <summary>The ids the instance had as Setup opened, so Save can tell which projects it adds.</summary>
+    readonly HashSet<string> _had;
+    /// <summary>Projects taken out with Remove everywhere (PER-0003): Save takes them off the synced list for every machine.</summary>
+    readonly HashSet<string> _everywhere = new(StringComparer.OrdinalIgnoreCase);
 
     public SetupViewModel(MainViewModel main, InstanceConfig config)
     {
         _main = main;
+        _had = config.Projects.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         InstanceName = config.Name;
         foreach (var p in config.Projects) Projects.Add(new ProjectSetup(this, p));
         Selected = Projects.FirstOrDefault();
@@ -75,8 +80,12 @@ public partial class SetupViewModel : ObservableObject
         catch (Exception e) { Error = $"Couldn't read that folder: {e.Message}"; }
     }
 
-    internal void Remove(ProjectSetup p)
+    /// <summary>Takes a project out of this instance. It stays in the synced project list (PER-0003), so another machine still
+    /// has it and this one lists it as on the other machine; <paramref name="everywhere"/> takes it off the list too, and so
+    /// off every machine that has it.</summary>
+    internal void Remove(ProjectSetup p, bool everywhere = false)
     {
+        if (everywhere && p.Id.Length > 0) _everywhere.Add(p.Id);
         var i = Projects.IndexOf(p);
         Projects.Remove(p);
         Selected = Projects.Count == 0 ? null : Projects[Math.Min(i, Projects.Count - 1)];
@@ -103,6 +112,10 @@ public partial class SetupViewModel : ObservableObject
         var config = new InstanceConfig { Name = InstanceName.Trim().Length > 0 ? InstanceName.Trim() : "home", Projects = configs };
         try { config.Save(); }
         catch (Exception e) { Error = $"Couldn't save: {e.Message}"; return; }
+        // PER-0003: the synced project list follows: a project removed here only stays on it, one removed everywhere leaves it,
+        // and one added here (back) is listed again
+        var ids = configs.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        SyncedProjects.WriteLater(config, _everywhere.Where(id => !ids.Contains(id)), ids.Where(id => !_had.Contains(id)));
         _main.Apply(config);
     }
 
@@ -121,6 +134,7 @@ public partial class SetupViewModel : ObservableObject
             if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Id, StringComparison.OrdinalIgnoreCase)) is not { } saved) return (false, null);
             saved.Repos = repos;
             config.Save();
+            SyncedProjects.WriteLater(config); // PER-0003: the clone's remote reaches the synced project list
             _main.Apply(config, closeSetup: false);
             return (true, null);
         }
@@ -207,6 +221,8 @@ public partial class ProjectSetup : ObservableObject
     /// <summary>The preview, which has no box here: edited in project.json.</summary>
     public string PreviewLine => SharedSettings.PreviewLine(_keep.Preview);
     public IRelayCommand OpenProjectFileCommand { get; }
+    /// <summary>Removes it from this instance and from the synced list, so every machine takes it off (PER-0003).</summary>
+    public IRelayCommand RemoveEverywhereCommand { get; }
 
     public ProjectSetup(SetupViewModel setup, ProjectConfig p)
     {
@@ -230,6 +246,7 @@ public partial class ProjectSetup : ObservableObject
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
         RemoveCommand = new RelayCommand(() => _setup.Remove(this));
         OpenProjectFileCommand = new RelayCommand(() => { if (Place.File is { } f) AgentsViewModel.OpenInShell(f); });
+        RemoveEverywhereCommand = new RelayCommand(() => _setup.Remove(this, everywhere: true));
     }
 
     partial void OnReposTextChanged(string value)

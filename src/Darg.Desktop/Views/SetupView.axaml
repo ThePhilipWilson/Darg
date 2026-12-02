@@ -185,8 +185,12 @@
                    PlaceholderText="D:/Projects/home/darg-plugins/disk"/>
         </StackPanel>
 
-        <Button Content="Remove from this instance" Command="{Binding RemoveCommand}" Foreground="{DynamicResource Bad}" Margin="0,8,0,0"
-                ToolTip.Tip="Takes the project out of this instance only. Its boards, notes and repos stay as they are."/>
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+          <Button Content="Remove from this instance" Command="{Binding RemoveCommand}" Foreground="{DynamicResource Bad}"
+                  ToolTip.Tip="Takes the project out of this instance only: your other machines keep it, and it stays in the synced project list. Its boards, notes and repos stay as they are."/>
+          <Button Content="Remove everywhere" Command="{Binding RemoveEverywhereCommand}" Foreground="{DynamicResource Bad}"
+                  ToolTip.Tip="Takes the project off the synced project list too, so your other machines take it off as they next start. Its boards, notes and repos stay as they are on every machine."/>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
 

@@ -47,6 +47,11 @@ public partial class MainViewModel : ObservableObject
         // WOR-0259: what the last run left running (a crash or close) becomes each project's "was running" list
         RunningAgents.Start();
         var config = InstanceConfig.Load();
+        // PER-0003: a project another machine removed everywhere goes from here too, then the synced project list is
+        // written from what this machine has (off the UI thread: it reads each repo's origin)
+        try { if (SyncedProjects.DropRemoved(config) is { Length: > 0 } dropped) Moved = string.Join(" ", new[] { Moved, dropped }.Where(s => s.Length > 0)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        SyncedProjects.WriteLater(config);
         InstanceFile = InstanceConfig.FilePath();
         foreach (var p in config.Projects) Projects.Add(Make(p));
         Mascot = new MascotViewModel(config.Projects) { Context = Where };

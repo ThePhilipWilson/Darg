@@ -91,6 +91,22 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** The repo's, this machine's beside it as `.mine` (decided by agent, PER-0008, 2026-12-02)
 
+### How does a machine that still has a project learn it was removed everywhere?
+- **A `removed` list in projects.json; the other machine drops it from its instance.json at its next start** (picked): each entry names the project, the machine and when; the machine's own writes never put it back, and adding the project again in Setup on any machine takes it off the list. Its boards, notes and repos stay on disk, and the footer says it went.
+- **Only take it off the list, and leave the other machine's instance.json alone**: nothing is removed behind the person's back, but the other machine still has it and its next write lists it again, so Remove everywhere wouldn't stick.
+
+**Context:** the removal Question settled "Remove everywhere takes it off the list for both", not how the second machine hears of it.
+
+**Answer:** A `removed` list in projects.json; the other machine drops it from its instance.json at its next start (decided by agent, PER-0003, 2026-12-02)
+
+### A machine's instance.json names fewer repos for a project than the list has. Does its write drop the others?
+- **No: a listed repo it doesn't name stays** (picked): that repo is the one this machine lacks, which Setup offers to clone (PER-0004); dropping it would hide exactly what the list is for. Taking a repo out of a project then has to happen on every machine that lists it.
+- **Yes: each write lists only the repos it names**: a repo removed from a project goes from the list, but a machine set up with one repo of two erases the other from the list.
+
+**Context:** projects.json is written from each machine's instance.json in turn, so whatever a write leaves out is gone for the other machine.
+
+**Answer:** No: a listed repo it doesn't name stays (decided by agent, PER-0003, 2026-12-02)
+
 ## Design
 
 ### What it builds on
