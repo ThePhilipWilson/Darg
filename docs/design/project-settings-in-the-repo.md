@@ -78,6 +78,15 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** The project reloads at once, as Setup's Apply does (Philip, 2026-11-24)
 
+### Which unknown keys does a rewrite of project.json keep?
+- **Those read earlier and those on disk at write time** (recommended): a newer Darg's field added after this copy read the file still survives, which matters with live, debug and installed copies sharing one `.darg`.
+- **Only those read earlier**: simpler, but a write from a copy that read before another's change drops its new keys.
+- **None (rewrite from the model)**: simplest, but an older Darg erases a newer one's fields.
+
+**Context:** several copies of Darg can write the same file, and a sync can bring a newer file in between a read and a write.
+
+**Answer:** Those read earlier and those on disk at write time (decided by agent, PRO-0001, 2026-12-02)
+
 ## Design
 
 ### What it builds on
