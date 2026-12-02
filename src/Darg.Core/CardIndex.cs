@@ -4,6 +4,31 @@ namespace Darg.Core;
 /// Completed, Unsorted), the card file's full path, and whether that list is the board's QA, attention or done one.</summary>
 public sealed record BoardCard(Card Card, string Board, string Column, string File, bool InQa, bool InAttention, bool Done);
 
+/// <summary>An id two or more card files claim (MER-0008), its cards oldest first: <see cref="Newest"/> is the one to renumber.</summary>
+public sealed record SameId(string Id, IReadOnlyList<BoardCard> Cards)
+{
+    public BoardCard Newest => Cards[^1];
+
+    static bool Same(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the card in this file is the newest of them.</summary>
+    public bool IsNewest(string file) => Same(file, Newest.File);
+
+    /// <summary>The others with this id, for the card in <paramref name="file"/>.</summary>
+    public IEnumerable<BoardCard> Others(string file) => Cards.Where(c => !Same(c.File, file));
+
+    /// <summary>A tile's chip for one of the others: <c>same id as "Title" on Board</c> (the board left out when it's the tile's own).</summary>
+    public static string Chip(BoardCard other, string? onBoard) =>
+        string.Equals(other.Board, onBoard, StringComparison.OrdinalIgnoreCase)
+            ? $"same id as \"{other.Card.Title}\""
+            : $"same id as \"{other.Card.Title}\" on {other.Board}";
+
+    /// <summary>The status line's words for the project's duplicates, said once; null when there are none.</summary>
+    public static string? Text(IReadOnlyList<SameId> all) => all.Count == 0 ? null
+        : string.Join(" ", all.Select(d => $"{d.Id} is in {d.Cards.Count} card files: {string.Join(" and ", d.Cards.Select(c => $"\"{c.Card.Title}\" ({c.Board})"))}."))
+          + (all.Count == 1 ? " Renumber the newer from its panel, or delete a stale copy." : " Renumber each newer one from its panel, or delete a stale copy.");
+}
+
 /// <summary>Every card on a project's boards, for the API's <c>cards</c> and <c>card</c> commands (WOR-0140), so a
 /// question about the board ("which QA cards have no agent?") is one read instead of grepping card files.</summary>
 public static partial class CardIndex
@@ -40,6 +65,29 @@ public static partial class CardIndex
                 all.Add(new BoardCard(card, name, listName, Path.GetFullPath(Path.Combine(board.Folder, "items", card.File)),
                     listId == qa, listId == attention, listId == Board.Completed || listId == last));
         return all;
+    }
+
+    /// <summary>Ids that two or more card files claim across the project's boards (MER-0008: a card made outside Darg's sync,
+    /// by hand, by the third-party board app or by an agent picking an id), each with its cards oldest first
+    /// (<see cref="Newer"/>), in id order. A pair on one board counts too (<see cref="Board.Duplicates"/>).</summary>
+    public static List<SameId> Duplicates(IEnumerable<BoardCard> cards, Func<string, DateTime>? fileTime = null)
+    {
+        fileTime ??= FileCreated;
+        return cards.GroupBy(c => c.Card.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+            .Select(g => new SameId(g.First().Card.Id, Newer(g, fileTime)))
+            .OrderBy(d => d.Id, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Cards oldest first: by Created (a card without one counts as newest, as a hand-made copy rarely has it), then
+    /// by when its file was made, then by path, so every read gives the same order.</summary>
+    public static List<BoardCard> Newer(IEnumerable<BoardCard> cards, Func<string, DateTime> fileTime) =>
+        cards.OrderBy(c => c.Card.Created ?? DateTime.MaxValue).ThenBy(c => fileTime(c.File))
+            .ThenBy(c => c.File, StringComparer.OrdinalIgnoreCase).ToList();
+
+    static DateTime FileCreated(string file)
+    {
+        try { return File.GetCreationTimeUtc(file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return DateTime.MaxValue; }
     }
 
     /// <summary>The card with this id on any of the boards (case aside), or null.</summary>

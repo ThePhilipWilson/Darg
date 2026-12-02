@@ -114,6 +114,12 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 
 **Answer:** Both stay, this machine's under the next free id (decided by agent, MER-0005, 2026-12-02)
 
+### Two cards with one id found on a board read: what does Renumber on the newer one rewrite?
+- **That card's file alone**: its heading, the id in its own text and its file name change, with a Renumbered from line; Blocked by lines, reports, notes, saved agents and the branch that name the id stay with the older card, which keeps it. Nothing can tell which of the two a mention meant, and the older one was there first.
+- **Everything, as a sync clash does (`CardRenumber.Apply`)**: every mention moves to the new id. Here that would move both cards' files and every mention, leaving the two still sharing one id, and pointing the older card's blockers and reports at the newer.
+
+**Answer:** That card's file alone (`CardRenumber.ApplyOne`) (decided by agent, MER-0008, 2026-12-02)
+
 ## Design
 
 ### What it builds on

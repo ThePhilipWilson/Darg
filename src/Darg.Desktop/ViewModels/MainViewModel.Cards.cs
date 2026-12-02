@@ -11,10 +11,10 @@ public partial class MainViewModel
     const string CardsUsage = "a project's cards across all its boards: {project, column?, label?, text?, agent?}. column is a column's name, or qa, attention " +
         "or done (each board's own; done takes in Completed); label a label; text words in the id, title or description; agent none (no live agent on it), " +
         "live, or any (some agent, finished ones included). Each: id, title, board, column, type, labels, file, agent (the live one: id, state, purpose, or null) " +
-        "and agents (every agent started on it, live or not), blockedBy (the cards it waits on: id, found, cleared once in QA or done, cycle), blockedReason and blockedUntil when it is marked blocked by something that is no card (WOR-0248), blocked (any blocker still open, or that reason) and blocks (the cards waiting on it). E.g. {project, column: qa, agent: none} or {project, column: done, agent: any}.";
+        "and agents (every agent started on it, live or not), blockedBy (the cards it waits on: id, found, cleared once in QA or done, cycle), blockedReason and blockedUntil when it is marked blocked by something that is no card (WOR-0248), blocked (any blocker still open, or that reason), blocks (the cards waiting on it) and duplicate (another card file on the project's boards has its id, MER-0008). E.g. {project, column: qa, agent: none} or {project, column: done, agent: any}.";
 
     const string CardUsage = "one card whole: {project, id}. What cards gives, plus its text (the file), decision (the open Decision it waits on, or null), " +
-        "qaNotes, the reports filed for it (archived ones too) and every agent on it with what it's doing.";
+        "qaNotes, the reports filed for it (archived ones too), every agent on it with what it's doing, and when duplicate, sameId: the other cards with its id (title, board, column, file) and newer, whether this one is the newer (the one to renumber).";
 
     /// <summary>A card link was clicked (WOR-0158; Fettle's reply naming a card it made, an agent's, a doc's): its
     /// panel opens, on the project on screen if that has it, else the first project that does. False when none has.</summary>
@@ -58,6 +58,7 @@ public partial class MainViewModel
         var column = a.Get("column");
         var all = CardIndex.Read(p.Config.Boards);
         var index = Blockers.Index(all);
+        var same = SameIdFiles(all);
         var cards = CardIndex.Filter(all, column, a.Get("label"), a.Get("text")).ToList();
         if (!string.IsNullOrWhiteSpace(column) && cards.Count == 0 && !all.Any(c => CardIndex.InColumn(c, column)))
         {
@@ -71,7 +72,7 @@ public partial class MainViewModel
             var live = on.FirstOrDefault(x => x.IsLiveOnCard);
             var keep = agentFilter switch { "none" => live is null, "live" => live is not null, "any" => on.Count > 0, _ => true };
             if (!keep) continue;
-            var row = CardJson(c, index, all);
+            var row = CardJson(c, index, all, same);
             row["agent"] = live is null ? null : new JsonObject { ["id"] = live.Id, ["state"] = live.StateText, ["purpose"] = live.Purpose };
             row["agents"] = new JsonArray(on.Select(x => (JsonNode?)ShortAgent(x)).ToArray());
             list.Add(row);
@@ -91,7 +92,16 @@ public partial class MainViewModel
         catch (IOException e) { throw new ApiError($"Couldn't read {c.File}: {e.Message}"); }
         var on = AgentsOn(p, c.Card.Id);
         var live = on.FirstOrDefault(x => x.IsLiveOnCard);
-        var row = CardJson(c, Blockers.Index(all), all);
+        var same = SameIdFiles(all);
+        var row = CardJson(c, Blockers.Index(all), all, same);
+        if (same.GetValueOrDefault(c.File) is { } dup)
+        {
+            row["newer"] = dup.IsNewest(c.File);
+            row["sameId"] = new JsonArray(dup.Others(c.File).Select(o => (JsonNode?)new JsonObject
+            {
+                ["title"] = o.Card.Title, ["board"] = o.Board, ["column"] = o.Column, ["file"] = o.File,
+            }).ToArray());
+        }
         row["status"] = c.Card.Status;
         row["priority"] = c.Card.Priority;
         row["agent"] = live is null ? null : new JsonObject { ["id"] = live.Id, ["state"] = live.StateText, ["purpose"] = live.Purpose };
@@ -126,12 +136,17 @@ public partial class MainViewModel
     static JsonObject ShortAgent(AgentViewModel x) =>
         new() { ["id"] = x.Id, ["state"] = x.StateText, ["purpose"] = x.Purpose, ["live"] = x.IsLiveOnCard };
 
-    static JsonObject CardJson(BoardCard c, IReadOnlyDictionary<string, BoardCard> index, IReadOnlyList<BoardCard> all)
+    /// <summary>MER-0008: the project's cards that share an id with another card file, by file.</summary>
+    static Dictionary<string, SameId> SameIdFiles(IReadOnlyList<BoardCard> all) =>
+        CardIndex.Duplicates(all).SelectMany(d => d.Cards.Select(c => (c.File, d))).ToDictionary(x => x.File, x => x.d, StringComparer.OrdinalIgnoreCase);
+
+    static JsonObject CardJson(BoardCard c, IReadOnlyDictionary<string, BoardCard> index, IReadOnlyList<BoardCard> all, IReadOnlyDictionary<string, SameId> same)
     {
         var row = new JsonObject
         {
             ["id"] = c.Card.Id, ["title"] = c.Card.Title, ["board"] = c.Board, ["column"] = c.Column, ["type"] = c.Card.Kind,
             ["labels"] = new JsonArray(c.Card.Labels.Select(l => (JsonNode?)l).ToArray()), ["file"] = c.File,
+            ["duplicate"] = same.ContainsKey(c.File),
         };
         AddBlockers(row, c.Card, index, all);
         return row;

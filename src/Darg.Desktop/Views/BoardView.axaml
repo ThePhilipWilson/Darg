@@ -168,6 +168,17 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <!-- MER-0008: another card file has this card's id (made by hand, by another app, by an agent picking an id) -->
+          <ItemsControl ItemsSource="{Binding SameIdChips}" IsVisible="{Binding HasSameId}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SameIdChip">
+                <Border Classes="blocker" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Chip}">
+                  <TextBlock Text="{Binding Chip}" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"/>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <!-- WOR-0173: Work on a blocked card asks first -->
           <StackPanel Spacing="4" IsVisible="{Binding AskingBlocked}">
             <TextBlock Text="{Binding BlockedAsk}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Warn}"/>
@@ -737,6 +748,16 @@
               <TextBlock Classes="dim small" Text="{Binding WaitEnds}" TextWrapping="Wrap"/>
               <Button Content="Clear block" Command="{Binding UnblockCommand}" HorizontalAlignment="Left"
                       ToolTip.Tip="Take the Blocked lines out of the card. It stays in the backlog, ready to pick up"/>
+            </StackPanel>
+          </Border>
+          <!-- MER-0008: another card file has this card's id; the newer one can take the next free id -->
+          <Border IsVisible="{Binding HasSameId}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="8"
+                  Background="{DynamicResource Panel2}" Padding="12,10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{Binding SameIdText}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource Warn}"/>
+              <Button Content="{Binding RenumberText}" Command="{Binding RenumberCommand}" IsVisible="{Binding CanRenumber}" HorizontalAlignment="Left"
+                      AutomationProperties.Name="Renumber" ToolTip.Tip="Give this card the next free id: its heading and file name change, with a Renumbered from line. Mentions of the id elsewhere stay with the other card"/>
+              <TextBlock Classes="dim small" Text="{Binding RenumberText}" TextWrapping="Wrap" IsVisible="{Binding !CanRenumber}"/>
             </StackPanel>
           </Border>
           <!-- WOR-0217: a story lists the cards it holds, each a link that opens it -->

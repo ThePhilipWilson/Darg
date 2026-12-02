@@ -126,6 +126,45 @@ public static class CardRenumber
         return done;
     }
 
+    /// <summary>The next free id for a card file's prefix: past every card on the boards folder it is in (<see cref="BoardStore.NextId"/>).</summary>
+    public static string NextFree(string cardFile, string id)
+    {
+        var prefix = id[..id.LastIndexOf('-')];
+        return $"{prefix}-{BoardStore.NextId(BoardsOf(cardFile), prefix):0000}";
+    }
+
+    /// <summary>A card file's boards folder: items (or .deleted), then its board, then the boards folder.</summary>
+    static string BoardsOf(string cardFile) => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(cardFile))!)!)!;
+
+    /// <summary>Renumber one card of two that share an id (MER-0008: a duplicate found on a board read): only this file
+    /// changes, its heading, every mention of the id in its own text and its name, with a <c>Renumbered from:</c> line.
+    /// Mentions elsewhere (Blocked by lines, reports, notes, agents, its branch) are left alone, since they can't be told
+    /// apart and the older card keeps the id. <see cref="Renumbered"/> isn't raised (it moves the id's agents and phone
+    /// decision, which belong to the older card), but <see cref="OldIdOf"/> knows, so the new id arriving in its column
+    /// starts no decision report. Throws <see cref="ArgumentException"/> when the file isn't a card or <paramref name="to"/>
+    /// is taken.</summary>
+    public static CardRenumbered ApplyOne(string cardFile, string to, DateTime? today = null)
+    {
+        cardFile = Path.GetFullPath(cardFile);
+        to = to.Trim().ToUpperInvariant();
+        if (!System.IO.File.Exists(cardFile) || BoardStore.Parse(System.IO.File.ReadAllText(cardFile), Path.GetFileName(cardFile)) is not { } card)
+            throw new ArgumentException($"{cardFile} isn't a card.", nameof(cardFile));
+        var from = card.Id.ToUpperInvariant();
+        var boards = BoardsOf(cardFile);
+        if (CardFiles(boards, to).Count > 0) throw new ArgumentException($"{to} is already a card's id.", nameof(to));
+        Recent[to] = (from, DateTime.UtcNow);
+        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd");
+        var text = Replace(System.IO.File.ReadAllText(cardFile).Replace("\r\n", "\n"), from, to);
+        text = WithProperty(text, $"- **{Field}:** {from} ({date})");
+        var name = Path.GetFileName(cardFile);
+        var newName = Token(from).Match(name) is { Success: true, Index: 0 } ? to + name[from.Length..] : $"{to} - {BoardStore.FileTitle(card.Title)}.md";
+        var target = Path.Combine(Path.GetDirectoryName(cardFile)!, newName);
+        System.IO.File.WriteAllText(cardFile, text);
+        DargSync.Deleting(cardFile);
+        System.IO.File.Move(cardFile, target);
+        return new CardRenumbered(from, to, card.Title, [cardFile, target], []) { File = target };
+    }
+
     /// <summary>The card files with this id on any board's <c>items/</c> or <c>.deleted/</c> (not a .mine copy).</summary>
     static List<string> CardFiles(string boards, string id)
     {

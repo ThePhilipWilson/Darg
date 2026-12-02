@@ -1066,9 +1066,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         {
             var agent = AgentFor?.Invoke(c.Id);
             var blockers = BlockersFor(c); // WOR-0172: a blocker clearing on any board changes the tile, the card unchanged
+            var same = SameIdChipsFor(c); // MER-0008: another card file with its id, on any board
             var vm = oldCards.TryGetValue(c.Id, out var old) && old.Agent == agent && old.QaWasRunning == (QaRunning?.Invoke(c.Id) == true) && old.Card.SameAs(c)
-                     && old.BlockersKey == CardViewModel.KeyOf(blockers) && old.QueueKey == QueueKeyFor(c.Id) && used.Add(old)
-                ? old : new CardViewModel(c, targets, this, agent, OtherBoards, blockers);
+                     && old.BlockersKey == CardViewModel.KeyOf(blockers) && old.SameIdKey == CardViewModel.KeyOf(same) && old.QueueKey == QueueKeyFor(c.Id) && used.Add(old)
+                ? old : new CardViewModel(c, targets, this, agent, OtherBoards, blockers) { SameIdChips = same };
             vm.IsPicked = _picked.Contains(c.Id);
             vm.ShowsBoard = root.ShowingAll;
             vm.BlockedAsk = _asking is { } ask && ask.Id == c.Id ? ask.Text : null;
@@ -1101,7 +1102,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         PickedChanged();
         foreach (var l in Lists) { l.BulkChanged(); l.SortChanged(); l.Regroup(); } // Work All counts across two columns, so every count is read again
         CountText = $"{total} of {_board.AllCards.Count()} cards";
-        Status = _notice ?? _board.DuplicatesText ?? CountText;
+        Status = _notice ?? SameIdsText() ?? CountText; // MER-0008: the project's duplicate ids, said once (the root's), same-board pairs too
         BuildMerged();
         queues?.TilesChanged();
     }
@@ -1788,6 +1789,12 @@ public sealed partial class CardViewModel : ObservableObject
     public bool HasBlockers => BlockerChips.Count > 0;
     /// <summary>What the chips were made from, so a tile is made again when a blocker clears though the card didn't change.</summary>
     public string BlockersKey { get; }
+    /// <summary>MER-0008: a chip per other card file with its id ("same id as …"), in the Warn colour; empty when none.</summary>
+    public IReadOnlyList<SameIdChip> SameIdChips { get; init; } = [];
+    public bool HasSameId => SameIdChips.Count > 0;
+    /// <summary>What the same-id chips were made from, so a tile is made again when the other card goes or is renumbered.</summary>
+    public string SameIdKey => KeyOf(SameIdChips);
+    public static string KeyOf(IReadOnlyList<SameIdChip> chips) => string.Join(" | ", chips.Select(c => c.Tip));
     public static string KeyOf(IReadOnlyList<BlockerState> blockers) =>
         string.Join(",", blockers.Select(b => $"{b.Id}:{b.Found}:{b.Cleared}:{b.Cycle}:{b.Card?.Card.Title}:{b.Card?.Column}:{b.Reason}:{b.Until}"));
 
@@ -2132,6 +2139,7 @@ public partial class CardEditor : ObservableObject
         TypeChoices = CardTypes.All.Contains(Type) ? CardTypes.All : [.. CardTypes.All, Type];
         FlowTargets = MakeFlowTargets();
         InitBlockers();
+        InitSameId();
         InitStory();
         RefreshAgentAsks();
         _typedSaved = Typed();

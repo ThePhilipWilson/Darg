@@ -43,7 +43,7 @@ public class OldDoneAndBoardsTests
         app.Board.Reload();
         Assert.Contains(app.Board.Lists.Single(l => l.Name == "Done").Cards, c => c.Id == mid.Id);
         Assert.DoesNotContain("Couldn't read the board", app.Board.Status);
-        Assert.Contains($"{a.Id} is in 2 files", app.Board.Status);
+        Assert.Contains($"{a.Id} is in 2 card files", app.Board.Status);
         Assert.True(app.Board.ShowsNotice);
         app.Board.ShowAllBoardsCommand.Execute(null);
         Assert.Equal(2, app.Board.Rows.Count);
