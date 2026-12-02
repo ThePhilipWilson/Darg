@@ -118,6 +118,12 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** A third variable, `DARG_SYNC_GAP_MS` (decided by agent, AUT-0004, 2026-12-01)
 
+### The footer opens the Sync panel, but the panel is the next card's: what does a click open meanwhile?
+- **A small Sync section now** (`Section.Sync`, `SyncViewModel`, `SyncView`): the state in words and the conflicts listed by path, with what happened and where each version is; on the rail only while there is a conflict (or while it's open). The next card adds both versions side by side, settling and the last syncs to it.
+- **Nothing until the panel exists**: the line shows but a click does nothing, and this card's "a click opens the Sync panel" waits on the next.
+
+**Answer:** A small Sync section now (decided by agent, AUT-0006, 2026-12-02)
+
 ## Design
 
 ### What it builds on
