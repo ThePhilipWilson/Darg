@@ -235,13 +235,20 @@ public static class SyncRound
     /// slashes; null when it isn't a worktree inside that checkout (a repo of its own, a bare repo's worktree).</summary>
     static string? InCodeCheckout(string f)
     {
+        // kept per folder once git has answered, as every round asks and a folder doesn't change repo; a failed call isn't kept
+        var key = Path.GetFullPath(f);
+        if (Placed.TryGetValue(key, out var known)) return known;
         var common = Git(f, "rev-parse", "--path-format=absolute", "--git-common-dir");
         if (common.Code != 0) return null;
         var gitDir = Path.GetFullPath(common.Out.Trim().TrimEnd('/', '\\'));
-        if (!string.Equals(Path.GetFileName(gitDir), ".git", StringComparison.OrdinalIgnoreCase)) return null;
-        var rel = Path.GetRelativePath(Path.GetDirectoryName(gitDir)!, Path.GetFullPath(f));
-        return rel == "." || rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel) ? null : rel.Replace('\\', '/');
+        var rel = Path.GetRelativePath(Path.GetDirectoryName(gitDir)!, key);
+        var answer = !string.Equals(Path.GetFileName(gitDir), ".git", StringComparison.OrdinalIgnoreCase)
+            || rel == "." || rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel) ? null : rel.Replace('\\', '/');
+        Placed[key] = answer;
+        return answer;
     }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> Placed = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Why a round can't run now, or null: the code checkout around the folder is on a commit that tracks files in it
     /// (a checkout of such a commit, or a pull or rebase stopped part way on one). Git writes such a commit's copies over the
