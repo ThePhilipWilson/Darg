@@ -25,6 +25,10 @@ public sealed class RunningEntry
     /// <summary>Its record as it was then, with no transcript but its first message: what a restart lists again when the
     /// agent's own file is gone. Paths in it are this machine's (the file is in the instance folder, which is this machine's).</summary>
     public AgentRecord? Record { get; set; }
+    /// <summary>When it was seen running again after the stop it is listed for (resumed by Darg as a cut-off card agent, or
+    /// carried on by a message): from then on it is no longer one to restart, whether it is still running or has finished
+    /// (a finished task agent's record goes, WOR-0183, and Restart would send a finished card "carry on").</summary>
+    public DateTimeOffset? CarriedOn { get; set; }
 }
 
 /// <summary>Which agents are running, kept on disk as they start and stop (WOR-0259): after Darg crashed on 2026-12-01 the
@@ -137,6 +141,20 @@ public sealed class RunningAgents
     public IReadOnlyList<RunningEntry> WasRunning(string projectId)
     {
         lock (_gate) return _was.Where(e => e.Project == projectId).OrderBy(e => e.Since).ToList();
+    }
+
+    /// <summary>A project's agent listed as was running is running here again: marked once, kept on disk, so its row stops
+    /// offering Restart once it finishes, after a reopen too. True when this marked it.</summary>
+    public bool CarriedOn(string projectId, string id, DateTimeOffset? at = null)
+    {
+        lock (_gate)
+        {
+            var e = _was.FirstOrDefault(w => w.Project == projectId && w.Id == id);
+            if (_frozen || e is null || e.CarriedOn is not null) return false; // frozen: a reopen's new record owns the file
+            e.CarriedOn = at ?? DateTimeOffset.Now;
+        }
+        WriteLater();
+        return true;
     }
 
     /// <summary>Seen to: restarted, or dismissed. Null <paramref name="id"/>: every one of the project's.</summary>

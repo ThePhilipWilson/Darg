@@ -124,6 +124,65 @@ public class WasRunningTests
         Assert.Equal("", app.Crashes());
     });
 
+    /// <summary>QA, 2026-12-01: once a listed card agent Darg resumed by itself had finished (and was forgotten as a finished
+    /// task, WOR-0183), its row went back to "no longer listed… ↻ Restart" and Restart all took it in, so a finished card
+    /// would be told to carry on. A row whose agent carried on says it finished and offers no Restart, after a reopen too.</summary>
+    [AvaloniaFact]
+    public async Task A_listed_agent_that_carried_on_and_finished_offers_no_restart()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("fix the logo aliasing", "To Do");
+        await app.Start();
+        string workerId, chatA, chatB;
+        using (var turns = app.HoldTurns())
+        {
+            await app.Api("work-on", new { project = "proj", card = card.Id });
+            var worker = app.Agents.ForCard(card.Id)!;
+            workerId = worker.Id;
+            chatA = await StartChat(app, "tidy the readme", "Tidy the readme");
+            chatB = await StartChat(app, "list the todos", "List the todos");
+            await MidTurn(app, worker);
+            await MidTurn(app, app.Agents.Find(chatA)!);
+            await MidTurn(app, app.Agents.Find(chatB)!);
+
+            // a crash: the card agent is resumed by Darg itself (its card is still In Progress), the chats wait to be restarted
+            await app.Reopen();
+            var carrying = app.Agents.WasRunning.Single(r => r.Entry.Id == workerId);
+            await app.Until(() => carrying.Now == "carrying on now", "the cut-off card agent to carry on");
+            Assert.False(carrying.CanRestart);
+            Assert.True(app.Agents.CanRestartAll); // the two chats
+
+            turns.Release(); // the resumed turn ends, and the finished task is forgotten (WOR-0183)
+            await app.Until(() => app.Agents.Find(workerId) is null, "the finished card agent to be forgotten");
+        }
+        var row = app.Agents.WasRunning.Single(r => r.Entry.Id == workerId);
+        Assert.False(row.CanRestart);
+        Assert.Contains("finished", row.Now);
+        Assert.DoesNotContain("no longer listed", row.Now);
+        await app.Api("show", new { project = "proj", section = "Agents" });
+        await DargApp.Settle(300);
+        app.Shot("carried-on-finished");
+
+        // Restart all restarts the two chats and leaves the finished card agent be
+        var resumesBefore = app.Prompts().Count(p => p == AgentViewModel.CutOffMessage);
+        app.Agents.RestartAllWasRunningCommand.Execute(null);
+        Assert.Null(app.Agents.Find(workerId));
+        Assert.Equal(workerId, Assert.Single(app.Agents.WasRunning).Entry.Id);
+        await app.Until(() => app.Prompts().Count(p => p == AgentViewModel.CutOffMessage) == resumesBefore + 2, "the two chats to be sent carry on");
+        await DargApp.Settle(1500);
+        Assert.Null(app.Agents.Find(workerId));
+
+        // kept on disk: after another start it still says it finished
+        await app.Until(() => app.Agents.Find(chatA) is { RunningHere: false } && app.Agents.Find(chatB) is { RunningHere: false }, "the chats' turns to end");
+        await app.Reopen();
+        await DargApp.Settle(500);
+        var again = Assert.Single(app.Agents.WasRunning);
+        Assert.Equal(workerId, again.Entry.Id);
+        Assert.False(again.CanRestart);
+        Assert.Contains("finished", again.Now);
+        Assert.Equal("", app.Crashes());
+    }
+
     [AvaloniaFact]
     public async Task An_agent_whose_turn_ended_is_taken_off_the_record_and_Dismiss_clears_the_list()
     {

@@ -24,7 +24,11 @@ public partial class AgentsViewModel
     /// <summary>Its running state as the record keeps it: noted while it runs here, taken off once it stops.</summary>
     void NoteRunning(AgentViewModel a)
     {
-        if (a.RunningHere) _running.Running(a.AsRunning(project.Id, project.Name));
+        if (a.RunningHere)
+        {
+            _running.Running(a.AsRunning(project.Id, project.Name));
+            _running.CarriedOn(project.Id, a.Id); // listed as was running: it carries on, so it isn't one to restart once it ends
+        }
         else _running.Stopped(a.Id);
     }
 
@@ -79,7 +83,7 @@ public partial class AgentsViewModel
     void Restart(RunningEntry e)
     {
         var a = Find(e.Id);
-        if (a is not null && a.RunningHere) return;
+        if (e.CarriedOn is not null || a is not null && a.RunningHere) return; // carried on already: running, or finished
         if (a is null)
         {
             if (e.Record is not { } kept) return;
@@ -115,6 +119,10 @@ public partial class WasRunningRow(RunningEntry entry) : ObservableObject
         {
             { RunningHere: true } => ("carrying on now", false),
             { RunningElsewhere: true } => (agent.RunningOn ?? "running elsewhere", false),
+            // it carried on after Darg started again and has since stopped: finished, nothing to restart (a task agent that
+            // finished is forgotten, WOR-0183; Restart would send its finished card "carry on")
+            not null when Entry.CarriedOn is { } at => ($"carried on at {at.ToLocalTime():HH:mm}, stopped since", false),
+            null when Entry.CarriedOn is { } at => ($"carried on at {at.ToLocalTime():HH:mm} and finished", false),
             not null => ("listed, stopped", true),
             null when Entry.Record is null => ("not listed, and nothing kept to restart it from", false),
             null => ("no longer listed: Restart lists it again and resumes its session", true),

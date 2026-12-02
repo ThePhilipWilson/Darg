@@ -54,6 +54,26 @@ public class RunningAgentsTests : IDisposable
     }
 
     [Fact]
+    public void Carrying_on_is_kept_until_a_crash_cuts_it_off_again()
+    {
+        RunningAgents.Start(_home).Running(Entry("a"));
+        RunningAgents.For(_home).Flush();
+        var next = RunningAgents.Start(_home);
+        var at = new DateTimeOffset(2026, 12, 1, 7, 49, 0, TimeSpan.Zero);
+        Assert.True(next.CarriedOn("proj", "a", at));
+        Assert.False(next.CarriedOn("proj", "a")); // marked once: when it first carried on stands
+        Assert.False(next.CarriedOn("proj", "nobody"));
+        next.Flush();
+        Assert.Equal(at, Assert.Single(RunningAgents.Start(_home).WasRunning("proj")).CarriedOn); // kept across a start
+
+        // running again when the next crash comes: the newer account stands, and it is one to restart again
+        var third = RunningAgents.For(_home);
+        third.Running(Entry("a"));
+        third.Flush();
+        Assert.Null(Assert.Single(RunningAgents.Start(_home).WasRunning("proj")).CarriedOn);
+    }
+
+    [Fact]
     public void Closing_freezes_the_record_so_agents_ending_as_the_app_goes_stay_listed()
     {
         var run = RunningAgents.Start(_home);
