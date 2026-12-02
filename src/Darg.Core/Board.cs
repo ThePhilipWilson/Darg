@@ -25,6 +25,9 @@ public sealed record Card(string Id, string Title, string Status, string Priorit
     public string? Blocked { get; init; }
     /// <summary>When that wait ends, from its <c>- **Blocked until:**</c> line, as written (<see cref="CardWait.ParseUntil"/>); null when none.</summary>
     public string? BlockedUntil { get; init; }
+    /// <summary>Its place in its list, from its <c>- **Rank:**</c> line (MER-0003, a <see cref="CardRank"/> key); null when it has
+    /// none or the line isn't a valid key, and the card then goes by when it arrived (<see cref="BoardStore.Load"/>).</summary>
+    public string? Rank { get; init; }
     /// <summary>Anything holds it up: a Blocked by line naming cards, or a Blocked reason.</summary>
     public bool HasBlockers => BlockedBy.Count > 0 || Blocked is not null;
     public int Number => int.TryParse(Id[(Id.LastIndexOf('-') + 1)..], out var n) ? n : int.MaxValue;
@@ -93,7 +96,7 @@ public static class CardTypes
 public sealed record Column(string Id, string Name);
 
 /// <summary>A board as read from disk: its columns and the cards in each list (backlog, each column,
-/// completed, and unsorted for a Status that names no list), in board.json's order.</summary>
+/// completed, and unsorted for a Status that names no list), each in its cards' Rank order (<see cref="BoardStore.Load"/>).</summary>
 public sealed class Board
 {
     public const string Backlog = "backlog", Completed = "completed", Unsorted = "unsorted";
@@ -129,7 +132,9 @@ public sealed class Board
 
 /// <summary>Reads and writes boards in Tatty's format, so Tatty and Obsidian see the same files:
 /// &lt;folder&gt;/board.json ({columns:[{id,name}], prefix, nextId, order:{list:[ids]}}) and
-/// &lt;folder&gt;/items/&lt;ID&gt; - &lt;title&gt;.md with "- **Field:** value" lines.</summary>
+/// &lt;folder&gt;/items/&lt;ID&gt; - &lt;title&gt;.md with "- **Field:** value" lines. A card's place in its list is a Rank line in
+/// its own file (MER-0003), so moving a card writes only that card; board.json's order is kept as a mirror of it for the
+/// third-party app, except on a board in a synced .darg (<see cref="InSyncedDarg"/>), where Darg never writes it.</summary>
 public static class BoardStore
 {
     static readonly Regex Head = new(@"^# ([A-Z][A-Z0-9]*-\d+): (.*)$", RegexOptions.Multiline);
@@ -154,9 +159,9 @@ public static class BoardStore
         var order = json["order"] as JsonObject;
         foreach (var (id, list) in lists)
         {
-            var wanted = (order?[id] as JsonArray)?.Select(x => (string?)x).OfType<string>().ToList() ?? [];
-            int Rank(Card c) { var i = wanted.IndexOf(c.Id); return i < 0 ? int.MaxValue : i; }
-            list.Sort((a, b) => Rank(a) != Rank(b) ? Rank(a).CompareTo(Rank(b)) : a.Number.CompareTo(b.Number));
+            var sorted = Ordered(list, (order?[id] as JsonArray)?.Select(x => (string?)x).OfType<string>().ToList() ?? []);
+            list.Clear();
+            list.AddRange(sorted);
         }
         return new Board
         {
@@ -167,6 +172,100 @@ public static class BoardStore
                 .Select(g => (g.Key, (IReadOnlyList<string>)g.Select(c => c.File).Order(StringComparer.OrdinalIgnoreCase).ToList()))
                 .OrderBy(d => d.Key, StringComparer.OrdinalIgnoreCase).ToList(),
         };
+    }
+
+    /// <summary>A list's cards in the order they show (MER-0003): first the cards with no Rank that board.json's order
+    /// doesn't name either (moved in by their Status line alone, by an agent or a hand edit), newest arrival first (their
+    /// Moved line, else Created; the plan's third Question); then the ranked cards by Rank, ties by number; then, on a board
+    /// not yet brought over to ranks, the cards with no Rank that the old order names, in that order.</summary>
+    static List<Card> Ordered(IEnumerable<Card> cards, IReadOnlyList<string> legacy)
+    {
+        var all = cards.ToList();
+        var index = new Dictionary<string, int>();
+        for (var i = 0; i < legacy.Count; i++) index.TryAdd(legacy[i], i);
+        int At(Card c) => index.TryGetValue(c.Id, out var i) ? i : -1;
+        var fresh = all.Where(c => c.Rank is null && At(c) < 0)
+            .OrderBy(c => c.InColumnSince is null).ThenByDescending(c => c.InColumnSince).ThenBy(c => c.Number);
+        var ranked = all.Where(c => c.Rank is not null).OrderBy(c => c.Rank, StringComparer.Ordinal).ThenBy(c => c.Number);
+        var old = all.Where(c => c.Rank is null && At(c) >= 0).OrderBy(At).ThenBy(c => c.Number);
+        return [.. fresh, .. ranked, .. old];
+    }
+
+    /// <summary>Ranks for a list in the order wanted, changing as few cards as it can (MER-0003): every card keeps its Rank
+    /// while the ranks kept still rise strictly down the list, and the rest (the cards in <paramref name="placing"/>, cards
+    /// with none, and the second of two that tie) get keys between the kept ones around them. Returns the cards whose Rank
+    /// changes, with the new key. A list with no rank at all gets <see cref="CardRank.Spread"/>, which depends only on how
+    /// many cards it has, so two machines ranking the same list write the same keys.</summary>
+    static List<(Card Card, string Rank)> Place(IReadOnlyList<Card> wanted, IReadOnlySet<string> placing)
+    {
+        var keep = new string?[wanted.Count];
+        string? last = null;
+        for (var i = 0; i < wanted.Count; i++)
+            if (!placing.Contains(wanted[i].Id) && wanted[i].Rank is { } r && (last is null || string.CompareOrdinal(r, last) > 0))
+                keep[i] = last = r;
+        var changes = new List<(Card, string)>();
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (keep[i] is not null) continue;
+            var end = i;
+            while (end + 1 < wanted.Count && keep[end + 1] is null) end++;
+            var lo = i > 0 ? keep[i - 1] : null;
+            var hi = end + 1 < wanted.Count ? keep[end + 1] : null;
+            var keys = lo is null && hi is null ? CardRank.Spread(end - i + 1).ToList() : [];
+            for (var j = i; j <= end; j++)
+            {
+                var key = keys.Count > 0 ? keys[j - i] : lo = CardRank.Between(lo, hi);
+                if (wanted[j].Rank != key) changes.Add((wanted[j], key));
+            }
+            i = end;
+        }
+        return changes;
+    }
+
+    /// <summary>Put cards into a list at <paramref name="at"/> (the end when past it) as one block in the order given, and write
+    /// the Rank lines that takes (<see cref="Place"/>), each placed card's other changes (<paramref name="change"/>: Status,
+    /// Moved…) in the same write. <paramref name="list"/> is the list's cards as shown now; the cards placed may be among
+    /// them. Returns the list's ids in their new order, for board.json's mirror.</summary>
+    static List<string> PlaceInList(string folder, IReadOnlyList<Card> list, IReadOnlyList<Card> cards, int at, Func<string, string>? change = null)
+    {
+        var ids = cards.Select(c => c.Id).ToHashSet();
+        var wanted = list.Where(c => !ids.Contains(c.Id)).ToList();
+        wanted.InsertRange(Math.Clamp(at, 0, wanted.Count), cards);
+        var ranks = Place(wanted, ids).ToDictionary(x => x.Card.Id, x => x.Rank);
+        foreach (var c in wanted)
+        {
+            var moving = ids.Contains(c.Id);
+            var rank = ranks.GetValueOrDefault(c.Id);
+            if (!moving && rank is null) continue;
+            RewriteFields(folder, c, t =>
+            {
+                if (moving && change is not null) t = change(t);
+                return rank is null ? t : WithProperty(t, RankField, rank, "Moved");
+            });
+        }
+        return wanted.Select(c => c.Id).ToList();
+    }
+
+    /// <summary>The Rank line's name (MER-0003).</summary>
+    public const string RankField = "Rank";
+    static readonly Regex RankLine = new(@"^- \*\*Rank:\*\*[ \t]*(.*)$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+    /// <summary>Keep board.json's order as a mirror of the ranks (MER-0003), on a board outside a synced .darg: the ids in
+    /// <paramref name="leaving"/> taken out of every list, then each list in <paramref name="lists"/> set to the ids given.
+    /// Writes nothing in a synced .darg, and nothing when the order is already so.</summary>
+    static void MirrorOrder(string folder, JsonObject json, IEnumerable<string> leaving, IReadOnlyDictionary<string, List<string>> lists)
+    {
+        if (InSyncedDarg(folder)) return;
+        var before = json["order"]?.ToJsonString();
+        var order = json["order"] as JsonObject ?? new JsonObject();
+        json["order"] = order;
+        var gone = leaving.ToHashSet();
+        foreach (var (_, ids) in order)
+            if (ids is JsonArray a)
+                foreach (var n in a.Where(x => (string?)x is { } id && gone.Contains(id)).ToList()) a.Remove(n);
+        foreach (var (list, ids) in lists)
+            order[list] = new JsonArray(ids.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
+        if (json["order"]?.ToJsonString() != before) WriteJson(folder, json);
     }
 
     static JsonObject ReadJson(string folder) => JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
@@ -226,17 +325,17 @@ public static class BoardStore
         var col = cols.OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == columnId)
                   ?? throw new ArgumentException("There's no such column.", nameof(columnId));
         if (cols.Count == 1) throw new ArgumentException("A board needs at least one column.");
-        var cards = Load(folder).Lists.GetValueOrDefault(columnId) ?? [];
+        var board = Load(folder);
+        var cards = board.Lists.GetValueOrDefault(columnId) ?? [];
+        var backlog = board.Lists[Board.Backlog];
         cols.Remove(col);
-        var order = json["order"] as JsonObject ?? new JsonObject();
-        json["order"] = order;
-        if (order[Board.Backlog] is not JsonArray backlog) order[Board.Backlog] = backlog = new JsonArray();
-        foreach (var card in cards)
-            if (!backlog.Any(x => (string?)x == card.Id)) backlog.Add(card.Id);
-        order.Remove(columnId);
+        if (!InSyncedDarg(folder) && json["order"] is JsonObject order) order.Remove(columnId);
         if (json["minimized"] is JsonArray min) foreach (var x in min.Where(x => (string?)x == columnId).ToList()) min.Remove(x);
         WriteJson(folder, json);
-        foreach (var card in cards) RewriteFields(folder, card, t => StampMoved(SetField(t, "Status", "Backlog"), DateTime.Now));
+        // its cards go to the end of the backlog, in the order they had (MER-0003)
+        var now = DateTime.Now;
+        var ids = PlaceInList(folder, backlog, cards, backlog.Count, t => StampMoved(SetField(t, "Status", "Backlog"), now));
+        MirrorOrder(folder, json, cards.Select(c => c.Id), new Dictionary<string, List<string>> { [Board.Backlog] = ids });
         return cards.Count;
     }
 
@@ -326,6 +425,7 @@ public static class BoardStore
             Sections = sections, BlockedBy = Blockers.ParseIds(BlockedByLine.Match(top) is { Success: true } b ? b.Groups[1].Value : ""),
             Blocked = BlockedLine.Match(top) is { Success: true } w && CardWait.OneLine(w.Groups[1].Value) is { Length: > 0 } why ? why : null,
             BlockedUntil = BlockedUntilLine.Match(top) is { Success: true } u && CardWait.OneLine(u.Groups[1].Value) is { Length: > 0 } until ? until : null,
+            Rank = RankLine.Match(top) is { Success: true } rk ? CardRank.Parse(rk.Groups[1].Value.Trim()) : null,
         };
     }
 
@@ -470,13 +570,15 @@ public static class BoardStore
     static bool Busy(IOException e) => e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException or EndOfStreamException);
 
     /// <summary>Move a card to a list (backlog, a column id or completed), before another card or at the
-    /// end: sets its Status line (and Done date, going to or from completed) and its place in board.json.</summary>
+    /// end: sets its Status line (and Done date, going to or from completed) and a Rank between its new neighbours
+    /// (MER-0003), all in its own file. Only that card's file changes, except when it lands in a list whose cards have no
+    /// ranks yet (they are ranked as they show) or beside two that tie. board.json's order follows as a mirror outside a
+    /// synced .darg (<see cref="MirrorOrder"/>).</summary>
     public static void Move(string folder, string cardId, string toList, string? beforeId = null)
     {
-        var boardPath = Path.Combine(folder, "board.json");
-        var json = JsonNode.Parse(File.ReadAllText(boardPath))!.AsObject();
+        var json = ReadJson(folder);
         var columns = (json["columns"] as JsonArray ?? [])
-            .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).ToList();
+            .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).Where(c => c.Id != "").ToList();
         string status = toList switch
         {
             Board.Backlog => "Backlog",
@@ -484,34 +586,27 @@ public static class BoardStore
             _ => columns.FirstOrDefault(c => c.Id == toList)?.Name
                  ?? throw new ArgumentException($"No list {toList} on this board.", nameof(toList)),
         };
-        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+        var board = Load(folder);
+        var card = board.AllCards.FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
-
-        var file = Path.Combine(folder, "items", card.File);
-        var raw = File.ReadAllText(file);
-        var crlf = raw.Contains("\r\n");
-        var text = raw.Replace("\r\n", "\n");
-        text = SetField(text, "Status", status);
-        if (PlaceOf(card.Status, columns) != toList) text = StampMoved(text, DateTime.Now);
-        if (toList == Board.Completed) text = SetField(text, "Done", DateTime.Now.ToString("yyyy-MM-dd"));
-        else if (card.Status.Equals("completed", StringComparison.OrdinalIgnoreCase)) text = SetField(text, "Done", "");
-        File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
-
-        var order = json["order"] as JsonObject ?? new JsonObject();
-        json["order"] = order;
-        foreach (var (_, ids) in order)
-            if (ids is JsonArray a)
-                foreach (var n in a.Where(x => (string?)x == cardId).ToList()) a.Remove(n);
-        if (order[toList] is not JsonArray target) order[toList] = target = new JsonArray();
-        var at = beforeId is null ? -1 : target.Select(x => (string?)x).ToList().IndexOf(beforeId);
-        if (at < 0) target.Add(cardId); else target.Insert(at, cardId);
-        File.WriteAllText(boardPath, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+        var others = board.Lists[toList].Where(c => c.Id != cardId).ToList();
+        var at = beforeId is null ? -1 : others.FindIndex(c => c.Id == beforeId);
+        var now = DateTime.Now;
+        var ids = PlaceInList(folder, others, [card], at < 0 ? others.Count : at, text =>
+        {
+            text = SetField(text, "Status", status);
+            if (PlaceOf(card.Status, columns) != toList) text = StampMoved(text, now);
+            if (toList == Board.Completed) text = SetField(text, "Done", now.ToString("yyyy-MM-dd"));
+            else if (card.Status.Equals("completed", StringComparison.OrdinalIgnoreCase)) text = SetField(text, "Done", "");
+            return text;
+        });
+        MirrorOrder(folder, json, [cardId], new Dictionary<string, List<string>> { [toList] = ids });
     }
 
     /// <summary>Add a card to the backlog: the next ID (<see cref="NextId"/>: past every card file in the project's boards
-    /// folder, deleted ones too), a file named as Tatty names them, and its place at the end of the backlog. board.json's
-    /// nextId is written past it, except on a board in a synced .darg (MER-0001), where two machines making cards apart
-    /// would make it a merge conflict every time. Returns the card.</summary>
+    /// folder, deleted ones too), a file named as Tatty names them, and a Rank after the backlog's last card (MER-0003).
+    /// board.json's nextId and order are written as mirrors, except on a board in a synced .darg (MER-0001, MER-0003),
+    /// where two machines making cards apart would make them a merge conflict every time. Returns the card.</summary>
     public static Card Create(string folder, string title, string description = "", IEnumerable<string>? labels = null,
         string priority = "", string type = "Task")
     {
@@ -531,13 +626,16 @@ public static class BoardStore
         var file = $"{id} - {FileTitle(title)}.md";
         File.WriteAllText(Path.Combine(items, file), text, new UTF8Encoding(false));
 
-        if (!InSyncedDarg(folder)) json["nextId"] = next + 1; // a mirror for the third-party board app; a synced .darg's would conflict
-        var order = json["order"] as JsonObject ?? new JsonObject();
-        json["order"] = order;
-        if (order[Board.Backlog] is not JsonArray backlog) order[Board.Backlog] = backlog = new JsonArray();
-        backlog.Add(id);
-        File.WriteAllText(boardPath, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
-        return Parse(text, file)!;
+        if (!InSyncedDarg(folder)) // a mirror for the third-party board app; a synced .darg's would conflict
+        {
+            json["nextId"] = next + 1;
+            WriteJson(folder, json);
+        }
+        var backlog = Load(folder).Lists[Board.Backlog];
+        var made = backlog.First(c => c.Id == id && c.File == file);
+        var ids = PlaceInList(folder, backlog, [made], backlog.Count);
+        MirrorOrder(folder, json, [id], new Dictionary<string, List<string>> { [Board.Backlog] = ids });
+        return Parse(File.ReadAllText(Path.Combine(items, file)), file)!;
     }
 
     /// <summary>The next card number for a prefix in a project's boards folder (MER-0001): one past the highest number with
@@ -586,7 +684,8 @@ public static class BoardStore
         Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd('\\', '/')) ?? folder;
 
     /// <summary>Whether a board (or boards) folder is inside a project's .darg that is on its own branch
-    /// (<see cref="ProjectData.IsSynced"/>), where Darg doesn't write board.json's nextId (MER-0001, the plan's first Question).</summary>
+    /// (<see cref="ProjectData.IsSynced"/>), where Darg writes neither board.json's nextId nor its order (MER-0001, MER-0003:
+    /// the plan's first Question), so two machines making and moving cards apart never conflict on board.json.</summary>
     public static bool InSyncedDarg(string folder)
     {
         for (var d = new DirectoryInfo(Path.GetFullPath(folder).TrimEnd('\\', '/')); d is not null; d = d.Parent)
@@ -656,15 +755,15 @@ public static class BoardStore
             ["nextId"] = NextId(boardsFolder, prefix),
             ["order"] = new JsonObject { [Board.Backlog] = new JsonArray() },
         };
-        if (InSyncedDarg(boardsFolder)) json.Remove("nextId"); // never written in a synced .darg (MER-0001)
+        if (InSyncedDarg(boardsFolder)) { json.Remove("nextId"); json.Remove("order"); } // never written in a synced .darg (MER-0001, MER-0003)
         File.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
         return folder;
     }
 
-    /// <summary>Move a card to another board, keeping its ID and file: it leaves this board's order and joins
-    /// the other's, in the column of the same name if there is one, else the backlog (Completed stays
-    /// Completed). The other board's nextId is brought up to <see cref="NextId"/> for its prefix, except in a synced
-    /// .darg (MER-0001). Returns the card as moved.</summary>
+    /// <summary>Move a card to another board, keeping its ID and file: it joins the end of the other board's list (a Rank
+    /// after its last card, MER-0003) in the column of the same name if there is one, else the backlog (Completed stays
+    /// Completed). The other board's nextId is brought up to <see cref="NextId"/> for its prefix and both boards' order
+    /// mirrors follow, except in a synced .darg (MER-0001, MER-0003). Returns the card as moved.</summary>
     public static Card Transfer(string fromFolder, string toFolder, string cardId)
     {
         if (string.Equals(Path.GetFullPath(fromFolder).TrimEnd('\\', '/'), Path.GetFullPath(toFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
@@ -694,27 +793,25 @@ public static class BoardStore
             File.WriteAllText(target, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
         }
 
-        var fromPath = Path.Combine(fromFolder, "board.json");
-        var from = JsonNode.Parse(File.ReadAllText(fromPath))!.AsObject();
-        if (from["order"] is JsonObject fromOrder)
-            foreach (var (_, ids) in fromOrder)
-                if (ids is JsonArray a)
-                    foreach (var n in a.Where(x => (string?)x == cardId).ToList()) a.Remove(n);
-        File.WriteAllText(fromPath, from.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+        MirrorOrder(fromFolder, ReadJson(fromFolder), [cardId], new Dictionary<string, List<string>>());
 
-        var order = to["order"] as JsonObject ?? new JsonObject();
-        to["order"] = order;
-        if (order[place] is not JsonArray list) order[place] = list = new JsonArray();
-        list.Add(cardId);
+        // a Rank after the target list's last card (MER-0003): the one it had on the other board means nothing here
+        var landed = Load(toFolder).Lists[place];
+        var moved = landed.First(c => c.Id == cardId && c.File == card.File);
+        var ids = PlaceInList(toFolder, landed, [moved], landed.Count);
         var prefix = (string?)to["prefix"] is { Length: > 0 } p ? p : "T";
         if (!InSyncedDarg(toFolder)) // kept current as a mirror, never lowered; a synced .darg's isn't written (MER-0001)
+        {
             to["nextId"] = Math.Max((int?)to["nextId"] ?? 1, NextId(BoardsFolderOf(toFolder), prefix));
-        File.WriteAllText(toPath, to.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+            WriteJson(toFolder, to);
+        }
+        MirrorOrder(toFolder, to, [cardId], new Dictionary<string, List<string>> { [place] = ids });
         return ReadCards(toFolder).First(c => c.Id == cardId);
     }
 
     /// <summary>Delete a card the way Tatty does: its file moves into the board's .deleted folder (out of
-    /// the way, never gone; Obsidian ignores dot folders) and it leaves board.json's order.</summary>
+    /// the way, never gone; Obsidian ignores dot folders). board.json isn't touched (MER-0003): an id in its order that
+    /// names no card is passed over.</summary>
     public static void Delete(string folder, string cardId)
     {
         var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
@@ -723,13 +820,6 @@ public static class BoardStore
         Directory.CreateDirectory(bin);
         DargSync.Deleting(Path.Combine(folder, "items", card.File));
         File.Move(Path.Combine(folder, "items", card.File), Path.Combine(bin, card.File), overwrite: true);
-        var boardPath = Path.Combine(folder, "board.json");
-        var json = JsonNode.Parse(File.ReadAllText(boardPath))!.AsObject();
-        if (json["order"] is JsonObject order)
-            foreach (var (_, ids) in order)
-                if (ids is JsonArray a)
-                    foreach (var n in a.Where(x => (string?)x == cardId).ToList()) a.Remove(n);
-        File.WriteAllText(boardPath, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
     }
 
     /// <summary>Change a card's title, description, labels, priority or type (null leaves one as it is). The

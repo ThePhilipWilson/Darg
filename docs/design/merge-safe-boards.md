@@ -120,6 +120,13 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 
 **Answer:** That card's file alone (`CardRenumber.ApplyOne`) (decided by agent, MER-0008, 2026-12-02)
 
+### A card is moved into a list whose cards have no Rank yet (a board not yet brought over). What does the move write?
+- **Rank that list as it shows, then place the card**: the list's cards get keys in their shown order (`CardRank.Spread` when none has one, so two machines doing it write the same keys), once per list; from then on a move there writes only the moved card. Until Bring existing boards' order into Rank lines runs, a list shows its unranked arrivals first (newest first), then its ranked cards, then the cards the old order still names.
+- **Rank only the moved card**: one file written, but a key has nothing to sit between, so the card can only go first or last whatever the drop said.
+- **Refuse to rank until the board is brought over**: keep writing order as before on such boards, so two ways of moving a card until MER-0004 lands.
+
+**Answer:** Rank that list as it shows, then place the card (decided by agent, MER-0003, 2026-12-02)
+
 ## Design
 
 ### What it builds on

@@ -27,7 +27,11 @@ public sealed class CreateCardTests : IDisposable
         Assert.Equal("Esc opens it.", b.Lists[Board.Backlog].Single(x => x.Id == "VOT-0008").Description);
         var json = File.ReadAllText(Path.Combine(_dir, "board.json"));
         Assert.Contains("\"nextId\": 9", json);
-        Assert.Matches("\"VOT-0001\",\\s*\"VOT-0008\"", json); // appended to the backlog's order
+        // last in the backlog, by its Rank (MER-0003); VOT-0007, in no order, showed first and is ranked before it, and
+        // board.json's order mirrors the backlog as it shows (VOT-0001 names no card, so it goes)
+        Assert.Equal(["VOT-0007", "VOT-0008"], b.Lists[Board.Backlog].Select(x => x.Id));
+        Assert.NotNull(c.Rank);
+        Assert.Matches("\"backlog\": \\[\\s*\"VOT-0007\",\\s*\"VOT-0008\"\\s*\\]", json);
     }
 
     [Theory] // as Tatty names files (real examples from the Alpha board)

@@ -99,13 +99,15 @@ public sealed class BoardTests : IDisposable
     }
 
     [Fact]
-    public void Delete_moves_the_file_aside_and_drops_it_from_the_order()
+    public void Delete_moves_the_file_aside_and_leaves_board_json_alone()
     {
+        var json = File.ReadAllBytes(Path.Combine(_dir, "board.json"));
         BoardStore.Delete(_dir, "T-0002");
         var b = BoardStore.Load(_dir);
         Assert.DoesNotContain(b.AllCards, c => c.Id == "T-0002");
+        Assert.Equal(["T-0001"], b.Lists[Board.Backlog].Select(c => c.Id)); // the order's stale id names no card
         Assert.True(File.Exists(Path.Combine(_dir, ".deleted", "T-0002 - Second.md")));
-        Assert.DoesNotContain("T-0002", File.ReadAllText(Path.Combine(_dir, "board.json")));
+        Assert.Equal(json, File.ReadAllBytes(Path.Combine(_dir, "board.json"))); // MER-0003: a delete writes only the card
     }
 
     [Fact]
