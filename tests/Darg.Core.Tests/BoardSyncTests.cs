@@ -68,7 +68,7 @@ public sealed class BoardSyncTests : IDisposable
     }
 
     [Fact]
-    public void BeforeMerge_looks_at_the_darg_worktrees_boards()
+    public void BeforeMerge_renumbers_the_darg_worktrees_clash_and_commits_it_naming_both_ids()
     {
         Make(Pc, "WOR-0200", "The PC's card");
         Commit(Pc);
@@ -77,8 +77,59 @@ public sealed class BoardSyncTests : IDisposable
         Commit(Mac);
         Fetch(Mac);
 
-        var c = Assert.Single(BoardSync.BeforeMerge(Mac.Darg, Fetched));
-        Assert.Equal("WOR-0201", c.NewId);
+        var r = Assert.Single(BoardSync.BeforeMerge(Mac.Darg, Fetched, machine: Mac.Mark));
+
+        Assert.Equal(("WOR-0200", "WOR-0201"), (r.From, r.To));
+        Assert.NotNull(Mac.Read(Card("WOR-0201", "The Mac's card")));
+        Assert.Null(Mac.Read(Card("WOR-0200", "The Mac's card")));
+        Assert.Equal("", Mac.Git("status", "--porcelain").Trim()); // all committed
+        Assert.StartsWith("Darg: WOR-0200 renumbered to WOR-0201, clash with the other machine's WOR-0200", Mac.LastMessage());
+        Assert.Contains("Machine: the Mac (mac-machine, mac)", Mac.LastMessage());
+        Assert.Empty(MacClashes()); // nothing left to settle
+    }
+
+    [Fact]
+    public void BeforeMerge_commits_a_card_not_yet_committed_under_its_new_id()
+    {
+        Make(Pc, "WOR-0200", "The PC's card");
+        Commit(Pc);
+        Push(Pc);
+        Make(Mac, "WOR-0200", "The Mac's card"); // never committed
+        Fetch(Mac);
+
+        var r = Assert.Single(BoardSync.BeforeMerge(Mac.Darg, Fetched));
+
+        Assert.Equal("WOR-0201", r.To);
+        Assert.Equal("", Mac.Git("status", "--porcelain").Trim());
+        Assert.Contains(Card("WOR-0201", "The Mac's card"), Mac.Git("ls-files"));
+    }
+
+    [Fact]
+    public void A_round_renumbers_before_the_merge_and_ends_with_two_cards_and_two_ids()
+    {
+        Make(Pc, "WOR-0200", "The PC's card");
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+        Make(Mac, "WOR-0200", "The Mac's card");
+        Mac.Write(Card("WOR-0199", "Waits on it"), "# WOR-0199: Waits on it\n\n- **Status:** Backlog\n- **Blocked by:** WOR-0200\n");
+
+        var round = Mac.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(Mac.Darg, theirs, machine: Mac.Mark) });
+
+        Assert.Equal(SyncKind.Synced, round.State.Kind);
+        var r = Assert.Single(round.Renumbered);
+        Assert.Equal(("WOR-0200", "WOR-0201"), (r.From, r.To));
+        // both cards, each with its own id, here and on the remote; what pointed at the Mac's card follows it
+        Assert.StartsWith("# WOR-0200: The PC's card", Mac.Read(Card("WOR-0200", "The PC's card")));
+        Assert.StartsWith("# WOR-0201: The Mac's card", Mac.Read(Card("WOR-0201", "The Mac's card")));
+        Assert.Null(Mac.Read(Card("WOR-0200", "The Mac's card")));
+        Assert.Contains("- **Blocked by:** WOR-0201", Mac.Read(Card("WOR-0199", "Waits on it")));
+        Assert.NotNull(_m.OnRemote(Card("WOR-0200", "The PC's card")));
+        Assert.NotNull(_m.OnRemote(Card("WOR-0201", "The Mac's card")));
+        Assert.Contains("Darg: WOR-0200 renumbered to WOR-0201, clash with the other machine's WOR-0200", Mac.Git("log", "--format=%s"));
+        // and the PC's next round brings the Mac's card in under its new id, with no clash the other way
+        var back = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(Pc.Darg, theirs, machine: Pc.Mark) });
+        Assert.Empty(back.Renumbered);
+        Assert.NotNull(Pc.Read(Card("WOR-0201", "The Mac's card")));
+        Assert.NotNull(Pc.Read(Card("WOR-0200", "The PC's card")));
     }
 
     [Fact]

@@ -24,11 +24,16 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
     /// writing meanwhile would.</summary>
     public Action<int>? BeforeMerge { get; init; }
 
+    /// <summary>Runs once a fetch has brought the remote branch in, before it is merged, given the fetched ref (MER-0007):
+    /// a <c>.darg</c>'s round renumbers the cards both machines numbered and commits that (<see cref="BoardSync.BeforeMerge"/>),
+    /// answering what it renumbered. An exception stops the round before the merge, saying why.</summary>
+    public Func<string, IReadOnlyList<CardRenumbered>>? Clashes { get; init; }
+
     public CancellationToken Cancel { get; init; }
 }
 
-/// <summary>A pull changed files in a synced folder: which, relative to it with forward slashes (AUT-0003). Merge-safe boards
-/// hooks its id check on this.</summary>
+/// <summary>A pull changed files in a synced folder: which, relative to it with forward slashes (AUT-0003). (Merge-safe
+/// boards' id check runs before the merge instead, through <see cref="SyncRequest.Clashes"/>.)</summary>
 public sealed record SyncPulled(string Folder, IReadOnlyList<string> Files);
 
 /// <summary>How a round went: the state it ended in, the commit message it made (null when nothing was changed here), the
@@ -37,6 +42,9 @@ public sealed record SyncPulled(string Folder, IReadOnlyList<string> Files);
 public sealed record SyncResult(SyncState State, string? Committed, IReadOnlyList<string> Pulled, IReadOnlyList<SyncConflict> Conflicts, bool Pushed)
 {
     public IReadOnlyList<string> Restored { get; init; } = [];
+
+    /// <summary>Cards renumbered before the merge because the other machine had numbered them too (MER-0007).</summary>
+    public IReadOnlyList<CardRenumbered> Renumbered { get; init; } = [];
 }
 
 /// <summary>One sync round on a folder of its own branch (AUT-0003), safe to run with nobody watching: takes the sync lock
@@ -66,8 +74,10 @@ public static class SyncRound
             if (held is null)
                 return Done(new SyncState(SyncKind.Syncing, DateTimeOffset.Now, Ahead(r), Conflicts(r.Folder), "another copy of Darg is syncing this folder"));
             var restored = new List<string>();
-            result = Locked(r, machine, restored);
+            var renumbered = new List<CardRenumbered>();
+            result = Locked(r, machine, restored, renumbered);
             if (restored.Count > 0) result = result with { Restored = restored, State = result.State with { Restored = restored.Count } };
+            if (renumbered.Count > 0) result = result with { Renumbered = renumbered };
         }
         if (result.Pulled.Count > 0) Pulled?.Invoke(new SyncPulled(r.Folder, result.Pulled));
         return result;
@@ -75,7 +85,7 @@ public static class SyncRound
 
     static SyncResult Done(SyncState s) => new(s, null, [], [], false);
 
-    static SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored)
+    static SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
     {
         var f = r.Folder;
         // a merge a crash left half done: start it again from this machine's last commit
@@ -99,7 +109,7 @@ public static class SyncRound
 
             if (remoteHasIt)
             {
-                var merged = Merge(r, machine, restored);
+                var merged = Merge(r, machine, restored, renumbered);
                 pulled.AddRange(merged.Changed.Where(p => !pulled.Contains(p)));
                 met.AddRange(merged.Kept);
                 if (merged.Error is not null) return new(State(SyncKind.CantPush, r, merged.Error), committed, pulled, met, false);
@@ -213,10 +223,19 @@ public static class SyncRound
 
     sealed record MergeOutcome(IReadOnlyList<string> Changed, IReadOnlyList<SyncConflict> Kept, string? Committed, string? Error);
 
-    static MergeOutcome Merge(SyncRequest r, MachineMark machine, List<string> restored)
+    static MergeOutcome Merge(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
     {
         var f = r.Folder;
         var theirs = $"refs/remotes/{r.Remote}/{r.Branch}";
+        // MER-0007: cards both machines numbered take a new id here first, committed, so the merge brings theirs in beside
+        if (r.Clashes is { } clashes)
+        {
+            try { renumbered.AddRange(clashes(theirs)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            {
+                return new([], [], null, $"couldn't renumber the cards both machines numbered: {e.Message}");
+            }
+        }
         var before = Git(f, "rev-parse", "HEAD").Out.Trim();
         string? committed = null;
         (int Code, string Out, string Err) merge = default;

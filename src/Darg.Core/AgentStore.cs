@@ -297,6 +297,36 @@ public static class AgentStore
         }
     }
 
+    /// <summary>A card renumbered (MER-0007): every saved agent in the store on card <paramref name="from"/> is on
+    /// <paramref name="to"/>, in its file (only that property is touched, so its paths and Updated stay as written) and
+    /// in a save still waiting to be written. An agent open in the app follows through its own view model. Returns the
+    /// files changed.</summary>
+    public static List<string> RenumberCard(string folder, string from, string to)
+    {
+        var changed = new List<string>();
+        lock (Gate)
+            foreach (var (_, w) in Waiting)
+                if (string.Equals(w.Record.CardId, from, StringComparison.OrdinalIgnoreCase)) w.Record.CardId = to;
+        if (!Directory.Exists(folder)) return changed;
+        foreach (var dir in Directory.GetDirectories(folder))
+        {
+            var file = Path.Combine(dir, AgentFile);
+            try
+            {
+                if (!File.Exists(file) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject json) continue;
+                var key = json.Select(p => p.Key).FirstOrDefault(k => k.Equals("cardId", StringComparison.OrdinalIgnoreCase));
+                if (key is null || !string.Equals((string?)json[key], from, StringComparison.OrdinalIgnoreCase)) continue;
+                json[key] = to;
+                var tmp = file + ".tmp";
+                File.WriteAllText(tmp, json.ToJsonString(Json));
+                File.Move(tmp, file, overwrite: true);
+                changed.Add(file);
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        }
+        return changed;
+    }
+
     /// <summary>The folder holding a record's file, and all in it.</summary>
     static void DeleteFolder(string file)
     {

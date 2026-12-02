@@ -25,6 +25,11 @@ public sealed class ColumnWatch
         var before = (_seen, _attention, _qa, _done);
         (_seen, _attention, _qa, _done, _folder) = (cards.Select(c => c.Id).ToHashSet(), attention, qa, done, folder);
         if (!known) return new([], [], []);
+        // a card renumbered since (MER-0007) is the card its old id was, not one arriving
+        foreach (var c in cards)
+            if (!before._seen!.Contains(c.Id) && CardRenumber.OldIdOf(c.Id) is { } old && before._seen.Contains(old))
+                foreach (var set in new[] { before._seen, before._attention!, before._qa!, before._done! })
+                    if (set.Contains(old)) set.Add(c.Id);
         // a card new to the board landing straight in attention counts (it was put there); in QA or done it doesn't
         var a = cards.Where(c => attention.Contains(c.Id) && !before._attention!.Contains(c.Id)).ToList();
         var moved = cards.Where(c => before._seen!.Contains(c.Id)).ToList();

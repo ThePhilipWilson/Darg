@@ -83,6 +83,19 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 
 **Answer:** A card file with the same name on both sides is the same card (decided by agent, MER-0006, 2026-12-02)
 
+### A renumbering changes a plan row in the code repo. Is that committed, and where?
+- **Committed at once in the plan's repo, not pushed**: as the Design page's edits are (`PlanCommits`, the plan file alone), on whatever branch that checkout is on; the push follows with the next code push.
+- **Left uncommitted**: the round touches nothing outside `.darg`'s git, but the changed plan sits in the main checkout until someone commits it, where another agent's commit can sweep it up.
+- **Committed and pushed**: the other machine sees the row at once, but a sync round would then push code branches, which no round does.
+
+**Answer:** Committed at once in the plan's repo, not pushed (decided by agent, MER-0007, 2026-12-02)
+
+### A decision waiting on the phone when its card is renumbered: what happens to its notification?
+- **Keep it: the key answers the new id, under the notification id the phone has**: a tap still lands, answering still clears it, and a later resend replaces it in place (`PushPending.Sequence`).
+- **Take it down and send it again under the new id**: the phone shows the new id at once, but Darg needs the decision's text again, and a tap made meanwhile on the old one is lost.
+
+**Answer:** Keep it (decided by agent, MER-0007, 2026-12-02)
+
 ### Where do cards go whose column the board.json merge removed?
 - **To the backlog, as removing a column by hand sends them**: `FixStatuses` rewrites a card whose Status names a removed column's name (on either machine) to Backlog, with a Moved stamp.
 - **Left in Unsorted**: only renamed columns are put right, as the card asks; a card the other machine put in a column this one removed shows under Unsorted until moved.

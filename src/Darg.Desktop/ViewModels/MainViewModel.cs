@@ -81,8 +81,12 @@ public partial class MainViewModel : ObservableObject
         Restart = new RestartViewModel(BusyAgents, SaveAll);
         StartPush(config.Push); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
+        _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
+        CardRenumber.Renumbered += _renumbered; // MER-0007: live agents and a waiting decision follow a renumbered card
         DevHooks();
     }
+
+    readonly Action<RenumberScope, CardRenumbered> _renumbered;
 
     readonly Action<string, string> _opened;
     readonly Action<string> _openArtifact;
@@ -96,6 +100,7 @@ public partial class MainViewModel : ObservableObject
     {
         Notifier.Opened -= _opened;
         ArtifactHost.OpenRequested -= _openArtifact;
+        CardRenumber.Renumbered -= _renumbered;
         if (ArtifactHost.Server is { } artifacts)
         {
             artifacts.Reply -= _reply;

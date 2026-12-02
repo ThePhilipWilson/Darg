@@ -28,7 +28,12 @@ public sealed class PushConfig
 
 /// <summary>A decision sent to the phone and not yet answered: the one-time key its buttons carry, and what each
 /// button means. Kept in push.json so a tap made while Darg was closed is still taken when it starts.</summary>
-public sealed record PushPending(string Key, string Project, string Card, List<string> Labels, DateTime Sent);
+public sealed record PushPending(string Key, string Project, string Card, List<string> Labels, DateTime Sent, string? Sequence = null)
+{
+    /// <summary>The phone notification's sequence id: the card's (<see cref="PushStore.SequenceId"/>), or, for a card
+    /// renumbered since it was sent (MER-0007), the one the phone has it under.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Notification => Sequence ?? PushStore.SequenceId(Project, Card);
+}
 
 /// <summary>A button tap that came back: the decision it answers and the option's label.</summary>
 public sealed record PushAnswer(string Key, string Project, string Card, string Label);
@@ -79,6 +84,8 @@ public sealed class PushStore
         var p = new PushPending(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), project, card, labels.ToList(), now);
         lock (_lock)
         {
+            // a renumbered card's notification is replaced where the phone has it
+            if (_state.Pending.FirstOrDefault(x => Same(x, project, card))?.Sequence is { } kept) p = p with { Sequence = kept };
             _state.Pending.RemoveAll(x => Same(x, project, card) || now - x.Sent > Keep);
             _state.Pending.Add(p);
             Save();
@@ -87,13 +94,34 @@ public sealed class PushStore
     }
 
     /// <summary>The card's decision was answered (anywhere): its buttons stop working. Whether there was one.</summary>
-    public bool Forget(string project, string card)
+    public bool Forget(string project, string card) => Withdraw(project, card) is not null;
+
+    /// <summary>Forgets the card's decision, answering it (null when there was none), so its notification can go.</summary>
+    public PushPending? Withdraw(string project, string card)
     {
         lock (_lock)
         {
-            var gone = _state.Pending.RemoveAll(x => Same(x, project, card)) > 0;
-            if (gone) Save();
-            return gone;
+            var had = _state.Pending.FirstOrDefault(x => Same(x, project, card));
+            if (_state.Pending.RemoveAll(x => Same(x, project, card)) > 0) Save();
+            return had;
+        }
+    }
+
+    /// <summary>A card renumbered (MER-0007): its waiting decision's key now answers card <paramref name="to"/>, and keeps
+    /// the notification id the phone has it under, so a tap still lands and answering still clears it. Whether it had one.</summary>
+    public bool Renumber(string project, string from, string to)
+    {
+        lock (_lock)
+        {
+            var any = false;
+            for (var i = 0; i < _state.Pending.Count; i++)
+                if (Same(_state.Pending[i], project, from))
+                {
+                    _state.Pending[i] = _state.Pending[i] with { Card = to, Sequence = _state.Pending[i].Notification };
+                    any = true;
+                }
+            if (any) Save();
+            return any;
         }
     }
 
@@ -169,7 +197,7 @@ public sealed class PushStore
         }
         return new JsonObject
         {
-            ["topic"] = config.Topic.Trim(), ["sequence_id"] = SequenceId(pending.Project, pending.Card),
+            ["topic"] = config.Topic.Trim(), ["sequence_id"] = pending.Notification,
             ["title"] = Cut($"{projectName}: {pending.Card} {title}", MaxTitle), ["message"] = Cut(text.ToString(), MaxMessage),
             ["priority"] = 4, ["tags"] = new JsonArray("question"), ["actions"] = actions,
         };
@@ -247,10 +275,10 @@ public sealed class PushClient : IDisposable
     /// <summary>A card's decision was answered: its buttons stop working and its notification goes from the phone.</summary>
     public async Task Settled(string project, string card)
     {
-        if (!_store.Forget(project, card)) return;
+        if (_store.Withdraw(project, card) is not { } pending) return;
         try
         {
-            using var r = Request(HttpMethod.Delete, $"{_config.Base}/{_config.Topic.Trim()}/{PushStore.SequenceId(project, card)}");
+            using var r = Request(HttpMethod.Delete, $"{_config.Base}/{_config.Topic.Trim()}/{pending.Notification}");
             using var _ = await _http.SendAsync(r, _stop.Token);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException) { /* it clears itself once tapped or swiped */ }

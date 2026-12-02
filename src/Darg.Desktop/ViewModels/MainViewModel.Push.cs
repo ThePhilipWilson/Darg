@@ -72,6 +72,14 @@ public partial class MainViewModel
         if (_push is { } push) _ = push.Settled(project.Config.Id, card);
     }
 
+    /// <summary>A card renumbered (MER-0007): its decision waiting on the phone answers the new id, under the notification
+    /// id the phone already has, so a tap still lands and answering it still clears it.</summary>
+    void PushRenumbered(ProjectViewModel project, CardRenumbered r)
+    {
+        var store = _push?.Store ?? (File.Exists(Path.Combine(InstanceConfig.Folder(), "push.json")) ? new PushStore() : null);
+        store?.Renumber(project.Config.Id, r.From, r.To);
+    }
+
     /// <summary>A button tapped on the phone: the card is answered as picking that option on its panel does.</summary>
     void FromPhone(PushAnswer a)
     {

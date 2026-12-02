@@ -923,9 +923,24 @@ public partial class AgentViewModel : ObservableObject
     public ObservableCollection<TranscriptItem> Items { get; } = [];
     public string Id { get; private init; } = Guid.NewGuid().ToString("N")[..10];
     /// <summary>The board card this agent was started on, if any.</summary>
-    public string? CardId { get; }
+    public string? CardId { get; private set; }
     public bool HasCard => !string.IsNullOrEmpty(CardId);
     public string CardLabel => $"↗ {CardId}";
+
+    /// <summary>Its card was renumbered (MER-0007; the merge-safe boards plan's second Question: at once, and tell the agent):
+    /// it is on <paramref name="r"/>'s new id from now, saved so, with a note in its transcript; one running here (mid-turn,
+    /// asking, or waiting on a background task) is sent <paramref name="message"/> as well, which it reads at its next turn.</summary>
+    public void RenumberCard(CardRenumbered r, string message)
+    {
+        if (!string.Equals(CardId, r.From, StringComparison.OrdinalIgnoreCase)) return;
+        CardId = r.To;
+        if (Name.StartsWith(r.From, StringComparison.OrdinalIgnoreCase)) Name = r.To + Name[r.From.Length..];
+        OnPropertyChanged(nameof(CardId));
+        OnPropertyChanged(nameof(CardLabel));
+        Items.Add(new NoteItem($"{r.Text}, so its card is {r.To} now.", false));
+        if (RunningHere) Say(message, message);
+        else Save();
+    }
     /// <summary>Set by the agents list: shows the card; false when it isn't on the board shown.</summary>
     public Func<string, bool>? OpenCard { get; set; }
     [RelayCommand]

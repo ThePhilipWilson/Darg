@@ -430,6 +430,27 @@ public static class PlanStore
             return true;
         });
 
+    /// <summary>A card renumbered (MER-0007): each card row whose heading is <paramref name="from"/> with the card's
+    /// <paramref name="title"/> (<c>### WOR-0200: Title</c>) takes <paramref name="to"/>. A row with that id and another
+    /// title is the other machine's card and stays. False, with nothing written, when no row changed.</summary>
+    public static bool RenumberCard(string file, string from, string to, string title)
+    {
+        var row = new Regex($@"^###[ \t]+{Regex.Escape(from)}[ \t]*[:\-–—][ \t]*(?<t>.+?)[ \t]*$", RegexOptions.IgnoreCase);
+        var want = title.Trim();
+        if (want.Length == 0 || !File.ReadAllText(file).Contains(from, StringComparison.OrdinalIgnoreCase)) return false;
+        return Edit(file, lines =>
+        {
+            var any = false;
+            for (var i = 0; i < lines.Count; i++)
+                if (row.Match(lines[i]) is { Success: true } m && m.Groups["t"].Value.Equals(want, StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = $"### {to}: {m.Groups["t"].Value}";
+                    any = true;
+                }
+            return any;
+        });
+    }
+
     /// <summary>Set a property (status, board, parent, kind, planner), adding the properties block if the file has none;
     /// a null value takes the property out. False, with nothing written, when the file already says so.</summary>
     public static bool SetProperty(string file, string key, string? value) =>

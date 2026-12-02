@@ -72,7 +72,9 @@ public sealed class NewInAttention
                 if (arrived.Count > 0)
                 {
                     var set = _new.TryGetValue(board.Name, out var s) ? s : _new[board.Name] = new(StringComparer.OrdinalIgnoreCase);
-                    foreach (var id in arrived) changed |= set.Add(id);
+                    foreach (var id in arrived)
+                        // a card renumbered since (MER-0007) is new only if it was under its old id
+                        if (CardRenumber.OldIdOf(id) is not { } old || !before.Contains(old) || set.Contains(old)) changed |= set.Add(id);
                 }
                 changed |= !before.SetEquals(now);
             }

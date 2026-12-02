@@ -189,6 +189,33 @@ public static partial class ReportStore
         return ReportCache.Folder(folder).OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>A card renumbered (MER-0007): every report in the folder and its archive (any depth) that names
+    /// <paramref name="from"/> (its <c>card:</c> property, its text) names <paramref name="to"/>, and one whose file name
+    /// carries the id is renamed (<c>20261202-0444-WOR-0200-qa.md</c> to <c>…-WOR-0202-qa.md</c>). Returns each file
+    /// changed as it was and as it is (the same path when only its text changed).</summary>
+    public static List<(string Was, string Now)> RenumberCard(string folder, string from, string to)
+    {
+        var changed = new List<(string, string)>();
+        if (!Directory.Exists(folder)) return changed;
+        var token = CardRenumber.Token(from);
+        foreach (var f in Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories))
+        {
+            if (MineCopy.Is(f)) continue;
+            var wrote = CardRenumber.ReplaceIn(f, from, to);
+            var name = Path.GetFileName(f);
+            var renamed = token.Replace(name, to);
+            var now = Path.Combine(Path.GetDirectoryName(f)!, renamed);
+            if (renamed != name && !System.IO.File.Exists(now))
+            {
+                DargSync.Deleting(f);
+                System.IO.File.Move(f, now);
+                changed.Add((f, now));
+            }
+            else if (wrote) changed.Add((f, f));
+        }
+        return changed;
+    }
+
     public static AgentReport Parse(string text, string file)
     {
         var (fields, body) = Split(text);

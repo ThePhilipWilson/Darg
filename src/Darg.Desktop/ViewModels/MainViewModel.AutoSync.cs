@@ -52,6 +52,30 @@ public partial class MainViewModel
         p.Notes?.Editor?.SaveTyped(folder);
     }
 
+    /// <summary>A card renumbered before a pull merged (MER-0007), by any round: the project's agents on it take the new id
+    /// (a live one is told, as the plan's second Question settles), a decision waiting on the phone answers the new id, and
+    /// the status line says which card and what it is now.</summary>
+    void Renumbered(RenumberScope scope, CardRenumbered r)
+    {
+        var darg = Path.TrimEndingDirectorySeparator(Path.GetFullPath(scope.Darg));
+        var p = Projects.FirstOrDefault(x => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(ProjectData.Root(x.Config.Id))), darg, StringComparison.OrdinalIgnoreCase));
+        if (p is null) return;
+        var message = RenumberMessage(r);
+        foreach (var a in (p.Agents?.Agents ?? []).Where(a => string.Equals(a.CardId, r.From, StringComparison.OrdinalIgnoreCase)).ToList())
+            a.RenumberCard(r, message);
+        PushRenumbered(p, r);
+        _syncLines[p.Config.Id] = $"{DateTime.Now:HH:mm} {r.Text}.";
+        OnPropertyChanged(nameof(SyncLine));
+    }
+
+    /// <summary>What an agent on a renumbered card is told.</summary>
+    public static string RenumberMessage(CardRenumbered r) =>
+        $"Darg: your card {r.From} is now {r.To}: the other machine made a card {r.From} too, so this machine's was renumbered before the sync merged. " +
+        $"Use {r.To} from now on, for its report, QA notes and anything else that names it" +
+        (r.File.Length > 0 ? $"; its file is now {r.File.Replace('\\', '/')}" : "") +
+        (r.BranchRenamed is { } b ? $"; its branch is now {b} (renamed from {r.From.ToLowerInvariant()}, which was never pushed)" : "") +
+        (r.BranchKept is { } k ? $"; it keeps its branch {k}, which was already pushed, and its card now names it" : "") + ".";
+
     /// <summary>The window got focus: a round for the project on screen (unless one ended within the minute).</summary>
     void SyncOnFocus() => Sync.Poke(Selected?.Config.Id, AutoSync.Trigger.Focus);
 

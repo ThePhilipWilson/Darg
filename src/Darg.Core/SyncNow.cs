@@ -70,9 +70,15 @@ public static class SyncNow
         if (r.Pulled.Count > 0) parts.Add($"{Count(r.Pulled.Count, "file")} pulled");
         if (r.Pushed) parts.Add("pushed");
         var line = $"Synced {project} at {r.State.When.LocalDateTime:HH:mm}: {string.Join(", ", parts)}.";
+        if (r.Renumbered.Count > 0) line += " " + Renumbered(r.Renumbered);
         if (!r.Pushed && r.Note.Length > 0) line += " " + r.Note;
         return line;
     }
+
+    /// <summary>What a round renumbered (MER-0007), as a sentence for the status line: "WOR-0200 renumbered to WOR-0202: the
+    /// other machine has a WOR-0200."; "" for none.</summary>
+    public static string Renumbered(IReadOnlyList<CardRenumbered> renumbered) =>
+        string.Concat(renumbered.Select(r => r.Text + ". ")).TrimEnd();
 
     static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
 }

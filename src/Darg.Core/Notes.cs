@@ -285,6 +285,17 @@ public static class NoteStore
 
     public static List<Note> Archived(string folder) => List(ArchiveFolder(folder));
 
+    /// <summary>A card renumbered (MER-0007): every note on the wall and in the archive that names <paramref name="from"/>
+    /// (its <c>ticket:</c>, or its text) names <paramref name="to"/>. Returns the files changed.</summary>
+    public static List<string> RenumberTicket(string folder, string from, string to)
+    {
+        var changed = new List<string>();
+        foreach (var dir in new[] { folder, ArchiveFolder(folder) }.Where(Directory.Exists))
+            foreach (var f in Directory.GetFiles(dir, "*.md"))
+                if (!MineCopy.Is(f) && CardRenumber.ReplaceIn(f, from, to)) changed.Add(f);
+        return changed;
+    }
+
     /// <summary>Card Statuses across a project's boards (each subfolder with a board.json), by card ID: every
     /// card's, or with <paramref name="ids"/> only those cards' (WOR-0231: the notes wall wants its tickets'
     /// alone, and read every card file on each board change). A card file is named for its ID

@@ -9,8 +9,9 @@ namespace Darg.Core;
 public sealed record CardClash(string Id, string NewId, string Title, IReadOnlyList<string> Files);
 
 /// <summary>What a sync round does with boards between <c>git fetch</c> and the merge (the merge-safe boards plan, its fourth
-/// Question: before the merge, so every mention of an id on this machine still means this machine's card). Everything
-/// here reads only and runs git, so call it off the UI thread.</summary>
+/// Question: before the merge, so every mention of an id on this machine still means this machine's card).
+/// <see cref="FindClashes"/> only reads; <see cref="BeforeMerge"/> renumbers and commits. Both run git, so call them off
+/// the UI thread.</summary>
 public static class BoardSync
 {
     /// <summary>The boards folder inside a project's <c>.darg</c> worktree.</summary>
@@ -18,11 +19,39 @@ public static class BoardSync
 
     static readonly Regex CardFileName = new(@"^([A-Z][A-Z0-9]*)-(\d+)(?: - (.*))?\.md$", RegexOptions.IgnoreCase);
 
-    /// <summary>The call Auto-sync's round makes between fetch and merge, on the <c>.darg</c> worktree
-    /// <paramref name="repo"/> and the ref it just fetched (<c>refs/remotes/origin/darg</c>): the clashes on its boards
-    /// folder (<see cref="FindClashes"/>). Renumbering them is MER-0007's.</summary>
-    public static IReadOnlyList<CardClash> BeforeMerge(string repo, string fetchedRef) =>
-        FindClashes(repo, fetchedRef, Path.Combine(repo, BoardsFolderName));
+    /// <summary>The call a sync round makes between fetch and merge (<see cref="SyncRequest.Clashes"/>), on the <c>.darg</c>
+    /// worktree <paramref name="repo"/> and the ref it just fetched (<c>refs/remotes/origin/darg</c>): each clash on its
+    /// boards folder (<see cref="FindClashes"/>) is renumbered on this side (<see cref="CardRenumber.Apply"/>, in
+    /// <paramref name="project"/>, by default the repo around <c>.darg</c>) and committed on its own with a message naming
+    /// both ids (and <paramref name="machine"/>'s trailer); a plan it changed is committed in its repo, not pushed. So the
+    /// merge brings the other machine's card in beside this one's. Returns what was renumbered, in id order.</summary>
+    public static IReadOnlyList<CardRenumbered> BeforeMerge(string repo, string fetchedRef, RenumberScope? project = null, MachineMark? machine = null)
+    {
+        var clashes = FindClashes(repo, fetchedRef, Path.Combine(repo, BoardsFolderName));
+        if (clashes.Count == 0) return [];
+        var top = Path.GetFullPath(repo).TrimEnd('\\', '/');
+        project ??= RenumberScope.ForRepo(Path.GetDirectoryName(top)!) with { Darg = top };
+        var done = new List<CardRenumbered>();
+        foreach (var c in clashes)
+        {
+            var r = CardRenumber.Apply(project, c.Id, c.NewId);
+            done.Add(r);
+            // the old name of a file git never had (a card not yet committed) is no path to git: only those it has or had
+            var tracked = GitRunner.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            var paths = r.Changed.Where(p => File.Exists(Path.Combine(top, p)) || tracked.Contains(p)).ToList();
+            if (paths.Count > 0)
+            {
+                var add = GitRunner.Run(top, ["--literal-pathspecs", "add", "-A", "--", .. paths]);
+                if (!add.Ok) throw new IOException($"couldn't stage {r.From}'s renumbering: {add.Text}");
+                string[] message = machine is null ? ["-m", r.Message] : ["-m", r.Message, "-m", SyncRound.Trailer(machine)];
+                var commit = GitRunner.Run(top, ["--literal-pathspecs", "commit", "-q", .. message, "--", .. paths]);
+                if (!commit.Ok) throw new IOException($"couldn't commit {r.From}'s renumbering: {commit.Text}");
+                DargSync.Committed(r.Changed.Select(p => Path.Combine(top, p)));
+            }
+            foreach (var plan in r.Plans) PlanCommits.Commit(plan, $"{r.From} renumbered to {r.To}", null);
+        }
+        return done;
+    }
 
     /// <summary>The cards this machine has that the fetched tree's side doesn't know of, but whose id that side also uses,
     /// each with a new id past the highest with its prefix on either side (MER-0006). A card counts as this machine's

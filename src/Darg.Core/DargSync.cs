@@ -10,6 +10,7 @@ public sealed record DargSyncResult(SyncResult Round, string Note)
     public bool Pushed => Round.Pushed;
     public IReadOnlyList<string> Pulled => Round.Pulled;
     public IReadOnlyList<SyncConflict> Conflicts => Round.Conflicts;
+    public IReadOnlyList<CardRenumbered> Renumbered => Round.Renumbered;
 }
 
 /// <summary>The one sync round Sync now and Auto-sync call for a project (DAR-0004): <see cref="SyncRound"/> on the repo's
@@ -29,7 +30,11 @@ public static class DargSync
         // DargRemote reads remotes from the main checkout's config, which the worktree shares; it changes nothing there
         // but a missing -darg remote for a public repo
         var target = DargRemote.For(repo, account, markedPrivate);
-        var request = new SyncRequest(folder, DargRemote.Branch, target.Remote, machine, account);
+        var request = new SyncRequest(folder, DargRemote.Branch, target.Remote, machine, account)
+        {
+            // MER-0007: between fetch and merge, cards both machines numbered are renumbered here, references and all
+            Clashes = theirs => BoardSync.BeforeMerge(folder, theirs, RenumberScope.ForRepo(repo), machine ?? Machines.This()),
+        };
         var result = SyncRound.Run(with is null ? request : with(request));
         return new DargSyncResult(result, target.Note);
     }
