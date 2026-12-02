@@ -35,11 +35,12 @@ public sealed class NewInAttention
         }
     }
 
-    /// <summary>The project's file: <c>attention-new.json</c> in the instance's <c>projects/&lt;id&gt;/</c>, never the synced
-    /// <c>.darg</c>, since what the person has seen is this machine's (and a file changing on every board move would make
-    /// <c>.darg</c> always have something to commit).</summary>
+    /// <summary>The project's file: <c>attention-new/&lt;id&gt;.json</c> in the instance folder. Never the synced <c>.darg</c>,
+    /// since what the person has seen is this machine's (and a file changing on every board move would leave <c>.darg</c>
+    /// always with something to commit), nor <c>projects/&lt;id&gt;/</c>, which <see cref="ProjectData.Migrate"/> takes for
+    /// old data and moves into <c>.darg</c>.</summary>
     public static string FileFor(string projectId, string? instanceFolder = null) =>
-        Path.Combine(ProjectData.LegacyRoot(projectId, instanceFolder), "attention-new.json");
+        Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "attention-new", ProjectData.Safe(projectId) + ".json");
 
     public static NewInAttention Load(string projectId, string? instanceFolder = null) => new(FileFor(projectId, instanceFolder));
 
