@@ -252,6 +252,21 @@ public static class BoardStore
         WriteJson(folder, json);
     }
 
+    /// <summary>After a merged board.json (MER-0005, <see cref="BoardJsonMerge"/>) is written into <paramref name="folder"/>:
+    /// rewrite the Status line of every card that still names a column the merge renamed (to its new name) or removed (to
+    /// Backlog, with a Moved stamp, as <see cref="RemoveColumn"/> does), so none falls into Unsorted. A card made on one
+    /// machine in a column the other renamed shows in that column. Returns the cards as rewritten.</summary>
+    public static IReadOnlyList<Card> FixStatuses(string folder, BoardJsonMergeResult merge)
+    {
+        var done = new List<Card>();
+        foreach (var (card, status) in merge.Stale(ReadCards(folder)))
+        {
+            RewriteFields(folder, card, t => status == "Backlog" ? StampMoved(SetField(t, "Status", status), DateTime.Now) : SetField(t, "Status", status));
+            done.Add(card with { Status = status });
+        }
+        return done;
+    }
+
     static void RewriteFields(string folder, Card card, Func<string, string> change)
     {
         var file = Path.Combine(folder, "items", card.File);

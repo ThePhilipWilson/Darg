@@ -74,6 +74,24 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 
 **Answer:** Every board in the folder with that prefix (decided by agent, MER-0001, 2026-12-02)
 
+### Where do cards go whose column the board.json merge removed?
+- **To the backlog, as removing a column by hand sends them**: `FixStatuses` rewrites a card whose Status names a removed column's name (on either machine) to Backlog, with a Moved stamp.
+- **Left in Unsorted**: only renamed columns are put right, as the card asks; a card the other machine put in a column this one removed shows under Unsorted until moved.
+
+**Answer:** To the backlog, as removing a column by hand sends them (decided by agent, MER-0005, 2026-12-02)
+
+### How do `nextId` and `order` merge, while boards still carry them?
+- **`nextId` the higher, `order` a list at a time**: `nextId` is a floor only, so the higher of the two is never wrong; `order` takes each list from the side that changed it (theirs when both did), and drops a removed column's list.
+- **Both as any other key**: the side that changed it, theirs when both did, so one machine's whole card order and a lower `nextId` win over the other's.
+
+**Answer:** `nextId` the higher, `order` a list at a time (decided by agent, MER-0005, 2026-12-02)
+
+### Both machines add a column between syncs, and both get the same id (c5). What then?
+- **Both stay, this machine's under the next free id**: its folded state and order follow it; two columns added under the same name are one column (the other machine's id), and a rename or add that leaves two columns one name gives way to the other machine's (a rename goes back to the base name), with a note each time.
+- **Take the other machine's and drop this one's**: simpler, but this machine's cards in its new column fall into Unsorted.
+
+**Answer:** Both stay, this machine's under the next free id (decided by agent, MER-0005, 2026-12-02)
+
 ## Design
 
 ### What it builds on
