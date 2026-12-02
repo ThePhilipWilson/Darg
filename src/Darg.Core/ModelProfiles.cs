@@ -86,7 +86,8 @@ public sealed record HaikuWait(bool NoHooks);
 /// </code></summary>
 public static partial class ModelProfiles
 {
-    public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "profiles.md");
+    /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001).</summary>
+    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File("profiles.md", instanceFolder);
 
     /// <summary>The profiles on file; the starter set is written there the first time. Never throws: a file
     /// that can't be read means no profiles, and agents start on the person's own settings as before.</summary>

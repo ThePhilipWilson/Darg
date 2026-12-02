@@ -39,7 +39,8 @@ public enum Verdict { None, Pass, Fail }
 
 public static partial class FlowStore
 {
-    public static string Folder(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "flows");
+    /// <summary>The shared flows, in the instance's <see cref="SyncedFolder"/> (PER-0001).</summary>
+    public static string Folder(string? instanceFolder = null) => SyncedFolder.File("flows", instanceFolder);
 
     /// <summary>One project's own flows (WOR-0077), beside its artifacts and reports; not made until a flow is written there.</summary>
     public static string ProjectFolder(string projectId, string? instanceFolder = null) =>

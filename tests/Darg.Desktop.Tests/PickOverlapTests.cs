@@ -105,7 +105,7 @@ public class PickOverlapTests
     public async Task A_rule_pick_starts_claude_on_the_profile_as_before()
     {
         using var app = DargApp.Make();
-        File.WriteAllText(Path.Combine(app.Home, "profiles.md"), """
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), """
             # Model profiles
 
             ## Standard
@@ -136,7 +136,7 @@ public class PickOverlapTests
     public async Task A_haiku_pick_with_hooks_off_starts_claude_again_without_them()
     {
         using var app = DargApp.Make();
-        File.WriteAllText(Path.Combine(app.Home, "profiles.md"), """
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), """
             # Model profiles
 
             ## Standard
@@ -178,7 +178,7 @@ public class PickOverlapTests
     public async Task A_haiku_pick_among_profiles_all_without_hooks_starts_without_them_during_the_pick()
     {
         using var app = DargApp.Make();
-        File.WriteAllText(Path.Combine(app.Home, "profiles.md"), """
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), """
             # Model profiles
 
             ## Standard

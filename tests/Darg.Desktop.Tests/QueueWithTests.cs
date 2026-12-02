@@ -14,7 +14,7 @@ public class QueueWithTests
         args.Select((a, i) => (a, i)).Any(x => x.a == "--settings" && x.i + 1 < args.Count
             && string.Equals(Path.GetFullPath(args[x.i + 1]), Path.GetFullPath(ModelProfiles.NoHooksFile), StringComparison.OrdinalIgnoreCase));
 
-    static void Profiles(DargApp app) => File.WriteAllText(Path.Combine(app.Home, "profiles.md"), """
+    static void Profiles(DargApp app) => File.WriteAllText(ModelProfiles.FilePath(app.Home), """
         # Model profiles
         Ask Haiku: no
 
@@ -60,8 +60,8 @@ public class QueueWithTests
     public async Task A_queue_with_a_flow_runs_the_flow_on_each_card_and_can_be_set_afterwards()
     {
         using var app = DargApp.Make();
-        Directory.CreateDirectory(Path.Combine(app.Home, "flows"));
-        File.WriteAllText(Path.Combine(app.Home, "flows", "solo.md"), "# Solo\n\nMax rounds: 1\n\n## Builder\nBuild what the task says.\n");
+        Directory.CreateDirectory(FlowStore.Folder(app.Home));
+        File.WriteAllText(Path.Combine(FlowStore.Folder(app.Home), "solo.md"), "# Solo\n\nMax rounds: 1\n\n## Builder\nBuild what the task says.\n");
         var card = app.Card("a thing to build", "To Do");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
@@ -70,7 +70,7 @@ public class QueueWithTests
         var q = app.Project.Queues!.All.Single();
         Assert.Equal(FlowStore.FullSweepName, q.Flow);
         Assert.Equal("Flow " + FlowStore.FullSweepName, app.Project.Queues.Queues.Single().With);
-        Assert.True(File.Exists(Path.Combine(app.Home, "flows", "full-sweep.md")), "the Full sweep starter is written into a flows folder made before it");
+        Assert.True(File.Exists(Path.Combine(FlowStore.Folder(app.Home), "full-sweep.md")), "the Full sweep starter is written into a flows folder made before it");
         var plain = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Plain", flow = "none" }))!;
         Assert.Null((string?)plain["flow"]);
         Assert.Equal(QueueWith.Default, app.Project.Queues.Queues.Single(r => r.Name == "Plain").With);

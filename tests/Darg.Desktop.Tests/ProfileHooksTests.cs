@@ -18,7 +18,7 @@ public class ProfileHooksTests
     public async Task Only_a_profile_with_hooks_off_starts_its_agents_without_hooks()
     {
         using var app = DargApp.Make();
-        File.WriteAllText(Path.Combine(app.Home, "profiles.md"), """
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), """
             # Model profiles
             Ask Haiku: no
 

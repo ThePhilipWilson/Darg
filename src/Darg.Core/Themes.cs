@@ -122,8 +122,8 @@ public static class Themes
         string.Equals(t.Id, idOrName?.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(t.Name, idOrName?.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>The app's own settings for an instance (the theme so far), in <c>settings.json</c> beside
-/// instance.json: kept apart from that file, which people and Fettle edit, as <see cref="LastProject"/> is.</summary>
+/// <summary>The app's own settings for an instance (the theme so far), in <c>settings.json</c> in the
+/// instance's <c>synced/</c> folder (<see cref="SyncedFolder"/>), not instance.json: kept apart from that file, which people and Fettle edit, as <see cref="LastProject"/> is.</summary>
 public sealed class AppSettings
 {
     [JsonPropertyName("theme")] public string Theme { get; set; } = Darg.Core.Themes.Dark.Id;
@@ -140,7 +140,8 @@ public sealed class AppSettings
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "settings.json");
+    /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001), so it travels with the person.</summary>
+    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File("settings.json", instanceFolder);
 
     /// <summary>The saved settings, or the defaults when there are none or the file can't be read.</summary>
     public static AppSettings Load(string? instanceFolder = null)

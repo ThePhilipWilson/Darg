@@ -70,7 +70,7 @@ public class FettleSpareTests
     public Task A_spare_on_a_hooks_off_profile_starts_without_hooks_and_is_taken() => WithSpares(async () =>
     {
         using var app = DargApp.Make();
-        File.WriteAllText(Path.Combine(app.Home, "profiles.md"), """
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), """
             # Model profiles
             Ask Haiku: no
 

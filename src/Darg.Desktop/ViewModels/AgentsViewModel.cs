@@ -647,7 +647,7 @@ public partial class AgentsViewModel : ObservableObject
     public bool QaRunningFor(string cardId) =>
         Agents.Any(a => a.CardId == cardId && a.Purpose == AgentPurposes.Qa && a.State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending);
 
-    /// <summary>The flows this project can run: the shared ones (the instance's flows folder) and its own, read again on Reload.</summary>
+    /// <summary>The flows this project can run: the shared ones (the flows folder in the instance's synced/) and its own, read again on Reload.</summary>
     public ObservableCollection<Flow> Flows { get; } = [];
     [ObservableProperty] public partial Flow? SelectedFlow { get; set; }
 
@@ -733,8 +733,15 @@ public partial class AgentsViewModel : ObservableObject
     {
         ReloadFlows();
         var folder = SelectedFlow?.File is { } f ? Path.GetDirectoryName(f) ?? FlowStore.Folder() : FlowStore.Folder();
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }); } catch (Exception) { }
+        OpenInShell(folder);
     }
+
+    /// <summary>How ✎ Profiles and Edit open a file or folder: with the shell, as a double-click would. A test puts its own
+    /// here to see what would open without opening it.</summary>
+    public static Action<string> OpenInShell { get; set; } = path =>
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception) { }
+    };
 
     /// <summary>Open profiles.md (written with the starter set if there isn't one) to change which model and
     /// effort new agents start on. It's read again for every new agent, so there's nothing to reload.</summary>
@@ -742,7 +749,7 @@ public partial class AgentsViewModel : ObservableObject
     void EditProfiles()
     {
         ModelProfiles.Load();
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ModelProfiles.FilePath()) { UseShellExecute = true }); } catch (Exception) { }
+        OpenInShell(ModelProfiles.FilePath());
     }
 
     [RelayCommand]

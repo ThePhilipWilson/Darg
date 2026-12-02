@@ -24,10 +24,22 @@ public partial class MainViewModel : ObservableObject
     const string MascotId = "~bench";
     bool _movedShown;
 
-    public MainViewModel()
+    // PER-0001: the settings that travel with the person (theme, Optimise tokens, profiles, shared flows) move into synced/
+    // as an argument here, since a this(...) call's arguments run before the fields' initializers (Usage reads Optimise
+    // tokens). The app moved them already as it started, before reading the theme; this takes that line for the footer.
+    public MainViewModel() : this(MigrateSettings()) { }
+
+    static string MigrateSettings()
+    {
+        try { return SyncedFolder.TakeMigrated(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    MainViewModel(string settingsMoved)
     {
         // before anything opens a path: a project's working files move into .darg in its repo (WOR-0144)
         try { Moved = ProjectData.Migrate(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Moved = string.Join(" ", new[] { Moved, settingsMoved }.Where(s => s.Length > 0));
         // WOR-0259: what the last run left running (a crash or close) becomes each project's "was running" list
         RunningAgents.Start();
         var config = InstanceConfig.Load();

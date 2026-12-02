@@ -48,6 +48,8 @@ public sealed class DargApp : IDisposable
         Folder = Path.Combine(Sandbox.Root, name);
         Wipe(Folder);
         Home = Directory.CreateDirectory(Path.Combine(Folder, "home")).FullName;
+        // where settings.json, profiles.md and the shared flows live (PER-0001), there to write into before Start
+        Directory.CreateDirectory(SyncedFolder.Path(Home));
         Repo = Path.GetFullPath(Path.Combine(Folder, "proj", "repo"));
         Boards = boardsInDarg ? Path.Combine(Repo, ProjectData.FolderName, "tasks") : Path.Combine(Folder, "proj", "tasks");
         ClaudeLog = Path.Combine(Folder, "fake-claude.jsonl");

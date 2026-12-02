@@ -67,6 +67,14 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** This feature builds the git sync first (Philip, 2026-11-24)
 
+### settings.json also holds idle close and the installed-rebuild interval. Do they move with it?
+- **Move the whole file** (picked): one file, as the card says; idle close is a preference about how agents behave, and the rebuild interval only does anything where the live copy runs, so the same number on both machines is harmless.
+- **Split them into a machine file outside `synced/`**: the rebuild interval is arguably about this PC, but it needs a second settings class and a migration that splits one file in two.
+
+**Context:** the Design says a setting about the machine goes in a file outside `synced/`, but these two were in `settings.json` before this feature.
+
+**Answer:** Move the whole file (decided by agent, PER-0001, 2026-12-02)
+
 ## Design
 
 ### What it builds on

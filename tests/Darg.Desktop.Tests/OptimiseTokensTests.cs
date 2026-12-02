@@ -60,7 +60,7 @@ public class OptimiseTokensTests
             var fill = (Toggle(app).GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First() as Avalonia.Controls.Presenters.ContentPresenter)?.Background as Avalonia.Media.ISolidColorBrush;
             Assert.Equal(((Avalonia.Media.ISolidColorBrush)ThemeManager.Brush("Accent")).Color, fill?.Color);
             Assert.True(TokenSaver.On);
-            Assert.Contains("\"optimiseTokens\": true", File.ReadAllText(Path.Combine(app.Home, "settings.json")));
+            Assert.Contains("\"optimiseTokens\": true", File.ReadAllText(AppSettings.FilePath(app.Home)));
 
             await app.Api("work-on", new { project = "proj", card = card.Id });
             await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "start"), "the agent's process to start");

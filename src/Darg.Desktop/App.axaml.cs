@@ -11,8 +11,10 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        // settings.json and the rest into the instance's synced/ first (PER-0001), so the theme read next is the one kept
+        try { Darg.Core.SyncedFolder.MigrateEarly(); } catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { }
         // the theme picked in Settings, before any view asks for a colour
-        ThemeManager.Apply(Darg.Core.Themes.Get(Darg.Core.AppSettings.Load().Theme));
+        ThemeManager.ApplySaved();
     }
 
     public override void OnFrameworkInitializationCompleted()
