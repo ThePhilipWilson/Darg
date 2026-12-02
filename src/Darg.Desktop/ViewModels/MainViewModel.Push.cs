@@ -37,16 +37,14 @@ public partial class MainViewModel
         PushChanged?.Invoke();
     }
 
-    /// <summary>Saves push settings to instance.json and starts them; null when saved, else why not.</summary>
+    /// <summary>Saves push settings to synced/ntfy.json and starts them; null when saved, else why not.</summary>
     public string? SavePush(PushConfig? config)
     {
         try
         {
-            var instance = InstanceConfig.Load();
-            instance.Push = config is { On: true } ? config : null;
-            instance.Save();
+            NtfySettings.Save(config);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return $"Couldn't save instance.json: {e.Message}"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't save synced/ntfy.json: {e.Message}"; }
         StartPush(config);
         return null;
     }

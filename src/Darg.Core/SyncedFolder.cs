@@ -40,6 +40,7 @@ public static class SyncedFolder
             if (outcome != Outcome.None) what.Add(name);
             if (outcome == Outcome.Kept) kept++;
         }
+        if (MovePush(instance, synced, out var pushKept)) { what.Add("the phone notification settings"); if (pushKept) kept++; }
         foreach (var name in Folders)
         {
             var from = System.IO.Path.Combine(instance, name);
@@ -77,6 +78,50 @@ public static class SyncedFolder
     }
 
     static string Full(string? instanceFolder) => System.IO.Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder()).TrimEnd('\\', '/');
+
+    /// <summary>PER-0002: instance.json's <c>push</c> (the ntfy server, topic and token) into <c>synced/ntfy.json</c>, and out of
+    /// instance.json. A different <c>ntfy.json</c> already there stays, the old setting beside it as its .mine copy.</summary>
+    static bool MovePush(string instance, string synced, out bool kept)
+    {
+        kept = false;
+        var file = InstanceConfig.FilePath(instance);
+        try
+        {
+            if (!System.IO.File.Exists(file)) return false;
+            var node = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(file), null,
+                new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true }) as System.Text.Json.Nodes.JsonObject;
+            var key = node?.Select(k => k.Key).FirstOrDefault(k => string.Equals(k, "push", StringComparison.OrdinalIgnoreCase));
+            if (node is null || key is null) return false;
+            var old = node[key];
+            var json = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
+            if (old is not null)
+            {
+                Directory.CreateDirectory(synced);
+                var to = NtfySettings.FilePath(instance);
+                var temp = to + ".incoming";
+                System.IO.File.WriteAllText(temp, old.ToJsonString(json));
+                if (!System.IO.File.Exists(to)) System.IO.File.Move(temp, to);
+                else if (Equivalent(temp, to)) System.IO.File.Delete(temp);
+                else
+                {
+                    var n = 1;
+                    while (System.IO.File.Exists(MineCopy.For(to, n))) n++;
+                    System.IO.File.Move(temp, MineCopy.For(to, n));
+                    kept = true;
+                }
+            }
+            node.Remove(key);
+            System.IO.File.WriteAllText(file, node.ToJsonString(json));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
+    }
+
+    static bool Equivalent(string a, string b)
+    {
+        try { return System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(a)), System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(b))); }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
 
     enum Outcome { None, Moved, Kept }
 

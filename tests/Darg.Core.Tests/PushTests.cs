@@ -116,14 +116,41 @@ public class PushTests : IDisposable
     }
 
     [Fact]
-    public void Push_settings_are_kept_in_instance_json_and_left_out_when_off()
+    public void Push_settings_are_kept_in_synced_ntfy_json_and_left_out_when_off()
     {
-        var config = new InstanceConfig();
-        config.Save(_dir);
+        Assert.Null(NtfySettings.Load(_dir));
+        NtfySettings.Save(new PushConfig { Topic = "darg-x", Token = "tk" }, _dir);
+        Assert.True(File.Exists(Path.Combine(_dir, "synced", "ntfy.json")));
+        Assert.Equal("tk", NtfySettings.Load(_dir)?.Token);
+        NtfySettings.Save(null, _dir);
+        Assert.False(File.Exists(NtfySettings.FilePath(_dir)));
+    }
+
+    [Fact]
+    public void Migrating_moves_push_out_of_instance_json_into_synced_ntfy_json()
+    {
+        File.WriteAllText(InstanceConfig.FilePath(_dir), """{ "name": "home", "push": { "server": "https://n.example", "topic": "darg-m", "token": "t1" }, "projects": [] }""");
+        var store = new PushStore(_dir);
+        store.Add("proj", "C-1", ["Yes"], DateTime.Now);
+        Assert.Contains("phone notification", SyncedFolder.Migrate(_dir));
+        var moved = NtfySettings.Load(_dir)!;
+        Assert.Equal(("https://n.example", "darg-m", "t1"), (moved.Server, moved.Topic, moved.Token));
         Assert.DoesNotContain("push", File.ReadAllText(InstanceConfig.FilePath(_dir)));
-        config.Push = new PushConfig { Topic = "darg-x" };
-        config.Save(_dir);
-        Assert.Equal("darg-x", InstanceConfig.Load(_dir).Push?.Topic);
+        Assert.Equal("home", InstanceConfig.Load(_dir).Name);
+        Assert.True(File.Exists(Path.Combine(_dir, "push.json"))); // sent decision keys stay on this machine
+        Assert.False(File.Exists(Path.Combine(_dir, "synced", "push.json")));
+        Assert.Equal("", SyncedFolder.Migrate(_dir)); // a second run moves nothing
+    }
+
+    [Fact]
+    public void Migrating_keeps_a_different_ntfy_json_already_there_and_the_old_beside_it()
+    {
+        NtfySettings.Save(new PushConfig { Topic = "darg-new" }, _dir);
+        File.WriteAllText(InstanceConfig.FilePath(_dir), """{ "push": { "topic": "darg-old" } }""");
+        SyncedFolder.Migrate(_dir);
+        Assert.Equal("darg-new", NtfySettings.Load(_dir)?.Topic);
+        Assert.Contains("darg-old", File.ReadAllText(MineCopy.For(NtfySettings.FilePath(_dir), 1)));
+        Assert.DoesNotContain("push", File.ReadAllText(InstanceConfig.FilePath(_dir)));
     }
 
     [Fact]

@@ -26,6 +26,40 @@ public sealed class PushConfig
     public static string NewTopic() => "darg-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 }
 
+/// <summary>Where <see cref="PushConfig"/> is kept (PER-0002): <c>synced/ntfy.json</c>, so the phone's topic follows the person
+/// to another machine. Off is no file. Only <c>push.json</c> (decision keys sent from this machine) stays in the instance folder.</summary>
+public static class NtfySettings
+{
+    static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true,
+        PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File("ntfy.json", instanceFolder);
+
+    /// <summary>The saved settings, or null when off, missing or unreadable.</summary>
+    public static PushConfig? Load(string? instanceFolder = null)
+    {
+        try
+        {
+            var path = FilePath(instanceFolder);
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<PushConfig>(File.ReadAllText(path), Json) is { On: true } c ? c : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    /// <summary>Writes the settings, or deletes the file for null / no topic.</summary>
+    public static void Save(PushConfig? config, string? instanceFolder = null)
+    {
+        var path = FilePath(instanceFolder);
+        if (config is not { On: true }) { if (File.Exists(path)) File.Delete(path); return; }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, JsonSerializer.Serialize(config, Json));
+    }
+}
+
 /// <summary>A decision sent to the phone and not yet answered: the one-time key its buttons carry, and what each
 /// button means. Kept in push.json so a tap made while Darg was closed is still taken when it starts.</summary>
 public sealed record PushPending(string Key, string Project, string Card, List<string> Labels, DateTime Sent, string? Sequence = null)

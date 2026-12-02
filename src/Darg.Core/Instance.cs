@@ -15,8 +15,6 @@ public sealed class InstanceConfig
     /// <summary>The shell a new console opens (a name from <see cref="Shells"/>, e.g. "Git Bash"); the
     /// platform's usual one when not set or not installed here. The last one picked from the console menu.</summary>
     public string? Shell { get; set; }
-    /// <summary>Phone notifications through ntfy (AND-0006): off when not set, so the work instance leaves them out.</summary>
-    public PushConfig? Push { get; set; }
     /// <summary>Phone access (AND-0002, <see cref="RemoteServer"/>): false leaves it out of this instance altogether (a
     /// work machine), so nothing listens and no phone can pair. Not set means allowed: it still listens only once a phone is paired.</summary>
     public bool? Remote { get; set; }

@@ -83,7 +83,7 @@ public partial class MainViewModel : ObservableObject
         _openArtifact = file => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
         Restart = new RestartViewModel(BusyAgents, SaveAll) { PushFirst = PushBeforeClosing };
-        StartPush(config.Push); // AND-0006: phone notifications, when the instance has a topic
+        StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
         CardRenumber.Renumbered += _renumbered; // MER-0007: live agents and a waiting decision follow a renumbered card
