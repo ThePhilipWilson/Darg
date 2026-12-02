@@ -162,7 +162,7 @@ if "--output-format" in args and args[args.index("--output-format") + 1] in ("te
     question = sys.stdin.read()  # a Haiku question (model pick, chat title)
     log("ask", args=args, text=question, cwd=os.getcwd())
     answer = "Standard | ordinary work"
-    if "Pick the profile" in question and float(os.environ.get("FAKE_PICK_SECONDS") or 0) > 0:
+    if ("Pick its profile" in question or "Pick the profile" in question) and float(os.environ.get("FAKE_PICK_SECONDS") or 0) > 0:
         time.sleep(float(os.environ["FAKE_PICK_SECONDS"]))
         log("answer", text=answer)
     if args[args.index("--output-format") + 1] == "json":  # as claude -p prints it: the result object on one line

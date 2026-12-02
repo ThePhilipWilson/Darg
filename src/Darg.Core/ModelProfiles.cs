@@ -20,7 +20,7 @@ public sealed record ModelProfile(string Name, string Model, string Effort, stri
     }
 }
 
-/// <summary>A rule: a job whose <see cref="Key"/> (kind, type, label, role or project) is <see cref="Value"/> gets <see cref="Profile"/>.</summary>
+/// <summary>A rule: a job whose <see cref="Key"/> (kind, purpose, type, label, role or project) is <see cref="Value"/> gets <see cref="Profile"/>.</summary>
 public sealed record ProfileRule(string Key, string Value, string Profile)
 {
     public override string ToString() => $"{Key}: {Value}";
@@ -39,8 +39,10 @@ public sealed record ProfileSet(IReadOnlyList<ModelProfile> Profiles, IReadOnlyL
 /// <summary>What an agent is being started for: what the rules look at, and the words Haiku reads.</summary>
 /// <param name="Kind">One of <see cref="JobKinds"/>.</param>
 /// <param name="Text">The task in plain words (a card's title and description, not the house rules around it).</param>
+/// <param name="Purpose">What the agent does with it (<see cref="AgentPurposes"/>: work, qa, rework, improve…), which a
+/// card's agents differ by while their text is the card's (WOR-0263); a rule can match it and Haiku is told it.</param>
 public sealed record AgentJob(string Kind, string Text, string? CardType = null, IReadOnlyList<string>? Labels = null,
-    string? Role = null, string? Project = null, string? Profile = null);
+    string? Role = null, string? Project = null, string? Profile = null, string? Purpose = null);
 
 public static class JobKinds
 {
@@ -170,6 +172,7 @@ public static partial class ModelProfiles
             var hit = rule.Key switch
             {
                 "kind" => Is(job.Kind),
+                "purpose" => Is(job.Purpose),
                 "type" => Is(job.CardType),
                 "label" => job.Labels?.Any(Is) == true,
                 "role" => Is(job.Role),
@@ -235,22 +238,31 @@ public static partial class ModelProfiles
         return set.Find(set.Otherwise) is { } fallback ? new ProfilePick(fallback, "no rule matched") : null;
     }
 
-    /// <summary>What Haiku is asked: the profiles with what each is for, and the task.</summary>
+    /// <summary>What Haiku is asked: the profiles cheapest first with what each is for, how to pick, and the task.
+    /// WOR-0263: asked only for "the cheapest one that can do it well", Haiku picked the dearest (opus) for 34 of 40
+    /// real cards, its reasons being what nearly every card has (several files, tests, "a wrong call is costly"), since
+    /// the starter's Deep is for "a change across many files, anything vague or where a wrong call is costly". So the
+    /// prompt says those are no reason on their own and what the dearest is for, and that a QA, rework or improve
+    /// agent does a smaller job than the card's words suggest.</summary>
     public static string AskPrompt(ProfileSet set, AgentJob job)
     {
         var task = job.Text.Trim();
         if (task.Length > 4000) task = task[..4000] + "…";
+        var profiles = ByCost(set.Profiles);
         var lines = new List<string>
         {
-            "An AI coding agent is about to start on the task below. Pick the profile that suits it best: the cheapest one that can do it well.",
+            "An AI coding agent is about to start on the task below. Pick its profile: the cheapest one that can do the task well.",
             "",
-            "Profiles:",
+            "Profiles, cheapest first (each step up costs several times as much as the one before):",
         };
-        lines.AddRange(set.Profiles.Select(p => $"- {p.Name}: {(p.UseFor.Length > 0 ? p.UseFor : p.Summary)}"));
+        lines.AddRange(profiles.Select(p => $"- {p.Name} ({p.Summary}): {(p.UseFor.Length > 0 ? p.UseFor : "no description")}"));
+        lines.Add("");
+        lines.Add(HowToPick);
         lines.Add("");
         lines.Add("Reply with one line and nothing else: the profile's name, a | and a reason of a few words. For example:");
-        lines.Add($"{set.Profiles[0].Name} | a one-line fix in a single file");
+        lines.Add($"{profiles[0].Name} | a one-line fix in a single file");
         lines.Add("");
+        if (PurposeLine(job.Purpose) is { } purpose) lines.Add($"What the agent does: {purpose}");
         if (job.Role is { Length: > 0 }) lines.Add($"The agent's role: {job.Role}");
         if (job.CardType is { Length: > 0 }) lines.Add($"Card type: {job.CardType}");
         if (job.Labels is { Count: > 0 }) lines.Add($"Labels: {string.Join(", ", job.Labels)}");
@@ -258,6 +270,38 @@ public static partial class ModelProfiles
         lines.Add(task);
         return string.Join("\n", lines);
     }
+
+    /// <summary>How Haiku is to weigh the profiles (WOR-0263), between their list and the task.</summary>
+    public const string HowToPick =
+        "How to pick: start from the cheapest and move up only for a reason the task itself states, not one that might turn up. " +
+        "Most coding tasks, features and bug fixes that touch several files and need tests among them, don't need the dearest. " +
+        "These are no reason on their own to move up: the task touches or names several files, it needs tests, it is a bug, " +
+        "it has details or choices to work out along the way, or a mistake would matter (true of every task). " +
+        "A task that says what to build, where, and when it is done is already designed, however big it is. " +
+        "The dearest is for a task whose result is a written design or plan rather than code, a problem with no lead at all on its cause, " +
+        "or one too vague to start on without first deciding what is wanted. " +
+        "To pick the dearest, your reason must quote the task's own words that ask for that; if you can't quote them, pick the one below it. " +
+        "When torn between two, take the cheaper.";
+
+    /// <summary>The profiles cheapest first by model (haiku, sonnet, opus, fable), keeping the file's order among equals;
+    /// one on the person's default model, whose cost isn't known here, keeps its place in the file among the rest.</summary>
+    public static IReadOnlyList<ModelProfile> ByCost(IReadOnlyList<ModelProfile> profiles)
+    {
+        var ranked = new Queue<ModelProfile>(profiles.Where(p => Rank(p.Model) >= 0).OrderBy(p => Rank(p.Model)));
+        return profiles.Select(p => Rank(p.Model) >= 0 ? ranked.Dequeue() : p).ToList();
+    }
+
+    static int Rank(string model) => model switch { "haiku" => 0, "sonnet" => 1, "opus" => 2, "fable" => 3, _ => -1 };
+
+    /// <summary>What an agent of this purpose does, in words for Haiku; null when the task's words say it (work, a chat).</summary>
+    static string? PurposeLine(string? purpose) => purpose switch
+    {
+        AgentPurposes.Qa => "checks work another agent has already done on this card, following the card's How to check; it does not do the work itself.",
+        AgentPurposes.Rework => "fixes what a check found wrong in work already done on this card; the work itself is done.",
+        AgentPurposes.Improve => "rewrites the card's description so it is clear (what is wanted, where, done when); it writes no code.",
+        AgentPurposes.Plan => "drafts a design plan for the idea: design and planning.",
+        _ => null,
+    };
 
     /// <summary>Haiku's reply as a pick, or null when it doesn't name exactly one profile. Takes the name with
     /// markdown, quotes or a "Profile:" in front, any separator after it, or the name alone somewhere in the line.</summary>
@@ -287,7 +331,7 @@ public static partial class ModelProfiles
         return why.Length > 0 ? $"Haiku: {why}" : "picked by Haiku";
     }
 
-    [GeneratedRegex(@"^[-*]?\s*(kind|type|label|role|project)\s*:\s*(.+?)\s*(?:->|→|=>)\s*(.+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^[-*]?\s*(kind|purpose|type|label|role|project)\s*:\s*(.+?)\s*(?:->|→|=>)\s*(.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex RuleLine();
     [GeneratedRegex(@"^[-*]?\s*([A-Za-z ]+?)\s*:\s*(.*)$")]
     private static partial Regex Field();
@@ -348,8 +392,8 @@ public static partial class ModelProfiles
         Use for: design and planning, a bug with no clear cause, a change across many files, anything vague or where a wrong call is costly.
 
         ## Rules
-        One per line: kind, type, label, role or project, then -> and a profile. Kinds: card, flow, chat, fettle.
-        Type and label are a card's; role is a flow stage's.
+        One per line: kind, purpose, type, label, role or project, then -> and a profile. Kinds: card, flow, chat, fettle, plan.
+        Purposes (what a card's agent does): work, qa, rework, improve. Type and label are a card's; role is a flow stage's.
 
         - label: quick -> Quick
         - label: deep -> Deep

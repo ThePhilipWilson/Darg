@@ -42,7 +42,7 @@ public partial class MainViewModel
                     string.Join(", ", Enum.GetNames<Section>()) + "; card an ID (opens its panel), doc a path or name in the project's docs, " +
                     "agent an agent id, artifact a file path. With only project, switches to its tab.", Show);
         Add("agents", "a project's agents: {project}, or {} for every project's (only when Philip asks about all of them). Each: project, id, name, state, " +
-                      "what it's doing, open (session running), card, flow, runningOn (machine, since, text: set while a turn of it runs on another machine, which refuses say).", a => ListAgents(a.Get("project") is null ? null : FindProject(a)));
+                      "what it's doing, open (session running), card, flow, model, effort and profile (the model profile it was started on; default is Philip's own setting), runningOn (machine, since, text: set while a turn of it runs on another machine, which refuses say).", a => ListAgents(a.Get("project") is null ? null : FindProject(a)));
         Add("cards", CardsUsage, Cards);
         Add("card", CardUsage, OneCard);
         Add("agent", "one agent: {id, last?, since?}. Its details and transcript: the last n entries (default 20), or with since every entry from that index on " +
@@ -356,6 +356,7 @@ public partial class MainViewModel
             ["project"] = p.Config.Id, ["id"] = agent.Id, ["name"] = agent.Name, ["state"] = agent.StateText, ["status"] = agent.State.ToString().ToLowerInvariant(),
             ["activity"] = agent.Activity, ["open"] = agent.Open, ["card"] = agent.CardId, ["cwd"] = agent.Cwd, ["flow"] = agent.Flow?.Status,
             ["runningOn"] = RunningOnJson(agent),
+            ["model"] = agent.ModelChoice.Value, ["effort"] = agent.EffortChoice.Value, ["profile"] = ProfileJson(agent),
             ["total"] = total, ["next"] = from + count, ["items"] = items,
         });
     }

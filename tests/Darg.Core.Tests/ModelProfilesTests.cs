@@ -152,9 +152,75 @@ public class ModelProfilesTests
     public void AskPromptCarriesProfilesAndTask()
     {
         var p = ModelProfiles.AskPrompt(Starter, new AgentJob(JobKinds.Card, "Fix the typo in the header", "Bug", ["ui"]));
-        Assert.Contains("- Deep: design and planning", p);
+        Assert.Contains("- Deep (opus, effort high): design and planning", p);
         Assert.Contains("Card type: Bug", p);
         Assert.Contains("Labels: ui", p);
         Assert.EndsWith("Fix the typo in the header", p);
     }
+
+    [Fact] // WOR-0263: Haiku is told the bar for the dearest profile, and that several files, tests or a bug don't reach it
+    public void AskPromptSaysWhatTheDearestIsFor()
+    {
+        var p = ModelProfiles.AskPrompt(Starter, new AgentJob(JobKinds.Card, "Fix the sync", "Bug"));
+        Assert.Contains(ModelProfiles.HowToPick, p);
+        Assert.Contains("cheapest first", p);
+        Assert.DoesNotContain("What the agent does", p); // a work agent's task is the card's words
+    }
+
+    [Fact] // WOR-0263: profiles go cheapest first whatever order the file has them in; a default-model one keeps its place
+    public void ProfilesAreListedCheapestFirst()
+    {
+        var set = ModelProfiles.Parse("## Big\nModel: opus\n## Mine\n## Small\nModel: haiku\n## Mid\nModel: sonnet\n");
+        Assert.Equal(["Small", "Mine", "Mid", "Big"], ModelProfiles.ByCost(set.Profiles).Select(p => p.Name));
+        var p = ModelProfiles.AskPrompt(set, new AgentJob(JobKinds.Chat, "x"));
+        Assert.True(p.IndexOf("- Small") < p.IndexOf("- Mid") && p.IndexOf("- Mid") < p.IndexOf("- Big"));
+        Assert.Contains("Small | a one-line fix", p); // the example names the cheapest
+    }
+
+    [Theory] // WOR-0263: a card's QA, rework and Improve agents read the card's words too; Haiku is told their smaller job
+    [InlineData(AgentPurposes.Qa, "checks work another agent has already done")]
+    [InlineData(AgentPurposes.Rework, "fixes what a check found wrong")]
+    [InlineData(AgentPurposes.Improve, "it writes no code")]
+    public void AskPromptSaysWhatACardsAgentDoes(string purpose, string says)
+    {
+        var p = ModelProfiles.AskPrompt(Starter, new AgentJob(JobKinds.Card, "Redesign sync", Purpose: purpose));
+        Assert.Contains("What the agent does: ", p);
+        Assert.Contains(says, p);
+    }
+
+    [Fact] // WOR-0263: a rule can pick by what a card's agent does
+    public void RulesMatchPurpose()
+    {
+        var set = ModelProfiles.Parse("## Quick\nModel: haiku\n## Deep\nModel: opus\n## Rules\n- purpose: qa -> Quick\n");
+        Assert.Equal("Quick", ModelProfiles.ByRule(set, new AgentJob(JobKinds.Card, "x", Purpose: "QA"))?.Profile.Name);
+        Assert.Null(ModelProfiles.ByRule(set, new AgentJob(JobKinds.Card, "x", Purpose: AgentPurposes.Work)));
+        Assert.Equal("rule purpose: qa", ModelProfiles.ByRule(set, new AgentJob(JobKinds.Card, "x", Purpose: "qa"))?.Why);
+    }
+
+    /// <summary>Real Haiku calls (DARG_LIVE=1), WOR-0263: ordinary cards (features and bug fixes across a few files, with
+    /// tests: each picked Deep by the old prompt) mostly get a cheaper profile than Deep, and a QA run never gets Deep.</summary>
+    [Fact]
+    public async Task A_live_pick_keeps_ordinary_cards_off_the_dearest()
+    {
+        if (Environment.GetEnvironmentVariable("DARG_LIVE") != "1") return;
+        var picks = await Task.WhenAll(OrdinaryCards.Select(c =>
+            ModelProfiles.Pick(Starter, new AgentJob(JobKinds.Card, c.Text, c.Type, Purpose: AgentPurposes.Work), TimeSpan.FromSeconds(120))));
+        var qa = await Task.WhenAll(OrdinaryCards.Select(c =>
+            ModelProfiles.Pick(Starter, new AgentJob(JobKinds.Card, c.Text, c.Type, Purpose: AgentPurposes.Qa), TimeSpan.FromSeconds(120))));
+        string Said(ProfilePick?[] ps) => string.Join("; ", ps.Select(p => p is null ? "none" : $"{p.Profile.Name} ({p.Why})"));
+        Console.WriteLine($"work: {Said(picks)}\nqa: {Said(qa)}");
+        // measured 2026-12-01 on these cards: the old prompt picked Deep for all six
+        Assert.True(picks.Count(p => p?.Profile.Name == "Deep") <= 1, $"ordinary cards went to Deep: {Said(picks)}");
+        Assert.True(qa.All(p => p?.Profile.Name != "Deep"), $"a QA run went to Deep: {Said(qa)}");
+    }
+
+    static readonly (string Type, string Text)[] OrdinaryCards =
+    [
+        ("Task", "The leaving-check API command\n\n**What is wanted:** a leaving-check command in the Darg API that runs the leaving check for a project and answers its findings as JSON, pushing only with push: true.\n\n**Where:** src/Darg.Desktop/ViewModels/MainViewModel.Api.cs, a new MainViewModel.Leaving.cs, src/Darg.Core/LeavingCheck.cs.\n\n**Done when:** the command answers clean or the findings, the phone gets a 403 for it, and an integration test covers both."),
+        ("Task", "Live agents in the check\n\n**What is wanted:** the leaving check lists the agents live on this machine with their cards and repos, and can wait for mid-turn ones to finish, up to 10 minutes.\n\n**Where:** src/Darg.Desktop/ViewModels/AgentsViewModel.cs, src/Darg.Core/LeavingCheck.cs, a new LeavingWait in Core.\n\n**Done when:** unit tests cover the wait ending, giving up and being stopped, and an integration test lists a live agent."),
+        ("Bug", "Do not idle-close agents waiting on a detached job\n\n**What is wanted:** an agent waiting on a background task of its own isn't closed by the idle close, since Claude Code starts its next turn when the task ends.\n\n**Where:** src/Darg.Desktop/ViewModels/AgentViewModel.cs (ArmIdle, IdleTick), src/Darg.Core/StreamParser.cs (background_tasks_changed).\n\n**Done when:** an agent with a running background task stays open past the idle time, and a test plays it with fake claude."),
+        ("Task", "Darg's readers skip .mine files\n\n**What is wanted:** every reader of .darg (cards, notes, reports, artifacts, flows) leaves out sync conflict copies named <name>.mine<ext>.\n\n**Where:** BoardStore, NoteStore, ReportStore, ArtifactStore, FlowStore in src/Darg.Core, and a MineCopy helper.\n\n**Done when:** a unit test per store shows a .mine file isn't listed."),
+        ("Task", "Sync now in the footer and the API\n\n**What is wanted:** a Sync now button in the footer and a sync API command that run one sync round for the project's .darg and show its state.\n\n**Where:** src/Darg.Desktop/ViewModels/MainViewModel.cs, the footer in MainWindow.axaml, MainViewModel.Api.cs.\n\n**Done when:** pressing it runs SyncRound.Run off the UI thread and the footer shows the result; an integration test covers the API command."),
+        ("Bug", "View jumps back after answering an agent question\n\n**What is wanted:** after answering an agent's question in its transcript with a button, the view stays at the bottom instead of jumping up the history.\n\n**Where:** src/Darg.Desktop/Views/TranscriptPanel.cs, StickToBottom.\n\n**Done when:** answering keeps the newest entry in view, checked by an integration test."),
+    ];
 }

@@ -176,9 +176,14 @@ public partial class MainViewModel : ObservableObject
                 {
                     ["project"] = p.Config.Name, ["projectId"] = p.Config.Id, ["id"] = a.Id, ["name"] = a.Name, ["state"] = a.State.ToString().ToLowerInvariant(),
                     ["doing"] = a.Activity, ["open"] = a.Open, ["card"] = a.CardId, ["flow"] = a.Flow?.Status, ["runningOn"] = RunningOnJson(a),
+                    ["model"] = a.ModelChoice.Value, ["effort"] = a.EffortChoice.Value, ["profile"] = ProfileJson(a),
                 });
         return list.ToJsonString();
     }
+
+    /// <summary>The model profile an agent was started on (WOR-0263), null when none was picked (no profiles, or a
+    /// saved agent from before).</summary>
+    internal static string? ProfileJson(AgentViewModel a) => a.Profile.Length > 0 ? a.Profile : null;
 
     /// <summary>AGE-0006: where an agent runs, when that's another machine mid-turn: machine (as said on screen), since (ISO time)
     /// and text ("Running on the PC since 14:02"). Null when it runs here or nowhere.</summary>
