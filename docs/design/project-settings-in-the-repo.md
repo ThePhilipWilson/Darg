@@ -147,6 +147,24 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** A folder of the repo's name inside it (decided by agent, PRO-0008, 2026-12-02)
 
+### What does Setup's Save write for a shared setting the person didn't touch, when project.json changed after Setup opened?
+- **What project.json holds now**: each shared setting left as Setup read it is taken from the file at Save (`SharedSettings.TakeUnchanged`), so a pull meanwhile isn't undone; what the person edited stands.
+- **What Setup read**: simplest, but saving a folder change writes the other machine's new commands or rules back to the old ones without a word.
+
+**Answer:** What project.json holds now (decided by agent, PRO-0005, 2026-12-02)
+
+### How does Setup show which settings are shared?
+- **Two headed parts, "Shared with the repo" and "This machine"**, the boxes regrouped under them, with the line saying where the shared ones go (or why they stay in instance.json) under the first heading.
+- **The boxes where they were, with a tag on each**: less moves on screen, but the two halves stay interleaved.
+
+**Answer:** Two headed parts (decided by agent, PRO-0005, 2026-12-02)
+
+### What does Open project.json open it in?
+- **The system's app for .json files, as ✎ Profiles opens profiles.md** (`AgentsViewModel.OpenInShell`).
+- **Darg's own Code section**: stays in the app, but leaves Setup and needs the Code feature on.
+
+**Answer:** The system's app, as ✎ Profiles does (decided by agent, PRO-0005, 2026-12-02)
+
 ## Design
 
 ### What it builds on

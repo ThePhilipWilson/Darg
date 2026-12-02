@@ -70,7 +70,7 @@ public static class ProjectData
     public static readonly string[] SharedKeys = ["name", "color", "commands", "commits", "preview", "gitHub", "features"];
 
     /// <summary>The project's first repo here, as a full path, or null.</summary>
-    static string? FirstRepo(ProjectConfig p) =>
+    internal static string? FirstRepo(ProjectConfig p) =>
         p.Repos.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r)) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
 
     /// <summary>Where the project's project.json is: <c>.darg/project.json</c> in its first repo here; null with no repo here.</summary>
@@ -134,7 +134,7 @@ public static class ProjectData
 
     /// <summary>A cwd under <paramref name="repo"/> made relative to it (forward slashes, "." for the repo itself), so no
     /// machine's path goes into the shared file; a relative one gets forward slashes; any other is kept as written.</summary>
-    static string? RelativeTo(string repo, string? cwd)
+    internal static string? RelativeTo(string repo, string? cwd)
     {
         if (string.IsNullOrWhiteSpace(cwd)) return cwd;
         if (!Path.IsPathRooted(cwd)) return cwd.Replace('\\', '/');

@@ -8,8 +8,9 @@ using Darg.Core;
 namespace Darg.Desktop.ViewModels;
 
 /// <summary>The shopping list: which projects this instance has, and for each, its folders and which
-/// features it uses. Edits a copy; Save writes instance.json and the app swaps in only the projects
-/// that changed (agents and terminals in the others keep running).</summary>
+/// features it uses. Edits a copy; Save writes it through <see cref="InstanceConfig.Save"/>, the one write path, which puts
+/// each project's own settings in its repo's project.json and its folders in instance.json (PRO-0005), and the app swaps
+/// in only the projects that changed (agents and terminals in the others keep running).</summary>
 public partial class SetupViewModel : ObservableObject
 {
     public static readonly IReadOnlyList<string> Palette = ["#e0a84a", "#6aa5e8", "#a784e0", "#5fbf7f", "#e06464", "#e07ab8", "#4fc1c1", "#c9c9c9"];
@@ -96,6 +97,9 @@ public partial class SetupViewModel : ObservableObject
             while (!used.Add(id)) id = $"{baseId}-{n++}";
             c.Id = id;
         }
+        // a shared setting left as it was is taken from project.json as it is now, so a pull since Setup opened isn't undone
+        foreach (var (setup, c) in Projects.Zip(configs))
+            if (setup.Opened.Id.Length > 0) SharedSettings.TakeUnchanged(c, setup.Opened);
         var config = new InstanceConfig { Name = InstanceName.Trim().Length > 0 ? InstanceName.Trim() : "home", Projects = configs };
         try { config.Save(); }
         catch (Exception e) { Error = $"Couldn't save: {e.Message}"; return; }
@@ -130,8 +134,9 @@ public partial class SetupViewModel : ObservableObject
         return s.Length > 0 ? s : "project";
     }
 
-    /// <summary>Whether two project settings are the same (so the open project can stay as it is).</summary>
-    public static bool Same(ProjectConfig a, ProjectConfig b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
+    /// <summary>Whether two project settings are the same (so the open project can stay as it is): the part shared with the
+    /// repo as project.json holds it (a cwd under the first repo relative) and the part instance.json holds (PRO-0005).</summary>
+    public static bool Same(ProjectConfig a, ProjectConfig b) => SharedSettings.Same(a, b);
 
     /// <summary>Whether two project settings differ at most in the cap on agents at once (WOR-0245): that one is taken by the
     /// open project as it is, so changing it never closes the agents it governs. Whole pictures (AGE-0004) are read as each
@@ -160,7 +165,7 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] public partial string Boards { get; set; }
     [ObservableProperty] public partial string Notes { get; set; }
     [ObservableProperty] public partial string Docs { get; set; }
-    [ObservableProperty] public partial string ReposText { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Place))] public partial string ReposText { get; set; }
     [ObservableProperty] public partial string GitHubAccount { get; set; }
     [ObservableProperty] public partial string CommandsText { get; set; }
     [ObservableProperty] public partial string CommitsText { get; set; }
@@ -191,6 +196,17 @@ public partial class ProjectSetup : ObservableObject
     public IReadOnlyList<SwatchChoice> Swatches { get; }
     public IBrush Brush => Avalonia.Media.Color.TryParse(Color, out var c) ? new SolidColorBrush(c) : Brushes.Gray;
     public IRelayCommand RemoveCommand { get; }
+    /// <summary>The settings it was opened with, to tell what the person changed.</summary>
+    public ProjectConfig Opened => _keep;
+    /// <summary>Where its shared settings go, for the line under the project and Open project.json: worked out from the
+    /// repos as typed, so it follows an edit of the first repo.</summary>
+    public SettingsPlace Place => SharedSettings.Place(new ProjectConfig
+    {
+        Id = _id, Repos = ReposText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList(),
+    });
+    /// <summary>The preview, which has no box here: edited in project.json.</summary>
+    public string PreviewLine => SharedSettings.PreviewLine(_keep.Preview);
+    public IRelayCommand OpenProjectFileCommand { get; }
 
     public ProjectSetup(SetupViewModel setup, ProjectConfig p)
     {
@@ -213,6 +229,7 @@ public partial class ProjectSetup : ObservableObject
         foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
         RemoveCommand = new RelayCommand(() => _setup.Remove(this));
+        OpenProjectFileCommand = new RelayCommand(() => { if (Place.File is { } f) AgentsViewModel.OpenInShell(f); });
     }
 
     partial void OnReposTextChanged(string value)
@@ -275,7 +292,7 @@ public partial class ProjectSetup : ObservableObject
             // a command's own folder isn't editable here yet: keep it when the command is unchanged
             Commands = SavedCommand.Parse(CommandsText).Select(c => _keep.Commands.FirstOrDefault(o => o.Name == c.Name && o.Command == c.Command) ?? c).ToList(),
             Commits = Core.Commits.ParseText(CommitsText),
-            Preview = _keep.Preview, // not editable here yet: set in instance.json
+            Preview = _keep.Preview, // no box here: shown as a line, edited in project.json
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)
             MaxAgents = AgentCap.Parse(MaxAgentsText),
             AutoContinue = AutoContinue ? true : null,
