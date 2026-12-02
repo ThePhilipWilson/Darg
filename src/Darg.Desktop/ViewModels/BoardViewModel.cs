@@ -773,7 +773,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var together = alongside ?? cards.Select(c => c.Id).ToList();
         foreach (var card in cards)
         {
-            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false); }
+            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true); }
             catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
             if (AgentFor?.Invoke(card.Id) is null) failed.Add((card.Id, "no agent started"));
             else started.Add(card.Id);
@@ -1132,7 +1132,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         }
         if (_asking?.Id == card.Id) _asking = null;
         card.BlockedAsk = null;
-        StartWork(card.Card, [], show: false, reload: true);
+        StartWork(card.Card, [], show: false, reload: true, useDefaultFlow: true);
     }
 
     /// <summary>The tile asking whether to start a blocked card (WOR-0173): its id and the question; kept here so a
@@ -1387,9 +1387,18 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    void StartWork(Card card, IReadOnlyList<string> alongside, bool show, bool reload, string? profile = null)
+    void StartWork(Card card, IReadOnlyList<string> alongside, bool show, bool reload, string? profile = null, bool useDefaultFlow = false)
     {
         if (Folder is null || _board is null || WorkOn is null) return;
+        // started with no flow or profile named, a card being worked runs the project's default flow (WOR-0268); a card in QA
+        // or sent back keeps its own agent (the check, the rework), and a flow that isn't there leaves the plain agent
+        if (useDefaultFlow && profile is null && RunFlow is not null && !InQa(card) && !InRework(card)
+            && FlowStore.DefaultName(_project.DefaultFlow) is { } name
+            && FlowList().FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } flow)
+        {
+            StartFlow(card, flow, show: false);
+            return;
+        }
         using var timing = StallWatch.Shared.Section("StartWork");
         var working = _board.Columns.FirstOrDefault(c => c.Name.Equals("In Progress", StringComparison.OrdinalIgnoreCase)) ?? _board.Columns.FirstOrDefault();
         var place = BoardStore.PlaceOf(card.Status, _board.Columns);

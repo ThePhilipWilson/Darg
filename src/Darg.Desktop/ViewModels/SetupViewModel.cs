@@ -106,10 +106,10 @@ public partial class SetupViewModel : ObservableObject
     /// copy is made, and the sync switch (AUT-0004) as each round starts, so they don't close it either.</summary>
     public static bool SameButCap(ProjectConfig a, ProjectConfig b)
     {
-        var (cap, full, sync) = (b.MaxAgents, b.FullPictures, b.Sync);
-        (b.MaxAgents, b.FullPictures, b.Sync) = (a.MaxAgents, a.FullPictures, a.Sync);
+        var (cap, full, sync, flow) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow);
+        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow);
         try { return Same(a, b); }
-        finally { (b.MaxAgents, b.FullPictures, b.Sync) = (cap, full, sync); }
+        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow) = (cap, full, sync, flow); }
     }
 }
 
@@ -136,6 +136,8 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] public partial bool FullPictures { get; set; }
     /// <summary>Darg syncs the project's .darg branch by itself (AUT-0004): on unless switched off.</summary>
     [ObservableProperty] public partial bool Sync { get; set; }
+    /// <summary>The flow cards run when started without one (WOR-0268): a flow's name, "none" for the plain agent, empty for Full sweep.</summary>
+    [ObservableProperty] public partial string DefaultFlowText { get; set; }
     /// <summary>What was worked out from the folder, for a project just added from one.</summary>
     public string Found { get; init; } = "";
     public bool HasFound => Found.Length > 0;
@@ -159,6 +161,7 @@ public partial class ProjectSetup : ObservableObject
         MaxAgentsText = AgentCap.Render(p.MaxAgents);
         FullPictures = p.FullPictures == true;
         Sync = p.Syncs;
+        DefaultFlowText = p.DefaultFlow ?? "";
         _keep = p;
         foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
@@ -184,6 +187,7 @@ public partial class ProjectSetup : ObservableObject
             MaxAgents = AgentCap.Parse(MaxAgentsText),
             FullPictures = FullPictures ? true : null,
             Sync = Sync ? null : false,
+            DefaultFlow = DefaultFlowText.Trim().Length > 0 && !DefaultFlowText.Trim().Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase) ? DefaultFlowText.Trim() : null,
             Plugins = PluginsText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } plugins ? plugins.ToList() : null,
             // every feature ticked is stored as "all", so features added later are on by default
             Features = on.Count == Core.Features.All.Length ? [] : on,

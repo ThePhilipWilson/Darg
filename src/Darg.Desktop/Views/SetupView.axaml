@@ -110,6 +110,12 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
+          <TextBlock Text="The flow a card runs when it is started with no flow chosen (Work on, Work All). Empty: Full sweep, which takes it to done. A flow's name, or none for the plain card agent that stops in QA. A queue's own choice, or a flow picked from a card's menu, still wins." Classes="dim small" TextWrapping="Wrap"/>
+          <TextBox Text="{Binding DefaultFlowText}" Width="200" HorizontalAlignment="Left" PlaceholderText="Full sweep"
+                   AutomationProperties.Name="Default flow"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
           <CheckBox IsChecked="{Binding Sync}" Content="Sync .darg with the other machines"/>
           <TextBlock Text="Once the project's .darg is on its own darg branch, Darg commits, pulls and pushes it by itself: at open, on switching to the project, when the window gets focus, every 5 minutes and shortly after a change. Untick to stop it for this project." Classes="dim small" TextWrapping="Wrap"/>
         </StackPanel>

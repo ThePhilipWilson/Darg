@@ -492,6 +492,7 @@ public partial class MainViewModel : ObservableObject
             if (!old.TryGetValue(c.Id, out var vm) || !SetupViewModel.SameButCap(vm.Config, c)) { keep.Add(Make(c)); continue; }
             // only its cap on agents at once changed (WOR-0245): the open project takes it, its agents carry on
             if (vm.Config.MaxAgents != c.MaxAgents) { vm.Config.MaxAgents = c.MaxAgents; vm.Agents?.CapChanged(); }
+            vm.Config.DefaultFlow = c.DefaultFlow; // read as each card is started (WOR-0268)
             vm.Config.Sync = c.Sync; // read as each sync round starts (AUT-0004)
             keep.Add(vm);
         }

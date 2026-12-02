@@ -67,6 +67,12 @@ public static partial class FlowStore
 
     /// <summary>The starter that takes a card to done (WOR-0253): what a new queue works its cards with.</summary>
     public const string FullSweepName = "Full sweep";
+    /// <summary>The <see cref="ProjectConfig.DefaultFlow"/> that means no flow: the plain card agent (WOR-0268).</summary>
+    public const string NoFlow = "none";
+
+    /// <summary>The flow name a project's cards run when started without one: its setting, else Full sweep; null for the plain agent.</summary>
+    public static string? DefaultName(string? setting) =>
+        string.IsNullOrWhiteSpace(setting) ? FullSweepName : setting.Trim().Equals(NoFlow, StringComparison.OrdinalIgnoreCase) ? null : setting.Trim();
 
     /// <summary>The starter flows by file name, in the order they were added. A folder made before the list existed had
     /// only the first.</summary>

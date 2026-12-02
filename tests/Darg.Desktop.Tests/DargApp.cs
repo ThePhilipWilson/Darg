@@ -65,6 +65,8 @@ public sealed class DargApp : IDisposable
             {
                 ["id"] = "proj", ["name"] = "Proj", ["color"] = "#e07ab8",
                 ["boards"] = Boards, ["repos"] = new JsonArray(Repo), ["docs"] = Docs,
+                // Work on starts the plain card agent unless a test asks for the default Full sweep (WOR-0268, DefaultFlowTests)
+                ["defaultFlow"] = FlowStore.NoFlow,
             }),
         };
         File.WriteAllText(Path.Combine(Home, "instance.json"), config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
