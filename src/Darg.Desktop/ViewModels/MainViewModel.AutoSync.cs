@@ -14,6 +14,17 @@ public partial class MainViewModel
 
     readonly Dictionary<string, ProjectViewModel> _synced = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The footer's sync line (AUT-0006): the project on screen's state, from the rounds' ends below.</summary>
+    public SyncLineViewModel SyncStatus { get; } = new();
+
+    /// <summary>Each round's start and end land on its project, which the footer's line and the tab's conflict dot read.</summary>
+    void FollowSync()
+    {
+        Sync.Started += t => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.SyncRunning = true; };
+        Sync.Ended += (t, r) => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.LastSync = r.State; };
+        Sync.Stopped += t => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.SyncRunning = false; };
+    }
+
     /// <summary>Register the projects open now (after start and after Setup is saved): a new or rebuilt project gets a target,
     /// one gone loses its own, one kept as it was keeps its target and what it knows of its last round.</summary>
     void SyncProjects()
@@ -85,6 +96,7 @@ public partial class MainViewModel
     /// <summary>At start, once the window is up: a round for every project, staggered.</summary>
     void StartSync()
     {
+        FollowSync();
         SyncProjects();
         Dispatcher.UIThread.Post(Sync.Open, DispatcherPriority.Background);
     }

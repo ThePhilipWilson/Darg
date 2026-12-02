@@ -88,7 +88,18 @@ public partial class MainViewModel
             var config = p.Config;
             var machine = Machines.This();
             var plan = await Task.Run(() => SyncNowCore.Plan(instance, config));
-            if (plan.Ready) return Said(SyncOutcome.Done, await Task.Run(() => SyncNowCore.Round(config, plan.Repo!, machine)));
+            if (plan.Ready)
+            {
+                // the footer's sync line (AUT-0006) says this round as it says auto-sync's
+                p.SyncRunning = true;
+                try
+                {
+                    var done = await Task.Run(() => DargSync.Round(plan.Repo!, config.GitHub, machine: machine));
+                    p.LastSync = AutoSync.WithNote(done.Round, done.Note).State;
+                    return Said(SyncOutcome.Done, SyncNowCore.Line(config.Name, done));
+                }
+                finally { p.SyncRunning = Sync[p.Config.Id] is { Syncing: true }; } // an auto round may have started meanwhile
+            }
             if (!plan.FirstSync) return Said(SyncOutcome.Refused, plan.Text);
             if (!confirm) return (SyncOutcome.NeedsConfirm, plan.Text);
             if (p.Agents?.LeavingAgents() is { Count: > 0 } live)

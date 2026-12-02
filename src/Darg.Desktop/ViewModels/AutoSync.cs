@@ -55,6 +55,9 @@ public sealed class AutoSync : IDisposable
         /// <summary>Rounds run (not those skipped for want of changes or a branch).</summary>
         public int Rounds { get; internal set; }
         public bool Running { get; internal set; }
+        /// <summary>A round is under way, as the footer says "syncing…": set once it has got past the check for changes (a
+        /// change trigger with nothing uncommitted never shows), cleared as it ends.</summary>
+        public bool Syncing { get; internal set; }
         internal bool Again;
         internal bool AgainOnlyIfChanged = true;
         internal FileSystemWatcher? Watcher;
@@ -71,6 +74,13 @@ public sealed class AutoSync : IDisposable
 
     /// <summary>A round ended (on the UI thread): its target and how it went. The footer's sync line hangs on this.</summary>
     public event Action<Target, SyncResult>? Ended;
+
+    /// <summary>A round got under way (on the UI thread; <see cref="Target.Syncing"/> is set): the footer says "syncing…".
+    /// Every one is followed by <see cref="Stopped"/>.</summary>
+    public event Action<Target>? Started;
+
+    /// <summary>A round that <see cref="Started"/> is over, however it ended (after <see cref="Ended"/> when it had a result).</summary>
+    public event Action<Target>? Stopped;
 
     public AutoSync(Timings? times = null)
     {
@@ -136,23 +146,39 @@ public sealed class AutoSync : IDisposable
         try { t.Before?.Invoke(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // the round goes on; what was typed stays typed
         var onlyIfChanged = why == Trigger.Changes;
-        Task.Run(() => Round(t, onlyIfChanged)).ContinueWith(done =>
+        Task.Run(() => Round(t, onlyIfChanged, () => Dispatcher.UIThread.Post(() => Began(t)))).ContinueWith(done =>
             Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
     }
 
     /// <summary>Off the UI thread: the round, or null when it was skipped (a change trigger and nothing uncommitted).</summary>
-    static SyncResult? Round(Target t, bool onlyIfChanged)
+    static SyncResult? Round(Target t, bool onlyIfChanged, Action began)
     {
         if (onlyIfChanged && !HasChanges(t.Folder)) return null;
+        began();
         var (result, note) = t.Sync();
-        if (result.State.Kind == SyncKind.NoRemote && note.Length > 0 && result.State.Reason.Length == 0)
-            result = result with { State = result.State with { Reason = note } };
-        return result;
+        return WithNote(result, note);
+    }
+
+    /// <summary>A round's result with the note saying why it pushes nowhere as its reason, when it ended with no remote and
+    /// no reason of its own (Sync now's rounds go through this too).</summary>
+    public static SyncResult WithNote(SyncResult result, string note) =>
+        result.State.Kind == SyncKind.NoRemote && note.Length > 0 && result.State.Reason.Length == 0
+            ? result with { State = result.State with { Reason = note } }
+            : result;
+
+    void Began(Target t)
+    {
+        // posted before Finished, so it always lands first; a target gone meanwhile says nothing
+        if (t.Gone || _disposed || !t.Running) return;
+        t.Syncing = true;
+        Started?.Invoke(t);
     }
 
     void Finished(Target t, SyncResult? result)
     {
         t.Running = false;
+        var wasSyncing = t.Syncing;
+        t.Syncing = false;
         if (result is not null)
         {
             t.LastEnded = DateTimeOffset.Now;
@@ -160,6 +186,7 @@ public sealed class AutoSync : IDisposable
             t.State = result.State;
             if (!t.Gone && !_disposed) Ended?.Invoke(t, result);
         }
+        if (wasSyncing && !t.Gone && !_disposed) Stopped?.Invoke(t);
         if (!t.Again) return;
         var onlyIfChanged = t.AgainOnlyIfChanged;
         t.Again = false;

@@ -14,9 +14,9 @@ namespace Darg.Desktop.Tests;
 /// trigger it is about is the only one that could have synced.</summary>
 public class AutoSyncTests
 {
-    const string Origin = "https://github.com/example-studio/proj.git";
+    internal const string Origin = "https://github.com/example-studio/proj.git";
 
-    sealed class Setup : IDisposable
+    internal sealed class Setup : IDisposable
     {
         public required DargApp App { get; init; }
         public required TwoMachines Machines { get; init; }
@@ -47,7 +47,7 @@ public class AutoSyncTests
 
     /// <summary>The app's project with its board in <c>.darg</c> on the <c>darg</c> branch, a card on it, both machines in step;
     /// <paramref name="env"/> set while the app starts (AutoSync reads its timings then), and cleared after.</summary>
-    static async Task<Setup> Make(DargApp app, (string Name, string Value)[] env, Action<JsonObject>? config = null, Action<Setup>? beforeStart = null)
+    internal static async Task<Setup> Make(DargApp app, (string Name, string Value)[] env, Action<JsonObject>? config = null, Action<Setup>? beforeStart = null)
     {
         var tasks = Path.Combine(app.Repo, ProjectData.FolderName, "tasks");
         var board = BoardStore.CreateBoard(tasks, "Main", DargApp.Columns, "S");
@@ -246,7 +246,7 @@ public class AutoSyncTests
         Assert.Equal(counts, AutoSync.Counts(folder, Path.Combine(folder, rel)));
     }
 
-    static string Git(string cwd, params string[] args)
+    internal static string Git(string cwd, params string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" }.Concat(args)) psi.ArgumentList.Add(a);

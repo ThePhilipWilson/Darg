@@ -186,6 +186,9 @@
                         ToolTip.Tip="{Binding Board.NewAttentionTip, FallbackValue=''}" AutomationProperties.Name="New in For Human Attention">
                   <TextBlock Text="{Binding Board.NewAttention, FallbackValue=''}"/>
                 </Border>
+                <!-- AUT-0006: the project's sync has a conflict, so one not on screen isn't missed -->
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Warn}" VerticalAlignment="Center" IsVisible="{Binding HasSyncConflict}"
+                         ToolTip.Tip="{Binding SyncConflictTip}" AutomationProperties.Name="Sync conflict"/>
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
@@ -401,6 +404,15 @@
             <Button Classes="chip any" Margin="0" Content="Yes, sync" Command="{Binding ConfirmSyncCommand}" VerticalAlignment="Center"/>
             <Button Classes="chip" Margin="0" Content="Cancel" Command="{Binding CancelSyncCommand}" VerticalAlignment="Center"/>
           </StackPanel>
+          <!-- AUT-0006: the project on screen's sync state; a click opens its Sync section -->
+          <Button Classes="header" Name="SyncLineButton" Padding="4,2" Margin="0" Cursor="Hand" VerticalAlignment="Center"
+                  IsVisible="{Binding SyncStatus.Shows}" Command="{Binding SyncStatus.OpenCommand}" ToolTip.Tip="{Binding SyncStatus.Tip}"
+                  AutomationProperties.Name="Sync state">
+            <Panel>
+              <TextBlock Classes="dim small" Text="{Binding SyncStatus.Text}" MaxWidth="420" TextTrimming="CharacterEllipsis" IsVisible="{Binding !SyncStatus.IsWarn}"/>
+              <TextBlock Classes="small" Text="{Binding SyncStatus.Text}" FontWeight="SemiBold" Foreground="{DynamicResource Warn}" IsVisible="{Binding SyncStatus.IsWarn}"/>
+            </Panel>
+          </Button>
           <Button Classes="chip" Margin="0" Name="SyncNowButton" Content="{Binding SyncButtonText}" Command="{Binding SyncNowCommand}"
                   ToolTip.Tip="Sync this project's .darg with its darg branch: commit, pull and push" VerticalAlignment="Center"/>
         </StackPanel>

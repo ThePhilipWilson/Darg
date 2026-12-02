@@ -113,6 +113,7 @@ public partial class MainViewModel : ObservableObject
         _push?.Dispose();
         _push = null;
         Sync.Dispose();
+        SyncStatus.Dispose();
         Usage.Stop();
     }
 
@@ -407,6 +408,9 @@ public partial class MainViewModel : ObservableObject
             case Section.Terminal:
                 s.Append($", consoles in {p.Config.WorkingFolder()}");
                 break;
+            case Section.Sync:
+                s.Append($", sync of {p.SyncPanel.Folder}" + (p.LastSync is { } st ? $", {st.Text}" : "") + $" (conflicts listed in {SyncConflicts.FileIn(p.SyncPanel.Folder)})");
+                break;
         }
         return s.ToString();
     }
@@ -676,6 +680,7 @@ public partial class MainViewModel : ObservableObject
         Mascot?.ShowProject(value?.Config.Id); // Bench lists the chats of the project on screen
         LastProject.Write(value?.Config.Id);
         SyncOnSwitch(value);
+        SyncStatus.Project = value; // AUT-0006: the footer's line says the project on screen's sync
         NavMoved();
     }
 }
@@ -697,7 +702,7 @@ public record NotificationEntry(string ProjectId, string AgentId, string Project
     public string Sub => $"{Project} · {At:HH:mm}";
 }
 
-public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, Artifacts, Mistakes, Plugin, Context, Code, GitHub, Preview, Terminal }
+public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, Artifacts, Mistakes, Plugin, Context, Code, GitHub, Preview, Terminal, Sync }
 
 public partial class ProjectViewModel : ObservableObject
 {
@@ -742,7 +747,7 @@ public partial class ProjectViewModel : ObservableObject
     /// <summary>A card's decision was answered (WOR-0124): its notification goes from the list.</summary>
     public event Action<string>? CardSettled;
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OnHome), nameof(OnBoard), nameof(OnNotes), nameof(OnDocs), nameof(OnDesign), nameof(OnAgents), nameof(OnFlows), nameof(OnReports), nameof(OnArtifacts), nameof(OnMistakes), nameof(OnPlugin), nameof(OnContext), nameof(OnCode), nameof(OnHub), nameof(OnPreview), nameof(OnTerminal))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OnHome), nameof(OnBoard), nameof(OnNotes), nameof(OnDocs), nameof(OnDesign), nameof(OnAgents), nameof(OnFlows), nameof(OnReports), nameof(OnArtifacts), nameof(OnMistakes), nameof(OnPlugin), nameof(OnContext), nameof(OnCode), nameof(OnHub), nameof(OnPreview), nameof(OnTerminal), nameof(OnSync), nameof(ShowsSyncRail))]
     public partial Section Section { get; set; }
     /// <summary>The terminal starts the first time its section is opened, not with the app.</summary>
     [ObservableProperty] public partial bool TerminalStarted { get; set; }
@@ -1208,6 +1213,7 @@ public partial class ProjectViewModel : ObservableObject
         if (value == Section.Design) Design?.Reload();
         if (value == Section.Reports) Reports?.Reload();
         if (value == Section.Preview) _ = Preview?.Open();
+        if (value == Section.Sync) SyncPanel.Reload();
     }
 
     /// <summary>Show a plugin's page.</summary>
@@ -1232,7 +1238,7 @@ public partial class ProjectViewModel : ObservableObject
     public bool Has(Section s) => s switch
     {
         Section.Home => true, Section.Context => true, Section.Board => Board is not null, Section.Notes => Notes is not null, Section.Docs => Docs is not null, Section.Design => Design is not null, Section.Agents => Agents is not null, Section.Flows => Agents is not null, Section.Artifacts => Artifacts is not null, Section.Mistakes => Mistakes is not null, Section.Plugin => ShownPlugin is not null, Section.Reports => Reports is not null,
-        Section.Code => Code is not null, Section.GitHub => Hub is not null, Section.Preview => Preview is not null, _ => Consoles is not null,
+        Section.Code => Code is not null, Section.GitHub => Hub is not null, Section.Preview => Preview is not null, Section.Sync => true, _ => Consoles is not null,
     };
 
     /// <summary>The project is leaving the app (removed or changed in Setup): stop its agents and its watcher.</summary>

@@ -73,6 +73,11 @@
                       Command="{Binding OpenCommand}" CommandParameter="Mistakes" ToolTip.Tip="Mistakes: what agents got wrong here, counted by kind">
           <StackPanel><TextBlock Text="✗" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Mistakes" FontSize="9" HorizontalAlignment="Center" Margin="-8,0"/></StackPanel>
         </ToggleButton>
+        <!-- AUT-0006: the Sync section, on the rail only while the project has a conflict; the footer's sync line always opens it -->
+        <ToggleButton Classes="rail" IsChecked="{Binding OnSync, Mode=OneWay}" IsVisible="{Binding ShowsSyncRail}"
+                      Command="{Binding OpenCommand}" CommandParameter="Sync" ToolTip.Tip="Sync: files both machines changed, with both versions kept">
+          <StackPanel><TextBlock Text="⇅" FontSize="17" HorizontalAlignment="Center" Foreground="{DynamicResource Warn}"/><TextBlock Text="Sync" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+        </ToggleButton>
         <!-- the project's plugins (HOM-0001): each folder's own icon and name -->
         <ItemsControl ItemsSource="{Binding Plugins}">
           <ItemsControl.ItemTemplate>
@@ -129,6 +134,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <views:SyncView DataContext="{Binding SyncPanel}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnSync}"/>
       <views:ContextView DataContext="{Binding Context}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnContext}"/>
       <views:PreviewView DataContext="{Binding Preview}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnPreview}"/>
       <views:ConsolesView DataContext="{Binding Consoles}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnTerminal}"/>
