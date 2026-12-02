@@ -109,7 +109,8 @@ public sealed class InstanceConfig
     /// <summary>The instance's settings, or an empty instance (written out, so there is a file to edit)
     /// when there are none yet. Each project's own settings come from <c>.darg/project.json</c> in its first repo here
     /// (PRO-0002, <see cref="ProjectData.ReadSettings"/>), winning over any left in instance.json; a project with no file
-    /// (or one that won't read) is as instance.json has it.</summary>
+    /// (or one that won't read) is as instance.json has it. With the first repo not on this machine, the copy of its project.json
+    /// kept in the instance folder when it was last read stands in for it (PRO-0009, <see cref="ProjectData.KeptCopy"/>).</summary>
     public static InstanceConfig Load(string? folder = null)
     {
         var path = FilePath(folder);
@@ -120,7 +121,8 @@ public sealed class InstanceConfig
             return fresh;
         }
         var config = JsonSerializer.Deserialize<InstanceConfig>(File.ReadAllText(path), Json) ?? new InstanceConfig();
-        foreach (var p in config.Projects) ProjectData.ReadSettings(p);
+        var instance = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        foreach (var p in config.Projects) ProjectData.ReadSettings(p, instance);
         return config;
     }
 
@@ -132,11 +134,12 @@ public sealed class InstanceConfig
     {
         var path = FilePath(folder);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var instance = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
         var split = new List<string>();
         if (node["projects"] is JsonArray entries)
             for (var i = 0; i < Projects.Count && i < entries.Count; i++)
-                if (entries[i] is JsonObject entry && ProjectData.WriteSettings(Projects[i]))
+                if (entries[i] is JsonObject entry && ProjectData.WriteSettings(Projects[i], instance))
                 {
                     foreach (var key in ProjectData.SharedKeys) entry.Remove(key);
                     split.Add(Projects[i].Id);

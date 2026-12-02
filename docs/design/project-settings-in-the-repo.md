@@ -165,6 +165,25 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** The system's app, as ✎ Profiles does (decided by agent, PRO-0005, 2026-12-02)
 
+### Where in the instance folder is the copy of project.json kept?
+- **`<instance>/project-copies/<id>.json`**: a folder of its own, which `ProjectData.Migrate` never touches.
+- **`<instance>/projects/<id>/project.json`**: beside the project's other data, but `Migrate` moves that folder into the repo's `.darg` once the repo is here, which would write the copy back to the repo.
+
+**Answer:** `<instance>/project-copies/<id>.json` (decided by agent, PRO-0009, 2026-12-02)
+
+### Which repo is "the first repo" when the first one listed is missing but a later one is here?
+- **The first listed, only when it is here**: project.json is never read from or written to a later repo; with the first missing the kept copy stands in, as the missing-repo question answers.
+- **The first one here** (as PRO-0002 had it, and as `ProjectData.Root` still does for working files): a later repo would get a project.json of its own, which the missing-repo question turned down.
+
+**Answer:** The first listed, only when it is here (decided by agent, PRO-0009, 2026-12-02)
+
+### What does the kept copy do once the repo is here, and with an edit made while it isn't?
+- **Never read while the repo is here; replaced by each read or write of the file; left in place (unread) while the repo has no project.json or one that won't read; a Setup save with no repo here updates the copy and keeps the entry whole in instance.json**: an edit made meanwhile still shows on the next start, nothing reaches any repo, and the copy never goes while it may be all that is left of the settings a split took out of instance.json (a re-clone before its `.darg` syncs).
+- **Deleted as soon as the repo is here**: tidier, but a re-clone without its `.darg` would lose the settings for good, and the next save would write empty ones into the repo.
+- **Read-only, Setup's edits going to instance.json alone**: but the copy wins over instance.json on the next load, so the edit would seem lost.
+
+**Answer:** Never read while the repo is here, replaced by the file's reads and writes, left unread otherwise; Setup's edits with no repo here go into the copy (decided by agent, PRO-0009, 2026-12-02)
+
 ## Design
 
 ### What it builds on

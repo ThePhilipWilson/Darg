@@ -181,4 +181,118 @@ public class InstanceTests : IDisposable
         InstanceConfig.Load(_instance).Save(_instance);
         Assert.Equal(["Site", "Workspace", "MacOnly"], ProjectFile.Read(ProjectJson).File!.Repos.Select(r => r.Folder));
     }
+
+    // PRO-0009: the last project.json read is kept in the instance folder and stands in for it while the first repo isn't here.
+
+    string Kept => ProjectData.KeptCopy(_instance, "site");
+    string Away => Path.Combine(_dir, "Site-elsewhere");
+
+    /// <summary>The first repo leaves this machine (its folder moved aside, project.json and all).</summary>
+    void RepoGoes() => Directory.Move(_repo, Away);
+    void RepoComesBack() => Directory.Move(Away, _repo);
+
+    [Fact]
+    public void A_project_whose_first_repo_is_missing_opens_from_the_kept_copy_and_prefers_the_file_once_it_is_back()
+    {
+        new InstanceConfig { Projects = [Full()] }.Save(_instance);
+        InstanceConfig.Load(_instance);
+        Assert.True(File.Exists(Kept));
+        RepoGoes();
+
+        // instance.json holds only paths now, so everything shared comes from the copy
+        Assert.False(Entry(InstanceJson).ContainsKey("commands"));
+        var p = InstanceConfig.Load(_instance).Projects[0];
+        Assert.Equal("Site", p.Name);
+        Assert.Equal("#123456", p.Color);
+        Assert.Equal("example-studio", p.GitHub);
+        Assert.Equal(["Dev", "Open"], p.Commands.Select(c => c.Name));
+        Assert.Equal(["board", "docs"], p.Features);
+        Assert.Equal("push", p.Commits!["Site"]);
+        Assert.Equal("http://localhost:3000", p.Preview!.Url);
+
+        // the repo comes back changed (the other machine renamed the project and added a command): the file wins
+        var moved = Path.Combine(Away, ".darg", "project.json");
+        var file = ProjectFile.Read(moved).File!;
+        file.Name = "Site (renamed)";
+        file.Commands.Add(new() { Name = "Test", Command = "npm test" });
+        file.Write(moved);
+        RepoComesBack();
+
+        p = InstanceConfig.Load(_instance).Projects[0];
+        Assert.Equal("Site (renamed)", p.Name);
+        Assert.Equal(["Dev", "Open", "Test"], p.Commands.Select(c => c.Name));
+        // and the copy now says what the file says
+        Assert.Equal(File.ReadAllText(ProjectJson), File.ReadAllText(Kept));
+    }
+
+    [Fact]
+    public void An_edit_made_while_the_repo_is_missing_shows_on_the_next_load_and_never_reaches_the_repo()
+    {
+        new InstanceConfig { Projects = [Full()] }.Save(_instance);
+        InstanceConfig.Load(_instance);
+        RepoGoes();
+        var repoFile = File.ReadAllText(Path.Combine(Away, ".darg", "project.json"));
+
+        var config = InstanceConfig.Load(_instance);
+        config.Projects[0].Commands.Add(new() { Name = "Lint", Command = "npm run lint" });
+        config.Save(_instance);
+
+        Assert.Equal(["Dev", "Open", "Lint"], InstanceConfig.Load(_instance).Projects[0].Commands.Select(c => c.Name));
+        Assert.Equal("site", ProjectFile.Read(Kept).File!.Id);
+        // with no repo here the entry stays whole in instance.json, as for any project with no repo here
+        Assert.Equal("Site", (string?)Entry(InstanceJson)["name"]);
+        // nothing was written to the repo, nor to the second repo, which is still here
+        Assert.Equal(repoFile, File.ReadAllText(Path.Combine(Away, ".darg", "project.json")));
+        Assert.False(File.Exists(Path.Combine(_other, ".darg", "project.json")));
+
+        // the repo is back: its file wins over the edit made meanwhile
+        RepoComesBack();
+        Assert.Equal(["Dev", "Open"], InstanceConfig.Load(_instance).Projects[0].Commands.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void With_the_first_repo_missing_a_second_repo_here_is_never_read_or_given_a_project_json()
+    {
+        new InstanceConfig { Projects = [Full()] }.Save(_instance);
+        InstanceConfig.Load(_instance);
+        // a stray project.json in the second repo, naming this project with other settings
+        var stray = new ProjectFile { Id = "site", Name = "From the second repo" };
+        stray.Write(Path.Combine(_other, ".darg", "project.json"));
+        RepoGoes();
+
+        var config = InstanceConfig.Load(_instance);
+        Assert.Equal("Site", config.Projects[0].Name);
+        config.Save(_instance);
+        Assert.Equal("From the second repo", ProjectFile.Read(Path.Combine(_other, ".darg", "project.json")).File!.Name);
+    }
+
+    [Fact]
+    public void With_the_repo_here_the_copy_is_never_read_and_is_replaced_by_the_files_next_read()
+    {
+        new InstanceConfig { Projects = [Full()] }.Save(_instance);
+        InstanceConfig.Load(_instance);
+        var copy = File.ReadAllText(Kept);
+        File.Delete(ProjectJson);
+
+        // the repo is here with no project.json (a clone before its .darg synced): instance.json is all there is
+        var p = InstanceConfig.Load(_instance).Projects[0];
+        Assert.Empty(p.Commands);
+        // but the copy is still there, untouched, until a file is read again
+        Assert.Equal(copy, File.ReadAllText(Kept));
+        new ProjectFile { Id = "site", Name = "Fresh" }.Write(ProjectJson);
+        Assert.Equal("Fresh", InstanceConfig.Load(_instance).Projects[0].Name);
+        Assert.Equal("Fresh", ProjectFile.Read(Kept).File!.Name);
+    }
+
+    [Fact]
+    public void A_project_with_no_kept_copy_and_no_repo_here_reads_as_instance_json_has_it()
+    {
+        var old = Full();
+        old.Repos = [Path.Combine(_dir, "nowhere")];
+        File.WriteAllText(InstanceJson, JsonSerializer.Serialize(new InstanceConfig { Projects = [old] },
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var p = InstanceConfig.Load(_instance).Projects[0];
+        Assert.Equal(Json(old), Json(p));
+        Assert.False(File.Exists(Kept));
+    }
 }

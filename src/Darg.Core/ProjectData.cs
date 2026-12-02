@@ -69,9 +69,11 @@ public static class ProjectData
     /// What isn't here (id, repos, boards, notes, docs, mcp, maxAgents, fullPictures, sync, plugins) stays in instance.json.</summary>
     public static readonly string[] SharedKeys = ["name", "color", "commands", "commits", "preview", "gitHub", "features"];
 
-    /// <summary>The project's first repo here, as a full path, or null.</summary>
+    /// <summary>The project's first repo as a full path, when it is on this machine; null when it isn't. Never a later repo
+    /// that is here: project.json belongs with the first one (PRO-0009, the plan's answer on a missing first repo), so a
+    /// second repo never gets a file of its own.</summary>
     internal static string? FirstRepo(ProjectConfig p) =>
-        p.Repos.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r)) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
+        p.Repos.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) is { } r && Directory.Exists(r) ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
 
     /// <summary>Where the project's project.json is: <c>.darg/project.json</c> in its first repo here; null with no repo here.</summary>
     public static string? SettingsFile(ProjectConfig p) =>
@@ -79,11 +81,40 @@ public static class ProjectData
 
     /// <summary>Fills the project's own settings from its project.json, which wins over what instance.json had. With no file,
     /// one that won't read, or one naming another project's id (two projects listing the same first repo), the project is
-    /// left as instance.json has it. Returns whether a file was read.</summary>
-    public static bool ReadSettings(ProjectConfig p)
+    /// left as instance.json has it. Given the instance folder, a file read is kept there (<see cref="KeptCopy"/>, PRO-0009),
+    /// and with no repo here the kept copy stands in for it, so the project still opens with its commands, features and
+    /// account. Once the repo is here the copy is never read: the file's next read replaces it. Returns whether settings
+    /// were read (from the file or the copy).</summary>
+    public static bool ReadSettings(ProjectConfig p, string? instanceFolder = null)
     {
-        if (SettingsFile(p) is not { } path || ProjectFile.Read(path).File is not { } f) return false;
-        if (!SameId(f, p)) return false;
+        var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
+        if (SettingsFile(p) is { } path)
+        {
+            var read = ProjectFile.Read(path);
+            if (read.File is { } f && SameId(f, p))
+            {
+                Fill(p, f);
+                if (kept is not null) Keep(path, kept);
+                return true;
+            }
+            // the repo is here: the copy is never read in the file's place. It isn't deleted either while the file is
+            // missing or won't read (a clone before its .darg has synced, a merge half done): it is all that is left of
+            // the settings a split took out of instance.json, and the next read of the file replaces it.
+            return false;
+        }
+        if (kept is null || ProjectFile.Read(kept).File is not { } copy || !SameId(copy, p)) return false;
+        Fill(p, copy);
+        return true;
+    }
+
+    /// <summary>Where the last project.json read for <paramref name="projectId"/> is kept on this machine (PRO-0009):
+    /// <c>&lt;instance&gt;/project-copies/&lt;id&gt;.json</c>, outside <c>projects/&lt;id&gt;</c> so <see cref="Migrate"/> never
+    /// moves it into a repo.</summary>
+    public static string KeptCopy(string instanceFolder, string projectId) =>
+        Path.Combine(instanceFolder, "project-copies", Safe(projectId) + ".json");
+
+    static void Fill(ProjectConfig p, ProjectFile f)
+    {
         if (f.Name.Length > 0) p.Name = f.Name;
         p.Color = f.Color ?? new ProjectConfig().Color;
         p.GitHub = f.GitHub;
@@ -91,23 +122,43 @@ public static class ProjectData
         p.Commits = f.Commits.Count > 0 ? new Dictionary<string, string>(f.Commits) : null;
         p.Preview = f.Preview is { } pv ? new PreviewConfig { Command = pv.Command, Cwd = pv.Cwd, Url = pv.Url } : null;
         p.Features = [.. f.Features];
-        return true;
     }
 
     /// <summary>Writes the project's own settings to its project.json (made with its <c>.darg</c> if need be; left alone when
     /// it already says the same). A command's or the preview's cwd under the first repo is written relative to it. The repos
     /// are listed by folder name with their remote, then any the file listed that this machine's config doesn't (another
     /// machine's), so they aren't lost. False when there is no repo here or the file couldn't be written: the caller then keeps
-    /// the settings in instance.json.</summary>
-    public static bool WriteSettings(ProjectConfig p)
+    /// the settings in instance.json. Given the instance folder, the kept copy (PRO-0009) is made to say what the file says;
+    /// with no repo here, a kept copy takes the settings instead, so an edit made in Setup meanwhile still shows on the next
+    /// start, and nothing is written to any repo.</summary>
+    public static bool WriteSettings(ProjectConfig p, string? instanceFolder = null)
     {
-        if (FirstRepo(p) is not { } repo) return false;
+        var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
+        if (FirstRepo(p) is not { } repo)
+        {
+            if (kept is not null && ProjectFile.Read(kept).File is { } copy && SameId(copy, p))
+            {
+                FillFile(copy, p, copy, null);
+                copy.Write(kept);
+            }
+            return false;
+        }
         var path = ProjectFile.PathIn(Ensure(repo));
         var read = ProjectFile.Read(path);
         if (read.Error is not null) return false; // a broken file is never written over; the settings stay in instance.json
         var had = read.File;
         if (had is not null && !SameId(had, p)) return false; // another project's file: never taken over
         var f = had ?? new ProjectFile();
+        FillFile(f, p, had, repo);
+        if (f.Write(path).Error is not null) return false;
+        if (kept is not null) Keep(path, kept);
+        return true;
+    }
+
+    /// <summary>Puts the project's settings into <paramref name="f"/>, the repos merged with those <paramref name="had"/>
+    /// listed; <paramref name="repo"/> (the first repo here, if any) makes a cwd under it relative.</summary>
+    static void FillFile(ProjectFile f, ProjectConfig p, ProjectFile? had, string? repo)
+    {
         f.Id = p.Id;
         f.Name = p.Name;
         f.Color = p.Color;
@@ -126,7 +177,26 @@ public static class ProjectData
         foreach (var other in had?.Repos ?? [])
             if (!repos.Any(x => string.Equals(x.Folder, other.Folder, StringComparison.OrdinalIgnoreCase))) repos.Add(other);
         f.Repos = repos;
-        return f.Write(path).Error is null;
+    }
+
+    /// <summary>Makes the kept copy hold exactly the bytes of the repo's project.json, through a temp file and a rename, and
+    /// not at all when it already does. A copy that can't be made is left for the next read.</summary>
+    static void Keep(string file, string kept)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(file);
+            if (File.Exists(kept) && File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+            var temp = kept + "." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            try
+            {
+                File.WriteAllBytes(temp, bytes);
+                File.Move(temp, kept, overwrite: true);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static bool SameId(ProjectFile f, ProjectConfig p) =>
@@ -134,10 +204,11 @@ public static class ProjectData
 
     /// <summary>A cwd under <paramref name="repo"/> made relative to it (forward slashes, "." for the repo itself), so no
     /// machine's path goes into the shared file; a relative one gets forward slashes; any other is kept as written.</summary>
-    internal static string? RelativeTo(string repo, string? cwd)
+    internal static string? RelativeTo(string? repo, string? cwd)
     {
         if (string.IsNullOrWhiteSpace(cwd)) return cwd;
         if (!Path.IsPathRooted(cwd)) return cwd.Replace('\\', '/');
+        if (repo is null) return cwd;
         string full;
         try { full = Path.GetFullPath(cwd).TrimEnd('\\', '/'); } catch (Exception) { return cwd; }
         if (string.Equals(full, repo, StringComparison.OrdinalIgnoreCase)) return ".";
