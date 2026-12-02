@@ -30,7 +30,7 @@ public class NewInAttentionTabsTests
         app.Shot("flagged");
         // what was seen is this machine's: kept in the instance folder, never the synced .darg
         var kept = NewInAttention.FileFor("proj");
-        Assert.True(File.Exists(kept), kept);
+        await app.Until(() => File.Exists(kept), $"{kept} to be written (in the background)");
         Assert.DoesNotContain(".darg", kept);
 
         // the window left and came back, still on Home: not seen

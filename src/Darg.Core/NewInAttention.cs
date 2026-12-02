@@ -17,10 +17,16 @@ public sealed class NewInAttention
     /// <summary>Per board: the cards there not yet seen.</summary>
     readonly Dictionary<string, HashSet<string>> _new = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Kept in <paramref name="file"/> (none: in memory only).</summary>
-    public NewInAttention(string? file = null)
+    /// <summary>The writes asked for, one after another, when made with <c>later</c>.</summary>
+    Task _writing = Task.CompletedTask;
+    readonly bool _later;
+
+    /// <summary>Kept in <paramref name="file"/> (none: in memory only). With <paramref name="later"/> the file is written in
+    /// the background, in order (the app's, whose passes land on the UI thread), else at once.</summary>
+    public NewInAttention(string? file = null, bool later = false)
     {
         _file = file;
+        _later = later;
         if (file is null || !File.Exists(file)) return;
         try
         {
@@ -42,7 +48,7 @@ public sealed class NewInAttention
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "attention-new", ProjectData.Safe(projectId) + ".json");
 
-    public static NewInAttention Load(string projectId, string? instanceFolder = null) => new(FileFor(projectId, instanceFolder));
+    public static NewInAttention Load(string projectId, string? instanceFolder = null) => new(FileFor(projectId, instanceFolder), later: true);
 
     sealed record Kept(Dictionary<string, List<string>> Known, Dictionary<string, List<string>> New);
 
@@ -114,14 +120,24 @@ public sealed class NewInAttention
     /// <summary>How many new cards the project has, every board's.</summary>
     public int Count => _new.Values.Sum(s => s.Count);
 
+    /// <summary>Every write asked for so far has been made.</summary>
+    public Task Flush() => _writing;
+
     void Save()
     {
-        if (_file is null) return;
+        if (_file is not { } file) return;
+        var json = JsonSerializer.Serialize(new Kept(_known.ToDictionary(k => k.Key, k => k.Value.Order().ToList()),
+            _new.ToDictionary(k => k.Key, k => k.Value.Order().ToList())));
+        if (_later) _writing = _writing.ContinueWith(_ => Write(file, json), TaskScheduler.Default);
+        else Write(file, json);
+    }
+
+    static void Write(string file, string json)
+    {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            var kept = new Kept(_known.ToDictionary(k => k.Key, k => k.Value.Order().ToList()), _new.ToDictionary(k => k.Key, k => k.Value.Order().ToList()));
-            File.WriteAllText(_file, JsonSerializer.Serialize(kept));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, json);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
