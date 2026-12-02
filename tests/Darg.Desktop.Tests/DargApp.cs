@@ -42,16 +42,17 @@ public sealed class DargApp : IDisposable
     public BoardViewModel Board => Project.Board ?? throw new InvalidOperationException("The project has no board.");
     public AgentsViewModel Agents => Project.Agents ?? throw new InvalidOperationException("The project has no agents.");
 
-    DargApp(string name)
+    DargApp(string name, bool boardsInDarg = false)
     {
         Name = name;
         Folder = Path.Combine(Sandbox.Root, name);
         Wipe(Folder);
         Home = Directory.CreateDirectory(Path.Combine(Folder, "home")).FullName;
         Repo = Path.GetFullPath(Path.Combine(Folder, "proj", "repo"));
-        Boards = Path.Combine(Folder, "proj", "tasks");
+        Boards = boardsInDarg ? Path.Combine(Repo, ProjectData.FolderName, "tasks") : Path.Combine(Folder, "proj", "tasks");
         ClaudeLog = Path.Combine(Folder, "fake-claude.jsonl");
         Copy(TemplateRepo.Value, Repo);
+        if (boardsInDarg) ProjectData.Exclude(Repo); // as Darg does when it first makes .darg
         BoardFolder = BoardStore.CreateBoard(Boards, "Main", Columns, "T");
         Docs = Directory.CreateDirectory(Path.Combine(Folder, "proj", "docs")).FullName;
         File.WriteAllText(Path.Combine(Docs, "PLAN.md"), "# Plan\n\nWhat Proj is for, and what comes next.\n");
@@ -69,6 +70,10 @@ public sealed class DargApp : IDisposable
 
     /// <summary>A fresh instance for the calling test, not started yet.</summary>
     public static DargApp Make([CallerMemberName] string test = "") => new(test);
+
+    /// <summary>A fresh instance whose board is in the repo's plain <c>.darg/tasks</c>, as a board Darg made is, rather
+    /// than a folder outside the repo (TwoMachineSyncTests: each machine's <c>.darg</c> before its first sync).</summary>
+    public static DargApp MakeWithBoardsInDarg([CallerMemberName] string test = "") => new(test, boardsInDarg: true);
 
     /// <summary>Fake agents started from now on keep a turn going while held (up to 60 s) and end it at their next step
     /// once released (tools/perf/fake_claude.py's FAKE_HOLD), so a test that catches an agent mid-turn and then waits

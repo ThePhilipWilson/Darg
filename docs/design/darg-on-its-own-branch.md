@@ -126,6 +126,12 @@ Each repo's `.darg` folder becomes a git worktree on a `darg` branch with no cod
 
 **Answer:** Close and reopen, refusing while its agents are at work (decided by agent, DAR-0006, 2026-12-01)
 
+### The two-machine test: how do the PC's and the Mac's new cards keep from sharing an id?
+- **The Mac's new card goes on a board of its own (another prefix); the PC's on the shared board**: the test is about files, and both new cards' files reach both machines either way. Two cards with one id on one board is Merge-safe boards' (Not doing), and its renumbering is what should be tested there.
+- **Both on the shared board, so both are T-0002**: the real clash, but the files have different names, so the test would pass while the board shows two cards with one id, which is another feature's to settle.
+
+**Answer:** A board of its own for the Mac's card (decided by agent, DAR-0007, 2026-12-02)
+
 ## Design
 
 ### What it builds on
