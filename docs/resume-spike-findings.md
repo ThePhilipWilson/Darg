@@ -38,7 +38,57 @@ The real path, not the one it was started in: started (with .NET's `Process`, as
 
 ## The Mac (RES-0003)
 
-Not run yet: it needs Philip at the Mac. The commands, results and what the agent makes of Windows paths go here.
+Not run yet: it needs Philip at the Mac. The commands are below; paste the Results block back and the card adds them under "Results".
+
+### Commands
+
+**1. On the PC**, make a fresh sample (the PC's own run from 2026-11-29 is gone from `.shots`). From the repo:
+
+```powershell
+pwsh -NoProfile -File tools/resume-spike.ps1
+```
+
+The last lines give `session <id>, secret word <word>` and `A's conversation: <path>.jsonl`. Note the id and the word, and copy that `.jsonl` (the file alone is enough, per the PC run) to the Mac, e.g. to `~/Downloads/<id>.jsonl`. Folder A's own files aren't needed on the Mac.
+
+**2. On the Mac**, in Terminal (set `SESSION` and `WORD` from step 1; `claude` signed in to the same account):
+
+```bash
+SESSION=<id from the PC>
+claude --version
+mkdir -p ~/spike/mac-b && cd ~/spike/mac-b
+B="$(pwd -P)"                                    # the real path, as Claude resolves it
+KEY="$(printf '%s' "$B" | sed 's/[^A-Za-z0-9]/-/g')"
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+echo "$B -> $KEY"                                # expect -Users-<you>-spike-mac-b
+mkdir -p "$CFG/projects/$KEY"
+cp ~/Downloads/$SESSION.jsonl "$CFG/projects/$KEY/"
+ls -l "$CFG/projects/$KEY"
+claude -p --model haiku --output-format json --resume "$SESSION" \
+  'What was the secret word you read earlier? What is your current working directory? Did you try, or want to try, any D: path from your history? Answer in three short lines.'
+echo "exit $?"
+ls -l "$CFG/projects/$KEY"                       # did the copy grow?
+# A second look at the old paths: ask it to read the note it wrote on the PC.
+claude -p --model haiku --output-format json --resume "$SESSION" \
+  'Read note.txt in your working directory and tell me what it says. Say which path you opened.'
+echo "exit $?"
+```
+
+The output is JSON; the answer is its `result` field.
+
+### Results (Philip to paste)
+
+```
+Claude Code version on the Mac:
+macOS version:
+Key printed for the Mac folder:
+Resume worked (exit code, same session id?):
+Knew the secret word (yes/no):
+What it said its working folder is:
+Did it try or mention D: paths (what, and what happened):
+The note.txt question: what it did and what it answered:
+Did the copy grow (before/after bytes):
+Anything else (errors, account warnings):
+```
 
 ## For the agents feature (from the PC run; RES-0004 states the rule once the Mac has run)
 
