@@ -49,6 +49,18 @@ public class SharedSettingsTests : IDisposable
     }
 
     [Fact]
+    public void A_commit_rule_on_the_repo_s_full_path_or_its_name_is_no_change()
+    {
+        var a = Project();
+        a.Commits = new() { [a.Repos[0]] = "push" };
+        var b = Project();
+        b.Commits = new() { ["repo"] = "push" };
+        Assert.True(SharedSettings.Same(a, b));
+        b.Commits["repo"] = "ask";
+        Assert.Equal(["commits"], SharedSettings.Changed(a, b));
+    }
+
+    [Fact]
     public void No_commit_rules_and_empty_rules_are_the_same()
     {
         var a = Project();

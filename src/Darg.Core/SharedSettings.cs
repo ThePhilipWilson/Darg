@@ -28,8 +28,9 @@ public static class SharedSettings
     };
 
     /// <summary>The shared settings as project.json would hold them, a JSON text per key: a command's or the preview's
-    /// cwd under the first repo made relative to it, as <see cref="ProjectData.WriteSettings"/> writes it, and no
-    /// commit rules the same as none. So a path spelt another way is no change.</summary>
+    /// cwd under the first repo made relative to it and a commit rule's folder as a repo name, docs or boards
+    /// (<see cref="Commits.ForFile"/>), as <see cref="ProjectData.WriteSettings"/> writes them, and no commit rules the same
+    /// as none. So a path spelt another way is no change.</summary>
     public static Dictionary<string, string> Shared(ProjectConfig p)
     {
         var node = JsonSerializer.SerializeToNode(p, Json)!.AsObject();
@@ -41,7 +42,11 @@ public static class SharedSettings
             if (repo is not null && value is JsonArray commands && key == "commands")
                 foreach (var c in commands.OfType<JsonObject>()) Relative(c, repo);
             if (repo is not null && value is JsonObject preview && key == "preview") Relative(preview, repo);
-            if (key == "commits" && value is JsonObject { Count: 0 }) value = null;
+            if (key == "commits")
+                value = Commits.ForFile(p) is { Count: > 0 } rules // keys as project.json has them (PRO-0003), in one order
+                    ? new JsonObject(rules.OrderBy(r => r.Key, StringComparer.OrdinalIgnoreCase)
+                        .Select(r => KeyValuePair.Create(r.Key.ToLowerInvariant(), (JsonNode?)JsonValue.Create(r.Value))))
+                    : null;
             parts[key] = value?.ToJsonString() ?? "null";
         }
         return parts;
