@@ -90,6 +90,17 @@
         <SelectableTextBlock Classes="dim small" Text="{Binding PushState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
         <TextBlock Classes="bad" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap"/>
 
+        <!-- the settings repo (PER-0008): a private repo carrying synced/ between machines -->
+        <TextBlock Text="Sync" FontSize="15" FontWeight="SemiBold" Margin="0,18,0,0"/>
+        <TextBlock Classes="dim small" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
+                   Text="Your theme, model profiles, flows and the rest of what is about you rather than a project go in a private GitHub repo, so another machine can pick them up. Connect makes the repo (private) if it isn't there, or joins it if it is, and merges what this machine has: a file both have that differs keeps the repo's and puts yours beside it, listed in the Sync panel. A public repo is refused."/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ComboBox ItemsSource="{Binding SyncAccounts}" SelectedItem="{Binding SyncAccount}" MinWidth="160" PlaceholderText="gh account" AutomationProperties.Name="gh account"/>
+          <TextBox Text="{Binding SyncRepo}" Width="300" Watermark="repo name" AutomationProperties.Name="settings repo name"/>
+          <Button Content="Connect" Command="{Binding ConnectSyncCommand}" IsEnabled="{Binding CanConnect}" AutomationProperties.Name="Connect settings repo"/>
+        </StackPanel>
+        <SelectableTextBlock Classes="dim small" Text="{Binding SyncState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
+
         <!-- phone access (AND-0002): pair by QR, list and revoke paired phones -->
         <StackPanel DataContext="{Binding Phone}" x:DataType="vm:PhoneViewModel" Spacing="10" Margin="0,18,0,0">
           <TextBlock Text="Phone" FontSize="15" FontWeight="SemiBold"/>

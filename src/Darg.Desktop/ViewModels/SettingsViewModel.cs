@@ -24,6 +24,51 @@ public partial class SettingsViewModel : ObservableObject
         PushServer = main.PushConfig?.Server ?? PushConfig.DefaultServer;
         main.PushChanged += ShowPush;
         ShowPush();
+        ShowSync();
+    }
+
+    /// <summary>The Sync part (PER-0008): the gh account and repo name the settings repo is under, and Connect.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<string> SyncAccounts { get; } = [];
+    [ObservableProperty] public partial string? SyncAccount { get; set; }
+    [ObservableProperty] public partial string SyncRepo { get; set; } = "";
+    [ObservableProperty] public partial string SyncState { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanConnect))] public partial bool SyncBusy { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanConnect))] public partial bool SyncConnected { get; set; }
+    public bool CanConnect => !SyncBusy && !SyncConnected;
+
+    void ShowSync()
+    {
+        var instance = InstanceConfig.Folder();
+        var now = SettingsRepo.Read(instance);
+        SyncConnected = SettingsRepo.IsConnected(instance);
+        SyncRepo = now?.Repo ?? SettingsRepo.DefaultName(instance);
+        SyncAccount = now?.Account;
+        if (now is not null) SyncAccounts.Add(now.Account);
+        SyncState = SyncConnected ? $"Connected to {now!.Account}/{now.Repo}." : "Not connected: settings stay on this machine.";
+        if (SyncConnected) return;
+        // the accounts gh knows, read off the UI thread (gh auth status)
+        Task.Run(() => GitHub.Accounts()).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (t.IsFaulted) return;
+            foreach (var a in t.Result.Where(a => !SyncAccounts.Contains(a))) SyncAccounts.Add(a);
+            SyncAccount ??= SyncAccounts.FirstOrDefault();
+        }));
+    }
+
+    /// <summary>Connect the settings repo (<see cref="SettingsRepo.Connect"/>), off the UI thread; the answer is the state line.</summary>
+    [RelayCommand] public async Task ConnectSync()
+    {
+        if (SyncBusy) return;
+        SyncBusy = true;
+        SyncState = "Connecting…";
+        var (instance, account, repo) = (InstanceConfig.Folder(), SyncAccount, SyncRepo);
+        try
+        {
+            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo));
+            SyncConnected = SettingsRepo.IsConnected(instance);
+            SyncState = result.Message;
+        }
+        finally { SyncBusy = false; }
     }
 
     /// <summary>The ntfy topic phone notifications go to (blank: off).</summary>

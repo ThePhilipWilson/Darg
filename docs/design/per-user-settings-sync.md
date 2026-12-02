@@ -83,6 +83,14 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** Beside each chat (decided by agent, PER-0006, 2026-12-02)
 
+### When Connect meets a file both machines have, whose version stays in the file?
+- **The repo's** (picked): the same rule a sync conflict has (`SyncConflicts.Keep`): theirs in the file, this machine's beside it as `.mine`, listed in the Sync panel, so a machine joining a repo never overwrites what the others already agreed on.
+- **This machine's**: the joining machine wins, but its first push then changes what every other machine reads.
+
+**Context:** Connect merges a machine's `synced/` into a repo that may already hold another machine's files; the repo is the one every machine shares.
+
+**Answer:** The repo's, this machine's beside it as `.mine` (decided by agent, PER-0008, 2026-12-02)
+
 ## Design
 
 ### What it builds on
