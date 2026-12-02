@@ -1123,7 +1123,7 @@ public partial class ProjectViewModel : ObservableObject
                 var run = Agents.RunFlow(current, CardPrompt(card, file, [], finishWith: finish), $"{card.Id} {card.Title}", cwd: CardFolder(card), cardId: card.Id, job: CardJob(card));
                 // each stage is a new agent: the card follows the one at work
                 run.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FlowRun.Status)) Board.ReloadAll(); };
-                if (current.DoneOnPass) run.Finished += (last, _, ok) => { if (ok) FlowDone(card.Id, current, last); };
+                if (current.DoneOnPass) run.Finished += (last, _, ok) => { if (ok) FlowDone(card.Id, current, run, last); };
                 if (show) Section = Section.Agents;
             };
             // the boards were read before their cards' agents could be looked up
@@ -1133,23 +1133,38 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <summary>A flow that takes its card to done (<see cref="Flow.DoneOnPass"/>, WOR-0253) ended with its last stage
     /// passing: the card goes to its board's done column with a Done line, on whichever board holds it, and the last
-    /// agent's transcript says so. Darg's own report on a card reaching done follows from the move.</summary>
-    void FlowDone(string cardId, Flow flow, AgentViewModel? last)
+    /// agent's transcript says so. Darg's own report on a card reaching done follows from the move.
+    /// Off the UI thread, tried again while a file is held (WOR-0253, the third QA pass's finding 5): the flow's last Status
+    /// sets off a read of every board just before this runs, and a write meeting it failed, leaving a card that passed short
+    /// of done (its file held) or done with board.json's order still in In Progress (board.json held), and its queue paused
+    /// on it as "agent stopped". Until the move is through, the run is <see cref="FlowRun.Finishing"/>, which a queue reads
+    /// as still at work; a move that still fails says why in the run's status, which the queue's pause line quotes.</summary>
+    void FlowDone(string cardId, Flow flow, FlowRun run, AgentViewModel? last)
     {
-        try
+        var boards = Config.Boards;
+        run.Finishing = true;
+        Task.Run(() =>
         {
-            if (CardIndex.Find(Config.Boards, cardId) is not { } found || Config.Boards is null) { last?.AddNote($"{flow.Name} passed, but no board has {cardId} now to move to done.", true); return; }
-            if (found.Done) return;
-            var folder = Path.Combine(Config.Boards, found.Board);
-            var to = BoardStore.MoveToDone(folder, cardId);
-            last?.AddNote($"{flow.Name} passed: moved {cardId} to {(to == Core.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}.");
+            if (boards is null || CardIndex.Find(boards, cardId) is not { } found) return (Said: $"no board has {cardId} now to move to done", Ok: false);
+            if (found.Done) return (Said: "", Ok: true);
+            var folder = Path.Combine(boards, found.Board);
+            var to = BoardStore.MoveToDoneWhenFree(folder, cardId, FlowDoneWithin);
+            return (Said: $"moved {cardId} to {(to == Core.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}", Ok: true);
+        }).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var (said, ok) = t.IsFaulted
+                ? ($"{cardId} couldn't be moved to done: {t.Exception!.GetBaseException().Message}", false)
+                : t.Result;
+            if (said.Length > 0) last?.AddNote($"{flow.Name} passed{(ok ? ": " : ", but ")}{said}.", !ok);
+            if (!ok) run.Status = $"{flow.Name}: passed, but {said}";
+            run.Finishing = false;
             Board.ReloadAll();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        {
-            last?.AddNote($"{flow.Name} passed, but {cardId} couldn't be moved to done: {e.Message}", true);
-        }
+            Queues?.AgentChanged(cardId); // the queue looks again, from boards read after the move
+        }), TaskScheduler.Default);
     }
+
+    /// <summary>How long a Full sweep's move to done keeps trying while a file it writes is held.</summary>
+    internal static TimeSpan FlowDoneWithin = TimeSpan.FromSeconds(10);
 
     /// <summary>Where a card's agent starts: the repo the card names ("repo:Workspace" label, "Repo: Workspace"
     /// line), else the project's first repo. The other repos are given to it either way.</summary>

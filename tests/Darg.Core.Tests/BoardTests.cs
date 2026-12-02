@@ -60,6 +60,35 @@ public sealed class BoardTests : IDisposable
         Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}\r\n", text);
     }
 
+    /// <summary>WOR-0253 (third QA pass, finding 5): a flow passing sets off a read of every board, and the move to done met
+    /// it. With the card file or board.json held a moment by a reader, the move waits it out and lands whole: Status, Done
+    /// date and board.json's order all say done.</summary>
+    [Theory]
+    [InlineData("card")]
+    [InlineData("board")]
+    public async Task Move_to_done_waits_out_a_reader_holding_a_file_it_writes(string held)
+    {
+        var path = held == "card" ? Path.Combine(_dir, "items", "T-0003 - Third.md") : Path.Combine(_dir, "board.json");
+        var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); // as File.ReadAllText opens it
+        Assert.ThrowsAny<IOException>(() => BoardStore.MoveToDone(_dir, "T-0003")); // the move alone fails, as it did
+        var release = Task.Run(async () => { await Task.Delay(400); reader.Dispose(); });
+        Assert.Equal("c3", BoardStore.MoveToDoneWhenFree(_dir, "T-0003", TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20)));
+        await release;
+        Assert.Equal(["T-0003"], BoardStore.Load(_dir).Lists["c3"].Select(c => c.Id));
+        Assert.Empty(BoardStore.Load(_dir).Lists["c1"]);
+        var text = File.ReadAllText(Path.Combine(_dir, "items", "T-0003 - Third.md"));
+        Assert.Contains("- **Status:** Done\r\n", text);
+        Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}\r\n", text);
+    }
+
+    /// <summary>A file held past the wait is still an error the caller hears of.</summary>
+    [Fact]
+    public void Move_to_done_gives_up_once_its_wait_is_over()
+    {
+        using var reader = new FileStream(Path.Combine(_dir, "board.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        Assert.ThrowsAny<IOException>(() => BoardStore.MoveToDoneWhenFree(_dir, "T-0003", TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(20)));
+    }
+
     [Fact]
     public void Completing_stamps_done_and_reopening_clears_it()
     {

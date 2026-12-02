@@ -98,7 +98,7 @@ public class QueueTests
             Assert.Contains(second.Id, Queue(app).Why);
             Assert.Null(Live(app, third.Id));
             var listed = JsonNode.Parse(await app.Api("queues", new { project = "proj" }))!.AsArray().Single()!;
-            Assert.Equal("failed", (string)listed["cards"]!.AsArray().Single(c => (string)c!["id"]! == second.Id)!["state"]!);
+            Assert.Equal(QueueRun.StoppedHere, (string)listed["cards"]!.AsArray().Single(c => (string)c!["id"]! == second.Id)!["state"]!);
             app.Shot("paused");
 
             // Resume moves on past it

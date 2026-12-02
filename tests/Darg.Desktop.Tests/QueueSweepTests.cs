@@ -124,6 +124,49 @@ public class QueueSweepTests
         Assert.Equal("", app.Crashes());
     }
 
+    /// <summary>Full sweep's move to done met the read of every board its own last status sets off (third QA pass, finding
+    /// 5): a held card file left a card that passed its QA In Progress and paused the queue on it as "agent stopped"; a held
+    /// board.json left its order in In Progress. Here a reader holds both as the QA passes: the queue waits rather than
+    /// pausing, and once they are let go the card lands in done whole and the next card starts.</summary>
+    [AvaloniaFact]
+    public async Task A_board_read_in_flight_as_Full_sweep_passes_still_lands_the_card_in_done_and_the_queue_carries_on()
+    {
+        using var app = DargApp.Make();
+        using var turns = app.HoldTurns();
+        var raced = app.Card("FAKE_VERDICT PASS raced", "Backlog");
+        var after = app.Card("FAKE_VERDICT PASS after", "Backlog");
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "R" });
+        await app.Api("queue-run", new { project = "proj", queue = "R" });
+        await app.Until(() => app.Agents.ForCard(raced.Id) is { State: AgentState.Working, Flow: not null }, "the engineer at work");
+        turns.Release();
+        using var qaTurn = app.HoldTurns(name: "qa");
+        await app.Until(() => app.Agents.Agents.Any(x => x.CardId == raced.Id && x.Name.Contains("QA") && x.State == AgentState.Working), "the QA at work (held)", 60);
+
+        var file = Directory.GetFiles(Path.Combine(app.BoardFolder, "items"), raced.Id + "*").Single();
+        FlowRun Run() => app.Agents.Agents.First(x => x.CardId == raced.Id && x.Flow is not null).Flow!;
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) // as File.ReadAllText opens them
+        using (new FileStream(Path.Combine(app.BoardFolder, "board.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            qaTurn.Release();
+            await app.Until(() => Run().Ended, "the flow to pass", 60);
+            Assert.True(Run().Finishing, "the run is still moving its card to done");
+            await DargApp.Settle(1500); // the boards are read and the queue looks again meanwhile
+            Assert.False(Queue(app, "R").Paused, $"paused while the move waited: {Queue(app, "R").Why}");
+            Assert.Contains("moving the card to done", Lane(app, "R").Doing);
+            Assert.Null(app.Agents.ForCard(after.Id));
+        }
+
+        var done = app.Board.Columns.Last();
+        await app.Until(() => app.Read(raced.Id).Status == done.Name, "the card to land in done once the files are let go", 30);
+        Assert.Contains(raced.Id, BoardStore.Load(app.BoardFolder).Lists[done.Id].Select(c => c.Id));
+        Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}", File.ReadAllText(file));
+        await app.Until(() => app.Agents.ForCard(after.Id)?.Flow is not null, "the next card to start", 30);
+        Assert.False(Queue(app, "R").Paused);
+        Assert.Equal("", app.Crashes());
+    }
+
     /// <summary>Making a queue read the "works with" choices again, and each was a fresh string: the lane boxes showing the
     /// one taken out went blank, and the blank was saved as Default agent, so a Full sweep queue made before a Default agent
     /// one (as Fettle makes them, through the API, with the board showing) quietly stopped each card in QA, and stayed so

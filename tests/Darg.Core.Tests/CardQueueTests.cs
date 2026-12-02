@@ -195,7 +195,8 @@ public sealed class CardQueueTests : IDisposable
         Assert.Contains(said, pause.Why);
         QueueRun.Pause(q, pause.Why, pause.Id);
         Assert.IsType<QueueStep.Held>(w.Next(q));
-        Assert.Equal("failed", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], agent));
+        // its tile says what its line says (third QA pass, finding 3: a stopped agent read "failed" on the tile)
+        Assert.Equal(agent == QueueAgent.Failed ? "failed" : QueueRun.StoppedHere, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], agent));
 
         QueueRun.Resume(q);
         Assert.Equal(new QueueStep.Start("A-2"), w.Next(q));
@@ -376,7 +377,7 @@ public sealed class CardQueueTests : IDisposable
         QueueRun.Pause(q, pause.Why, pause.Id);
         var held = QueueRun.HeldText(q);
         Assert.Equal($"Paused: {pause.Why} ▶ Resume moves on past A-1.", held);
-        Assert.Equal("failed", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Stopped));
+        Assert.Equal(QueueRun.StoppedHere, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Stopped));
         Assert.Equal("working", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Working)); // started again by hand
         Assert.Equal("waits on you", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Asking));
 

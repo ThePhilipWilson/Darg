@@ -24,6 +24,9 @@ public sealed partial class FlowRun : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Running))] public partial string Status { get; set; } = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Running))] public partial bool Ended { get; set; }
     public bool Running => !Ended;
+    /// <summary>Ended, but what follows its end is still under way (WOR-0253: a Full sweep moving its card to done), so a
+    /// queue waits on the card rather than pausing on it. Set and cleared by whatever handles <see cref="Finished"/>.</summary>
+    [ObservableProperty] public partial bool Finishing { get; set; }
     /// <summary>The flow is over: (the last agent, a line on how it ended, whether it passed).</summary>
     public event Action<AgentViewModel?, string, bool>? Finished;
 

@@ -377,11 +377,11 @@ public partial class QueuesViewModel : ObservableObject
     public AgentViewModel? LiveAgent(string id) => _agents.ForCard(id);
 
     /// <summary>How the card's agents stand (<see cref="QueueAgents.Of"/>). Carrying on though not live (WOR-0253): a flow
-    /// on the card that hasn't ended (between stages, or waiting out a usage limit), and an agent cut off by a restart or an
+    /// on the card that hasn't ended (between stages, or waiting out a usage limit) or is still moving its card to done, and an agent cut off by a restart or an
     /// update, which Darg resumes once the boards are read (WOR-0221).</summary>
     public QueueAgent AgentOf(string id) =>
         QueueAgents.Of(OnCard(id).Select(a => new QueueAgentFacts(a.IsLiveOnCard, a.State == AgentState.NeedsYou,
-            a.Flow is { Running: true } || a.CutOff, a.Created, a.EndedInError)).ToList());
+            a.Flow is { Running: true } or { Finishing: true } || a.CutOff, a.Created, a.EndedInError)).ToList());
 
     /// <summary>What the card's agent is at, or how it ended, in a few words for the lane's line (WOR-0253): a flow's own
     /// line ("Full sweep: QA · stage 2 of 2"; "Full sweep: QA still says FAIL after 3 round(s) of fixes"), else the agent's
@@ -391,6 +391,7 @@ public partial class QueuesViewModel : ObservableObject
         var on = OnCard(id);
         var live = on.Where(a => a.IsLiveOnCard).MaxBy(a => a.Created);
         var newest = on.MaxBy(a => a.Created);
+        if (newest?.Flow is { Finishing: true } finishing) return $"{finishing.Status}, moving the card to done";
         if (newest?.Flow is { Status.Length: > 0 } run) return live is null || run.Ended ? run.Status : $"{run.Status}, agent {live.StateText}";
         if (live is not null) return $"agent {live.StateText}";
         if (newest is null) return null;
@@ -648,7 +649,8 @@ public partial class QueueCardViewModel(QueueViewModel queue, int place, string 
     public bool IsLast => Place >= count;
     public bool IsDone => State == "done";
     public bool IsWorking => State == "working";
-    public bool IsFailed => State == "failed";
+    /// <summary>Failed, or the card the queue paused on: shown red.</summary>
+    public bool IsFailed => State is "failed" or QueueRun.StoppedHere;
     /// <summary>Finished with (done, moved on): faded, so what's still to come stands out.</summary>
     public double Fade => State is "done" or "moved on" ? 0.55 : 1;
     public bool Matches(int place, BoardCard? c, string state, CardViewModel? tile, int count, AgentViewModel? agent = null) =>

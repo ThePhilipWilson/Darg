@@ -208,6 +208,9 @@ public static class QueueRun
         : q.PausedOn is { } on ? $"Paused: {q.Why} ▶ Resume moves on past {on}."
         : q.Why;
 
+    /// <summary>The state of the card a queue paused on when its agent stopped with the card still being worked.</summary>
+    public const string StoppedHere = "stopped, paused";
+
     /// <summary>A card's place in the strip: what the queue has done with it. Its agent at work or asking says so first,
     /// even on the card a pause was on (started again by hand, say).</summary>
     public static string StateOf(CardQueue q, string id, BoardCard? c, QueueAgent a)
@@ -216,7 +219,10 @@ public static class QueueRun
         if (c.Done) return "done";
         if (a == QueueAgent.Working) return "working";
         if (a == QueueAgent.Asking) return "waits on you";
-        if (q.PausedOn?.Equals(id, StringComparison.OrdinalIgnoreCase) == true) return "failed";
+        // the card the queue paused on says how, as the lane's line does (WOR-0253: it said failed when its agent had
+        // only stopped): stopped, or failed (its agent's turn failing, or the card failing to start)
+        if (q.PausedOn?.Equals(id, StringComparison.OrdinalIgnoreCase) == true)
+            return a == QueueAgent.Stopped || (a == QueueAgent.None && q.IsStarted(id)) ? StoppedHere : "failed";
         if (c.InAttention) return "waits on you";
         if (c.InQa) return q.Gates.TryGetValue(id, out var g) ? g.Blocking ? "in QA, next waits" : "in QA" : "in QA";
         if (q.IsReleased(id)) return a == QueueAgent.Failed ? "failed" : a == QueueAgent.Stopped ? "stopped" : "moved on";
