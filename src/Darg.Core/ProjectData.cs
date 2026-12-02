@@ -113,7 +113,7 @@ public static class ProjectData
         f.Color = p.Color;
         f.GitHub = p.GitHub;
         f.Commands = p.Commands.Select(c => new ProjectCommand { Name = c.Name, Command = c.Command, Cwd = RelativeTo(repo, c.Cwd), Os = c.Os }).ToList();
-        f.Commits = p.Commits is { } rules ? new Dictionary<string, string>(rules) : [];
+        f.Commits = Commits.ForFile(p); // full paths made repo names, docs or boards (PRO-0003); one none holds kept as written
         f.Preview = p.Preview is { } pv ? new ProjectPreview { Command = pv.Command, Cwd = RelativeTo(repo, pv.Cwd), Url = pv.Url } : null;
         f.Features = [.. p.Features];
         var repos = p.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r =>

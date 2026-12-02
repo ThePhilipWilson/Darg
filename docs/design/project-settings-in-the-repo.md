@@ -105,6 +105,18 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** Leaves it unread and never writes over it (decided by agent, PRO-0002, 2026-12-02)
 
+### What does a commit rule on a folder inside a repo, docs or boards become in project.json?
+- **The name plus the path under it** (`Site/public`, `docs/design`): converted from a full path by the deepest repo, docs or boards folder holding it, so a rule on a subfolder still means that subfolder on the other machine, and the Setup box takes it typed that way.
+- **Kept as a full path and listed as unmatched**: only exact repo, docs and boards folders convert; a subfolder rule works on this machine alone.
+
+**Answer:** The name plus the path under it (decided by agent, PRO-0003, 2026-12-02)
+
+### A repo whose folder is named `docs` or `boards`: which does the key mean?
+- **The project's docs or boards folder**: the words the plan settled keep their meaning; such a repo's rule stays a full path.
+- **The repo**: a repo named so loses nothing, but `docs` then means different things in different projects.
+
+**Answer:** The project's docs or boards folder (decided by agent, PRO-0003, 2026-12-02)
+
 ## Design
 
 ### What it builds on
