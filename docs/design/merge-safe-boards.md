@@ -57,6 +57,15 @@ Boards that two machines can both change between syncs and still merge cleanly: 
 
 **Answer:** Before the merge (Philip, 2026-11-24)
 
+### What shape is a rank key, and how does Between choose?
+- **Base-62 fraction, shortest length with room, near the newer neighbour** (recommended): a key is the digits of a fraction (`0-9A-Za-z`, no trailing zero), so plain ordinal comparison sorts it and one scale gives any length. Between two keys it takes the shortest length with room and picks near the longer key (the one inserted last), else the middle. 1000 inserts at the front, the end or beside one neighbour stay short.
+- **Greenspan's fractional indexing** (integer head plus fraction, always the midpoint): a known format, but midpoints cost a character per 6 inserts at one spot, so 1000 go past 150 characters.
+- **Midpoint with a fixed bias to one side**: short in one direction and a character per insert in the other.
+
+**Context:** the card asks for keys under 20 characters after 1000 inserts at one spot. Alternating sides at one spot (a pattern no real list makes) still costs a character per 6 inserts. A tie (two cards with one rank) can't be split, so `Between` refuses a pair that isn't in order.
+
+**Answer:** Base-62 fraction, shortest length with room, near the newer neighbour (decided by agent, MER-0002, 2026-12-02)
+
 ## Design
 
 ### What it builds on
