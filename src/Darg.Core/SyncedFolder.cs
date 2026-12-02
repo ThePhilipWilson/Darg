@@ -2,8 +2,9 @@ namespace Darg.Core;
 
 /// <summary>The instance's <c>synced/</c> folder (PER-0001, plan <c>docs/design/per-user-settings-sync.md</c>): what is about
 /// the person rather than a project or this machine, which a private settings repo will carry between machines. It holds
-/// <see cref="AppSettings"/>' <c>settings.json</c> (theme, Optimise tokens), <see cref="ModelProfiles"/>' <c>profiles.md</c>
-/// and <see cref="FlowStore"/>'s shared <c>flows/</c>, and nothing else of this machine's: a setting about the machine goes in
+/// <see cref="AppSettings"/>' <c>settings.json</c> (theme, Optimise tokens), <see cref="ModelProfiles"/>' <c>profiles.md</c>,
+/// <see cref="FlowStore"/>'s shared <c>flows/</c> and <see cref="LastProject"/>'s <c>last-open.json</c> (PER-0005: the
+/// project and section open last, on whichever machine), and nothing else of this machine's: a setting about the machine goes in
 /// a file outside it. A plain folder until the settings repo is connected.</summary>
 public static class SyncedFolder
 {

@@ -13,10 +13,38 @@ public partial class MainViewModel
     readonly NavHistory _nav = new();
     bool _navPending;
 
+    /// <summary>Keeps where the person is for the next start, here and in <c>synced/last-open.json</c> (PER-0005); made once
+    /// the start's own pick has been applied, so opening isn't taken for a move.</summary>
+    public LastOpenSaver? LastOpen { get; private set; }
+
+    /// <summary>At start, the newer of this machine's last place and the synced one: its project (else the first) and, when
+    /// the project shows it, its section (else Home). Only here: a newer file arriving while Darg runs moves nothing.</summary>
+    void OpenWhereLast()
+    {
+        var last = LastProject.Newest();
+        var project = LastProject.Find(Projects, p => p.Config.Id, last?.Project);
+        if (project is null) { last = null; project = Projects.FirstOrDefault(); }
+        var section = last?.Section is { } s && Enum.TryParse<Section>(s, out var parsed) && project?.Has(parsed) == true ? parsed : Section.Home;
+        if (project is not null) project.Section = section;
+        Selected = project;
+        LastOpen = new LastOpenSaver(project is null ? null : new LastOpen(project.Config.Id, section.ToString(), null, DateTime.UtcNow));
+    }
+
+    /// <summary>The project on screen or its section changed.</summary>
+    void NoteLastOpen()
+    {
+        if (Selected is { } p) LastOpen?.Note(p.Config.Id, p.Section.ToString());
+    }
+
     /// <summary>Called for each project as it's made: its section and what's open in it count as moves.</summary>
     void WatchNav(ProjectViewModel p)
     {
-        p.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProjectViewModel.Section)) NavMoved(); };
+        p.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ProjectViewModel.Section)) return;
+            NavMoved();
+            if (p == Selected) NoteLastOpen();
+        };
         void On(INotifyPropertyChanged? vm, string property)
         {
             if (vm is not null) vm.PropertyChanged += (_, e) => { if (e.PropertyName == property) NavMoved(); };

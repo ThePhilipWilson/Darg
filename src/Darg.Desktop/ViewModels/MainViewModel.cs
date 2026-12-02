@@ -72,7 +72,7 @@ public partial class MainViewModel : ObservableObject
         Mascot.AsksSettled += agent => Settle(MascotId, agent.Id);
         _opened = (project, agent) => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenAgent(project, agent));
         Notifier.Opened += _opened;
-        Selected = LastProject.Pick(Projects, p => p.Config.Id); // the project that was open last time
+        OpenWhereLast(); // the project and section open last, on this machine or the other (PER-0005)
         if (ArtifactHost.Server is { } artifacts)
         {
             _reply = r => Avalonia.Threading.Dispatcher.UIThread.Post(() => FromArtifact(r));
@@ -126,6 +126,8 @@ public partial class MainViewModel : ObservableObject
         Sync.Dispose();
         SyncStatus.Dispose();
         Usage.Stop();
+        LastOpen?.Dispose(); // its timer, once SaveAll has written what waited
+
     }
 
     /// <summary>The header's ⟳ menu: restart, or update from the repo and restart.</summary>
@@ -442,6 +444,7 @@ public partial class MainViewModel : ObservableObject
     public void SaveAll()
     {
         RunningAgents.For().Freeze(); // WOR-0259: agents ending as the app goes stay on record as running, as after a crash
+        LastOpen?.Flush(); // PER-0005: the place, if a change is still waiting out its 30 seconds
         foreach (var p in Projects) p.Agents?.SaveAll();
         Mascot.SaveAll();
         AgentStore.Flush(); // saves are written in the background: all of them before the app goes
@@ -704,7 +707,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(FettleLight)); OnPropertyChanged(nameof(FettleDark));
         OnPropertyChanged(nameof(FettleShaving)); OnPropertyChanged(nameof(FettleEdge));
         Mascot?.ShowProject(value?.Config.Id); // Bench lists the chats of the project on screen
-        LastProject.Write(value?.Config.Id);
+        NoteLastOpen();
         SyncOnSwitch(value);
         SyncStatus.Project = value; // AUT-0006: the footer's line says the project on screen's sync
         NavMoved();

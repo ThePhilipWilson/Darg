@@ -116,6 +116,14 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** `clone-root` in the instance folder, outside `synced/`; `gh repo clone` for github.com remotes, plain `git clone` signed in the same way for any other host (decided by agent, PER-0004, 2026-12-02)
 
+### When in its 30 seconds does `last-open.json` get written?
+- **The first change at once, then at most once every 30 seconds, the last change waiting for the time to come round, and what still waits on close** (picked): a single tab switch reaches the other machine without waiting, and flicking through tabs writes one file, then one more.
+- **Only 30 seconds after the last change (or on close)**: fewer writes, but a switch then waits half a minute before it travels, and a crash in that time loses it.
+
+**Context:** the card says at most once every 30 seconds and on close, not which end of the 30 seconds writes. Opening the app isn't a change, so it writes nothing until the person moves; this machine's `last-project` (now the id, then the section on a second line) is still written on every change and timed by the file's last write.
+
+**Answer:** The first change at once, then at most once every 30 seconds (decided by agent, PER-0005, 2026-12-02)
+
 ## Design
 
 ### What it builds on
