@@ -243,7 +243,7 @@ public static class Repo
     }
 
     /// <summary>A folder deleted with all it holds, read-only files too (git makes its objects read-only); what is held is left.</summary>
-    static void DeleteAll(string folder)
+    internal static void DeleteAll(string folder)
     {
         if (!Directory.Exists(folder)) return;
         try

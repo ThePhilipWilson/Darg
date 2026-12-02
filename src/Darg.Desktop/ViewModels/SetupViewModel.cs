@@ -38,6 +38,85 @@ public partial class SetupViewModel : ObservableObject
         InstanceName = config.Name;
         foreach (var p in config.Projects) Projects.Add(new ProjectSetup(this, p));
         Selected = Projects.FirstOrDefault();
+        RefreshOtherMachine();
+    }
+
+    /// <summary>Projects the synced list (PER-0003) has that this instance doesn't, each with a Clone (PER-0004).</summary>
+    public ObservableCollection<OtherProjectRow> OtherMachine { get; } = [];
+    public bool HasOtherMachine => OtherMachine.Count > 0;
+
+    /// <summary>The "On your other machine" list, worked out again from the projects as they stand here now.</summary>
+    internal void RefreshOtherMachine()
+    {
+        var listed = SyncedProjects.Read() is { } list
+            ? SyncedProjects.For(list, new InstanceConfig { Projects = Projects.Select(p => p.ToConfig()).ToList() }).Missing : [];
+        if (listed.Select(l => l.Id).SequenceEqual(OtherMachine.Select(r => r.Listed.Id))) return;
+        foreach (var gone in OtherMachine.Where(r => !listed.Any(l => l.Id == r.Listed.Id)).ToList()) OtherMachine.Remove(gone);
+        foreach (var l in listed.Where(l => !OtherMachine.Any(r => r.Listed.Id == l.Id))) OtherMachine.Add(new OtherProjectRow(this, l));
+        OnPropertyChanged(nameof(HasOtherMachine));
+    }
+
+    /// <summary>The folder a clone goes in (PER-0004, the plan's clone-location Question): beside <paramref name="repos"/>, the
+    /// project's repos that are here, if any; else this machine's clone folder; else asked for once (starting where this
+    /// machine's repos of the same owner already sit) and kept. Null when none is given.</summary>
+    internal async Task<string?> CloneParent(IEnumerable<string> repos, string remote, string what)
+    {
+        if (CloneLocation.Beside(repos) is { } beside) return beside;
+        if (CloneLocation.Root() is { } root) return root;
+        if (PickFolder is not { } pick) return null;
+        var start = CloneLocation.Suggest(InstanceConfig.Load(), GitHub.ParseRemote(remote)?.Owner);
+        if (await pick($"Pick the folder to clone {what} into (kept as this machine's clone folder)", start) is not { Length: > 0 } picked) return null;
+        CloneLocation.SaveRoot(picked);
+        return picked;
+    }
+
+    /// <summary>Clones a project from the synced list (PER-0004): each repo with a known remote, one after the other, off the
+    /// UI thread and signed in as the project's account, then adds the project to instance.json with the cloned paths, shows it
+    /// in Setup's list and opens its tab. A clone that fails says why and which account it tried; repos cloned before it
+    /// still make the project, the rest are offered under Not on this machine.</summary>
+    internal async Task CloneProject(OtherProjectRow row)
+    {
+        var listed = row.Listed;
+        var todo = listed.Repos.Where(r => r.Remote is { Length: > 0 }).ToList();
+        if (todo.Count == 0) { row.Error = "No remote is known for any of its repos: clone one yourself, then add it with + Add a project folder."; return; }
+        row.Error = "";
+        var tried = listed.Account is { Length: > 0 } ? listed.Account : "gh's active account";
+        row.Status = "Choosing where to clone…";
+        var parent = await CloneParent([], todo[0].Remote!, listed.Name);
+        if (parent is null) { row.Status = ""; return; }
+        var cloned = new List<string>();
+        string? failed = null;
+        foreach (var (repo, i) in todo.Select((r, i) => (r, i)))
+        {
+            var target = CloneLocation.Target(parent, repo.Name);
+            row.Status = $"Cloning {repo.Name} into {target.Replace('\\', '/')}… ({i + 1} of {todo.Count})";
+            var error = await Task.Run(() => GitHub.Clone(repo.Remote!, target, listed.Account, CloneWait));
+            if (error is not null) { failed = $"Couldn't clone {repo.Name} as {tried}: {error}"; break; }
+            cloned.Add(target.Replace('\\', '/'));
+        }
+        row.Status = "";
+        if (cloned.Count == 0) { row.Error = failed!; return; }
+        try
+        {
+            var config = InstanceConfig.Load();
+            if (!config.Projects.Any(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase)))
+                config.Projects.Add(new ProjectConfig { Id = listed.Id, Name = listed.Name, Color = listed.Color ?? Palette[config.Projects.Count % Palette.Count], GitHub = listed.Account, Repos = cloned });
+            config.Save();
+            SyncedProjects.WriteLater(config);
+            _main.Apply(config, closeSetup: false);
+            var added = config.Projects.First(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase));
+            _had.Add(added.Id);
+            var setup = new ProjectSetup(this, added);
+            Projects.Add(setup);
+            Selected = setup;
+            RefreshOtherMachine();
+            if (_main.Projects.FirstOrDefault(p => p.Config.Id.Equals(added.Id, StringComparison.OrdinalIgnoreCase)) is { } tab) _main.Selected = tab;
+            Error = failed ?? "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            row.Error = $"Cloned {string.Join(", ", cloned)} but couldn't save the project: {e.Message}";
+        }
     }
 
     [RelayCommand]
@@ -88,6 +167,7 @@ public partial class SetupViewModel : ObservableObject
         if (everywhere && p.Id.Length > 0) _everywhere.Add(p.Id);
         var i = Projects.IndexOf(p);
         Projects.Remove(p);
+        RefreshOtherMachine();
         Selected = Projects.Count == 0 ? null : Projects[Math.Min(i, Projects.Count - 1)];
     }
 
@@ -173,6 +253,8 @@ public partial class ProjectSetup : ObservableObject
     readonly ProjectConfig _keep;
     /// <summary>The project's project.json as read when Setup opened (PRO-0008): which repos it lists, with their remotes.</summary>
     readonly ProjectFile? _file;
+    /// <summary>The project as the synced project list has it, as Setup opened (PER-0004): the repos the other machine lists.</summary>
+    readonly SyncedProject? _listed;
     public string Id => _id;
     [ObservableProperty] public partial string Name { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Brush))] public partial string Color { get; set; }
@@ -241,6 +323,7 @@ public partial class ProjectSetup : ObservableObject
         DefaultFlowText = p.DefaultFlow ?? "";
         _keep = p;
         _file = MissingRepos.FileOf(p);
+        _listed = p.Id.Length > 0 ? SyncedProjects.Read()?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
         FindMissing();
         foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
@@ -257,7 +340,13 @@ public partial class ProjectSetup : ObservableObject
     /// <summary>The missing repos, read again from the Repos box as it is now.</summary>
     void FindMissing()
     {
-        var now = MissingRepos.Of(new ProjectConfig { Id = _id, Repos = RepoLines() }, _file);
+        var here = new ProjectConfig { Id = _id, Repos = RepoLines() };
+        var now = MissingRepos.Of(here, _file);
+        // PER-0004: and the repos another machine lists for it (the synced project list) that this one hasn't
+        if (_id.Length > 0 && _listed is { } listed)
+            foreach (var m in SyncedProjects.For(new ProjectList { Projects = [listed] }, new InstanceConfig { Projects = [here] }).ReposMissing)
+                if (!now.Any(n => n.Folder.Equals(m.Repo.Name, StringComparison.OrdinalIgnoreCase)))
+                    now.Add(new MissingRepo(m.Repo.Name, m.Repo.Remote is { Length: > 0 } r ? r : null));
         if (now.SequenceEqual(Missing.Select(m => m.Repo))) return;
         Missing.Clear();
         foreach (var m in now) Missing.Add(new MissingRepoRow(this, m));
@@ -272,19 +361,18 @@ public partial class ProjectSetup : ObservableObject
     /// changes nothing.</summary>
     internal async Task Clone(MissingRepoRow row)
     {
-        if (row.Repo.Remote is not { } url || _setup.PickFolder is not { } pick) return;
-        var start = RepoLines().FirstOrDefault(Directory.Exists) is { } first ? Path.GetDirectoryName(Path.GetFullPath(first).TrimEnd('\\', '/')) : null;
-        if (await pick($"Pick the folder to clone {row.Repo.Folder} into", start) is not { Length: > 0 } picked) return;
+        if (row.Repo.Remote is not { } url) return;
+        row.Error = "";
+        if (await _setup.CloneParent(RepoLines(), url, row.Repo.Folder) is not { Length: > 0 } picked) return;
         var target = MissingRepos.Target(picked, row.Repo);
         var shown = target.Replace('\\', '/');
         var account = GitHubAccount.Trim().Length > 0 ? GitHubAccount.Trim() : null;
-        row.Error = "";
         CloneNote = $"Cloning {row.Repo.Folder} into {shown}…";
-        var error = await Task.Run(() => Repo.Clone(url, target, account, SetupViewModel.CloneWait));
+        var error = await Task.Run(() => GitHub.Clone(url, target, account, SetupViewModel.CloneWait));
         if (error is not null)
         {
             CloneNote = "";
-            row.Error = $"Couldn't clone {row.Repo.Folder}: {error}";
+            row.Error = $"Couldn't clone {row.Repo.Folder} as {account ?? "gh's active account"}: {error}";
             return;
         }
         var repos = MissingRepos.Placed(new ProjectConfig { Repos = RepoLines() }, _file, row.Repo, target);
@@ -334,6 +422,25 @@ public partial class MissingRepoRow(ProjectSetup project, MissingRepo repo) : Ob
     public bool HasError => Error.Length > 0;
 
     [RelayCommand] Task Clone() => project.Clone(this);
+}
+
+/// <summary>A project the synced list has that this instance doesn't, under "On your other machine" in Setup (PER-0004).</summary>
+public partial class OtherProjectRow(SetupViewModel setup, SyncedProject listed) : ObservableObject
+{
+    public SyncedProject Listed { get; } = listed;
+    public string Name => Listed.Name.Length > 0 ? Listed.Name : Listed.Id;
+    public IBrush Brush => Avalonia.Media.Color.TryParse(Listed.Color, out var c) ? new SolidColorBrush(c) : Brushes.Gray;
+    public string Detail => (Listed.Repos.Count == 0 ? "no repos listed" : string.Join(", ", Listed.Repos.Select(r => r.Name)))
+        + (Listed.Account is { Length: > 0 } a ? $" · as {a}" : "");
+    public bool CanClone => Listed.Repos.Any(r => r.Remote is { Length: > 0 });
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasError))] public partial string Error { get; set; } = "";
+    public bool HasError => Error.Length > 0;
+    /// <summary>What the clone is doing now, in the row.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Idle))] [NotifyPropertyChangedFor(nameof(HasStatus))] public partial string Status { get; set; } = "";
+    public bool HasStatus => Status.Length > 0;
+    public bool Idle => Status.Length == 0;
+
+    [RelayCommand] Task Clone() => setup.CloneProject(this);
 }
 
 public partial class FeatureTick(string name, bool on) : ObservableObject

@@ -9,6 +9,10 @@ FAKE_GH_REPOS   a JSON file of the repos GitHub has, {"owner/name": {"visibility
                 `repo view` answers from it (one not there is GitHub's "Could not resolve to a Repository", one whose
                 visibility is ERROR a server error), and `repo create` adds to it, keeping the GH_TOKEN it was made with
                 (refused when the repo is there already); FAKE_GH_VISIBILITY is then not read
+FAKE_GH_CLONES   a JSON file of what `gh repo clone owner/name target` clones (PER-0004): {"owner/name": {"from": "<a folder
+                or URL git clones>", "token": "<the GH_TOKEN it needs>"}}. A repo not there, or a call with another token (the
+                wrong account: a private repo seen so answers 404), is GitHub's "Could not resolve to a Repository". Each call
+                (repo, GH_TOKEN, cwd, target) is appended as a JSON line to FAKE_GH_CLONES + ".calls"
 FAKE_GH_NO_LOGIN   when set, `gh auth token` finds no login (gh not signed in to the account)
 """
 import json, os, re, sys
@@ -31,10 +35,26 @@ if args[:2] == ["auth", "token"]:
     if os.environ.get("FAKE_GH_NO_LOGIN"):
         fail("no oauth token found for github.com")
     # a token per account, so a test can tell which one a call was made as
-    user = args[args.index("--user") + 1] if "--user" in args and os.environ.get("FAKE_GH_REPOS") else None
+    user = args[args.index("--user") + 1] if "--user" in args and (os.environ.get("FAKE_GH_REPOS") or os.environ.get("FAKE_GH_CLONES")) else None
     out(f"fake-token-{user}" if user else "fake-token")
 if args[:2] == ["auth", "status"]:
     out("")
+# a clone (PER-0004): from the folder the test names, only for the token it names
+clones_file = os.environ.get("FAKE_GH_CLONES")
+if clones_file and args[:2] == ["repo", "clone"]:
+    import subprocess
+    with open(clones_file, encoding="utf-8") as f:
+        clones = json.load(f)
+    name = args[2]
+    target = args[3] if len(args) > 3 else name.split("/")[-1]
+    token = os.environ.get("GH_TOKEN", "")
+    with open(clones_file + ".calls", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"repo": name, "token": token, "cwd": os.getcwd(), "target": target}) + "\n")
+    want = clones.get(name)
+    if want is None or (want.get("token") and want["token"] != token):
+        fail(f"GraphQL: Could not resolve to a Repository with the name '{name}'. (repository)")
+    sys.exit(subprocess.run(["git", "clone", "-q", "--", want["from"], target]).returncode)
+
 # the repos GitHub has (DAR-0003): read, and made by `repo create`
 repos_file = os.environ.get("FAKE_GH_REPOS")
 if repos_file and args[:2] in (["repo", "view"], ["repo", "create"]):

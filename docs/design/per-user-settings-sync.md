@@ -107,6 +107,15 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** No: a listed repo it doesn't name stays (decided by agent, PER-0003, 2026-12-02)
 
+### Where is a machine's clone folder kept, and what clones a repo that isn't on github.com?
+- **`clone-root` in the instance folder, outside `synced/`; `gh repo clone` for github.com remotes, plain `git clone` signed in the same way for any other host** (recommended): the folder is a path, so it never travels, and gh can't clone from another host.
+- **In instance.json beside the projects**: one file fewer, but every Setup save would have to carry it.
+- **`gh` for every remote**: one path, but a GitLab repo in the list could never be cloned.
+
+**Context:** the clone-location Question settled where a clone goes but not where "a clone folder set once per machine" is remembered.
+
+**Answer:** `clone-root` in the instance folder, outside `synced/`; `gh repo clone` for github.com remotes, plain `git clone` signed in the same way for any other host (decided by agent, PER-0004, 2026-12-02)
+
 ## Design
 
 ### What it builds on

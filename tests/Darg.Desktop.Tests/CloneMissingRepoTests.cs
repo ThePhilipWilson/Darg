@@ -56,28 +56,31 @@ public sealed class CloneMissingRepoTests
         Assert.True(row.CanClone);
         app.Shot("setup-missing");
 
-        // a clone that fails (the folder picked isn't there) says git's message and changes nothing
+        // PER-0004: it goes beside the project's repo that is here, so no folder is asked for. A clone that fails (a folder of
+        // its name already holds something) says why and changes nothing
+        var into = Path.GetDirectoryName(Path.GetFullPath(app.Repo))!;
+        setup.PickFolder = (_, _) => throw new InvalidOperationException("asked for a folder though a repo of the project is here");
         var instanceBefore = File.ReadAllText(Path.Combine(app.Home, "instance.json"));
-        var nowhere = Path.Combine(app.Folder, "no-such-folder");
-        setup.PickFolder = (_, _) => Task.FromResult<string?>(nowhere);
+        var taken = Directory.CreateDirectory(Path.Combine(into, "Workspace")).FullName;
+        File.WriteAllText(Path.Combine(taken, "something.txt"), "in the way");
         await row.CloneCommand.ExecuteAsync(null);
         Assert.True(row.HasError);
         Assert.Contains("Couldn't clone Workspace", row.Error);
         Assert.Equal(instanceBefore, File.ReadAllText(Path.Combine(app.Home, "instance.json")));
         Assert.DoesNotContain("Workspace", proj.ReposText);
         Assert.Same(row, Assert.Single(proj.Missing));
+        File.Delete(Path.Combine(taken, "something.txt"));
+        Directory.Delete(taken);
 
         // git itself refusing (a remote that isn't there): its message, no folder left, nothing saved
-        var into = Directory.CreateDirectory(Path.Combine(app.Folder, "code")).FullName;
         var badRow = new ViewModels.MissingRepoRow(proj, new MissingRepo("Workspace", remote + "-gone"));
-        setup.PickFolder = (_, _) => Task.FromResult<string?>(into);
         await badRow.CloneCommand.ExecuteAsync(null);
         Assert.Contains("Couldn't clone Workspace", badRow.Error);
         Assert.False(Directory.Exists(Path.Combine(into, "Workspace")));
         Assert.Equal(instanceBefore, File.ReadAllText(Path.Combine(app.Home, "instance.json")));
         app.Shot("clone-failed");
 
-        // through the button: cloned into a folder of its name in the folder picked, added after the first repo
+        // through the button: cloned into a folder of its name beside the first repo, added after it
         await row.CloneCommand.ExecuteAsync(null);
         var cloned = Path.Combine(into, "Workspace");
         Assert.True(File.Exists(Path.Combine(cloned, "README.md")), row.Error);

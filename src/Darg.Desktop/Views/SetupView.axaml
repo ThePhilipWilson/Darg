@@ -24,6 +24,34 @@
                   ToolTip.Tip="Pick an existing project's root folder; its repos, boards and docs are found for you"/>
           <Button Content="or start a blank one" Command="{Binding AddCommand}" HorizontalAlignment="Center" Background="Transparent" FontSize="11"/>
         </StackPanel>
+        <!-- projects the synced list has that this instance doesn't (PER-0004): each with a Clone -->
+        <Border DockPanel.Dock="Bottom" IsVisible="{Binding HasOtherMachine}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,8">
+          <StackPanel Spacing="4">
+            <TextBlock Text="On your other machine" Classes="dim small" FontWeight="SemiBold"/>
+            <ScrollViewer MaxHeight="260">
+              <ItemsControl ItemsSource="{Binding OtherMachine}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OtherProjectRow">
+                    <StackPanel Spacing="2" Margin="0,4">
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Clone…" Command="{Binding CloneCommand}" IsVisible="{Binding CanClone}" IsEnabled="{Binding Idle}"
+                                Margin="6,0,0,0" AutomationProperties.Name="{Binding Name, StringFormat='Clone {0}'}"
+                                ToolTip.Tip="Clones the project's repos into a folder beside this machine's others, then adds the project here"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </DockPanel>
+                      <TextBlock Text="{Binding Detail}" Classes="dim small mono" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Status}" IsVisible="{Binding HasStatus}" Foreground="{DynamicResource Ok}" TextWrapping="Wrap" FontSize="12"/>
+                      <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" FontSize="12"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
         <ListBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" Background="Transparent">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:ProjectSetup">

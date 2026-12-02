@@ -226,6 +226,35 @@ public static class GitHub
         return code == 0 && output.Trim().Length > 0 ? output.Trim() : null;
     }
 
+    /// <summary>Clones <paramref name="url"/> into <paramref name="target"/> with <c>gh repo clone</c> (PER-0004), signed in as
+    /// <paramref name="account"/>: its token (<c>gh auth token --user</c>) goes in <c>GH_TOKEN</c> for this call only, so gh's
+    /// active account is never switched. A remote that isn't on github.com is cloned with git instead
+    /// (<see cref="Repo.Clone"/>, which signs in the same way). Refused before anything runs for a target that is there and not
+    /// empty; a failed clone leaves nothing behind. Blocking: call it off the UI thread. Null when it cloned, else what went
+    /// wrong in gh's own words (the caller says which account it tried).</summary>
+    public static string? Clone(string url, string target, string? account, TimeSpan wait)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
+        if (ParseRemote(url) is not { } repo) return Repo.Clone(url, target, account, wait);
+        string? token = null;
+        if (account is { Length: > 0 } && (token = Token(account)) is null) return $"gh has no login for {account}, so nothing was cloned as it.";
+        target = Path.GetFullPath(target).TrimEnd('\\', '/');
+        var parent = Path.GetDirectoryName(target);
+        if (parent is null || !Directory.Exists(parent)) return $"{parent ?? target} isn't there.";
+        var existed = Directory.Exists(target) || File.Exists(target);
+        if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
+            return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
+        var (code, output) = RunWait(wait, parent, token, "gh", "repo", "clone", $"{repo.Owner}/{repo.Name}", target);
+        if (code == 0 && Repo.IsGit(target)) return null;
+        if (!existed) Repo.DeleteAll(target);
+        var said = string.Join(Environment.NewLine, output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(l => !l.StartsWith("Cloning into ", StringComparison.Ordinal)));
+        if (code == -1 && said == "timed out") said = $"gh took over {(int)wait.TotalMinutes} minutes.";
+        if (said.Contains("Could not resolve to a Repository") || said.Contains("404"))
+            said += " If the repo is private, set this project's GitHub account in Setup.";
+        return said.Length > 0 ? said : $"gh repo clone ended with code {code}.";
+    }
+
     /// <summary>The gh accounts this machine is logged in to (for Setup's choices).</summary>
     public static List<string> Accounts()
     {
@@ -345,7 +374,11 @@ public static class GitHub
         public void Dispose() => undo();
     }
 
-    internal static (int Code, string Output) Run(string? cwd, string? token, string exe, params string[] args)
+    internal static (int Code, string Output) Run(string? cwd, string? token, string exe, params string[] args) =>
+        RunWait(TimeSpan.FromSeconds(30), cwd, token, exe, args);
+
+    /// <summary><see cref="Run"/> ended (with whatever it started) after <paramref name="wait"/>, not 30 seconds.</summary>
+    internal static (int Code, string Output) RunWait(TimeSpan wait, string? cwd, string? token, string exe, params string[] args)
     {
         var standIn = exe == "gh" ? StandIn.Value : null;
         if (standIn is not null) exe = standIn.Path;
@@ -365,7 +398,7 @@ public static class GitHub
             using var p = Process.Start(psi)!;
             var output = p.StandardOutput.ReadToEndAsync();
             var err = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(30_000)) { p.Kill(); return (-1, "timed out"); }
+            if (!p.WaitForExit(wait)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, "timed out"); }
             return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
         }
         catch (System.ComponentModel.Win32Exception) { return (-1, $"{exe} isn't installed or isn't on PATH."); }
