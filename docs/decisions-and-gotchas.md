@@ -31,6 +31,10 @@ The *why* behind Darg, the traps found and what was tried and dropped, harvested
 
 ## Gotchas
 
+### Git
+
+- **A checkout overwrites ignored files** (DAR-0001, lost on 2026-11-24): `.darg/tasks` had been force-added to Darg's code branches and then ignored. A planner's `git pull --rebase --autostash` in the main checkout checked out `origin/android`, which tracks 214 of those files, so git overwrote the ignored copies without a warning, and when the rebase was aborted it deleted the 210 that `android` didn't track. They came back from that commit, with stand-in names. The fix is in layers: no code branch tracks `.darg` (`git rm --cached` on main, android and mac-path-fixes), `.darg` is a worktree on its own `darg` branch that agents never touch, and a sync round puts back a mass delete instead of committing it (`DargSyncTests`). Ignoring a folder doesn't protect it from git: keep state out of any branch a checkout can move.
+
 ### Tests and build
 
 - **Stray boards**: a stray board next to a test board bumps its id (`BoardStore.HighestUsed`); this caused the "unrelated" `TicketTitleTests` failure for a week (WOR-0082, WOR-0087). Boards go in their own folder ([getting-started.md](getting-started.md#tests)).

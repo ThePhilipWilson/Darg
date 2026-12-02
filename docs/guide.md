@@ -116,6 +116,19 @@ Consoles as tabs. `Shells` finds PowerShell 7, Windows PowerShell, Git Bash, cmd
 
 The header's 🔧 Tools: status and start for Forge, ComfyUI, Ollama and Pinokio. Forge draws from a prompt, Ollama answers with a chat model, ComfyUI's newest images show. Start launches through the shell so the tool outlives Darg. Ollama's 14B models don't fit on the GPU while Forge holds SDXL; 7B ones do.
 
+## Sync now
+
+The footer's **Sync now** button, on the right, syncs the project on screen's `.darg` (cards, notes, reports, mistakes, artifacts) with its `darg` branch: it commits what changed, pulls the other machine's work in and pushes. The result goes under the status line; the button is disabled while a round runs. The API's `sync-now` does the same.
+
+`.darg` is a git worktree on an orphan `darg` branch that only Darg touches; your code branches never carry it, and agents never run git on it. Where the branch goes: origin for a private GitHub repo; for a public one, a private `<repo>-darg` repo that Darg makes once; nowhere (committed locally only, the status line says why) when it can't tell whether the repo is private. If a round finds many files deleted that Darg didn't delete, it puts them back and says how many.
+
+To bring a second machine in:
+1. On the first machine, press Sync now and confirm. The first press moves `.darg` (and boards and notes kept outside the repo) onto the branch, may make the private repo, and pushes. Have no agents at work on that project.
+2. On the second machine, pull the code and open Darg on the same project.
+3. Press Sync now and confirm. Darg takes the branch from the remote and brings this machine's own `.darg` in beside it.
+4. Where both machines changed the same file, both are kept (the other's copy named `<name>.mine<ext>`), so nothing is lost; settle those by hand.
+5. After that, each press pulls and pushes.
+
 ## Settings
 
 The header's 🎨 Settings.

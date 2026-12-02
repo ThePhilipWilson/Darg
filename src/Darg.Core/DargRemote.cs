@@ -1,6 +1,6 @@
 namespace Darg.Core;
 
-/// <summary>Where a repo's <c>darg</c> branch is pushed (DAR-0003; the .darg-on-its-own-branch plan's "Where it pushes"),
+/// <summary>Where a repo's <c>darg</c> branch is pushed (the .darg-on-its-own-branch plan's "Where it pushes"),
 /// decided once per round by <see cref="For"/>: a repo with no remote commits only; a private GitHub repo pushes to origin;
 /// a public one pushes only to a private <c>&lt;owner&gt;/&lt;repo&gt;-darg</c>, made with <c>gh repo create --private</c>
 /// as the project's account the first time and added as the remote <see cref="Name"/> in origin's URL form (an SSH host

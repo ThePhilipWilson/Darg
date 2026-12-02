@@ -105,7 +105,7 @@ public sealed class Board
     public IReadOnlyDictionary<string, List<Card>> Lists { get; init; } = new Dictionary<string, List<Card>>();
     /// <summary>Lists shown folded to a narrow strip (board.json's "minimized"; Tatty keeps keys it doesn't know).</summary>
     public IReadOnlySet<string> Minimized { get; init; } = new HashSet<string>();
-    /// <summary>Ids that more than one card file claims, with those files (DAR-0003). Both cards still show; nothing
+    /// <summary>Ids that more than one card file claims, with those files. Both cards still show; nothing
     /// that reads the board may assume an id is one card. Two files with one id come from a rename that left the old
     /// file behind (a git checkout of a renamed card where the old name is ignored, a copy made by hand).</summary>
     public IReadOnlyList<(string Id, IReadOnlyList<string> Files)> Duplicates { get; init; } = [];
