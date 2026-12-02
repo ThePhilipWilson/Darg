@@ -129,6 +129,12 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** Named in the Found text, left out of Repos (decided by agent, PRO-0006, 2026-12-02)
 
+### When is a project left in instance.json (no repo here) named in the footer?
+- **Only on a start that moves some project's settings**: the move's line lists it, and a start with nothing to move says nothing, so a project whose repo is on another machine isn't named on every start.
+- **On every start while it is left**: never missed, but the footer opens on the same line each time until its repo is cloned here.
+
+**Answer:** Only on a start that moves some project's settings (decided by agent, PRO-0004, 2026-12-02)
+
 ## Design
 
 ### What it builds on

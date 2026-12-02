@@ -37,9 +37,13 @@ public partial class MainViewModel : ObservableObject
 
     MainViewModel(string settingsMoved)
     {
+        // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
+        // save would split them without a word
+        var settings = "";
+        try { settings = ProjectData.MoveSettings(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // before anything opens a path: a project's working files move into .darg in its repo (WOR-0144)
         try { Moved = ProjectData.Migrate(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        Moved = string.Join(" ", new[] { Moved, settingsMoved }.Where(s => s.Length > 0));
+        Moved = string.Join(" ", new[] { settings, Moved, settingsMoved }.Where(s => s.Length > 0));
         // WOR-0259: what the last run left running (a crash or close) becomes each project's "was running" list
         RunningAgents.Start();
         var config = InstanceConfig.Load();

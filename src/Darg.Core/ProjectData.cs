@@ -262,6 +262,65 @@ public static class ProjectData
 
     static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 
+    /// <summary>PRO-0004: each project's own settings (<see cref="SharedKeys"/>) out of instance.json into its
+    /// <c>.darg/project.json</c>, once, as the plan's question on moving settings answers: automatically on the first start,
+    /// the old keys removed, the instance.json before it kept as instance.json.bak. Run first at start, before
+    /// <see cref="Migrate"/> (whose save would split them without saying so). It goes through <see cref="InstanceConfig.Save"/>,
+    /// the one write path, so a project with no repo here, or whose project.json is another project's or won't read, keeps its
+    /// settings in instance.json and is listed. Ids are never touched. Returns what moved, in a line, or "" when no project
+    /// with a repo here still has a setting in instance.json, in which case nothing is written (so a second run changes
+    /// nothing, and a project left for want of a repo isn't named on every start).</summary>
+    public static string MoveSettings(string? instanceFolder = null)
+    {
+        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var path = InstanceConfig.FilePath(instance);
+        if (!File.Exists(path)) return "";
+        var before = Unsplit(path);
+        if (before.Count == 0) return "";
+        InstanceConfig config;
+        try { config = InstanceConfig.Load(instance); }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { return ""; }
+        var waiting = config.Projects.Where(p => before.Contains(p.Id) && SettingsFile(p) is not null).ToList();
+        if (waiting.Count == 0) return "";
+        var unmatched = waiting.SelectMany(p => Commits.Unmatched(p).Select(k => $"{p.Name}: {k}")).ToList();
+        config.Save(instance);
+        var after = Unsplit(path);
+        var moved = waiting.Where(p => !after.Contains(p.Id)).ToList();
+        var lines = new List<string>();
+        if (moved.Count > 0)
+        {
+            var backup = File.Exists(path + ".bak") ? " (the old one kept as instance.json.bak)" : "";
+            lines.Add($"Moved the settings of {string.Join(", ", moved.Select(p => p.Name))} out of instance.json into .darg/project.json{backup}.");
+        }
+        var left = config.Projects.Where(p => after.Contains(p.Id))
+            .Select(p => $"{p.Name} ({(SettingsFile(p) is null ? "no repo here" : "its project.json couldn't be written")})").ToList();
+        if (left.Count > 0) lines.Add($"Left in instance.json: {string.Join(", ", left)}.");
+        var kept = unmatched.Where(u => moved.Any(p => u.StartsWith(p.Name + ": ", StringComparison.Ordinal))).ToList();
+        if (kept.Count > 0) lines.Add($"Commit rules kept as written, naming no folder here: {string.Join("; ", kept)}.");
+        return string.Join(" ", lines);
+    }
+
+    /// <summary>The ids of instance.json's projects whose entry still holds one of <see cref="SharedKeys"/>; none if it won't read.</summary>
+    static HashSet<string> Unsplit(string instanceJson)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(instanceJson), null,
+                new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (node is not System.Text.Json.Nodes.JsonObject root) return ids;
+            var projects = root.FirstOrDefault(k => string.Equals(k.Key, "projects", StringComparison.OrdinalIgnoreCase)).Value;
+            if (projects is not System.Text.Json.Nodes.JsonArray list) return ids;
+            foreach (var entry in list.OfType<System.Text.Json.Nodes.JsonObject>())
+                if (entry.FirstOrDefault(k => string.Equals(k.Key, "id", StringComparison.OrdinalIgnoreCase)).Value is System.Text.Json.Nodes.JsonValue v
+                    && v.TryGetValue<string>(out var id)
+                    && entry.Any(k => SharedKeys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)))
+                    ids.Add(id);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        return ids;
+    }
+
     /// <summary>AGE-0003: saved agents from the instance's <c>agents/&lt;project id&gt;/&lt;id&gt;.json</c> into their project's
     /// <see cref="AgentStore.Folder"/>, a folder each, and Fettle's chats from <c>agents/~bench/&lt;id&gt;.json</c> into their
     /// project's <see cref="AgentStore.ChatsFolder"/> (a chat of no project, or of one this instance doesn't list, into

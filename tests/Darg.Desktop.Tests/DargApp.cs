@@ -126,11 +126,17 @@ public sealed class DargApp : IDisposable
     /// <summary>The card as it is on disk now.</summary>
     public Card Read(string id) => BoardStore.ReadCards(BoardFolder).Single(c => c.Id == id);
 
+    /// <summary>Whether <see cref="Start"/> leaves instance.json as the test wrote it, project settings and all, for the app's
+    /// own first-start move to take (PRO-0004's <c>ProjectSettingsMoveTests</c>). Off, Start moves them first, as a real
+    /// instance is once it has started, so the footer opens on the project's own line rather than on what moved.</summary>
+    public bool OldInstanceJson { get; set; }
+
     /// <summary>Open the app on this instance: the main window, shown, with its view model.</summary>
     public async Task Start()
     {
         Be();
         Sandbox.Check();
+        if (!OldInstanceJson) ProjectData.MoveSettings(Home);
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         // the shared usage meter outlives a test: it starts empty, as a new process does, and reads this instance's usage.json
         UsageMeter.Shared.Forget();
