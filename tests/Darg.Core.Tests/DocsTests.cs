@@ -198,6 +198,23 @@ public sealed class DocsTests
         Assert.True(plans.Count == 0, "plans not in docs/README.md: " + string.Join(", ", plans));
     }
 
+    /// <summary>PRO-0012: a project's own settings live in its project.json, so no current doc or the project's CLAUDE.md says the
+    /// shared ones (preview, commit rules, saved commands...) are in instance.json, and the guide lists every field the file reads.</summary>
+    [Fact]
+    public void Shared_project_settings_are_said_to_live_in_project_json_and_the_guide_lists_its_fields()
+    {
+        var shared = new Regex(@"`(?:preview|commits|commands|features|github)`[^.\n]{0,40}\bin `?instance\.json", RegexOptions.IgnoreCase);
+        var files = CurrentDocs().Append(Path.Combine(Root(), "CLAUDE.md"));
+        var bad = files.SelectMany(f => shared.Matches(File.ReadAllText(f)).Select(m => $"{Path.GetFileName(f)}: {m.Value}")).ToList();
+        Assert.True(bad.Count == 0, "shared settings said to live in instance.json: " + string.Join("; ", bad));
+
+        var guide = File.ReadAllText(Path.Combine(Docs(), "guide.md"));
+        var section = guide[guide.IndexOf("### Project file", StringComparison.Ordinal)..];
+        var missing = new[] { "version", "id", "name", "color", "commands", "commits", "preview", "github", "features", "repos" }
+            .Where(k => !section.Contains($"`{k}`")).ToList();
+        Assert.True(missing.Count == 0, "guide.md's Project file section lacks: " + string.Join(", ", missing));
+    }
+
     /// <summary>The Android plan (WOR-0180) is the first plan file: it must parse, name every Android card with a live id, and
     /// carry the blockers the board has (AND-0004, 0005, 0007, 0008 and 0009 wait on the scaffold or on each other), with its
     /// two cards the board lacked (Needs you; pairing in the phone app).</summary>

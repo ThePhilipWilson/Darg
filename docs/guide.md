@@ -106,7 +106,7 @@ Everything GitHub shows about the project's repos, so the browser isn't needed (
 
 ## Preview
 
-The Site section: a web view of the project's dev server, from `preview` in `instance.json`, else the first repo with a `dev` script in `package.json`. The server runs in its own job so it stops with the app.
+The Site section: a web view of the project's dev server, from `preview` in the project's `project.json` (see [project.json](#project-file)), else the first repo with a `dev` script in `package.json`. The server runs in its own job so it stops with the app.
 
 ## Terminal
 
@@ -139,7 +139,25 @@ The header's 🎨 button opens it.
 
 ## Setup
 
-The instance's projects, per-project features as tick boxes, folders, repos, saved commands, commit rules, boards and docs. Saving rebuilds only the projects that changed. A project's commit rules map a folder to `push`, `commit`, `ask` or `never` as `rule folder` lines; the deepest folder holding the work wins, and agents are told the rule.
+The instance's projects, in two parts per project: **Shared with the repo** (name, colour, features as tick boxes, saved commands, commit rules; written to the project's [project.json](#project-file)) and **This machine** (folders, repos, boards, docs and the settings that stay in `instance.json`). Open project.json opens the file. Saving rebuilds only the projects that changed, and a shared setting you left alone is taken from the file as it is then, so a pull meanwhile isn't undone. A project's commit rules map a folder to `push`, `commit`, `ask` or `never` as `rule folder` lines; the deepest folder holding the work wins, and agents are told the rule. A folder added in Setup that holds a project.json is that project (same id); a repo of the project that isn't on this machine can be cloned from Setup.
+
+### Project file
+
+`.darg/project.json` in the project's first repo; the one place the fields are listed. Comments and trailing commas are allowed, keys Darg doesn't know are kept, and a file that can't be read is reported and left as it is.
+
+| Field | Holds |
+|---|---|
+| `version` | The file's format, 1. |
+| `id` | The project's id, which its agents, chats, artifact links and phone notifications use. A file with another project's id is left unread. |
+| `name`, `color` | The tab's name and its colour as `#rrggbb`. |
+| `features` | The sections the project uses; empty means all. |
+| `commands` | Saved commands: `name`, `command`, `cwd` (relative to a repo) and an optional `os` (`windows`, `mac`; none runs everywhere). |
+| `commits` | Commit rules: a repo's folder name, `docs` or `boards`, plus any path under it (`Site/public`), to `push`, `commit`, `ask` or `never`. |
+| `preview` | The dev server for the Site section: `command`, `cwd` (relative to a repo) and `url`. Edited in the file; Setup shows what it holds. |
+| `github` | The GitHub account the project's `gh` calls use. |
+| `repos` | Each repo's `folder` name and `remote` URL, the first holding the file. Never a path. |
+
+`instance.json` keeps what is about this machine: each project's `id`, its repo paths in the same order, `boards`, `notes` and `docs`, and the settings not shared (`mcp`, `maxAgents`, `autoContinue`, `fullPictures`, `sync`, `plugins`), plus the instance's own tools, shell, push and remote. If both files carry a setting, `project.json` wins. The first start moves a project's settings across, keeping `instance.json.bak`; a project with no repo here keeps them in `instance.json`.
 
 ## Fettle
 
