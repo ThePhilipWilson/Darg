@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia;
 using System;
+using System.Linq;
 using Avalonia.VisualTree;
 
 namespace Darg.Desktop;
@@ -119,6 +120,19 @@ public partial class MainWindow : Window
     {
         var vm = _vm;
         Views.TabDrag.Attach(ProjectTabs, vm.MoveProject);
+        // WOR-0267: the wheel scrolls the tab strip sideways (it has no scrollbar), and the picked tab is kept in view
+        ProjectTabs.PointerWheelChanged += (_, e) =>
+        {
+            var sv = ProjectTabs.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (sv is null || sv.Extent.Width <= sv.Viewport.Width) return;
+            var d = e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X;
+            sv.Offset = sv.Offset.WithX(Math.Clamp(sv.Offset.X - d * 60, 0, sv.Extent.Width - sv.Viewport.Width));
+            e.Handled = true;
+        };
+        ProjectTabs.SelectionChanged += (_, _) =>
+        {
+            if (ProjectTabs.SelectedItem is { } picked) ProjectTabs.ScrollIntoView(picked);
+        };
         if (RestartButton.Flyout is Flyout restart)
             restart.Opening += (_, _) =>
             {

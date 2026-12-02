@@ -31,7 +31,7 @@ public class HeaderHoverTests
             foreach (var label in new[] { "Tools", "Settings", "Setup" }.Append("RESTART"))
             {
                 var button = app.Window.GetVisualDescendants().OfType<Button>().First(b =>
-                    label == "RESTART" ? b.Name == "RestartButton" : b.Content is string s && s.EndsWith(label));
+                    label == "RESTART" ? b.Name == "RestartButton" : Avalonia.Automation.AutomationProperties.GetName(b) == label);
                 var presenter = button.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
                 var before = (Paint(presenter.Background), Paint(presenter.Foreground), presenter.Bounds);
 
@@ -46,5 +46,26 @@ public class HeaderHoverTests
                 Assert.True(before == after, $"{theme.Id}/{label}: hovering changed it from {before} to {after}");
             }
         }
+    }
+}
+
+/// <summary>WOR-0267: Settings, Setup and Tools are icon-only with a tooltip, and the project tab strip scrolls rather than clipping.</summary>
+public class TopBarTests
+{
+    [AvaloniaFact]
+    public async Task Header_buttons_are_icons_with_tips_and_tabs_scroll()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        foreach (var name in new[] { "Settings", "Setup", "Tools" })
+        {
+            var b = app.Window.GetVisualDescendants().OfType<Button>().First(x => Avalonia.Automation.AutomationProperties.GetName(x) == name);
+            var text = (string)b.Content!;
+            Assert.True(text.Length <= 2, $"{name} should be an icon only, was '{text}'");
+            Assert.Contains(name, ToolTip.GetTip(b)?.ToString());
+        }
+        var tabs = app.Window.FindControl<ListBox>("ProjectTabs")!;
+        var sv = tabs.GetVisualDescendants().OfType<ScrollViewer>().First();
+        Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, sv.HorizontalScrollBarVisibility);
     }
 }
