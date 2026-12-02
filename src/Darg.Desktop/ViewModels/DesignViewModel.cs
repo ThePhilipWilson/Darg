@@ -49,6 +49,8 @@ public sealed partial class DesignViewModel : ObservableObject
     public Action<string>? OpenReport { get; set; }
     /// <summary>The boards changed on disk (cards were made): the Board section reads them again.</summary>
     public Action? BoardsChanged { get; set; }
+    /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after.</summary>
+    public CardMaking CardMaking { get; set; } = new();
     /// <summary>The project's reports folder, for the Log (null without agents).</summary>
     public string? ReportsFolder { get; set; }
 
@@ -501,12 +503,12 @@ public sealed partial class DesignViewModel : ObservableObject
     /// <summary>Make a plan's ticked cards on its story board (WOR-0177, <see cref="PlanStore.MakeCards"/>), then read the plans
     /// and boards again. Open questions need a second press (<paramref name="confirmOpen"/>). Sets <see cref="Status"/> to
     /// what happened, or why nothing did.</summary>
-    public PlanStore.MadeCards Make(string file, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked = false) =>
-        Making([file], boards => PlanStore.MakeCards(file, boards, only, confirmOpen, skipBlocked));
+    public Task<PlanStore.MadeCards> Make(string file, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked = false) =>
+        Making([file], boards => CardMaking.PlanCards(file, boards, only, confirmOpen, skipBlocked));
 
     /// <summary>Make all (WOR-0201, <see cref="PlanStore.MakeAll"/>): every ticked card of a project plan's features' plans,
     /// each on its feature's board, in Blocked by order across them; then the plans that changed are committed.</summary>
-    public PlanStore.MadeCards MakeAll(string file, bool confirmOpen, bool skipBlocked = false)
+    public Task<PlanStore.MadeCards> MakeAll(string file, bool confirmOpen, bool skipBlocked = false)
     {
         IReadOnlyList<string> files;
         try
@@ -516,18 +518,18 @@ public sealed partial class DesignViewModel : ObservableObject
             files = project is null ? [file] : PlanStore.FeaturePlans(project, plans).Prepend(project).Select(p => p.File).ToList();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { files = [file]; }
-        return Making(files, boards => PlanStore.MakeAll(file, boards, confirmOpen, skipBlocked));
+        return Making(files, boards => CardMaking.PlanAll(file, boards, confirmOpen, skipBlocked));
     }
 
     /// <summary>Run a make, then say what happened (or why nothing did) in <see cref="Status"/>, commit each plan that got
     /// ids, and read the plans and boards again.</summary>
-    PlanStore.MadeCards Making(IReadOnlyList<string> files, Func<string, PlanStore.MadeCards> make)
+    async Task<PlanStore.MadeCards> Making(IReadOnlyList<string> files, Func<string, Task<PlanStore.MadeCards>> make)
     {
         PlanStore.MadeCards result;
         try
         {
             if (_config.Boards is not { Length: > 0 } boards) throw new InvalidOperationException($"{_config.Name} has no boards folder.");
-            result = make(boards);
+            result = await make(boards);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
@@ -810,11 +812,11 @@ public sealed partial class PlanPage : ObservableObject
     /// <summary>One press makes the ticked cards, or with some that can't be made, the rest of them. With questions still
     /// open the first press only says so and the second makes them.</summary>
     [RelayCommand]
-    void MakeCards()
+    async Task MakeCards()
     {
         var only = Cards.Where(c => c.Proposed && c.Ticked).Select(c => c.Title).ToList();
         if (only.Count == 0) return;
-        var result = _owner.Make(File, only, Confirming, skipBlocked: CantCount > 0);
+        var result = await _owner.Make(File, only, Confirming, skipBlocked: CantCount > 0);
         Confirming = result.NeedsConfirm;
         NotifyMake();
     }
@@ -855,10 +857,10 @@ public sealed partial class PlanPage : ObservableObject
     }
 
     [RelayCommand]
-    void MakeAll()
+    async Task MakeAll()
     {
         if (!CanMakeAll) return;
-        var result = _owner.MakeAll(File, ConfirmingAll, skipBlocked: _all.Cant.Count > 0);
+        var result = await _owner.MakeAll(File, ConfirmingAll, skipBlocked: _all.Cant.Count > 0);
         ConfirmingAll = result.NeedsConfirm;
         RecheckAll();
     }

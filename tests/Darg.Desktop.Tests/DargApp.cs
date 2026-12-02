@@ -340,6 +340,7 @@ public sealed class DargApp : IDisposable
         foreach (var p in Main.Projects.ToList()) p.Close();
         foreach (var a in Main.Mascot.Live().ToList()) a.Shut();
         Main.Mascot.Close(); // and its spare session (WOR-0235)
+        Main.Sync.Dispose(); // no push on this close (AUT-0005): the test's remote may be gone already
         _window.Close();
         _window = null;
         Dispatcher.UIThread.RunJobs();

@@ -1,0 +1,261 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Avalonia.Headless.XUnit;
+using Darg.Core;
+using Darg.Desktop.ViewModels;
+
+namespace Darg.Desktop.Tests;
+
+/// <summary>AUT-0005: making a card pulls first (at most 3 s, none when offline) and syncs straight after, whichever way the
+/// card is made; closing commits and pushes, waiting up to 10 s with "Pushing…" showing. The quiet time and the timer are
+/// left at their defaults (30 s, 5 min), so only the trigger under test can have pushed.</summary>
+public class AutoSyncCardTests
+{
+    static readonly (string, string)[] Never = [];
+    /// <summary>For the tests of pulling first: the pull may take up to 20 s, not 3, so a machine busy with other suites
+    /// can't make the round miss its time (the 3 s itself is A_slow_pull_holds_the_card_back_no_more_than_3_seconds's).</summary>
+    static readonly (string, string)[] Patient = [("DARG_SYNC_CARD_MS", "20000")];
+
+    /// <summary>A description new-card takes (amber or better).</summary>
+    const string Described = "**What is wanted:** count every coin in the jar and write the total on the label, so we know how much there is " +
+                             "before the bank trip.\n**Where:** `src/Coins.cs`\n**Done when:** the total matches the bank's count.";
+
+    /// <summary>The other machine makes a card and pushes it, so the remote is ahead of this machine.</summary>
+    static Card MacMakes(AutoSyncTests.Setup s, string title)
+    {
+        var card = BoardStore.Create(s.MacBoard, title, "");
+        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        return card;
+    }
+
+    static string Number(string id) => id[(id.IndexOf('-') + 1)..];
+
+    /// <summary>The card the PC made: numbered after the Mac's (so it pulled first), with the Mac's beside it here, and on the
+    /// remote within moments (so a round ran straight after, not after the 30 s quiet time).</summary>
+    static async Task MadeAfterPull(DargApp app, AutoSyncTests.Setup s, Card mac, string id)
+    {
+        Assert.True(int.Parse(Number(mac.Id)) + 1 == int.Parse(Number(id)),
+            $"made {id} beside the Mac's {mac.Id}; the last round here ended {s.Target.State?.Text} at {s.Target.LastEnded:HH:mm:ss.fff}, {s.Target.Rounds} rounds");
+        Assert.Contains(BoardStore.ReadCards(s.PcBoard), c => c.Id == mac.Id);
+        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == id);
+        await app.Until(() => s.Machines.OnRemote($"tasks/Main/items/{made.File}") is not null, $"{id} on the remote right after it was made", 15);
+    }
+
+    [AvaloniaFact]
+    public async Task New_card_with_the_remote_ahead_pulls_first_and_pushes_after()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Patient);
+        await s.Opened();
+        var mac = MacMakes(s, "weigh the coins");
+
+        var reply = JsonNode.Parse(await app.Api("new-card", new
+        {
+            project = "proj", title = "count the coins",
+            description = Described,
+        }))!;
+
+        await MadeAfterPull(app, s, mac, (string)reply["id"]!);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task The_phone_s_quick_add_pulls_first_too()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Patient);
+        await s.Opened();
+        var mac = MacMakes(s, "weigh the coins");
+
+        var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "count the coins", board = "Main", column = "In Progress" }))!;
+
+        await MadeAfterPull(app, s, mac, (string)reply["id"]!);
+    }
+
+    [AvaloniaFact]
+    public async Task A_card_made_with_Card_on_the_board_pulls_first()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Patient);
+        await s.Opened();
+        var mac = MacMakes(s, "weigh the coins");
+
+        s.Board.NewCardCommand.Execute(null);
+        var editor = s.Board.Editor!;
+        editor.Title = "count the coins";
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(s.Board.Editor);
+        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Title == "count the coins");
+        await MadeAfterPull(app, s, mac, made.Id);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task A_note_s_ticket_pulls_first()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Patient);
+        await s.Opened();
+        var mac = MacMakes(s, "weigh the coins");
+
+        var notes = s.Proj.Notes!;
+        notes.NewNoteCommand.Execute(null);
+        notes.Editor!.Text = "count the coins in the jar";
+        await notes.Editor.MakeTicketCommand.ExecuteAsync(null);
+
+        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id != mac.Id && c.Id != s.Card.Id);
+        await MadeAfterPull(app, s, mac, made.Id);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task Make_cards_on_a_plan_pulls_first()
+    {
+        using var app = DargApp.Make();
+        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
+        File.WriteAllText(Path.Combine(design, "coins.md"), """
+            ---
+            kind: feature
+            status: draft
+            board: Main
+            ---
+            # Coins
+
+            ## Goals
+            - Know how much is in the jar.
+
+            ## Cards
+
+            ### Count the coins
+            Count every coin in the jar and say the total.
+            **Where:** `src/Coins.cs`
+            **Done when:** the total matches the bank's count.
+            """.ReplaceLineEndings("\r\n"));
+        using var s = await AutoSyncTests.Make(app, Patient);
+        await s.Opened();
+        var mac = MacMakes(s, "weigh the coins");
+
+        var made = JsonNode.Parse(await app.Api("plan-cards", new { project = "proj", plan = "coins" }))!;
+
+        await MadeAfterPull(app, s, mac, (string)made["made"]![0]!["id"]!);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task A_card_made_offline_is_made_at_once_and_left_to_push()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Never, beforeStart: s => Offline(app, s));
+        await app.Until(() => s.Target.State?.Kind == SyncKind.Offline, "the round at open to find the remote gone");
+
+        var clock = Stopwatch.StartNew();
+        var reply = JsonNode.Parse(await app.Api("new-card", new
+        {
+            project = "proj", title = "count the coins",
+            description = Described,
+        }))!;
+        clock.Stop();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"made in {clock.Elapsed.TotalSeconds:0.0} s");
+        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == (string)reply["id"]!);
+        // the round after commits it, and it waits to go
+        await app.Until(() => s.Machines.Pc.Git("log", "--format=%s", "-1").Contains("new card") && !s.Target.Running, "the new card committed here");
+        Assert.Equal(SyncKind.Offline, s.Target.State!.Kind);
+        Assert.Null(s.Machines.OnRemote($"tasks/Main/items/{made.File}"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_slow_pull_holds_the_card_back_no_more_than_3_seconds()
+    {
+        // a remote that takes its time (a train's network): the card is made after 3 s and the round carries on
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Never);
+        await s.Opened();
+        using var sync = new AutoSync(AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1) });
+        var release = new ManualResetEventSlim();
+        sync.Add(new AutoSync.Target("slow", s.Machines.Pc.Darg, DargRemote.Branch, () =>
+        {
+            release.Wait(TimeSpan.FromSeconds(20));
+            return (SyncRound.Run(new SyncRequest(s.Machines.Pc.Darg, DargRemote.Branch) { On = false }), "");
+        }));
+        var making = new CardMaking { Before = () => sync.BeforeCard("slow"), After = () => sync.AfterCard("slow") };
+
+        var clock = Stopwatch.StartNew();
+        var card = await making.Create(s.PcBoard, "count the coins");
+        clock.Stop();
+
+        Assert.InRange(clock.Elapsed.TotalSeconds, 2.5, 4.5);
+        Assert.True(File.Exists(Path.Combine(s.PcBoard, "items", card.File)));
+        Assert.True(sync["slow"]!.Running, "the round still going");
+        release.Set();
+        await app.Until(() => !sync["slow"]!.Running, "the slow round and the one after the card to end");
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_with_a_change_pushes_it_before_the_window_goes()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Never);
+        await s.Opened();
+        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
+        var window = app.Window;
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        window.Close();
+
+        Assert.False(closed, "the window went before the push");
+        Assert.StartsWith("Pushing…", app.Main.Pushing);
+        await DargApp.Wait(() => closed, "the window to close once pushed", 15);
+        Assert.Contains("**Status:** In Progress", s.Machines.OnRemote(s.CardFile));
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_offline_commits_the_change_and_closes_anyway()
+    {
+        using var app = DargApp.Make();
+        using var s = await AutoSyncTests.Make(app, Never);
+        await s.Opened();
+        Offline(app, s);
+        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
+        var window = app.Window;
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        window.Close();
+
+        await DargApp.Wait(() => closed, "the window to close with the remote gone", 15);
+        // committed here, counted to push when this machine next opens
+        Assert.Contains("1 card changed", s.Machines.Pc.LastMessage());
+        Assert.Equal("", s.Machines.Pc.Git("status", "--porcelain", "--", "tasks"));
+        Assert.Contains("**Status:** Backlog", s.Machines.OnRemote(s.CardFile));
+    }
+
+    [Fact]
+    public void Only_CardMaking_calls_what_makes_a_card()
+    {
+        // AUT-0005: every way the app makes a card goes through CardMaking, so each pulls first and syncs after; a new way
+        // that calls Core's makers directly fails here
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Darg.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        var src = Path.Combine(root.FullName, "src", "Darg.Desktop");
+        string[] makers = ["BoardStore.Create(", "BoardLayouts.Add(", "NoteStore.MakeTicket(", "PlanStore.MakeCards(", "PlanStore.MakeAll("];
+        var calls = Directory.GetFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && Path.GetFileName(f) != "CardMaking.cs")
+            .SelectMany(f => File.ReadLines(f).Select((line, i) => (f, i, line)))
+            .Where(x => makers.Any(m => x.line.Contains(m)) && !x.line.TrimStart().StartsWith("///") && !x.line.TrimStart().StartsWith("//"))
+            .Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}: {x.line.Trim()}")
+            .ToList();
+        Assert.Empty(calls);
+    }
+
+    /// <summary>The remote stops answering: origin's GitHub URL now leads to a folder that isn't there (fake gh still says
+    /// private, so the round tries and finds it gone).</summary>
+    static void Offline(DargApp app, AutoSyncTests.Setup s)
+    {
+        AutoSyncTests.Git(app.Repo, "config", "--unset", $"url.{s.Machines.Remote.Replace('\\', '/')}.insteadOf");
+        AutoSyncTests.Git(app.Repo, "config", $"url.{Path.Combine(app.Folder, "gone", "remote.git").Replace('\\', '/')}.insteadOf", AutoSyncTests.Origin);
+    }
+}

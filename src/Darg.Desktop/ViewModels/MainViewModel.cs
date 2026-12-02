@@ -78,7 +78,7 @@ public partial class MainViewModel : ObservableObject
         }
         _openArtifact = file => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
-        Restart = new RestartViewModel(BusyAgents, SaveAll);
+        Restart = new RestartViewModel(BusyAgents, SaveAll) { PushFirst = PushBeforeClosing };
         StartPush(config.Push); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
@@ -231,6 +231,9 @@ public partial class MainViewModel : ObservableObject
     ProjectViewModel Make(ProjectConfig p)
     {
         var vm = new ProjectViewModel(p);
+        // AUT-0005: a card is made after a pull and synced straight after
+        vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
+        vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
         // WOR-0264: a board counts as seen only while the person is looking at it here
         if (vm.Board is { } board) board.OnScreen = () => WindowActive && vm == Selected && vm.OnBoard;
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProjectViewModel.StatusLine) && vm == Selected) OnPropertyChanged(nameof(FooterLine)); };
@@ -783,6 +786,10 @@ public partial class ProjectViewModel : ObservableObject
     static Color Mix(Color a, Color b, double t) => Color.FromRgb(
         (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
 
+    /// <summary>How the project's cards are made (AUT-0005): every way of making one goes through it, and MainViewModel has
+    /// it sync before and after.</summary>
+    public CardMaking CardMaking { get; } = new();
+
     public ProjectViewModel(ProjectConfig config)
     {
         Config = config;
@@ -794,7 +801,7 @@ public partial class ProjectViewModel : ObservableObject
         Context = new ContextViewModel(config);
         if (config.Uses(Features.Board))
         {
-            Board = new BoardViewModel(config);
+            Board = new BoardViewModel(config) { CardMaking = CardMaking };
             // the footer names the board on screen, so it follows the pick and the All board (WOR-0214)
             Board.PropertyChanged += (_, e) =>
             {
@@ -820,6 +827,7 @@ public partial class ProjectViewModel : ObservableObject
         if (PlanStore.FolderFor(config) is { } plans)
             Design = new DesignViewModel(config, plans)
             {
+                CardMaking = CardMaking,
                 AgentFor = id => Agents?.ForCard(id),
                 ReportsFolder = Reports?.Folder,
                 OpenReport = file => { if (Reports is null) return; _ = Reports.Show(file); Section = Section.Reports; },
@@ -840,13 +848,14 @@ public partial class ProjectViewModel : ObservableObject
         if (config.Uses(Features.Notes) && config.NotesFolder() is { } notes)
             Notes = new NotesViewModel(notes, config.Boards)
             {
+                CardMaking = CardMaking,
                 // tickets land on the inbox board, and Haiku moves each to its story's board (WOR-0087)
                 TicketBoard = () => Board?.InboxFolder,
                 Ticketed = (board, id, retitled) => Board?.PlaceLater(board, id, retitled),
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config);
-        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder);
+        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder) { CardMaking = CardMaking };
         if (config.Uses(Features.Preview) && Core.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background

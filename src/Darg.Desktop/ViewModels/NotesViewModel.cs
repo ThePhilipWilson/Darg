@@ -82,6 +82,8 @@ public partial class NotesViewModel : ObservableObject
     public string? Boards { get; }
     /// <summary>Set by the project: the board folder a note's ticket goes to (null when there's none).</summary>
     public Func<string?>? TicketBoard { get; set; }
+    /// <summary>How tickets are made (AUT-0005): the project's, which syncs before and after.</summary>
+    public CardMaking CardMaking { get; set; } = new();
     /// <summary>Set by the project: show a card on the board by its ID.</summary>
     public Action<string>? OpenTicket { get; set; }
     public ObservableCollection<NoteColumn> Columns { get; } = [];
@@ -625,7 +627,7 @@ public partial class NoteEditor : ObservableObject
     }
 
     [RelayCommand]
-    void MakeTicket()
+    async Task MakeTicket()
     {
         var board = _wall.TicketBoard?.Invoke();
         if (board is null) { Error = "This project has no board to put a ticket on."; return; }
@@ -633,7 +635,7 @@ public partial class NoteEditor : ObservableObject
         try
         {
             var note = Current();
-            var (_, card) = NoteStore.MakeTicket(_wall.Folder, note, board);
+            var (_, card) = await _wall.CardMaking.Ticket(_wall.Folder, note, board);
             _wall.Retitle(board, card, note.Text);
             _wall.Saved($"Made {card.Id}: {card.Title}");
         }

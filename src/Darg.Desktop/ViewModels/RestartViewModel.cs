@@ -12,6 +12,10 @@ public partial class RestartViewModel : ObservableObject
 {
     readonly Func<IReadOnlyList<string>> _busyAgents;
     readonly Action _saveAll;
+
+    /// <summary>What runs before restarting, once everything is saved (AUT-0005: each synced <c>.darg</c> committed and
+    /// pushed, waited on for up to 10 seconds with "Pushing…" showing), since the restart's own close can't wait.</summary>
+    public Func<Task>? PushFirst { get; set; }
     readonly string _install;
     static string FailedFile => Path.Combine(InstanceConfig.Folder(), "update-failed.txt");
     static string HelperFile => Path.Combine(InstanceConfig.Folder(), "restart.ps1");
@@ -230,13 +234,13 @@ public partial class RestartViewModel : ObservableObject
     static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
 
     [RelayCommand]
-    void Restart() => Go(staging: null);
+    Task Restart() => Go(staging: null);
 
     [RelayCommand]
     async Task Update()
     {
         if (Building || Source is null) return;
-        if (Built && !StaleBuild) { Go(Updater.StagingFolder(_install)); return; }
+        if (Built && !StaleBuild) { await Go(Updater.StagingFolder(_install)); return; }
         // a first build, or a rebuild over a staged one the repo has moved past (Build clears the staging folder first)
         Built = false; StaleBuild = false;
         Building = true; Failure = ""; Status = $"Building from {Source}…";
@@ -274,7 +278,7 @@ public partial class RestartViewModel : ObservableObject
 
     /// <summary>Restart into the built update even though the repo has changed since.</summary>
     [RelayCommand]
-    void UseBuilt() { if (Built && !Building) Go(Updater.StagingFolder(_install)); }
+    async Task UseBuilt() { if (Built && !Building) await Go(Updater.StagingFolder(_install)); }
 
     [RelayCommand]
     void Dismiss() { Failure = ""; Forget(); }
@@ -284,7 +288,7 @@ public partial class RestartViewModel : ObservableObject
     /// <summary>Restart: name agents mid-turn first (a second click goes ahead), then start the helper
     /// outside Darg's job and close. The helper waits for Darg to go, copies the new build in
     /// if there is one, and starts it again.</summary>
-    void Go(string? staging)
+    async Task Go(string? staging)
     {
         if (!Armed) { Refresh(); if (HasWarning) { Armed = true; return; } }
         var exe = Environment.ProcessPath ?? Path.Combine(_install, Updater.ExeName);
@@ -303,6 +307,14 @@ public partial class RestartViewModel : ObservableObject
             return;
         }
         _saveAll();
+        if (PushFirst is { } push)
+        {
+            // the lifetime's shutdown closes the window without letting it wait, so the push goes first (AUT-0005)
+            Status = "Pushing…";
+            try { await push(); }
+            catch (Exception e) when (e is IOException or InvalidOperationException) { }
+            _saveAll(); // what agents wrote meanwhile
+        }
         ExitLog.Write(InstanceConfig.Folder(), staging is null ? "restart asked from the ⟳ menu" : "update asked from the ⟳ menu: the new build goes in as Darg restarts"); // WOR-0258
         if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
     }

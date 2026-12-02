@@ -50,6 +50,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>Set by the project: start an agent on a card. Passed: the card's file path, the ids of cards
     /// other agents are being started on at the same time, and whether to show the agent.</summary>
     public Action<Card, string, IReadOnlyList<string>, bool, string?>? WorkOn { get => _parent is null ? field : _parent.WorkOn; set; }
+    /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after; every row uses the root's.</summary>
+    public CardMaking CardMaking { get => _parent is null ? field : _parent.CardMaking; set; } = new();
     /// <summary>Set by the project: start an agent that QAs a card in QA (WOR-0108): the card's file path.</summary>
     public Action<Card, string>? RunQa { get => _parent is null ? field : _parent.RunQa; set; }
     /// <summary>Picked card ids. Only ever cards that are showing: a filter that hides one unpicks it, so a
@@ -1379,11 +1381,11 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>Make a card for work that starts without one (a drafted README) and start an agent on it, so
     /// the work is on the board. False when the project has no board to put it on.</summary>
-    public bool StartNewCard(string title, string description, string repo)
+    public async Task<bool> StartNewCard(string title, string description, string repo)
     {
         if (Folder is null || !File.Exists(Path.Combine(Folder, "board.json"))) return false;
         Card card;
-        try { card = BoardStore.Create(Folder, title, description, [$"repo:{Path.GetFileName(repo.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}"]); }
+        try { card = await CardMaking.Create(Folder, title, description, [$"repo:{Path.GetFileName(repo.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}"]); }
         catch (Exception e) { Status = $"Couldn't make the card: {e.Message}"; return false; }
         Reload();
         StartWork(card, [], show: false, reload: true);
@@ -2211,17 +2213,23 @@ public partial class CardEditor : ObservableObject
 
     IEnumerable<string> LabelList() => LabelsText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
+    bool _saving;
+
     [RelayCommand]
-    void Save()
+    async Task Save()
     {
-        if (_board.Folder is null) return;
+        if (_board.Folder is null || _saving) return;
         if (Title.Trim().Length == 0) { Error = "A card needs a title."; return; }
         if (BlockersError(_card?.Id) is { } blockError) { Error = blockError; return; }
         try
         {
             if (_card is null)
             {
-                var made = BoardStore.Create(_board.Folder, Title, Description, LabelList(), Priority, Type);
+                // a new card pulls first (up to 3 s), so its id follows the other machine's cards (AUT-0005)
+                _saving = true;
+                Card made;
+                try { made = await _board.CardMaking.Create(_board.Folder, Title, Description, LabelList(), Priority, Type); }
+                finally { _saving = false; }
                 SaveBlockers(_board.Folder, made.Id, []);
                 // a card made on the inbox goes on to the story board Haiku says it fits (WOR-0087)
                 _board.PlaceLater(_board.Folder, made.Id);

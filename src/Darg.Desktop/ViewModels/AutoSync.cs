@@ -20,11 +20,20 @@ public sealed class AutoSync : IDisposable
     {
         public static Timings Default { get; } = new(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(3));
 
+        /// <summary>How long making a card waits for the pull before it (AUT-0005; the plan's "given at most 3 seconds").</summary>
+        public TimeSpan CardWait { get; init; } = TimeSpan.FromSeconds(3);
+        /// <summary>How long closing waits for the push (AUT-0005; the close Question's "up to 10 seconds").</summary>
+        public TimeSpan CloseWait { get; init; } = TimeSpan.FromSeconds(10);
+
         public static Timings FromEnvironment() => new(
             Read("DARG_SYNC_SECONDS", 1000) ?? Default.Every,
             Read("DARG_SYNC_GAP_MS", 1) ?? Default.Gap,
             Read("DARG_SYNC_QUIET_MS", 1) ?? Default.Quiet,
-            Default.Stagger);
+            Default.Stagger)
+        {
+            // tests of "pulled first" lengthen it, so a machine busy with other suites can't make the round miss 3 s
+            CardWait = Read("DARG_SYNC_CARD_MS", 1) ?? Default.CardWait,
+        };
 
         static TimeSpan? Read(string name, double msPer) =>
             double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0
@@ -34,7 +43,7 @@ public sealed class AutoSync : IDisposable
     /// <summary>Why a round was asked for. <see cref="Switch"/> and <see cref="Focus"/> give way to a round that ended within
     /// the gap (or one running); <see cref="Changes"/> runs only when the folder has something uncommitted, so the files a
     /// pull wrote don't start another round.</summary>
-    public enum Trigger { Open, Switch, Focus, Timer, Changes, Asked }
+    public enum Trigger { Open, Switch, Focus, Timer, Changes, Asked, Card }
 
     /// <summary>One folder to sync: a key (a project's id), the folder (a worktree or repo of its own), its branch, the round
     /// itself (called off the UI thread: a project's is <see cref="DargSync.Round"/>, which reads where it pushes with git
@@ -64,6 +73,23 @@ public sealed class AutoSync : IDisposable
         internal DispatcherTimer? Quiet;
         internal DispatcherTimer? Opening;
         internal bool Gone;
+        /// <summary>Rounds started, counting skipped ones: a waiter waits for the end of the round with its number.</summary>
+        internal long Started;
+        internal readonly List<(long Round, TaskCompletionSource Done)> Waiting = [];
+
+        /// <summary>A task that ends when round <paramref name="round"/> (or a later one) has ended.</summary>
+        internal Task EndOf(long round)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Waiting.Add((round, done));
+            return done.Task;
+        }
+
+        /// <summary>A round ended: its waiters (every one, when the target goes) are let go.</summary>
+        internal void Ended(bool all = false)
+        {
+            foreach (var w in Waiting.Where(w => all || w.Round <= Started).ToList()) { Waiting.Remove(w); w.Done.TrySetResult(); }
+        }
     }
 
     readonly Dictionary<string, Target> _targets = new(StringComparer.OrdinalIgnoreCase);
@@ -106,6 +132,7 @@ public sealed class AutoSync : IDisposable
     {
         if (!_targets.Remove(key, out var t)) return;
         t.Gone = true;
+        t.Ended(all: true);
         Unwatch(t);
         t.Opening?.Stop();
     }
@@ -143,11 +170,62 @@ public sealed class AutoSync : IDisposable
         }
         if (!ProjectData.IsSynced(t.Folder)) return; // not on its own branch (yet): nothing to sync
         t.Running = true;
+        t.Started++;
         try { t.Before?.Invoke(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // the round goes on; what was typed stays typed
         var onlyIfChanged = why == Trigger.Changes;
         Task.Run(() => Round(t, onlyIfChanged, () => Dispatcher.UIThread.Post(() => Began(t)))).ContinueWith(done =>
             Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
+    }
+
+    // ----- around making a card, and closing (AUT-0005) -----
+
+    /// <summary>A card is about to be made in <paramref name="key"/>'s project: pull first, so the next id is worked out from
+    /// the other machine's cards too (the project plan's answer on id clashes). Ends when the round running now, or one started
+    /// for this, has ended, or after <see cref="Timings.CardWait"/> (the round carries on). Finished at once when there is
+    /// nothing to pull: no such target, not on its own branch, or its last round found the remote unreachable.</summary>
+    public Task BeforeCard(string? key)
+    {
+        if (_disposed || key is null || !_targets.TryGetValue(key, out var t) || t.Gone) return Task.CompletedTask;
+        if (t.State?.Kind == SyncKind.Offline) return Task.CompletedTask;
+        if (!t.Running)
+        {
+            Run(t, Trigger.Card);
+            if (!t.Running) return Task.CompletedTask; // not on its branch: nothing to pull
+        }
+        var round = t.EndOf(t.Started);
+        return Task.WhenAny(round, Task.Delay(Times.CardWait));
+    }
+
+    /// <summary>A card was made: a round straight away, not after the quiet time (or one more after the round running now).</summary>
+    public void AfterCard(string? key) => Poke(key, Trigger.Card);
+
+    /// <summary>Whether closing should wait on a push: some target is on its own branch (a file check, so the window's Closing
+    /// can decide at once).</summary>
+    public bool MayPushOnClose() => !_disposed && _targets.Values.Any(t => !t.Gone && ProjectData.IsSynced(t.Folder));
+
+    /// <summary>Closing, or ⟳ Restart or Update (AUT-0005, the close Question): a round now for every target with something to
+    /// go (uncommitted changes, commits its last round couldn't push, or a round running), which commits at once and then
+    /// pushes. Ends when they have, or after <see cref="Timings.CloseWait"/>, true when every one ended in time. How each went
+    /// is its target's <see cref="Target.State"/>; one cut off keeps its commits, counted to push on the next open.</summary>
+    public async Task<bool> PushBeforeClosing()
+    {
+        var by = Task.Delay(Times.CloseWait);
+        var targets = _targets.Values.Where(t => !t.Gone && ProjectData.IsSynced(t.Folder))
+            .Select(t => (Target: t, Busy: t.Running || (t.State?.Ahead ?? 0) > 0)).ToList();
+        if (_disposed || targets.Count == 0) return true;
+        var look = Task.Run(() => targets.Where(x => x.Busy || HasChanges(x.Target.Folder)).Select(x => x.Target).ToList());
+        if (await Task.WhenAny(look, by) != look) return false;
+        var rounds = new List<Task>();
+        foreach (var t in look.Result)
+        {
+            if (_disposed || t.Gone) continue;
+            var round = t.Started + 1; // the one asked for here: run now, or after the one running
+            Run(t, Trigger.Asked);
+            if (t.Running) rounds.Add(t.EndOf(round));
+        }
+        var all = Task.WhenAll(rounds);
+        return await Task.WhenAny(all, by) == all;
     }
 
     /// <summary>Off the UI thread: the round, or null when it was skipped (a change trigger and nothing uncommitted).</summary>
@@ -179,6 +257,7 @@ public sealed class AutoSync : IDisposable
         t.Running = false;
         var wasSyncing = t.Syncing;
         t.Syncing = false;
+        t.Ended();
         if (result is not null)
         {
             t.LastEnded = DateTimeOffset.Now;
@@ -282,7 +361,7 @@ public sealed class AutoSync : IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer.Stop();
-        foreach (var t in _targets.Values) { t.Gone = true; Unwatch(t); t.Opening?.Stop(); }
+        foreach (var t in _targets.Values) { t.Gone = true; t.Ended(all: true); Unwatch(t); t.Opening?.Stop(); }
         _targets.Clear();
     }
 }

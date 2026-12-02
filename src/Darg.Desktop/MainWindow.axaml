@@ -423,5 +423,11 @@
         </StackPanel>
       </DockPanel>
     </Border>
+    <!-- AUT-0005: closing waits up to 10 s for each synced .darg to be pushed, and says so -->
+    <Border Grid.RowSpan="3" Name="PushingBox" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22,14" CornerRadius="8"
+            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+            IsVisible="{Binding Pushing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Text="{Binding Pushing}" FontSize="15"/>
+    </Border>
   </Grid>
 </Window>

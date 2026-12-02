@@ -12,7 +12,20 @@ public partial class MainWindow : Window
     void OnMaximize(object? s, Avalonia.Interactivity.RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     void OnClose(object? s, Avalonia.Interactivity.RoutedEventArgs e) { _byButton = true; Close(); }
+
+    /// <summary>The push a close waits on (AUT-0005), then the close itself, whether it went or not.</summary>
+    async System.Threading.Tasks.Task PushThenClose(ViewModels.MainViewModel vm)
+    {
+        try { await vm.PushBeforeClosing(); }
+        catch (Exception e) when (e is System.IO.IOException or InvalidOperationException) { }
+        if (_pushed) return; // closed again meanwhile: gone already
+        _pushing = false;
+        _pushed = true;
+        Close();
+    }
     bool _byButton; // the close came from the title bar's own × (WOR-0258)
+    // AUT-0005: a close waits up to 10 s for each synced .darg to be pushed, then closes for real
+    bool _pushing, _pushed;
 
     readonly ViewModels.MainViewModel _vm;
     Views.StickToBottom? _follow;
@@ -37,11 +50,20 @@ public partial class MainWindow : Window
         };
         Closing += (_, e) =>
         {
-            // what asked the window to close goes to exits.log first, so a close that hangs still says (WOR-0258)
-            Darg.Core.ExitLog.Write(Darg.Core.InstanceConfig.Folder(), Darg.Core.ExitLog.Why(_byButton, e.CloseReason.ToString(),
-                e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front()));
+            if (_pushing) { _pushed = true; return; } // closed again while pushing: close now, as asked; the commits stay to push
+            // what asked the window to close goes to exits.log first, so a close that hangs still says (WOR-0258); the close
+            // that follows the push below was asked for already
+            if (!_pushed)
+                Darg.Core.ExitLog.Write(Darg.Core.InstanceConfig.Folder(), Darg.Core.ExitLog.Why(_byButton, e.CloseReason.ToString(),
+                    e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front()));
             _byButton = false;
             vm.SaveAll();
+            // AUT-0005, the close Question: commit at once, push with "Pushing…" showing for up to 10 s, then close anyway.
+            // A shutdown (Windows', or ⟳ Restart's, which pushed first) can't be held, so it goes as it is.
+            if (_pushed || e.CloseReason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown || !vm.PushesOnClose) return;
+            e.Cancel = true;
+            _pushing = true;
+            _ = PushThenClose(vm);
         };
         Closed += (_, _) =>
         {

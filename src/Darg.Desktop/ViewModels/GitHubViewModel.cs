@@ -21,6 +21,9 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
     int _picking;
     readonly Dictionary<string, HubDetail> _details = [];
 
+    /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after.</summary>
+    public CardMaking CardMaking { get; set; } = new();
+
     public ObservableCollection<HubRepoView> Repos { get; } = [];
     [ObservableProperty] public partial HubRepoView? Repo { get; set; }
     public bool ManyRepos => Repos.Count > 1;
@@ -216,7 +219,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
     /// <summary>The picked issue, pull request or failed run as a card on the project's inbox board; a run's
     /// card carries the lines of its log that say why it failed.</summary>
     [RelayCommand]
-    void ToCard()
+    async Task ToCard()
     {
         var row = Selected?.Target ?? Selected;
         if (row is null || Repo is null) return;
@@ -242,7 +245,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
                 break;
             default: return;
         }
-        var card = BoardStore.Create(board, title, desc, labels, type: CardTypes.Guess(title, labels));
+        var card = await CardMaking.Create(board, title, desc, labels, type: CardTypes.Guess(title, labels));
         Status = $"Made {card.Id} from {row.Tag}";
     }
 

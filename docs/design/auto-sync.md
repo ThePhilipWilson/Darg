@@ -124,6 +124,18 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** A small Sync section now (decided by agent, AUT-0006, 2026-12-02)
 
+### What is the pull before making a card?
+- **A whole round (commit, fetch, merge, push), or the end of the one already running**, waited on for at most 3 seconds: one code path with its lock, conflict keeping and state, and a round under way already holds what the remote had moments ago.
+- **A fetch and merge of its own, with no commit or push**: a little quicker, but a second way to change the worktree beside the round, with its own lock and conflict handling to get right.
+
+**Answer:** A whole round, or the end of the one already running (decided by agent, AUT-0005, 2026-12-02)
+
+### Closing again while "Pushing…" shows: wait or go?
+- **Go at once**: the second close is him saying he can't wait; what was committed stays counted to push.
+- **Keep waiting out the 10 seconds**: the push gets its full chance, but the window ignores him.
+
+**Answer:** Go at once (decided by agent, AUT-0005, 2026-12-02)
+
 ## Design
 
 ### What it builds on

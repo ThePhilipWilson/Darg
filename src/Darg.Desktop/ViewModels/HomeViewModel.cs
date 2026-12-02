@@ -184,7 +184,7 @@ public partial class HomeViewModel : ObservableObject
 
     /// <summary>No README: an agent writes a first one from the code, for Philip to judge rather than write.</summary>
     [RelayCommand]
-    void DraftReadme()
+    async Task DraftReadme()
     {
         if (_project.Agents is null || _project.Config.ExistingRepos().FirstOrDefault() is not { } repo) return;
         var others = _project.Config.ExistingRepos().Skip(1).ToList();
@@ -194,7 +194,7 @@ public partial class HomeViewModel : ObservableObject
                      " If the repo already has a screenshot or logo, show it near the top with a relative path. Keep it short and plain." +
                      " It is shown as the project's Home page in Darg.";
         // A card first, so the work shows on the board and the agent is a card agent that files its report.
-        if (_project.Board?.StartNewCard($"README for {Name}", prompt, repo) != true)
+        if (_project.Board is null || !await _project.Board.StartNewCard($"README for {Name}", prompt, repo))
             _project.Agents.Start(prompt, repo, name: $"README for {Name}");
         _project.OpenCommand.Execute(nameof(Section.Agents));
     }

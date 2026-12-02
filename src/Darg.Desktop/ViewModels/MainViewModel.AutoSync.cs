@@ -1,4 +1,5 @@
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -92,6 +93,23 @@ public partial class MainViewModel
 
     /// <summary>A project switched to: a round for it (unless one ended within the minute).</summary>
     void SyncOnSwitch(ProjectViewModel? to) => Sync?.Poke(to?.Config.Id, AutoSync.Trigger.Switch);
+
+    /// <summary>"Pushing…" while closing, or ⟳ Restart or Update, waits on the push (AUT-0005); null otherwise.</summary>
+    [ObservableProperty] public partial string? Pushing { get; set; }
+
+    /// <summary>Whether closing should wait on <see cref="PushBeforeClosing"/>: some project's <c>.darg</c> is on its branch.</summary>
+    public bool PushesOnClose => Sync.MayPushOnClose();
+
+    /// <summary>Closing, or ⟳ Restart or Update (the close Question: commit at once, wait up to 10 seconds for the push with
+    /// "Pushing…" showing, then close anyway): a round for every synced project with something to go. What didn't go is
+    /// committed, and counted to push when this machine next opens.</summary>
+    public async Task PushBeforeClosing()
+    {
+        if (!Sync.MayPushOnClose()) return;
+        Pushing = $"Pushing… Darg closes in {Sync.Times.CloseWait.TotalSeconds:0} s at most.";
+        try { await Sync.PushBeforeClosing(); }
+        finally { Pushing = null; }
+    }
 
     /// <summary>At start, once the window is up: a round for every project, staggered.</summary>
     void StartSync()

@@ -14,6 +14,9 @@ public partial class MainViewModel
     {
         void Add(string name, string usage, Func<ApiArgs, string> run) =>
             api.Add(name, usage, a => Dispatcher.UIThread.InvokeAsync(() => run(a)).GetTask());
+        // a command that waits on something (making a card pulls first, AUT-0005), still started on the UI thread
+        void AddAsync(string name, string usage, Func<ApiArgs, Task<string>> run) =>
+            api.Add(name, usage, a => Dispatcher.UIThread.InvokeAsync(() => run(a)));
 
         Add("projects", "the projects: id, name, folder, which sections each has, saved commands, and which one is on screen.", _ => Json(ProjectList()));
         Add("where", "what Philip is looking at: project, section and what's open there.", _ => Where());
@@ -65,20 +68,20 @@ public partial class MainViewModel
         Add("to-attention", "move a card to For Human Attention with the decision Philip has to make: {project, card, question, options, context?}. " +
                             "options is a list of 2 to 4 lines, each Label (recommended) → done|back|stay: what it means (one marked recommended; no arrow sends his answer to an agent). " +
                             "Refused without a question and two options.", ToAttention);
-        Add("new-card", "make a card in a project's backlog, on its inbox board (Inbox, Main or Backlog), as + Card does: {project, title, description?, " +
+        AddAsync("new-card", "make a card in a project's backlog, on its inbox board (Inbox, Main or Backlog), as + Card does: {project, title, description?, " +
                         "type?: " + string.Join("|", CardTypes.All) + " (else guessed from the words), labels? (a list, or separated by commas), priority?}. " +
                         "The description must score at least amber (2 of 3) for ticket quality, or nothing is made and the answer says what's missing: " +
                         "write it as " + TicketQuality.Shape + ". " +
                         "Returns its id, board, file and link (markdown that opens the card when clicked: put it in your reply); Haiku then moves it to the story board it fits, if the project has others. Use this rather than writing card files. " +
                         "board? and column? (a name, or backlog, qa, attention, rework, done) put it straight there instead, with no placing (the phone's quick-add).", NewCard);
-        Add("plan-cards", "make a plan's cards on its story board, as the Design page's Make button does: {project, plan, only?, confirm?, ready?}. plan is a plan's file name, " +
+        AddAsync("plan-cards", "make a plan's cards on its story board, as the Design page's Make button does: {project, plan, only?, confirm?, ready?}. plan is a plan's file name, " +
                           "or its title; only is a list of card headings (or headings separated by new lines) to make, else every card with no id. The board is the plan's board:, " +
                           "made with the project's columns if there is none; cards are made in Blocked by order with the new ids in their Blocked by lines, each id is written into " +
                           "the plan's heading and the plan set to agreed. A Blocked by may name a card in another plan of the same project by its heading. " +
                           "A card that can't be made (under 3/3, a blocker that is no card or is in two plans, a wait on an unmade card in another plan or not being made, a loop) " +
                           "stops it: nothing made, each such card named with why; ready: true makes the rest, and the reply's cantMake lists what was left. " +
                           "Questions still open stop it until confirm: true. Run again it makes only the cards with no id and never deletes one. Only when Philip asks.", PlanCards);
-        Add("plan-make-all", "make every ticked card with no id in a project plan's features' plans, each on its feature's own board, as the project plan's Make all button does " +
+        AddAsync("plan-make-all", "make every ticked card with no id in a project plan's features' plans, each on its feature's own board, as the project plan's Make all button does " +
                              "(WOR-0201): {project, plan, confirm?, ready?}. plan is the project plan's file name or title. Cards are made in Blocked by order across the plans, " +
                              "so one waiting on a card in another feature comes after it, with real ids in every Blocked by line. As plan-cards: a card that can't be made " +
                              "(a loop across plans, say) stops it with each named, ready: true makes the rest, and open questions in the plans getting cards need confirm: true. " +
@@ -473,7 +476,7 @@ public partial class MainViewModel
         return Json(new JsonObject { ["id"] = id.Trim().ToUpperInvariant(), ["answer"] = a.Need("answer"), ["answered"] = $"Answered {id}: {a.Need("answer")}." });
     }
 
-    string PlanCards(ApiArgs a)
+    async Task<string> PlanCards(ApiArgs a)
     {
         var p = FindProject(a);
         if (p.Design is null) throw new ApiError($"{p.Name} has no docs folder, so no plans.");
@@ -488,10 +491,10 @@ public partial class MainViewModel
             try { isList = JsonNode.Parse(raw) is JsonArray; } catch (System.Text.Json.JsonException) { isList = false; }
             only = isList ? a.List("only") : raw.Split(['\n'],StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         }
-        return MadeReply(p.Design.Make(plan.File, only, a.Get("confirm") == "true", a.Get("ready") == "true"), "the plan");
+        return MadeReply(await p.Design.Make(plan.File, only, a.Get("confirm") == "true", a.Get("ready") == "true"), "the plan");
     }
 
-    string PlanMakeAll(ApiArgs a)
+    async Task<string> PlanMakeAll(ApiArgs a)
     {
         var p = FindProject(a);
         if (p.Design is null) throw new ApiError($"{p.Name} has no docs folder, so no plans.");
@@ -500,7 +503,7 @@ public partial class MainViewModel
                        x.Slug.Equals(Path.GetFileNameWithoutExtension(want), StringComparison.OrdinalIgnoreCase) || x.Title.Equals(want, StringComparison.OrdinalIgnoreCase))
                    ?? throw new ApiError($"No plan \"{want}\" in {p.Design.Folder}.");
         if (!plan.IsProject) throw new ApiError($"{Path.GetFileName(plan.File)} is a feature plan: plan-make-all is for a project plan; use plan-cards.");
-        return MadeReply(p.Design.MakeAll(plan.File, a.Get("confirm") == "true", a.Get("ready") == "true"), "the plans");
+        return MadeReply(await p.Design.MakeAll(plan.File, a.Get("confirm") == "true", a.Get("ready") == "true"), "the plans");
     }
 
     /// <summary>What plan-cards and plan-make-all answer (WOR-0201): the cards made, each with its board and plan, and the rows
@@ -573,7 +576,7 @@ public partial class MainViewModel
 
     /// <summary>A card made in one call (WOR-0139): Fettle wrote card files and board.json by hand, 4 to 6 calls a card,
     /// and its cards skipped the story-board placement a note's ticket gets.</summary>
-    string NewCard(ApiArgs a)
+    async Task<string> NewCard(ApiArgs a)
     {
         var p = FindProject(a);
         if (p.Board?.InboxFolder is not { } inbox) throw new ApiError($"{p.Name} has no board.");
@@ -597,7 +600,7 @@ public partial class MainViewModel
             // the phone's quick-add (AND-0004): it knows the board and column it's showing, so the card goes there, unplaced
             var boardName = a.Get("board") ?? Path.GetFileName(inbox.TrimEnd('\\', '/'));
             Card added;
-            try { added = BoardLayouts.Add(p.Config.Boards!, boardName, a.Get("column"), title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
+            try { added = await p.CardMaking.Add(p.Config.Boards!, boardName, a.Get("column"), title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
             catch (ArgumentException e) { throw new ApiError(e.Message); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't make the card: {e.Message}"); }
             var at = CardIndex.Find(p.Config.Boards, added.Id)!;
@@ -612,7 +615,7 @@ public partial class MainViewModel
         // the agent writes it again; the phone's quick-add above is a person's own + Card and isn't held to it
         if (TicketQuality.Refusal(description) is { } thin) throw new ApiError(thin);
         Card card;
-        try { card = BoardStore.Create(inbox, title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
+        try { card = await p.CardMaking.Create(inbox, title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
         catch (ArgumentException e) { throw new ApiError(e.Message); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't make the card: {e.Message}"); }
         p.Board.PlaceLater(inbox, card.Id);
