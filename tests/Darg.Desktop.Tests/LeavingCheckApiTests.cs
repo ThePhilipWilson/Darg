@@ -134,6 +134,9 @@ public class LeavingCheckApiTests
         // .darg on its own branch, in a worktree of its own, pushed, as the .darg-on-its-own-branch plan keeps it
         var darg = Path.Combine(app.Repo, ProjectData.FolderName);
         Git(app.Repo, "worktree", "add", "-q", "--orphan", "-b", "darg", darg);
+        // the project's settings already moved into .darg/project.json (PRO-0004) and synced, as on a machine that has run Darg
+        ProjectData.MoveSettings(app.Home);
+        Git(darg, "add", "project.json");
         Commit(darg, "README.md", "Darg's working files");
         Git(darg, "push", "-q", "-u", "origin", "darg");
         File.AppendAllText(Path.Combine(app.Repo, ".git", "info", "exclude"), ".darg/\n"); // as Darg excludes the .darg it makes
