@@ -2546,6 +2546,8 @@ public sealed partial class ToolItem : TranscriptItem
     readonly List<StepPicture> _pictures = [];
     /// <summary>The call's input as text, kept to look for image paths when its result comes.</summary>
     public string InputText { get; init; } = "";
+    /// <summary>A Read of a picture file the step shows: the image its result carries is that file, not a new picture to keep.</summary>
+    public bool ReadsPicture { get; init; }
 
     public void SetResult(ToolResult r, string cwd, PictureHome? home = null)
     {
@@ -2555,8 +2557,11 @@ public sealed partial class ToolItem : TranscriptItem
         if (r.IsError || Name is "Bash" or "PowerShell" or "Grep" or "Glob")
             Result = r.Text.Length > 1200 ? r.Text[..1200] + "\n…" : r.Text;
         if (r.IsError) return;
-        // images the tool sent back: kept as files in the agent's own folder, so they come back (and travel) with it (AGE-0004)
-        foreach (var bytes in r.Images ?? [])
+        // images the tool sent back: kept as files in the agent's own folder, so they come back (and travel) with it (AGE-0004).
+        // Not a Read's: the real CLI sends the picture it read back as bytes, and that picture is the file the step points
+        // at (shown from it, its path a token, a thumbnail kept only when another machine won't have it); writing the bytes
+        // too kept every picture an agent looked at whole in .darg, tracked ones included, and showed it twice.
+        foreach (var bytes in ReadsPicture ? [] : r.Images ?? [])
         {
             try
             {
@@ -2600,7 +2605,7 @@ public sealed partial class ToolItem : TranscriptItem
     static void KeepCopy(PictureHome home, string original, Bitmap shown, Action<string> done)
     {
         var dir = AgentPictures.Folder(home.AgentFolder);
-        var copy = Path.Combine(dir, AgentPictures.CopyName(original, home.Full));
+        var copy = Path.Combine(dir, AgentPictures.CopyName(original, home.Full, $"{shown.PixelSize.Width}x{shown.PixelSize.Height}"));
         var task = Task.Run(() =>
         {
             try
@@ -2669,7 +2674,8 @@ public sealed partial class ToolItem : TranscriptItem
         }
         if (c.Name == "Write" && image is null) preview = Clip(S("content"));
         var item = new ToolItem { Name = c.Name, Summary = summary, Image = image, ImagePath = image is null ? null : path,
-            Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path) };
+            Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path),
+            ReadsPicture = c.Name == "Read" && image is not null }; // one that won't load here still shows from the bytes
         if (image is not null && home is not null) KeepCopy(home, path!, image, copy => item.ImageCopy = copy);
         return item;
     }

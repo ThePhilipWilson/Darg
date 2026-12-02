@@ -115,6 +115,10 @@ public sealed class AgentPicturesTests : IDisposable
         Assert.NotEqual(one, AgentPictures.CopyName(@"D:\art\other\00001.png"));
         Assert.EndsWith(".png", AgentPictures.CopyName(@"D:\art\photo.jpg"));
         Assert.EndsWith(".jpg", AgentPictures.CopyName(@"D:\art\photo.jpg", full: true));
+        // a thumbnail's size is in its name, so two steps showing one original at two sizes keep two copies; a whole copy is one
+        Assert.NotEqual(AgentPictures.CopyName("D:/art/out/00001.png", size: "520x335"), AgentPictures.CopyName("D:/art/out/00001.png", size: "403x260"));
+        Assert.EndsWith("-520x335.png", AgentPictures.CopyName("D:/art/out/00001.png", size: "520x335"));
+        Assert.Equal(AgentPictures.CopyName("D:/art/photo.jpg", true, "520x335"), AgentPictures.CopyName("D:/art/photo.jpg", true, "403x260"));
     }
 
     [Fact]

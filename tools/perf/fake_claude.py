@@ -46,7 +46,8 @@ no CLAUDE_CONFIG_DIR nothing is written (the real ~/.claude is left alone). A st
 FAKE_IMAGE <file>  a screenshot tool (mcp__fake__screenshot) sends the file back as image bytes, as an MCP tool's image
               content comes (AGE-0004)
 FAKE_SHOW <file>   a Bash step prints "Saved <file>", as a script that saves a picture does (AGE-0004)
-FAKE_READ <file>   a Read step of the file, as an agent looking at a picture does (AGE-0004)
+FAKE_READ <file>   a Read step of the file, as an agent looking at a picture does (AGE-0004), its result the file's
+              bytes as an image block, as the real CLI's is; a step for each FAKE_READ in the message
 FAKE_VERDICT PASS|FAIL  ends every turn of this process from then on with a "VERDICT: PASS" (or FAIL) line, as a flow's
               checking stage does (WOR-0253); the card's description carries it, so a flow's every stage sees it and only
               a checker's counts
@@ -420,10 +421,15 @@ def work(text):
     if shown:
         emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "show", "name": "Bash", "input": {"command": "python make.py"}}]}})
         emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "show", "content": "Saved " + shown.group(1)}]}})
-    looked = re.search(r"FAKE_READ (\S+)", text)
-    if looked:
-        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "look", "name": "Read", "input": {"file_path": looked.group(1)}}]}})
-        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "look", "content": "(an image)"}]}})
+    for k, looked in enumerate(re.finditer(r"FAKE_READ (\S+)", text)):
+        look = "look" if k == 0 else f"look{k + 1}"
+        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": look, "name": "Read", "input": {"file_path": looked.group(1)}}]}})
+        # as the real CLI's Read of a picture answers (2.1.326): the file's bytes as the result's one image block
+        import base64
+        with open(looked.group(1), "rb") as f: data = base64.b64encode(f.read()).decode("ascii")
+        kind = "image/jpeg" if looked.group(1).lower().endswith((".jpg", ".jpeg")) else "image/png"
+        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": look, "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}}]}]}})
     spawn = re.search(r"FAKE_SPAWN (\S+)", text)
     if spawn:
         command = ("(Start-Process -FilePath powershell -ArgumentList '-NoProfile','-Command','Start-Sleep 600' -WindowStyle Hidden -PassThru).Id"

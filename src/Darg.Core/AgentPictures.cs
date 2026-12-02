@@ -26,15 +26,18 @@ public static class AgentPictures
     public static string NewName() => $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png";
 
     /// <summary>The copy's file name for an original: the same original always gets the same name (so showing it twice
-    /// makes one copy), two originals with one name get two.</summary>
-    public static string CopyName(string original, bool full = false)
+    /// makes one copy), two originals with one name get two. A thumbnail's name carries its <paramref name="size"/>
+    /// ("520x335"), so a Read showing a picture 520 wide and a script's step showing it 260 high each keep the copy the
+    /// size it shows rather than whichever came first.</summary>
+    public static string CopyName(string original, bool full = false, string? size = null)
     {
         var key = Path.GetFullPath(original).Replace('\\', '/').ToLowerInvariant();
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..10].ToLowerInvariant();
         var stem = new string(Path.GetFileNameWithoutExtension(original).Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray());
         if (stem.Length > 40) stem = stem[..40];
         var ext = full ? Path.GetExtension(original).ToLowerInvariant() : ".png";
-        return $"copy-{hash}-{stem}{ext}";
+        var tag = full || string.IsNullOrEmpty(size) ? "" : "-" + size;
+        return $"copy-{hash}-{stem}{tag}{ext}";
     }
 
     /// <summary>Whether a picture the transcript points at needs a copy kept with the agent to show on another machine.
