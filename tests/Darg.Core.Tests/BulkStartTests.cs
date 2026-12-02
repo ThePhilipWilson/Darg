@@ -76,4 +76,26 @@ public sealed class BulkStartTests
         Assert.Equal("Started work on 2 cards: A-1, A-2", BulkStart.Summary(BulkStart.Kind.Work, ["A-1", "A-2"], []));
         Assert.Equal("Started QA on A-1; couldn't start A-2 (no claude)", BulkStart.Summary(BulkStart.Kind.Qa, ["A-1"], [("A-2", "no claude")]));
     }
+
+    [Fact]
+    public void QaRunAllLeavesOutACardWhoseAgentIsStillAtIt()
+    {
+        // WOR-0272: a QA card whose agent is mid-turn or waiting on a background task isn't ready to check
+        Assert.Equal("its agent is working", BulkStart.Busy(live: true, working: true, background: false, needsYou: false, pending: false));
+        Assert.Equal("its agent is waiting on a background task", BulkStart.Busy(live: true, working: false, background: true, needsYou: false, pending: false));
+        Assert.Equal("its agent is waiting on you", BulkStart.Busy(live: true, working: false, background: false, needsYou: true, pending: false));
+        Assert.Equal("its agent is waiting to start", BulkStart.Busy(live: true, working: false, background: false, needsYou: false, pending: true));
+        Assert.Equal("its agent is still on it", BulkStart.Busy(live: true, working: false, background: false, needsYou: false, pending: false));
+        // no agent, or one whose turn ended with nothing left running: QA runs
+        Assert.Null(BulkStart.Busy(live: false, working: false, background: false, needsYou: false, pending: false));
+    }
+
+    [Fact]
+    public void QaRunAllNamesTheBusyCardsItLeftOut()
+    {
+        Assert.Equal("🧪 QA Run All (1, 2 busy)", BulkStart.Label(BulkStart.Kind.Qa, 1, busy: 2));
+        Assert.Equal("🧪 QA Run All (1)", BulkStart.Label(BulkStart.Kind.Qa, 1, busy: 0));
+        Assert.Equal("Started QA on A-1; left out A-2 (its agent is working), A-3 (its agent is waiting on a background task)",
+            BulkStart.Summary(BulkStart.Kind.Qa, ["A-1"], [], busy: [("A-2", "its agent is working"), ("A-3", "its agent is waiting on a background task")]));
+    }
 }

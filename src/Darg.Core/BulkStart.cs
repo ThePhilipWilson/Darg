@@ -3,7 +3,7 @@ namespace Darg.Core;
 /// <summary>The board's bulk buttons (WOR-0125): ▶ Work All at the top of the working column (and a To Do) starts an agent
 /// on every card in those with none on it, the working column's taking the backlog's cards too (WOR-0218); ✦ Improve All at
 /// the top of the backlog starts an improve agent on every thin card there with none on it; and 🧪 QA Run All at the top of the QA column runs QA on every card there
-/// with no QA agent on it. Which lists carry which button, when to ask first, and what the status line says after.</summary>
+/// with no QA agent on it and no other agent still at it (<see cref="Busy"/>, WOR-0272). Which lists carry which button, when to ask first, and what the status line says after.</summary>
 public static class BulkStart
 {
     /// <summary>More than this many agents at once and the button asks first, in the column, with the count.</summary>
@@ -58,9 +58,9 @@ public static class BulkStart
     static bool IsDone(string id, IReadOnlyList<Column> columns) => columns.Count > 0 && columns[^1].Id == id;
 
     /// <summary>The button's words: "▶ Work All (5)", "🧪 QA Run All (2)"; with cards it leaves out for their open blockers
-    /// (WOR-0173), "▶ Work All (4, 3 blocked)".</summary>
-    public static string Label(Kind kind, int count, int blocked = 0) =>
-        kind == Kind.Qa ? $"🧪 QA Run All ({count})" : kind == Kind.Improve ? $"✦ Improve All ({count})" : blocked > 0 ? $"▶ Work All ({count}, {blocked} blocked)" : $"▶ Work All ({count})";
+    /// (WOR-0173), "▶ Work All (4, 3 blocked)", or QA cards for a busy agent (WOR-0272), "🧪 QA Run All (1, 2 busy)".</summary>
+    public static string Label(Kind kind, int count, int blocked = 0, int busy = 0) =>
+        kind == Kind.Qa ? busy > 0 ? $"🧪 QA Run All ({count}, {busy} busy)" : $"🧪 QA Run All ({count})" : kind == Kind.Improve ? $"✦ Improve All ({count})" : blocked > 0 ? $"▶ Work All ({count}, {blocked} blocked)" : $"▶ Work All ({count})";
 
     public static bool NeedsAsking(int count) => count > AskAbove;
 
@@ -68,9 +68,26 @@ public static class BulkStart
     public static string Question(Kind kind, int count) =>
         kind == Kind.Qa ? $"Start {count} QA agents, one per card?" : kind == Kind.Improve ? $"Start {count} improve agents, one per card?" : $"Start {count} agents, one per card?";
 
+    /// <summary>Why QA Run All leaves a card out for the agent on it (WOR-0272), or null when there is none or it is done:
+    /// a card in QA whose agent (a work agent that moved it there, or Work on getting it running to try) is still mid-turn,
+    /// waiting on a background task of its own (whose end starts its next turn, WOR-0255), asking the person, waiting to
+    /// start under the cap, or otherwise still holding the card isn't finished being worked on, so checking it now checks
+    /// half-made work. <paramref name="live"/> is the agent still having a claim on the card at all.</summary>
+    public static string? Busy(bool live, bool working, bool background, bool needsYou, bool pending) =>
+        working ? "its agent is working"
+        : background ? "its agent is waiting on a background task"
+        : needsYou ? "its agent is waiting on you"
+        : pending ? "its agent is waiting to start"
+        : live ? "its agent is still on it"
+        : null;
+
+    /// <summary>"left out WOR-0001 (its agent is working), WOR-0002 (…)": the cards QA Run All passed over for a busy agent.</summary>
+    public static string LeftOutBusy(IReadOnlyList<(string Id, string Why)> busy) =>
+        "left out " + string.Join(", ", busy.Select(b => $"{b.Id} ({b.Why})"));
+
     /// <summary>What the status line says once they're started: who started, and who didn't and why.</summary>
     public static string Summary(Kind kind, IReadOnlyList<string> started, IReadOnlyList<(string Id, string Why)> failed,
-        IReadOnlyList<(string Id, IReadOnlyList<BlockerState> Open)>? blocked = null)
+        IReadOnlyList<(string Id, IReadOnlyList<BlockerState> Open)>? blocked = null, IReadOnlyList<(string Id, string Why)>? busy = null)
     {
         var what = kind == Kind.Qa ? "QA" : kind == Kind.Improve ? "improve" : "work";
         var said = started.Count switch
@@ -81,6 +98,7 @@ public static class BulkStart
         };
         if (failed.Count > 0) said += $"; couldn't start {string.Join("; ", failed.Select(f => $"{f.Id} ({f.Why})"))}";
         if (blocked is { Count: > 0 }) said += "; " + BlockedStart.LeftOut(blocked);
+        if (busy is { Count: > 0 }) said += "; " + LeftOutBusy(busy);
         return said;
     }
 }

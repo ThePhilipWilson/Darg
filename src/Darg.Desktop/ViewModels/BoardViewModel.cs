@@ -793,8 +793,21 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// ▶ Work on is offered on (no live agent, not done); for QA Run All, every card in the QA column its own 🧪 Run QA is
     /// offered on (no QA agent running). Work All leaves out a card with an open blocker (WOR-0173): <see cref="BulkBlocked"/>
     /// lists those.</summary>
-    List<CardViewModel> BulkCards(string listId) =>
-        BulkKindOf(listId) == BulkStart.Kind.Work ? BulkCandidates(listId).Where(c => OpenBlockers(c.Card).Count == 0).ToList() : BulkCandidates(listId);
+    List<CardViewModel> BulkCards(string listId) => BulkKindOf(listId) switch
+    {
+        BulkStart.Kind.Work => BulkCandidates(listId).Where(c => OpenBlockers(c.Card).Count == 0).ToList(),
+        BulkStart.Kind.Qa => BulkCandidates(listId).Where(c => BusyWhy(c.Id) is null).ToList(), // WOR-0272
+        _ => BulkCandidates(listId),
+    };
+
+    /// <summary>The cards QA Run All leaves out because an agent is still at them (WOR-0272: mid-turn, waiting on a
+    /// background task of its own, asking the person, waiting to start), each with why. Read from the agents as they are now,
+    /// not as the tiles were built.</summary>
+    List<(string Id, string Why)> BulkBusy(string listId) =>
+        BulkKindOf(listId) != BulkStart.Kind.Qa ? [] : [.. BulkCandidates(listId).Select(c => (c.Id, Why: BusyWhy(c.Id))).Where(b => b.Why is not null).Select(b => (b.Id, b.Why!))];
+
+    string? BusyWhy(string cardId) =>
+        AgentFor?.Invoke(cardId) is { } a ? BulkStart.Busy(a.IsLiveOnCard, a.Working, a.InBackground, a.NeedsYou, a.IsPending) : null;
 
     /// <summary>The cards Work All would start but for an open blocker, each with what it waits on (WOR-0173).</summary>
     List<(string Id, IReadOnlyList<BlockerState> Open)> BulkBlocked(string listId) =>
@@ -813,6 +826,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public int BulkCount(string listId) => BulkKindOf(listId) == BulkStart.Kind.None ? 0 : BulkCards(listId).Count;
     /// <summary>How many cards Work All leaves out for an open blocker (WOR-0173): its label says so.</summary>
     public int BulkBlockedCount(string listId) => BulkBlocked(listId).Count;
+    /// <summary>How many cards QA Run All leaves out for an agent still at them (WOR-0272): its label says so.</summary>
+    public int BulkBusyCount(string listId) => BulkBusy(listId).Count;
 
     /// <summary>The API's work-all / qa-all: what the working column's ▶ Work All (backlog included, WOR-0218) or the QA
     /// column's 🧪 QA Run All would do.</summary>
@@ -832,11 +847,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         var kind = BulkKindOf(listId);
         BlockersFresh(); // as things are now: a blocker may have reached QA on a board this one hasn't reloaded for
-        var cards = (force ? BulkCandidates(listId) : BulkCards(listId)).Select(c => c.Card).ToList();
+        // force is for blockers (WOR-0173); a busy agent is never forced past (WOR-0272): Run QA on the one card does that
+        var cards = (force && kind == BulkStart.Kind.Work ? BulkCandidates(listId) : BulkCards(listId)).Select(c => c.Card).ToList();
         List<(string Id, IReadOnlyList<BlockerState> Open)> blocked = force ? [] : BulkBlocked(listId);
+        var busy = BulkBusy(listId);
         if (cards.Count == 0)
         {
-            _notice = kind == BulkStart.Kind.Qa ? "Nothing to QA: every card in QA has a QA agent on it"
+            _notice = kind == BulkStart.Kind.Qa
+                ? busy.Count > 0 ? "Nothing to QA: " + BulkStart.LeftOutBusy(busy) + " (Run QA on one to start it anyway)" : "Nothing to QA: every card in QA has a QA agent on it"
                 : kind == BulkStart.Kind.Improve ? "Nothing to improve: every thin card here has an agent on it, or none is thin"
                 : blocked.Count > 0 ? "Nothing to start: " + BlockedStart.LeftOut(blocked) + " (Work on one to start it anyway)"
                 : "Nothing to start: every card here has an agent on it";
@@ -855,7 +873,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             if (kind == BulkStart.Kind.Improve ? AgentFor?.Invoke(card.Id) is not null : QaRunning?.Invoke(card.Id) == true) started.Add(card.Id);
             else failed.Add((card.Id, kind == BulkStart.Kind.Improve ? "no agent started" : "no QA agent started"));
         }
-        _notice = BulkStart.Summary(kind, started, failed);
+        _notice = BulkStart.Summary(kind, started, failed, busy: busy);
         ReloadAll();
         return _notice;
     }
@@ -1653,11 +1671,11 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     BulkStart.Kind BulkKind => Board.BulkKindOf(Id);
     int BulkCount => Board.BulkCount(Id);
     public bool HasBulk => BulkKind != BulkStart.Kind.None;
-    public string BulkText => BulkStart.Label(BulkKind, BulkCount, Board.BulkBlockedCount(Id));
+    public string BulkText => BulkStart.Label(BulkKind, BulkCount, Board.BulkBlockedCount(Id), Board.BulkBusyCount(Id));
     public string BulkTip => BulkKind == BulkStart.Kind.Improve
         ? "Start an improve agent on every thin card (under 3 stars) showing in the backlog with no agent on it: each fills its description out (what's wanted, where, done when). The work itself isn't done. More than " + BulkStart.AskAbove + " asks first."
         : BulkKind == BulkStart.Kind.Qa
-        ? "Run QA on every card showing in this column with no QA agent on it, an agent each. More than " + BulkStart.AskAbove + " asks first."
+        ? "Run QA on every card showing in this column with no QA agent on it, an agent each. A card whose agent is still working, or waiting on a background task, is left out (Run QA on it to start it anyway). More than " + BulkStart.AskAbove + " asks first."
         : "Start an agent on every card showing in In Progress and a To Do (In Progress's button takes the backlog's too) with none on it, all at once; each is told which others run beside it, " +
           "and cards move to In Progress. A card blocked by one not yet in QA or done is left out (Work on it to start it anyway). " +
           "More than " + BulkStart.AskAbove + " asks first.";

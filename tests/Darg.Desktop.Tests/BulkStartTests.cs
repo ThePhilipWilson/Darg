@@ -206,4 +206,53 @@ public class BulkStartTests
         }
         finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
+
+    /// <summary>WOR-0272: a card in QA whose (work) agent is still mid-turn, or whose turn ended with a background task of
+    /// its own running, isn't done being worked on: QA Run All and qa-all leave it out and name it, and still run the idle ones.</summary>
+    [AvaloniaFact]
+    public async Task QA_Run_All_leaves_out_cards_whose_agent_is_working_or_waiting_on_a_background_task()
+    {
+        using var app = DargApp.Make();
+        var job = Path.Combine(app.Folder, "bg-job");
+        File.WriteAllText(job, "");
+        var background = app.Card("render it FAKE_BACKGROUND " + job, "To Do", "The render." + HowToCheck);
+        var working = app.Card("still being worked", "To Do", "The work." + HowToCheck);
+        var idle = app.Card("ready to check", "QA Ready", "The idle one." + HowToCheck);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+
+        // work agents (not Work on in QA, whose agent is a QA one) that move their cards to QA before they're done
+        await app.Api("work-on", new { project = "proj", card = background.Id });
+        var bg = app.Agents.Agents.Single(x => x.CardId == background.Id);
+        await app.Until(() => bg.InBackground, "the background card's turn to end with its task running");
+        using var turns = app.HoldTurns();
+        await app.Api("work-on", new { project = "proj", card = working.Id });
+        var w = app.Agents.Agents.Single(x => x.CardId == working.Id);
+        await app.Until(() => w.State == AgentState.Working, "the working card's agent to be mid-turn");
+        Assert.Equal(AgentPurposes.Work, bg.Purpose);
+        Assert.Equal(AgentPurposes.Work, w.Purpose);
+        await app.Api("move-card", new { project = "proj", card = background.Id, column = "QA Ready" });
+        await app.Api("move-card", new { project = "proj", card = working.Id, column = "QA Ready" });
+        await app.Until(() => Column(app, app.ColumnId("QA Ready")).Cards.Count == 3, "both cards to show in QA Ready");
+        await DargApp.Settle(300);
+        Assert.True(bg.InBackground);
+        Assert.Equal(AgentState.Working, w.State);
+
+        var said = await app.Api("qa-all", new { project = "proj" });
+        await DargApp.Settle(300);
+
+        Assert.Single(app.Agents.Agents, x => x.CardId == idle.Id && x.Purpose == AgentPurposes.Qa);
+        Assert.DoesNotContain(app.Agents.Agents, x => x.CardId == working.Id && x.Purpose == AgentPurposes.Qa);
+        Assert.DoesNotContain(app.Agents.Agents, x => x.CardId == background.Id && x.Purpose == AgentPurposes.Qa);
+        Assert.Contains($"{working.Id} (its agent is working)", said);
+        Assert.Contains($"{background.Id} (its agent is waiting on a background task)", said);
+        Assert.Equal("🧪 QA Run All (0, 2 busy)", Column(app, app.ColumnId("QA Ready")).BulkText);
+
+        // nothing left to QA but the busy two: said so, naming them
+        var again = await app.Api("qa-all", new { project = "proj" });
+        Assert.Contains("Nothing to QA", again);
+        Assert.Contains(working.Id, again);
+        turns.Release();
+        File.Delete(job);
+    }
 }
