@@ -77,7 +77,7 @@ The output is JSON; the answer is its `result` field.
 
 ### Results (Philip to paste)
 
-```
+```text
 Claude Code version on the Mac:
 macOS version:
 Key printed for the Mac folder:
