@@ -493,8 +493,10 @@ public static class BoardStore
         File.WriteAllText(boardPath, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
     }
 
-    /// <summary>Add a card to the backlog: the next ID (past board.json's count and every ID in use), a
-    /// file named as Tatty names them, and its place at the end of the backlog. Returns the card.</summary>
+    /// <summary>Add a card to the backlog: the next ID (<see cref="NextId"/>: past every card file in the project's boards
+    /// folder, deleted ones too), a file named as Tatty names them, and its place at the end of the backlog. board.json's
+    /// nextId is written past it, except on a board in a synced .darg (MER-0001), where two machines making cards apart
+    /// would make it a merge conflict every time. Returns the card.</summary>
     public static Card Create(string folder, string title, string description = "", IEnumerable<string>? labels = null,
         string priority = "", string type = "Task")
     {
@@ -503,7 +505,7 @@ public static class BoardStore
         var boardPath = Path.Combine(folder, "board.json");
         var json = JsonNode.Parse(File.ReadAllText(boardPath))!.AsObject();
         var prefix = (string?)json["prefix"] is { Length: > 0 } p ? p : "T";
-        var next = Math.Max((int?)json["nextId"] ?? 1, HighestUsed(folder, prefix) + 1);
+        var next = NextId(BoardsFolderOf(folder), prefix);
         var id = $"{prefix}-{next:0000}";
         var labelText = string.Join(", ", (labels ?? []).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase));
         var text = $"# {id}: {title}\n\n- **Status:** Backlog\n- **Priority:**{(priority.Length > 0 ? " " + priority : "")}\n" +
@@ -514,7 +516,7 @@ public static class BoardStore
         var file = $"{id} - {FileTitle(title)}.md";
         File.WriteAllText(Path.Combine(items, file), text, new UTF8Encoding(false));
 
-        json["nextId"] = next + 1;
+        if (!InSyncedDarg(folder)) json["nextId"] = next + 1; // a mirror for the third-party board app; a synced .darg's would conflict
         var order = json["order"] as JsonObject ?? new JsonObject();
         json["order"] = order;
         if (order[Board.Backlog] is not JsonArray backlog) order[Board.Backlog] = backlog = new JsonArray();
@@ -523,26 +525,58 @@ public static class BoardStore
         return Parse(text, file)!;
     }
 
-    /// <summary>The highest number in use for a prefix, on this board and on every board beside it with the
-    /// same prefix (their cards and their nextId). Boards in a project share a prefix, so an ID stays unique
-    /// across them and a card keeps its ID when it moves to another board.</summary>
-    static int HighestUsed(string folder, string prefix)
+    /// <summary>The next card number for a prefix in a project's boards folder (MER-0001): one past the highest number with
+    /// that prefix on any card file in any board's items/ or .deleted/ there, whatever the board's own prefix (a card moved
+    /// to a board with another prefix keeps its id, and a deleted card's id is never handed out again, since reports and
+    /// notes may still name it). A file counts by its name and its heading, the higher; a sync conflict's .mine copy
+    /// doesn't count. The nextId in the board.json of each board there with that prefix is a floor only.</summary>
+    public static int NextId(string boardsFolder, string prefix)
     {
         var high = 0;
-        var parent = Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd('\\', '/'));
-        var boards = parent is null ? [folder] : Directory.GetDirectories(parent).Where(d => File.Exists(Path.Combine(d, "board.json")))
-            .Append(folder).Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var b in boards)
+        if (!Directory.Exists(boardsFolder)) return 1;
+        var numbered = new Regex("^" + Regex.Escape(prefix) + @"-(\d+)(?!\d)");
+        foreach (var b in Directory.GetDirectories(boardsFolder))
         {
-            JsonObject? json;
-            try { json = JsonNode.Parse(File.ReadAllText(Path.Combine(b, "board.json")))?.AsObject(); }
-            catch (Exception) { continue; }
-            if (json is null || !string.Equals((string?)json["prefix"] is { Length: > 0 } p ? p : "T", prefix, StringComparison.Ordinal)) continue;
-            high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
-            foreach (var c in ReadCards(b))
-                if (c.Id.StartsWith(prefix + "-", StringComparison.Ordinal) && c.Number != int.MaxValue) high = Math.Max(high, c.Number);
+            var boardJson = Path.Combine(b, "board.json");
+            if (!File.Exists(boardJson)) continue;
+            try
+            {
+                if (JsonNode.Parse(File.ReadAllText(boardJson)) is JsonObject json
+                    && string.Equals((string?)json["prefix"] is { Length: > 0 } p ? p : "T", prefix, StringComparison.Ordinal))
+                    high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
+            }
+            catch (Exception) { } // a board.json that won't read gives no floor; its cards still count
+            foreach (var sub in new[] { "items", ".deleted" })
+            {
+                var dir = Path.Combine(b, sub);
+                if (!Directory.Exists(dir)) continue;
+                foreach (var file in Directory.GetFiles(dir, "*.md"))
+                {
+                    if (MineCopy.Is(file)) continue;
+                    if (numbered.Match(Path.GetFileName(file)) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var n))
+                        high = Math.Max(high, n);
+                    string text;
+                    try { text = File.ReadAllText(file); }
+                    catch (IOException) { continue; } // held: its name has counted
+                    if (Head.Match(text.Replace("\r\n", "\n")) is { Success: true } h && numbered.Match(h.Groups[1].Value) is { Success: true } hm
+                        && int.TryParse(hm.Groups[1].Value, out var hn)) high = Math.Max(high, hn);
+                }
+            }
         }
-        return high;
+        return high == int.MaxValue ? high : high + 1;
+    }
+
+    /// <summary>The boards folder a board's folder is in (its parent).</summary>
+    static string BoardsFolderOf(string folder) =>
+        Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd('\\', '/')) ?? folder;
+
+    /// <summary>Whether a board (or boards) folder is inside a project's .darg that is on its own branch
+    /// (<see cref="ProjectData.IsSynced"/>), where Darg doesn't write board.json's nextId (MER-0001, the plan's first Question).</summary>
+    public static bool InSyncedDarg(string folder)
+    {
+        for (var d = new DirectoryInfo(Path.GetFullPath(folder).TrimEnd('\\', '/')); d is not null; d = d.Parent)
+            if (d.Name.Equals(".darg", StringComparison.OrdinalIgnoreCase)) return ProjectData.IsSynced(d.FullName);
+        return false;
     }
 
     /// <summary>The column for cards that need a person to look (WOR-0120): in every board's defaults.</summary>
@@ -604,16 +638,18 @@ public static class BoardStore
             ["columns"] = new JsonArray(cols.Select((c, i) => (JsonNode)new JsonObject { ["id"] = $"c{i + 1}", ["name"] = c }).ToArray()),
             ["prefix"] = prefix,
             ["version"] = 1,
-            ["nextId"] = HighestUsed(folder, prefix) + 1,
+            ["nextId"] = NextId(boardsFolder, prefix),
             ["order"] = new JsonObject { [Board.Backlog] = new JsonArray() },
         };
+        if (InSyncedDarg(boardsFolder)) json.Remove("nextId"); // never written in a synced .darg (MER-0001)
         File.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
         return folder;
     }
 
     /// <summary>Move a card to another board, keeping its ID and file: it leaves this board's order and joins
     /// the other's, in the column of the same name if there is one, else the backlog (Completed stays
-    /// Completed). The other board's nextId moves past it if they share a prefix. Returns the card as moved.</summary>
+    /// Completed). The other board's nextId is brought up to <see cref="NextId"/> for its prefix, except in a synced
+    /// .darg (MER-0001). Returns the card as moved.</summary>
     public static Card Transfer(string fromFolder, string toFolder, string cardId)
     {
         if (string.Equals(Path.GetFullPath(fromFolder).TrimEnd('\\', '/'), Path.GetFullPath(toFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
@@ -656,8 +692,8 @@ public static class BoardStore
         if (order[place] is not JsonArray list) order[place] = list = new JsonArray();
         list.Add(cardId);
         var prefix = (string?)to["prefix"] is { Length: > 0 } p ? p : "T";
-        if (cardId.StartsWith(prefix + "-", StringComparison.Ordinal) && card.Number != int.MaxValue && ((int?)to["nextId"] ?? 1) <= card.Number)
-            to["nextId"] = card.Number + 1;
+        if (!InSyncedDarg(toFolder)) // kept current as a mirror, never lowered; a synced .darg's isn't written (MER-0001)
+            to["nextId"] = Math.Max((int?)to["nextId"] ?? 1, NextId(BoardsFolderOf(toFolder), prefix));
         File.WriteAllText(toPath, to.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
         return ReadCards(toFolder).First(c => c.Id == cardId);
     }

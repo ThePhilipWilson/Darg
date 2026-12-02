@@ -66,6 +66,14 @@ Boards that two machines can both change between syncs and still merge cleanly: 
 
 **Answer:** Base-62 fraction, shortest length with room, near the newer neighbour (decided by agent, MER-0002, 2026-12-02)
 
+### Whose board.json `nextId` is the floor, and what writes it where it is still written?
+- **Every board in the folder with that prefix, and `Transfer` brings the target's up to the next id**: as `HighestUsed` did, so no board that had a higher count than its cards (a card removed for good) hands that number out; outside a synced `.darg` the mirror stays current for the third-party app.
+- **Only the board the card is made on**: simpler, but a new board, or one beside a board whose count ran ahead, could reuse a number.
+
+In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced`), `Create` and `Transfer` leave `nextId` as it is and `CreateBoard` writes none; a `.mine` copy of a sync conflict doesn't count toward the next id.
+
+**Answer:** Every board in the folder with that prefix (decided by agent, MER-0001, 2026-12-02)
+
 ## Design
 
 ### What it builds on
