@@ -39,8 +39,10 @@ public class AutoSyncTests
             Assert.Equal(SyncKind.Synced, Machines.Mac.Round().State.Kind);
         }
 
-        /// <summary>The round at open has ended.</summary>
-        public Task Opened() => App.Until(() => Target.Rounds >= 1 && !Target.Running, "the round at open to end");
+        /// <summary>The round at open has ended. With a short timer (<paramref name="idle"/> false) the next round is under way
+        /// by then whenever a round takes longer than the timer, as it does on a busy machine, so only the first round's end is
+        /// waited for, not a moment with none running.</summary>
+        public Task Opened(bool idle = true) => App.Until(() => Target.Rounds >= 1 && (!idle || !Target.Running), "the round at open to end");
 
         public void Dispose() { Machines.Dispose(); App.Dispose(); }
     }
@@ -151,7 +153,7 @@ public class AutoSyncTests
     {
         using var app = DargApp.Make();
         using var s = await Make(app, [("DARG_SYNC_SECONDS", "1")]);
-        await s.Opened();
+        await s.Opened(idle: false);
         s.MacMoves("In Progress");
 
         // nothing pressed, focused or switched
@@ -192,13 +194,15 @@ public class AutoSyncTests
     {
         using var app = DargApp.Make();
         using var s = await Make(app, [("DARG_SYNC_SECONDS", "1"), ("DARG_SYNC_QUIET_MS", "200"), ("DARG_SYNC_GAP_MS", "0")]);
-        await s.Opened();
+        await s.Opened(idle: false);
 
         app.Main.OpenSetupCommand.Execute(null);
         var setup = app.Main.Setup!;
         setup.Projects.Single(p => p.Name == "Proj").Sync = false;
         setup.SaveCommand.Execute(null);
         Assert.False(InstanceConfig.Load().Projects.Single(p => p.Id == "proj").Syncs);
+        // a round that started before the switch may still be syncing: the moves wait until one has found it off
+        await app.Until(() => s.Target.State?.Kind == SyncKind.Off && !s.Target.Running, "a round to find sync switched off before the moves");
 
         s.MacMoves("Done"); // what the other machine pushes doesn't come in
         BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress")); // and what this one does doesn't go
