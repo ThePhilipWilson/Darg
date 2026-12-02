@@ -117,6 +117,18 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** The project's docs or boards folder (decided by agent, PRO-0003, 2026-12-02)
 
+### A folder added whose project is already here, from a different folder (a second clone): what happens to its folders?
+- **Nothing: the project is selected and the message names it**: Setup's Repos box is where its folders change, so nothing moves behind his back.
+- **Its first repo becomes the added folder**: one step fewer when the old folder is gone, but a second clone would quietly take over the project.
+
+**Answer:** Nothing, selected with the message (decided by agent, PRO-0006, 2026-12-02)
+
+### Where do the file's repos that aren't on this machine go when a folder is added?
+- **Named in the Found text with their remote, left out of Repos**: instance.json holds only folders that are here, and project.json keeps them (Save keeps another machine's repos), ready for PRO-0008's Clone.
+- **Listed in Repos as a guessed path beside the first repo**: the box shows them, but a path that doesn't exist is saved into instance.json.
+
+**Answer:** Named in the Found text, left out of Repos (decided by agent, PRO-0006, 2026-12-02)
+
 ## Design
 
 ### What it builds on

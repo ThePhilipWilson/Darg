@@ -38,21 +38,29 @@ public partial class SetupViewModel : ObservableObject
     }
 
     /// <summary>A project from a folder that already exists: repos, boards, docs, account and a Git
-    /// command worked out from what's there (ProjectDetect), shown with what was found, to check and save.</summary>
+    /// command worked out from what's there (ProjectDetect), shown with what was found, to check and save. A folder whose
+    /// .darg/project.json names a project already here (PRO-0006) selects that one and says so rather than adding it twice.</summary>
     public void AddFolder(string folder)
     {
         var existing = Projects.Select(p => p.ToConfig()).ToList();
-        var already = existing.FirstOrDefault(c => c.Repos.Any(r => Path.GetFullPath(r).TrimEnd('\\', '/')
+        var already = existing.FindIndex(c => c.Repos.Any(r => Path.GetFullPath(r).TrimEnd('\\', '/')
             .Equals(Path.GetFullPath(folder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)));
-        if (already is not null)
+        if (already >= 0)
         {
-            Selected = Projects.FirstOrDefault(p => p.Name == already.Name);
-            Error = $"{already.Name} already has that folder.";
+            Selected = Projects[already];
+            Error = $"{existing[already].Name} already has that folder.";
             return;
         }
         try
         {
-            var (config, found) = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(), InstanceConfig.Folder());
+            var detected = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(), InstanceConfig.Folder());
+            if (detected.Existing is { } same)
+            {
+                Selected = Projects[existing.IndexOf(same)];
+                Error = string.Join(Environment.NewLine, detected.Found);
+                return;
+            }
+            var (config, found) = detected;
             var p = new ProjectSetup(this, config) { Found = string.Join(Environment.NewLine, found) };
             Projects.Add(p);
             Selected = p;

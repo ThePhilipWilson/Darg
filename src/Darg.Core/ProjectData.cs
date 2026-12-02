@@ -146,7 +146,7 @@ public static class ProjectData
     }
 
     /// <summary>The repo's origin URL (else its first remote's) read from its git config, without starting git; null if none.</summary>
-    static string? RemoteOf(string repo)
+    public static string? RemoteOf(string repo)
     {
         try
         {
