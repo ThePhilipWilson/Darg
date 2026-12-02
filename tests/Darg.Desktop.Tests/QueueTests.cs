@@ -224,7 +224,7 @@ public class QueueTests
 
         // the tile's menu takes it out; a new card's menu adds it
         await app.Until(() => Tile(app, b.Id)?.MoveTargets.Any(m => m.Label == "⏵ Take out of queue Next up") == true, "the menu's take-out entry");
-        Tile(app, b.Id)!.MoveTargets.First(m => m.Label == "⏵ Take out of queue Next up").Command.Execute(null);
+        Tile(app, b.Id)!.MoveTargets.First(m => m.Label == "⏵ Take out of queue Next up").Command!.Execute(null);
         Assert.Equal([a.Id], Queue(app).Cards);
         await app.Until(() => Tile(app, b.Id)?.MoveTargets.Any(m => m.Label == "⏵ Add to queue Next up") == true, "the menu's add entry");
         Assert.False(Tile(app, b.Id)!.InQueue);
@@ -454,7 +454,7 @@ public class QueueTests
         foreach (var t in new[] { a, b, c }) { var tile = InLists(app, t.Id)!; tile.Board.Click(tile, Avalonia.Input.KeyModifiers.Control); }
         Assert.Equal("3 picked", board.PickedText);
         await app.Until(() => InLists(app, b.Id)?.MoveTargets.Any(m => m.Label == "⏵ Add to queue Q") == true, "the menu's add entry");
-        InLists(app, b.Id)!.MoveTargets.First(m => m.Label == "⏵ Add to queue Q").Command.Execute(null);
+        InLists(app, b.Id)!.MoveTargets.First(m => m.Label == "⏵ Add to queue Q").Command!.Execute(null);
         Assert.Equal([seed.Id, a.Id, b.Id, c.Id], Queue(app).Cards.OrderBy(x => x == seed.Id ? 0 : 1).ThenBy(x => x).ToList());
         Assert.DoesNotContain(d.Id, Queue(app).Cards);
         await app.Until(() => app.Project.Queues!.Queues[0].Doing.StartsWith("Added", StringComparison.Ordinal), "the lane saying what went in");
@@ -506,7 +506,7 @@ public class QueueTests
         // pick two lane tiles, right-click one: both go
         foreach (var t in new[] { a, b }) { var tile = board.LaneTile(t.Id)!; tile.Board.Click(tile, Avalonia.Input.KeyModifiers.Control); }
         await app.Until(() => board.LaneTile(b.Id)!.MoveTargets.Any(m => m.Label == "⏵ Take out of queue Q"), "the take-out entry");
-        board.LaneTile(b.Id)!.MoveTargets.First(m => m.Label == "⏵ Take out of queue Q").Command.Execute(null);
+        board.LaneTile(b.Id)!.MoveTargets.First(m => m.Label == "⏵ Take out of queue Q").Command!.Execute(null);
         Assert.DoesNotContain(a.Id, Queue(app).Cards);
         Assert.DoesNotContain(b.Id, Queue(app).Cards);
         Assert.Contains(c.Id, Queue(app).Cards);

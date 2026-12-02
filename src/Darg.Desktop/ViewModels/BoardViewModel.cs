@@ -1092,7 +1092,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             var same = SameIdChipsFor(c); // MER-0008: another card file with its id, on any board
             var vm = oldCards.TryGetValue(c.Id, out var old) && old.Agent == agent && old.QaWasRunning == (QaRunning?.Invoke(c.Id) == true) && old.Card.SameAs(c)
                      && old.BlockersKey == CardViewModel.KeyOf(blockers) && old.SameIdKey == CardViewModel.KeyOf(same) && old.QueueKey == QueueKeyFor(c.Id) && used.Add(old)
-                ? old : new CardViewModel(c, targets, this, agent, OtherBoards, blockers) { SameIdChips = same };
+                ? old : new CardViewModel(c, targets, this, agent, blockers) { SameIdChips = same };
             vm.IsPicked = _picked.Contains(c.Id);
             vm.ShowsBoard = root.ShowingAll;
             vm.BlockedAsk = _asking is { } ask && ask.Id == c.Id ? ask.Text : null;
@@ -1785,7 +1785,13 @@ public sealed partial class CardViewModel : ObservableObject
     public string Description => Card.Description;
     /// <summary>The ticket quality star beside its id (WOR-0156): read from the card file as it is now.</summary>
     public TicketScore Quality => Card.Quality;
-    public IReadOnlyList<MoveTarget> MoveTargets { get; }
+    /// <summary>The right-click menu (MER-0010), made afresh each time it opens (BoardView's tile menu), so it acts on the
+    /// cards picked then and lists the queues as they are now; see <see cref="Menu"/>.</summary>
+    public IReadOnlyList<MoveTarget> MoveTargets => Menu();
+    /// <summary>Its board's lists as they were when the tile was made, for the menu's Move to state.</summary>
+    readonly IReadOnlyList<(string Id, string Name)> _lists;
+    /// <summary>The card sits in its board's QA column.</summary>
+    public bool InQa { get; }
     /// <summary>The agent working on this card (its state shows on the card, live), if any.</summary>
     public AgentViewModel? Agent { get; }
     public bool HasAgent => Agent is not null;
@@ -1831,7 +1837,7 @@ public sealed partial class CardViewModel : ObservableObject
         string.Join(",", blockers.Select(b => $"{b.Id}:{b.Found}:{b.Cleared}:{b.Cycle}:{b.Card?.Card.Title}:{b.Card?.Column}:{b.Reason}:{b.Until}"));
 
     public CardViewModel(Card card, IEnumerable<(string Id, string Name)> lists, BoardViewModel board, AgentViewModel? agent = null,
-        IEnumerable<string>? otherBoards = null, IReadOnlyList<BlockerState>? blockers = null)
+        IReadOnlyList<BlockerState>? blockers = null)
     {
         BlockerChips = blockers ?? [];
         BlockersKey = KeyOf(BlockerChips);
@@ -1848,25 +1854,14 @@ public sealed partial class CardViewModel : ObservableObject
         InDone = board.IsDone(card.Id);
         var inQa = board.InQa(card);
         ShowRunQa = inQa && !QaWasRunning && !InDone;
-        _ = QueueKey; // what the menu's queue entries are made from, kept as built
-        MoveTargets = [
-            .. InDone && agent is null ? Array.Empty<MoveTarget>() : [new MoveTarget(agent is not null ? "Open its agent" : inQa ? "▶ Get it running for me to try" : "Work on this with an agent", agent is null ? WorkOnCommand : OpenAgentCommand)],
-            .. inQa && !InDone && !QaWasRunning ? [new MoveTarget("🧪 Run QA (an agent checks it)", RunQaCommand)] : Array.Empty<MoveTarget>(),
-            // sending back takes notes, typed in the card's panel
-            .. agent is null && (inQa || board.InAttention(card)) ? [
-                new MoveTarget("✓ Approve: move to done", new RelayCommand(() => { if (board.Approve(card.Id) is null) board.Root.Approved?.Invoke(card.Id); })),
-                new MoveTarget("↩ Send back with notes…", new RelayCommand(() => board.Open(this)))] : Array.Empty<MoveTarget>(),
-            .. agent is null && !InDone ? [new MoveTarget("✦ Improve this card (an agent fills it out)", ImproveCommand)] : Array.Empty<MoveTarget>(),
-            .. (agent is null && !InDone ? board.FlowList() : []).Select(f => new MoveTarget("Run flow: " + f.Name, new RelayCommand(() => board.StartFlow(this, f)))),
-            .. board.QueueTargets(this), // WOR-0212: add to or take out of a queue
-            .. lists.Select(l => new MoveTarget("Move to " + l.Name, new RelayCommand(() => board.Move(this, l.Id)))),
-            // a card with a live agent stays put: the agent holds its file's path
-            .. agent is null ? (otherBoards ?? []).Select(b => new MoveTarget("Move to board " + b, new RelayCommand(() => board.MoveToBoard(this, b)))) : [],
-        ];
+        InQa = inQa;
+        _lists = lists.ToList();
+        _ = QueueKey; // what the tile's queue chips are made from, kept as built
     }
 }
 
-public sealed record MoveTarget(string Label, IRelayCommand Command);
+/// <summary>An entry of a card's menu: a command, or a submenu of its <paramref name="Items"/> (MER-0010: Move to state, Move to board).</summary>
+public sealed record MoveTarget(string Label, IRelayCommand? Command, IReadOnlyList<MoveTarget>? Items = null);
 
 /// <summary>One option of a card's decision (WOR-0124), as a button: its label, what it means, what picking it does.</summary>
 public sealed record DecisionChoice(DecisionOption Option, IRelayCommand Command)
@@ -2348,8 +2343,20 @@ public partial class CardEditor : ObservableObject
     {
         if (_card is null) return;
         if (_board.SendBack(_card, SendBackNotes) is { } error) { Error = error; return; }
+        // MER-0010: the other picked cards the menu's Send back named go back with the same notes
+        var failed = SendBackAlso.Select(c => c.Board.SendBack(c, SendBackNotes) is { } e ? $"{c.Id}: {e}" : null).OfType<string>().ToList();
+        if (failed.Count > 0) { Error = "Sent back " + _card.Id + "; not " + string.Join("; ", failed); SendBackAlso = []; return; }
         _board.Root.Editor = null;
     }
+
+    /// <summary>MER-0010: the other cards the menu's Send back was for (several picked): sent back with these notes too.</summary>
+    public IReadOnlyList<CardViewModel> SendBackAlso
+    {
+        get;
+        set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(SendBackAlsoText)); }
+    } = [];
+    public string SendBackAlsoText => SendBackAlso.Count == 0 ? ""
+        : $"Send back also sends {string.Join(", ", SendBackAlso.Select(c => c.Id))} back with these notes.";
 
     /// <summary>An agent rounds the card out. The panel closes first, so a Save here can't write over what it writes.</summary>
     [RelayCommand]

@@ -99,11 +99,14 @@
       <!-- WOR-0257: the tile class tells the card how wide it's drawn (TileFit), and it shows less or more to suit -->
       <Border Classes="card tile" Classes.picked="{Binding IsPicked}" Cursor="Hand" ToolTip.Tip="{Binding Description}" Tag="{Binding}" Margin="0,0,0,7">
         <Border.ContextMenu>
-          <ContextMenu ItemsSource="{Binding MoveTargets}">
+          <!-- MER-0010: filled as it is asked for (BoardView.FillCardMenu), so it acts on the cards picked then; Move to
+               state and Move to board are submenus (a MoveTarget's Items) -->
+          <ContextMenu>
             <ContextMenu.Styles>
               <Style Selector="MenuItem" x:DataType="vm:MoveTarget">
                 <Setter Property="Header" Value="{Binding Label}"/>
                 <Setter Property="Command" Value="{Binding Command}"/>
+                <Setter Property="ItemsSource" Value="{Binding Items}"/>
               </Style>
             </ContextMenu.Styles>
           </ContextMenu>
@@ -897,6 +900,8 @@
           <!-- a card in QA that isn't right: what's wrong goes into the card and to an agent that reworks it (WOR-0079) -->
           <StackPanel Spacing="6" IsVisible="{Binding CanSendBack}">
             <TextBlock Classes="dim small" TextWrapping="Wrap" Text="Tried it and it isn't right? Say what's wrong and send it back:"/>
+            <!-- MER-0010: Send back from the menu with several cards picked sends them all back with these notes -->
+            <TextBlock Classes="small" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Text="{Binding SendBackAlsoText}" IsVisible="{Binding !!SendBackAlsoText.Length}"/>
             <TextBox Text="{Binding SendBackNotes}" PlaceholderText="What's wrong, what you expected (Enter sends, Shift+Enter for a new line)" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80"
                      views:EnterSends.Command="{Binding SendBackCommand}"/>
             <Button Content="↩ Send back" Command="{Binding SendBackCommand}" HorizontalAlignment="Left"

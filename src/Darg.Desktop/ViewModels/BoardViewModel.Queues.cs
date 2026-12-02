@@ -58,8 +58,10 @@ public partial class BoardViewModel
     /// <summary>The tile's queue chips for a card: "⏵ Travel 3" per queue it's in.</summary>
     internal IReadOnlyList<string> QueueChipsFor(string id) => Queues?.ChipsFor(id) ?? [];
 
-    /// <summary>The card's menu entries for queues: add it to each queue it isn't in, take it out of each it is.</summary>
-    internal IEnumerable<MoveTarget> QueueTargets(CardViewModel card) => Queues is not { } queues ? [] : queues.TargetsFor(card.Id, () => Carried(card).Select(c => c.Id).ToList(), takeOutOnly: card.InDone);
+    /// <summary>The card's menu entries for queues, acting on <paramref name="cards"/> (the card, or every picked one):
+    /// add them to each queue of their boards, take them out of each they are in (MER-0010: a queue of another board isn't offered).</summary>
+    internal IEnumerable<MoveTarget> QueueTargets(CardViewModel card, IReadOnlyList<CardViewModel> cards) => Queues is not { } queues ? []
+        : queues.TargetsFor(cards.Select(c => c.Id).ToList(), cards.Select(c => c.Board.SelectedBoard ?? "").Distinct().ToList(), takeOutOnly: card.InDone);
 }
 
 public sealed partial class CardViewModel

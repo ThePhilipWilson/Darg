@@ -19,9 +19,23 @@ public partial class BoardView : UserControl
         if ((sender as Avalonia.Controls.Control)?.Tag is QueueViewModel q) q.RefreshWith();
     }
 
+    /// <summary>A card's right-click menu about to open (MER-0010): its entries are made now, for the cards picked now.
+    /// Caught tunnelling, before the tile's own ContextRequested opens the menu; the menu's Opening came too early to
+    /// use (it has no DataContext until it is in its popup, so a test found it opened empty).</summary>
+    void FillCardMenu(object? sender, Avalonia.Input.ContextRequestedEventArgs e)
+    {
+        for (var c = e.Source as Control; c is not null && c != this; c = c.GetVisualParent() as Control ?? c.Parent as Control)
+            if (c is Border { ContextMenu: { } menu, DataContext: CardViewModel card } && c.Classes.Contains("tile"))
+            {
+                menu.ItemsSource = card.MoveTargets;
+                return;
+            }
+    }
+
     public BoardView()
     {
         InitializeComponent();
+        AddHandler(ContextRequestedEvent, FillCardMenu, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddCardPicture.Click += async (_, _) =>
         {
             if (DataContext is BoardViewModel { Editor: { } editor } && await PicturePicker.Pick(this) is { } path) editor.AddPicture(path);

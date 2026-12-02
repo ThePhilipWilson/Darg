@@ -49,9 +49,13 @@ public partial class QueuesViewModel : ObservableObject
     /// board has, shows everywhere: nothing ties it to a board).</summary>
     public Func<IReadOnlyCollection<string>?>? Showing { get; set; }
 
-    internal bool ShowsQueue(CardQueue q)
+    internal bool ShowsQueue(CardQueue q) => Showing?.Invoke() is not { } boards || BelongsTo(q, boards);
+
+    /// <summary>The queue is one of these boards' (MER-0010: a card's menu lists only its board's queues): one of its cards
+    /// is on one of them, or it ties to no board (empty, or a card no board has), as the lane's showing goes.</summary>
+    internal bool BelongsTo(CardQueue q, IReadOnlyCollection<string> boards)
     {
-        if (Showing?.Invoke() is not { } boards || q.Cards.Count == 0) return true;
+        if (q.Cards.Count == 0) return true;
         var homes = q.Cards.Select(id => Card(id)?.Board).ToList();
         return homes.Any(b => b is null) || homes.Any(b => boards.Contains(b!, StringComparer.OrdinalIgnoreCase));
     }
@@ -421,18 +425,20 @@ public partial class QueuesViewModel : ObservableObject
     public IReadOnlyList<string> ChipsFor(string id) =>
         _queues.Where(q => q.Has(id)).Select(q => $"⏵ {q.Name} {q.Cards.FindIndex(c => c.Equals(id, StringComparison.OrdinalIgnoreCase)) + 1}").ToList();
 
-    /// <summary>A card's menu entries: add to each queue it isn't in, take out of each it is, or a new queue from it.</summary>
-    /// <param name="carried">The cards the menu acts on, read when an entry is chosen: the card, or every picked card when it is one of them (WOR-0241).</param>
-    public IEnumerable<MoveTarget> TargetsFor(string id, Func<IReadOnlyList<string>>? carried = null, bool takeOutOnly = false)
+    /// <summary>A card's menu entries: take the cards out of each queue one of them is in, add them to each queue of
+    /// <paramref name="boards"/> (<see cref="BelongsTo"/>, MER-0010) one of them isn't in, or a new queue from them.</summary>
+    /// <param name="ids">The cards the menu acts on: the card, or every picked card when it is one of them (WOR-0241).</param>
+    /// <param name="boards">The boards those cards are on: a queue of another board isn't offered to add to.</param>
+    public IEnumerable<MoveTarget> TargetsFor(IReadOnlyList<string> ids, IReadOnlyCollection<string> boards, bool takeOutOnly = false)
     {
-        IReadOnlyList<string> Ids() => carried?.Invoke() is { Count: > 0 } c ? c : [id];
         foreach (var q in _queues)
         {
-            if (q.Has(id)) yield return new MoveTarget($"⏵ Take out of queue {q.Name}", new RelayCommand(() => { foreach (var x in Ids()) Remove(q, x); }));
-            else if (!takeOutOnly) yield return new MoveTarget($"⏵ Add to queue {q.Name}", new RelayCommand(() => DropOn(q, Ids())));
+            if (ids.Any(q.Has)) yield return new MoveTarget($"⏵ Take out of queue {q.Name}", new RelayCommand(() => { foreach (var x in ids) Remove(q, x); }));
+            if (!takeOutOnly && !ids.All(q.Has) && BelongsTo(q, boards))
+                yield return new MoveTarget($"⏵ Add to queue {q.Name}", new RelayCommand(() => DropOn(q, ids)));
         }
         if (takeOutOnly) yield break;
-        yield return new MoveTarget("⏵ New queue from this card", new RelayCommand(() => Make(null, null, Ids())));
+        yield return new MoveTarget(ids.Count > 1 ? $"⏵ New queue from these {ids.Count} cards" : "⏵ New queue from this card", new RelayCommand(() => Make(null, null, ids)));
     }
 
     /// <summary>Cards dropped on a queue's lane (or added from a menu): added in order, each with its open blockers, and the lane says what went in.</summary>
