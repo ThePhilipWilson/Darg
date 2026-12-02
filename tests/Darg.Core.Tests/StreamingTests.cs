@@ -76,7 +76,10 @@ public sealed class StreamingTests
     {
         var ui = new Ui(TimeSpan.FromMilliseconds(30));
         for (var i = 0; i < 50; i++) ui.Inbox.Add(new AssistantDelta("m1", 0, "ab"));
-        await Task.Delay(300);
+        // the batch's timer, waited for rather than slept on: 300 ms fixed failed with several suites loading the machine
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (ui.Pending == 0 && DateTime.UtcNow < until) await Task.Delay(20);
+        await Task.Delay(100); // time for a second post, were there one
         Assert.Equal(1, ui.Pending); // fifty pieces, one post
         ui.Run();
         Assert.Equal(new AssistantDelta("m1", 0, string.Concat(Enumerable.Repeat("ab", 50))), Assert.Single(ui.Seen));
@@ -90,7 +93,9 @@ public sealed class StreamingTests
         ui.Inbox.Add(new AssistantDelta("m2", 0, "y"));
         ui.Inbox.Add(new AssistantDelta("m2", 1, "z"));
         ui.Run();
-        await Task.Delay(300);
+        until = DateTime.UtcNow.AddSeconds(10);
+        while (ui.Seen.Count < 4 && DateTime.UtcNow < until) { await Task.Delay(20); ui.Run(); }
+        await Task.Delay(100);
         ui.Run();
         Assert.Equal([new AssistantDelta("m1", 0, "c"), new AssistantText("abc", "m1"), new AssistantDelta("m2", 0, "xy"), new AssistantDelta("m2", 1, "z")], ui.Seen);
     }
