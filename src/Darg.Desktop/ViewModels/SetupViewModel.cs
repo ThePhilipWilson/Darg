@@ -394,8 +394,9 @@ public partial class ProjectSetup : ObservableObject
             Docs = Docs.Trim().Length > 0 ? Docs.Trim() : null,
             Repos = RepoLines(),
             GitHub = GitHubAccount.Trim().Length > 0 ? GitHubAccount.Trim() : null,
-            // a command's own folder isn't editable here yet: keep it when the command is unchanged
-            Commands = SavedCommand.Parse(CommandsText).Select(c => _keep.Commands.FirstOrDefault(o => o.Name == c.Name && o.Command == c.Command) ?? c).ToList(),
+            // a command's own folder isn't editable here yet: keep it when the command is unchanged. The box lists every
+            // OS's commands ([mac] Name: command), so another machine's are saved back as they were (PRO-0011)
+            Commands = SavedCommand.Parse(CommandsText).Select(c => { c.Cwd = _keep.Commands.FirstOrDefault(o => o.Name == c.Name && o.Command == c.Command)?.Cwd; return c; }).ToList(),
             Commits = Core.Commits.ParseText(CommitsText),
             Preview = _keep.Preview, // no box here: shown as a line, edited in project.json
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)

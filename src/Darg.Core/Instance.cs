@@ -280,17 +280,46 @@ public sealed class SavedCommand
     public string Name { get; set; } = "";
     public string Command { get; set; } = "";
     public string? Cwd { get; set; }
-    /// <summary>The OS it is for ("windows", "mac"), kept from project.json; none runs everywhere.</summary>
+    /// <summary>The OS it is for (<see cref="Machines.Os"/>'s "windows", "mac", "linux"), kept in project.json (PRO-0011);
+    /// none runs everywhere. Commands are written for the platform's first shell, so one for another OS is hidden here.</summary>
     public string? Os { get; set; }
 
-    /// <summary>"Name: command" per line (Setup's text box), and back.</summary>
+    /// <summary>Whether it is for this machine's OS (or every OS).</summary>
+    public bool IsFor(string os) => Os is null || Os.Equals(os, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The commands the Terminal shows and runs here: this OS's and those with none, in order. Everything else
+    /// that reads or saves a project's commands keeps the whole list, so the other machine's are never lost.</summary>
+    public static List<SavedCommand> Here(IEnumerable<SavedCommand> commands, string? os = null) =>
+        commands.Where(c => c.IsFor(os ?? Machines.Os)).ToList();
+
+    /// <summary>"Name: command" per line (Setup's text box), "[mac] Name: command" for one OS, and back.</summary>
     public static List<SavedCommand> Parse(string text) =>
         text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => { var i = l.IndexOf(": ", StringComparison.Ordinal); return i > 0 ? new SavedCommand { Name = l[..i].Trim(), Command = l[(i + 2)..].Trim() } : new SavedCommand { Name = l, Command = l }; })
-            .Where(c => c.Command.Length > 0).ToList();
+            .Select(ParseLine).Where(c => c.Command.Length > 0).ToList();
+
+    static SavedCommand ParseLine(string line)
+    {
+        var os = TakeOs(ref line);
+        var i = line.IndexOf(": ", StringComparison.Ordinal);
+        return i > 0 ? new SavedCommand { Name = line[..i].Trim(), Command = line[(i + 2)..].Trim(), Os = os }
+                     : new SavedCommand { Name = line, Command = line, Os = os };
+    }
+
+    /// <summary>A leading <c>[mac]</c>, <c>[windows]</c> or <c>[linux]</c> (any case; <c>win</c>, <c>macos</c>, <c>osx</c> too),
+    /// taken off the line. Anything else in brackets is left alone, as a PowerShell <c>[Console]::Beep()</c> is the command.</summary>
+    static string? TakeOs(ref string line)
+    {
+        var m = OsPrefix.Match(line);
+        if (!m.Success) return null;
+        line = line[m.Length..].Trim();
+        return m.Groups[1].Value.ToLowerInvariant() switch { "win" or "windows" => "windows", "linux" => "linux", _ => "mac" };
+    }
+    static readonly System.Text.RegularExpressions.Regex OsPrefix =
+        new(@"^\[\s*(windows|win|macos|mac|osx|linux)\s*\](?=\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     public static string Render(IEnumerable<SavedCommand> commands) =>
-        string.Join(Environment.NewLine, commands.Select(c => c.Name == c.Command ? c.Command : $"{c.Name}: {c.Command}"));
+        string.Join(Environment.NewLine, commands.Select(c =>
+            (c.Os is { Length: > 0 } os ? $"[{os}] " : "") + (c.Name == c.Command ? c.Command : $"{c.Name}: {c.Command}")));
 }
 
 public static class Features

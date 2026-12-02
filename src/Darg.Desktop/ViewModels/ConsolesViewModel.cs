@@ -29,7 +29,8 @@ public partial class ConsolesViewModel : ObservableObject
     {
         _project = project;
         SelectedRepo = RepoChoices.FirstOrDefault();
-        Commands =project.Commands.Select(c => new CommandButton(c)).ToList();
+        // only this OS's commands and those for every OS: one written for the other machine's shell would fail here (PRO-0011)
+        Commands = SavedCommand.Here(project.Commands).Select(c => new CommandButton(c)).ToList();
         // WSL's distro list is slow to ask for: have the shells ready before the section opens
         _ = Task.Run(() =>
         {

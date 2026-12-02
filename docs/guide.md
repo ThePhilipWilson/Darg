@@ -110,7 +110,7 @@ The Site section: a web view of the project's dev server, from `preview` in the 
 
 ## Terminal
 
-Consoles as tabs. `Shells` finds PowerShell 7, Windows PowerShell, Git Bash, cmd and each WSL distro (but not Docker Desktop's); + Shell opens the instance's `shell`, and picking one from ▾ opens it and makes it the default. Saved commands (set in [Setup](#setup) as `Name: command` lines) show as ▶ buttons and always run in the platform's first shell (PowerShell on Windows).
+Consoles as tabs. `Shells` finds PowerShell 7, Windows PowerShell, Git Bash, cmd and each WSL distro (but not Docker Desktop's); + Shell opens the instance's `shell`, and picking one from ▾ opens it and makes it the default. Saved commands (set in [Setup](#setup) as `Name: command` lines) show as ▶ buttons and always run in the platform's first shell (PowerShell on Windows). A line starting `[mac]` or `[windows]` is for that OS only: the other machine hides its button but keeps it when Setup saves there.
 
 ## Tools
 

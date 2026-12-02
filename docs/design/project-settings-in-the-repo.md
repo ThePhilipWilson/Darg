@@ -184,6 +184,12 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** Never read while the repo is here, replaced by the file's reads and writes, left unread otherwise; Setup's edits with no repo here go into the copy (decided by agent, PRO-0009, 2026-12-02)
 
+### Does Setup's box show the other OS's commands?
+- **Yes, every command with its `[mac]` / `[windows]` prefix**: nothing is hidden where the settings are edited, a Mac-only command can be fixed from the PC, and a save keeps it because the box holds it.
+- **Only this OS's, the others merged back in on save**: a shorter box, but a command can't be edited or removed from the other machine, and the merge has to match lines up.
+
+**Answer:** Yes, every command with its prefix (decided by agent, PRO-0011, 2026-12-02)
+
 ## Design
 
 ### What it builds on

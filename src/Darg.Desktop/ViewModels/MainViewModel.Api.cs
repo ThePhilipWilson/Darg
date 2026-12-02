@@ -212,7 +212,7 @@ public partial class MainViewModel
                 ["board"] = p.Board?.SelectedBoard, ["boardsFolder"] = p.Config.Boards is null ? null : Path.GetFullPath(p.Config.Boards),
                 ["notes"] = p.Config.NotesFolder(), ["docs"] = p.Config.Docs,
                 ["repos"] = new JsonArray(p.Config.Repos.Select(r => (JsonNode?)r).ToArray()),
-                ["commands"] = new JsonArray(p.Config.Commands.Select(c => (JsonNode?)c.Name).ToArray()),
+                ["commands"] = new JsonArray(SavedCommand.Here(p.Config.Commands).Select(c => (JsonNode?)c.Name).ToArray()),
             });
         }
         return list;
@@ -832,8 +832,12 @@ public partial class MainViewModel
         var p = FindProject(a);
         if (p.Consoles is null) throw new ApiError($"{p.Name} has no terminal.");
         var name = a.Need("command");
-        var c = p.Config.Commands.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                ?? throw new ApiError($"No saved command \"{name}\". {p.Name} has: {string.Join(", ", p.Config.Commands.Select(x => x.Name))}.");
+        // only this OS's commands run here (PRO-0011)
+        var here = SavedCommand.Here(p.Config.Commands);
+        var c = here.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ApiError(p.Config.Commands.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Os: { } os }
+                    ? $"\"{name}\" is a saved command for {os}, not this machine. {p.Name} has here: {string.Join(", ", here.Select(x => x.Name))}."
+                    : $"No saved command \"{name}\". {p.Name} has: {string.Join(", ", here.Select(x => x.Name))}.");
         p.OpenCommand.Execute(nameof(Section.Terminal));
         p.Consoles.Run(c);
         return $"Running {c.Name} in {p.Name}'s terminal.";

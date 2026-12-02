@@ -106,7 +106,7 @@
         </ItemsControl>
 
         <StackPanel Spacing="4">
-          <TextBlock Text="Saved commands, one per line as Name: command (each opens a console running it)" Classes="dim small"/>
+          <TextBlock Text="Saved commands, one per line as Name: command (each opens a console running it); start a line [mac] or [windows] for one OS only" Classes="dim small"/>
           <TextBox Text="{Binding CommandsText}" Classes="mono" AcceptsReturn="True" MinHeight="70"
                    PlaceholderText="Web: dotnet watch --project web/Alpha.Web"/>
         </StackPanel>
