@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Darg.Core;
@@ -108,7 +109,9 @@ public sealed class InstanceConfig
     public static string FilePath(string? folder = null) => Path.Combine(folder ?? Folder(), "instance.json");
 
     /// <summary>The instance's settings, or an empty instance (written out, so there is a file to edit)
-    /// when there are none yet.</summary>
+    /// when there are none yet. Each project's own settings come from <c>.darg/project.json</c> in its first repo here
+    /// (PRO-0002, <see cref="ProjectData.ReadSettings"/>), winning over any left in instance.json; a project with no file
+    /// (or one that won't read) is as instance.json has it.</summary>
     public static InstanceConfig Load(string? folder = null)
     {
         var path = FilePath(folder);
@@ -118,14 +121,50 @@ public sealed class InstanceConfig
             fresh.Save(folder);
             return fresh;
         }
-        return JsonSerializer.Deserialize<InstanceConfig>(File.ReadAllText(path), Json) ?? new InstanceConfig();
+        var config = JsonSerializer.Deserialize<InstanceConfig>(File.ReadAllText(path), Json) ?? new InstanceConfig();
+        foreach (var p in config.Projects) ProjectData.ReadSettings(p);
+        return config;
     }
 
+    /// <summary>The one write path: a project whose first repo is here has its own settings written to its project.json
+    /// (<see cref="ProjectData.WriteSettings"/>) and only what is about this machine kept in instance.json; one with no repo
+    /// here, or whose project.json couldn't be written, stays whole in instance.json. The first time a project is split
+    /// out, the instance.json before it is kept as instance.json.bak (if there isn't one).</summary>
     public void Save(string? folder = null)
     {
         var path = FilePath(folder);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+        var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
+        var split = new List<string>();
+        if (node["projects"] is JsonArray entries)
+            for (var i = 0; i < Projects.Count && i < entries.Count; i++)
+                if (entries[i] is JsonObject entry && ProjectData.WriteSettings(Projects[i]))
+                {
+                    foreach (var key in ProjectData.SharedKeys) entry.Remove(key);
+                    split.Add(Projects[i].Id);
+                }
+        if (split.Count > 0) KeepBackup(path, split);
+        File.WriteAllText(path, node.ToJsonString(Json));
+    }
+
+    /// <summary>Copies instance.json to instance.json.bak before a project's settings first leave it: when the file on disk
+    /// still holds a shared setting for one of <paramref name="split"/> and there is no backup yet.</summary>
+    static void KeepBackup(string path, List<string> split)
+    {
+        var backup = path + ".bak";
+        try
+        {
+            if (File.Exists(backup) || !File.Exists(path)) return;
+            var disk = JsonNode.Parse(File.ReadAllText(path), null,
+                new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (disk?["projects"] is not JsonArray old) return;
+            var unsplit = old.OfType<JsonObject>().Any(e =>
+                e.FirstOrDefault(k => string.Equals(k.Key, "id", StringComparison.OrdinalIgnoreCase)).Value is JsonValue v
+                && v.TryGetValue<string>(out var id) && split.Contains(id, StringComparer.OrdinalIgnoreCase)
+                && e.Any(k => ProjectData.SharedKeys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)));
+            if (unsplit) File.Copy(path, backup);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
     }
 }
 
@@ -236,6 +275,8 @@ public sealed class SavedCommand
     public string Name { get; set; } = "";
     public string Command { get; set; } = "";
     public string? Cwd { get; set; }
+    /// <summary>The OS it is for ("windows", "mac"), kept from project.json; none runs everywhere.</summary>
+    public string? Os { get; set; }
 
     /// <summary>"Name: command" per line (Setup's text box), and back.</summary>
     public static List<SavedCommand> Parse(string text) =>

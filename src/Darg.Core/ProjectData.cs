@@ -65,6 +65,109 @@ public static class ProjectData
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>The keys of a project's entry in instance.json that live in its project.json once it has one (PRO-0002).
+    /// What isn't here (id, repos, boards, notes, docs, mcp, maxAgents, fullPictures, sync, plugins) stays in instance.json.</summary>
+    public static readonly string[] SharedKeys = ["name", "color", "commands", "commits", "preview", "gitHub", "features"];
+
+    /// <summary>The project's first repo here, as a full path, or null.</summary>
+    static string? FirstRepo(ProjectConfig p) =>
+        p.Repos.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r)) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
+
+    /// <summary>Where the project's project.json is: <c>.darg/project.json</c> in its first repo here; null with no repo here.</summary>
+    public static string? SettingsFile(ProjectConfig p) =>
+        FirstRepo(p) is { } repo ? ProjectFile.PathIn(Path.Combine(repo, FolderName)) : null;
+
+    /// <summary>Fills the project's own settings from its project.json, which wins over what instance.json had. With no file,
+    /// one that won't read, or one naming another project's id (two projects listing the same first repo), the project is
+    /// left as instance.json has it. Returns whether a file was read.</summary>
+    public static bool ReadSettings(ProjectConfig p)
+    {
+        if (SettingsFile(p) is not { } path || ProjectFile.Read(path).File is not { } f) return false;
+        if (!SameId(f, p)) return false;
+        if (f.Name.Length > 0) p.Name = f.Name;
+        p.Color = f.Color ?? new ProjectConfig().Color;
+        p.GitHub = f.GitHub;
+        p.Commands = f.Commands.Select(c => new SavedCommand { Name = c.Name, Command = c.Command, Cwd = c.Cwd, Os = c.Os }).ToList();
+        p.Commits = f.Commits.Count > 0 ? new Dictionary<string, string>(f.Commits) : null;
+        p.Preview = f.Preview is { } pv ? new PreviewConfig { Command = pv.Command, Cwd = pv.Cwd, Url = pv.Url } : null;
+        p.Features = [.. f.Features];
+        return true;
+    }
+
+    /// <summary>Writes the project's own settings to its project.json (made with its <c>.darg</c> if need be; left alone when
+    /// it already says the same). A command's or the preview's cwd under the first repo is written relative to it. The repos
+    /// are listed by folder name with their remote, then any the file listed that this machine's config doesn't (another
+    /// machine's), so they aren't lost. False when there is no repo here or the file couldn't be written: the caller then keeps
+    /// the settings in instance.json.</summary>
+    public static bool WriteSettings(ProjectConfig p)
+    {
+        if (FirstRepo(p) is not { } repo) return false;
+        var path = ProjectFile.PathIn(Ensure(repo));
+        var read = ProjectFile.Read(path);
+        if (read.Error is not null) return false; // a broken file is never written over; the settings stay in instance.json
+        var had = read.File;
+        if (had is not null && !SameId(had, p)) return false; // another project's file: never taken over
+        var f = had ?? new ProjectFile();
+        f.Id = p.Id;
+        f.Name = p.Name;
+        f.Color = p.Color;
+        f.GitHub = p.GitHub;
+        f.Commands = p.Commands.Select(c => new ProjectCommand { Name = c.Name, Command = c.Command, Cwd = RelativeTo(repo, c.Cwd), Os = c.Os }).ToList();
+        f.Commits = p.Commits is { } rules ? new Dictionary<string, string>(rules) : [];
+        f.Preview = p.Preview is { } pv ? new ProjectPreview { Command = pv.Command, Cwd = RelativeTo(repo, pv.Cwd), Url = pv.Url } : null;
+        f.Features = [.. p.Features];
+        var repos = p.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r =>
+        {
+            var name = ProjectConfig.RepoName(r);
+            var remote = Directory.Exists(r) ? RemoteOf(r) : null;
+            remote ??= had?.Repos.FirstOrDefault(x => string.Equals(x.Folder, name, StringComparison.OrdinalIgnoreCase))?.Remote;
+            return new ProjectRepo { Folder = name, Remote = remote };
+        }).ToList();
+        foreach (var other in had?.Repos ?? [])
+            if (!repos.Any(x => string.Equals(x.Folder, other.Folder, StringComparison.OrdinalIgnoreCase))) repos.Add(other);
+        f.Repos = repos;
+        return f.Write(path).Error is null;
+    }
+
+    static bool SameId(ProjectFile f, ProjectConfig p) =>
+        f.Id.Length == 0 || string.Equals(f.Id, p.Id, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A cwd under <paramref name="repo"/> made relative to it (forward slashes, "." for the repo itself), so no
+    /// machine's path goes into the shared file; a relative one gets forward slashes; any other is kept as written.</summary>
+    static string? RelativeTo(string repo, string? cwd)
+    {
+        if (string.IsNullOrWhiteSpace(cwd)) return cwd;
+        if (!Path.IsPathRooted(cwd)) return cwd.Replace('\\', '/');
+        string full;
+        try { full = Path.GetFullPath(cwd).TrimEnd('\\', '/'); } catch (Exception) { return cwd; }
+        if (string.Equals(full, repo, StringComparison.OrdinalIgnoreCase)) return ".";
+        return full.StartsWith(repo + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetRelativePath(repo, full).Replace('\\', '/') : cwd;
+    }
+
+    /// <summary>The repo's origin URL (else its first remote's) read from its git config, without starting git; null if none.</summary>
+    static string? RemoteOf(string repo)
+    {
+        try
+        {
+            if (GitDir(repo) is not { } git || !File.Exists(Path.Combine(git, "config"))) return null;
+            string? section = null, first = null;
+            foreach (var raw in File.ReadLines(Path.Combine(git, "config")))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith('[')) { section = line; continue; }
+                if (section is null || !section.StartsWith("[remote \"", StringComparison.OrdinalIgnoreCase)) continue;
+                var eq = line.IndexOf('=');
+                if (eq < 0 || !string.Equals(line[..eq].Trim(), "url", StringComparison.OrdinalIgnoreCase)) continue;
+                var url = line[(eq + 1)..].Trim();
+                if (string.Equals(section, "[remote \"origin\"]", StringComparison.OrdinalIgnoreCase)) return url;
+                first ??= url;
+            }
+            return first;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     static string Ensure(string repo)
     {
         var folder = Path.Combine(repo, FolderName);

@@ -87,6 +87,24 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** Those read earlier and those on disk at write time (decided by agent, PRO-0001, 2026-12-02)
 
+### Does Save split a project that has no project.json yet, before the first-start migration exists?
+- **Yes, as the Design says ("project.json is written on save"), keeping instance.json.bak the first time a project's settings leave it**: the one write path behaves the same for every project; the backup covers a split made before the migration card lands.
+- **Only projects that already have a project.json**: nothing moves until the migration runs, but a new project never gets a file until then.
+
+**Answer:** Yes, with instance.json.bak kept the first time (decided by agent, PRO-0002, 2026-12-02)
+
+### Where do the settings the plan doesn't name go (mcp, maxAgents, fullPictures, sync, plugins)?
+- **They stay in instance.json**: mcp holds server definitions with this machine's paths, plugins are folders, and the rest weren't named as shared; nothing is lost and moving any later is one line (`ProjectData.SharedKeys`).
+- **Into project.json**: shared with the other machine, but paths in mcp and plugins would leak into the shared file.
+
+**Answer:** They stay in instance.json (decided by agent, PRO-0002, 2026-12-02)
+
+### What does Load do with a project.json whose id isn't the project's?
+- **Leaves it unread, and Save never writes over it**: two projects listing the same first repo keep their own settings, each in instance.json for the one that doesn't own the file.
+- **project.json's id wins**: as for any other setting, but two projects on one repo would merge into one id.
+
+**Answer:** Leaves it unread and never writes over it (decided by agent, PRO-0002, 2026-12-02)
+
 ## Design
 
 ### What it builds on
