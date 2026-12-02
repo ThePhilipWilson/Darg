@@ -244,13 +244,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>The boards in the folder, re-read (an agent or Tatty may have made one); the shown one stays.</summary>
     void RefreshBoards()
     {
-        var now = BoardOrder.Arrange(BoardStore.List(_project.Boards), _order ??= BoardOrder.Load(_project.Id));
+        var now = BoardOrder.Arrange(ShowingOnDisk(), _order ??= BoardOrder.Load(_project.Id));
         // the picked board stays listed even once gone from disk, where it was, so the pick isn't lost under it
         if (SelectedBoard is { } keep && !now.Contains(keep) && Boards.IndexOf(keep) is var was and >= 0) now.Insert(Math.Min(was, now.Count), keep);
         ArrangeBoards(now);
         if (SelectedBoard is null && Boards.Count > 0) SelectedBoard = Boards[0];
         OnPropertyChanged(nameof(OtherBoards));
         OnPropertyChanged(nameof(HasAllTab));
+        if (ShowingAll && !HasAllTab) { SetAll(false); return; } // one board left (the rest archived): no All board; SetAll syncs
         SyncRows();
     }
 
@@ -319,6 +320,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         }
         foreach (var t in Tabs) t.IsShown = !ShowingAll && (t.Name == SelectedBoard || _also.Contains(t.Name));
         MarkDefault();
+        MarkArchive();
         // the All board (WOR-0214) is every board as a row, drawn as one
         var want = ShowingAll ? others : others.Where(_also.Contains).ToList();
         foreach (var row in Rows.Skip(1).Where(r => !want.Contains(r.SelectedBoard!)).ToList()) { Rows.Remove(row); row.Dispose(); }
@@ -471,11 +473,12 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (_project.Boards is not { } boards || Root.Boards.Count < 2 || InboxName is not { } inbox) return;
         if (!string.Equals(Path.GetFullPath(boardFolder).TrimEnd('\\', '/'), Path.GetFullPath(Path.Combine(boards, inbox)).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return;
         var root = Root;
+        var archived = ArchivedNow(); // WOR-0265: no card is placed on an archived board
         _ = Run();
         async Task Run()
         {
             if (after is not null) { try { await after; } catch (Exception) { } }
-            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null);
+            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived);
             if (to is null) return;
             Dispatcher.UIThread.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
         }
@@ -539,7 +542,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Rows.Add(this);
         foreach (var b in ShownBoards.Load(project.Id)) _also.Add(b);
         _defaultBoard = DefaultBoard.Load(project.Id);
-        foreach (var b in BoardOrder.Arrange(BoardStore.List(project.Boards), _order = BoardOrder.Load(project.Id))) Boards.Add(b);
+        foreach (var b in BoardOrder.Arrange(ShowingOnDisk(), _order = BoardOrder.Load(project.Id))) Boards.Add(b);
         Boards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowsBoardSort));
         if (Views.All && Boards.Count > 1) { _allRow = new BoardViewModel(this, all: true); _allRows.Add(_allRow); ShowingAll = true; }
         SelectedBoard = Boards.FirstOrDefault();
@@ -1887,6 +1890,20 @@ public sealed partial class BoardTab(BoardViewModel board, string name) : Observ
     /// <summary>The tab's right-click menu: new cards land on this board from now on.</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     void SetDefault() => board.SetDefaultBoard(Name);
+    /// <summary>Cards on this board not done yet, as the last pass read it (WOR-0265); -1 before it has been read.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanArchive), nameof(ArchiveText))] public partial int OpenCards { get; set; } = -1;
+    /// <summary>Every card on it is done: its menu's Archive board can be pressed.</summary>
+    public bool CanArchive => OpenCards == 0;
+    public string ArchiveText => OpenCards switch
+    {
+        0 => "Archive board",
+        < 0 => "Archive board (reading it…)",
+        1 => "Archive board (1 card not done)",
+        var n => $"Archive board ({n} cards not done)",
+    };
+    /// <summary>The tab's menu: move the board to the Archived list (WOR-0265).</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    void Archive() => board.ArchiveBoard(Name);
 }
 
 /// <summary>The side panel for making boards: a new one by hand, or an agent sorting the cards into several.</summary>

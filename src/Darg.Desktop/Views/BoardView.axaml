@@ -250,6 +250,33 @@
           <Button Content="Pick all" Command="{Binding PickAllCommand}"
                   ToolTip.Tip="Pick every card showing (Ctrl+A). A column's own Pick all picks just that column; Ctrl- or Shift-click picks one at a time."/>
         </StackPanel>
+        <!-- WOR-0265: boards whose work is all done, archived from a tab's menu; Restore makes one a tab again -->
+        <Button DockPanel.Dock="Left" Content="{Binding ArchivedButtonText}" IsVisible="{Binding HasArchived}" Padding="8,4" FontSize="13" Margin="0,0,12,0"
+                AutomationProperties.Name="Archived boards" ToolTip.Tip="Archived boards: out of the tabs, their cards all done. Restore one to make it a tab again.">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" ShowMode="Standard">
+              <StackPanel Spacing="6" MinWidth="260" MaxWidth="420">
+                <TextBlock Text="Archived boards" FontWeight="SemiBold"/>
+                <ItemsControl ItemsSource="{Binding Archived}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ArchivedBoard">
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Restore" Command="{Binding RestoreCommand}" Margin="12,0,0,0" Padding="8,2"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Restore {0}'}" ToolTip.Tip="Make this board a tab again"/>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock FontSize="11" Text="{Binding Detail}" Foreground="{DynamicResource Warn}" IsVisible="{Binding HasOpen}"/>
+                          <TextBlock Classes="dim" FontSize="11" Text="{Binding Detail}" IsVisible="{Binding !HasOpen}"/>
+                        </StackPanel>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <views:OverflowRow DockPanel.Dock="Left" x:Name="BoardTabRow" Reserve="200" Margin="0,0,12,0">
         <!-- WOR-0214: every card of the project on one board; leads the row, into the menu when the row overflows -->
         <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Classes.needs="{Binding AnyNeedsYou}" Classes.fresh="{Binding HasNewAttention}" Content="All" Command="{Binding PickAllBoardCommand}"
@@ -261,7 +288,7 @@
             <DataTemplate x:DataType="vm:BoardTab">
               <Button Classes="chip boardtab" Classes.all="{Binding IsShown}" Classes.needs="{Binding NeedsYou}" Command="{Binding PickCommand}"
                       Margin="0" Padding="12,4" FontSize="13" AutomationProperties.Name="{Binding Name}"
-                      ToolTip.Tip="Click: show only this board. Ctrl+click: add it to the boards showing, or take it off. Drag: move the tab. Right-click: set it as the default board, where new cards land.">
+                      ToolTip.Tip="Click: show only this board. Ctrl+click: add it to the boards showing, or take it off. Drag: move the tab. Right-click: set it as the default board, where new cards land, or archive it once its cards are all done.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
                   <!-- WOR-0264: cards new in For Human Attention here, not yet seen -->
@@ -278,6 +305,9 @@
                         <TextBlock Text="✓" IsVisible="{Binding IsDefault}" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </MenuItem.Icon>
                     </MenuItem>
+                    <!-- WOR-0265: once every card on it is done, the board can go to the Archived list -->
+                    <MenuItem Header="{Binding ArchiveText}" Command="{Binding ArchiveCommand}" IsEnabled="{Binding CanArchive}" AutomationProperties.Name="Archive board"
+                              ToolTip.Tip="Take this board out of the tabs, into the Archived list beside them, from where Restore brings it back"/>
                   </ContextMenu>
                 </Button.ContextMenu>
               </Button>

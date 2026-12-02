@@ -85,9 +85,11 @@ public static class StoryBoards
         return reply is null ? null : Pick(reply, stories.Select(s => s.Name).ToList());
     }
 
-    /// <summary>The story boards a card on <paramref name="inbox"/> could go to, each with its newest card titles.</summary>
-    public static List<(string Name, IReadOnlyList<string> Titles)> Stories(string boardsFolder, string inbox) =>
+    /// <summary>The story boards a card on <paramref name="inbox"/> could go to, each with its newest card titles.
+    /// Archived boards (WOR-0265, <paramref name="leaveOut"/>) are no story a new card could join.</summary>
+    public static List<(string Name, IReadOnlyList<string> Titles)> Stories(string boardsFolder, string inbox, IReadOnlyCollection<string>? leaveOut = null) =>
         BoardStore.List(boardsFolder).Where(b => !b.Equals(inbox, StringComparison.OrdinalIgnoreCase))
+            .Where(b => leaveOut?.Contains(b, StringComparer.OrdinalIgnoreCase) != true)
             .Select(b => (b, (IReadOnlyList<string>)BoardStore.ReadCards(Path.Combine(boardsFolder, b))
                 .Where(c => !c.IsStory).OrderByDescending(c => c.Number).Take(TitlesPerBoard).Select(c => c.Title).ToList()))
             .ToList();
@@ -97,11 +99,12 @@ public static class StoryBoards
     /// is on it), or when <paramref name="busy"/> says an agent holds it. Returns the board it went to, or null.
     /// Never throws.</summary>
     public static async Task<string?> Place(string boardsFolder, string inbox, string cardId, Func<string, bool>? busy = null,
-        Func<Card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>, Task<string?>>? suggest = null)
+        Func<Card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>, Task<string?>>? suggest = null,
+        IReadOnlyCollection<string>? leaveOut = null)
     {
         try
         {
-            var stories = await Task.Run(() => Stories(boardsFolder, inbox));
+            var stories = await Task.Run(() => Stories(boardsFolder, inbox, leaveOut));
             if (stories.Count == 0) return null;
             var from = Path.Combine(boardsFolder, inbox);
             if (!Waiting(from, cardId, out var card)) return null;

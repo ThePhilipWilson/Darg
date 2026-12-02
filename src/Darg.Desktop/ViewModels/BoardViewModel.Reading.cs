@@ -103,6 +103,7 @@ public partial class BoardViewModel
             // the blocker lookup takes the pass's boards, but a row read by a click since keeps that newer read (WOR-0229)
             if (!read.IsFaulted) BlockersLanded(read.Result, stamps, rows.Where(r => r.Row._gen != r.Gen).Select(r => Path.GetFileName(r.Folder)));
             if (!read.IsFaulted) AttentionLanded(read.Result); // WOR-0264: cards new in For Human Attention flag their tabs
+            if (!read.IsFaulted) MarkArchive(); // WOR-0265: which tabs can be archived, and the Archived list
             SyncLabels();
             ApplyAll();
             Passes++;
