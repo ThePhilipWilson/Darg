@@ -241,16 +241,23 @@
         </StackPanel>
         <views:OverflowRow DockPanel.Dock="Left" x:Name="BoardTabRow" Reserve="200" Margin="0,0,12,0">
         <!-- WOR-0214: every card of the project on one board; leads the row, into the menu when the row overflows -->
-        <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Classes.needs="{Binding AnyNeedsYou}" Content="All" Command="{Binding PickAllBoardCommand}"
+        <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Classes.needs="{Binding AnyNeedsYou}" Classes.fresh="{Binding HasNewAttention}" Content="All" Command="{Binding PickAllBoardCommand}"
                 IsVisible="{Binding HasAllTab}" Margin="0" Padding="12,4" FontSize="13" AutomationProperties.Name="All boards"
                 ToolTip.Tip="Every card of the project on one board, its columns every board's merged by name; each card stays on its own board"/>
         <ItemsControl x:Name="BoardTabs" ItemsSource="{Binding Tabs}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:OverflowTabsPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:BoardTab">
-              <Button Classes="chip boardtab" Classes.all="{Binding IsShown}" Classes.needs="{Binding NeedsYou}" Content="{Binding Name}" Command="{Binding PickCommand}"
+              <Button Classes="chip boardtab" Classes.all="{Binding IsShown}" Classes.needs="{Binding NeedsYou}" Command="{Binding PickCommand}"
                       Margin="0" Padding="12,4" FontSize="13" AutomationProperties.Name="{Binding Name}"
                       ToolTip.Tip="Click: show only this board. Ctrl+click: add it to the boards showing, or take it off. Drag: move the tab. Right-click: set it as the default board, where new cards land.">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                  <!-- WOR-0264: cards new in For Human Attention here, not yet seen -->
+                  <Border Classes="freshpip" IsVisible="{Binding HasNew}" ToolTip.Tip="{Binding NewTip}">
+                    <TextBlock Text="{Binding NewCount}"/>
+                  </Border>
+                </StackPanel>
                 <!-- WOR-0219: the default board is where new cards land and where a card Haiku isn't sure of stays -->
                 <Button.ContextMenu>
                   <ContextMenu>

@@ -154,7 +154,12 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Editor = null;
         Maker = Maker is null ? new BoardMaker(this, _board?.Columns.Select(c => c.Name) ?? BoardStore.DefaultColumns) : null;
     }
-    partial void OnEditorChanged(CardEditor? value) { if (value is not null) Maker = null; }
+    partial void OnEditorChanged(CardEditor? value)
+    {
+        if (value is null) return;
+        Maker = null;
+        if (value.CardId is { } id) SeeCard(id); // WOR-0264: a card opened isn't new any more
+    }
 
     /// <summary>Make a board and show it.</summary>
     public void CreateBoard(string name, IEnumerable<string> columns)
@@ -330,6 +335,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         SyncLabels();
         ApplyAll();
         Queues?.ShowingChanged();
+        SeeAttention(); // WOR-0264: a board come on screen has its new attention cards seen
     }
 
     /// <summary>A list on any row, by its <see cref="ListViewModel.Key"/>.</summary>
@@ -1856,6 +1862,10 @@ public sealed partial class BoardTab(BoardViewModel board, string name) : Observ
     [ObservableProperty] public partial bool IsDefault { get; set; }
     /// <summary>A card on this board has an agent waiting on the person (WOR-0262): the tab is lit so the board can be found.</summary>
     [ObservableProperty] public partial bool NeedsYou { get; set; }
+    /// <summary>How many cards on this board are new in For Human Attention and not seen yet (WOR-0264).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasNew), nameof(NewTip))] public partial int NewCount { get; set; }
+    public bool HasNew => NewCount > 0;
+    public string NewTip => NewCount == 1 ? "1 card new in For Human Attention" : $"{NewCount} cards new in For Human Attention";
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     void Pick() { var ctrl = board.TabCtrl; board.TabCtrl = false; board.PickBoard(Name, ctrl); }
     /// <summary>The tab's right-click menu: new cards land on this board from now on.</summary>

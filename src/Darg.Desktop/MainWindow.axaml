@@ -179,6 +179,10 @@
                         CornerRadius="8" Padding="5,0" VerticalAlignment="Center">
                   <TextBlock Text="!" Foreground="{DynamicResource OnAccent}" FontSize="11" FontWeight="Bold"/>
                 </Border>
+                <Border Classes="freshpip" IsVisible="{Binding Board.HasNewAttention, FallbackValue=False}"
+                        ToolTip.Tip="{Binding Board.NewAttentionTip, FallbackValue=''}" AutomationProperties.Name="New in For Human Attention">
+                  <TextBlock Text="{Binding Board.NewAttention, FallbackValue=''}"/>
+                </Border>
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>

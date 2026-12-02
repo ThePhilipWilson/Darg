@@ -213,6 +213,8 @@ public partial class MainViewModel : ObservableObject
     ProjectViewModel Make(ProjectConfig p)
     {
         var vm = new ProjectViewModel(p);
+        // WOR-0264: a board counts as seen only while the person is looking at it here
+        if (vm.Board is { } board) board.OnScreen = () => WindowActive && vm == Selected && vm.OnBoard;
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProjectViewModel.StatusLine) && vm == Selected) OnPropertyChanged(nameof(FooterLine)); };
         if (vm.Agents is { } agents)
         {
@@ -517,7 +519,8 @@ public partial class MainViewModel : ObservableObject
         Selected.Agents.Start(prompt, cwd);
     }
 
-    /// <summary>Set by the window: whether it is the active window. Becoming active syncs the project on screen (AUT-0004).</summary>
+    /// <summary>Set by the window: whether it is the active window. Becoming active syncs the project on screen (AUT-0004)
+    /// and sees the board on screen (WOR-0264).</summary>
     public bool WindowActive
     {
         get;
@@ -525,7 +528,9 @@ public partial class MainViewModel : ObservableObject
         {
             if (field == value) return;
             field = value;
-            if (value) SyncOnFocus();
+            if (!value) return;
+            SyncOnFocus();
+            Selected?.Board?.SeeAttention();
         }
     }
     /// <summary>Raised when the window should come to the front (a notification was clicked).</summary>
@@ -1154,10 +1159,11 @@ public partial class ProjectViewModel : ObservableObject
         string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     // coming back to a tab on Home: the README or commits may have changed meanwhile
-    partial void OnIsActiveChanged(bool value) { if (value && OnHome) _ = Home.Load(); }
+    partial void OnIsActiveChanged(bool value) { if (value && OnHome) _ = Home.Load(); if (value) Board?.SeeAttention(); }
 
     partial void OnSectionChanged(Section value)
     {
+        if (value == Section.Board) Board?.SeeAttention(); // WOR-0264: the boards showing are seen
         if (value == Section.Home) _ = Home.Load();
         if (value == Section.Terminal) { TerminalStarted = true; Consoles?.EnsureOne(); }
         if (value == Section.Code) Code?.Load();

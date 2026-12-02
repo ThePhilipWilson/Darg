@@ -13,7 +13,14 @@
         </ToggleButton>
         <ToggleButton Classes="rail" IsChecked="{Binding OnBoard, Mode=OneWay}" IsVisible="{Binding Board, Converter={x:Static ObjectConverters.IsNotNull}}"
                       Command="{Binding OpenCommand}" CommandParameter="Board" ToolTip.Tip="Board">
-          <StackPanel><TextBlock Text="▦" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Board" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+          <Panel>
+            <StackPanel><TextBlock Text="▦" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Board" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+            <!-- WOR-0264: the same count as the project tab's, so the two show and clear together -->
+            <Border Classes="freshpip" Background="{DynamicResource Rail}" Height="14" MinWidth="14" Padding="3,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-6,0"
+                    IsVisible="{Binding Board.HasNewAttention, FallbackValue=False}" ToolTip.Tip="{Binding Board.NewAttentionTip, FallbackValue=''}">
+              <TextBlock Text="{Binding Board.NewAttention, FallbackValue=''}" FontSize="9"/>
+            </Border>
+          </Panel>
         </ToggleButton>
         <ToggleButton Classes="rail" IsChecked="{Binding OnNotes, Mode=OneWay}" IsVisible="{Binding Notes, Converter={x:Static ObjectConverters.IsNotNull}}"
                       Command="{Binding OpenCommand}" CommandParameter="Notes" ToolTip.Tip="Notes wall">
