@@ -319,6 +319,11 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
     </Style>
+    <!-- WOR-0269: the label row's "… see n more" / "see less", worded as a link so it isn't taken for a label -->
+    <Style Selector="Button.chip.more">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+    </Style>
     <Style Selector="Button.chip.any">
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
       <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
