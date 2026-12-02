@@ -17,7 +17,7 @@ public partial class BoardViewModel
     /// <summary>The archived boards that are still on disk, A to Z, for the Archived list.</summary>
     public ObservableCollection<ArchivedBoard> Archived { get; } = [];
     public bool HasArchived => Archived.Count > 0;
-    public string ArchivedButtonText => $"🗄 Archived ({Archived.Count})";
+    public string ArchivedButtonText => $"Archived ({Archived.Count})";
 
     /// <summary>The boards on disk that aren't archived: the tabs.</summary>
     List<string> ShowingOnDisk() => ArchivedBoards.Showing(BoardStore.List(_project.Boards), ArchivedNames);
@@ -51,7 +51,7 @@ public partial class BoardViewModel
             root.SelectedBoard = root.Boards.FirstOrDefault(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase) && root._also.Contains(b))
                                  ?? root.Boards.First(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase));
         root.RefreshBoards();
-        root._notice = $"Archived {board}. 🗄 Archived lists it; Restore brings it back.";
+        root._notice = $"Archived {board}. The Archived button beside the tabs lists it; Restore brings it back.";
         root.Apply();
     }
 

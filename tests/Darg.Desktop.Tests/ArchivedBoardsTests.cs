@@ -49,7 +49,7 @@ public class ArchivedBoardsTests
         Assert.Equal(["Art"], ArchivedBoards.Load("proj"));
         Assert.Equal(["Art"], board.Archived.Select(a => a.Name));
         Assert.Equal("2 cards", board.Archived[0].Detail);
-        Assert.Equal("🗄 Archived (1)", board.ArchivedButtonText);
+        Assert.Equal("Archived (1)", board.ArchivedButtonText);
         Assert.True(Directory.Exists(art)); // the folder stays: its cards are still found by id
         await app.Until(() => app.Window.GetVisualDescendants().OfType<Button>()
             .Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Archived boards" && b.IsEffectivelyVisible), "the Archived button");
