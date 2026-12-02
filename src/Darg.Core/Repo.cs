@@ -143,6 +143,36 @@ public static class Repo
         return code == 0 && int.TryParse(output.Trim(), out var n) ? n : null;
     }
 
+    /// <summary>The newest commit two revisions share (<c>git merge-base</c>), or null when they share none (unrelated
+    /// histories), either isn't there, or there is no git. Blocking: call it off the UI thread.</summary>
+    public static string? MergeBase(string root, string a, string b)
+    {
+        if (!IsGit(root)) return null;
+        var (code, output) = Git(root, "merge-base", a, b);
+        return code == 0 && output.Trim() is { Length: > 0 } sha ? sha : null;
+    }
+
+    /// <summary>Every file path in revision <paramref name="rev"/>'s tree under <paramref name="folder"/> (repo-relative,
+    /// forward slashes; empty for the whole tree), read with <c>git ls-tree</c> without touching the working folder; null
+    /// when the revision isn't there or there is no git. Blocking: call it off the UI thread.</summary>
+    public static List<string>? FilesAt(string root, string rev, string folder = "")
+    {
+        if (!IsGit(root)) return null;
+        string[] args = folder.Length == 0
+            ? ["ls-tree", "-r", "-z", "--full-tree", "--name-only", rev]
+            : ["ls-tree", "-r", "-z", "--full-tree", "--name-only", rev, "--", folder.TrimEnd('/') + "/"];
+        var (code, output) = Git(root, args);
+        return code == 0 ? output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim('\n')).Where(p => p.Length > 0).ToList() : null;
+    }
+
+    /// <summary>A file as revision <paramref name="rev"/> has it (<c>git show rev:path</c>), or null when it hasn't.</summary>
+    public static string? FileAt(string root, string rev, string path)
+    {
+        if (!IsGit(root)) return null;
+        var (code, output) = Git(root, "show", $"{rev}:{path}");
+        return code == 0 ? output : null;
+    }
+
     /// <summary>Git tracks this file in the repo or worktree holding it (so a clone has it): false for an ignored or
     /// untracked file, one outside any repo, or no git here.</summary>
     public static bool Tracks(string file)

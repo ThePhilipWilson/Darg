@@ -74,6 +74,15 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 
 **Answer:** Every board in the folder with that prefix (decided by agent, MER-0001, 2026-12-02)
 
+### With no commit both sides share (each machine's `darg` branch made apart), which cards are this machine's own?
+- **A card file with the same name on both sides is the same card, any other id on both is a clash**: two machines that brought in the same copy of a board keep it as it is, and only cards that differ in title are renumbered. A card retitled on one side before the first sync is renumbered, which leaves two copies to tidy by hand.
+- **Every id on both sides is a clash**: the plain reading of "the remote doesn't have it" with no shared history, but two copies of the same board renumber every card on this side.
+- **Compare the files' contents**: exact, but any edit on one side (a moved card's Status) makes the same card two.
+
+**Context:** `BoardSync.FindClashes` takes "the remote doesn't have it" as "no card with that id in the last commit both sides share" (`git merge-base`), so a card pushed earlier and moved or retitled since is never a clash. With unrelated histories there is no such commit.
+
+**Answer:** A card file with the same name on both sides is the same card (decided by agent, MER-0006, 2026-12-02)
+
 ### Where do cards go whose column the board.json merge removed?
 - **To the backlog, as removing a column by hand sends them**: `FixStatuses` rewrites a card whose Status names a removed column's name (on either machine) to Backlog, with a Moved stamp.
 - **Left in Unsorted**: only renamed columns are put right, as the card asks; a card the other machine put in a column this one removed shows under Unsorted until moved.
