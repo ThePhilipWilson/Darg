@@ -498,6 +498,8 @@ public partial class MainViewModel : ObservableObject
             if (vm.Config.MaxAgents != c.MaxAgents) { vm.Config.MaxAgents = c.MaxAgents; vm.Agents?.CapChanged(); }
             vm.Config.DefaultFlow = c.DefaultFlow; // read as each card is started (WOR-0268)
             vm.Config.Sync = c.Sync; // read as each sync round starts (AUT-0004)
+            // auto-continue (WOR-0271) is read as a turn stops on the limit; switched on, those already stopped are set to carry on
+            if (vm.Config.AutoContinue != c.AutoContinue) { vm.Config.AutoContinue = c.AutoContinue; vm.Agents?.AutoContinueChanged(); }
             keep.Add(vm);
         }
         foreach (var gone in Projects.Where(p => !keep.Contains(p)).ToList()) gone.Close();

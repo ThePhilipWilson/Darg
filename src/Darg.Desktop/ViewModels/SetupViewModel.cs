@@ -103,13 +103,14 @@ public partial class SetupViewModel : ObservableObject
 
     /// <summary>Whether two project settings differ at most in the cap on agents at once (WOR-0245): that one is taken by the
     /// open project as it is, so changing it never closes the agents it governs. Whole pictures (AGE-0004) are read as each
-    /// copy is made, and the sync switch (AUT-0004) as each round starts, so they don't close it either.</summary>
+    /// copy is made, the sync switch (AUT-0004) as each round starts, and auto-continue (WOR-0271) as a turn stops on the
+    /// usage limit, so they don't close it either.</summary>
     public static bool SameButCap(ProjectConfig a, ProjectConfig b)
     {
-        var (cap, full, sync, flow) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow);
-        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow);
+        var (cap, full, sync, flow, auto) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue);
+        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow, a.AutoContinue);
         try { return Same(a, b); }
-        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow) = (cap, full, sync, flow); }
+        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue) = (cap, full, sync, flow, auto); }
     }
 }
 
@@ -132,6 +133,8 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] public partial string PluginsText { get; set; }
     /// <summary>The most agents at work at once (WOR-0245): a number, or empty for no limit.</summary>
     [ObservableProperty] public partial string MaxAgentsText { get; set; }
+    /// <summary>Agents stopped by the usage limit carry on by themselves once it resets (WOR-0271).</summary>
+    [ObservableProperty] public partial bool AutoContinue { get; set; }
     /// <summary>Pictures agents show from outside the project kept whole with them, not as thumbnails (AGE-0004).</summary>
     [ObservableProperty] public partial bool FullPictures { get; set; }
     /// <summary>Darg syncs the project's .darg branch by itself (AUT-0004): on unless switched off.</summary>
@@ -159,6 +162,7 @@ public partial class ProjectSetup : ObservableObject
         CommitsText = Core.Commits.Render(p.Commits);
         PluginsText = string.Join(Environment.NewLine, p.Plugins ?? []);
         MaxAgentsText = AgentCap.Render(p.MaxAgents);
+        AutoContinue = p.AutoContinue == true;
         FullPictures = p.FullPictures == true;
         Sync = p.Syncs;
         DefaultFlowText = p.DefaultFlow ?? "";
@@ -185,6 +189,7 @@ public partial class ProjectSetup : ObservableObject
             Preview = _keep.Preview, // not editable here yet: set in instance.json
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)
             MaxAgents = AgentCap.Parse(MaxAgentsText),
+            AutoContinue = AutoContinue ? true : null,
             FullPictures = FullPictures ? true : null,
             Sync = Sync ? null : false,
             DefaultFlow = DefaultFlowText.Trim().Length > 0 && !DefaultFlowText.Trim().Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase) ? DefaultFlowText.Trim() : null,

@@ -202,6 +202,10 @@ public sealed class ProjectConfig
     /// name, <see cref="FlowStore.NoFlow"/> for the plain card agent, null for <see cref="FlowStore.FullSweepName"/>.
     /// A flow or profile named when starting still wins.</summary>
     public string? DefaultFlow { get; set; }
+    /// <summary>Auto-continue (WOR-0271): an agent of this project whose turn stops on the usage limit carries on by itself
+    /// once the limit resets (<see cref="UsageLimit.CarriesOnByItself"/>), as though Continue after reset had been pressed.
+    /// Null or false: it waits for the person.</summary>
+    public bool? AutoContinue { get; set; }
     /// <summary>A picture an agent's transcript shows that another machine won't have is kept with the agent whole, not as
     /// a thumbnail (AGE-0004, <see cref="AgentPictures"/>): for a project that commits its .darg through git LFS. Null or
     /// false: a thumbnail.</summary>

@@ -68,6 +68,12 @@ public static partial class UsageLimit
         : ResetFrom(text, now) is { } t ? t + Margin
         : now + Unknown;
 
+    /// <summary>Whether an agent whose turn just stopped on the limit waits for the reset and carries on by itself, without
+    /// the person pressing Continue after reset: the turn was itself sent at a reset (a second limit, a weekly one say,
+    /// was already asked for), it is a flow's stage (a flow runs on its own), or its project has auto-continue on
+    /// (WOR-0271, <see cref="ProjectConfig.AutoContinue"/>). Otherwise it waits for the person, as before.</summary>
+    public static bool CarriesOnByItself(bool sentAtReset, bool inFlow, bool autoContinue) => sentAtReset || inFlow || autoContinue;
+
     static TimeZoneInfo Zone(string id)
     {
         try { return TimeZoneInfo.FindSystemTimeZoneById(id); }

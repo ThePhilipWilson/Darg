@@ -50,6 +50,9 @@ FAKE_READ <file>   a Read step of the file, as an agent looking at a picture doe
 FAKE_VERDICT PASS|FAIL  ends every turn of this process from then on with a "VERDICT: PASS" (or FAIL) line, as a flow's
               checking stage does (WOR-0253); the card's description carries it, so a flow's every stage sees it and only
               a checker's counts
+FAKE_LIMIT <seconds>  the turn stops on the usage limit, as the real CLI's does: a rate_limit_event with status
+              rejected and resetsAt that many seconds from now (negative: already past), then a failed result whose text
+              says the 5-hour limit was hit (WOR-0271), logged as "limit"; a later turn without it works as normal
 FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to "the slow one, reworded."), as a
               planner asked about another part might touch the part the person is answering in
 FAKE_BACKGROUND <file>  starts a background task (Bash with run_in_background, as a Monitor on a detached job is) that
@@ -360,6 +363,15 @@ def work(text):
         log("refused", session=sid, mode=refuse)
         emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "num_turns": 0, "total_cost_usd": 0.0,
               "errors": ["Couldn't read the conversation for session %s" % sid], "duration_ms": 0, "duration_api_ms": 0})
+        return
+    limited = re.search(r"FAKE_LIMIT (-?\d+)", text)
+    if limited:
+        resets = int(time.time()) + int(limited.group(1))
+        log("limit", resets=resets)
+        emit({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": resets, "rateLimitType": "five_hour"}})
+        emit({"type": "result", "subtype": "success", "is_error": True, "num_turns": 1, "total_cost_usd": 0.0,
+              "result": "You've hit your 5-hour limit - resets " + time.strftime("%I:%M%p", time.localtime(resets)).lstrip("0").lower(),
+              "duration_ms": 10, "duration_api_ms": 0})
         return
     held = re.search(r"FAKE_STREAM (\S+)", text)
     if held:

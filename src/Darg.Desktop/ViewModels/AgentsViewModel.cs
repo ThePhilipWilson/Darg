@@ -523,6 +523,7 @@ public partial class AgentsViewModel : ObservableObject
         agent.ProjectName ??= project.Name;
         agent.ProjectId ??= project.Id;
         agent.QueueOf ??= card => QueueOf?.Invoke(card); // read as each turn ends, for the token ledger (WOR-0249)
+        agent.AutoContinue ??= () => project.AutoContinue == true; // read as a turn stops on the usage limit (WOR-0271)
         if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
@@ -658,6 +659,15 @@ public partial class AgentsViewModel : ObservableObject
 
     /// <summary>The project's cap was changed (Setup, or the API's max-agents): raised or taken off, waiting agents start now.</summary>
     public void CapChanged() => Fill();
+
+    /// <summary>The project's auto-continue was switched (WOR-0271): switched on, every agent here already stopped on the usage
+    /// limit and not yet waiting for the reset is set to carry on, as its Continue after reset would; switched off, those
+    /// already waiting go on waiting (each has its own Cancel), and only limits hit from now wait for the person.</summary>
+    public void AutoContinueChanged()
+    {
+        if (project.AutoContinue != true) return;
+        foreach (var a in Agents.Where(a => a.CanContinueAfterReset && !a.OnOtherMachine).ToList()) a.ContinueAfterReset();
+    }
     public event Action<AgentViewModel>? AgentNeedsYou;
     /// <summary>Something the person needs to hear about (a question, a permission ask, or the end of a long turn;
     /// see <see cref="Decisions"/>): (agent, what happened, detail).</summary>
@@ -1314,6 +1324,12 @@ public partial class AgentViewModel : ObservableObject
     /// <summary>The line its transcript gets, saying why it carries on by itself.</summary>
     public const string CutOffNote = "Cut off mid-turn when Darg last closed: resuming its session to carry on.";
 
+    /// <summary>How often an agent waiting for the reset looks at the clock (tests shorten it).</summary>
+    public static TimeSpan ResetTick { get; set; } = TimeSpan.FromSeconds(20);
+    /// <summary>Whether its project has auto-continue on (WOR-0271, set by the list that owns it), asked when a turn stops on
+    /// the limit: on, it waits for the reset and carries on by itself without Continue after reset being pressed.</summary>
+    public Func<bool>? AutoContinue { get; set; }
+
     UsageLimited? _rejected;          // a rate_limit_event this turn that said the limit is hit
     bool _carryingOn, _continuing;    // the next turn / this turn was sent at the reset (so a new limit re-arms by itself)
     DispatcherTimer? _waitTimer;
@@ -1341,7 +1357,7 @@ public partial class AgentViewModel : ObservableObject
         Activity = LimitLine;
         // a tick every 20s against the clock rather than one long timer: a PC that sleeps through the
         // reset still carries on soon after it wakes
-        _waitTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(20), DispatcherPriority.Background, (_, _) => CheckWait());
+        _waitTimer ??= new DispatcherTimer(ResetTick, DispatcherPriority.Background, (_, _) => CheckWait());
         _waitTimer.Start();
         Save();
     }
@@ -2225,7 +2241,8 @@ public partial class AgentViewModel : ObservableObject
         State = AgentState.Idle;
         // a flow runs on its own, and a turn sent at the reset that hits a limit again (a weekly one, say)
         // was already asked to carry on: both wait again without asking
-        var again = _continuing || InFlow;
+        // and so does any agent of a project with auto-continue on (WOR-0271)
+        var again = UsageLimit.CarriesOnByItself(_continuing, InFlow, AutoContinue?.Invoke() == true);
         if (again) WaitFor(UsageLimit.ContinueAt(LimitResets, text, now));
         Activity = LimitLine;
         Save();

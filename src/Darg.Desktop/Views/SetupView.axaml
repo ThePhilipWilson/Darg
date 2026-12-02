@@ -116,6 +116,11 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
+          <CheckBox IsChecked="{Binding AutoContinue}" Content="Carry on by itself after a usage limit"/>
+          <TextBlock Text="An agent that runs out of usage waits for the limit to reset, then is sent a message to carry on where it left off, without you pressing Continue after reset. Unticked: it waits for you." Classes="dim small" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
           <CheckBox IsChecked="{Binding Sync}" Content="Sync .darg with the other machines"/>
           <TextBlock Text="Once the project's .darg is on its own darg branch, Darg commits, pulls and pushes it by itself: at open, on switching to the project, when the window gets focus, every 5 minutes and shortly after a change. Untick to stop it for this project." Classes="dim small" TextWrapping="Wrap"/>
         </StackPanel>

@@ -82,6 +82,31 @@ public sealed class UsageLimitTests
         Assert.Equal(Now + UsageLimit.Unknown, UsageLimit.ContinueAt(null, "out of usage", Now));
     }
 
+    /// <summary>WOR-0271: a project's auto-continue on makes a turn stopped by the limit carry on by itself at the reset; off,
+    /// only a turn sent at a reset or a flow's stage does, as before, and anything else waits for the person.</summary>
+    [Theory]
+    [InlineData(false, false, true, true)]   // auto-continue on: carries on by itself
+    [InlineData(false, false, false, false)] // off: waits for the person
+    [InlineData(true, false, false, true)]   // a turn sent at the reset hit a limit again
+    [InlineData(false, true, false, true)]   // a flow's stage
+    public void Auto_continue_decides_whether_a_limited_agent_carries_on_by_itself(bool sentAtReset, bool inFlow, bool autoContinue, bool carriesOn) =>
+        Assert.Equal(carriesOn, UsageLimit.CarriesOnByItself(sentAtReset, inFlow, autoContinue));
+
+    [Fact]
+    public void Auto_continue_is_saved_per_project()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "darg-autocontinue-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            new InstanceConfig { Projects = [new ProjectConfig { Id = "on", AutoContinue = true }, new ProjectConfig { Id = "off" }] }.Save(dir);
+            Assert.Contains("\"autoContinue\": true", File.ReadAllText(InstanceConfig.FilePath(dir)));
+            var read = InstanceConfig.Load(dir).Projects;
+            Assert.True(read.Single(p => p.Id == "on").AutoContinue);
+            Assert.Null(read.Single(p => p.Id == "off").AutoContinue);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void A_rate_limit_event_is_parsed()
     {
