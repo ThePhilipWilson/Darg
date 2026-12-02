@@ -185,6 +185,64 @@ public sealed class ProjectDataTests : IDisposable
     }
 
     [Fact]
+    public void Migrate_moves_chat_folders_of_no_project_out_of_bench_with_their_pictures_and_leaves_project_chats_in_their_project()
+    {
+        var (instance, repo) = Setup();
+        var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
+        var pic = Path.Combine(AgentStore.PicturesFolder(bench, "c1"), "shot.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(pic)!);
+        File.WriteAllText(pic, "png");
+        AgentStore.Save(bench, new AgentRecord { Id = "c1", Cwd = instance, Items = [new ItemRecord { Kind = "tool", Images = [pic] }] });
+        AgentStore.Save(bench, new AgentRecord { Id = "c2", Project = "p", Cwd = instance });
+        AgentStore.Flush();
+
+        ProjectData.Migrate(instance);
+
+        var synced = AgentStore.ChatsFolder(null, instance);
+        Assert.Equal(Path.Combine(instance, "synced", "chats"), synced);
+        var c1 = Assert.Single(AgentStore.List(synced));
+        Assert.Equal(Path.Combine(synced, "c1", "previews", "shot.png"), c1.Items.Single().Images!.Single());
+        Assert.True(File.Exists(c1.Items.Single().Images!.Single()));
+        Assert.Equal(["c2"], AgentStore.List(AgentStore.ChatsFolder("p", instance)).Select(r => r.Id));
+        Assert.False(Directory.Exists(bench));
+        Assert.Equal("", ProjectData.Migrate(instance));
+    }
+
+    [Fact]
+    public void A_chat_of_no_project_saved_under_one_home_reads_under_another_with_cwd_and_pictures_resolving()
+    {
+        var a = Path.Combine(Path.GetTempPath(), "darg-per6-" + Guid.NewGuid().ToString("N"));
+        var instA = Path.Combine(a, "pc", "inst");
+        var instB = Path.Combine(a, "mac", "inst");
+        Directory.CreateDirectory(instA);
+        Directory.CreateDirectory(instB);
+        try
+        {
+            var store = AgentStore.ChatsFolder(null, instA);
+            var pic = Path.Combine(AgentStore.PicturesFolder(store, "c1"), "shot.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(pic)!);
+            File.WriteAllText(pic, "png");
+            AgentStore.Save(store, new AgentRecord { Id = "c1", Cwd = instA, Items = [new ItemRecord { Kind = "tool", Images = [pic] }] });
+            AgentStore.Flush();
+            // the synced folder travels: copy it to the other machine's instance
+            CopyDir(SyncedFolder.Path(instA), SyncedFolder.Path(instB));
+
+            var r = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instB)));
+            Assert.Equal(instB, r.Cwd);
+            var img = r.Items.Single().Images!.Single();
+            Assert.Equal(Path.Combine(SyncedFolder.Path(instB), "chats", "c1", "previews", "shot.png"), img);
+            Assert.True(File.Exists(img));
+        }
+        finally { try { Directory.Delete(a, true); } catch (IOException) { } }
+    }
+
+    static void CopyDir(string from, string to)
+    {
+        foreach (var d in Directory.GetDirectories(from, "*", SearchOption.AllDirectories)) Directory.CreateDirectory(d.Replace(from, to));
+        foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) File.Copy(f, f.Replace(from, to), true);
+    }
+
+    [Fact]
     public void Migrate_moves_saved_agents_and_project_chats_into_their_folders_once()
     {
         var (instance, repo) = Setup();
@@ -203,8 +261,8 @@ public sealed class ProjectDataTests : IDisposable
         Assert.Contains("\"{repo:repo}/src\"", raw);
         Assert.Contains("\"{darg}/reports\"", raw);
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "chats", "c1", "chat.json")));
-        Assert.True(File.Exists(Path.Combine(agents, "~bench", "c2", "chat.json")), "a chat of no project stays in the instance");
-        Assert.True(File.Exists(Path.Combine(agents, "~bench", "c3", "chat.json")), "so does one of a project this instance doesn't list");
+        Assert.True(File.Exists(Path.Combine(instance, "synced", "chats", "c2", "chat.json")), "a chat of no project goes to synced/chats");
+        Assert.True(File.Exists(Path.Combine(instance, "synced", "chats", "c3", "chat.json")), "so does one of a project this instance doesn't list");
         Assert.False(Directory.Exists(Path.Combine(agents, "p")));
         Assert.Equal([Path.Combine(agents, "~bench", "broken.json")], Directory.GetFiles(Path.Combine(agents, "~bench")));
         var a1 = Assert.Single(AgentStore.List(AgentStore.Folder("p", instance)));

@@ -65,7 +65,7 @@ public sealed class AgentPicturesTests : IDisposable
         var c1 = Assert.Single(AgentStore.List(AgentStore.ChatsFolder("p", instance)));
         Assert.Equal(Path.Combine(repo, ".darg", "chats", "c1", "previews", Path.GetFileName(b)), c1.Items.Single().ImagePath);
         var c2 = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instance)));
-        Assert.Equal(Path.Combine(instance, "agents", "~bench", "c2", "previews", Path.GetFileName(shared)), c2.Items.Single().Images!.Single());
+        Assert.Equal(Path.Combine(instance, "synced", "chats", "c2", "previews", Path.GetFileName(shared)), c2.Items.Single().Images!.Single());
         foreach (var r in new[] { a1, c1, c2 })
         foreach (var p in r.Items.SelectMany(i => (i.Images ?? []).Append(i.ImagePath)).OfType<string>())
         {

@@ -75,6 +75,14 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** Move the whole file (decided by agent, PER-0001, 2026-12-02)
 
+### Where do a no-project chat's preview images live: `synced/previews/`, or beside each chat?
+- **Beside each chat, in `synced/chats/<id>/previews/`** (picked): AGE-0004 already keeps an agent's pictures in its own folder, so a chat's pictures move with it when it joins a project (`AgentStore.Move`) and go when it is forgotten, and the record's paths are the same `{instance}` tokens as before.
+- **One shared `synced/previews/`**: what the table above says, but then moving a chat out to a project must pick its pictures from a shared pile, and forgetting one leaves strays.
+
+**Context:** the card asks for `synced/previews/`; the per-agent folders from AGE-0004 came after the plan.
+
+**Answer:** Beside each chat (decided by agent, PER-0006, 2026-12-02)
+
 ## Design
 
 ### What it builds on

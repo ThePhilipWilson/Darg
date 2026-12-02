@@ -48,12 +48,12 @@ public class AgentsInDargTests
 
         var agentFile = Path.Combine(app.Repo, ".darg", "agents", "old-agent", "agent.json");
         var chatFile = Path.Combine(app.Repo, ".darg", "chats", "old-chat", "chat.json");
-        var looseFile = Path.Combine(app.Home, "agents", "~bench", "loose-chat", "chat.json");
+        var looseFile = Path.Combine(app.Home, "synced", "chats", "loose-chat", "chat.json");
         Assert.True(File.Exists(agentFile), "the agent's file in .darg/agents");
         Assert.True(File.Exists(chatFile), "the project's chat in .darg/chats");
-        Assert.True(File.Exists(looseFile), "the chat of no project in the instance folder");
+        Assert.True(File.Exists(looseFile), "the chat of no project in synced/chats");
         Assert.False(Directory.Exists(Path.Combine(agents, "proj")), "the old agents folder");
-        Assert.Empty(Directory.GetFiles(Path.Combine(agents, "~bench")));
+        Assert.False(Directory.Exists(Path.Combine(agents, "~bench")), "the old chats folder");
         Assert.Contains("\"{repo:repo}\"", File.ReadAllText(agentFile)); // its paths as tokens (AGE-0001)
         Assert.Contains("Moved 1 saved agent and 2 Fettle chats", app.Main.FooterLine);
 

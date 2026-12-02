@@ -112,7 +112,7 @@ public sealed class AgentRecord
 /// <summary>Saved agents, a folder each so forgetting one deletes one folder (AGE-0003): a project's agents in
 /// <c>.darg/agents/&lt;agent id&gt;/agent.json</c> and its Fettle chats in <c>.darg/chats/&lt;chat id&gt;/chat.json</c>, both
 /// under <see cref="ProjectData.Root"/> (so a project with no repo here keeps them in the instance's data); Fettle chats with
-/// no project in <c>&lt;instance&gt;/agents/~bench/&lt;chat id&gt;/chat.json</c>. Before AGE-0003 each was one flat file,
+/// no project in <c>&lt;instance&gt;/synced/chats/&lt;chat id&gt;/chat.json</c> (before PER-0006, <c>agents/~bench</c>). Before AGE-0003 each was one flat file,
 /// <c>&lt;instance&gt;/agents/&lt;project id or ~bench&gt;/&lt;id&gt;.json</c> (<see cref="LegacyFolder"/>), which
 /// <see cref="ProjectData.Migrate"/> moves in once. Paths in them are written as tokens and read back as this machine's
 /// (<see cref="PathTokens"/>, AGE-0001), with the roots <see cref="PathTokens.ForStore"/> finds for the folder unless the
@@ -141,11 +141,12 @@ public static class AgentStore
     }
 
     /// <summary>Fettle's chats of a project (<c>&lt;project's .darg&gt;/chats</c>), or of none
-    /// (<c>&lt;instance&gt;/agents/~bench</c>, which stays in the instance folder).</summary>
+    /// (<c>&lt;instance&gt;/synced/chats</c>, PER-0006: the person's, so they travel with the settings; their paths are
+    /// tokens, so a chat saved on one machine reads on another).</summary>
     public static string ChatsFolder(string? projectId, string? instanceFolder = null)
     {
         var instance = instanceFolder ?? InstanceConfig.Folder();
-        var folder = projectId is null ? Path.Combine(instance, "agents", NoProject) : Path.Combine(ProjectData.Root(projectId, instance), "chats");
+        var folder = projectId is null ? SyncedFolder.File("chats", instance) : Path.Combine(ProjectData.Root(projectId, instance), "chats");
         return Known(folder, new Place(instance, projectId, true));
     }
 

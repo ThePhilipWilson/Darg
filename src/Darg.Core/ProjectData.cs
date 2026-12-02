@@ -359,8 +359,33 @@ public static class ProjectData
             }
             if (!isChats) TryDelete(dir);
         }
+        chats += MoveBenchChats(instance, listed);
+        TryDelete(Path.Combine(root, AgentStore.NoProject));
         TryDelete(root);
         return (agents, chats);
+    }
+
+    /// <summary>PER-0006: Fettle chats saved as folders in the old <c>agents/~bench</c> go to where their project says: a listed
+    /// project's <see cref="AgentStore.ChatsFolder"/>, else <c>synced/chats</c> (<see cref="AgentStore.Move"/>, so their pictures and
+    /// the paths to them go with them). One already in its new place stays unless the old was saved later.</summary>
+    static int MoveBenchChats(string instance, HashSet<string> listed)
+    {
+        var old = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
+        if (!Directory.Exists(old)) return 0;
+        var n = 0;
+        foreach (var r in AgentStore.List(old))
+        {
+            var target = r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance) : AgentStore.ChatsFolder(null, instance);
+            try
+            {
+                if (File.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None) is { } kept && kept.Updated >= r.Updated)
+                    AgentStore.Delete(old, r.Id);
+                else AgentStore.Move(old, target, r);
+                n++;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // held open: the next start tries again
+        }
+        return n;
     }
 
     /// <summary>AGE-0004: the instance's old <c>previews</c> folder into the folders of the saved agents that show them, and
