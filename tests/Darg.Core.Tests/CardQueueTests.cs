@@ -166,6 +166,16 @@ public sealed class CardQueueTests : IDisposable
     }
 
     [Fact]
+    public void A_queue_saved_without_a_batch_keeps_one_and_new_ones_get_five()
+    {
+        Assert.Equal(5, CardQueue.DefaultBatch);
+        var file = Path.Combine(_root, "old", "queues.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "{\"queues\":[{\"name\":\"Old\",\"cards\":[\"A-1\"]}]}");
+        Assert.Equal(1, QueueStore.Load(file).Single().Batch);
+    }
+
+    [Fact]
     public void Waiting_on_the_person_holds_its_place_and_the_queue_goes_on()
     {
         var w = new World(C("A-1", "In Progress"), C("A-2"), C("A-3"));

@@ -30,6 +30,8 @@ public sealed class CardQueue
     /// any leaves the working state (QA, attention, done, failed or stopped) the next waiting card starts, so the batch stays full.</summary>
     public int Batch { get; set; } = 1;
     public const int MaxBatch = 50;
+    /// <summary>The batch a newly made queue gets (WOR-0266). The property's own default stays 1, so a queue saved without a batch reads as it ran.</summary>
+    public const int DefaultBatch = 5;
 
     /// <summary>A model profile (by name) every card this queue starts is worked on, instead of the one the rules or Haiku
     /// would pick (WOR-0246); null for the usual pick. Never set with <see cref="Flow"/>.</summary>

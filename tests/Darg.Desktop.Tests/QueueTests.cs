@@ -72,6 +72,7 @@ public class QueueTests
 
             // made from the board: the blocker first, though it's later on the board; it waits for Run
             var made = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Travel", flow = "none" }))!;
+            await app.Api("queue-batch", new { project = "proj", queue = "Travel", batch = 1 }); // one at a time, as this test walks it
             Assert.Equal([first.Id, second.Id, third.Id], made["cards"]!.AsArray().Select(c => (string)c!["id"]!));
             Assert.True((bool)made["paused"]!);
             await app.Until(() => Tile(app, first.Id)?.QueueChips.SequenceEqual(["⏵ Travel 1"]) == true, "the tile's queue chip");

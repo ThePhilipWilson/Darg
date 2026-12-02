@@ -65,6 +65,7 @@ public class QueueSweepTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "Night", flow = "none" });
+        await app.Api("queue-batch", new { project = "proj", queue = "Night", batch = 1 }); // one at a time, as this test walks it
         await app.Api("queue-run", new { project = "proj", queue = "Night" });
         await app.Until(() => app.Agents.ForCard(first.Id) is { State: AgentState.Working, SessionId: not null } a && a.Items.OfType<ToolItem>().Any(),
             "the first card's agent mid-turn");
@@ -94,6 +95,8 @@ public class QueueSweepTests
         await app.Api("show", new { project = "proj", section = "Board" });
         var made = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Sweep" }))!;
         Assert.Equal(FlowStore.FullSweepName, (string?)made["flow"]);
+        Assert.Equal(CardQueue.DefaultBatch, (int?)made["batch"]);
+        await app.Api("queue-batch", new { project = "proj", queue = "Sweep", batch = 1 }); // this test walks one card at a time
         await app.Api("queue-run", new { project = "proj", queue = "Sweep" });
 
         // the first: engineer, QA, sent back three times, still FAIL: the queue pauses on it and says why
@@ -138,6 +141,7 @@ public class QueueSweepTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "R" });
+        await app.Api("queue-batch", new { project = "proj", queue = "R", batch = 1 }); // one at a time, as this test walks it
         await app.Api("queue-run", new { project = "proj", queue = "R" });
         await app.Until(() => app.Agents.ForCard(raced.Id) is { State: AgentState.Working, Flow: not null }, "the engineer at work");
         turns.Release();

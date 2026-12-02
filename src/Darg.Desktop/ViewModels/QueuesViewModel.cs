@@ -166,7 +166,7 @@ public partial class QueuesViewModel : ObservableObject
         if (QueueWith.Resolve(profile, flow, ProfileNames(), FlowNames(), out var useProfile, out var useFlow) is { } bad) throw new InvalidOperationException(bad);
         var all = CardIndex.Read(_config.Boards);
         var index = Blockers.Index(all);
-        var q = new CardQueue { Name = QueueStore.NameFor(name, _queues), Profile = useProfile, Flow = useFlow };
+        var q = new CardQueue { Name = QueueStore.NameFor(name, _queues), Profile = useProfile, Flow = useFlow, Batch = CardQueue.DefaultBatch };
         if (cards is { Count: > 0 }) QueueOrder.Add(q, cards, index);
         else if (board is not null)
         {
