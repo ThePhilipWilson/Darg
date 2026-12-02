@@ -7,7 +7,7 @@ namespace Darg.Core;
 /// each attention column holds; one there now that wasn't at the last read, whoever put it there, is new. It stays new
 /// until its board is on screen (<see cref="Seen(string)"/>), its panel is opened (<see cref="SeenCard"/>), or it leaves
 /// the column (answered, sent back, moved). Both what each column held and what is new are kept in a file per project
-/// beside <c>shown-boards</c>, so a card that lands while Darg is closed is new at the next start; a board read for the
+/// in the instance folder (this machine's, not the synced <c>.darg</c>), so a card that lands while Darg is closed is new at the next start; a board read for the
 /// first time (or the first read ever) only learns what is there.</summary>
 public sealed class NewInAttention
 {
@@ -35,9 +35,11 @@ public sealed class NewInAttention
         }
     }
 
-    /// <summary>The project's file: <c>attention-new.json</c> beside its shown boards.</summary>
+    /// <summary>The project's file: <c>attention-new.json</c> in the instance's <c>projects/&lt;id&gt;/</c>, never the synced
+    /// <c>.darg</c>, since what the person has seen is this machine's (and a file changing on every board move would make
+    /// <c>.darg</c> always have something to commit).</summary>
     public static string FileFor(string projectId, string? instanceFolder = null) =>
-        Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "attention-new.json");
+        Path.Combine(ProjectData.LegacyRoot(projectId, instanceFolder), "attention-new.json");
 
     public static NewInAttention Load(string projectId, string? instanceFolder = null) => new(FileFor(projectId, instanceFolder));
 

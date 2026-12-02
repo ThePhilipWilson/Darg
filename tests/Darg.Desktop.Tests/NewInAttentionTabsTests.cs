@@ -28,6 +28,10 @@ public class NewInAttentionTabsTests
         Assert.True(board.HasNewAttention);
         Assert.Equal(0, board.Tabs.Single(t => t.Name == "Side").NewCount);
         app.Shot("flagged");
+        // what was seen is this machine's: kept in the instance folder, never the synced .darg
+        var kept = NewInAttention.FileFor("proj");
+        Assert.True(File.Exists(kept), kept);
+        Assert.DoesNotContain(".darg", kept);
 
         // the window left and came back, still on Home: not seen
         app.Main.WindowActive = false;
