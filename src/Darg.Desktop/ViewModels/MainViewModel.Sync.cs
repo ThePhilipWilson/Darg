@@ -134,5 +134,6 @@ public partial class MainViewModel
         if (wasSelected) Selected = vm;
         foreach (var p in Projects) p.IsActive = p == Selected;
         if (Mascot is not null) Mascot.Projects = config.Projects;
+        SyncProjects(); // Auto-sync (AUT-0004) takes the reopened project, its .darg now on the branch
     }
 }
