@@ -203,8 +203,19 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>Set by the view as a tab is pressed: whether Ctrl was down.</summary>
     public bool TabCtrl { get; set; }
 
+    /// <summary>All switched off from the dropdown (WOR-0270): no board's agents show.</summary>
+    bool _noBoards;
+    /// <summary>The per-board rows of the dropdown: <see cref="Tabs"/> without All.</summary>
+    public ObservableCollection<AgentBoardTab> Choices { get; } = [];
+    /// <summary>Every board's agents show (the All button lit).</summary>
+    public bool ShowingAll => !_noBoards && _shownBoards.Count == 0;
+    /// <summary>The dropdown's button: which boards show.</summary>
+    public string BoardsText => _noBoards ? "Boards: none" : _shownBoards.Count == 0 ? "Boards: all"
+        : Choices.Count(c => c.Showing) is var n && n == 1 ? "Boards: " + Choices.First(c => c.Showing).Name : $"Boards: {n} of {Choices.Count}";
+
     bool InShownBoards(AgentViewModel a)
     {
+        if (_noBoards) return false;
         if (_shownBoards.Count == 0) return true;
         if (a.CardId is null) return false;
         if (!_cardBoards.ContainsKey(a.CardId) && CardBoards is not null) _cardBoards = CardBoards(); // a card made since
@@ -215,9 +226,33 @@ public partial class AgentsViewModel : ObservableObject
     /// Taking off the last one goes back to All.</summary>
     public void PickBoard(string? board, bool additive)
     {
+        _noBoards = false;
         if (board is null) _shownBoards.Clear();
         else if (!additive) { _shownBoards.Clear(); _shownBoards.Add(board); }
         else if (!_shownBoards.Remove(board)) _shownBoards.Add(board);
+        SyncTabs();
+        Resort();
+    }
+
+    /// <summary>All, outside the dropdown: everything showing goes to nothing, anything else to everything.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    public void ToggleAllBoards()
+    {
+        if (ShowingAll) _noBoards = true; else _noBoards = false;
+        _shownBoards.Clear();
+        SyncTabs();
+        Resort();
+    }
+
+    /// <summary>A dropdown row's +/-: take the board out of view, or put it back.</summary>
+    public void ToggleBoard(string board)
+    {
+        var all = Choices.Select(c => c.Board!).ToList();
+        if (ShowingAll) { foreach (var b in all) if (!string.Equals(b, board, StringComparison.OrdinalIgnoreCase)) _shownBoards.Add(b); }
+        else if (_noBoards) { _noBoards = false; _shownBoards.Clear(); _shownBoards.Add(board); }
+        else if (!_shownBoards.Remove(board)) _shownBoards.Add(board);
+        if (_shownBoards.Count == 0) _noBoards = true; // the last one taken off: none
+        else if (all.All(b => _shownBoards.Contains(b))) _shownBoards.Clear(); // every one back: all
         SyncTabs();
         Resort();
     }
@@ -231,9 +266,14 @@ public partial class AgentsViewModel : ObservableObject
         {
             Tabs.Clear();
             foreach (var n in names) Tabs.Add(new AgentBoardTab(this, n));
+            Choices.Clear();
+            foreach (var t in Tabs.Where(t => t.Board is not null)) Choices.Add(t);
             OnPropertyChanged(nameof(HasTabs));
         }
-        foreach (var t in Tabs) t.IsShown = t.Board is null ? _shownBoards.Count == 0 : _shownBoards.Contains(t.Board);
+        foreach (var t in Tabs) t.IsShown = !_noBoards && (t.Board is null ? _shownBoards.Count == 0 : _shownBoards.Contains(t.Board));
+        foreach (var t in Choices) t.Showing = !_noBoards && (_shownBoards.Count == 0 || _shownBoards.Contains(t.Board!));
+        OnPropertyChanged(nameof(ShowingAll));
+        OnPropertyChanged(nameof(BoardsText));
     }
 
     /// <summary>Bring Listed into the wanted order by moving rows, so the selection and scroll stay put.</summary>
@@ -2838,4 +2878,11 @@ public sealed partial class AgentBoardTab(AgentsViewModel agents, string? board)
     [ObservableProperty] public partial bool IsShown { get; set; }
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     void Pick() { var ctrl = agents.TabCtrl; agents.TabCtrl = false; agents.PickBoard(Board, ctrl); }
+    /// <summary>The dropdown's +/- (WOR-0270): this board out of view, or back.</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    void Toggle() { if (Board is not null) agents.ToggleBoard(Board); }
+    /// <summary>In view, as the dropdown counts it (all boards showing counts every one).</summary>
+    [ObservableProperty] public partial bool Showing { get; set; }
+    public string Sign => Showing ? "−" : "+";
+    partial void OnShowingChanged(bool value) => OnPropertyChanged(nameof(Sign));
 }

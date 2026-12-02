@@ -73,30 +73,47 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-        <DockPanel Margin="12,6,8,0">
-          <ToggleButton DockPanel.Dock="Right" Content="By status" FontSize="11" Padding="6,1" MinHeight="0" Background="Transparent"
-                        IsChecked="{Binding SortByStatus}" Margin="0,0,4,0" AutomationProperties.Name="Sort agents by status"
-                        ToolTip.Tip="Group the list by status: needs you, working, failed, done, saved. Off: newest first."/>
-          <Button DockPanel.Dock="Right" Content="Clear finished" FontSize="11" Padding="6,1" MinHeight="0" Background="Transparent"
-                  Command="{Binding ClearFinishedCommand}" Margin="0,0,4,0"
-                  ToolTip.Tip="Forget every finished agent here: done ones, and saved ones whose card is done. Working, waiting and failed agents stay. Claude Code keeps their history."/>
-          <Button DockPanel.Dock="Right" Content="Close idle" FontSize="11" Padding="6,1" MinHeight="0" Background="Transparent"
-                  Command="{Binding CloseIdleCommand}" ToolTip.Tip="Close the session of every idle agent here. They stay listed; send one a message to carry on."/>
-          <Button DockPanel.Dock="Right" Content="↻ Continue all" FontSize="11" Padding="6,1" MinHeight="0" Background="Transparent"
-                  Command="{Binding ContinueAllCommand}" IsVisible="{Binding AnyOutOfUsage}" Margin="0,0,4,0"
+        <TextBlock Text="This project" Classes="dim small" Margin="12,6,8,0" TextTrimming="CharacterEllipsis"/>
+        <!-- WOR-0270: actions (outlined buttons, each does something once) apart from filters (chips and toggles, they change what shows) -->
+        <WrapPanel Margin="12,4,8,2">
+          <TextBlock Text="Actions" Classes="dim small" VerticalAlignment="Center" Margin="0,0,6,5"/>
+          <Button Content="↻ Continue all" FontSize="11" Padding="6,1" MinHeight="0" Margin="0,0,4,5"
+                  BorderThickness="1" BorderBrush="{DynamicResource Accent}"
+                  Command="{Binding ContinueAllCommand}" IsVisible="{Binding AnyOutOfUsage}"
                   ToolTip.Tip="Continue all after reset: every agent here that ran out of usage carries on when the limit resets."/>
-          <TextBlock Text="This project" Classes="dim small" VerticalAlignment="Center"/>
-        </DockPanel>
-        <ItemsControl ItemsSource="{Binding Tabs}" IsVisible="{Binding HasTabs}" Margin="12,6,8,2">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:AgentBoardTab">
-              <Button Classes="chip boardtab" Classes.all="{Binding IsShown}" Content="{Binding Name}" Command="{Binding PickCommand}"
-                      Margin="0,0,4,4" Padding="10,2" FontSize="12" AutomationProperties.Name="{Binding Name, StringFormat='Agents tab {0}'}"
-                      ToolTip.Tip="Click: show only the agents on this board's cards. Ctrl+click: add it to the boards showing, or take it off."/>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+          <Button Content="Close idle" FontSize="11" Padding="6,1" MinHeight="0" Margin="0,0,4,5"
+                  BorderThickness="1" BorderBrush="{DynamicResource Accent}"
+                  Command="{Binding CloseIdleCommand}" ToolTip.Tip="Close the session of every idle agent here. They stay listed; send one a message to carry on."/>
+          <Button Content="Clear finished" FontSize="11" Padding="6,1" MinHeight="0" Margin="0,0,14,5"
+                  BorderThickness="1" BorderBrush="{DynamicResource Accent}"
+                  Command="{Binding ClearFinishedCommand}"
+                  ToolTip.Tip="Forget every finished agent here: done ones, and saved ones whose card is done. Working, waiting and failed agents stay. Claude Code keeps their history."/>
+          <TextBlock Text="Filters" Classes="dim small" VerticalAlignment="Center" Margin="0,0,6,5"/>
+          <ToggleButton Classes="chip lit" Content="By status" IsChecked="{Binding SortByStatus}" AutomationProperties.Name="Sort agents by status"
+                        ToolTip.Tip="Group the list by status: needs you, working, failed, done, saved. Off: newest first."/>
+          <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Content="All" Command="{Binding ToggleAllBoardsCommand}" IsVisible="{Binding HasTabs}"
+                  AutomationProperties.Name="Agents All boards"
+                  ToolTip.Tip="All boards showing: click to show none. Otherwise: click to show every board."/>
+          <Button Classes="chip" Content="{Binding BoardsText}" IsVisible="{Binding HasTabs}" BorderBrush="{DynamicResource Accent}"
+                  AutomationProperties.Name="Agents boards dropdown" ToolTip.Tip="Pick which boards' agents show">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <ItemsControl ItemsSource="{Binding Choices}" MinWidth="180">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AgentBoardTab">
+                      <DockPanel Margin="0,1">
+                        <Button DockPanel.Dock="Right" Content="{Binding Sign}" Command="{Binding ToggleCommand}" Width="28" Padding="0,1" MinHeight="0"
+                                HorizontalContentAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat='Toggle agents board {0}'}"
+                                ToolTip.Tip="− takes this board's agents out of view, + brings them back"/>
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </WrapPanel>
         <ListBox ItemsSource="{Binding Listed}" SelectedItem="{Binding Selected}" Background="Transparent"
                  ScrollViewer.VerticalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>

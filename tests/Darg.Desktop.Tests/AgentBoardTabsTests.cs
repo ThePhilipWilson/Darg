@@ -80,10 +80,55 @@ public class AgentBoardTabsTests
             await app.Api("work-on", new { project = "proj", card = main.Id });
             await app.Api("work-on", new { project = "proj", card = android.Id });
             await DargApp.Settle(300);
-            var tabs = app.Window.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is AgentBoardTab).ToList();
-            Assert.Equal(3, tabs.Count);
+            var names = app.Window.GetVisualDescendants().OfType<Button>().Select(b => b.GetValue(Avalonia.Automation.AutomationProperties.NameProperty)).ToList();
+            Assert.Contains("Agents All boards", names);
+            Assert.Contains("Agents boards dropdown", names);
             app.Shot("agent-board-tabs");
         }
         finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); } // the Sandbox default: unset, fake claude turns run 60 s
+    }
+
+    [AvaloniaFact]
+    public async Task The_dropdown_hides_and_shows_boards_per_option_and_All_toggles_everything()
+    {
+        Environment.SetEnvironmentVariable("FAKE_SECONDS", "30");
+        try
+        {
+            using var app = DargApp.Make();
+            BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+            BoardStore.CreateBoard(app.Boards, "Site", DargApp.Columns, "S");
+            var main = app.Card("on main", "In Progress");
+            var android = BoardStore.Create(Path.Combine(app.Boards, "Android"), "on android", "");
+            var site = BoardStore.Create(Path.Combine(app.Boards, "Site"), "on site", "");
+            await app.Start();
+            await app.Api("show", new { project = "proj", section = "Agents" });
+            foreach (var c in new[] { main.Id, android.Id, site.Id }) await app.Api("work-on", new { project = "proj", card = c });
+            await DargApp.Settle(300);
+            var vm = app.Agents;
+            void Toggle(string name) => vm.Choices.Single(t => t.Name == name).ToggleCommand.Execute(null);
+            Assert.Equal(3, vm.Listed.Count);
+            Assert.True(vm.ShowingAll);
+            Assert.Equal("−,−,−", string.Join(",", vm.Choices.Select(t => t.Sign)));
+
+            Toggle("Android"); // out of view
+            Assert.Equal(string.Join(",", new[] { main.Id, site.Id }.Order()), Listed(app));
+            Assert.Equal("+", vm.Choices.Single(t => t.Name == "Android").Sign);
+            Assert.False(vm.ShowingAll);
+            Toggle("Android"); // back: every board again
+            Assert.Equal(3, vm.Listed.Count);
+            Assert.True(vm.ShowingAll);
+
+            vm.ToggleAllBoardsCommand.Execute(null); // everything showing: nothing
+            Assert.Empty(vm.Listed);
+            Assert.Equal("+,+,+", string.Join(",", vm.Choices.Select(t => t.Sign)));
+            Toggle("Site"); // from nothing, one back
+            Assert.Equal(site.Id, Listed(app));
+            vm.ToggleAllBoardsCommand.Execute(null); // not all showing: everything
+            Assert.Equal(3, vm.Listed.Count);
+            Toggle("Android"); Toggle("Main"); Toggle("Site"); // the last one off: none
+            Assert.Empty(vm.Listed);
+            Assert.Equal("", app.Crashes());
+        }
+        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 }
