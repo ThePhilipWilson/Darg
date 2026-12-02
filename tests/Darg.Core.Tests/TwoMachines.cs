@@ -78,7 +78,7 @@ public sealed class TwoMachines : IDisposable
             }
             Directory.Delete(aside, true);
         }
-        Pc.Write("tasks/Main/board.json", "{ \"prefix\": \"SYN\" }\n");
+        if (Pc.Read("tasks/Main/board.json") is null) Pc.Write("tasks/Main/board.json", "{ \"prefix\": \"SYN\" }\n"); // a board brought in stays as it was
         Git(Pc.Darg, "add", "-A");
         Git(Pc.Darg, "commit", "-q", "-m", "Darg: brought in this machine's .darg", "-m", SyncRound.Trailer(Pc.Mark));
         Git(Pc.Darg, "push", "-q", "origin", $"{Branch}:{Branch}");

@@ -106,6 +106,18 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** New, changed or deleted, per kind (decided by agent, AUT-0003, 2026-12-01)
 
+### How does the after-changes round tell the files a pull wrote from new work?
+- **It runs only when the folder has something uncommitted** (`git status`, taking no lock): a pull's files are committed by the merge, so the round they set off finds nothing and doesn't fetch.
+- **The watcher is deaf during a round and to the files the round pulled**: no git call, but events arrive late and a write Darg made meanwhile would be missed until the timer.
+
+**Answer:** It runs only when the folder has something uncommitted (decided by agent, AUT-0004, 2026-12-01)
+
+### What shortens the minute that holds back a switch or focus round, for tests?
+- **A third variable, `DARG_SYNC_GAP_MS`**, beside `DARG_SYNC_SECONDS` (the timer) and `DARG_SYNC_QUIET_MS`, so a test of focus can shorten the minute and leave the timer at 5 minutes, and the other way round.
+- **A fifth of `DARG_SYNC_SECONDS`**: two variables as the card names, but no test could then tell a focus round from a timer round.
+
+**Answer:** A third variable, `DARG_SYNC_GAP_MS` (decided by agent, AUT-0004, 2026-12-01)
+
 ## Design
 
 ### What it builds on

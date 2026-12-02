@@ -40,6 +40,9 @@ Instances cannot see each other, by design: the work PC and home PC each run the
 | `DARG_ADD_FOLDER` | Open Setup with this folder added as a project (unsaved). |
 | `DARG_API` | Set by Darg on every agent process: the address of [the Darg API](architecture.md#the-darg-api) with its token. Agents `POST $DARG_API/<command>`. |
 | `DARG_STALL_MS` | Lower the freeze-log threshold (default 200 ms) for `stalls.log`. |
+| `DARG_SYNC_SECONDS` | Auto-sync's timer: a sync round for every project this often (default 300 s; fractions allowed). For tests. |
+| `DARG_SYNC_GAP_MS` | How soon after a sync round a switch or focus starts another (default 60 000 ms). For tests. |
+| `DARG_SYNC_QUIET_MS` | How long after the last change in `.darg` a sync round starts (default 30 000 ms). For tests. |
 | `DARG_PERF_SECONDS` | Seconds between `perf.log` lines (default 60), see [performance.md](performance.md). |
 | `DARG_STACK_MS` | How long the UI thread must be held before its stack is logged (default 1000, minimum 100). |
 | `DARG_STACKS` | `0` turns the stack sampling off. |

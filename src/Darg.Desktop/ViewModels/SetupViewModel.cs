@@ -103,13 +103,13 @@ public partial class SetupViewModel : ObservableObject
 
     /// <summary>Whether two project settings differ at most in the cap on agents at once (WOR-0245): that one is taken by the
     /// open project as it is, so changing it never closes the agents it governs. Whole pictures (AGE-0004) are read as each
-    /// copy is made, so they don't close it either.</summary>
+    /// copy is made, and the sync switch (AUT-0004) as each round starts, so they don't close it either.</summary>
     public static bool SameButCap(ProjectConfig a, ProjectConfig b)
     {
-        var (cap, full) = (b.MaxAgents, b.FullPictures);
-        (b.MaxAgents, b.FullPictures) = (a.MaxAgents, a.FullPictures);
+        var (cap, full, sync) = (b.MaxAgents, b.FullPictures, b.Sync);
+        (b.MaxAgents, b.FullPictures, b.Sync) = (a.MaxAgents, a.FullPictures, a.Sync);
         try { return Same(a, b); }
-        finally { (b.MaxAgents, b.FullPictures) = (cap, full); }
+        finally { (b.MaxAgents, b.FullPictures, b.Sync) = (cap, full, sync); }
     }
 }
 
@@ -134,6 +134,8 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] public partial string MaxAgentsText { get; set; }
     /// <summary>Pictures agents show from outside the project kept whole with them, not as thumbnails (AGE-0004).</summary>
     [ObservableProperty] public partial bool FullPictures { get; set; }
+    /// <summary>Darg syncs the project's .darg branch by itself (AUT-0004): on unless switched off.</summary>
+    [ObservableProperty] public partial bool Sync { get; set; }
     /// <summary>What was worked out from the folder, for a project just added from one.</summary>
     public string Found { get; init; } = "";
     public bool HasFound => Found.Length > 0;
@@ -156,6 +158,7 @@ public partial class ProjectSetup : ObservableObject
         PluginsText = string.Join(Environment.NewLine, p.Plugins ?? []);
         MaxAgentsText = AgentCap.Render(p.MaxAgents);
         FullPictures = p.FullPictures == true;
+        Sync = p.Syncs;
         _keep = p;
         foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
@@ -180,6 +183,7 @@ public partial class ProjectSetup : ObservableObject
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)
             MaxAgents = AgentCap.Parse(MaxAgentsText),
             FullPictures = FullPictures ? true : null,
+            Sync = Sync ? null : false,
             Plugins = PluginsText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } plugins ? plugins.ToList() : null,
             // every feature ticked is stored as "all", so features added later are on by default
             Features = on.Count == Core.Features.All.Length ? [] : on,

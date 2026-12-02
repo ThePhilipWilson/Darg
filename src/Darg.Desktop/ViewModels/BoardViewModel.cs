@@ -2124,6 +2124,28 @@ public partial class CardEditor : ObservableObject
         InitBlockers();
         InitStory();
         RefreshAgentAsks();
+        _typedSaved = Typed();
+    }
+
+    /// <summary>What's typed in the panel as it was last written to the card file (when it opened, or by <see cref="SaveTyped"/>).</summary>
+    string _typedSaved;
+
+    string Typed() => string.Join("\u0001", Title, Description, LabelsText, Priority, Type, BlockedByText);
+
+    /// <summary>Before a sync round (AUT-0004): write what's typed to the card's file if it changed since, leaving the panel
+    /// open, so a pull never lands under unsaved text. Only an existing card on a board under <paramref name="under"/> (the
+    /// synced folder); a new card, a card with no title or one naming itself as a blocker stays as typed. True when written.</summary>
+    public bool SaveTyped(string under)
+    {
+        if (_card is null || _board.Folder is not { } folder || Title.Trim().Length == 0 || BlockersError(_card.Id) is not null) return false;
+        if (!AutoSync.Inside(folder, under)) return false;
+        var typed = Typed();
+        if (typed == _typedSaved) return false;
+        BoardStore.Update(folder, _card.Id, Title, Description, LabelList(), Priority,
+            _card.Card.Type.Length == 0 && Type == CardTypes.Task ? null : Type);
+        SaveBlockers(folder, _card.Id, _card.Card.BlockedBy);
+        _typedSaved = typed;
+        return true;
     }
 
     List<MoveTarget> MakeFlowTargets() => _card is not { } card || HasAgent || card.InDone ? [] : _board.FlowList().Select(f => new MoveTarget("▶ " + f.Name, new RelayCommand(() =>

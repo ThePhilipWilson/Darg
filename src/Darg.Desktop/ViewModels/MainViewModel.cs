@@ -68,6 +68,7 @@ public partial class MainViewModel : ObservableObject
         ArtifactHost.OpenRequested += _openArtifact;
         Restart = new RestartViewModel(BusyAgents, SaveAll);
         StartPush(config.Push); // AND-0006: phone notifications, when the instance has a topic
+        StartSync(); // AUT-0004: each project's .darg synced by itself
         DevHooks();
     }
 
@@ -94,6 +95,7 @@ public partial class MainViewModel : ObservableObject
         }
         _push?.Dispose();
         _push = null;
+        Sync.Dispose();
         Usage.Stop();
     }
 
@@ -471,6 +473,7 @@ public partial class MainViewModel : ObservableObject
             if (!old.TryGetValue(c.Id, out var vm) || !SetupViewModel.SameButCap(vm.Config, c)) { keep.Add(Make(c)); continue; }
             // only its cap on agents at once changed (WOR-0245): the open project takes it, its agents carry on
             if (vm.Config.MaxAgents != c.MaxAgents) { vm.Config.MaxAgents = c.MaxAgents; vm.Agents?.CapChanged(); }
+            vm.Config.Sync = c.Sync; // read as each sync round starts (AUT-0004)
             keep.Add(vm);
         }
         foreach (var gone in Projects.Where(p => !keep.Contains(p)).ToList()) gone.Close();
@@ -480,6 +483,7 @@ public partial class MainViewModel : ObservableObject
         Selected = Projects.FirstOrDefault(p => p.Config.Id == selectedId) ?? Projects.FirstOrDefault();
         foreach (var p in Projects) p.IsActive = p == Selected;
         Mascot.Projects = config.Projects;
+        SyncProjects();
         OnPropertyChanged(nameof(Empty));
         Setup = null;
     }
@@ -513,8 +517,17 @@ public partial class MainViewModel : ObservableObject
         Selected.Agents.Start(prompt, cwd);
     }
 
-    /// <summary>Set by the window: whether it is the active window.</summary>
-    public bool WindowActive { get; set; }
+    /// <summary>Set by the window: whether it is the active window. Becoming active syncs the project on screen (AUT-0004).</summary>
+    public bool WindowActive
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (value) SyncOnFocus();
+        }
+    }
     /// <summary>Raised when the window should come to the front (a notification was clicked).</summary>
     public event Action? BringToFront;
 
@@ -639,6 +652,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(FettleShaving)); OnPropertyChanged(nameof(FettleEdge));
         Mascot?.ShowProject(value?.Config.Id); // Bench lists the chats of the project on screen
         LastProject.Write(value?.Config.Id);
+        SyncOnSwitch(value);
         NavMoved();
     }
 }

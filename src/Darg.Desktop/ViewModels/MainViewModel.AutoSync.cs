@@ -1,0 +1,67 @@
+using Avalonia.Threading;
+using Darg.Core;
+
+namespace Darg.Desktop.ViewModels;
+
+/// <summary>Auto-sync (AUT-0004): each project's <c>.darg</c>, once it is on its own <c>darg</c> branch, synced by
+/// <see cref="AutoSync"/> at open, on switching to it, on focus, on a timer and after changes, each round being
+/// <see cref="DargSync.Round"/> (where the branch pushes, decided by <see cref="DargRemote"/> as each starts, and the
+/// mass-delete guard); a project switched off in Setup never syncs.</summary>
+public partial class MainViewModel
+{
+    /// <summary>The scheduler of sync rounds: one target per project, keyed by its id.</summary>
+    public AutoSync Sync { get; } = new();
+
+    readonly Dictionary<string, ProjectViewModel> _synced = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Register the projects open now (after start and after Setup is saved): a new or rebuilt project gets a target,
+    /// one gone loses its own, one kept as it was keeps its target and what it knows of its last round.</summary>
+    void SyncProjects()
+    {
+        foreach (var (id, vm) in _synced.ToList())
+            if (!Projects.Contains(vm)) { Sync.Remove(id); _synced.Remove(id); }
+        foreach (var p in Projects)
+        {
+            if (_synced.TryGetValue(p.Config.Id, out var had) && had == p) continue;
+            _synced[p.Config.Id] = p;
+            Sync.Add(SyncTarget(p));
+        }
+    }
+
+    AutoSync.Target SyncTarget(ProjectViewModel p)
+    {
+        var config = p.Config;
+        var folder = ProjectData.Root(config.Id);
+        var repo = Path.GetDirectoryName(folder)!;
+        return new AutoSync.Target(config.Id, folder, DargRemote.Branch, () =>
+        {
+            // read as each round starts, so the switch in Setup takes effect without reopening the project; off asks no one
+            // where the branch would go
+            if (!config.Syncs) return (SyncRound.Run(new SyncRequest(folder, DargRemote.Branch) { On = false }), "");
+            var done = DargSync.Round(repo, config.GitHub);
+            return (done.Round, done.Note);
+        }, () => SaveTyped(p, folder));
+    }
+
+    /// <summary>Before a round: what's typed in the open card or note and not saved yet goes into its file, so a pull never
+    /// lands under it (a change on both machines is then kept both ways, as any conflict is). The panel stays open.</summary>
+    static void SaveTyped(ProjectViewModel p, string folder)
+    {
+        if (!p.Config.Syncs) return;
+        p.Board?.Root.Editor?.SaveTyped(folder);
+        p.Notes?.Editor?.SaveTyped(folder);
+    }
+
+    /// <summary>The window got focus: a round for the project on screen (unless one ended within the minute).</summary>
+    void SyncOnFocus() => Sync.Poke(Selected?.Config.Id, AutoSync.Trigger.Focus);
+
+    /// <summary>A project switched to: a round for it (unless one ended within the minute).</summary>
+    void SyncOnSwitch(ProjectViewModel? to) => Sync?.Poke(to?.Config.Id, AutoSync.Trigger.Switch);
+
+    /// <summary>At start, once the window is up: a round for every project, staggered.</summary>
+    void StartSync()
+    {
+        SyncProjects();
+        Dispatcher.UIThread.Post(Sync.Open, DispatcherPriority.Background);
+    }
+}

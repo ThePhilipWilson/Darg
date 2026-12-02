@@ -163,6 +163,12 @@ public sealed class ProjectConfig
     /// a thumbnail (AGE-0004, <see cref="AgentPictures"/>): for a project that commits its .darg through git LFS. Null or
     /// false: a thumbnail.</summary>
     public bool? FullPictures { get; set; }
+    /// <summary>Whether Darg syncs the project's <c>.darg</c> branch by itself (AUT-0004, the Auto-sync plan's Question: on for
+    /// every project with a <c>darg</c> branch, a switch per project in Setup). Null or true: on; false: never synced.</summary>
+    public bool? Sync { get; set; }
+
+    /// <summary>Auto-sync is on for it (<see cref="Sync"/> not switched off).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Syncs => Sync != false;
 
     public string? NotesFolder() => Notes ?? (Boards is null ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Boards))!, "notes"));
     /// <summary>Features this project uses; an empty list means all of them.</summary>

@@ -1,0 +1,261 @@
+using System.Diagnostics;
+using Avalonia.Threading;
+using Darg.Core;
+
+namespace Darg.Desktop.ViewModels;
+
+/// <summary>Runs sync rounds (<see cref="SyncRound"/>) without being asked (AUT-0004; the Auto-sync plan's "When it runs"):
+/// for every target at open (staggered), for one switched to and for the one on screen when the window gets focus (neither
+/// within <see cref="Timings.Gap"/> of its last round), for all every <see cref="Timings.Every"/>, and <see cref="Timings.Quiet"/>
+/// after the last change a watcher sees in a target's folder (leaving out <c>.mine</c> copies and git's own files). One round
+/// at a time per target; a trigger during a round queues one more. Takes any folder and branch (<see cref="Target"/>), so the
+/// per-user settings repo can join later; MainViewModel registers each project's <c>.darg</c>. Its state lives on the UI
+/// thread; the rounds run off it.</summary>
+public sealed class AutoSync : IDisposable
+{
+    /// <summary>The intervals: <c>DARG_SYNC_SECONDS</c> (the timer, 300), <c>DARG_SYNC_GAP_MS</c> (how soon after a round a
+    /// switch or focus starts another, 60 000) and <c>DARG_SYNC_QUIET_MS</c> (the wait after the last change, 30 000), so
+    /// tests run them in moments. <see cref="Stagger"/> spaces the rounds at open.</summary>
+    public sealed record Timings(TimeSpan Every, TimeSpan Gap, TimeSpan Quiet, TimeSpan Stagger)
+    {
+        public static Timings Default { get; } = new(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(3));
+
+        public static Timings FromEnvironment() => new(
+            Read("DARG_SYNC_SECONDS", 1000) ?? Default.Every,
+            Read("DARG_SYNC_GAP_MS", 1) ?? Default.Gap,
+            Read("DARG_SYNC_QUIET_MS", 1) ?? Default.Quiet,
+            Default.Stagger);
+
+        static TimeSpan? Read(string name, double msPer) =>
+            double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0
+                ? TimeSpan.FromMilliseconds(v * msPer) : null;
+    }
+
+    /// <summary>Why a round was asked for. <see cref="Switch"/> and <see cref="Focus"/> give way to a round that ended within
+    /// the gap (or one running); <see cref="Changes"/> runs only when the folder has something uncommitted, so the files a
+    /// pull wrote don't start another round.</summary>
+    public enum Trigger { Open, Switch, Focus, Timer, Changes, Asked }
+
+    /// <summary>One folder to sync: a key (a project's id), the folder (a worktree or repo of its own), its branch, the round
+    /// itself (called off the UI thread: a project's is <see cref="DargSync.Round"/>, which reads where it pushes with git
+    /// and gh; any other folder's can be <see cref="SyncRound.Run"/>; a note says why it pushes nowhere, else ""), and what to
+    /// do on the UI thread first (save what's typed).</summary>
+    public sealed class Target(string key, string folder, string branch, Func<(SyncResult Result, string Note)> round, Action? before = null)
+    {
+        public string Key { get; } = key;
+        public string Folder { get; } = folder;
+        public string Branch { get; } = branch;
+        internal Func<(SyncResult Result, string Note)> Sync { get; } = round;
+        internal Action? Before { get; } = before;
+
+        /// <summary>The last round's end state, null before one has ended.</summary>
+        public SyncState? State { get; internal set; }
+        /// <summary>When the last round ended (MinValue: none yet).</summary>
+        public DateTimeOffset LastEnded { get; internal set; } = DateTimeOffset.MinValue;
+        /// <summary>Rounds run (not those skipped for want of changes or a branch).</summary>
+        public int Rounds { get; internal set; }
+        public bool Running { get; internal set; }
+        internal bool Again;
+        internal bool AgainOnlyIfChanged = true;
+        internal FileSystemWatcher? Watcher;
+        internal DispatcherTimer? Quiet;
+        internal DispatcherTimer? Opening;
+        internal bool Gone;
+    }
+
+    readonly Dictionary<string, Target> _targets = new(StringComparer.OrdinalIgnoreCase);
+    readonly DispatcherTimer _timer;
+    bool _disposed;
+
+    public Timings Times { get; }
+
+    /// <summary>A round ended (on the UI thread): its target and how it went. The footer's sync line hangs on this.</summary>
+    public event Action<Target, SyncResult>? Ended;
+
+    public AutoSync(Timings? times = null)
+    {
+        Times = times ?? Timings.FromEnvironment();
+        // a DispatcherTimer made with its callback is started already
+        _timer = new DispatcherTimer(Times.Every, DispatcherPriority.Background, (_, _) => { foreach (var t in _targets.Values.ToList()) Run(t, Trigger.Timer); });
+    }
+
+    public Target? this[string key] => _targets.GetValueOrDefault(key);
+    public IReadOnlyCollection<Target> Targets => _targets.Values;
+
+    /// <summary>Sync <paramref name="target"/> from now on, replacing any target with its key. Its folder is watched once it
+    /// exists as a worktree of its own (looked for again on every timer round).</summary>
+    public void Add(Target target)
+    {
+        if (_disposed) return;
+        Remove(target.Key);
+        _targets[target.Key] = target;
+        Watch(target);
+    }
+
+    public void Remove(string key)
+    {
+        if (!_targets.Remove(key, out var t)) return;
+        t.Gone = true;
+        Unwatch(t);
+        t.Opening?.Stop();
+    }
+
+    /// <summary>The app opened: a round for every target, a <see cref="Timings.Stagger"/> apart so they don't all start at once.</summary>
+    public void Open()
+    {
+        var i = 0;
+        foreach (var t in _targets.Values.ToList())
+        {
+            var delay = Times.Stagger * i++;
+            if (delay <= TimeSpan.Zero) { Run(t, Trigger.Open); continue; }
+            t.Opening = new DispatcherTimer(delay, DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); Run(t, Trigger.Open); });
+        }
+    }
+
+    /// <summary>A trigger for one target (by key); nothing for a key not registered.</summary>
+    public void Poke(string? key, Trigger why)
+    {
+        if (key is not null && _targets.TryGetValue(key, out var t)) Run(t, why);
+    }
+
+    void Run(Target t, Trigger why)
+    {
+        if (_disposed || t.Gone) return;
+        if (why is Trigger.Switch or Trigger.Focus && (t.Running || DateTimeOffset.Now - t.LastEnded < Times.Gap)) return;
+        if (why == Trigger.Open && t.Running) return; // a focus at start got there first
+        if (why == Trigger.Timer && t.Watcher is null) Watch(t); // the folder may have been put on its branch since
+        if (t.Running)
+        {
+            // one more after this one; it skips the commit-less check only if something other than a change asked for it
+            t.AgainOnlyIfChanged = t.Again ? t.AgainOnlyIfChanged && why == Trigger.Changes : why == Trigger.Changes;
+            t.Again = true;
+            return;
+        }
+        if (!ProjectData.IsSynced(t.Folder)) return; // not on its own branch (yet): nothing to sync
+        t.Running = true;
+        try { t.Before?.Invoke(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // the round goes on; what was typed stays typed
+        var onlyIfChanged = why == Trigger.Changes;
+        Task.Run(() => Round(t, onlyIfChanged)).ContinueWith(done =>
+            Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
+    }
+
+    /// <summary>Off the UI thread: the round, or null when it was skipped (a change trigger and nothing uncommitted).</summary>
+    static SyncResult? Round(Target t, bool onlyIfChanged)
+    {
+        if (onlyIfChanged && !HasChanges(t.Folder)) return null;
+        var (result, note) = t.Sync();
+        if (result.State.Kind == SyncKind.NoRemote && note.Length > 0 && result.State.Reason.Length == 0)
+            result = result with { State = result.State with { Reason = note } };
+        return result;
+    }
+
+    void Finished(Target t, SyncResult? result)
+    {
+        t.Running = false;
+        if (result is not null)
+        {
+            t.LastEnded = DateTimeOffset.Now;
+            t.Rounds++;
+            t.State = result.State;
+            if (!t.Gone && !_disposed) Ended?.Invoke(t, result);
+        }
+        if (!t.Again) return;
+        var onlyIfChanged = t.AgainOnlyIfChanged;
+        t.Again = false;
+        t.AgainOnlyIfChanged = true;
+        Run(t, onlyIfChanged ? Trigger.Changes : Trigger.Asked);
+    }
+
+    /// <summary>Anything in the folder not committed (a quick status, taking no lock git could trip over).</summary>
+    static bool HasChanges(string folder)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+        };
+        foreach (var a in new[] { "--no-optional-locks", "status", "--porcelain", "--untracked-files=all" }) psi.ArgumentList.Add(a);
+        try
+        {
+            using var p = Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEndAsync();
+            _ = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(TimeSpan.FromSeconds(30))) { try { p.Kill(true); } catch (InvalidOperationException) { } return true; }
+            return p.ExitCode != 0 || output.Result.Trim().Length > 0; // unsure: let the round look
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    // ----- the watcher -----
+
+    void Watch(Target t)
+    {
+        if (t.Watcher is not null || !Directory.Exists(t.Folder) || !ProjectData.IsSynced(t.Folder)) return;
+        try
+        {
+            var w = new FileSystemWatcher(t.Folder)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            };
+            void Poke(string path)
+            {
+                if (!Counts(t.Folder, path)) return;
+                StallWatch.Shared.Count("Watch.Sync");
+                Dispatcher.UIThread.Post(() => Changed(t));
+            }
+            w.Changed += (_, e) => Poke(e.FullPath);
+            w.Created += (_, e) => Poke(e.FullPath);
+            w.Deleted += (_, e) => Poke(e.FullPath);
+            w.Renamed += (_, e) => { Poke(e.FullPath); Poke(e.OldFullPath); };
+            w.Error += (_, _) => Dispatcher.UIThread.Post(() => Changed(t)); // events were lost: look anyway
+            w.EnableRaisingEvents = true;
+            t.Watcher = w;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Whether a change at <paramref name="path"/> is one to sync: not a <c>.mine</c> copy a conflict left (AUT-0001),
+    /// not git's own (<c>.git</c>, its lock and the sync lock).</summary>
+    public static bool Counts(string folder, string path)
+    {
+        var rel = Path.GetRelativePath(folder, path).Replace('\\', '/');
+        if (rel == "." || rel.StartsWith("../", StringComparison.Ordinal)) return false;
+        var first = rel.Split('/')[0];
+        if (first.Equals(".git", StringComparison.OrdinalIgnoreCase)) return false;
+        var name = Path.GetFileName(rel);
+        if (name.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)) return false;
+        return !MineCopy.Is(rel);
+    }
+
+    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or inside it.</summary>
+    public static bool Inside(string path, string folder)
+    {
+        var rel = Path.GetRelativePath(Path.GetFullPath(folder), Path.GetFullPath(path));
+        return rel == "." || !(rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel));
+    }
+
+    void Changed(Target t)
+    {
+        if (_disposed || t.Gone) return;
+        t.Quiet ??= new DispatcherTimer(Times.Quiet, DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); Run(t, Trigger.Changes); });
+        t.Quiet.Stop();
+        t.Quiet.Start();
+    }
+
+    static void Unwatch(Target t)
+    {
+        t.Quiet?.Stop();
+        if (t.Watcher is { } w) { w.EnableRaisingEvents = false; w.Dispose(); }
+        t.Watcher = null;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _timer.Stop();
+        foreach (var t in _targets.Values) { t.Gone = true; Unwatch(t); t.Opening?.Stop(); }
+        _targets.Clear();
+    }
+}

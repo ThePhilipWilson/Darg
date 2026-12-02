@@ -110,6 +110,11 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
+          <CheckBox IsChecked="{Binding Sync}" Content="Sync .darg with the other machines"/>
+          <TextBlock Text="Once the project's .darg is on its own darg branch, Darg commits, pulls and pushes it by itself: at open, on switching to the project, when the window gets focus, every 5 minutes and shortly after a change. Untick to stop it for this project." Classes="dim small" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
           <CheckBox IsChecked="{Binding FullPictures}" Content="Keep whole pictures with agents"/>
           <TextBlock Text="A picture an agent shows from outside the project (a screenshot, a generator's output) is kept with the agent in .darg so the other machine shows it too: a thumbnail, or with this ticked the whole file, for a project that commits .darg through git LFS." Classes="dim small" TextWrapping="Wrap"/>
         </StackPanel>

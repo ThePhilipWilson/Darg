@@ -583,6 +583,24 @@ public partial class NoteEditor : ObservableObject
         TagsText = note is null ? "" : string.Join(", ", note.Tags);
         Column = note?.Column ?? wall.ColumnNames[0];
         Image = note?.Image ?? "";
+        _typedSaved = Typed();
+    }
+
+    /// <summary>What's typed as it was last written to the note's file (when it opened, or by <see cref="SaveTyped"/>).</summary>
+    string _typedSaved;
+
+    string Typed() => string.Join("\u0001", Text, Colour, TagsText, Column, Image);
+
+    /// <summary>Before a sync round (AUT-0004): write what's typed to the note's file if it changed since, leaving the paper
+    /// open, so a pull never lands under unsaved text. Only a note already saved, on a wall under <paramref name="under"/>.</summary>
+    public bool SaveTyped(string under)
+    {
+        if (_note is null || Text.Trim().Length == 0 || !AutoSync.Inside(_wall.Folder, under)) return false;
+        var typed = Typed();
+        if (typed == _typedSaved) return false;
+        NoteStore.Save(_wall.Folder, Current());
+        _typedSaved = typed;
+        return true;
     }
 
     Note Current() => new(_note?.Id ?? NoteStore.NewId(), Text.Trim(), Column, Colour,
