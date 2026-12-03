@@ -40,6 +40,26 @@ public class LeavingPanelTests
         return bare;
     }
 
+    /// <summary>The app writes its own files into .darg as it starts: commit and push them, so only the repo's lines are left.</summary>
+    static void SettleDarg(DargApp app)
+    {
+        var darg = Path.Combine(app.Repo, ProjectData.FolderName);
+        for (var attempt = 0; ; attempt++)
+        {
+            try // auto-sync commits there too: wait out its lock
+            {
+                Git(darg, "add", "-A");
+                if (Git(darg, "status", "--porcelain").Length > 0) Git(darg, "commit", "-q", "-m", "Darg's own files");
+                Git(darg, "push", "-q");
+                return;
+            }
+            catch (InvalidOperationException e) when (attempt < 20 && e.Message.Contains(".lock"))
+            {
+                Thread.Sleep(500);
+            }
+        }
+    }
+
     static void Commit(string repo, string file, string message)
     {
         File.WriteAllText(Path.Combine(repo, file), message);
@@ -77,13 +97,14 @@ public class LeavingPanelTests
     }
 
     [AvaloniaFact]
-    public async Task The_panel_shows_an_unpushed_commit_pushes_it_and_check_again_finds_nothing_left()
+    public async Task Panel_shows_unpushed_commit_pushes_and_check_again_is_clear()
     {
         using var app = DargApp.Make();
         var bare = Remote(app, "push");
         var before = RemoteHead(bare, "main");
         Commit(app.Repo, "main.txt", "Main moves on");
         await app.Start();
+        SettleDarg(app);
         Assert.Null(app.Main.LeavingPanel);
 
         Click(Named(app, "Leaving check"));
@@ -120,7 +141,7 @@ public class LeavingPanelTests
     }
 
     [AvaloniaFact]
-    public async Task A_row_names_its_agent_and_repo_and_its_button_goes_there_and_a_commit_rule_that_is_not_push_is_not_offered()
+    public async Task Rows_name_agent_and_repo_and_a_non_push_rule_offers_no_push()
     {
         using var app = DargApp.Make();
         Remote(app, "commit");
@@ -130,9 +151,11 @@ public class LeavingPanelTests
         using var turns = app.HoldTurns();
         var agent = app.Agents.Start("work on the coins", app.Repo, cardId: card.Id, name: $"{card.Id} coins");
         await app.Until(() => agent.State == AgentState.Working, "the agent to be at work");
+        await Task.Delay(1500); // its record is saved into .darg as it starts
+        SettleDarg(app);
 
         Click(Named(app, "Leaving check"));
-        await app.Until(() => Rows(app).Count == 2, "the panel to list the commit and the agent");
+        await app.Until(() => Rows(app).Count >= 2, "the panel to list the commit and the agent");
         var name = Path.GetFileName(app.Repo);
         Assert.Equal([$"Commits not pushed · {name} · main", $"Agent still running · {card.Id} coins"], Rows(app));
         Assert.True(Shows(app, "the commit rule here is commit, so Darg won't push it"), "why it isn't pushed");
