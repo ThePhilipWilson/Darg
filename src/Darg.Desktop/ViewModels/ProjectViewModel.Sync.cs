@@ -29,8 +29,34 @@ public partial class ProjectViewModel
 
     SyncViewModel? _syncPanel;
 
-    /// <summary>The Sync section: the state and the conflicts kept (AUT-0007 adds both versions side by side and settling).</summary>
-    public SyncViewModel SyncPanel => _syncPanel ??= new SyncViewModel(this);
+    /// <summary>The Sync section (AUT-0007): the state with Sync now, the conflicts side by side and settled there, and the
+    /// last syncs on this machine.</summary>
+    public SyncViewModel SyncPanel => _syncPanel ??= new SyncViewModel(this)
+    {
+        RoundNow = () => SyncRoundNow?.Invoke(),
+        SyncNowAsked = () => SyncNowAsked?.Invoke() ?? Task.CompletedTask,
+    };
+
+    /// <summary>Set by the app: a round for this project now (the Sync panel, after settling a conflict).</summary>
+    public Action? SyncRoundNow { get; set; }
+
+    /// <summary>Set by the app: the footer's Sync now, for this project.</summary>
+    public Func<Task>? SyncNowAsked { get; set; }
+
+    /// <summary>A round for this project ended (auto-sync's or Sync now's): its state is the last, and it goes into the last
+    /// syncs on this machine (<see cref="SyncHistory"/>, written off the UI thread; the panel reads them again once it is,
+    /// if it is showing). A round that ended off isn't kept: nothing was tried.</summary>
+    public void NoteSync(SyncResult result)
+    {
+        LastSync = result.State;
+        if (result.State.Kind == SyncKind.Off) return;
+        var id = Config.Id;
+        var entry = SyncHistory.Of(result);
+        Task.Run(() => SyncHistory.Add(id, entry)).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (OnSync) SyncPanel.Reload();
+        }), TaskScheduler.Default);
+    }
 
     partial void OnLastSyncChanged(SyncState? value)
     {

@@ -57,7 +57,13 @@ public partial class MainViewModel
     [RelayCommand(CanExecute = nameof(CanSyncNow))]
     async Task SyncNow()
     {
-        if (Selected is not { } p) return;
+        if (Selected is { } p) await SyncNowFor(p);
+    }
+
+    /// <summary>Sync now for one project (the footer's button for the one on screen, and the Sync panel's): a project without
+    /// its branch gets the first sync's confirm beside the footer's button.</summary>
+    async Task SyncNowFor(ProjectViewModel p)
+    {
         SyncConfirm = null;
         var (kind, text) = await RunSync(p, confirm: false);
         if (kind == SyncOutcome.NeedsConfirm) { _confirmFor = p.Config.Id; SyncConfirm = text; }
@@ -95,7 +101,7 @@ public partial class MainViewModel
                 try
                 {
                     var done = await Task.Run(() => DargSync.Round(plan.Repo!, config.GitHub, machine: machine));
-                    p.LastSync = AutoSync.WithNote(done.Round, done.Note).State;
+                    p.NoteSync(AutoSync.WithNote(done.Round, done.Note));
                     return Said(SyncOutcome.Done, SyncNowCore.Line(config.Name, done));
                 }
                 finally { p.SyncRunning = Sync[p.Config.Id] is { Syncing: true }; } // an auto round may have started meanwhile

@@ -136,6 +136,18 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** Go at once (decided by agent, AUT-0005, 2026-12-02)
 
+### Where does the Sync panel's Edit open the file?
+- **In the panel itself**: the file's text in a box, the other version read-only beside it, Done writing what's typed into the file and settling the conflict, Cancel leaving it as it was.
+- **In the Code or Docs section**: a real editor, but the other version and the Done that settles it would have to follow it there, and the panel would lose sight of the conflict.
+
+**Answer:** In the panel itself (decided by agent, AUT-0007, 2026-12-02)
+
+### The last syncs: does every timer round that moved nothing get a row?
+- **Rounds that moved nothing and ended alike fold into one row** ("nothing to sync · 12 rounds alike since 09:05"), so the timer's round every 5 minutes doesn't push the rounds that did something out of the 50 within four hours; a round that ended off (switched off in Setup) isn't kept at all.
+- **A row per round**: plainer, but on a quiet day the 50 are four hours of "nothing to sync".
+
+**Answer:** Rounds that moved nothing and ended alike fold into one row (decided by agent, AUT-0007, 2026-12-02)
+
 ## Design
 
 ### What it builds on

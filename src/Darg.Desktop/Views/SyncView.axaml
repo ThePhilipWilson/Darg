@@ -3,34 +3,152 @@
              xmlns:vm="using:Darg.Desktop.ViewModels"
              x:Class="Darg.Desktop.Views.SyncView"
              x:DataType="vm:SyncViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.diffcell">
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="MinHeight" Value="17"/>
+    </Style>
+    <Style Selector="Border.diffcell.marked">
+      <Setter Property="Background" Value="{DynamicResource AccentWash}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Warn}"/>
+      <Setter Property="BorderThickness" Value="3,0,0,0"/>
+    </Style>
+    <Style Selector="Border.diffcell.blank">
+      <Setter Property="Background" Value="{DynamicResource Sunk2}"/>
+    </Style>
+    <Style Selector="TextBlock.bad"><Setter Property="Foreground" Value="{DynamicResource Bad}"/></Style>
+    <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource Warn}"/></Style>
+    <Style Selector="SelectableTextBlock.diff">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+  </UserControl.Styles>
   <DockPanel>
+    <!-- the state, the project's on/off and Sync now -->
     <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,6">
-      <StackPanel>
-        <TextBlock Text="Sync" FontWeight="SemiBold"/>
-        <TextBlock Classes="dim small" Text="{Binding State}" TextWrapping="Wrap"/>
-        <TextBlock Classes="dim small" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"/>
-      </StackPanel>
+      <DockPanel>
+        <Button DockPanel.Dock="Right" VerticalAlignment="Center" Content="⇅ Sync now" Command="{Binding SyncNowCommand}"
+                ToolTip.Tip="Commit, pull and push this project's .darg now, as the footer's Sync now does"/>
+        <StackPanel>
+          <TextBlock Text="Sync" FontWeight="SemiBold"/>
+          <TextBlock Classes="dim small" Text="{Binding State}" TextWrapping="Wrap"/>
+          <TextBlock Classes="dim small" Text="{Binding OnOff}" TextWrapping="Wrap"/>
+          <TextBlock Classes="dim small" Text="{Binding Folder}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
     </Border>
-    <StackPanel DockPanel.Dock="Top" Margin="12,10,12,4">
-      <TextBlock Text="Conflicts" FontWeight="SemiBold"/>
-      <TextBlock Classes="dim small" Text="{Binding Status}" TextWrapping="Wrap"/>
-    </StackPanel>
     <ScrollViewer>
-      <ItemsControl ItemsSource="{Binding Conflicts}" Margin="12,4,12,12">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:SyncConflictRow">
-            <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,0,6"
-                    AutomationProperties.Name="{Binding Path}">
-              <StackPanel Spacing="2">
-                <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Classes="small" Text="{Binding What}" TextWrapping="Wrap"/>
-                <TextBlock Classes="dim small" Text="{Binding Where}" TextWrapping="Wrap"/>
-                <TextBlock Classes="dim small" Text="{Binding When}"/>
+      <StackPanel Margin="12,10,12,12" Spacing="6">
+        <TextBlock Text="Conflicts" FontWeight="SemiBold"/>
+        <TextBlock Classes="dim small" Text="{Binding Status}" TextWrapping="Wrap"/>
+        <TextBlock Classes="small" Text="{Binding Said}" TextWrapping="Wrap" IsVisible="{Binding Said, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        <ItemsControl ItemsSource="{Binding Conflicts}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SyncConflictRow">
+              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,6" Padding="10,6"
+                      Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Warn}" BorderThickness="1" CornerRadius="8"
+                      Command="{Binding $parent[ItemsControl].((vm:SyncViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"
+                      AutomationProperties.Name="{Binding Thing}" ToolTip.Tip="{Binding Path}">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Thing}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Classes="small" Text="{Binding What}" TextWrapping="Wrap"/>
+                  <TextBlock Classes="dim small" Text="{Binding Where}" TextWrapping="Wrap"/>
+                  <TextBlock Classes="dim small" Text="{Binding When}"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- the conflict opened: both versions side by side, the differing lines marked -->
+        <Border IsVisible="{Binding HasOpen}" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="10">
+          <StackPanel Spacing="8" DataContext="{Binding Opened}" x:DataType="vm:SyncConflictRow">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="✕" ToolTip.Tip="Close" Padding="8,2"
+                      Command="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).CloseCommand}"/>
+              <StackPanel>
+                <TextBlock Text="{Binding Thing}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Classes="dim small" Text="{Binding Path}" TextWrapping="Wrap"/>
               </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+            </DockPanel>
+
+            <!-- side by side -->
+            <StackPanel Spacing="8" IsVisible="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).ShowsVersions}">
+              <Grid ColumnDefinitions="*,8,*">
+                <DockPanel Grid.Column="0">
+                  <Button DockPanel.Dock="Right" Classes="primary" Content="{Binding KeepLeftText}" Name="KeepLeft"
+                          Command="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).KeepLeftCommand}"/>
+                  <TextBlock Text="{Binding LeftHead}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                  <Button DockPanel.Dock="Right" Classes="primary" Content="{Binding KeepRightText}" Name="KeepRight"
+                          Command="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).KeepRightCommand}"/>
+                  <TextBlock Text="{Binding RightHead}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+              </Grid>
+              <Border Background="{DynamicResource Sunk}" CornerRadius="4" Padding="0,6">
+                <ItemsControl ItemsSource="{Binding Lines}" Name="Versions">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SyncDiffLine">
+                      <Grid ColumnDefinitions="*,8,*">
+                        <Border Grid.Column="0" Classes="diffcell" Classes.marked="{Binding Marked}" Classes.blank="{Binding LeftBlank}">
+                          <SelectableTextBlock Classes="diff" Text="{Binding Left}"/>
+                        </Border>
+                        <Border Grid.Column="2" Classes="diffcell" Classes.marked="{Binding Marked}" Classes.blank="{Binding RightBlank}">
+                          <SelectableTextBlock Classes="diff" Text="{Binding Right}"/>
+                        </Border>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="✎ Edit" Command="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).EditCommand}"
+                        ToolTip.Tip="Merge by hand: the file in a box, the other version beside it; Done keeps what you typed"/>
+                <TextBlock Classes="dim small" VerticalAlignment="Center" Text="{Binding What}"/>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- merging by hand: the file in a box, the other version beside it -->
+            <StackPanel Spacing="8" IsVisible="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).Editing}">
+              <Grid ColumnDefinitions="*,8,*">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="{Binding EditHead}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBox Name="EditBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="200" FontFamily="Cascadia Mono,Consolas,Menlo,monospace" FontSize="12"
+                           Text="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).EditText}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Text="{Binding OtherHead}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <Border Background="{DynamicResource Sunk}" CornerRadius="4" Padding="6">
+                    <SelectableTextBlock Classes="diff" Text="{Binding OtherText}"/>
+                  </Border>
+                </StackPanel>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="primary" Content="✓ Done" Command="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).DoneCommand}"
+                        ToolTip.Tip="Write what's typed into the file and settle the conflict"/>
+                <Button Content="Cancel" Command="{Binding $parent[UserControl].((vm:SyncViewModel)DataContext).CancelEditCommand}"/>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- the last syncs on this machine -->
+        <TextBlock Text="Last syncs" FontWeight="SemiBold" Margin="0,10,0,0"/>
+        <TextBlock Classes="dim small" Text="{Binding HistoryStatus}"/>
+        <ItemsControl ItemsSource="{Binding History}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SyncHistoryRow">
+              <Grid ColumnDefinitions="90,*" Margin="0,1">
+                <TextBlock Classes="dim small" Text="{Binding When}"/>
+                <TextBlock Grid.Column="1" Classes="small" Text="{Binding Line}" TextWrapping="Wrap"
+                           Classes.bad="{Binding Failed}" Classes.warn="{Binding Conflicted}"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
     </ScrollViewer>
   </DockPanel>
 </UserControl>

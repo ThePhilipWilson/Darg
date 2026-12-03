@@ -212,6 +212,60 @@ public static class SyncConflicts
         return true;
     }
 
+    /// <summary>Both versions of a conflicted file as they are now (AUT-0007, for the Sync panel): theirs and mine, each
+    /// null where that side deleted it. Edited: theirs is the file, mine its newest <c>.mine</c> copy; a delete against an
+    /// edit: the file is the side that edited. A file or copy gone since (settled by hand) reads as null.</summary>
+    public static (string? Theirs, string? Mine) Versions(string root, SyncConflict c)
+    {
+        var file = ReadText(Full(root, c.Path));
+        return c.Kind switch
+        {
+            ConflictKind.Edited => (file, c.MineFiles.Count > 0 ? ReadText(Full(root, c.MineFiles[^1])) : null),
+            ConflictKind.MineDeleted => (file, null),
+            _ => (null, file),
+        };
+    }
+
+    /// <summary>What a conflicted file is, in words, for listing it as the thing it is rather than a path (AUT-0007): "card
+    /// SYN-0001 round the coins" (from its heading, else its file name), "note Groceries" (its first line), "report on
+    /// AUT-0002 …" (its title), "board Main's columns", "the notes wall's columns", "saved agent …", "conflict record", else
+    /// the path. Read from the file, or its <c>.mine</c> copy when the file is gone.</summary>
+    public static string Describe(string root, SyncConflict c)
+    {
+        var path = c.Path;
+        var seg = path.Split('/');
+        var name = seg[^1];
+        string? Text() => ReadText(Full(root, path)) ?? (c.MineFiles.Count > 0 ? ReadText(Full(root, c.MineFiles[^1])) : null);
+        switch (seg[0].ToLowerInvariant())
+        {
+            case "tasks" when seg.Length >= 4 && seg[2] == "items" && name.EndsWith(".md", StringComparison.OrdinalIgnoreCase):
+                if (Text() is { } t && BoardStore.Parse(t, name) is { } card) return $"card {card.Id} {card.Title}";
+                var stem = Path.GetFileNameWithoutExtension(name);
+                var dash = stem.IndexOf(" - ", StringComparison.Ordinal);
+                return dash > 0 ? $"card {stem[..dash]} {stem[(dash + 3)..]}" : $"card {stem}";
+            case "tasks" when seg.Length == 3 && name.Equals("board.json", StringComparison.OrdinalIgnoreCase):
+                return $"board {seg[1]}'s columns";
+            case "notes" when name.Equals("wall.json", StringComparison.OrdinalIgnoreCase):
+                return "the notes wall's columns";
+            case "notes" when name.EndsWith(".md", StringComparison.OrdinalIgnoreCase):
+                var first = Text() is { } nt && NoteStore.Parse(nt, Path.GetFileNameWithoutExtension(name)) is { } note
+                    ? note.Text.Split('\n').Select(l => l.Trim().TrimStart('#').Trim()).FirstOrDefault(l => l.Length > 0) : null;
+                return $"note {Cut(first ?? Path.GetFileNameWithoutExtension(name))}";
+            case "reports" when name.EndsWith(".md", StringComparison.OrdinalIgnoreCase):
+                if (Text() is { } rt && ReportStore.Parse(rt, name) is { } r)
+                    return r.Card.Length > 0 && !r.Title.StartsWith(r.Card, StringComparison.OrdinalIgnoreCase) ? $"report on {r.Card} {r.Title}" : $"report {r.Title}";
+                return $"report {Path.GetFileNameWithoutExtension(name)}";
+            case "agents" or "chats" when seg.Length >= 2:
+                return $"saved {(seg[0] == "agents" ? "agent" : "chat")} {seg[1]}";
+            case "sync":
+                return "conflict record";
+            default:
+                return path;
+        }
+    }
+
+    static string Cut(string s) => s.Length <= 60 ? s : s[..57].TrimEnd() + "…";
+
     /// <summary>Two machines' <c>conflicts.json</c> merged by path: a row both have the same, or changed on one side only, is
     /// that row; one changed on both is the one met later, with both rows' <c>.mine</c> files; a row on one side only is kept, unless the common ancestor had it
     /// unchanged, which means the other side settled it. With no ancestor every row is kept. Rows sorted by path.</summary>

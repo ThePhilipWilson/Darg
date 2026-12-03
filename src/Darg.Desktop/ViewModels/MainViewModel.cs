@@ -257,6 +257,9 @@ public partial class MainViewModel : ObservableObject
         }
         if (vm.Notes is { } notes) notes.Organise = (shown, text) => Mascot?.Ask(shown, text) ?? false;
         if (vm.Docs is { } docs) docs.OpenElsewhere = full => ShowDocElsewhere(vm, full);
+        // AUT-0007: the Sync panel settles a conflict and starts a round, and has a Sync now of its own
+        vm.SyncRoundNow = () => Sync.Poke(vm.Config.Id, AutoSync.Trigger.Asked);
+        vm.SyncNowAsked = () => SyncNowFor(vm);
         WatchNav(vm);
         return vm;
     }

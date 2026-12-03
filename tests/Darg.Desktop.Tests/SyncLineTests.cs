@@ -21,10 +21,10 @@ public class SyncLineTests
     static void AddOther(JsonObject json) =>
         json["projects"]!.AsArray().Add(new JsonObject { ["id"] = "other", ["name"] = "Other", ["color"] = "#7ab8e0" });
 
-    static Button LineButton(DargApp app) => app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SyncLineButton");
+    internal static Button LineButton(DargApp app) => app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SyncLineButton");
 
     /// <summary>What the footer shows: the line's visible text block, as drawn (it changes only when the view model says so).</summary>
-    static string Drawn(DargApp app)
+    internal static string Drawn(DargApp app)
     {
         var button = LineButton(app);
         if (!button.IsVisible) return "";

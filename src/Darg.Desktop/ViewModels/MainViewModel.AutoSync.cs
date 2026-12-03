@@ -22,7 +22,7 @@ public partial class MainViewModel
     void FollowSync()
     {
         Sync.Started += t => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.SyncRunning = true; };
-        Sync.Ended += (t, r) => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.LastSync = r.State; };
+        Sync.Ended += (t, r) => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.NoteSync(r); };
         Sync.Stopped += t => { if (_synced.GetValueOrDefault(t.Key) is { } p) p.SyncRunning = false; };
     }
 
