@@ -7,7 +7,8 @@ namespace Darg.Desktop.ViewModels;
 
 /// <summary>The leaving check from the API (LEA-0007, docs/design/leaving-check.md): <c>leaving-check</c> says what in a
 /// project won't reach the other machine, and with <c>push: true</c> runs the push step (<see cref="LeavingCheck.Push"/>)
-/// first. PC-only (it pushes), so it isn't in <see cref="RemoteAccess.Commands"/>.</summary>
+/// first. PC-only (it pushes), so it isn't in <see cref="RemoteAccess.Commands"/>. The header's panel (LEA-0005,
+/// <see cref="LeavingCheckViewModel"/>) runs the same check through <see cref="RunLeaving"/>.</summary>
 public partial class MainViewModel
 {
     public const string LeavingCheckUsage =
@@ -24,47 +25,51 @@ public partial class MainViewModel
     async Task<string> LeavingCheckApi(ApiArgs a)
     {
         var push = a.Get("push") is { } p && (p.Equals("true", StringComparison.OrdinalIgnoreCase) || p is "1" or "yes");
+        var runs = await RunLeaving(() => a.Get("project") is null ? LeavingOrder() : [FindProject(a)], push);
+        var findings = new JsonArray();
+        var pushed = new JsonArray();
+        foreach (var run in runs)
+        {
+            foreach (var d in run.Pushed)
+                pushed.Add(new JsonObject
+                {
+                    ["project"] = run.Id, ["repo"] = d.Repo, ["branch"] = d.Branch, ["to"] = d.To, ["commits"] = d.Commits,
+                });
+            foreach (var f in run.Findings)
+                findings.Add(new JsonObject
+                {
+                    ["project"] = f.Project, ["repo"] = f.Repo, ["repoName"] = f.Repo.Length == 0 ? "" : ProjectConfig.RepoName(f.Repo),
+                    ["branch"] = f.Branch, ["kind"] = JsonNamingPolicy.CamelCase.ConvertName(f.Kind.ToString()), ["text"] = f.Sentence,
+                    ["fixableByPush"] = f.FixableByPush,
+                });
+        }
+        var o = new JsonObject { ["clean"] = findings.Count == 0, ["findings"] = findings };
+        if (push) o["pushed"] = pushed;
+        return Json(o);
+    }
+
+    /// <summary>Every project, the one on screen first: the order the check lists them in.</summary>
+    internal List<ProjectViewModel> LeavingOrder() => Projects.OrderBy(x => x == Selected ? 0 : 1).ToList();
+
+    /// <summary>The leaving check on the projects <paramref name="pick"/> names (called on the UI thread, where the
+    /// project list and agents change), with git read off it: each project's findings, after the push step when
+    /// <paramref name="push"/> (<see cref="LeavingCheck.Push"/>), with what went in pushed. Shared by the API and the
+    /// panel, so both say the same.</summary>
+    internal async Task<List<LeavingProjectRun>> RunLeaving(Func<List<ProjectViewModel>> pick, bool push)
+    {
         // agents and the project list on the UI thread, where they change; git off it
         var inputs = await Dispatcher.UIThread.InvokeAsync(() =>
+            pick().Select(x => (Project: x, x.Config, Agents: x.Agents?.LeavingAgents() ?? [], Work: CardWorkOf(x))).ToList());
+        return await Task.Run(() => inputs.Select(i =>
         {
-            var projects = a.Get("project") is null
-                ? Projects.OrderBy(x => x == Selected ? 0 : 1).ToList()
-                : [FindProject(a)];
-            return projects.Select(x => (x.Config, Agents: x.Agents?.LeavingAgents() ?? [], Work: CardWorkOf(x))).ToList();
-        });
-        return await Task.Run(() =>
-        {
-            var findings = new JsonArray();
-            var pushed = new JsonArray();
-            foreach (var (config, agents, work) in inputs)
-            {
-                var cardWork = work.Select(w => new LeavingCardWork(w.Repo,
-                    CardIndex.Find(config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
-                var state = LeavingRun.Read(config, agents, cardWork);
-                List<LeavingFinding> found;
-                if (push)
-                {
-                    var result = LeavingCheck.Push(state, config.GitHub);
-                    found = result.Findings;
-                    foreach (var d in result.Pushed)
-                        pushed.Add(new JsonObject
-                        {
-                            ["project"] = config.Id, ["repo"] = d.Repo, ["branch"] = d.Branch, ["to"] = d.To, ["commits"] = d.Commits,
-                        });
-                }
-                else found = LeavingCheck.Check(state);
-                foreach (var f in found)
-                    findings.Add(new JsonObject
-                    {
-                        ["project"] = f.Project, ["repo"] = f.Repo, ["repoName"] = f.Repo.Length == 0 ? "" : ProjectConfig.RepoName(f.Repo),
-                        ["branch"] = f.Branch, ["kind"] = JsonNamingPolicy.CamelCase.ConvertName(f.Kind.ToString()), ["text"] = f.Sentence,
-                        ["fixableByPush"] = f.FixableByPush,
-                    });
-            }
-            var o = new JsonObject { ["clean"] = findings.Count == 0, ["findings"] = findings };
-            if (push) o["pushed"] = pushed;
-            return Json(o);
-        });
+            var config = i.Config;
+            var cardWork = i.Work.Select(w => new LeavingCardWork(w.Repo,
+                CardIndex.Find(config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
+            var state = LeavingRun.Read(config, i.Agents, cardWork);
+            if (!push) return new LeavingProjectRun(i.Project, LeavingCheck.Check(state), []);
+            var result = LeavingCheck.Push(state, config.GitHub);
+            return new LeavingProjectRun(i.Project, result.Findings, result.Pushed);
+        }).ToList());
     }
 
     /// <summary>The card agents' repos and cards, for their card branches (read off the UI thread: finding a card reads files).
@@ -72,4 +77,23 @@ public partial class MainViewModel
     static List<(string Repo, string Card)> CardWorkOf(ProjectViewModel p) =>
         (p.Agents?.Agents ?? []).Where(x => x.CardId is { Length: > 0 } && !x.OnOtherMachine)
             .Select(x => (x.Cwd, x.CardId!)).Distinct().ToList();
+
+    // ---------------------------------------------------------------- the panel (LEA-0005)
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] public partial LeavingCheckViewModel? LeavingPanel { get; set; }
+
+    /// <summary>The header's Leaving check button: the panel, checking every project at once (nothing pushed until asked).</summary>
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    void OpenLeaving()
+    {
+        LeavingPanel ??= new LeavingCheckViewModel(this);
+        _ = LeavingPanel.CheckAgain();
+    }
+
+    public void CloseLeaving() => LeavingPanel = null;
+}
+
+/// <summary>One project's leaving check: its findings, and what the push step pushed (none for a check alone).</summary>
+public sealed record LeavingProjectRun(ProjectViewModel Project, List<LeavingFinding> Findings, List<LeavingPushed> Pushed)
+{
+    public string Id => Project.Config.Id;
 }

@@ -34,8 +34,9 @@ public enum LeavingKind
 /// <summary>One thing that won't be on the other machine: the project, the repo (its path; an agent's repo or "" for an
 /// agent, the <c>.darg</c> folder for its lines), the kind, a sentence saying it, and whether a push would fix it (only
 /// where the repo's commit rule is <c>push</c> and it has a remote; <c>.darg</c> when the project has a remote for it).
-/// <see cref="Branch"/> is the branch it is about, for the lines about one.</summary>
-public sealed record LeavingFinding(string Project, string Repo, LeavingKind Kind, string Sentence, bool FixableByPush, string? Branch = null);
+/// <see cref="Branch"/> is the branch it is about, for the lines about one; <see cref="Agent"/> the agent's id, for a live agent's.</summary>
+public sealed record LeavingFinding(string Project, string Repo, LeavingKind Kind, string Sentence, bool FixableByPush, string? Branch = null,
+    string? Agent = null);
 
 /// <summary>A branch the push step pushed: the repo, the branch, where it went (<c>origin/main</c>) and how many commits.</summary>
 public sealed record LeavingPushed(string Repo, string Branch, string To, int Commits);
@@ -323,7 +324,7 @@ public static class LeavingCheck
             LeavingAgentState.Background => $"{a.Name}{on} is waiting on a background task of its own; leaving anyway ends the task and the turn it would start.",
             _ => $"{a.Name}{on} is waiting to start, and will start only on this machine.",
         };
-        return new LeavingFinding(project, a.Repo ?? "", LeavingKind.LiveAgent, sentence, false);
+        return new LeavingFinding(project, a.Repo ?? "", LeavingKind.LiveAgent, sentence, false, Agent: a.Id);
     }
 
     /// <summary>Where an agent is, after its name: " on LEA-0004 in Site", " on LEA-0004", " in Site", or nothing.</summary>

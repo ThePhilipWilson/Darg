@@ -91,6 +91,12 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** Only where it has gone before (decided by agent, LEA-0003, 2026-12-01)
 
+### Does opening the panel from the header button push?
+- **No: it only reads, and a ⇡ Push button runs the push step**: the button is for looking any time, without closing anything, as the API's `push: false` is the safe default; pushing is one press, and its note says what went.
+- **Yes, as the close does**: one action fewer, but looking at the list would push branches every time it opens.
+
+**Answer:** No: it only reads, and a ⇡ Push button runs the push step (decided by agent, LEA-0005, 2026-12-02)
+
 ## Design
 
 ### What it builds on

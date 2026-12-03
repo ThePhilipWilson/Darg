@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Darg.Desktop.ViewModels"
+             x:Class="Darg.Desktop.Views.LeavingCheckView"
+             x:DataType="vm:LeavingCheckViewModel">
+  <!-- LEA-0005: what won't reach the other machine, every project's, the one on screen first; a panel over the page, which
+       stays dimmed behind it -->
+  <Panel>
+    <Border Background="{DynamicResource Bg}" Opacity="0.75" PointerPressed="BackdropPressed"/>
+    <Border Width="760" MaxHeight="720" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Top"
+            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"
+            AutomationProperties.Name="Leaving check panel">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,12">
+          <StackPanel Spacing="6">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                <Button Classes="primary" Content="{Binding PushLabel}" Command="{Binding PushCommand}" AutomationProperties.Name="Push what Darg may"
+                        ToolTip.Tip="Push each branch the commit rules let Darg push to its own upstream, never forced; .darg committed and pushed. Nothing else is touched."/>
+                <Button Content="↻ Check again" Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again"
+                        ToolTip.Tip="Read every project again; pushes nothing"/>
+                <Button Content="Close" Command="{Binding CloseCommand}" AutomationProperties.Name="Close leaving check"/>
+              </StackPanel>
+              <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Classes="dim small" TextWrapping="Wrap"
+                       Text="What won't be on the other machine if you leave this one now. Opening this pushes nothing; ⇡ Push sends only what the commit rules allow."/>
+            <TextBlock Classes="small" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Leaving check status"/>
+            <!-- the pushed-just-now note -->
+            <Border IsVisible="{Binding HasPushed}" Background="{DynamicResource OkBg}" BorderBrush="{DynamicResource OkLine}" BorderThickness="1"
+                    CornerRadius="6" Padding="8,5">
+              <TextBlock Classes="small" Text="{Binding PushedNote}" TextWrapping="Wrap" Foreground="{DynamicResource Ok}"
+                         AutomationProperties.Name="Pushed just now"/>
+            </Border>
+            <TextBlock Classes="small" Text="{Binding PushProblem}" IsVisible="{Binding HasPushProblem}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Bad}"/>
+          </StackPanel>
+        </Border>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="16,12" Spacing="14">
+            <TextBlock IsVisible="{Binding Clean}" Text="✓ Everything here will be on the other machine." FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ok}" AutomationProperties.Name="Nothing left"/>
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LeavingProjectGroup">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold"/>
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LeavingRowViewModel">
+                          <Border Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="10,8"
+                                  AutomationProperties.Name="{Binding What}">
+                            <DockPanel>
+                              <Button DockPanel.Dock="Right" Content="{Binding GoLabel}" Command="{Binding GoCommand}" IsVisible="{Binding CanGo}"
+                                      VerticalAlignment="Top" Margin="10,0,0,0" FontSize="12"/>
+                              <StackPanel Spacing="3">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding What}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                  <Border IsVisible="{Binding Fixable}" Background="{DynamicResource AccentSoft}" CornerRadius="4" Padding="5,0"
+                                          VerticalAlignment="Center" ToolTip.Tip="⇡ Push can fix this">
+                                    <TextBlock Classes="small" Text="push fixes" Foreground="{DynamicResource Ink}"/>
+                                  </Border>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Sentence}" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" IsVisible="{Binding !Failed}"/>
+                                <TextBlock Text="{Binding Sentence}" TextWrapping="Wrap" Foreground="{DynamicResource Bad}" IsVisible="{Binding Failed}"/>
+                                <TextBlock Classes="dim small" Text="{Binding Remedy}" TextWrapping="Wrap"/>
+                              </StackPanel>
+                            </DockPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="dim small" Text="{Binding CleanProjects}" TextWrapping="Wrap"
+                       IsVisible="{Binding CleanProjects, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Panel>
+</UserControl>

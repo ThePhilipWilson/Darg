@@ -69,6 +69,10 @@
             </Flyout>
           </Button.Flyout>
         </Button>
+        <!-- the Leaving check (LEA-0005): what won't reach the other machine, beside the ⟳ menu -->
+        <Button Classes="header" x:Name="LeavingButton" DockPanel.Dock="Right" Content="⇡" Command="{Binding OpenLeavingCommand}"
+                Background="Transparent" VerticalAlignment="Center" Margin="0,0,4,0" AutomationProperties.Name="Leaving check"
+                ToolTip.Tip="Leaving check: what won't be on the other machine if you leave this one now (uncommitted and unpushed work, agents still running, .darg not synced)"/>
         <Button Classes="header" DockPanel.Dock="Right" Content="🔧" Command="{Binding OpenToolsCommand}" Background="Transparent"
                 VerticalAlignment="Center" Margin="0,0,4,0" ToolTip.Tip="Tools: Forge, ComfyUI, Ollama, Pinokio and claude-draw on this machine"
                 AutomationProperties.Name="Tools"/>
@@ -391,6 +395,12 @@
     <ContentControl Grid.Row="1" Content="{Binding SettingsPage}" IsVisible="{Binding SettingsPage, Converter={x:Static ObjectConverters.IsNotNull}}">
       <ContentControl.DataTemplates>
         <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView/></DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
+    <!-- the Leaving check (LEA-0005): a panel over whatever shows, from the header's button -->
+    <ContentControl Grid.Row="1" Content="{Binding LeavingPanel}" IsVisible="{Binding LeavingPanel, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:LeavingCheckViewModel"><views:LeavingCheckView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
 
