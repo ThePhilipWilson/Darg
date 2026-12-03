@@ -142,6 +142,7 @@ public class SyncApiTests
         }
 
         Assert.Contains("No project \"nope\"", await Refused("sync", new { project = "nope" }));
+        Assert.Contains("No project \"nope\"", await Refused("sync-now", new { project = "nope" }));
         Assert.Contains("No project \"nope\"", await Refused("sync-keep", new { project = "nope", path = s.CardFile, keep = "mine" }));
         Assert.Contains("isn't a path inside", await Refused("sync-keep", new { project = "proj", path = "../escape.md", keep = "mine" }));
         var unknown = await Refused("sync-keep", new { project = "proj", path = "tasks/Main/items/none.md", keep = "theirs" });
