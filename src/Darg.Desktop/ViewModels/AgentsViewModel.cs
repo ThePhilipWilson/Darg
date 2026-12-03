@@ -383,6 +383,23 @@ public partial class AgentsViewModel : ObservableObject
         foreach (var a in Agents.Where(a => a.State == AgentState.Idle && !a.InBackground).ToList()) a.CloseSession();
     }
 
+    /// <summary>What a saved or resting agent is sent by Continue all saved (WOR-0273).</summary>
+    public const string ContinueMessage = "Carry on with what you were doing where you left off: check what you had already done before going on.";
+
+    /// <summary>Whether Continue all saved would send this agent a message: a saved or resting one (its session closed) that
+    /// isn't finished, failed, out of usage, waiting to start or another machine's.</summary>
+    bool CanContinue(AgentViewModel a) =>
+        a.State == AgentState.Saved && !a.Gone && !a.OnOtherMachine && !a.LimitHit && a.ContinueAt is null
+        && !a.EndedInError && !IsFinished(a);
+
+    /// <summary>Continue all saved (WOR-0273): send every saved or resting agent here a message so its session resumes and it
+    /// carries on. Each goes as a message typed to it would (so the project's cap still holds new ones back).</summary>
+    [RelayCommand]
+    void ContinueSaved()
+    {
+        foreach (var a in Agents.Where(CanContinue).ToList()) a.Say("↻ Carry on", ContinueMessage);
+    }
+
     /// <summary>Forget every finished agent here: one whose turn ended well and is waiting, a saved one whose card is done, and
     /// every task agent that isn't running (<see cref="TaskOver"/>). Working, waiting on you, set to carry on after a usage
     /// reset and failed agents stay listed. Each goes as the × on it would (its file goes, Claude Code keeps its history).</summary>

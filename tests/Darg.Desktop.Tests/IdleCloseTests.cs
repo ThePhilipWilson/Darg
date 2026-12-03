@@ -140,3 +140,29 @@ public class IdleCloseTests
         finally { IdleClose.Limit = before; }
     }
 }
+
+/// <summary>WOR-0273: Continue all resumes every saved or resting agent, leaving finished ones.</summary>
+public class ContinueSavedTests
+{
+    [AvaloniaFact]
+    public async Task Continue_all_resumes_resting_agents_and_they_work_again()
+    {
+        var before = IdleClose.Limit;
+        try
+        {
+            using var app = DargApp.Make();
+            await app.Start();
+            IdleClose.Limit = TimeSpan.FromMilliseconds(800);
+            var a = app.Agents.Start("say hello", app.Repo, name: "rest one");
+            var b = app.Agents.Start("say hello", app.Repo, name: "rest two");
+            await app.Until(() => a.State == AgentState.Saved && b.State == AgentState.Saved, "both to rest");
+            IdleClose.Limit = TimeSpan.Zero;
+            Assert.True(app.Agents.ContinueSavedCommand.CanExecute(null));
+            app.Agents.ContinueSavedCommand.Execute(null);
+            await app.Until(() => app.Prompts().Count(p => p.Contains("Carry on")) == 2, "both to be sent the message");
+            await app.Until(() => a.State == AgentState.Idle && b.State == AgentState.Idle, "both to finish the resumed turn");
+            Assert.False(a.Resting);
+        }
+        finally { IdleClose.Limit = before; }
+    }
+}
