@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,7 +21,22 @@ public partial class MainViewModel
         "which moves .darg (and boards and notes kept outside the repo) onto the branch, may make a private <repo>-darg repo on GitHub, and pushes; " +
         "without it the answer is an error saying what it would do. Refused while another sync runs, and a first sync while the project's agents are at work. Only when Philip asks.";
 
-    void RegisterSyncApi(DargApi api) =>
+    public const string SyncUsage =
+        "a project's .darg sync as it stands (AUT-0008): {project}. Answers on (Setup's Sync .darg tick), branch (whether .darg is on its darg branch yet), " +
+        "running, state (the last round's: kind synced|syncing|to-push|offline|cant-push|conflict|no-remote|off, text as the footer says it, when, ahead: commits " +
+        "not pushed, conflicts, reason), conflicts (each file both machines changed: path in .darg, when, kind edited|mine-deleted|theirs-deleted, theirs and " +
+        "mine: the machine that wrote each side, mineFiles: this machine's version beside it), last (this machine's last 50 rounds, as the Sync panel lists " +
+        "them, newest first: when, kind, text, reason, in: files pulled by kind, out: what it committed, pushed, met: conflicts met, times: alike rounds folded " +
+        "into one, line) and text (a line to say). Use it to explain why something from the other machine isn't showing.";
+
+    public const string SyncKeepUsage =
+        "settle a sync conflict (AUT-0008): {project, path, keep: theirs|mine|done}. path is the conflict's path as sync lists it (in .darg, e.g. " +
+        "tasks/Main/items/WOR-0201 - Title.md). theirs keeps the version pulled from the other machine (the one in the file now), mine the one this machine " +
+        "had (its .mine copy), done the file as it is after a hand edit. Deletes the .mine copies, takes the conflict off sync/conflicts.json and starts a " +
+        "round so the other machine gets it. Only when Philip has said which to keep.";
+
+    void RegisterSyncApi(DargApi api)
+    {
         api.Add("sync-now", SyncNowUsage, a => Dispatcher.UIThread.InvokeAsync(async () =>
         {
             var p = FindProject(a);
@@ -32,6 +48,136 @@ public partial class MainViewModel
                 _ => throw new ApiError(text),
             };
         }));
+        api.Add("sync", SyncUsage, SyncApiState);
+        api.Add("sync-keep", SyncKeepUsage, SyncKeep);
+    }
+
+    /// <summary>The API's <c>sync</c>: the project's sync settings, the last round's state (<see cref="ProjectViewModel.LastSync"/>,
+    /// which auto rounds and Sync now both set; after a restart, the newest round in <see cref="SyncHistory"/>), the conflicts
+    /// read from <c>conflicts.json</c> now (so one settled since shows gone), and the last syncs the Sync panel lists.</summary>
+    async Task<string> SyncApiState(ApiArgs a)
+    {
+        var (p, seen, running) = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var p = FindProject(a);
+            return (p, p.LastSync, (Sync[p.Config.Id]?.Syncing ?? false) || Syncing);
+        });
+        var config = p.Config;
+        return await Task.Run(() =>
+        {
+            var instance = InstanceConfig.Folder();
+            var folder = ProjectData.Root(config.Id, instance);
+            var onBranch = ProjectData.IsSynced(folder);
+            var last = SyncHistory.Read(config.Id, instance);
+            var state = seen ?? (last.FirstOrDefault() is { } e ? new SyncState(e.Kind, e.When, 0, e.Met, e.Reason) : null);
+            if (!config.Syncs) state = SyncState.Off("sync is switched off for this project in Setup");
+            else if (!onBranch) state = SyncState.Off($"{config.Name}'s .darg isn't on its darg branch yet; its first sync (sync-now with confirm: true, only when Philip asks) puts it there");
+            var conflicts = onBranch ? SyncConflicts.List(folder) : [];
+
+            string text;
+            if (state is null) text = $"{config.Name}: no sync round has run on this machine yet.";
+            else
+            {
+                text = $"{config.Name}: {state.Text}";
+                if (state.Kind != SyncKind.Off) text += $", as of {state.When.LocalDateTime:yyyy-MM-dd HH:mm}";
+                if (state.Kind != SyncKind.CantPush && state.Reason.Length > 0) text += $" ({state.Reason})";
+                text += ".";
+            }
+            if (running) text += " A round is running now.";
+            if (conflicts.Count > 0)
+                text += $" {(conflicts.Count == 1 ? "1 file both machines changed waits" : $"{conflicts.Count} files both machines changed wait")} to be settled: " +
+                        string.Join(", ", conflicts.Select(c => c.Path)) + ".";
+
+            return Json(new JsonObject
+            {
+                ["project"] = config.Id,
+                ["name"] = config.Name,
+                ["folder"] = folder,
+                ["on"] = config.Syncs,
+                ["branch"] = onBranch,
+                ["running"] = running,
+                ["state"] = state is null ? null : StateJson(state),
+                ["conflicts"] = new JsonArray(conflicts.Select(c => (JsonNode?)c.ToJson()).ToArray()),
+                ["last"] = new JsonArray(last.Select(e =>
+                {
+                    var o = e.ToJson();
+                    o["kind"] = KindName(e.Kind);
+                    o["line"] = e.Line;
+                    return (JsonNode?)o;
+                }).ToArray()),
+                ["text"] = text,
+            });
+        });
+    }
+
+    static JsonObject StateJson(SyncState s) => new()
+    {
+        ["kind"] = KindName(s.Kind),
+        ["text"] = s.Text,
+        ["when"] = s.When.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+        ["ahead"] = s.Ahead,
+        ["conflicts"] = s.Conflicts,
+        ["reason"] = s.Reason,
+        ["restored"] = s.Restored,
+    };
+
+    /// <summary>A state's kind as the API says it: synced, syncing, to-push, offline, cant-push, conflict, no-remote, off.</summary>
+    internal static string KindName(SyncKind k) => k switch
+    {
+        SyncKind.ToPush => "to-push",
+        SyncKind.CantPush => "cant-push",
+        SyncKind.NoRemote => "no-remote",
+        _ => k.ToString().ToLowerInvariant(),
+    };
+
+    /// <summary>The API's <c>sync-keep</c>: settle one conflict (<see cref="SyncConflicts.Settle"/>), then a round, so the
+    /// other machine gets the settled file and the record without it.</summary>
+    async Task<string> SyncKeep(ApiArgs a)
+    {
+        var p = await Dispatcher.UIThread.InvokeAsync(() => FindProject(a));
+        var config = p.Config;
+        var raw = a.Need("path");
+        var keepArg = a.Need("keep").Trim();
+        var keep = keepArg.ToLowerInvariant() switch
+        {
+            "theirs" => Darg.Core.SyncKeep.Theirs,
+            "mine" => Darg.Core.SyncKeep.Mine,
+            "done" => Darg.Core.SyncKeep.Done,
+            _ => throw new ApiError($"keep is theirs, mine or done, not \"{keepArg}\"."),
+        };
+        var line = await Task.Run(() =>
+        {
+            var folder = ProjectData.Root(config.Id);
+            var rows = ProjectData.IsSynced(folder) ? SyncConflicts.List(folder) : [];
+            var listed = rows.Count == 0 ? $"{config.Name} has no sync conflicts." : $"Its conflicts: {string.Join(", ", rows.Select(r => r.Path))}.";
+            string path;
+            try
+            {
+                // a full path inside .darg is taken too, as is either slash
+                var given = Path.IsPathRooted(raw) && AutoSync.Inside(raw, folder) ? Path.GetRelativePath(folder, raw) : raw;
+                path = SyncConflicts.Normal(given);
+            }
+            catch (ArgumentException) { throw new ApiError($"\"{raw}\" isn't a path inside {config.Name}'s .darg. {listed}"); }
+            if (rows.FirstOrDefault(r => r.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) is not { } row)
+                throw new ApiError($"No sync conflict recorded for \"{path}\" in {config.Name}. {listed}");
+            try { SyncConflicts.Settle(folder, row.Path, keep); }
+            catch (InvalidOperationException e) { throw new ApiError(e.Message); }
+            var did = (row.Kind, keep) switch
+            {
+                (ConflictKind.TheirsDeleted, Darg.Core.SyncKeep.Theirs) => $"Deleted {row.Path}, as {Side(row.Theirs, "the other machine")} had",
+                (ConflictKind.MineDeleted, Darg.Core.SyncKeep.Mine) => $"Deleted {row.Path}, as {Side(row.Mine, "this machine")} had",
+                (_, Darg.Core.SyncKeep.Theirs) => $"Kept the version of {row.Path} from {Side(row.Theirs, "the other machine")}",
+                (_, Darg.Core.SyncKeep.Mine) => $"Kept the version of {row.Path} from {Side(row.Mine, "this machine")}",
+                _ => $"Kept {row.Path} as it is now",
+            };
+            return $"{did}, and took the conflict off the record.";
+        });
+        if (!config.Syncs) return line + $" Sync is switched off for {config.Name}, so the other machine gets it once it is on again.";
+        await Dispatcher.UIThread.InvokeAsync(() => Sync.Poke(config.Id, AutoSync.Trigger.Asked));
+        return line + " A round is syncing it.";
+
+        static string Side(MachineMark? m, string otherwise) => m is null ? otherwise : m.Name.Length > 0 ? m.Name : m.Id;
+    }
 
     enum SyncOutcome { Done, NeedsConfirm, Refused }
 

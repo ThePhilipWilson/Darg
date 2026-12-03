@@ -148,6 +148,18 @@ Darg pulls and pushes each project's `darg` branch by itself: on open, on switch
 
 **Answer:** Rounds that moved nothing and ended alike fold into one row (decided by agent, AUT-0007, 2026-12-02)
 
+### What does `sync-now` answer?
+- **Its one line, as DAR-0006 made it** ("Synced Proj at 14:02: 1 conflict, 1 file pulled, pushed."), the state in the footer's words; `sync` is the one that answers JSON.
+- **JSON with the state's fields**: easier for a script, but changes an answer the phone and Fettle already read.
+
+**Answer:** Its one line, as DAR-0006 made it (decided by agent, AUT-0008, 2026-12-02)
+
+### Does `sync-keep` take only theirs and mine?
+- **Theirs, mine and done**: done is the file as it is after a hand edit, which `SyncConflicts.Settle` already has, so Fettle can settle a conflict it merged by hand.
+- **Theirs and mine**, as the card names them.
+
+**Answer:** Theirs, mine and done (decided by agent, AUT-0008, 2026-12-02)
+
 ## Design
 
 ### What it builds on

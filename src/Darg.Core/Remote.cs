@@ -43,6 +43,7 @@ public static class RemoteAccess
         "plan", // WOR-0176: start a planner from a sentence
         "needs-you", "answer", // AND-0010's Needs you screen
         "sync-now", // DAR-0006: sync a project's .darg branch
+        "sync", "sync-keep", // AUT-0008: how the sync stands, and settling a conflict
     };
 
     /// <summary>A device token: 32 random bytes, URL-safe base64.</summary>
