@@ -29,10 +29,15 @@ public class SyncNowTests
     static Button ConfirmButton(DargApp app, string text) =>
         app.Window.FindControl<StackPanel>("SyncConfirmBox")!.Children.OfType<Button>().Single(b => b.Content as string == text);
 
-    /// <summary>The board's main board.json, as the bare remote's darg branch has it (line endings aside).</summary>
-    static string Pushed(string bare) => Git(bare, "show", "darg:tasks/Main/board.json").Replace("\r", "");
+    /// <summary>A file of the Main board (board.json, or a card's <c>items/…</c>), as the bare remote's darg branch has it
+    /// (line endings aside).</summary>
+    static string Pushed(string bare, string file = "board.json") => Git(bare, "show", $"darg:tasks/Main/{file}").Replace("\r", "");
 
-    static string Here(DargApp app) => File.ReadAllText(Path.Combine(app.Repo, ".darg", "tasks", "Main", "board.json")).Replace("\r", "");
+    static string Here(DargApp app, string file = "board.json") =>
+        File.ReadAllText(Path.Combine(app.Repo, ".darg", "tasks", "Main", file)).Replace("\r", "");
+
+    /// <summary>A card's file under the board: moving a card on a synced board writes only that file, never board.json (MER-0003).</summary>
+    static string ItemOf(Card card) => "items/" + card.File;
 
     [AvaloniaFact]
     public async Task Sync_now_confirms_the_first_sync_moves_darg_onto_its_branch_and_pushes_what_changes_after()
@@ -69,10 +74,12 @@ public class SyncNowTests
         app.Shot("synced");
 
         // a second press pushes a card moved meanwhile
+        var board = Here(app);
         await app.Api("move-card", new { project = "proj", card = first.Id, column = "In Progress" });
-        Assert.NotEqual(Here(app), Pushed(bare));
+        Assert.Equal(board, Here(app)); // the move wrote only the card (MER-0003)
+        Assert.NotEqual(Here(app, ItemOf(first)), Pushed(bare, ItemOf(first)));
         Named(app, "SyncNowButton").Command!.Execute(null);
-        await app.Until(() => !app.Main.Syncing && Here(app) == Pushed(bare), "the moved card to be pushed", 60);
+        await app.Until(() => !app.Main.Syncing && Here(app, ItemOf(first)) == Pushed(bare, ItemOf(first)), "the moved card to be pushed", 60);
         Assert.False(app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible); // no confirm the second time
 
         // and the API does the same
@@ -80,7 +87,7 @@ public class SyncNowTests
         var line = await app.Api("sync-now", new { project = "proj" });
         Assert.Contains("Synced Proj", line);
         Assert.Contains("pushed", line);
-        Assert.Equal(Here(app), Pushed(bare));
+        Assert.Equal(Here(app, ItemOf(second)), Pushed(bare, ItemOf(second)));
         Assert.Equal(3, app.Board.Lists.SelectMany(l => l.Cards).Count());
         Assert.Contains(third.Id, Pushed(bare));
         Assert.Equal("", app.Crashes());
