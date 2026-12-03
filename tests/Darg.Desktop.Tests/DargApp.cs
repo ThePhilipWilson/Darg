@@ -42,7 +42,7 @@ public sealed class DargApp : IDisposable
     public BoardViewModel Board => Project.Board ?? throw new InvalidOperationException("The project has no board.");
     public AgentsViewModel Agents => Project.Agents ?? throw new InvalidOperationException("The project has no agents.");
 
-    DargApp(string name, bool boardsInDarg = false)
+    DargApp(string name, bool boardsInDarg = false, bool empty = false)
     {
         Name = name;
         Folder = Path.Combine(Sandbox.Root, name);
@@ -50,9 +50,19 @@ public sealed class DargApp : IDisposable
         Home = Directory.CreateDirectory(Path.Combine(Folder, "home")).FullName;
         // where settings.json, profiles.md and the shared flows live (PER-0001), there to write into before Start
         Directory.CreateDirectory(SyncedFolder.Path(Home));
+        ClaudeLog = Path.Combine(Folder, "fake-claude.jsonl");
+        if (empty)
+        {
+            // another machine before its first folder is added (PRO-0007): no project, and the repo's place laid out
+            // differently from Make's, so no path of the first machine's can pass for one here
+            Repo = Path.GetFullPath(Path.Combine(Folder, "code", "clones", "repo"));
+            Boards = BoardFolder = Docs = "";
+            File.WriteAllText(Path.Combine(Home, "instance.json"), new JsonObject { ["name"] = "tests", ["projects"] = new JsonArray() }
+                .ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            return;
+        }
         Repo = Path.GetFullPath(Path.Combine(Folder, "proj", "repo"));
         Boards = boardsInDarg ? Path.Combine(Repo, ProjectData.FolderName, "tasks") : Path.Combine(Folder, "proj", "tasks");
-        ClaudeLog = Path.Combine(Folder, "fake-claude.jsonl");
         Copy(TemplateRepo.Value, Repo);
         if (boardsInDarg) ProjectData.Exclude(Repo); // as Darg does when it first makes .darg
         BoardFolder = BoardStore.CreateBoard(Boards, "Main", Columns, "T");
@@ -78,6 +88,30 @@ public sealed class DargApp : IDisposable
     /// <summary>A fresh instance whose board is in the repo's plain <c>.darg/tasks</c>, as a board Darg made is, rather
     /// than a folder outside the repo (TwoMachineSyncTests: each machine's <c>.darg</c> before its first sync).</summary>
     public static DargApp MakeWithBoardsInDarg([CallerMemberName] string test = "") => new(test, boardsInDarg: true);
+
+    /// <summary>A second machine (PRO-0007): an instance with no project yet, as Darg is before its first folder is added.
+    /// <see cref="Repo"/> is where <see cref="CloneOf"/> puts another machine's repo, at a path laid out unlike Make's;
+    /// it has no board or docs (<see cref="Boards"/>, <see cref="BoardFolder"/> and <see cref="Docs"/> are empty).</summary>
+    public static DargApp MakeEmpty([CallerMemberName] string test = "") => new(test, empty: true);
+
+    /// <summary>Edit the project's entry in instance.json before Start, as a hand edit or an older Darg left it.</summary>
+    public void Configure(Action<JsonObject> edit)
+    {
+        var path = Path.Combine(Home, "instance.json");
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        edit(config["projects"]!.AsArray().Single()!.AsObject());
+        File.WriteAllText(path, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    /// <summary>Another machine's repo arriving here at <see cref="Repo"/>: its files, git folder and <c>.darg</c> copied
+    /// as they stand, as a clone and a sync of its <c>.darg</c> would bring them. Close the other app first, so what it
+    /// saved is all there.</summary>
+    public string CloneOf(string repo)
+    {
+        AgentStore.Flush();
+        Copy(repo, Repo);
+        return Repo;
+    }
 
     /// <summary>Fake agents started from now on keep a turn going while held (up to 60 s) and end it at their next step
     /// once released (tools/perf/fake_claude.py's FAKE_HOLD), so a test that catches an agent mid-turn and then waits
@@ -201,7 +235,7 @@ public sealed class DargApp : IDisposable
     public string Diagnose()
     {
         var s = new System.Text.StringBuilder();
-        foreach (var a in _window is null ? [] : Agents.Agents)
+        foreach (var a in _window is null ? [] : Main.Projects.SelectMany(p => p.Agents?.Agents ?? []))
         {
             s.AppendLine($"agent {a.Id} \"{a.Name}\" card {a.CardId} purpose {a.Purpose}: {a.State} ({a.StateText}) {a.Activity}");
             foreach (var item in a.Items.TakeLast(5))
@@ -306,7 +340,8 @@ public sealed class DargApp : IDisposable
             File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)));
     }
 
-    static void Git(string repo, params string[] args)
+    /// <summary>Run git in a repo; throws with git's error if it fails.</summary>
+    public static void Git(string repo, params string[] args)
     {
         var psi = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
