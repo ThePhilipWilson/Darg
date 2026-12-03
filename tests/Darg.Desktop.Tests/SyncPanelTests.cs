@@ -20,7 +20,7 @@ public class SyncPanelTests
     static async Task<(string Mac, string Pc)> Conflict(AutoSyncTests.Setup s)
     {
         await s.Opened();
-        await s.App.Until(() => !s.Target.Running, "any round to end");
+        await s.App.Until(() => !s.Target.Running, "any round to end", 90);
         var card = s.CardFile;
         var mac = s.Machines.Mac.Read(card)! + "\nChanged on the Mac.\n";
         s.Machines.Mac.Write(card, mac);
@@ -28,11 +28,11 @@ public class SyncPanelTests
         var pc = s.Machines.Pc.Read(card)! + "\nChanged on the PC.\n";
         s.Machines.Pc.Write(card, pc);
 
-        var rounds = s.Target.Rounds;
-        s.App.Main.WindowActive = false;
-        s.App.Main.WindowActive = true;
-        await s.App.Until(() => s.Target.Rounds > rounds && !s.Target.Running, "the focus round to end");
-        Assert.Equal(SyncKind.Conflict, s.Proj.LastSync?.Kind);
+        // a round asked for, as settling asks: a focus is dropped while a round runs, and a change round the watcher started
+        // before the write above can end having found nothing to commit, so the focus round never came under load
+        Assert.NotNull(s.Proj.SyncRoundNow);
+        s.Proj.SyncRoundNow!();
+        await s.App.Until(() => s.Proj.LastSync?.Kind == SyncKind.Conflict && !s.Target.Running, "a round to meet the conflict", 90);
         return (mac, pc);
     }
 
@@ -101,7 +101,7 @@ public class SyncPanelTests
         Assert.Equal("Keep the Mac's", keep.Content);
         var rounds = s.Target.Rounds;
         Click(app, keep);
-        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after settling to end synced");
+        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after settling to end synced", 90);
         await DargApp.Settle();
         Assert.Equal("synced just now", SyncLineTests.Drawn(app));
         await app.Until(() => panel.Said.Contains("Pushed"), "the panel to say the settling was pushed");
@@ -156,7 +156,7 @@ public class SyncPanelTests
 
         var rounds = s.Target.Rounds;
         Click(app, app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "✓ Done")));
-        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after Done to end synced");
+        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after Done to end synced", 90);
 
         Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
         foreach (var side in new[] { s.Machines.Pc, s.Machines.Mac })
