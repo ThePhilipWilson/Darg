@@ -126,6 +126,29 @@ public class SyncNowTests
         Assert.Equal("", app.Crashes());
     }
 
+    [AvaloniaFact]
+    public async Task A_first_sync_keeps_the_open_console_and_the_section_showing()
+    {
+        using var app = DargApp.Make();
+        Remote(app);
+        app.Card("count the coins", "To Do");
+        await app.Start();
+        var consoles = app.Main.Selected!.Consoles!;
+        consoles.EnsureOne();
+        await app.Until(() => consoles.Tabs.Count == 1, "a console to open");
+        var tab = consoles.Tabs[0];
+        app.Main.Selected!.Section = Section.Terminal;
+
+        await app.Api("sync-now", new { project = "proj", confirm = true });
+        await app.Until(() => !app.Main.Syncing && DargBranch.IsAttached(app.Repo), "the first sync to finish", 60);
+
+        var after = app.Main.Selected!;
+        Assert.Same(consoles, after.Consoles);
+        Assert.Same(tab, after.Consoles!.Tabs.Single());
+        Assert.Equal(Section.Terminal, after.Section);
+        Assert.Equal("", app.Crashes());
+    }
+
     static string Git(string dir, params string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

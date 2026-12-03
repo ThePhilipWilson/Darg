@@ -237,9 +237,9 @@ public partial class MainViewModel : ObservableObject
         _ = project.Artifacts.Show(file);
     }
 
-    ProjectViewModel Make(ProjectConfig p)
+    ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null)
     {
-        var vm = new ProjectViewModel(p);
+        var vm = new ProjectViewModel(p, consoles);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
@@ -800,7 +800,9 @@ public partial class ProjectViewModel : ObservableObject
     /// it sync before and after.</summary>
     public CardMaking CardMaking { get; } = new();
 
-    public ProjectViewModel(ProjectConfig config)
+    /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
+    /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
+    public ProjectViewModel(ProjectConfig config, ConsolesViewModel? consoles = null)
     {
         Config = config;
         Brush = Color.TryParse(config.Color, out var c) ? new SolidColorBrush(c) : Brushes.Orange;
@@ -829,7 +831,7 @@ public partial class ProjectViewModel : ObservableObject
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder));
         }
-        if (config.Uses(Features.Terminal)) Consoles = new ConsolesViewModel(config);
+        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config);
         var (plugins, problems) = PluginStore.For(config);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p)).ToList();
         PluginProblems = problems;

@@ -138,7 +138,8 @@ public partial class MainViewModel
     {
         var config = InstanceConfig.Load();
         var c = config.Projects.FirstOrDefault(x => string.Equals(x.Id, old.Config.Id, StringComparison.OrdinalIgnoreCase)) ?? old.Config;
-        var vm = Make(c);
+        var vm = Make(c, old.Consoles);
+        vm.Section = old.Section; // back where the person was, not on Home
         var at = Projects.IndexOf(old);
         var wasSelected = Selected == old;
         if (at >= 0) Projects[at] = vm; else Projects.Add(vm);
