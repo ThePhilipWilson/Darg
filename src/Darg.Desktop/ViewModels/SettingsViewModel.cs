@@ -6,7 +6,7 @@ using Darg.Core;
 namespace Darg.Desktop.ViewModels;
 
 /// <summary>The app's own settings (the header's ⚙ Settings): the theme (a pick shows at once and is saved to
-/// settings.json in the instance folder), phone notifications through ntfy (AND-0006, kept in instance.json), and phone access (<see cref="PhoneViewModel"/>, AND-0002).</summary>
+/// settings.json in the instance's synced/ folder), phone notifications through ntfy (AND-0006, kept in synced/ntfy.json), and phone access (<see cref="PhoneViewModel"/>, AND-0002).</summary>
 public partial class SettingsViewModel : ObservableObject
 {
     readonly MainViewModel _main;
@@ -106,8 +106,15 @@ public partial class SettingsViewModel : ObservableObject
         Mark();
     }
 
-    /// <summary>The theme changed elsewhere (the API): tick the one now on.</summary>
+    /// <summary>The theme changed elsewhere (the API, or synced from another machine): tick the one now on.</summary>
     public void Refresh() => Mark();
+
+    /// <summary>The phone notification settings changed in <c>synced/ntfy.json</c> (PER-0007, another machine's): show them.</summary>
+    public void PushFromDisk()
+    {
+        PushTopic = _main.PushConfig?.Topic ?? "";
+        PushServer = _main.PushConfig?.Server ?? PushConfig.DefaultServer;
+    }
 
     void Mark()
     {

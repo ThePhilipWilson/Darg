@@ -21,9 +21,12 @@ public static class TokenSaver
     }
 
     /// <summary>Read the instance's setting (again): the app does this as it starts, so a test's instance starts as its settings say.</summary>
-    public static void Load(string? instanceFolder = null)
+    public static void Load(string? instanceFolder = null) => Load(AppSettings.Load(instanceFolder));
+
+    /// <summary>Take the setting from settings already read (PER-0007: a synced change, read off the UI thread).</summary>
+    public static void Load(AppSettings settings)
     {
-        _on = AppSettings.Load(instanceFolder).OptimiseTokens;
+        _on = settings.OptimiseTokens;
         _loaded = true;
     }
 

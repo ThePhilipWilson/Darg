@@ -182,3 +182,128 @@ public static class SyncedFolder
 
     static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 }
+
+/// <summary>What a file in <c>synced/</c> is to the app (PER-0007), so a change arriving while it runs is applied by the one
+/// part that reads it.</summary>
+public enum SyncedKind
+{
+    /// <summary><c>settings.json</c>: theme, Optimise tokens, idle close.</summary>
+    Settings,
+    /// <summary><c>profiles.md</c>: read as each agent starts, so nothing to apply.</summary>
+    Profiles,
+    /// <summary>A file in <c>flows/</c>.</summary>
+    Flows,
+    /// <summary><c>ntfy.json</c>: phone notifications.</summary>
+    Ntfy,
+    /// <summary><c>projects.json</c>: the synced project list (PER-0003).</summary>
+    Projects,
+    /// <summary><c>last-open.json</c>: read only as Darg starts, never applied while it runs (PER-0005).</summary>
+    LastOpen,
+}
+
+/// <summary>Watches an instance's <c>synced/</c> folder (PER-0007) and says, once changes have stopped for <see cref="Quiet"/>,
+/// which kinds of setting changed (<see cref="SyncedWatch.KindOf"/>), on a pool thread, so the app can read the files there
+/// and apply them on the UI thread. Darg's own saves come through too, which the app takes as nothing to do when what's in
+/// the file is what it already shows. <c>last-open.json</c>, conflicts' <c>.mine</c> copies, git's folder and half-written
+/// files are never reported. A watcher that loses track (its buffer overflowed) reports every kind.</summary>
+public sealed class SyncedWatch : IDisposable
+{
+    /// <summary>How long the folder must be still before a change is reported: a pull writes several files at once.</summary>
+    public static TimeSpan Quiet { get; set; } = TimeSpan.FromMilliseconds(400);
+
+    readonly FileSystemWatcher? _watcher;
+    readonly Timer _timer;
+    readonly Action<IReadOnlySet<SyncedKind>> _changed;
+    readonly object _gate = new();
+    HashSet<SyncedKind> _pending = [];
+    bool _disposed;
+
+    /// <summary>Starts watching <paramref name="folder"/> (made if it isn't there, so a first pull is seen).</summary>
+    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed)
+    {
+        _changed = changed;
+        _timer = new Timer(_ => Fire());
+        try
+        {
+            Directory.CreateDirectory(folder);
+            _watcher = new FileSystemWatcher(folder)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            };
+            var root = folder;
+            _watcher.Changed += (_, e) => Saw(root, e.FullPath);
+            _watcher.Created += (_, e) => Saw(root, e.FullPath);
+            _watcher.Deleted += (_, e) => Saw(root, e.FullPath);
+            _watcher.Renamed += (_, e) => { Saw(root, e.OldFullPath); Saw(root, e.FullPath); };
+            _watcher.Error += (_, _) => Note(Enum.GetValues<SyncedKind>().Where(k => k != SyncedKind.LastOpen));
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { _watcher?.Dispose(); _watcher = null; }
+    }
+
+    /// <summary>Whether the folder is being watched (false when it couldn't be made or watched).</summary>
+    public bool Watching => _watcher is not null;
+
+    void Saw(string root, string path)
+    {
+        if (KindOf(System.IO.Path.GetRelativePath(root, path)) is { } kind && kind != SyncedKind.LastOpen) Note([kind]);
+    }
+
+    void Note(IEnumerable<SyncedKind> kinds)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _pending.UnionWith(kinds);
+            _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    void Fire()
+    {
+        HashSet<SyncedKind> kinds;
+        lock (_gate)
+        {
+            if (_disposed || _pending.Count == 0) return;
+            kinds = _pending;
+            _pending = [];
+        }
+        try { _changed(kinds); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+    }
+
+    /// <summary>What a path in <c>synced/</c> (relative to it, either slash) is, or null for one nothing reads: git's own
+    /// folder, a conflict's <see cref="MineCopy"/>, a file being written (<c>.incoming</c>, <c>.tmp</c>, <c>.lock</c>, <c>~</c>),
+    /// and anything else in there (chats, previews). The <c>flows</c> folder itself counts, for a pull that adds or removes it.</summary>
+    public static SyncedKind? KindOf(string relative)
+    {
+        var parts = relative.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(p => p.Equals(".git", StringComparison.OrdinalIgnoreCase))) return null;
+        var name = parts[^1];
+        if (MineCopy.Is(name) || name.EndsWith('~')
+            || new[] { ".incoming", ".tmp", ".lock", ".swp" }.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase))) return null;
+        if (parts[0].Equals("flows", StringComparison.OrdinalIgnoreCase)) return SyncedKind.Flows;
+        if (parts.Length > 1) return null;
+        return name.ToLowerInvariant() switch
+        {
+            "settings.json" => SyncedKind.Settings,
+            "profiles.md" => SyncedKind.Profiles,
+            "ntfy.json" => SyncedKind.Ntfy,
+            "projects.json" => SyncedKind.Projects,
+            "last-open.json" => SyncedKind.LastOpen,
+            _ => null,
+        };
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+        _watcher?.Dispose();
+        _timer.Dispose();
+    }
+}

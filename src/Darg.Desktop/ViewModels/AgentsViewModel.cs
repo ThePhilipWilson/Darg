@@ -707,13 +707,23 @@ public partial class AgentsViewModel : ObservableObject
     public ObservableCollection<Flow> Flows { get; } = [];
     [ObservableProperty] public partial Flow? SelectedFlow { get; set; }
 
-    string FlowProject => project.Id.Length > 0 ? project.Id : "default";
+    /// <summary>The project id its flows are read under (<see cref="FlowStore.ForProject"/>).</summary>
+    public string FlowProject => project.Id.Length > 0 ? project.Id : "default";
 
     public void ReloadFlows()
     {
+        List<Flow> read = [];
+        try { read = FlowStore.ForProject(FlowProject); } catch (Exception) { }
+        ShowFlows(read);
+    }
+
+    /// <summary>Shows flows already read (PER-0007: a change in the synced flows folder, read off the UI thread), keeping the
+    /// picked one when it is still there.</summary>
+    public void ShowFlows(IEnumerable<Flow> flows)
+    {
         var keep = SelectedFlow?.Name;
         Flows.Clear();
-        try { foreach (var f in FlowStore.ForProject(FlowProject)) Flows.Add(f); } catch (Exception) { }
+        foreach (var f in flows) Flows.Add(f);
         SelectedFlow = Flows.FirstOrDefault(f => f.Name == keep) ?? Flows.FirstOrDefault();
     }
 

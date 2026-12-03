@@ -56,7 +56,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var p in config.Projects) Projects.Add(Make(p));
         Mascot = new MascotViewModel(config.Projects) { Context = Where };
         Mascot.Restore();
-        Usage.OptimiseChanged = on => SetOptimiseTokens(on);
+        Usage.OptimiseChanged = on => { if (!_optimiseFromDisk) SetOptimiseTokens(on); };
         Usage.Breakdown.OpenAgent = OpenSpender; // the bar's breakdown opens the agent or card a row names (WOR-0249)
         Usage.Breakdown.OpenCard = OpenCardLink;
         foreach (var p in Projects) if (p.Agents is { } a) a.Mascot = Mascot;
@@ -90,6 +90,7 @@ public partial class MainViewModel : ObservableObject
         Restart = new RestartViewModel(BusyAgents, SaveAll) { PushFirst = PushBeforeClosing };
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
+        WatchSynced(); // PER-0007: settings another machine changed show without a restart
         _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
         CardRenumber.Renumbered += _renumbered; // MER-0007: live agents and a waiting decision follow a renumbered card
         DevHooks();
@@ -119,6 +120,7 @@ public partial class MainViewModel : ObservableObject
             if (artifacts.FindPlugin?.Target == this) artifacts.FindPlugin = null;
             artifacts.Api.Clear();
         }
+        StopWatchingSynced();
         _push?.Dispose();
         _push = null;
         Sync.Dispose();
@@ -138,9 +140,15 @@ public partial class MainViewModel : ObservableObject
     {
         var why = TokenSaver.Set(on);
         if (Usage.OptimiseTokens != on) Usage.OptimiseTokens = on; // comes back here, which does no harm
+        SwitchAgentsToTokenSaver();
+        return why;
+    }
+
+    /// <summary>Every agent open now takes Optimise tokens as it stands, from its next turn.</summary>
+    void SwitchAgentsToTokenSaver()
+    {
         foreach (var a in Projects.SelectMany(p => p.Agents?.Agents ?? []).Concat(Mascot.Live()).Distinct().ToList()) a.ApplyTokenSaver();
         Mascot.RefreshSpare(); // a new chat's model changed with it
-        return why;
     }
 
     /// <summary>Agents in the middle of a turn, by name (Fettle's chats as "Fettle: name"): what a restart would cut off.</summary>

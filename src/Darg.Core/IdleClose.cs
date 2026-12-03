@@ -22,9 +22,12 @@ public static class IdleClose
     }
 
     /// <summary>Read the instance's setting (again); the app does this as it starts.</summary>
-    public static void Load(string? instanceFolder = null)
+    public static void Load(string? instanceFolder = null) => Load(AppSettings.Load(instanceFolder));
+
+    /// <summary>Take the setting from settings already read (PER-0007: a synced change).</summary>
+    public static void Load(AppSettings settings)
     {
-        _limit = TimeSpan.FromMinutes(Math.Max(0, AppSettings.Load(instanceFolder).IdleCloseMinutes));
+        _limit = TimeSpan.FromMinutes(Math.Max(0, settings.IdleCloseMinutes));
         _loaded = true;
     }
 }
