@@ -78,7 +78,9 @@ public static class LastProject
     /// <summary>Notes this machine's project, with no section.</summary>
     public static void Write(string? projectId, string? instanceFolder = null) => WritePlace(projectId, null, instanceFolder);
 
-    /// <summary>Notes this machine's place, when it differs from what the file holds.</summary>
+    /// <summary>Notes this machine's place. The file's write time is when the person got there, so a place the file
+    /// already holds is stamped now too: else coming back to it after a start opened the other machine's place would leave
+    /// this one looking older than it is.</summary>
     public static void WritePlace(string? projectId, string? section, string? instanceFolder = null)
     {
         if (string.IsNullOrWhiteSpace(projectId)) return;
@@ -86,9 +88,9 @@ public static class LastProject
         {
             var path = FilePath(instanceFolder);
             var text = section is { Length: > 0 } ? projectId + "\n" + section : projectId;
-            if (File.Exists(path) && File.ReadAllText(path).Trim() == text) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, text);
+            if (File.Exists(path) && File.ReadAllText(path).Trim() == text) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            else File.WriteAllText(path, text);
         }
         catch (IOException) { } // a missed save only means opening on another project next time
         catch (UnauthorizedAccessException) { }

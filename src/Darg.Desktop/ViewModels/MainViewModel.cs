@@ -127,7 +127,6 @@ public partial class MainViewModel : ObservableObject
         SyncStatus.Dispose();
         Usage.Stop();
         LastOpen?.Dispose(); // its timer, once SaveAll has written what waited
-
     }
 
     /// <summary>The header's ⟳ menu: restart, or update from the repo and restart.</summary>

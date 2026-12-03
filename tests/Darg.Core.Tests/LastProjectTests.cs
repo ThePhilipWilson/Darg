@@ -38,6 +38,17 @@ public class LastOpenTests : IDisposable
     }
 
     [Fact]
+    public void Coming_back_to_the_place_the_file_holds_stamps_it_now()
+    {
+        LastProject.WritePlace("here", "Board", dir);
+        File.SetLastWriteTimeUtc(LastProject.FilePath(dir), DateTime.UtcNow.AddHours(-2)); // written long ago
+        LastProject.WriteSynced(new LastOpen("mac", "Reports", "Mac", DateTime.UtcNow.AddHours(-1)), dir); // the Mac since
+        Assert.Equal("mac", LastProject.Newest(dir)?.Project);
+        LastProject.WritePlace("here", "Board", dir); // back on this machine's old place: newer than the Mac's now
+        Assert.Equal("here", LastProject.Newest(dir)?.Project);
+    }
+
+    [Fact]
     public void Start_takes_the_newer_of_this_machine_and_the_synced_file()
     {
         LastProject.WritePlace("here", "Board", dir);
