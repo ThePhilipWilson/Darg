@@ -32,20 +32,32 @@ public static class SyncNow
         var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count() : 0;
         var lines = new List<string>
         {
-            $"First sync for {p.Name}: it puts .darg ({Count(files, "file")}) on a branch of its own, {DargBranch.Branch}, in {Path.GetFileName(repo)}.",
+            $"First sync for {p.Name}: it puts .darg ({Count(files, "file")}) on its own {DargBranch.Branch} branch in {Path.GetFileName(repo)}.",
         };
+        // folders cut to their last two parts and the remote named as its repo, so the confirm is a few short lines
+        // (QA on the full-path version: about 9 wrapped lines, and "darg" naming both the remote and the branch)
         foreach (var (what, from) in DargBranch.VaultPlan(instanceFolder, p.Id))
-            lines.Add($"It moves the {what} from {from} into it, keeping the old folder as {Path.GetFileName(from)}{DargBranch.MovedMark}.");
+            lines.Add($"It moves the {what} in from {DargBranch.ShortPath(from)}, keeping the old folder as {Path.GetFileName(from)}{DargBranch.MovedMark}.");
         var target = DargRemote.Preview(repo, p.GitHub);
-        if (target.Remote is null) lines.Add($"It pushes nothing: {target.Note}");
-        else
-        {
-            if (target.Note.Length > 0) lines.Add(target.Note);
-            lines.Add($"Then it pushes the branch to {target.Remote}.");
-        }
+        if (target.Remote is not { } remote) lines.Add($"It pushes nothing: {target.Note}");
+        else if (target.Note.Length > 0) lines.Add($"It {Lower(target.Note).TrimEnd('.')} and pushes the branch there.");
+        else lines.Add($"It pushes the branch to {RepoName(repo, remote)}.");
         lines.Add($"{p.Name} closes and opens again for the move.");
-        return string.Join(" ", lines);
+        return string.Join("\n", lines);
     }
+
+    /// <summary>What a remote is, as a person knows it: the GitHub repo it names (<c>owner/name</c>), else the remote's name.
+    /// A <see cref="DargRemote.Name"/> remote not added yet is named from origin as <see cref="DargRemote.UrlFor"/> makes it.</summary>
+    static string RepoName(string repo, string remote)
+    {
+        var url = CardTravel.Git(repo, "config", "--get", $"remote.{remote}.url").Output.Trim();
+        if (url.Length == 0 && remote == DargRemote.Name
+            && DargRemote.UrlFor(CardTravel.Git(repo, "config", "--get", "remote.origin.url").Output.Trim()) is { } made)
+            url = made;
+        return GitHub.ParseRemote(url) is { } gh ? $"{gh.Owner}/{gh.Name}" : remote;
+    }
+
+    static string Lower(string sentence) => sentence.Length > 0 ? char.ToLowerInvariant(sentence[0]) + sentence[1..] : sentence;
 
     /// <summary>A round for a project already on its branch, as the status line says it.</summary>
     public static string Round(ProjectConfig p, string repo, MachineMark? machine) =>

@@ -162,10 +162,18 @@ public sealed class DargBranchTests : IDisposable
         var result = DargBranch.Attach(repo, remote: "origin");
 
         Assert.True(result.Ok, result.Message);
-        Assert.Contains("origin has no darg branch yet", result.Message);
+        Assert.Contains("origin remote has no darg branch yet", result.Message);
         Assert.Equal("a note", File.ReadAllText(Path.Combine(repo, ".darg", "notes", "n.md")));
         Assert.Equal("", Status(repo));
     }
+
+    [Theory]
+    [InlineData(@"D:\Vault\Code\Proj\tasks", @"…\Proj\tasks")]
+    [InlineData(@"D:\Vault\Code\Proj\tasks\", @"…\Proj\tasks")]
+    [InlineData("/Users/me/vault/Proj/notes", "…/Proj/notes")]
+    [InlineData(@"D:\Proj\tasks", @"D:\Proj\tasks")]
+    public void ShortPath_keeps_the_last_two_folders(string path, string shown) =>
+        Assert.Equal(shown, DargBranch.ShortPath(path));
 
     [Fact]
     public void A_repo_whose_branch_tracks_darg_is_refused_with_the_command_that_fixes_it()

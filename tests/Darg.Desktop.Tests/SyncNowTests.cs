@@ -55,8 +55,11 @@ public class SyncNowTests
         await app.Until(() => app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible, "the first sync's confirm");
         var confirm = app.Main.SyncConfirm!;
         Assert.Contains("First sync for Proj", confirm);
-        Assert.Contains($"moves the boards from {app.Boards}", confirm);
-        Assert.Contains("pushes the branch to origin", confirm);
+        Assert.Contains($"moves the boards in from {DargBranch.ShortPath(app.Boards)}", confirm);
+        Assert.Contains("pushes the branch to example-studio/proj.", confirm);
+        // short enough to read at a glance: folders cut to their last two parts, one line per step
+        Assert.DoesNotContain(app.Boards, confirm);
+        Assert.All(confirm.Split('\n'), line => Assert.True(line.Length < 120, line));
         Assert.False(DargBranch.IsAttached(app.Repo)); // nothing done yet
         app.Shot("confirm");
 
@@ -65,6 +68,7 @@ public class SyncNowTests
         Assert.True(DargBranch.IsAttached(app.Repo), app.Main.SyncLine);
         Assert.True(File.Exists(Path.Combine(app.Repo, ".darg", ".git")), "a worktree's .git file");
         Assert.Contains("pushed", app.Main.SyncLine);
+        Assert.DoesNotContain(app.Boards, app.Main.SyncLine); // the move says the folder short, as the confirm did
         Assert.False(app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible);
         // the board came along: the project opened again on .darg/tasks, its cards all there
         await app.Until(() => app.Board.Lists.SelectMany(l => l.Cards).Count() == 3, "the board to show its cards from .darg");

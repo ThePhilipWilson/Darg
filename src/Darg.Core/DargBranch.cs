@@ -175,7 +175,7 @@ public static class DargBranch
                 return branch.Ok ? (true, $" It started from {remote}'s {Branch}.") : (null, $"git branch {Branch} {tracking} failed: {branch.Text}");
             }
             note = fetch.Text.Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase)
-                ? $" {remote} has no {Branch} branch yet, so it starts a new one."
+                ? $" Its {remote} remote has no {Branch} branch yet, so this one starts it."
                 : $" {remote} couldn't be reached ({FirstLine(fetch.Text)}), so it starts a new one, which joins {remote}'s on the next sync.";
         }
 
@@ -227,6 +227,17 @@ public static class DargBranch
                 if (!(bytes[i] == (byte)'\r' && i + 1 < bytes.Length && bytes[i + 1] == (byte)'\n')) list.Add(bytes[i]);
             return [.. list];
         }
+    }
+
+    /// <summary>A folder as the footer says it: its last two parts after an ellipsis (<c>…\Proj\tasks</c>), the whole path
+    /// when it has no more than three parts. A full vault path wrapped the first sync's confirm and result over several lines.</summary>
+    public static string ShortPath(string path)
+    {
+        var trimmed = path.TrimEnd('\\', '/');
+        var parts = trimmed.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length <= 3) return trimmed;
+        var sep = trimmed.Contains('\\') ? "\\" : "/";
+        return "…" + sep + parts[^2] + sep + parts[^1];
     }
 
     /// <summary>The mark a vault folder gets once its files are in <c>.darg</c>: renamed, never deleted, so nothing is lost
@@ -358,7 +369,7 @@ public static class DargBranch
             var parts = new List<string> { $"{result.Copied} copied" };
             if (result.Same > 0) parts.Add($"{result.Same} already there");
             if (result.Kept > 0) parts.Add($"{result.Kept} differing from .darg's, both kept");
-            said.Add($"Moved {p.Name}'s {what} from {from} into .darg ({string.Join(", ", parts)}); the old folder is kept as {Path.GetFileName(moved)}.");
+            said.Add($"Moved {p.Name}'s {what} from {ShortPath(from)} into .darg ({string.Join(", ", parts)}); the old folder is kept as {Path.GetFileName(moved)}.");
             return Full(to);
         }
     }
