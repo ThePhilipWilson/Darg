@@ -114,7 +114,7 @@ Consoles as tabs. `Shells` finds PowerShell 7, Windows PowerShell, Git Bash, cmd
 
 ## Tools
 
-The header's 🔧 Tools: status and start for Forge, ComfyUI, Ollama and Pinokio. Forge draws from a prompt, Ollama answers with a chat model, ComfyUI's newest images show. Start launches through the shell so the tool outlives Darg. Ollama's 14B models don't fit on the GPU while Forge holds SDXL; 7B ones do.
+The header's Tools button (🔧): status and start for Forge, ComfyUI, Ollama and Pinokio. Forge draws from a prompt, Ollama answers with a chat model, ComfyUI's newest images show. Start launches through the shell so the tool outlives Darg. Ollama's 14B models don't fit on the GPU while Forge holds SDXL; 7B ones do.
 
 ## Sync now
 
