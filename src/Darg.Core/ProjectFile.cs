@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -73,16 +74,35 @@ public sealed class ProjectFile
     public static ProjectFileRead Read(string path)
     {
         if (!File.Exists(path)) return new(null, null, false);
-        try
-        {
-            var root = Parse(File.ReadAllText(path));
-            return new(FromNode(root), null, true);
-        }
-        catch (Exception e) when (e is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
+        try { return FromText(File.ReadAllText(path), Path.GetFileName(path)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return new(null, $"{Path.GetFileName(path)} can't be read: {e.Message}", true);
         }
     }
+
+    /// <summary>A project.json's text, read as <see cref="Read"/> reads the file; null text is a missing file.</summary>
+    public static ProjectFileRead FromText(string? text, string name = FileName)
+    {
+        if (text is null) return new(null, null, false);
+        try { return new(FromNode(Parse(text)), null, true); }
+        catch (Exception e) when (e is JsonException or InvalidDataException)
+        {
+            return new(null, $"{name} can't be read: {e.Message}", true);
+        }
+    }
+
+    /// <summary>What this process last wrote to each project.json, by full path (PRO-0010), so a watcher can tell Darg's
+    /// own write from a pull's or an editor's.</summary>
+    static readonly ConcurrentDictionary<string, string> Written = new(StringComparer.OrdinalIgnoreCase);
+
+    static string Key(string path) { try { return Path.GetFullPath(path); } catch (Exception) { return path; } }
+
+    /// <summary>Whether <paramref name="text"/>, found in the file at <paramref name="path"/>, is what this process last wrote
+    /// there. Asked once per change seen: the record is forgotten either way, so an outside edit that later puts the same
+    /// text back isn't taken for Darg's.</summary>
+    public static bool TakeWritten(string path, string? text) =>
+        Written.TryRemove(Key(path), out var mine) && text is not null && mine == text;
 
     /// <summary>Writes it to <paramref name="path"/>. A file there that can't be read is left as it was (an error); one that
     /// already says the same is left alone (no write, no new modified time).</summary>
@@ -104,7 +124,9 @@ public sealed class ProjectFile
             var temp = path + "." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             try
             {
-                File.WriteAllText(temp, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+                var text = node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+                File.WriteAllText(temp, text, new UTF8Encoding(false));
+                Written[Key(path)] = text; // before the rename, so a watcher seeing the new file finds it was Darg's
                 File.Move(temp, path, overwrite: true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -182,4 +204,60 @@ public sealed class ProjectFile
                     if (!Known.Contains(k)) o[k] = val?.DeepClone();
         return o;
     }
+}
+
+/// <summary>What a change to a running project's project.json means (<see cref="ProjectFileWatch.Changed"/>): the project's
+/// settings as the file now has them (<see cref="Config"/>, a copy; the running one is never touched), which of them changed,
+/// or why the file couldn't be read.</summary>
+public sealed record ProjectFileChange(ProjectConfig Config, IReadOnlyList<string> Changed, string? Error)
+{
+    /// <summary>"commit rules and commands": what changed, for the footer line.</summary>
+    public string What => Changed.Count switch
+    {
+        0 => "nothing Darg uses",
+        1 => Changed[0],
+        _ => string.Join(", ", Changed.Take(Changed.Count - 1)) + " and " + Changed[^1],
+    };
+}
+
+/// <summary>
+/// A project.json changing under a running Darg (PRO-0010; the plan's answer: the project reloads at once, as Setup's Apply
+/// does). Pure over the texts: the desktop's watcher keeps the text its running project was last read or written from,
+/// and asks this when the file's text changes.
+/// </summary>
+public static class ProjectFileWatch
+{
+    /// <summary>What each of <see cref="ProjectData.SharedKeys"/> is called in the footer, in the order they're named.</summary>
+    static readonly Dictionary<string, string> Labels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["name"] = "name", ["color"] = "colour", ["commands"] = "commands", ["commits"] = "commit rules",
+        ["preview"] = "preview", ["gitHub"] = "GitHub account", ["features"] = "features",
+    };
+
+    /// <summary>The project's settings with what the file says now, or null when there's nothing to take in: the text is the
+    /// same, the file is gone (the settings stay as they are), it names another project's id, or it differs only in what Darg
+    /// doesn't use (layout, another machine's repos, a newer Darg's keys). <paramref name="seen"/> is the text the running
+    /// project was read from (null: there was no file), so what changed is told by the two files, not by how this machine's
+    /// copy differs from them (a cwd kept absolute, say). A file that won't read is a change with its <see cref="ProjectFileChange.Error"/>.</summary>
+    public static ProjectFileChange? Changed(ProjectConfig current, string? seen, string? now)
+    {
+        if (now is null || now == seen) return null;
+        var read = ProjectFile.FromText(now);
+        if (read.Error is not null) return new(Copy(current), [], read.Error);
+        var after = Copy(current);
+        if (read.File is not { } file || !ProjectData.TakeFrom(after, file)) return null;
+        var before = Copy(current);
+        if (ProjectFile.FromText(seen).File is { } was) ProjectData.TakeFrom(before, was);
+        var changed = Differ(before, after);
+        return changed.Count == 0 ? null : new(after, changed, null);
+    }
+
+    /// <summary>The labels of the shared settings that differ between two copies of a project, compared as project.json
+    /// holds them (<see cref="SharedSettings.Changed"/>: a path spelt another way, or a rule keyed by path or by repo name,
+    /// is no change).</summary>
+    public static List<string> Differ(ProjectConfig a, ProjectConfig b) =>
+        SharedSettings.Changed(a, b).Select(k => Labels.GetValueOrDefault(k, k)).ToList();
+
+    /// <summary>A deep copy of a project's settings.</summary>
+    public static ProjectConfig Copy(ProjectConfig p) => JsonSerializer.Deserialize<ProjectConfig>(JsonSerializer.Serialize(p))!;
 }

@@ -91,6 +91,7 @@ public partial class MainViewModel : ObservableObject
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
+        WatchSettings(); // PRO-0010: a project.json changed by a pull or an editor reloads its project
         _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
         CardRenumber.Renumbered += _renumbered; // MER-0007: live agents and a waiting decision follow a renumbered card
         DevHooks();
@@ -123,6 +124,7 @@ public partial class MainViewModel : ObservableObject
         StopWatchingSynced();
         _push?.Dispose();
         _push = null;
+        StopWatchingSettings();
         Sync.Dispose();
         SyncStatus.Dispose();
         Usage.Stop();
@@ -515,9 +517,17 @@ public partial class MainViewModel : ObservableObject
     /// for a clone made from it (PRO-0008), which applies its new repo while Setup stays open.</summary>
     public void Apply(InstanceConfig config, bool closeSetup = true)
     {
+        Swap(config.Projects);
+        if (closeSetup) Setup = null;
+    }
+
+    /// <summary>Apply's swap, without closing Setup (a project.json changed outside, PRO-0010, swaps one project in while
+    /// Setup may be open on others). When every project stays as it is, the list isn't touched.</summary>
+    void Swap(List<ProjectConfig> configs)
+    {
         var old = Projects.ToDictionary(p => p.Config.Id, StringComparer.OrdinalIgnoreCase);
         var keep = new List<ProjectViewModel>();
-        foreach (var c in config.Projects)
+        foreach (var c in configs)
         {
             if (!old.TryGetValue(c.Id, out var vm) || !SetupViewModel.SameButCap(vm.Config, c)) { keep.Add(Make(c)); continue; }
             // only its cap on agents at once changed (WOR-0245): the open project takes it, its agents carry on
@@ -526,18 +536,22 @@ public partial class MainViewModel : ObservableObject
             vm.Config.Sync = c.Sync; // read as each sync round starts (AUT-0004)
             // auto-continue (WOR-0271) is read as a turn stops on the limit; switched on, those already stopped are set to carry on
             if (vm.Config.AutoContinue != c.AutoContinue) { vm.Config.AutoContinue = c.AutoContinue; vm.Agents?.AutoContinueChanged(); }
+            vm.Config.Commits = c.Commits; // read as each agent is started (PRO-0010)
             keep.Add(vm);
         }
-        foreach (var gone in Projects.Where(p => !keep.Contains(p)).ToList()) gone.Close();
-        var selectedId = Selected?.Config.Id;
-        Projects.Clear();
-        foreach (var p in keep) Projects.Add(p);
-        Selected = Projects.FirstOrDefault(p => p.Config.Id == selectedId) ?? Projects.FirstOrDefault();
-        foreach (var p in Projects) p.IsActive = p == Selected;
-        Mascot.Projects = config.Projects;
+        if (!keep.SequenceEqual(Projects))
+        {
+            foreach (var gone in Projects.Where(p => !keep.Contains(p)).ToList()) gone.Close();
+            var selectedId = Selected?.Config.Id;
+            Projects.Clear();
+            foreach (var p in keep) Projects.Add(p);
+            Selected = Projects.FirstOrDefault(p => p.Config.Id == selectedId) ?? Projects.FirstOrDefault();
+            foreach (var p in Projects) p.IsActive = p == Selected;
+        }
+        Mascot.Projects = configs;
         SyncProjects();
+        WatchSettings();
         OnPropertyChanged(nameof(Empty));
-        if (closeSetup) Setup = null;
     }
 
     /// <summary>For checking the app without clicking: DARG_SECTION opens a section of the first
@@ -691,13 +705,14 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial string Moved { get; set; } = "";
 
     /// <summary>The window's bottom line: what moved at start, else the project's.</summary>
-    public string FooterLine => Moved.Length > 0 ? Moved : Selected?.StatusLine ?? "";
+    public string FooterLine => SettingsNote.Length > 0 ? SettingsNote : Moved.Length > 0 ? Moved : Selected?.StatusLine ?? "";
 
     partial void OnMovedChanged(string value) => OnPropertyChanged(nameof(FooterLine));
 
     partial void OnSelectedChanged(ProjectViewModel? value)
     {
         if (_movedShown) Moved = ""; // the first pick is the project opened at start; the next one clears the note
+        SettingsNote = ""; // PRO-0010: a reload's line, set again after its own swap picks the project
         _movedShown = true;
         OnPropertyChanged(nameof(FooterLine));
         OnPropertyChanged(nameof(SyncLine)); // DAR-0006: each project's own last Sync now line

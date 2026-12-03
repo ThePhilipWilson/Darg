@@ -190,6 +190,12 @@ A project's own settings (id, name, colour, saved commands, commit rules, previe
 
 **Answer:** Yes, every command with its prefix (decided by agent, PRO-0011, 2026-12-02)
 
+### A pull changes only a commit rule in project.json. Does the project still close and reopen, ending its agents?
+- **No: commit rules are taken in place, as the cap on agents is**: they are read as each agent starts, so the project and its running agents carry on and the next agent gets the new rule. Any other setting (name, colour, commands, preview, account, features) still reopens the project, as Setup's Apply does.
+- **Yes, every change reopens it**: the same swap for everything, but with Auto-sync pulling every few minutes a rule change on the other machine would end this machine's agents mid-turn.
+
+**Answer:** Commit rules are taken in place; Setup's Save does the same (decided by agent, PRO-0010, 2026-12-02)
+
 ## Design
 
 ### What it builds on

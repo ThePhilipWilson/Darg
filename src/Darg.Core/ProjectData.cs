@@ -113,6 +113,16 @@ public static class ProjectData
     public static string KeptCopy(string instanceFolder, string projectId) =>
         Path.Combine(instanceFolder, "project-copies", Safe(projectId) + ".json");
 
+    /// <summary>Fills the project's own settings from a project.json already read (PRO-0010, a change seen under a running
+    /// Darg), as <see cref="ReadSettings"/> does; false, and the project left as it was, when the file names another
+    /// project's id.</summary>
+    public static bool TakeFrom(ProjectConfig p, ProjectFile f)
+    {
+        if (!SameId(f, p)) return false;
+        Fill(p, f);
+        return true;
+    }
+
     static void Fill(ProjectConfig p, ProjectFile f)
     {
         if (f.Name.Length > 0) p.Name = f.Name;

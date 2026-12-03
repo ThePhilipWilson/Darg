@@ -235,13 +235,30 @@ public partial class SetupViewModel : ObservableObject
     /// <summary>Whether two project settings differ at most in the cap on agents at once (WOR-0245): that one is taken by the
     /// open project as it is, so changing it never closes the agents it governs. Whole pictures (AGE-0004) are read as each
     /// copy is made, the sync switch (AUT-0004) as each round starts, and auto-continue (WOR-0271) as a turn stops on the
-    /// usage limit, so they don't close it either.</summary>
+    /// usage limit, so they don't close it either. Nor do commit rules (PRO-0010), read as each agent is started: a pull that
+    /// changes one in project.json leaves the project's agents running.</summary>
     public static bool SameButCap(ProjectConfig a, ProjectConfig b)
     {
-        var (cap, full, sync, flow, auto) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue);
-        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow, a.AutoContinue);
+        var (cap, full, sync, flow, auto, commits) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits);
+        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow, a.AutoContinue, a.Commits);
         try { return Same(a, b); }
-        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue) = (cap, full, sync, flow, auto); }
+        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits) = (cap, full, sync, flow, auto, commits); }
+    }
+
+    /// <summary>Whether Setup holds unsaved edits to the project with this id (PRO-0010): one of its boxes changed, or the
+    /// project was removed here. Its project.json changing meanwhile then waits for Setup to close.</summary>
+    public bool HasEditsTo(string id) =>
+        Projects.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } p || p.Edited;
+
+    /// <summary>A project reloaded from its project.json while Setup is open with no edits to it: its boxes show the new
+    /// settings, so a Save for another project doesn't write the old ones back.</summary>
+    public void Reloaded(ProjectConfig c)
+    {
+        var i = Projects.ToList().FindIndex(p => string.Equals(p.Id, c.Id, StringComparison.OrdinalIgnoreCase));
+        if (i < 0 || Projects[i].Edited) return;
+        var shown = Selected == Projects[i]; // asked first: replacing the item clears a list's selection of it
+        Projects[i] = new ProjectSetup(this, c);
+        if (shown) Selected = Projects[i];
     }
 }
 
@@ -330,6 +347,7 @@ public partial class ProjectSetup : ObservableObject
         RemoveCommand = new RelayCommand(() => _setup.Remove(this));
         OpenProjectFileCommand = new RelayCommand(() => { if (Place.File is { } f) AgentsViewModel.OpenInShell(f); });
         RemoveEverywhereCommand = new RelayCommand(() => _setup.Remove(this, everywhere: true));
+        _opened = JsonSerializer.Serialize(ToConfig());
     }
 
     partial void OnReposTextChanged(string value)
@@ -382,6 +400,12 @@ public partial class ProjectSetup : ObservableObject
             : saved ? $"Cloned {row.Repo.Folder} into {shown} and added it to the project's repos."
             : $"Cloned {row.Repo.Folder} into {shown}. Save to add the project with it.";
     }
+
+    /// <summary>The settings as Setup opened them, to tell an edit by.</summary>
+    readonly string _opened;
+
+    /// <summary>Whether a box was changed since Setup opened on it (PRO-0010).</summary>
+    public bool Edited => JsonSerializer.Serialize(ToConfig()) != _opened;
 
     public ProjectConfig ToConfig()
     {
