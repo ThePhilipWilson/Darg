@@ -119,7 +119,9 @@ public class QueueSweepTests
         await app.Until(() => app.Agents.ForCard(passing.Id)?.Flow is not null, "Resume to start the next card through the flow");
         var done = app.Board.Columns.Last().Name;
         await app.Until(() => app.Read(passing.Id).Status == done, "the passing card to go to done", 60);
-        Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}", File.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(passing.Id).File)));
+        // MoveToDone writes the Status, then the Done date in a second write: on a loaded machine the file was read between them
+        await app.Until(() => File.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(passing.Id).File)).Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}"),
+            "the passing card's Done date", 10);
         await app.Until(() => lane.Doing.StartsWith("Finished", StringComparison.Ordinal), "the queue to finish", 30);
         Assert.False(q.Paused); // never paused again on the card it moved on past
         Assert.Equal("In Progress", app.Read(failing.Id).Status);
