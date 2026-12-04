@@ -159,6 +159,7 @@ public static class SettingsRepo
         if (staged > 0)
         {
             var message = $"Darg settings: connected, {staged} file{(staged == 1 ? "" : "s")}";
+            if (SyncRound.Refuses(message) is { } refused) return (false, $"Couldn't commit: {refused}.");
             var commit = CardTravel.Git(synced, [.. who, "commit", "-q", "-m", message, "-m", SyncRound.Trailer(machine)]);
             if (commit.Code != 0) return (false, $"Couldn't commit: {CardTravel.FirstLine(commit.Output)}.");
         }

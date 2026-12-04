@@ -25,6 +25,7 @@ public partial class SettingsViewModel : ObservableObject
         main.PushChanged += ShowPush;
         ShowPush();
         ShowSync();
+        main.SettingsSyncChanged += SyncChanged;
     }
 
     /// <summary>The Sync part (PER-0008): the gh account and repo name the settings repo is under, and Connect.</summary>
@@ -44,7 +45,7 @@ public partial class SettingsViewModel : ObservableObject
         SyncRepo = now?.Repo ?? SettingsRepo.DefaultName(instance);
         SyncAccount = now?.Account;
         if (now is not null) SyncAccounts.Add(now.Account);
-        SyncState = SyncConnected ? $"Connected to {now!.Account}/{now.Repo}." : "Not connected: settings stay on this machine.";
+        SyncState = SyncConnected ? Connected(now!) : "Not connected: settings stay on this machine.";
         if (SyncConnected) return;
         // the accounts gh knows, read off the UI thread (gh auth status)
         Task.Run(() => GitHub.Accounts()).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -67,8 +68,45 @@ public partial class SettingsViewModel : ObservableObject
             var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo));
             SyncConnected = SettingsRepo.IsConnected(instance);
             SyncState = result.Message;
+            _connectSaid = SyncConnected ? result.Message : null;
+            if (SyncConnected) _main.SettingsConnected(); // kept synced from now on (PER-0009)
         }
         finally { SyncBusy = false; }
+    }
+
+    string? _connectSaid;
+
+    /// <summary>A settings round started or ended (PER-0009): the line says how it stands.</summary>
+    void SyncChanged()
+    {
+        if (!SyncConnected || SettingsRepo.Read(InstanceConfig.Folder()) is not { } now) return;
+        SyncState = Connected(now);
+    }
+
+    /// <summary>The connected line: the repo, then the last round as the footer says a project's (last synced, changes
+    /// waiting to push, offline, can't push, a conflict), and what Connect said until a round has ended.</summary>
+    string Connected(SettingsRepo.Connection now)
+    {
+        var line = $"Connected to {now.Account}/{now.Repo}. ";
+        var state = _main.SettingsSyncState;
+        if (_main.SettingsSyncRunning) return line + "Syncing…";
+        if (state is null) return line + (_connectSaid ?? "Not synced yet since Darg opened.");
+        _connectSaid = null;
+        return line + SyncWords(state, DateTimeOffset.Now);
+    }
+
+    /// <summary>A settings round's end in a sentence: "Synced 2 min ago.", "Offline · 1 change to push: it goes once the repo
+    /// answers.", "1 conflict: …".</summary>
+    public static string SyncWords(Core.SyncState state, DateTimeOffset now)
+    {
+        var words = SyncLineViewModel.Words(state, false, now);
+        words = words.Length == 0 ? "" : char.ToUpperInvariant(words[0]) + words[1..];
+        return state.Kind switch
+        {
+            Core.SyncKind.Offline or Core.SyncKind.ToPush => $"{words}: {(state.Ahead == 1 ? "it goes" : "they go")} once the repo answers.",
+            Core.SyncKind.Conflict => $"{words}: the repo's version is in the file and this machine's beside it as a .mine copy.",
+            _ => words + ".",
+        };
     }
 
     /// <summary>The ntfy topic phone notifications go to (blank: off).</summary>
@@ -124,6 +162,7 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand] void Close()
     {
         _main.PushChanged -= ShowPush;
+        _main.SettingsSyncChanged -= SyncChanged;
         _main.CloseSettings();
     }
 }

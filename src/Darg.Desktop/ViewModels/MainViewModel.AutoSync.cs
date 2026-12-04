@@ -88,8 +88,13 @@ public partial class MainViewModel
         (r.BranchRenamed is { } b ? $"; its branch is now {b} (renamed from {r.From.ToLowerInvariant()}, which was never pushed)" : "") +
         (r.BranchKept is { } k ? $"; it keeps its branch {k}, which was already pushed, and its card now names it" : "") + ".";
 
-    /// <summary>The window got focus: a round for the project on screen (unless one ended within the minute).</summary>
-    void SyncOnFocus() => Sync.Poke(Selected?.Config.Id, AutoSync.Trigger.Focus);
+    /// <summary>The window got focus: a round for the project on screen and one for the settings repo (PER-0009), each
+    /// unless one ended within the minute.</summary>
+    void SyncOnFocus()
+    {
+        Sync.Poke(Selected?.Config.Id, AutoSync.Trigger.Focus);
+        Sync.Poke(SettingsSync.Key, AutoSync.Trigger.Focus);
+    }
 
     /// <summary>A project switched to: a round for it (unless one ended within the minute).</summary>
     void SyncOnSwitch(ProjectViewModel? to) => Sync?.Poke(to?.Config.Id, AutoSync.Trigger.Switch);

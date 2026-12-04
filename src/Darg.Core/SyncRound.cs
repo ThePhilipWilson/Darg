@@ -29,6 +29,11 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
     /// answering what it renumbered. An exception stops the round before the merge, saying why.</summary>
     public Func<string, IReadOnlyList<CardRenumbered>>? Clashes { get; init; }
 
+    /// <summary>The commit message for the staged changes (git's status letter and path relative to the folder); null: the
+    /// <c>.darg</c> one, <see cref="SyncRound.Message"/>. The settings repo's says which settings changed (PER-0009). Either
+    /// way the message goes through <see cref="SyncRound.Refuses"/> before anything is committed.</summary>
+    public Func<IReadOnlyList<(char Status, string Path)>, string>? Describe { get; init; }
+
     public CancellationToken Cancel { get; init; }
 }
 
@@ -95,7 +100,7 @@ public static class SyncRound
         // that commit's copies over them: a commit now would send the old text out, so nothing happens until it moves off
         if (CheckoutTracking(f) is { } why) return Done(State(SyncKind.CantPush, r, why));
 
-        var (committed, commitError) = Commit(f, machine, restored);
+        var (committed, commitError) = Commit(f, machine, restored, r.Describe);
         if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
 
         if (r.Remote is null || !Git(f, "remote").Out.Split('\n').Select(l => l.Trim()).Contains(r.Remote))
@@ -163,16 +168,19 @@ public static class SyncRound
         return code == 0 && int.TryParse(output.Trim(), out var n) ? n : 0;
     }
 
-    /// <summary>Stages everything and commits it with <see cref="Message"/>; answers the message (null when nothing changed)
-    /// or why the commit failed. A mass deletion (<see cref="Guard"/>) is put back first and never committed.</summary>
-    static (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored)
+    /// <summary>Stages everything and commits it with <see cref="Message"/> (or the request's own <paramref name="describe"/>);
+    /// answers the message (null when nothing changed) or why the commit failed. A mass deletion (<see cref="Guard"/>) is put
+    /// back first and never committed, and nor is a message <see cref="Refuses"/> turns down.</summary>
+    static (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored,
+        Func<IReadOnlyList<(char Status, string Path)>, string>? describe)
     {
         var add = Git(f, "add", "-A");
         if (add.Code != 0) return (null, FirstLine(add.Err + add.Out));
         if (Guard(f, restored) is { } guardError) return (null, guardError);
         var staged = Changes(Git(f, "diff", "--cached", "--name-status", "--no-renames", "-z").Out);
         if (staged.Count == 0) return (null, null);
-        var message = Message(staged);
+        var message = describe is null ? Message(staged) : describe(staged);
+        if (Refuses(message) is { } refused) return (null, refused);
         var commit = Git(f, "commit", "-q", "-m", message, "-m", Trailer(machine));
         if (commit.Code != 0) return (null, FirstLine(commit.Err + commit.Out));
         DargSync.Committed(staged.Where(c => c.Status == 'D').Select(c => Path.Combine(f, c.Path)));
@@ -321,7 +329,7 @@ public static class SyncRound
                 "-m", Trailer(machine), theirs);
             if (merge.Code == 0 || !WroteMeanwhile(merge.Err + merge.Out)) break;
             // Darg wrote a file the merge would change, between the commit and the merge: commit it too, and try once more
-            var (again, error) = Commit(f, machine, restored);
+            var (again, error) = Commit(f, machine, restored, r.Describe);
             if (error is not null) return new([], [], committed, $"couldn't commit: {error}");
             committed = committed is null ? again : again is null ? committed : $"{committed}; {again}";
         }
@@ -411,6 +419,31 @@ public static class SyncRound
     }
 
     static readonly string[] KindOrder = ["card", "board", "note", "report", "mistake log", "artifact", "agent", "chat", "flow", "conflict record", "conflict copy", "file"];
+
+    /// <summary>The never-commit check (PER-0009): null when every word of <paramref name="message"/> (cut at spaces, commas,
+    /// colons and semicolons) is a number or one Darg's commit messages are made of (<see cref="Words"/>: kinds of thing and
+    /// counts, never a title, file or flow name), else why it is refused. The names that must never be committed stay out of
+    /// Darg itself (the <c>.darg</c> plan's answer: they live in the person's own notes), so the check can't look for them; it
+    /// refuses every word it doesn't know instead, which such a name always is. The refusal never repeats the word.</summary>
+    public static string? Refuses(string message)
+    {
+        var unknown = message.Split([' ', ',', ':', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Count(w => !w.All(char.IsAsciiDigit) && !Words.Contains(w));
+        return unknown == 0 ? null
+            : $"refused the commit: its message held {(unknown == 1 ? "a word" : $"{unknown} words")} Darg's messages are never made of " +
+              "(a name may be one), so nothing was committed";
+    }
+
+    /// <summary>Every word a commit message Darg makes may hold, in any case (numbers pass by themselves): <see cref="Message"/>'s
+    /// kinds and their plurals, the merge's, and the settings repo's (<see cref="SettingsSync.Words"/>). A new word in a message
+    /// goes here first, or the check refuses the commit.</summary>
+    public static IReadOnlySet<string> Words => _words ??= new HashSet<string>(
+        KindOrder.SelectMany(k => k.Split(' ').Concat(Plural(k, 2).Split(' ')))
+            .Concat(["darg", "new", "changed", "deleted", "nothing", "merged", "the", "other", "machine's", "changes", "kept", "both", "sides", "conflict", "conflicts"])
+            .Concat(SettingsSync.Words),
+        StringComparer.OrdinalIgnoreCase);
+
+    static HashSet<string>? _words;
 
     static (string Kind, string Unit) KindOf(string path)
     {

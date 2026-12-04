@@ -124,6 +124,22 @@ What is about Philip rather than a project or a machine (theme, Optimise tokens,
 
 **Answer:** The first change at once, then at most once every 30 seconds (decided by agent, PER-0005, 2026-12-02)
 
+### What is "the Auto-sync engine's never-commit check" on a settings commit message?
+- **Every word must be one Darg's messages are made of** (picked, `SyncRound.Refuses` over `SyncRound.Words`): kinds of thing, counts and a few joining words; any other word is refused and nothing is committed, and the refusal never repeats the word. The names to keep out stay out of Darg, and such a name is always a word Darg doesn't make.
+- **A names list Darg reads and greps for**: the list would have to move into a file Darg knows about, which the `.darg` plan and AGE-0008 turned down.
+- **The repo's own pre-push hook, as card branches have**: the settings repo is Darg's own and has no hook.
+
+**Context:** the round runs it on every commit it makes, the `.darg` rounds' too, so a new word in any message Darg makes goes into `SyncRound.Words` first.
+
+**Answer:** Every word must be one Darg's messages are made of (decided by agent, PER-0009, 2026-12-04)
+
+### How long does opening wait for the settings repo's first pull?
+- **Up to 3 seconds, then open with what is here while the round carries on** (picked, `SettingsSync.StartWait`): the last place opened on the other machine is usually in by then; offline, Darg opens at most 3 seconds later.
+- **Until the pull ends**: always the newest place, but a remote that doesn't answer holds the window for git's whole timeout.
+- **Not at all, applying the place when the pull lands**: no wait, but the app would jump to another project after opening.
+
+**Answer:** Up to 3 seconds (decided by agent, PER-0009, 2026-12-04)
+
 ## Design
 
 ### What it builds on

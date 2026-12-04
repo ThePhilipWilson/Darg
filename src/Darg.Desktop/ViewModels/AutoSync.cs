@@ -57,6 +57,14 @@ public sealed class AutoSync : IDisposable
         internal Func<(SyncResult Result, string Note)> Sync { get; } = round;
         internal Action? Before { get; } = before;
 
+        /// <summary>How long after the last change this target's round runs, when sooner than <see cref="Timings.Quiet"/>
+        /// (the settings repo's "a few seconds", PER-0009); null: the timings'.</summary>
+        public TimeSpan? QuietFor { get; init; }
+
+        /// <summary>Its round at open is its own (the settings repo's <see cref="PullNow"/>, or none when it isn't connected), so
+        /// <see cref="Open"/> leaves it and it takes none of the projects' <see cref="Timings.Stagger"/> slots.</summary>
+        public bool OpensItself { get; init; }
+
         /// <summary>The last round's end state, null before one has ended.</summary>
         public SyncState? State { get; internal set; }
         /// <summary>When the last round ended (MinValue: none yet).</summary>
@@ -141,7 +149,7 @@ public sealed class AutoSync : IDisposable
     public void Open()
     {
         var i = 0;
-        foreach (var t in _targets.Values.ToList())
+        foreach (var t in _targets.Values.Where(t => !t.OpensItself).ToList())
         {
             var delay = Times.Stagger * i++;
             if (delay <= TimeSpan.Zero) { Run(t, Trigger.Open); continue; }
@@ -155,27 +163,41 @@ public sealed class AutoSync : IDisposable
         if (key is not null && _targets.TryGetValue(key, out var t)) Run(t, why);
     }
 
-    void Run(Target t, Trigger why)
+    /// <summary>A round for <paramref name="key"/> now, waited on for up to <paramref name="wait"/>, blocking: the settings
+    /// repo's pull as the app opens, before the last project is picked (PER-0009). Answers the round's result when it ended in
+    /// time, else null (it carries on, and ends as any round does). The round itself never needs the UI thread, which this
+    /// holds.</summary>
+    public SyncResult? PullNow(string key, TimeSpan wait)
     {
-        if (_disposed || t.Gone) return;
-        if (why is Trigger.Switch or Trigger.Focus && (t.Running || DateTimeOffset.Now - t.LastEnded < Times.Gap)) return;
-        if (why == Trigger.Open && t.Running) return; // a focus at start got there first
-        if (why == Trigger.Timer && t.Watcher is null) Watch(t); // the folder may have been put on its branch since
+        if (_disposed || !_targets.TryGetValue(key, out var t) || t.Gone) return null;
+        if (Run(t, Trigger.Open) is not { } round) return null;
+        try { return round.Wait(wait) ? round.Result : null; }
+        catch (AggregateException) { return null; }
+    }
+
+    Task<SyncResult?>? Run(Target t, Trigger why)
+    {
+        if (_disposed || t.Gone) return null;
+        if (why is Trigger.Switch or Trigger.Focus && (t.Running || DateTimeOffset.Now - t.LastEnded < Times.Gap)) return null;
+        if (why == Trigger.Open && t.Running) return null; // a focus at start got there first
+        if (t.Watcher is null) Watch(t); // the folder may have been put on its branch (or connected) since
         if (t.Running)
         {
             // one more after this one; it skips the commit-less check only if something other than a change asked for it
             t.AgainOnlyIfChanged = t.Again ? t.AgainOnlyIfChanged && why == Trigger.Changes : why == Trigger.Changes;
             t.Again = true;
-            return;
+            return null;
         }
-        if (!ProjectData.IsSynced(t.Folder)) return; // not on its own branch (yet): nothing to sync
+        if (!ProjectData.IsSynced(t.Folder)) return null; // not on its own branch (yet): nothing to sync
         t.Running = true;
         t.Started++;
         try { t.Before?.Invoke(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // the round goes on; what was typed stays typed
         var onlyIfChanged = why == Trigger.Changes;
-        Task.Run(() => Round(t, onlyIfChanged, () => Dispatcher.UIThread.Post(() => Began(t)))).ContinueWith(done =>
+        var round = Task.Run(() => Round(t, onlyIfChanged, () => Dispatcher.UIThread.Post(() => Began(t))));
+        round.ContinueWith(done =>
             Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
+        return round;
     }
 
     // ----- around making a card, and closing (AUT-0005) -----
@@ -344,7 +366,8 @@ public sealed class AutoSync : IDisposable
     void Changed(Target t)
     {
         if (_disposed || t.Gone) return;
-        t.Quiet ??= new DispatcherTimer(Times.Quiet, DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); Run(t, Trigger.Changes); });
+        var quiet = t.QuietFor is { } q && q < Times.Quiet ? q : Times.Quiet;
+        t.Quiet ??= new DispatcherTimer(quiet, DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); Run(t, Trigger.Changes); });
         t.Quiet.Stop();
         t.Quiet.Start();
     }

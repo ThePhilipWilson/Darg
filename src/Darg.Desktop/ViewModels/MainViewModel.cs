@@ -76,6 +76,8 @@ public partial class MainViewModel : ObservableObject
         Mascot.AsksSettled += agent => Settle(MascotId, agent.Id);
         _opened = (project, agent) => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenAgent(project, agent));
         Notifier.Opened += _opened;
+        // PER-0009: the settings repo pulled first (a few seconds at most), so the last place read next is the newest
+        var startPull = PullSettingsFirst();
         OpenWhereLast(); // the project and section open last, on this machine or the other (PER-0005)
         if (ArtifactHost.Server is { } artifacts)
         {
@@ -95,6 +97,7 @@ public partial class MainViewModel : ObservableObject
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
+        ApplyStartPull(startPull); // and what the start's pull brought, which landed before the watcher
         WatchSettings(); // PRO-0010: a project.json changed by a pull or an editor reloads its project
         _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
         CardRenumber.Renumbered += _renumbered; // MER-0007: live agents and a waiting decision follow a renumbered card
