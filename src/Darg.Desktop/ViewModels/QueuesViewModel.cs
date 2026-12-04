@@ -104,8 +104,11 @@ public partial class QueuesViewModel : ObservableObject
     public string MakeHint => MakeFrom is null ? "An empty queue: add cards from their menus." : $"Filled with {MakeFrom}'s open cards, each after what it waits on.";
     partial void OnMakeFromChanged(string? value) => OnPropertyChanged(nameof(MakeHint));
 
-    public QueuesViewModel(ProjectConfig config, AgentsViewModel agents, string? file = null)
+    /// <param name="opening">Darg is opening (not a project made again while it runs): the first look holds every queue that
+    /// was running when it closed, for the person to Resume (WOR-0284, <see cref="QueueRun.Reopened"/>).</param>
+    public QueuesViewModel(ProjectConfig config, AgentsViewModel agents, string? file = null, bool opening = false)
     {
+        _opening = opening;
         _config = config;
         _agents = agents;
         _file = file ?? QueueStore.PathFor(config.Id);
@@ -116,7 +119,7 @@ public partial class QueuesViewModel : ObservableObject
         Look();
     }
 
-    bool _closed;
+    bool _closed, _opening;
 
     /// <summary>The project is closing: no more steps, so a running queue starts nothing on a closed project, and the
     /// timer (held by the dispatcher) lets go of this and the project (WOR-0226).</summary>
@@ -254,7 +257,8 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>Run, Resume or Pause.</summary>
     public void Toggle(CardQueue q)
     {
-        if (q.Paused) QueueRun.Resume(q); else QueueRun.Pause(q, "Paused by you.");
+        // Resume starts again the cards whose work was cut short (Darg closing, a usage limit), WOR-0284
+        if (q.Paused) QueueRun.Resume(q, AgentOf); else QueueRun.Pause(q, "Paused by you.");
         Saved();
     }
 
@@ -320,6 +324,14 @@ public partial class QueuesViewModel : ObservableObject
     {
         _index = Blockers.Index(cards);
         var dirty = false;
+        // Darg has just opened (WOR-0284): a queue that was running when it closed waits for the person, saying what was
+        // left, rather than starting anything by itself
+        if (_opening)
+        {
+            _opening = false;
+            foreach (var q in _queues)
+                if (QueueRun.Reopened(q, Card, AgentOf, _index, Detail)) { dirty = true; Row(q)?.Said(new QueueStep.Held(QueueRun.HeldText(q))); }
+        }
         foreach (var q in _queues.ToList())
         {
             var before = (q.Started.Count, q.Released.Count, q.Paused);
@@ -336,10 +348,11 @@ public partial class QueuesViewModel : ObservableObject
             }
             // a card whose agent changed after these boards were read: what it left may not be in them yet (a flow
             // moving its card to done as it ends), so look again rather than pause on it
-            if (step is QueueStep.Pause { } stale && began.Count == 0 && _changed.TryGetValue(stale.Id, out var at) && at >= _readFrom)
+            var staleId = step switch { QueueStep.Pause p => p.Id, QueueStep.Hold { Ids.Count: 1 } h => h.Ids[0], _ => null };
+            if (staleId is not null && began.Count == 0 && _changed.TryGetValue(staleId, out var at) && at >= _readFrom)
             {
                 _again = true;
-                step = new QueueStep.Wait($"{stale.Id}'s agent has just stopped: looking at its card again.");
+                step = new QueueStep.Wait($"{staleId}'s agent has just stopped: looking at its card again.");
             }
             switch (step)
             {
@@ -353,6 +366,9 @@ public partial class QueuesViewModel : ObservableObject
                     break;
                 case QueueStep.Pause p:
                     QueueRun.Pause(q, p.Why, p.Id);
+                    break;
+                case QueueStep.Hold h:
+                    QueueRun.Hold(q, h.Why);
                     break;
             }
             Row(q)?.Said(step);
@@ -383,9 +399,13 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>How the card's agents stand (<see cref="QueueAgents.Of"/>). Carrying on though not live (WOR-0253): a flow
     /// on the card that hasn't ended (between stages, or waiting out a usage limit) or is still moving its card to done, and an agent cut off by a restart or an
     /// update, which Darg resumes once the boards are read (WOR-0221).</summary>
+    /// Waiting out a usage limit is <see cref="QueueAgent.OutOfUsage"/>, and work cut short by Darg closing or a limit with
+    /// nothing to carry it on is <see cref="QueueAgent.CutShort"/> (WOR-0284), so neither pauses the queue as a failure.</summary>
     public QueueAgent AgentOf(string id) =>
         QueueAgents.Of(OnCard(id).Select(a => new QueueAgentFacts(a.IsLiveOnCard, a.State == AgentState.NeedsYou,
-            a.Flow is { Running: true } or { Finishing: true } || a.CutOff, a.Created, a.EndedInError)).ToList());
+            a.Flow is { Running: true } or { Finishing: true } || a.CutOff, a.Created, a.EndedInError,
+            Limited: a.IsLiveOnCard && (a.LimitHit || a.ContinueAt is not null) && a.State is AgentState.Idle or AgentState.Saved,
+            CutShort: a.CutShort)).ToList());
 
     /// <summary>What the card's agent is at, or how it ended, in a few words for the lane's line (WOR-0253): a flow's own
     /// line ("Full sweep: QA · stage 2 of 2"; "Full sweep: QA still says FAIL after 3 round(s) of fixes"), else the agent's
@@ -400,7 +420,9 @@ public partial class QueuesViewModel : ObservableObject
         if (live is not null) return $"agent {live.StateText}";
         if (newest is null) return null;
         if (newest.CutOff) return "its agent was cut off when Darg closed and carries on once the boards are read";
+        if (newest.StoppedOnLimit) return newest.LimitLine;
         if (newest.Purpose == AgentPurposes.Flow) return "its flow stopped when Darg closed";
+        if (newest.CutMidTurn || newest.LeftCutOff) return "its agent was cut off when Darg closed";
         return newest.EndedInError && newest.Activity is { Length: > 0 } said ? said : null;
     }
 
@@ -505,6 +527,7 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
     public string RunText => !Queue.Paused ? "⏸ Pause" : Queue.HasRun ? "▶ Resume" : "▶ Run";
     public string RunTip => !Queue.Paused ? "Start nothing new; what's at work carries on"
         : Queue.PausedOn is { } on ? $"Carry on: move on past {on} (it stays on its board for you) and start the next card"
+        : Queue.CutShort ? "Carry on: start again the cards whose work was cut short, then go on through the rest"
         : Queue.Flow is { } f ? $"Start the first card: the flow {f} works each card, and the next starts once the one before is done"
         : "Start the first card; each next one starts once the one before is done, or in QA with nothing waiting on that QA";
     public bool IsPaused => Queue.Paused;
@@ -563,6 +586,7 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
         QueueStep.Pause => QueueRun.HeldText(Queue),
         QueueStep.Wait w => w.Why,
         QueueStep.Held h => h.Why,
+        QueueStep.Hold h => h.Why,
         QueueStep.Finished => "Finished: every card is done or moved on from.",
         _ => "",
     };

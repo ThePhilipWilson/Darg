@@ -515,4 +515,94 @@ public class QueueTests
         app.Project.Queues!.TakeOut([c.Id, done.Id]);
         Assert.Empty(Queue(app).Cards);
     }
+
+    static QueueViewModel Lane(DargApp app) => app.Project.Queues!.Queues.Single();
+
+    /// <summary>WOR-0284: Darg closed with a queue running and its card's flow mid-stage. Opened again, the lane says the
+    /// queue waits for you and which card was cut short, never "Paused" with a failure, and nothing starts by itself; Resume
+    /// starts the cut-short card again (it isn't moved on past) and the queue runs on through the rest to Finished.</summary>
+    [AvaloniaFact]
+    public async Task A_queue_running_when_Darg_closed_waits_for_you_and_Resume_runs_it_on_to_Finished()
+    {
+        using var app = DargApp.Make();
+        using var turns = app.HoldTurns();
+        var first = app.Card("FAKE_VERDICT PASS the first piece", "Backlog");
+        var second = app.Card("FAKE_VERDICT PASS the second piece", "Backlog");
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Night" }); // Full sweep: a flow, which ends with Darg
+        await app.Api("queue-batch", new { project = "proj", queue = "Night", batch = 1 });
+        await app.Api("queue-run", new { project = "proj", queue = "Night" });
+        await app.Until(() => app.Agents.ForCard(first.Id) is { State: AgentState.Working, Flow: not null, SessionId: not null } a && a.Items.OfType<ToolItem>().Any(),
+            "the first card's engineer mid-turn");
+
+        await app.Reopen();
+        await app.Api("show", new { project = "proj", section = "Board" });
+
+        await app.Until(() => Queue(app).Paused, "the queue to be held once Darg opened again");
+        var q = Queue(app);
+        Assert.True(q.CutShort, $"held as a failure: {q.Why}");
+        Assert.Null(q.PausedOn);
+        var lane = Lane(app);
+        await app.Until(() => lane.Doing.StartsWith("Waiting for you: Darg closed while this queue ran", StringComparison.Ordinal), "the lane to say it waits for you");
+        Assert.Contains($"{first.Id} was cut short", lane.Doing);
+        Assert.Contains($"Resume starts {first.Id} again", lane.Doing);
+        Assert.DoesNotContain("Paused", lane.Doing);
+        Assert.Equal("▶ Resume", lane.RunText);
+        var listed = JsonNode.Parse(await app.Api("queues", new { project = "proj" }))!.AsArray().Single()!;
+        Assert.True((bool)listed["cutShort"]!);
+        Assert.Equal(QueueRun.CutShortHere, (string)listed["cards"]!.AsArray().Single(c => (string)c!["id"]! == first.Id)!["state"]!);
+        await DargApp.Settle(1500);
+        Assert.Null(Live(app, first.Id)); // nothing starts by itself
+        Assert.Null(Live(app, second.Id));
+        app.Shot("held");
+
+        // Resume: the cut-short card is worked again, then the next, and the strip says Finished
+        turns.Release();
+        lane.ToggleCommand.Execute(null);
+        await app.Until(() => app.Agents.ForCard(first.Id)?.Flow is not null, "Resume to start the cut-short card again");
+        var done = app.Board.Columns.Last().Name;
+        await app.Until(() => app.Read(first.Id).Status == done, "the first card to go to done", 60);
+        await app.Until(() => app.Read(second.Id).Status == done, "the second card to go to done", 60);
+        await app.Until(() => lane.Doing.StartsWith("Finished", StringComparison.Ordinal), "the queue to finish", 30);
+        Assert.False(q.Paused);
+        app.Shot("finished");
+        Assert.Equal("", app.Crashes());
+    }
+
+    /// <summary>WOR-0284: a queue's agent stopped by the usage limit waits for the reset and carries on by itself, though the
+    /// project's auto-continue is off: a queue runs unattended, as a flow does. Meanwhile the queue isn't paused and its lane
+    /// says what it waits for; once the card is done the next starts.</summary>
+    [AvaloniaFact]
+    public async Task A_queue_cut_off_by_a_usage_limit_carries_on_by_itself_after_the_reset()
+    {
+        var tick = AgentViewModel.ResetTick;
+        try
+        {
+            AgentViewModel.ResetTick = TimeSpan.FromMilliseconds(200);
+            using var app = DargApp.Make();
+            var first = app.Card("runs out FAKE_LIMIT -52", "Backlog"); // reset 52 s ago: with the minute's margin, carries on in about 8 s
+            var second = app.Card("the next piece", "Backlog");
+            await app.Start();
+            Assert.NotEqual(true, app.Project.Config.AutoContinue);
+            await app.Api("show", new { project = "proj", section = "Board" });
+            await app.Api("queue-new", new { project = "proj", name = "Night", flow = "none" });
+            await app.Api("queue-batch", new { project = "proj", queue = "Night", batch = 1 });
+            await app.Api("queue-run", new { project = "proj", queue = "Night" });
+
+            await app.Until(() => app.Agents.ForCard(first.Id) is { WaitingForReset: true }, "the limit to set the queue's agent waiting for the reset");
+            var lane = Lane(app);
+            await app.Until(() => lane.Doing.Contains($"{first.Id} waits for the usage limit to reset"), "the lane to say it waits for the reset");
+            Assert.False(Queue(app).Paused, $"paused on the limit: {Queue(app).Why}");
+            Assert.Equal(QueueRun.OutOfUsage, lane.Cards.Single(c => c.Id == first.Id).State);
+            Assert.Null(Live(app, second.Id));
+
+            await app.Until(() => app.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed", 30);
+            Assert.False(Queue(app).Paused);
+            BoardStore.MoveToDone(app.BoardFolder, first.Id);
+            await app.Until(() => Live(app, second.Id) is not null, "the next card to start once the first is done", 30);
+            Assert.Equal("", app.Crashes());
+        }
+        finally { AgentViewModel.ResetTick = tick; }
+    }
 }

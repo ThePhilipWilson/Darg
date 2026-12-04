@@ -419,6 +419,163 @@ public sealed class CardQueueTests : IDisposable
             id => id == "A-2" ? "agent needs you" : null));
         Assert.Equal("2 of 2 at work (A-1; A-2: agent needs you).", wait.Why);
     }
+
+    QueueAgentFacts F(bool live = false, bool limited = false, bool cutShort = false, bool failed = false) =>
+        new(live, false, false, new DateTime(2026, 12, 3), failed, limited, cutShort);
+
+    /// <summary>WOR-0284: an agent waiting out a usage limit is out of usage, not at work or failed; one whose work was cut
+    /// short (Darg closed under it, a limit with nothing to carry it on) is cut short, not failed or stopped.</summary>
+    [Fact]
+    public void A_usage_limit_wait_and_work_cut_short_read_as_neither_working_nor_failed()
+    {
+        Assert.Equal(QueueAgent.OutOfUsage, QueueAgents.Of([F(live: true, limited: true)]));
+        Assert.Equal(QueueAgent.Working, QueueAgents.Of([F(live: true, limited: true), F(live: true)]));
+        Assert.Equal(QueueAgent.CutShort, QueueAgents.Of([F(cutShort: true, failed: true)]));
+        Assert.Equal(QueueAgent.Failed, QueueAgents.Of([F(failed: true)]));
+    }
+
+    /// <summary>WOR-0284: Darg closed with a queue running and its card's agent cut short. Opening again holds the queue for
+    /// the person, saying what was left, never "Paused" with a failure, and starts nothing; Resume starts the cut-short card
+    /// again (it isn't moved on past) and goes on.</summary>
+    [Fact]
+    public void A_queue_running_when_Darg_closed_waits_for_you_and_Resume_starts_the_cut_short_card_again()
+    {
+        var w = new World(C("A-1", "In Progress"), C("A-2"));
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2"] };
+        QueueRun.Resume(q);
+        QueueRun.Started(q, "A-1");
+        w.Agents["A-1"] = QueueAgent.CutShort;
+
+        Assert.True(QueueRun.Reopened(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards));
+        Assert.True(q.Paused);
+        Assert.True(q.CutShort);
+        Assert.Null(q.PausedOn);
+        var line = QueueRun.HeldText(q);
+        Assert.StartsWith("Waiting for you: Darg closed while this queue ran", line);
+        Assert.Contains("A-1 was cut short", line);
+        Assert.Contains("Resume starts A-1 again", line);
+        Assert.DoesNotContain("Paused", line);
+        Assert.DoesNotContain("failed", line);
+        Assert.IsType<QueueStep.Held>(w.Next(q)); // nothing starts by itself
+        Assert.Equal(QueueRun.CutShortHere, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.CutShort));
+        // opened again while held: nothing changes
+        Assert.False(QueueRun.Reopened(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards));
+
+        QueueRun.Resume(q, id => w.Agents.GetValueOrDefault(id));
+        Assert.False(q.CutShort);
+        Assert.Equal(new QueueStep.Start("A-1"), w.Next(q));
+    }
+
+    /// <summary>WOR-0284: what Darg closing left, said per card: one cut short, one whose agent carries on by itself. A
+    /// queue with nothing left stays as it was, and a real failure still pauses on its card.</summary>
+    [Fact]
+    public void Opening_again_names_what_carries_on_leaves_a_finished_queue_be_and_still_pauses_on_a_failure()
+    {
+        var w = new World(C("A-1", "In Progress"), C("A-2", "In Progress"), C("A-3"));
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2", "A-3"], Batch = 3 };
+        QueueRun.Resume(q);
+        QueueRun.Started(q, "A-1"); QueueRun.Started(q, "A-2");
+        w.Agents["A-1"] = QueueAgent.CutShort; w.Agents["A-2"] = QueueAgent.Working;
+        Assert.True(QueueRun.Reopened(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards));
+        Assert.Contains("A-1 was cut short; A-2 carries on by itself", QueueRun.HeldText(q));
+        Assert.DoesNotContain("A-3", q.Started); // nothing new was started
+
+        var done = new World(C("B-1", "Done"));
+        var finished = new CardQueue { Name = "f", Cards = ["B-1"] };
+        QueueRun.Resume(finished);
+        QueueRun.Started(finished, "B-1");
+        Assert.False(QueueRun.Reopened(finished, id => done.Cards.GetValueOrDefault(id), id => done.Agents.GetValueOrDefault(id), done.Cards));
+        Assert.False(finished.Paused);
+
+        var bad = new World(C("C-1", "In Progress"), C("C-2"));
+        var failing = new CardQueue { Name = "b", Cards = ["C-1", "C-2"] };
+        QueueRun.Resume(failing);
+        QueueRun.Started(failing, "C-1");
+        bad.Agents["C-1"] = QueueAgent.Failed;
+        Assert.True(QueueRun.Reopened(failing, id => bad.Cards.GetValueOrDefault(id), id => bad.Agents.GetValueOrDefault(id), bad.Cards));
+        Assert.Equal("C-1", failing.PausedOn);
+        Assert.False(failing.CutShort);
+        Assert.StartsWith("Paused: C-1's agent failed", QueueRun.HeldText(failing));
+        QueueRun.Resume(failing, id => bad.Agents.GetValueOrDefault(id));
+        Assert.Equal(new QueueStep.Start("C-2"), bad.Next(failing)); // moved on past the failure
+    }
+
+    /// <summary>WOR-0284: Resume on a queue held after a close carries on through every card it can reach, one after
+    /// another, passing over a card whose blocker is still open until it clears, and says Finished when none are left.</summary>
+    [Fact]
+    public void Resume_after_a_close_runs_on_through_the_remaining_cards_to_Finished()
+    {
+        var w = new World(C("A-1", "In Progress"), C("A-2"), C("A-3", blockedBy: ["X-1"]), C("A-4"), C("X-1", "In Progress", "Other"));
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2", "A-3", "A-4"] };
+        QueueRun.Resume(q);
+        QueueRun.Started(q, "A-1");
+        w.Agents["A-1"] = QueueAgent.CutShort;
+        QueueRun.Reopened(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards);
+        QueueRun.Resume(q, id => w.Agents.GetValueOrDefault(id));
+
+        var started = new List<string>();
+        for (var i = 0; i < 20; i++)
+        {
+            var step = w.Next(q);
+            if (step is QueueStep.Finished) break;
+            if (step is QueueStep.Start s) { QueueRun.Started(q, s.Id); started.Add(s.Id); w.Agents[s.Id] = QueueAgent.Working; w.Move(s.Id, "In Progress"); continue; }
+            Assert.IsType<QueueStep.Wait>(step);
+            // the card at work finishes; once A-4 has started, the blocker clears too
+            foreach (var id in started.Where(id => w.Agents.GetValueOrDefault(id) == QueueAgent.Working)) { w.Move(id, "Done"); w.Agents.Remove(id); }
+            if (started.Contains("A-4")) w.Move("X-1", "Done");
+        }
+        Assert.Equal(["A-1", "A-2", "A-4", "A-3"], started);
+        Assert.IsType<QueueStep.Finished>(w.Next(q));
+        Assert.False(q.Paused);
+    }
+
+    /// <summary>WOR-0284: a card whose agent waits out a usage limit holds the queue as one at work does, saying so, and a
+    /// batch starts nothing new meanwhile; work cut short while the queue runs holds it for the person, not as a failure.</summary>
+    [Fact]
+    public void A_usage_limit_waits_rather_than_pausing_and_work_cut_short_holds_without_a_failure()
+    {
+        var w = new World(C("A-1", "In Progress"), C("A-2"));
+        var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2"] };
+        QueueRun.Resume(q);
+        QueueRun.Started(q, "A-1");
+        w.Agents["A-1"] = QueueAgent.OutOfUsage;
+        var wait = Assert.IsType<QueueStep.Wait>(w.Next(q));
+        Assert.Contains("A-1 waits for the usage limit to reset", wait.Why);
+        Assert.Equal(QueueRun.OutOfUsage, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.OutOfUsage));
+
+        var b = new World(C("B-1", "In Progress"), C("B-2"), C("B-3"));
+        var batch = new CardQueue { Name = "b", Cards = ["B-1", "B-2", "B-3"], Batch = 3 };
+        QueueRun.Resume(batch);
+        QueueRun.Started(batch, "B-1");
+        b.Agents["B-1"] = QueueAgent.OutOfUsage;
+        Assert.Contains("nothing more starts until the usage limit resets", Assert.IsType<QueueStep.Wait>(b.Next(batch)).Why);
+        b.Agents["B-1"] = QueueAgent.CutShort; // in a batch too: kept, not moved on from
+        var hold = Assert.IsType<QueueStep.Hold>(b.Next(batch));
+        Assert.Equal(["B-1"], hold.Ids);
+        Assert.False(batch.IsReleased("B-1"));
+
+        w.Agents["A-1"] = QueueAgent.CutShort;
+        hold = Assert.IsType<QueueStep.Hold>(w.Next(q));
+        Assert.StartsWith("Waiting for you: A-1's work was cut short", hold.Why);
+        QueueRun.Hold(q, hold.Why);
+        Assert.Equal(hold.Why, QueueRun.HeldText(q));
+        QueueRun.Resume(q, id => w.Agents.GetValueOrDefault(id));
+        Assert.Equal(new QueueStep.Start("A-1"), w.Next(q));
+    }
+
+    /// <summary>WOR-0284: a queue held because its work was cut short says so after a save and load.</summary>
+    [Fact]
+    public void A_hold_survives_a_save_and_load()
+    {
+        var file = Path.Combine(_root, "queues.json");
+        var q = new CardQueue { Name = "q", Cards = ["A-1"] };
+        QueueRun.Hold(q, "Waiting for you: Darg closed while this queue ran.");
+        QueueStore.Save(file, [q]);
+        var back = Assert.Single(QueueStore.Load(file));
+        Assert.True(back.CutShort);
+        Assert.True(back.Paused);
+        Assert.Equal("Waiting for you: Darg closed while this queue ran.", QueueRun.HeldText(back));
+    }
 }
 
 /// <summary>WOR-0246: what a queue works its cards with.</summary>
@@ -495,4 +652,5 @@ public class QueueWithCoreTests
         Assert.Equal(QueueAgent.Failed, QueueAgents.Of([A(at: 0), A(failed: true, at: 1)]));
         Assert.Equal(QueueAgent.Stopped, QueueAgents.Of([A(failed: true, at: 0), A(at: 1)]));
     }
+
 }

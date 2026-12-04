@@ -31,7 +31,7 @@ public partial class MainViewModel
                 if (qs.SetWith(q, a.Get("profile"), a.Get("flow")) is { } why) throw new ApiError(why);
                 return $"{q.Name} works its cards with: {QueueWith.Label(q)}.";
             });
-        Add("queue-run", "run a queue, or carry on after a pause (moving on past the card that failed), as its ▶ Run / Resume does; {pause: true} pauses it: " +
+        Add("queue-run", "run a queue, or carry on after a pause (moving on past the card that failed, starting again cards whose work Darg closing or a usage limit cut short), as its ▶ Run / Resume does; {pause: true} pauses it: " +
                          "{project, queue, pause?}. Running starts agents: only when Philip asks.", RunQueue);
         Add("queue-batch", "set how many cards a queue keeps at work at once: {project, queue, batch} (1 to 50; 1 is one at a time). With more, as soon as one leaves " +
                            "work (QA, attention, done, failed or stopped) the next waiting card with no open blocker starts.",
@@ -111,6 +111,7 @@ public partial class MainViewModel
         ["flow"] = q.Flow,
         ["doing"] = qs.Queues.FirstOrDefault(r => r.Queue == q)?.Doing,
         ["pausedOn"] = q.PausedOn,
+        ["cutShort"] = q.CutShort, // WOR-0284: held because Darg closed or a usage limit cut its work short, not by a failure
         ["cards"] = new JsonArray([.. q.Cards.Select(id => (JsonNode)new JsonObject
         {
             ["id"] = id,

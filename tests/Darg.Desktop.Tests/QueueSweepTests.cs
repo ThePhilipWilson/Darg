@@ -54,7 +54,9 @@ public class QueueSweepTests
     }
 
     /// <summary>A running queue's card cut off by Darg closing (an update, a crash) is carrying on: its agent resumes once the
-    /// boards are read (WOR-0221). Read as stopped, it paused the queue, and Resume then moved on past it while it worked.</summary>
+    /// boards are read (WOR-0221). Read as stopped, it paused the queue, and Resume then moved on past it while it worked.
+    /// Since WOR-0284 the queue itself waits for the person after Darg opens again (nothing new starts by itself), saying the
+    /// card carries on by itself, never pausing on it as a failure.</summary>
     [AvaloniaFact]
     public async Task A_card_cut_off_by_a_restart_carries_on_without_pausing_its_queue()
     {
@@ -75,9 +77,11 @@ public class QueueSweepTests
         await app.Until(() => app.Agents.ForCard(first.Id) is { State: AgentState.Working }, "the cut-off agent to carry on");
         await DargApp.Settle(1500);
         var q = Queue(app, "Night");
-        Assert.False(q.Paused, $"the queue paused on a card that was carrying on: {q.Why}");
+        Assert.Null(q.PausedOn); // not paused on it as a failure: held for the person
+        Assert.True(q.CutShort, $"the queue paused on a card that was carrying on: {q.Why}");
         Assert.Null(app.Agents.ForCard(second.Id));
-        Assert.Contains($"{first.Id} is being worked on", Lane(app, "Night").Doing);
+        Assert.Contains($"{first.Id} carries on by itself", Lane(app, "Night").Doing);
+        Assert.Equal(QueueRun.HeldText(q), Lane(app, "Night").Doing);
         turns.Release();
         Assert.Equal("", app.Crashes());
     }

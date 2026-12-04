@@ -597,7 +597,8 @@ public partial class AgentsViewModel : ObservableObject
         agent.ProjectName ??= project.Name;
         agent.ProjectId ??= project.Id;
         agent.QueueOf ??= card => QueueOf?.Invoke(card); // read as each turn ends, for the token ledger (WOR-0249)
-        agent.AutoContinue ??= () => project.AutoContinue == true; // read as a turn stops on the usage limit (WOR-0271)
+        // read as a turn stops on the usage limit: the project's auto-continue (WOR-0271), or a queue's card (WOR-0284)
+        agent.AutoContinue ??= () => project.AutoContinue == true || agent.CardId is { } card && QueueOf?.Invoke(card) is not null;
         if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
@@ -1436,8 +1437,9 @@ public partial class AgentViewModel : ObservableObject
 
     /// <summary>How often an agent waiting for the reset looks at the clock (tests shorten it).</summary>
     public static TimeSpan ResetTick { get; set; } = TimeSpan.FromSeconds(20);
-    /// <summary>Whether its project has auto-continue on (WOR-0271, set by the list that owns it), asked when a turn stops on
-    /// the limit: on, it waits for the reset and carries on by itself without Continue after reset being pressed.</summary>
+    /// <summary>Whether it carries on by itself after a usage limit (set by the list that owns it): its project has
+    /// auto-continue on (WOR-0271), or a queue started its card (WOR-0284: a queue runs unattended, as a flow does). Asked
+    /// when a turn stops on the limit: true, it waits for the reset and carries on without Continue after reset being pressed.</summary>
     public Func<bool>? AutoContinue { get; set; }
 
     UsageLimited? _rejected;          // a rate_limit_event this turn that said the limit is hit
@@ -1839,8 +1841,30 @@ public partial class AgentViewModel : ObservableObject
 
     bool WasCutOff() =>
         !OnOtherMachine && Purpose is AgentPurposes.Work or AgentPurposes.Rework && CardId is not null && SessionId is not null
-        && Items.Count > 0 && !FinishedTurn && !EndedInError
+        && CutMidTurn;
+
+    /// <summary>Saved with its transcript stopping mid-turn: Darg closed, crashed or updated under it (no "Turn done", no
+    /// error, not closed on purpose by Close or Fettle), whatever kind of agent it is.</summary>
+    public bool CutMidTurn => State == AgentState.Saved && Items.Count > 0 && !FinishedTurn && !EndedInError
         && !(Items[^1] is NoteItem { Bad: false } n && n.Text.StartsWith("Session closed", StringComparison.Ordinal));
+
+    /// <summary>Its last turn stopped on a usage limit: known while the session lasts (<see cref="LimitHit"/>), and read from
+    /// the transcript after a restart (the limit's words last, as a reply or an error note), since only a wait set to carry
+    /// on is saved.</summary>
+    public bool StoppedOnLimit => LimitHit
+        || State is AgentState.Saved or AgentState.Idle
+        && Items.LastOrDefault(i => !(i is NoteItem { Bad: false } c && ClosedAfterTurn(c.Text))) switch
+        {
+            NoteItem { Bad: true } n => UsageLimit.IsLimit(n.Text),
+            TextItem t => UsageLimit.IsLimit(t.Text),
+            _ => false,
+        };
+
+    /// <summary>Its work on its card was cut short without failing (WOR-0284), as a queue reads it: not live, and stopped on
+    /// a usage limit with nothing set to carry it on, cut off mid-turn by Darg closing (and not about to be resumed), cut
+    /// off again on the turn Darg resumed it for, or a flow's stage whose flow ended with Darg.</summary>
+    public bool CutShort => !IsLiveOnCard && !CutOff && !Gone
+        && (StoppedOnLimit || LeftCutOff || CutMidTurn || Purpose == AgentPurposes.Flow && Flow is null);
 
     /// <summary>See to a cut-off agent once its card's place is known: resume its session (its card still being worked, and
     /// not resumed by Darg already on the turn that was cut off), leave it saved and listed (it was), or let it go as a

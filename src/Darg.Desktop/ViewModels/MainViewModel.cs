@@ -53,7 +53,7 @@ public partial class MainViewModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         SyncedProjects.WriteLater(config);
         InstanceFile = InstanceConfig.FilePath();
-        foreach (var p in config.Projects) Projects.Add(Make(p));
+        foreach (var p in config.Projects) Projects.Add(Make(p, opening: true));
         Mascot = new MascotViewModel(config.Projects) { Context = Where };
         Mascot.Restore();
         Usage.OptimiseChanged = on => { if (!_optimiseFromDisk) SetOptimiseTokens(on); };
@@ -248,9 +248,11 @@ public partial class MainViewModel : ObservableObject
         _ = project.Artifacts.Show(file);
     }
 
-    ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null)
+    /// <param name="opening">Darg is opening, not making a project again while it runs: its queues that were running when
+    /// Darg closed wait for the person (WOR-0284).</param>
+    ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(p, consoles);
+        var vm = new ProjectViewModel(p, consoles, opening);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
@@ -839,7 +841,7 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(ProjectConfig config, ConsolesViewModel? consoles = null)
+    public ProjectViewModel(ProjectConfig config, ConsolesViewModel? consoles = null, bool opening = false)
     {
         Config = config;
         Brush = Color.TryParse(config.Color, out var c) ? new SolidColorBrush(c) : Brushes.Orange;
@@ -1192,7 +1194,7 @@ public partial class ProjectViewModel : ObservableObject
                 Board.ReloadAll(); // the lock shows at once, not when the agent's state next changes
             };
             // WOR-0212: named queues of cards, worked one at a time; the next starts as the one before finishes
-            Queues = new QueuesViewModel(config, Agents)
+            Queues = new QueuesViewModel(config, Agents, opening: opening)
             {
                 Start = id => Board.StartQueued(id), StartWith = Board.StartQueued, Changed = Board.ReloadAll,
                 // WOR-0220: a queue's lane draws its cards' own tiles, and a card on a board not showing opens by id
