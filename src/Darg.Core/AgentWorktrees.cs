@@ -169,10 +169,10 @@ public static partial class AgentWorktrees
         if (Held(w.Path)) return new(w.Name, w.Card, "in use: a program has a file open in it or is working there") { InUse = true };
         // deleting a whole checkout takes a while on a busy disk: git deletes the folder first and forgets the worktree
         // after, so one ended between the two leaves git listing a folder that's gone, which prune then forgets
-        var gone = CardTravel.Git(repo, RemoveWait, "worktree", "remove", w.Path);
+        var gone = CardTravel.Git(repo, RemoveWait, "-c", "core.longpaths=true", "worktree", "remove", w.Path);
         if (!Directory.Exists(w.Path))
         {
-            if (Registered(repo, includeMissing: true).Any(r => r.Path.Equals(w.Path, Cmp))) CardTravel.Git(repo, "worktree", "prune");
+            ForgetGone(repo, w.Path);
             return null;
         }
         // git stopped partway (a file held after all) or refused: what's left without a .git is a leftover, deleted as far as it goes
@@ -224,6 +224,29 @@ public static partial class AgentWorktrees
             if (Remove(repo, w) is { } k) kept.Add(k); else removed.Add(w.Name);
         }
         return new(removed, kept, deleted, held);
+    }
+
+    /// <summary>git still lists a worktree whose folder is gone (a removal ended between deleting the folder and forgetting
+    /// it): drop that one entry, its folder under the repo's <c>.git/worktrees</c>. Never <c>git worktree prune</c>, which
+    /// acts on every worktree of the repo, the project's <c>.darg</c> among them. Nothing is done while the folder exists.</summary>
+    public static void ForgetGone(string repo, string tree)
+    {
+        if (Directory.Exists(tree)) return;
+        var common = CardTravel.Git(repo, "rev-parse", "--git-common-dir").Output.Trim();
+        if (common.Length == 0) return;
+        var admin = Path.Combine(Path.IsPathRooted(common) ? common : Path.Combine(repo, common), "worktrees");
+        if (!Directory.Exists(admin)) return;
+        var want = Norm(Path.Combine(tree, ".git"));
+        foreach (var entry in SafeDirs(admin))
+        {
+            try
+            {
+                var gitdir = Path.Combine(entry, "gitdir");
+                if (!File.Exists(gitdir) || !Norm(File.ReadAllText(gitdir).Trim()).Equals(want, Cmp)) continue;
+                DeleteTree(entry);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>The worktrees folder's size: every file under it (links not followed) and its folders.</summary>

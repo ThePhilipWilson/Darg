@@ -194,6 +194,39 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.Contains(swept.Kept, k => k.Name == "check"); // and its own work keeps it
     }
 
+    /// <summary>A removal that ended between deleting the folder and forgetting it: that one entry goes, and another
+    /// worktree whose folder can't be seen (a .darg on a drive not mounted, say) keeps its own, as prune wouldn't.</summary>
+    [Fact]
+    public void A_gone_worktrees_entry_alone_is_forgotten()
+    {
+        var gone = Add("wor-0015");
+        var elsewhere = Path.Combine(_dir, "elsewhere");
+        Git(_repo, "worktree", "add", "-q", "--detach", elsewhere, "HEAD");
+        AgentWorktrees.DeleteTree(gone);
+        AgentWorktrees.DeleteTree(elsewhere);
+
+        AgentWorktrees.ForgetGone(_repo, gone);
+
+        var listed = Git(_repo, "worktree", "list", "--porcelain");
+        Assert.DoesNotContain("wor-0015", listed);
+        Assert.Contains("elsewhere", listed);
+    }
+
+    /// <summary>Never a repo-wide prune (WOR-0275, the briefing's rule for .darg): it acts on every worktree of the repo.</summary>
+    [Fact]
+    public void Darg_never_runs_git_worktree_prune()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "Darg.sln"))) d = d.Parent;
+        Assert.NotNull(d);
+        var calls = Directory.EnumerateFiles(Path.Combine(d!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .SelectMany(f => File.ReadLines(f).Select((l, i) => (f, i, l)))
+            .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.l, "\"worktree\"\\s*,\\s*\"prune\""))
+            .Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}").ToList();
+        Assert.Empty(calls);
+    }
+
     [Fact]
     public void A_folder_with_a_git_of_its_own_is_no_leftover()
     {

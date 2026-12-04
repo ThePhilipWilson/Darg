@@ -45,7 +45,7 @@ public static class CardWorktree
         // WOR-0275: git deletes what it can and forgets the worktree even when a held file stops it partway, which left
         // half-deleted folders no one cleaned up; so nothing is touched while anything holds it (the sweep tries again)
         if (AgentWorktrees.Held(tree)) return new(false, $"{rel} stays for now: a program has a file open in it. Darg removes it once nothing holds it.");
-        var gone = CardTravel.Git(repo, "worktree", "remove", "--force", rel);
+        var gone = CardTravel.Git(repo, "-c", "core.longpaths=true", "worktree", "remove", "--force", rel);
         if (Directory.Exists(tree)) // a path too long for git (deep node_modules, build output), or a held file
         {
             try { DeleteTree(tree); }
@@ -60,7 +60,9 @@ public static class CardWorktree
             : new(true, $"Removed the worktree {rel}; branch {branch} stays.");
     }
 
-    static void Prune(string repo, string tree) => CardTravel.Git(repo, "worktree", "prune");
+    /// <summary>git's entry for the worktree, once its folder is gone: that entry alone (WOR-0275), never a repo-wide
+    /// <c>git worktree prune</c>, which would reach the project's <c>.darg</c> too.</summary>
+    static void Prune(string repo, string tree) => AgentWorktrees.ForgetGone(repo, tree);
 
     static bool Listed(string repo, string tree) =>
         CardTravel.Git(repo, "worktree", "list", "--porcelain").Output.Split('\n')

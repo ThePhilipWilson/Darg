@@ -38,11 +38,13 @@ public static class QaWorktrees
         {
             var why = Unsafe(tree);
             if (why is not null) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder}: {why}."); continue; }
-            var gone = CardTravel.Git(repo, "worktree", "remove", tree);
+            // WOR-0275: a held file stops git partway, leaving a half-deleted folder git has forgotten; the sweep takes it later
+            if (AgentWorktrees.Held(tree)) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder} for now: a program has a file open in it."); continue; }
+            var gone = CardTravel.Git(repo, "-c", "core.longpaths=true", "worktree", "remove", tree);
             if (gone.Code == 0) removed.Add(tree);
             else kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder}: {FirstLine(gone.Output)}");
+            AgentWorktrees.ForgetGone(repo, tree); // its entry alone, never a repo-wide prune (WOR-0275)
         }
-        CardTravel.Git(repo, "worktree", "prune");
         // the folder goes once nothing is left in it (an empty one or one of leftover build output is not worth keeping)
         try { if (kept.Count == 0 && Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }
