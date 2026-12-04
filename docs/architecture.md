@@ -64,7 +64,7 @@ What it covers:
 
 - **Looking**: `projects`, `where` (what Philip is looking at), `show` (bring up a card, doc, section, agent or artifact), `overview` (column counts, working agents, newest artifacts, unread reports, per-repo branch and recent commits).
 - **Cards**: `cards` and `card` (list and read across boards, joined with agents: `column` takes a name or `qa`/`attention`/`done`, `agent` is `none`/`live`/`any`), `boards`, `new-card` (answers with a ready card link), `move-card`.
-- **Card work**: `work-on`, `work-all`, `qa-all`, `improve-card`, `send-back`, `decide`, `to-attention` ([cards-and-qa.md](cards-and-qa.md)).
+- **Card work**: `work-on`, `work-all`, `run-qa`, `qa-all`, `improve-card`, `send-back`, `decide`, `to-attention` ([cards-and-qa.md](cards-and-qa.md)).
 - **Agents**: `agents`, `agent`, `start-agent`, `say`, `close-agents`, `forget-agents`.
 - **Flows and commands**: `flows`, `new-flow`, `run-flow`, `run-command`.
 - **Reading for the phone**: `notes`, `docs`, `doc`, `reports`, `report` (read-only, AND-0008).

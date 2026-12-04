@@ -829,7 +829,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var kind = BulkKindOf(listId);
         var lists = BulkStart.Sources(listId, _board.Columns);
         return Lists.Where(l => lists.Contains(l.Id)).SelectMany(l => l.Cards)
-            .Where(c => kind == BulkStart.Kind.Qa ? c.ShowRunQa : kind == BulkStart.Kind.Improve ? c.ShowImprove : c.CanStart).DistinctBy(c => c.Id).ToList();
+            .Where(c => kind == BulkStart.Kind.Qa ? c.QaOffered : kind == BulkStart.Kind.Improve ? c.ShowImprove : c.CanStart).DistinctBy(c => c.Id).ToList();
     }
 
     public BulkStart.Kind BulkKindOf(string listId) => _board is null ? BulkStart.Kind.None : BulkStart.For(listId, _board.Columns);
@@ -864,7 +864,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (cards.Count == 0)
         {
             _notice = kind == BulkStart.Kind.Qa
-                ? busy.Count > 0 ? "Nothing to QA: " + BulkStart.LeftOutBusy(busy) + " (Run QA on one to start it anyway)" : "Nothing to QA: every card in QA has a QA agent on it"
+                ? busy.Count > 0 ? "Nothing to QA: " + BulkStart.LeftOutBusy(busy)
+                    // WOR-0283: Run QA on one starts past a QA agent waiting on a task, never past another agent
+                    + (busy.All(b => OtherThanQaOn(b.Id) is null) ? " (Run QA on one to start it anyway)" : "") : "Nothing to QA: every card in QA has a QA agent on it"
                 : kind == BulkStart.Kind.Improve ? "Nothing to improve: every thin card here has an agent on it, or none is thin"
                 : blocked.Count > 0 ? "Nothing to start: " + BlockedStart.LeftOut(blocked) + " (Work on one to start it anyway)"
                 : "Nothing to start: every card here has an agent on it";
@@ -878,8 +880,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var failed = new List<(string Id, string Why)>();
         foreach (var card in cards)
         {
-            try { if (kind == BulkStart.Kind.Improve) StartImprove(card); else StartQa(card); }
+            string? refused = null;
+            try { if (kind == BulkStart.Kind.Improve) StartImprove(card); else refused = StartQa(card); }
             catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
+            if (refused is not null) { failed.Add((card.Id, refused)); continue; }
             if (kind == BulkStart.Kind.Improve ? AgentFor?.Invoke(card.Id) is not null : QaRunning?.Invoke(card.Id) == true) started.Add(card.Id);
             else failed.Add((card.Id, kind == BulkStart.Kind.Improve ? "no agent started" : "no QA agent started"));
         }
@@ -1156,6 +1160,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <paramref name="force"/> (its Start anyway).</summary>
     public void StartWork(CardViewModel card, bool force = false)
     {
+        // WOR-0283: never beside a live agent, a QA one above all (force is for blockers, not this); a tile built before the
+        // agent started may still offer the button
+        if (WorkRefusal(card.Id) is { } busy) { _notice = busy; Apply(); return; }
         // in QA, Work on only gets the result running to try: nothing new is built, so a blocker doesn't hold it
         if (!force && !InQa(card.Card) && OpenBlockers(card.Card, fresh: true) is { Count: > 0 } open)
         {
@@ -1423,6 +1430,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void StartWork(Card card, IReadOnlyList<string> alongside, bool show, bool reload, string? profile = null, bool useDefaultFlow = false)
     {
         if (Folder is null || _board is null || WorkOn is null) return;
+        if (WorkRefusal(card.Id) is { } busy) throw new InvalidOperationException(busy); // WOR-0283: Work All names it
         // started with no flow or profile named, a card being worked runs the project's default flow (WOR-0268); a card in QA
         // or sent back keeps its own agent (the check, the rework), and a flow that isn't there leaves the plain agent
         if (useDefaultFlow && profile is null && RunFlow is not null && !InQa(card) && !InRework(card)
@@ -1441,14 +1449,54 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         else if (reload) Reload();
     }
 
-    /// <summary>Run QA on a card in QA: an agent checks it from the How to check section. The card stays where it is.</summary>
-    public void StartQa(CardViewModel card) => StartQa(card.Card);
-
-    void StartQa(Card card)
+    /// <summary>Run QA on a card in QA: an agent checks it from the How to check section. The card stays where it is.
+    /// Refused while another agent is live on it (WOR-0283), said in the status line; returns why, or null once started.</summary>
+    public string? StartQa(CardViewModel card)
     {
-        if (Folder is null || RunQa is null) return;
+        if (StartQa(card.Card) is not { } why) return null;
+        _notice = why;
+        Apply();
+        return why;
+    }
+
+    /// <summary>Starts a QA agent on the card, or says why it can't (<see cref="QaRefusal"/>).</summary>
+    string? StartQa(Card card)
+    {
+        if (Folder is null || RunQa is null) return "This board can't start agents.";
+        if (QaRefusal(card.Id) is { } why) return why;
         if (Root.Editor?.CardId == card.Id) Root.Editor = null;
         RunQa(card, Path.GetFullPath(Path.Combine(Folder, "items", card.File)));
+        return null;
+    }
+
+    /// <summary>The agents live on the card now (<see cref="AgentViewModel.IsLiveOnCard"/>).</summary>
+    IReadOnlyList<AgentViewModel> LiveOn(string cardId) =>
+        CardAgents is { } all ? [.. all(cardId).Where(a => a.IsLiveOnCard)] : AgentFor?.Invoke(cardId) is { } a ? [a] : [];
+
+    static string Named(AgentViewModel a) => $"\"{a.Name}\" (id {a.Id}, {a.StateText})";
+
+    /// <summary>A live agent on the card that isn't a QA one (a work, rework, Improve or flow agent), or null: a card never
+    /// has a QA agent and another agent live at once (WOR-0283), so Run QA waits for it.</summary>
+    public AgentViewModel? OtherThanQaOn(string cardId) => LiveOn(cardId).FirstOrDefault(a => a.Purpose != AgentPurposes.Qa);
+
+    /// <summary>Why Run QA can't start on the card now, or null (WOR-0283): another agent is live on it, or a QA agent is
+    /// already at work (WOR-0110; one whose turn ended doesn't count).</summary>
+    public string? QaRefusal(string cardId)
+    {
+        if (OtherThanQaOn(cardId) is { } other) return $"{cardId} has an agent on it: {Named(other)}. Run QA once it has finished.";
+        if (QaRunning?.Invoke(cardId) == true)
+            return LiveOn(cardId).FirstOrDefault(a => a.Purpose == AgentPurposes.Qa) is { } qa
+                ? $"{cardId} already has a QA agent on it: {Named(qa)}." : $"{cardId} already has a QA agent on it.";
+        return null;
+    }
+
+    /// <summary>Why Work on (or a flow, or a queue) can't start on the card now, or null (WOR-0283): an agent is live on it,
+    /// a QA agent saying so first, since a card is never worked on and checked at once.</summary>
+    public string? WorkRefusal(string cardId)
+    {
+        var live = LiveOn(cardId);
+        if (live.FirstOrDefault(a => a.Purpose == AgentPurposes.Qa) is { } qa) return $"{cardId} has a QA agent on it: {Named(qa)}. Work on it once QA has finished.";
+        return live.FirstOrDefault() is { } any ? $"{cardId} already has an agent: {Named(any)}." : null;
     }
 
     /// <summary>Improve a card (WOR-0073): an agent fills its description out, asking first if the words are
@@ -1471,6 +1519,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void StartFlow(Card card, Flow flow, bool show)
     {
         if (Folder is null || _board is null || RunFlow is null) return;
+        if (WorkRefusal(card.Id) is { } busy) { _notice = busy; Apply(); return; } // WOR-0283
         var working = _board.Columns.FirstOrDefault(c => c.Name.Equals("In Progress", StringComparison.OrdinalIgnoreCase)) ?? _board.Columns.FirstOrDefault();
         var place = BoardStore.PlaceOf(card.Status, _board.Columns);
         RunFlow(card, Path.GetFullPath(Path.Combine(Folder, "items", card.File)), flow, show);
@@ -1832,8 +1881,12 @@ public sealed partial class CardViewModel : ObservableObject
 
     /// <summary>A QA agent was running on the card when this was built (its context menu's Run QA depends on it).</summary>
     public bool QaWasRunning { get; }
-    /// <summary>The card is in QA and no QA agent is running on it: its tile shows Run QA, as the panel and menu do.</summary>
+    /// <summary>The card is in QA, no QA agent is running on it and no other agent is live on it (WOR-0283): its tile shows
+    /// Run QA, as the panel and menu do.</summary>
     public bool ShowRunQa { get; }
+    /// <summary>The card is in QA and no QA agent is running on it, whatever else is on it: QA Run All's candidates, of which
+    /// it names those with an agent still at them (WOR-0272) rather than leaving them out unsaid.</summary>
+    public bool QaOffered { get; }
     /// <summary>WOR-0172: the chips under its title, one per blocker still open (or an unknown id, or a cycle), in the Warn colour.</summary>
     public IReadOnlyList<BlockerState> BlockerChips { get; }
     public bool HasBlockers => BlockerChips.Count > 0;
@@ -1865,7 +1918,9 @@ public sealed partial class CardViewModel : ObservableObject
         RunQaCommand = new RelayCommand(() => board.StartQa(this));
         InDone = board.IsDone(card.Id);
         var inQa = board.InQa(card);
-        ShowRunQa = inQa && !QaWasRunning && !InDone;
+        QaOffered = inQa && !QaWasRunning && !InDone;
+        // WOR-0283: never beside a live work, rework or Improve agent; QA Run All names the card instead (QaOffered)
+        ShowRunQa = QaOffered && board.OtherThanQaOn(card.Id) is null;
         InQa = inQa;
         _lists = lists.ToList();
         _ = QueueKey; // what the tile's queue chips are made from, kept as built
@@ -2009,11 +2064,13 @@ public partial class CardEditor : ObservableObject
     /// <summary>The card is in the board's QA column: Work on gets it running to try, and it can be sent back.</summary>
     public bool InQa => _card is not null && _board.InQa(_card.Card);
     public bool InAttention => _card is not null && _board.InAttention(_card.Card);
-    public bool CanRunQa => InQa && _card is not null && !_card.InDone && _board.QaRunning?.Invoke(_card.Id) != true;
+    /// <summary>Run QA is offered: in QA, not done, and no agent live on it but a QA one whose turn ended (WOR-0110, WOR-0283).</summary>
+    public bool CanRunQa => InQa && _card is not null && !_card.InDone && _board.QaRefusal(_card.Id) is null;
     [RelayCommand]
     void RunQa()
     {
         if (_card is null) return;
+        if (_board.QaRefusal(_card.Id) is { } why) { Error = why; OnPropertyChanged(nameof(CanRunQa)); return; } // WOR-0283
         _board.Root.Editor = null;
         _board.StartQa(_card);
     }
@@ -2305,6 +2362,7 @@ public partial class CardEditor : ObservableObject
     void WorkOn()
     {
         if (_card is null) return;
+        if (_board.WorkRefusal(_card.Id) is { } busy) { Error = busy; OnPropertyChanged(nameof(CanWorkOn)); return; } // WOR-0283
         // a blocked card asks here first (WOR-0173); in QA, Work on only gets it running to try, so it doesn't
         if (!InQa && _board.OpenBlockers(_card.Card, fresh: true) is { Count: > 0 } open) { BlockedAsk = BlockedStart.Question(open); return; }
         _board.Root.Editor = null;

@@ -20,7 +20,7 @@ public sealed partial class CardViewModel
         if (startable.Count > 0)
             menu.Add(many ? new($"▶ Work on {startable.Count} with agents", Board.WorkOnPickedCommand)
                 : new(InQa ? "▶ Get it running for me to try" : "Work on this with an agent", WorkOnCommand));
-        var qa = cards.Where(c => c.InQa && !c.InDone && !c.QaWasRunning).ToList();
+        var qa = cards.Where(c => c.ShowRunQa).ToList(); // WOR-0283: not beside another live agent
         if (qa.Count > 0)
             menu.Add(new(many ? $"🧪 Run QA on {qa.Count} (an agent each checks it)" : "🧪 Run QA (an agent checks it)",
                 new RelayCommand(() => { foreach (var c in qa) c.Board.StartQa(c); })));

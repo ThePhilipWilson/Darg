@@ -53,6 +53,7 @@ public partial class MainViewModel
         Add("start-agent", "start an agent in a project with a prompt: {project, prompt, cwd?, name?}. Returns its id. It costs a session: only when Philip asks.", StartAgent);
         Add("work-on", "start an agent on a board card, as the card's Work on button does (moves it to In Progress): {project, card}, or on several at once as ▶ Work on N does: {project, cards} (a list, or ids separated by spaces). A card blocked by one not yet in QA or done is refused (left out of several) unless force: true. Only when Philip asks.", WorkOn);
         Add("work-all", "start an agent on every card in the shown board's In Progress, a To Do and the backlog with none on it, moving them to In Progress, as In Progress's ▶ Work All does (no asking first): {project}. Cards blocked by one not yet in QA or done are left out and named unless force: true. Only when Philip asks.", a => BulkApi(a, BulkStart.Kind.Work));
+        Add("run-qa", "run QA on one board card in its QA column, as the card's 🧪 Run QA does (an agent checks it from its How to check section; the card stays in QA): {project, card}. Refused, naming the agent, while another agent is live on the card or a QA agent is at work on it. Only when Philip asks.", RunQaApi);
         Add("qa-all", "run QA on every card in the shown board's QA column with no QA agent on it, as its 🧪 QA Run All does (no asking first): {project}. Cards whose agent is still working, asking or waiting on a background task are left out and named. Only when Philip asks.", a => BulkApi(a, BulkStart.Kind.Qa));
         Add("improve-card", "start an agent that fills a thin card out (what's wanted, where in the code, done when), asking Philip first if its words are unclear; the card's Improve button: {project, card}, or an agent each on several at once as ✦ Improve N does: {project, cards} (a list, or ids separated by spaces). Only when Philip asks.", ImproveCard);
         Add("send-back", "send a card in the QA column back with what's wrong, as its panel's Send back does: {project, card, notes}. The notes go into the card " +
@@ -406,13 +407,28 @@ public partial class MainViewModel
         if (a.Get("cards") is not null) return p.Board.WorkOnCards(a.List("cards"), force);
         var id = a.Need("card");
         if (p.Board.Show(id) is not { } card) throw new ApiError($"No card {id} on {p.Name}'s boards.");
-        if (p.Agents.ForCard(id) is { } busy) throw new ApiError($"{id} already has an agent: \"{busy.Name}\" (id {busy.Id}, {busy.StateText}).");
+        if (card.Board.WorkRefusal(id) is { } busy) throw new ApiError(busy); // WOR-0283: a QA agent on it says so
         // WOR-0173: a card waiting on another not yet in QA or done isn't started unless told to
         // the card's own row (WOR-0214): with All showing, the board picked underneath may be another
         if (!force && !card.Board.InQa(card.Card) && card.Board.OpenBlockers(card.Card, fresh: true) is { Count: > 0 } open)
             throw new ApiError(BlockedStart.Refusal(card.Id, open));
         card.Board.StartWork(card, force: true);
         return p.Agents.ForCard(id) is { } started ? $"Started \"{started.Name}\" (id {started.Id}) on {id}." : $"Couldn't start an agent on {id}.";
+    }
+
+    /// <summary>The API's run-qa (WOR-0283): Run QA on one card, as its 🧪 Run QA does, refused while another agent is live
+    /// on it or a QA agent is at work on it, the refusal naming that agent.</summary>
+    string RunQaApi(ApiArgs a)
+    {
+        var p = FindProject(a);
+        if (p.Board is null || p.Agents is null) throw new ApiError($"{p.Name} needs a board and agents for that.");
+        var id = a.Need("card");
+        if (p.Board.Show(id) is not { } card) throw new ApiError($"No card {id} on {p.Name}'s boards.");
+        if (!card.InQa) throw new ApiError($"{id} isn't in its board's QA column: Run QA checks a card there.");
+        if (card.InDone) throw new ApiError($"{id} is done: move it out first to check it again.");
+        if (card.Board.StartQa(card) is { } why) throw new ApiError(why);
+        return p.Agents.Agents.FirstOrDefault(x => x.CardId == id && x.Purpose == AgentPurposes.Qa && x.IsLiveOnCard) is { } qa
+            ? $"Started \"{qa.Name}\" (id {qa.Id}) checking {id}." : $"Couldn't start a QA agent on {id}.";
     }
 
     string BulkApi(ApiArgs a, BulkStart.Kind kind)
@@ -819,6 +835,7 @@ public partial class MainViewModel
         if (a.Get("card") is { } id)
         {
             if (p.Board?.Show(id) is not { } card) throw new ApiError($"No card {id} on {p.Name}'s boards.");
+            if (card.Board.WorkRefusal(id) is { } busy) throw new ApiError(busy); // WOR-0283
             card.Board.StartFlow(card, flow);
             return $"Running {flow.Name} on {id}.";
         }
