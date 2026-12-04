@@ -92,6 +92,44 @@
     <Style Selector="TextBlock.statehead.working"><Setter Property="Foreground" Value="{DynamicResource Ok}"/></Style>
     <Style Selector="TextBlock.statehead.needs"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
     <Style Selector="TextBlock.statehead.failed"><Setter Property="Foreground" Value="{DynamicResource Bad}"/></Style>
+    <!-- WOR-0282: a queued card's ghost in its own column, faded; its tile is in the queue's lane -->
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+      <Setter Property="Opacity" Value="0.5"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.ghost:pointerover"><Setter Property="Opacity" Value="0.85"/></Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <!-- WOR-0282: a lane tile's column, large, and whether its card is finished (green, a tick) or needs more work (amber, ↩) -->
+    <Style Selector="Border.laneitem">
+      <Setter Property="BorderThickness" Value="0,3,0,0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="0,4,0,0"/>
+    </Style>
+    <Style Selector="Border.laneitem.finished"><Setter Property="BorderBrush" Value="{DynamicResource Ok}"/></Style>
+    <Style Selector="Border.laneitem.needswork"><Setter Property="BorderBrush" Value="{DynamicResource Warn}"/></Style>
+    <Style Selector="Border.colpill">
+      <Setter Property="Background" Value="{DynamicResource Panel2}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="6,1"/>
+    </Style>
+    <Style Selector="Border.lanemark"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="7,1"/></Style>
+    <Style Selector="Border.lanemark.finished"><Setter Property="Background" Value="{DynamicResource Ok}"/></Style>
+    <Style Selector="Border.lanemark.needswork"><Setter Property="Background" Value="{DynamicResource Warn}"/></Style>
+    <Style Selector="Border.lanemark TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Bg}"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
   </UserControl.Styles>
   <UserControl.Resources>
     <!-- a card's tile, in a list or in one of its state sub-columns (WOR-0214) -->
@@ -425,7 +463,8 @@
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:QueueCardViewModel">
-                            <StackPanel Width="250" Spacing="2" Opacity="{Binding Fade}">
+                            <Border Width="250" Classes="laneitem" Classes.finished="{Binding IsFinished}" Classes.needswork="{Binding NeedsWork}">
+                            <StackPanel Spacing="2" Opacity="{Binding Fade}">
                               <DockPanel>
                                 <Border DockPanel.Dock="Left" Background="{DynamicResource Accent}" CornerRadius="9" MinWidth="18" Height="18" Padding="5,0" Margin="0,0,6,0"
                                         VerticalAlignment="Center" ToolTip.Tip="Its place in the queue">
@@ -439,11 +478,20 @@
                                   <Button Classes="head" Opacity="1" Content="✕" Command="{Binding RemoveCommand}" ToolTip.Tip="Take it out of the queue: it goes back to its list"
                                           AutomationProperties.Name="{Binding Id, StringFormat='Take {0} out'}"/>
                                 </StackPanel>
-                                <StackPanel VerticalAlignment="Center">
-                                  <TextBlock Classes="dim" FontSize="10" Text="{Binding Where}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Where}"/>
-                                  <TextBlock Classes="dim" Classes.bad="{Binding IsFailed}" FontSize="10" Text="{Binding State}"/>
-                                </StackPanel>
+                                <!-- WOR-0282: its column, large enough to read across the lane -->
+                                <Border Classes="colpill" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip.Tip="{Binding Where, StringFormat='In {0}'}">
+                                  <TextBlock Text="{Binding Column}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                             AutomationProperties.Name="{Binding Column, StringFormat='Column {0}'}"/>
+                                </Border>
                               </DockPanel>
+                              <StackPanel Orientation="Horizontal" Spacing="6" Margin="24,0,0,0">
+                                <Border Classes="lanemark" Classes.finished="{Binding IsFinished}" Classes.needswork="{Binding NeedsWork}" IsVisible="{Binding HasMark}"
+                                        VerticalAlignment="Center" ToolTip.Tip="{Binding MarkTip}">
+                                  <TextBlock Text="{Binding MarkText}" AutomationProperties.Name="{Binding MarkText}"/>
+                                </Border>
+                                <TextBlock Classes="dim" FontSize="10" Text="{Binding BoardName}" VerticalAlignment="Center" ToolTip.Tip="Its board"/>
+                                <TextBlock Classes="dim" Classes.bad="{Binding IsFailed}" FontSize="10" Text="{Binding State}" VerticalAlignment="Center"/>
+                              </StackPanel>
                               <!-- the board's own tile when its board is on screen; else a plain one that opens the card -->
                               <ContentControl Content="{Binding Tile}" ContentTemplate="{StaticResource CardTile}" IsVisible="{Binding HasTile}"/>
                               <Button IsVisible="{Binding NoTile}" Command="{Binding OpenCommand}" Classes="enlarge" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -469,6 +517,7 @@
                                 </Border>
                               </Button>
                             </StackPanel>
+                            </Border>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
@@ -592,6 +641,30 @@
                                IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                   </StackPanel>
                 </Border>
+                <!-- WOR-0282: the list's queued cards as faded ghosts, split by state or not; each opens its card, and none is
+                     picked, dragged or counted (the tile itself is in the queue's lane above the board) -->
+                <ScrollViewer DockPanel.Dock="Top" IsVisible="{Binding HasGhosts}" MaxHeight="160" VerticalScrollBarVisibility="Auto" Padding="8,8,8,0">
+                  <ItemsControl ItemsSource="{Binding Ghosts}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GhostTile">
+                        <Button Classes="ghost" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}"
+                                AutomationProperties.Name="{Binding Id, StringFormat='Open queued {0}'}">
+                          <StackPanel Spacing="1">
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Right" Text="{Binding QueueText}" FontSize="10" Foreground="{DynamicResource Accent}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Classes="dim mono" FontSize="11" Text="{Binding Id}" VerticalAlignment="Center"/>
+                                <TextBlock Classes="dim" FontSize="10" Text="{Binding Tile.BoardName}" IsVisible="{Binding Tile.ShowsBoard}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                              </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
                 <!-- WOR-0222: the two ways of showing the cards share the DockPanel's last place, which is the one it
                      fills. Docked as a child before it, the plain list was only as wide as its widest card, so a column
                      of short cards drew them narrower than the rest -->

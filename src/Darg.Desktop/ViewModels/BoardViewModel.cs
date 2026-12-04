@@ -1131,6 +1131,11 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             if (oldLists.TryGetValue(id, out var list) && list.Name == name && list.IsMinimized == minimized) list.Show(cards, inList.Count - queued);
             else list = new ListViewModel(this, id, name, cards, inList.Count - queued, minimized);
             list.Kind = BoardLayouts.KindOf(_board, id);
+            // WOR-0282: and leaves a ghost in its list (through the filter, in the list's order), which opens it and is
+            // never picked, dragged or counted: the tile itself is in the lane
+            List<CardViewModel> ghosts = queued == 0 ? [] : SortOf(SelectedBoard + "/" + id).Apply(inList.Where(c => queues!.Has(c.Id) && Keep(c)))
+                .Select(c => lane.GetValueOrDefault(c.Id)).OfType<CardViewModel>().ToList();
+            list.ShowGhosts(ghosts);
             lists.Add(list);
         }
         ListSync.Sync(Lists, lists);
@@ -1721,6 +1726,18 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
 
     public string Count => Cards.Count == all ? $"{all}" : $"{Cards.Count} / {all}";
     public bool HasCards => Cards.Count > 0;
+
+    /// <summary>WOR-0282: the list's queued cards, as faded ghosts at its top (their tiles are in their queues' lanes); kept
+    /// apart from <see cref="Cards"/>, so no pick, drag, Work All or count ever takes one.</summary>
+    public ObservableCollection<GhostTile> Ghosts { get; } = [];
+    public bool HasGhosts => Ghosts.Count > 0;
+    /// <summary>Show ghosts of these lane tiles, keeping the ghost of a tile already shown.</summary>
+    public void ShowGhosts(IEnumerable<CardViewModel> tiles)
+    {
+        var want = tiles.Distinct().Select(t => Ghosts.FirstOrDefault(g => ReferenceEquals(g.Tile, t)) ?? new GhostTile(t)).ToList();
+        ListSync.Sync(Ghosts, want);
+        OnPropertyChanged(nameof(HasGhosts));
+    }
     /// <summary>Every card showing in this column is picked.</summary>
     public bool AllPicked => Cards.Count > 0 && Cards.All(c => c.IsPicked);
     /// <summary>The column's own pick button: "Pick all" here, or "Unpick" once they all are.</summary>

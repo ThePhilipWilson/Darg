@@ -142,6 +142,7 @@ public partial class BoardViewModel
             if (old.TryGetValue(name, out var list)) list.Show(cards, count);
             else list = new ListViewModel(all, name, name, cards, count);
             list.Kind = parts.Select(p => p.Kind).FirstOrDefault(k => k.Length > 0) ?? "";
+            list.ShowGhosts(parts.SelectMany(p => p.Ghosts).Select(g => g.Tile)); // WOR-0282: every board's ghosts of that list
             lists.Add(list);
         }
         ListSync.Sync(all.Lists, lists);

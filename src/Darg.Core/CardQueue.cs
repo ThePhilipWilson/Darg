@@ -596,3 +596,22 @@ public static class QueueStore
         return true;
     }
 }
+
+/// <summary>What a queue's lane tile says at a glance about where its card has got to (WOR-0282): finished, needing more
+/// work, or neither (queued, at work, in QA, waiting on the person).</summary>
+public enum LaneMark { None, Finished, NeedsWork }
+
+public static class LaneMarks
+{
+    /// <summary>Finished: in its board's done column or Completed. Needs more work: in a needs-more-work column
+    /// (<see cref="BoardColumns.IsRework"/>), or sent back from QA (it has QA notes) and not yet back in QA or waiting on
+    /// the person. Anything else, or no card, is neither.</summary>
+    public static LaneMark Of(BoardCard? c)
+    {
+        if (c is null) return LaneMark.None;
+        if (c.Done) return LaneMark.Finished;
+        if (c.InQa || c.InAttention) return LaneMark.None;
+        if (BoardColumns.IsRework(c.Column) || CardIndex.QaNotesOf(c.Card.Sections).Length > 0) return LaneMark.NeedsWork;
+        return LaneMark.None;
+    }
+}

@@ -501,5 +501,8 @@ public static class BoardColumns
     /// rework or sending back, not the last. A card agent started there is reworking it (WOR-0115).</summary>
     public static string? Rework(IReadOnlyList<Column> columns) =>
         columns.Take(Math.Max(0, columns.Count - 1))
-            .FirstOrDefault(c => Regex.IsMatch(c.Name, @"more work|rework|send back", RegexOptions.IgnoreCase))?.Name;
+            .FirstOrDefault(c => IsRework(c.Name))?.Name;
+
+    /// <summary>Whether a column of this name is a needs-more-work column (<see cref="Rework"/>'s test, by name alone).</summary>
+    public static bool IsRework(string name) => Regex.IsMatch(name, @"more work|rework|send back", RegexOptions.IgnoreCase);
 }

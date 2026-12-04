@@ -667,6 +667,22 @@ public partial class QueueCardViewModel(QueueViewModel queue, int place, string 
     public string State { get; } = state;
     /// <summary>Its board and column, "Main · QA Ready"; or that no board has it.</summary>
     public string Where => card is null ? "not on a board" : $"{card.Board} · {card.Column}";
+    /// <summary>WOR-0282: its column, drawn large on the lane tile ("not on a board" when none has it), and its board beside it.</summary>
+    public string Column => card?.Column ?? "not on a board";
+    public string BoardName => card?.Board ?? "";
+    /// <summary>WOR-0282: finished (done or Completed: a tick) or needing more work (needs-more-work column, or sent back from
+    /// QA: an amber ↩), told apart by colour and mark before any words are read.</summary>
+    public LaneMark Mark { get; } = LaneMarks.Of(card);
+    public bool IsFinished => Mark == LaneMark.Finished;
+    public bool NeedsWork => Mark == LaneMark.NeedsWork;
+    public bool HasMark => Mark != LaneMark.None;
+    public string MarkText => Mark switch { LaneMark.Finished => "✓ done", LaneMark.NeedsWork => "↩ needs work", _ => "" };
+    public string MarkTip => Mark switch
+    {
+        LaneMark.Finished => "Finished: in its board's done column or Completed",
+        LaneMark.NeedsWork => "Needs more work: in a needs-more-work column, or sent back from QA",
+        _ => "",
+    };
     public string Line => $"{Place}. {Id}  {Title}";
     public CardViewModel? Tile { get; } = tile;
     public bool HasTile => Tile is not null;
@@ -681,10 +697,12 @@ public partial class QueueCardViewModel(QueueViewModel queue, int place, string 
     public bool IsWorking => State == "working";
     /// <summary>Failed, or the card the queue paused on: shown red.</summary>
     public bool IsFailed => State is "failed" or QueueRun.StoppedHere;
-    /// <summary>Finished with (done, moved on): faded, so what's still to come stands out.</summary>
-    public double Fade => State is "done" or "moved on" ? 0.55 : 1;
+    /// <summary>Finished with (done, moved on): faded, so what's still to come stands out; a done one less, so its tick
+    /// still reads (WOR-0282).</summary>
+    public double Fade => State == "done" ? 0.8 : State == "moved on" ? 0.55 : 1;
     public bool Matches(int place, BoardCard? c, string state, CardViewModel? tile, int count, AgentViewModel? agent = null) =>
         ReferenceEquals(Agent, agent) && Place == place && State == state && Title == (c?.Card.Title ?? "") && Where == (c is null ? "not on a board" : $"{c.Board} · {c.Column}")
+        && Mark == LaneMarks.Of(c)
         && ReferenceEquals(Tile, tile) && IsLast == (place >= count);
     [RelayCommand] void Up() => queue.Up(Id);
     [RelayCommand] void Down() => queue.Down(Id);

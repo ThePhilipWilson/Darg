@@ -14,6 +14,25 @@ public sealed class CardQueueTests : IDisposable
         new(new Card(id, id + " title", column, "", "Task", [], id + ".md", "") { BlockedBy = blockedBy },
             board, column, id + ".md", column == "QA Ready", column == "For Human Attention", column == "Done");
 
+    /// <summary>WOR-0282: a lane tile's mark: finished in done, needs more work in a needs-more-work column or when sent back
+    /// from QA (its QA notes) and not yet back in QA or waiting on the person; nothing otherwise.</summary>
+    [Fact]
+    public void A_lane_mark_says_finished_or_needs_more_work()
+    {
+        var sentBack = "## QA notes\n\n### 2026-12-03 10:00\n\nThe button does nothing.";
+        BoardCard With(string column, string sections) => C("T-1", column) with { Card = C("T-1", column).Card with { Sections = sections } };
+        Assert.Equal(LaneMark.Finished, LaneMarks.Of(C("T-1", "Done")));
+        Assert.Equal(LaneMark.NeedsWork, LaneMarks.Of(C("T-1", "needs more work")));
+        Assert.Equal(LaneMark.NeedsWork, LaneMarks.Of(C("T-1", "Rework")));
+        Assert.Equal(LaneMark.NeedsWork, LaneMarks.Of(With("In Progress", sentBack)));
+        Assert.Equal(LaneMark.None, LaneMarks.Of(With("QA Ready", sentBack)));
+        Assert.Equal(LaneMark.None, LaneMarks.Of(With("For Human Attention", sentBack)));
+        Assert.Equal(LaneMark.Finished, LaneMarks.Of(With("Done", sentBack)));
+        Assert.Equal(LaneMark.None, LaneMarks.Of(C("T-1", "In Progress")));
+        Assert.Equal(LaneMark.None, LaneMarks.Of(With("Backlog", "## How to check\n\nRun it.")));
+        Assert.Equal(LaneMark.None, LaneMarks.Of(null));
+    }
+
     sealed class World
     {
         public readonly Dictionary<string, BoardCard> Cards = new(StringComparer.OrdinalIgnoreCase);

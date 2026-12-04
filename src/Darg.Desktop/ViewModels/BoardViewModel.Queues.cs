@@ -74,3 +74,16 @@ public sealed partial class CardViewModel
     public string QueueKey => _queueKey ??= Board.QueueKeyFor(Id);
     string? _queueKey;
 }
+
+/// <summary>WOR-0282: a queued card's ghost in its own column: faded, saying it is queued and where ("⏵ Travel 3"), and
+/// opening the card when clicked. Not a <see cref="CardViewModel"/>, so nothing that picks, drags, starts or counts tiles sees it.</summary>
+public sealed partial class GhostTile(CardViewModel tile)
+{
+    /// <summary>The card's own tile, in its queue's lane.</summary>
+    public CardViewModel Tile { get; } = tile;
+    public string Id => Tile.Id;
+    public string Title => Tile.Title;
+    public string QueueText => string.Join("  ", Tile.QueueChips);
+    public string Tip => $"{Id} is queued ({QueueText}): its tile is in the queue's lane above the board. Click to open it.";
+    [RelayCommand] void Open() => Tile.Board.Open(Tile);
+}
