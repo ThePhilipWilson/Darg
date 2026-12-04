@@ -1,12 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 620" width="640" height="620">
-  <g transform="translate(0 20)">
-    <g transform="translate(256 256) skewX(-14) translate(-256 -256)">
-      <rect x="163" y="93" width="348" height="438" rx="23" fill="#34c4bf"/>
-      <rect x="131" y="61" width="348" height="438" rx="23" fill="#d74f9d"/>
-    </g>
-    <g fill="#34c4bf" stroke="none" transform="translate(0 -30) translate(0 262) skewX(-14) translate(0 -262)">
-      <circle cx="305" cy="262" r="62"/><rect x="345" y="157" width="22" height="167"/>
-      <rect x="270" y="359" width="124" height="22"/><rect x="270" y="409" width="124" height="22"/>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <circle cx="262" cy="262" r="224" fill="#34c4bf"/>
+  <circle cx="238" cy="238" r="224" fill="#d74f9d"/>
+  <circle cx="226" cy="248" r="64" fill="none" stroke="#34c4bf" stroke-width="42"/>
+  <rect x="270" y="110" width="42" height="228" rx="10" fill="#34c4bf"/>
 </svg>
