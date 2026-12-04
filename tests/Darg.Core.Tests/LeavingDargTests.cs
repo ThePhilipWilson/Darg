@@ -79,6 +79,30 @@ public sealed class LeavingDargTests : IDisposable
     }
 
     [Fact]
+    public async Task The_push_waits_for_an_auto_sync_round_holding_the_sync_lock()
+    {
+        Attach();
+        ChangeAndCommitOne();
+        var before = RemoteDarg();
+
+        // an auto-sync round has the worktree: the push takes its turn after it, so neither commits under the other
+        var round = SyncLock.Take(_darg, TimeSpan.FromSeconds(5));
+        Assert.NotNull(round);
+        var push = Task.Run(() => LeavingDargStep.Push(_darg));
+        await Task.Delay(1500);
+        Assert.False(push.IsCompleted, "the push went ahead while a round held .darg");
+        Assert.Equal(before, RemoteDarg());
+
+        round.Dispose();
+        var pushed = await push.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(pushed.Done, pushed.Note);
+        Assert.Equal(Git(_darg, "rev-parse", "HEAD").Trim(), RemoteDarg());
+        Assert.Empty(Check(pushed.After));
+        using var again = SyncLock.Take(_darg, TimeSpan.Zero);
+        Assert.NotNull(again); // the push let the lock go
+    }
+
+    [Fact]
     public void A_branch_pushed_without_an_upstream_goes_back_to_the_remote_that_has_it()
     {
         Attach(pushed: "plain");

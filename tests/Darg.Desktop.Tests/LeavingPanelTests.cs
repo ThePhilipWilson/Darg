@@ -40,25 +40,15 @@ public class LeavingPanelTests
         return bare;
     }
 
-    /// <summary>The app writes its own files into .darg as it starts: commit and push them, so only the repo's lines are left.</summary>
+    /// <summary>The app writes its own files into .darg as it starts: commit and push them, so only the repo's lines are left.
+    /// Auto-sync commits and pushes there too, so this takes the sync lock its rounds take, as the leaving check does.</summary>
     static void SettleDarg(DargApp app)
     {
         var darg = Path.Combine(app.Repo, ProjectData.FolderName);
-        for (var attempt = 0; ; attempt++)
-        {
-            try // auto-sync commits there too: wait out its lock
-            {
-                Git(darg, "add", "-A");
-                if (Git(darg, "status", "--porcelain").Length > 0) Git(darg, "commit", "-q", "-m", "Darg's own files");
-                Git(darg, "push", "-q");
-                return;
-            }
-            // auto-sync pushing at the same moment moves the remote's ref under ours: "incorrect old value provided"
-            catch (InvalidOperationException e) when (attempt < 20 && (e.Message.Contains(".lock") || e.Message.Contains("incorrect old value")))
-            {
-                Thread.Sleep(500);
-            }
-        }
+        using var held = SyncLock.Take(darg, TimeSpan.FromMinutes(2)) ?? throw new InvalidOperationException("An auto-sync round held .darg for 2 minutes.");
+        Git(darg, "add", "-A");
+        if (Git(darg, "status", "--porcelain").Length > 0) Git(darg, "commit", "-q", "-m", "Darg's own files");
+        Git(darg, "push", "-q");
     }
 
     static void Commit(string repo, string file, string message)

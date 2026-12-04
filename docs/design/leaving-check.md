@@ -97,6 +97,13 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** No: it only reads, and a ⇡ Push button runs the push step (decided by agent, LEA-0005, 2026-12-02)
 
+### With auto-sync landed, how does the check's `.darg` push keep out of auto-sync's way?
+- **Take the sync lock its rounds take (`SyncLock`), the push and its reads alike**: the check's commit and push wait for a round in progress and a round waits for them, so neither commits under the other or reads the other's staged files as uncommitted. Small, in Core, and it leaves auto-sync's code alone while other cards change it.
+- **Hand auto-sync's push-now in (`dargPushNow`)**: the plan's end state, one owner of the branch, but it needs a blocking round call from Desktop that auto-sync doesn't offer yet; the lock is still right meanwhile.
+- **Leave it**: both commit `.darg` at the same moment, and the push step (the panel's ⇡ Push, the API's `push: true`) came back with ".darg has 1 change not yet committed" right after pushing it.
+
+**Answer:** Take the sync lock its rounds take (decided by agent, LEA-0005, 2026-12-04)
+
 ## Design
 
 ### What it builds on

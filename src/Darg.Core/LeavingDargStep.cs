@@ -28,6 +28,20 @@ public static class LeavingDargStep
     public static LeavingDarg Read(string folder)
     {
         if (!ProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
+        // taking the sync lock (briefly) so a round half way through (staged, not yet committed) isn't read as a change
+        using var held = SyncLock.Take(folder, ReadLockWait);
+        return ReadHeld(folder);
+    }
+
+    /// <summary>How long a read waits for an auto-sync round to let <c>.darg</c> go; after that it reads anyway.</summary>
+    public static readonly TimeSpan ReadLockWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long the push waits for an auto-sync round to let <c>.darg</c> go before saying it couldn't.</summary>
+    public static readonly TimeSpan PushLockWait = TimeSpan.FromSeconds(60);
+
+    static LeavingDarg ReadHeld(string folder)
+    {
+        if (!ProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
         var status = Repo.Status(folder);
         var branch = BranchOf(status);
         return new LeavingDarg(folder, Synced: true, status.Changed.Count, Repo.Unpushed(folder, branch) ?? 0, RemoteFor(folder, branch) is not null);
@@ -52,16 +66,27 @@ public static class LeavingDargStep
     /// does the committing and pushing and this only reads the result; else, when the branch has a remote, it commits every
     /// change with <see cref="Message"/> and pushes the branch there, never forced, signed in as <paramref name="account"/>,
     /// ended after <paramref name="wait"/> (<see cref="LeavingCheck.PushWait"/>). Nothing happens for a plain folder or a
-    /// branch with no remote. A failed or slow push is an <see cref="LeavingDargPushed.Outcome"/>, never an exception.</summary>
+    /// branch with no remote. A failed or slow push is an <see cref="LeavingDargPushed.Outcome"/>, never an exception. It holds
+    /// the sync lock (<see cref="SyncLock"/>) while it commits, pushes and reads again, as an auto-sync round does.</summary>
     public static LeavingDargPushed Push(string folder, string? account = null, TimeSpan? wait = null, Func<string, (bool Done, string Note)>? pushNow = null)
     {
-        var before = Read(folder);
-        if (!before.Synced) return new(false, ".darg isn't synced yet, so there is no branch to push.", before);
+        if (!ProjectData.IsSynced(folder)) return new(false, ".darg isn't synced yet, so there is no branch to push.", Read(folder));
         if (pushNow is not null)
         {
             var (done, note) = pushNow(folder);
             return new(done, note, Read(folder));
         }
+        // auto-sync commits and pushes this worktree too (AUT-0004): its rounds and this take turns through the sync lock,
+        // or one's commit moves HEAD under the other's and a change staged by one reads as not committed to the other
+        using var held = SyncLock.Take(folder, PushLockWait);
+        if (held is null)
+            return new(false, ".darg is still being synced by another round of Darg's, so the check didn't push it; check again in a moment.", Read(folder));
+        return PushHeld(folder, account, wait);
+    }
+
+    static LeavingDargPushed PushHeld(string folder, string? account, TimeSpan? wait)
+    {
+        var before = ReadHeld(folder);
         var branch = BranchOf(Repo.Status(folder));
         if (RemoteFor(folder, branch) is not { } target)
             return new(false, ".darg's branch has never been pushed anywhere, so Darg won't pick a remote for it.", before, branch);
@@ -72,12 +97,12 @@ public static class LeavingDargStep
         {
             var add = Git(folder, "add", "-A");
             var commit = add.Code == 0 ? Git(folder, "commit", "-q", "-m", Message(before.Changed)) : add;
-            if (commit.Code != 0) return new(false, $"Couldn't commit .darg: {FirstLine(commit.Output)}", Read(folder), branch, to);
+            if (commit.Code != 0) return new(false, $"Couldn't commit .darg: {FirstLine(commit.Output)}", ReadHeld(folder), branch, to);
         }
         var commits = Repo.Unpushed(folder, branch) ?? before.Unpushed;
         var reply = Repo.Push(folder, target.Remote, branch, target.Ref, account, wait ?? LeavingCheck.PushWait);
         var outcome = LeavingCheck.Outcome(reply);
-        var after = Read(folder);
+        var after = ReadHeld(folder);
         return outcome == LeavingCheck.PushOutcome.Pushed
             ? new(true, $"Pushed .darg to {to}.", after, branch, to, commits, outcome, reply)
             : new(false, $"Couldn't push .darg to {to}: {FirstLine(reply.Error + "\n" + reply.Output)}", after, branch, to, commits, outcome, reply);
