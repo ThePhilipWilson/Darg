@@ -64,7 +64,10 @@ public static partial class AgentWorktrees
     /// <summary>The live copy's worktree (<see cref="LiveCopy"/>): never touched.</summary>
     const string LiveName = "live";
 
-    [GeneratedRegex(@"(?<![A-Za-z])(?<p>[A-Za-z]{2,5})-?(?<n>\d{4})(?!\d)")]
+    /// <summary>How long <c>git worktree remove</c> may take: a whole checkout with its build output.</summary>
+    static readonly TimeSpan RemoveWait = TimeSpan.FromMinutes(3);
+
+    [GeneratedRegex(@"(?<![A-Za-z])(?<p>[A-Za-z]{1,5})-?(?<n>\d{4})(?!\d)")]
     private static partial Regex CardInName();
 
     /// <summary>The card a worktree's folder name is for, as agents name them: <c>wor-0275</c>, <c>qa-wor0253-mut</c>,
@@ -80,7 +83,8 @@ public static partial class AgentWorktrees
     public static string FolderOf(string repo) => Path.Combine(repo, ".claude", "worktrees");
 
     /// <summary>The worktrees git knows under <paramref name="repo"/>'s <see cref="Folder"/>.</summary>
-    public static List<AgentWorktree> Registered(string repo)
+    /// <param name="includeMissing">Also those whose folder is gone (git's to prune).</param>
+    public static List<AgentWorktree> Registered(string repo, bool includeMissing = false)
     {
         var list = new List<AgentWorktree>();
         if (!Repo.IsGit(repo)) return list;
@@ -90,7 +94,7 @@ public static partial class AgentWorktrees
         void Flush()
         {
             // a worktree whose folder is gone already is git's to prune, not ours
-            if (path is not null && Norm(path).StartsWith(root, Cmp) && Norm(path).Length > root.Length && Directory.Exists(path))
+            if (path is not null && Norm(path).StartsWith(root, Cmp) && Norm(path).Length > root.Length && (includeMissing || Directory.Exists(path)))
                 list.Add(new(Norm(path), Path.GetFileName(Norm(path)), branch, locked));
             (path, branch, locked) = (null, null, false);
         }
@@ -161,8 +165,14 @@ public static partial class AgentWorktrees
         if (w.Locked) return new(w.Name, w.Card, "locked with git worktree lock");
         if (WorkIn(w.Path, w.Branch) is { } work) return new(w.Name, w.Card, work) { HoldsWork = true };
         if (Held(w.Path)) return new(w.Name, w.Card, "in use: a program has a file open in it or is working there") { InUse = true };
-        var gone = CardTravel.Git(repo, "worktree", "remove", w.Path);
-        if (!Directory.Exists(w.Path)) return null;
+        // deleting a whole checkout takes a while on a busy disk: git deletes the folder first and forgets the worktree
+        // after, so one ended between the two leaves git listing a folder that's gone, which prune then forgets
+        var gone = CardTravel.Git(repo, RemoveWait, "worktree", "remove", w.Path);
+        if (!Directory.Exists(w.Path))
+        {
+            if (Registered(repo, includeMissing: true).Any(r => r.Path.Equals(w.Path, Cmp))) CardTravel.Git(repo, "worktree", "prune");
+            return null;
+        }
         // git stopped partway (a file held after all) or refused: what's left without a .git is a leftover, deleted as far as it goes
         if (!File.Exists(Path.Combine(w.Path, ".git")))
             return DeleteTree(w.Path) ? null : new(w.Name, w.Card, "partly removed: a program holds the rest; Darg tries again later") { InUse = true };
@@ -232,7 +242,7 @@ public static partial class AgentWorktrees
     /// <summary>The warning for <paramref name="size"/> against <paramref name="limitGb"/> (0 or less: never), or null under it.</summary>
     public static string? Warning(WorktreeSize size, double limitGb) =>
         limitGb > 0 && size.Bytes > limitGb * (1L << 30)
-            ? $"agent worktrees take {Bytes(size.Bytes)} in {size.Folders} {(size.Folders == 1 ? "folder" : "folders")}, over the {limitGb.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} GB warning"
+            ? $"agent worktrees take {Bytes(size.Bytes)} in {size.Folders} {(size.Folders == 1 ? "folder" : "folders")}, over the {Bytes((long)(limitGb * (1L << 30)))} warning"
             : null;
 
     /// <summary>A size as people read it: 107 GB, 1.5 GB, 320 MB.</summary>

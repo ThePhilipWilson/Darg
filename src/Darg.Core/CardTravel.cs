@@ -178,6 +178,9 @@ public static class CardTravel
 
     internal static (int Code, string Output) Git(string repo, params string[] args) => Git(repo, null, TimeSpan.FromSeconds(30), args);
 
+    /// <summary>git in <paramref name="repo"/>, given <paramref name="wait"/> to finish (a call that deletes a whole checkout).</summary>
+    internal static (int Code, string Output) Git(string repo, TimeSpan wait, params string[] args) => Git(repo, null, wait, args);
+
     /// <summary>git in <paramref name="repo"/>: its output, or on failure what it said on stderr then stdout.</summary>
     static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args)
     {

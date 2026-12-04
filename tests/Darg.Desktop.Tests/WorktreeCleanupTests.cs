@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Darg.Core;
@@ -11,6 +12,9 @@ public class WorktreeCleanupTests
 {
     static string MakeWorktree(DargApp app, string card)
     {
+        // build output is ignored, as a real repo's .gitignore has it: not work (the exclude file is shared by worktrees)
+        var exclude = Path.Combine(app.Repo, ".git", "info", "exclude");
+        if (!File.ReadAllText(exclude).Contains("bin/")) File.AppendAllText(exclude, "\nbin/\n.claude/worktrees/\n");
         var tree = Path.Combine(app.Repo, ".claude", "worktrees", card.ToLowerInvariant());
         DargApp.Git(app.Repo, "worktree", "add", "-q", tree, "-b", card.ToLowerInvariant(), "HEAD");
         Directory.CreateDirectory(Path.Combine(tree, "bin"));
@@ -45,7 +49,10 @@ public class WorktreeCleanupTests
             app.Main.WorktreeWarnGb = 0.000001; // a few KB: the build output is past it
 
             await FinishAgentOn(app, clean);
-            await app.Until(() => !Directory.Exists(cleanTree), "the finished card's worktree to be removed");
+            // the note is written once the removal has finished (git deletes the folder before it forgets the worktree)
+            await app.Until(() => tending.Note.Length > 0, "the finished card's worktree to be looked at");
+            Assert.False(Directory.Exists(cleanTree), $"the finished card's worktree is still there: {tending.Note} " +
+                string.Join("; ", tending.Kept.Select(k => k.Text)) + $" (agents on it: {string.Join(", ", app.Agents.Agents.Where(a => a.CardId == clean.Id).Select(a => a.State))})");
             Assert.DoesNotContain(clean.Id.ToLowerInvariant(), Git(app.Repo, "worktree", "list"));
             Assert.Contains(clean.Id.ToLowerInvariant(), Git(app.Repo, "branch", "--list", clean.Id.ToLowerInvariant())); // the branch stays
 
@@ -65,8 +72,11 @@ public class WorktreeCleanupTests
             var setup = app.Main.Setup!.Projects.Single();
             Assert.Same(tending, setup.Worktrees);
             Assert.True(setup.HasWorktrees);
-            await app.Until(() => app.Window.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>()
-                .Any(t => t.IsEffectivelyVisible && t.Text?.StartsWith("⚑ kept " + dirty.Id.ToLowerInvariant(), StringComparison.Ordinal) == true), "Setup to flag the kept worktree");
+            TextBlock? Flagged() => app.Window.GetVisualDescendants().OfType<TextBlock>()
+                .FirstOrDefault(t => t.IsEffectivelyVisible && t.Text?.StartsWith("⚑ kept " + dirty.Id.ToLowerInvariant(), StringComparison.Ordinal) == true);
+            await app.Until(() => Flagged() is not null, "Setup to flag the kept worktree");
+            Flagged()!.BringIntoView();
+            await DargApp.Settle(200);
             app.Shot("setup-worktrees");
         }
         finally { (WorktreeTending.AfterForget, WorktreeTending.Retry) = (afterForget, retry); }

@@ -44,6 +44,7 @@ public sealed class AgentWorktreesTests : IDisposable
     [InlineData("dar-0006-s", "DAR-0006")]
     [InlineData("qa-age-0003b", "AGE-0003")]
     [InlineData("lea-0005-qa", "LEA-0005")]
+    [InlineData("t-0001", "T-0001")]
     [InlineData("live", null)]
     [InlineData("b201", null)]
     public void A_worktrees_name_says_its_card(string name, string? card) => Assert.Equal(card, AgentWorktrees.CardOf(name));
