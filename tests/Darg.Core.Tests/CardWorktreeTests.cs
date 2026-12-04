@@ -87,6 +87,23 @@ public sealed class CardWorktreeTests : IDisposable
         Assert.False(Directory.Exists(tree));
     }
 
+    /// <summary>WOR-0275: a held file used to stop git partway through, leaving a half-deleted folder git had forgotten.</summary>
+    [Fact]
+    public void A_worktree_a_program_holds_stays_whole()
+    {
+        if (!OperatingSystem.IsWindows()) return; // elsewhere nothing holds a folder
+        var tree = Make();
+        using (File.Open(Path.Combine(tree, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var r = CardWorktree.Remove(_repo, "wor-0276");
+            Assert.False(r.Removed);
+            Assert.Contains("a program has a file open in it", r.Why);
+            Assert.True(File.Exists(Path.Combine(tree, ".git")), "whole, .git and all");
+            Assert.Contains(tree.Replace('\\', '/'), Git(_repo, "worktree", "list"), StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.True(CardWorktree.Remove(_repo, "wor-0276").Removed);
+    }
+
     [Fact]
     public void No_worktree_is_nothing()
     {

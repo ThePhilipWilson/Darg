@@ -42,6 +42,9 @@ public static class CardWorktree
         if (n > 0)
             return new(false, $"{rel} stays: {n} {(n == 1 ? "commit is" : "commits are")} on no other branch or remote.");
 
+        // WOR-0275: git deletes what it can and forgets the worktree even when a held file stops it partway, which left
+        // half-deleted folders no one cleaned up; so nothing is touched while anything holds it (the sweep tries again)
+        if (AgentWorktrees.Held(tree)) return new(false, $"{rel} stays for now: a program has a file open in it. Darg removes it once nothing holds it.");
         var gone = CardTravel.Git(repo, "worktree", "remove", "--force", rel);
         if (Directory.Exists(tree)) // a path too long for git (deep node_modules, build output), or a held file
         {

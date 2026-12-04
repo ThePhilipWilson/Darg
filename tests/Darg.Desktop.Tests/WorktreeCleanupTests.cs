@@ -66,8 +66,8 @@ public class WorktreeCleanupTests
             // the size, past the warning: the footer says it, and Setup shows it with the kept worktree flagged
             await tending.MeasureNow();
             Assert.NotNull(tending.Warning);
-            Assert.Contains("agent worktrees take", app.Main.FooterLine);
-            Assert.Contains("1 kept with work in them: see Setup", app.Main.FooterLine);
+            Assert.Contains("agent worktrees take", app.Project.StatusLine);
+            Assert.Contains("1 kept with work in them: see Setup", app.Project.StatusLine);
             app.Main.OpenSetupCommand.Execute(null);
             var setup = app.Main.Setup!.Projects.Single();
             Assert.Same(tending, setup.Worktrees);

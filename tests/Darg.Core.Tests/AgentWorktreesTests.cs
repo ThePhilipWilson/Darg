@@ -178,6 +178,22 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.False(Directory.Exists(leftover));
     }
 
+    /// <summary>QA agents make their worktrees under <c>qa/&lt;agent&gt;/</c> (WOR-0277): <c>qa</c> has no .git of its own
+    /// and git doesn't list it, yet it holds live worktrees, so it is no leftover.</summary>
+    [Fact]
+    public void A_folder_holding_worktrees_further_down_is_no_leftover()
+    {
+        var qa = Path.Combine(_repo, ".claude", "worktrees", "qa", "agent1", "check");
+        Git(_repo, "worktree", "add", "-q", "--detach", qa, "HEAD");
+        File.WriteAllText(Path.Combine(qa, "half-checked.txt"), "a QA agent's scratch");
+
+        var swept = SweepNow(_repo);
+
+        Assert.DoesNotContain("qa", swept.LeftoversDeleted);
+        Assert.True(File.Exists(Path.Combine(qa, "half-checked.txt")));
+        Assert.Contains(swept.Kept, k => k.Name == "check"); // and its own work keeps it
+    }
+
     [Fact]
     public void A_folder_with_a_git_of_its_own_is_no_leftover()
     {

@@ -110,18 +110,20 @@ public static partial class AgentWorktrees
     }
 
     /// <summary>Folders under the worktrees folder that git doesn't know and that have no <c>.git</c>: what's left of a
-    /// removal that stopped partway. Ones changed in the last <paramref name="age"/> are left out.</summary>
+    /// removal that stopped partway. Ones changed in the last <paramref name="age"/> are left out, and so is a folder that
+    /// holds worktrees further down (QA agents' <c>qa/&lt;agent&gt;/&lt;tree&gt;</c>, WOR-0277).</summary>
     public static List<string> Leftovers(string repo, TimeSpan? age = null)
     {
         var folder = FolderOf(repo);
         if (!Directory.Exists(folder)) return [];
-        var known = Registered(repo).Select(w => w.Path).ToHashSet(StringComparer.FromComparison(Cmp));
+        var known = Registered(repo, includeMissing: true).Select(w => w.Path).ToList();
         var before = DateTime.UtcNow - (age ?? LeftoverAge);
         var list = new List<string>();
         foreach (var dir in SafeDirs(folder))
         {
             var path = Norm(dir);
-            if (known.Contains(path) || Path.GetFileName(path).Equals(LiveName, Cmp)) continue;
+            var inside = path + Path.DirectorySeparatorChar;
+            if (known.Any(k => k.Equals(path, Cmp) || k.StartsWith(inside, Cmp)) || Path.GetFileName(path).Equals(LiveName, Cmp)) continue;
             if (File.Exists(Path.Combine(path, ".git")) || Directory.Exists(Path.Combine(path, ".git"))) continue;
             if (LastChange(path) > before) continue;
             list.Add(path);
