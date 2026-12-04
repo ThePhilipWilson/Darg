@@ -1,0 +1,81 @@
+using System.Runtime.InteropServices;
+
+namespace Darg.Core;
+
+/// <summary>Removing a card agent's worktree once its card is done (WOR-0276). Each holds a build of its own (about 1.5 GB), and
+/// they were never removed, so 126 piled up past 100 GB. A worktree goes only when it is safe: no uncommitted change (ignored
+/// build output doesn't count) and every commit already on another branch or a remote. Otherwise it stays and <see cref="Result.Why"/>
+/// says why. The branch is never deleted. Every call runs git, so off the UI thread.</summary>
+public static class CardWorktree
+{
+    /// <summary>Whether it went, and when not why (empty when there was no worktree to remove).</summary>
+    public sealed record Result(bool Removed, string Why)
+    {
+        public static readonly Result Nothing = new(false, "");
+    }
+
+    /// <summary>Remove the worktree of <paramref name="branch"/> under <paramref name="repo"/> if it is safe to.</summary>
+    public static Result Remove(string repo, string branch)
+    {
+        if (!Repo.IsGit(repo)) return Result.Nothing;
+        var rel = CardBranch.Worktree(branch);
+        var tree = Path.GetFullPath(Path.Combine(repo, rel));
+        if (!Directory.Exists(tree)) { Prune(repo, tree); return Result.Nothing; }
+        if (!Repo.IsGit(tree)) return Result.Nothing; // not a worktree: not ours to delete
+        if (!Listed(repo, tree)) return new(false, $"{rel} isn't a worktree of this repo, so it stays.");
+
+        var changed = Repo.Status(tree).Changed.Count;
+        if (changed > 0)
+            return new(false, $"{rel} stays: {changed} uncommitted {(changed == 1 ? "change" : "changes")}.");
+
+        var head = CardTravel.Git(tree, "rev-parse", "HEAD");
+        if (head.Code != 0) return new(false, $"{rel} stays: couldn't read its commit ({CardTravel.FirstLine(head.Output)}).");
+        // commits on no other branch and no remote are the only copy
+        var others = CardTravel.Git(repo, "for-each-ref", "--format=%(refname)", "refs/heads").Output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(r => r != $"refs/heads/{branch}").ToList();
+        var args = new List<string> { "rev-list", "--count", head.Output.Trim(), "--not", "--remotes" };
+        args.AddRange(others);
+        var lone = CardTravel.Git(repo, [.. args]);
+        if (lone.Code != 0 || !int.TryParse(lone.Output.Trim(), out var n))
+            return new(false, $"{rel} stays: couldn't tell whether its commits are kept elsewhere ({CardTravel.FirstLine(lone.Output)}).");
+        if (n > 0)
+            return new(false, $"{rel} stays: {n} {(n == 1 ? "commit is" : "commits are")} on no other branch or remote.");
+
+        var gone = CardTravel.Git(repo, "worktree", "remove", "--force", rel);
+        if (Directory.Exists(tree)) // a path too long for git (deep node_modules, build output), or a held file
+        {
+            try { DeleteTree(tree); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return new(false, $"{rel} stays: couldn't delete it ({e.Message}).");
+            }
+        }
+        Prune(repo, tree);
+        return Directory.Exists(tree)
+            ? new(false, $"{rel} stays: couldn't delete it ({CardTravel.FirstLine(gone.Output)}).")
+            : new(true, $"Removed the worktree {rel}; branch {branch} stays.");
+    }
+
+    static void Prune(string repo, string tree) => CardTravel.Git(repo, "worktree", "prune");
+
+    static bool Listed(string repo, string tree) =>
+        CardTravel.Git(repo, "worktree", "list", "--porcelain").Output.Split('\n')
+            .Where(l => l.StartsWith("worktree ", StringComparison.Ordinal))
+            .Any(l => SamePath(l[9..].Trim(), tree));
+
+    static bool SamePath(string a, string b) =>
+        string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, '/'), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, '/'),
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>Delete a folder whatever its path length: on Windows through the extended-length prefix, read-only flags cleared.</summary>
+    static void DeleteTree(string dir)
+    {
+        var prefix = new string(Path.DirectorySeparatorChar, 2) + "?" + Path.DirectorySeparatorChar;
+        var path = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !dir.StartsWith(prefix, StringComparison.Ordinal)
+            ? prefix + dir.TrimEnd(Path.DirectorySeparatorChar) : dir;
+        foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            try { File.SetAttributes(f, FileAttributes.Normal); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Directory.Delete(path, recursive: true);
+    }
+}

@@ -796,11 +796,15 @@ public partial class ProjectViewModel : ObservableObject
     /// <summary>The terminal starts the first time its section is opened, not with the app.</summary>
     [ObservableProperty] public partial bool TerminalStarted { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
+    /// <summary>A card's worktree that had to stay when its card was done, and why (WOR-0276): the footer's line until the next change.</summary>
+    [ObservableProperty] public partial string WorktreeLine { get; set; } = "";
+    CancellationTokenSource? _worktreeClear;
+    partial void OnWorktreeLineChanged(string value) => OnPropertyChanged(nameof(StatusLine));
     /// <summary>The footer's line: the project, its folder and the board on screen (all boards on the All board, WOR-0214).</summary>
     /// <summary>A QA worktree that stayed when its agent ended (WOR-0277), named in the footer until the next one is cleared.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StatusLine))] public partial string QaNote { get; set; } = "";
 
-    public string StatusLine => $"{Name} · {Config.WorkingFolder()}" + (Board switch
+    public string StatusLine => WorktreeLine.Length > 0 ? WorktreeLine : $"{Name} · {Config.WorkingFolder()}" + (Board switch
     {
         { ShowingAll: true } => " · all boards",
         { SelectedBoard: { } b } => $" · board {b}",
@@ -1084,6 +1088,14 @@ public partial class ProjectViewModel : ObservableObject
             Board.Approved = Reports.ApprovedFromBoard;
             Reports.SendCardBack = Board.SendBackById;
             // a card looks up its agent only when the board rebuilds: forgetting the agent frees the card now
+            Agents.WorktreeNote = note =>
+            {
+                WorktreeLine = note; // says why a worktree stayed, for a while, then the project's own line is back
+                _worktreeClear?.Cancel();
+                var clear = _worktreeClear = new CancellationTokenSource();
+                _ = Task.Delay(TimeSpan.FromSeconds(45), clear.Token).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (WorktreeLine == note) WorktreeLine = ""; }),
+                    CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+            };
             Agents.Forgotten += a => { if (a.CardId is { } card) Board.AgentGone(card); };
             Agents.QaWorktreesKept += note => { QaNote = note; };
             Board.OpenAgent = a => { Agents.Selected = a; Section = Section.Agents; };
@@ -1302,6 +1314,7 @@ public partial class ProjectViewModel : ObservableObject
     /// <summary>The project is leaving the app (removed or changed in Setup): stop its agents and its watcher.</summary>
     public void Close()
     {
+        _worktreeClear?.Cancel();
         Home.Stop();
         Queues?.Close();
         Agents?.Close();

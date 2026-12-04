@@ -142,6 +142,32 @@ public partial class AgentsViewModel : ObservableObject
         if (Selected == a) Selected = Agents.FirstOrDefault();
         if (Shown == a) Shown = Selected;
         Forgotten?.Invoke(a);
+        if (a.CardId is { } cardOf) CleanWorktrees(cardOf, [a]);
+    }
+
+    /// <summary>Said when a card's worktree had to stay (WOR-0276), with why: the project puts it in the footer.</summary>
+    public Action<string>? WorktreeNote { get; set; }
+
+    /// <summary>A card is done or its agent forgotten (WOR-0276): remove its worktree if that is safe (<see cref="CardWorktree"/>),
+    /// in the background. Not while an agent is live on the card, and not a branch the card shares with others (one it names).
+    /// A worktree that stays is named in the footer with why; the branch is never deleted.</summary>
+    void CleanWorktrees(string cardId, IEnumerable<AgentViewModel> agents)
+    {
+        if (Agents.Any(x => x.CardId == cardId && x.IsLiveOnCard)) return;
+        var repos = agents.Select(x => x.Cwd).Concat(project.ExistingRepos()) // every repo of the project, as a card may be worked in any
+            .Where(r => !string.IsNullOrEmpty(r) && Repo.IsGit(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (repos.Count == 0) return;
+        Task.Run(() =>
+        {
+            var card = CardIndex.Find(project.Boards, cardId)?.Card;
+            if (card is not null && CardBranch.Named(card) is not null) return; // a shared branch's worktree is for the next card
+            var branch = card is null ? cardId.ToLowerInvariant() : CardBranch.Own(card);
+            foreach (var repo in repos)
+            {
+                var r = CardWorktree.Remove(repo, branch);
+                if (!r.Removed && r.Why.Length > 0) Dispatcher.UIThread.Post(() => WorktreeNote?.Invoke(r.Why));
+            }
+        });
     }
 
     /// <summary>Its record changed elsewhere: the same agent read again from it, in its place in the list, still shown if it was.</summary>
@@ -522,6 +548,7 @@ public partial class AgentsViewModel : ObservableObject
             Forget(a);
             gone++;
         }
+        CleanWorktrees(cardId, []); // none left to forget it, or one that was already gone
         return gone;
     }
 
