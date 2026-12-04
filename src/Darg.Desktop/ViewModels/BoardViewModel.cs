@@ -90,6 +90,16 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public ColumnSort SortOf(string key) =>
         (Root._sorts ??= ColumnSorts.Load(_project.Id)).GetValueOrDefault(key, ColumnSort.Manual);
 
+    public void OrderByNumber(ListViewModel list)
+    {
+        if (Folder is null) return;
+        try { BoardStore.OrderByNumber(Folder, list.Id); }
+        catch (Exception e) { Status = $"Couldn't order {list.Name}: {e.Message}"; return; }
+        if (!Sort_IsManual(list)) SetSort(list, ColumnSort.Manual); // a view sort would hide the new order
+        Reload();
+    }
+    bool Sort_IsManual(ListViewModel list) => SortOf(list.Key).IsManual;
+
     public void SetSort(ListViewModel list, ColumnSort sort)
     {
         var all = Root._sorts ??= ColumnSorts.Load(_project.Id);
@@ -1656,6 +1666,8 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     [RelayCommand] void SortTitle() => Board.SetSort(this, new(SortBy.Title, Sort.By == SortBy.Title && Sort.Reversed));
     [RelayCommand] void SortNewest() => Board.SetSort(this, new(SortBy.Newest, Sort.By == SortBy.Newest && Sort.Reversed));
     [RelayCommand] void SortLongest() => Board.SetSort(this, new(SortBy.Longest, Sort.By == SortBy.Longest && Sort.Reversed));
+    /// <summary>WOR-0286: rewrite this list's order lowest card number first (not a view sort: the order is saved on the cards).</summary>
+    [RelayCommand] void SortByNumber() => Board.OrderByNumber(this);
     [RelayCommand] void ReverseSort() { if (!Sort.IsManual) Board.SetSort(this, Sort with { Reversed = !Sort.Reversed }); }
 
     public string Count => Cards.Count == all ? $"{all}" : $"{Cards.Count} / {all}";

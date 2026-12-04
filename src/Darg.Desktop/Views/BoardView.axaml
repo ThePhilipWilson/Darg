@@ -544,6 +544,7 @@
                             <MenuItem Header="{Binding TitleSortText}" Command="{Binding SortTitleCommand}" ToolTip.Tip="Sort by title, a first"/>
                             <MenuItem Header="{Binding NewestSortText}" Command="{Binding SortNewestCommand}" ToolTip.Tip="Newest card first"/>
                             <MenuItem Header="{Binding LongestSortText}" Command="{Binding SortLongestCommand}" ToolTip.Tip="The card that has been in this column longest first"/>
+                            <MenuItem Header="Order by card number" Command="{Binding SortByNumberCommand}" ToolTip.Tip="Rewrite this list's order, lowest card number first, and keep it"/>
                             <MenuItem Header="{Binding ReverseText}" Command="{Binding ReverseSortCommand}" IsVisible="{Binding IsSorted}"/>
                             <Separator/>
                             <MenuItem Header="Rename" Command="{Binding StartRenameCommand}" IsVisible="{Binding IsColumn}"/>

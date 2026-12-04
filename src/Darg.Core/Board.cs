@@ -603,6 +603,19 @@ public static class BoardStore
         MirrorOrder(folder, json, [cardId], new Dictionary<string, List<string>> { [toList] = ids });
     }
 
+    /// <summary>Put one list's cards in card-number order, lowest first (WOR-0286): Rank lines are written for the cards whose
+    /// place changes (<see cref="PlaceInList"/>, so the order persists and travels in the card files) and board.json's mirror
+    /// follows outside a synced .darg. Other lists are untouched.</summary>
+    public static void OrderByNumber(string folder, string listId)
+    {
+        var json = ReadJson(folder);
+        var board = Load(folder);
+        if (!board.Lists.TryGetValue(listId, out var list)) throw new ArgumentException($"No list {listId} on this board.", nameof(listId));
+        var sorted = list.OrderBy(c => c.Number).ThenBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ToList();
+        var ids = PlaceInList(folder, sorted, [], 0);
+        MirrorOrder(folder, json, [], new Dictionary<string, List<string>> { [listId] = ids });
+    }
+
     /// <summary>Add a card to the backlog: the next ID (<see cref="NextId"/>: past every card file in the project's boards
     /// folder, deleted ones too), a file named as Tatty names them, and a Rank after the backlog's last card (MER-0003).
     /// board.json's nextId and order are written as mirrors, except on a board in a synced .darg (MER-0001, MER-0003),

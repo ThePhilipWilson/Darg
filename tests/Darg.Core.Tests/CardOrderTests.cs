@@ -47,6 +47,25 @@ public sealed class CardOrderTests : IDisposable
             .Select(Path.GetFileName).OfType<string>().ToList();
 
     [Fact]
+    public void Ordering_a_list_by_number_saves_it_and_leaves_other_lists_alone()
+    {
+        Card(3, "To Do", "V");
+        Card(1, "To Do", "k");
+        Card(2, "To Do", "s");
+        Card(11, "To Do");
+        Card(5, "Done", "a");
+        Card(4, "Done", "z"); // Done is 5 then 4, and stays so
+        var other = File.ReadAllText(Path.Combine(_dir, "items", "T-0005 - Card 5.md"));
+
+        BoardStore.OrderByNumber(_dir, "c1");
+
+        Assert.Equal(["T-0001", "T-0002", "T-0003", "T-0011"], Ids("c1"));
+        Assert.Equal(["T-0005", "T-0004"], Ids("c2"));
+        Assert.Equal(other, File.ReadAllText(Path.Combine(_dir, "items", "T-0005 - Card 5.md")));
+        Assert.Equal(["T-0001", "T-0002", "T-0003", "T-0011"], Ids("c1")); // survives a fresh read
+    }
+
+    [Fact]
     public void Dragging_a_card_between_two_others_writes_only_that_card()
     {
         Synced();

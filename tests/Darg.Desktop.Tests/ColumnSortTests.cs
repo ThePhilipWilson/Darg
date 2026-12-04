@@ -62,6 +62,31 @@ public class ColumnSortTests
     }
 
     [AvaloniaFact]
+    public async Task Order_by_card_number_rewrites_the_list_and_keeps_it_over_a_view_sort()
+    {
+        using var app = DargApp.Make();
+        app.Card("beta", "To Do");
+        app.Card("alpha", "To Do");
+        app.Card("gamma", "To Do");
+        app.Card("delta", "In Progress");
+        await app.Start();
+        var list = app.Board.Lists.Single(l => l.Name == "To Do");
+        var progress = app.Board.Lists.Single(l => l.Name == "In Progress");
+        app.Board.Move([list.Cards[2]], list.Id, list.Cards[0].Id); // gamma to the front by hand
+        Assert.Equal("gamma | beta | alpha", Titles(list));
+        list.SortTitleCommand.Execute(null); // a view sort is on too
+
+        list.SortByNumberCommand.Execute(null);
+
+        Assert.Equal("beta | alpha | gamma", Titles(list));
+        Assert.False(ColumnSorts.Load("proj").ContainsKey(list.Key)); // manual again: the saved order shows
+        app.Board.Reload();
+        Assert.Equal("beta | alpha | gamma", Titles(list));
+        Assert.Equal("delta", Titles(progress));
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
     public async Task Moving_a_card_restarts_its_time_in_the_column_whoever_moves_it()
     {
         using var app = DargApp.Make();
