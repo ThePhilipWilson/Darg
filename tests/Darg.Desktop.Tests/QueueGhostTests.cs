@@ -87,19 +87,20 @@ public class QueueGhostTests
         Assert.Equal("✓ done", lane.Cards.Single(c => c.Id == done.Id).MarkText);
 
         // in every theme the two marks are different colours, from the theme's own keys
-        foreach (var theme in Themes.All)
+        try
         {
-            await app.Api("theme", new { theme = theme.Id });
-            await DargApp.Settle(100);
-            marks = Marks(app);
-            var finished = marks.First(m => m.Kind == "finished").Colour;
-            var needs = marks.First(m => m.Kind == "needswork").Colour;
-            Assert.NotEqual(finished, needs);
-            Assert.Equal(Color.Parse(theme.Colours["Ok"]), finished);
-            Assert.Equal(Color.Parse(theme.Colours["Warn"]), needs);
-            app.Shot($"ghosts-{theme.Id}");
+            foreach (var theme in Themes.All)
+            {
+                await app.Api("theme", new { theme = theme.Id });
+                // the switch is made at once, but the badges are restyled as the window next lays out: wait for it
+                Color Of(string kind) => Marks(app).FirstOrDefault(m => m.Kind == kind).Colour;
+                await app.Until(() => Of("finished") == Color.Parse(theme.Colours["Ok"]) && Of("needswork") == Color.Parse(theme.Colours["Warn"]),
+                    $"the marks in {theme.Id}'s Ok and Warn colours");
+                Assert.NotEqual(Of("finished"), Of("needswork"));
+                app.Shot($"ghosts-{theme.Id}");
+            }
         }
-        await app.Api("theme", new { theme = Themes.All[0].Id });
+        finally { ThemeManager.Apply(Themes.Dark); }
 
         // clicking a ghost opens its card
         Ghosts(app).Single(g => g.Id == backlog.Id).Button.Command!.Execute(null);

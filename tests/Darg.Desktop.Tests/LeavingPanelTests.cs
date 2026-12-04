@@ -53,7 +53,8 @@ public class LeavingPanelTests
                 Git(darg, "push", "-q");
                 return;
             }
-            catch (InvalidOperationException e) when (attempt < 20 && e.Message.Contains(".lock"))
+            // auto-sync pushing at the same moment moves the remote's ref under ours: "incorrect old value provided"
+            catch (InvalidOperationException e) when (attempt < 20 && (e.Message.Contains(".lock") || e.Message.Contains("incorrect old value")))
             {
                 Thread.Sleep(500);
             }

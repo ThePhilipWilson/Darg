@@ -174,6 +174,9 @@ public sealed class DargApp : IDisposable
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         // the shared usage meter outlives a test: it starts empty, as a new process does, and reads this instance's usage.json
         UsageMeter.Shared.Forget();
+        // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
+        // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
+        ThemeManager.ApplySaved();
         _window = new MainWindow { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
