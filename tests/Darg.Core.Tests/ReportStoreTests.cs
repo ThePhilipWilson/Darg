@@ -294,4 +294,19 @@ public class ReportStoreTests
         Assert.DoesNotContain("\"", p);
         foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
     }
+
+    [Fact]
+    public void QA_prompts_name_the_folder_for_worktrees_and_stay_command_line_safe()
+    {
+        var card = new Card("WOR-0277", "QA", "QA Ready", "", "Task", [], "x.md", "");
+        var folder = QaWorktrees.FolderFor("D:/r/Repo", "ab12");
+        Assert.EndsWith("/Repo/.claude/worktrees/qa/ab12", folder);
+        foreach (var p in new[] { ReportStore.CheckPrompt("Darg", card, "x.md", folder), ReportStore.QaRunPrompt("Darg", card, "x.md", "Done", "Attention", "Rework", folder) })
+        {
+            Assert.Contains(folder + "/", p);
+            Assert.DoesNotContain("\"", p);
+            foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
+        }
+        Assert.DoesNotContain(".claude/worktrees/qa", ReportStore.QaRunPrompt("Darg", card, "x.md"));
+    }
 }

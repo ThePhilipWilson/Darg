@@ -334,22 +334,24 @@ public static partial class ReportStore
 
     /// <summary>The prompt for Work on a card already in the QA column: not more work, but getting the result
     /// in front of the person. Free of double quotes, angle brackets, ampersands and pipes.</summary>
-    public static string CheckPrompt(string projectName, Card card, string file) =>
+    public static string CheckPrompt(string projectName, Card card, string file, string? worktrees = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want to try it, not have it changed. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then get it running for me: build and start the app (or open the page, or run the command) from the branch or commit " +
         "the card names, in a git worktree of its own if that is not what the main folder is on, and leave it running. Say in one message what is running, " +
-        "from which commit, and what to look at. Change no code and don't move the card. If something won't build or the How to check section is missing, say so plainly.";
+        "from which commit, and what to look at. Change no code and don't move the card. If something won't build or the How to check section is missing, say so plainly." +
+        (worktrees is null ? "" : " " + QaWorktrees.Rule(worktrees));
 
     /// <summary>The prompt for Run QA on a card in QA (WOR-0108): the agent does the checking itself, from the How to check
     /// section, and reports what passed and what didn't. Free of double quotes, angle brackets, ampersands and pipes.</summary>
-    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null) =>
+    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want you to QA it for me, not change it. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then do the checking yourself as far as you can: build it from the branch or commit the card names " +
         "(in a git worktree of its own if that is not what the main folder is on), run the tests and the commands the section gives, and exercise what it says to look for. " +
         "Check by automation, not by handing steps to me: drive the app the way the project's CLAUDE.md says (its environment variables, its API, " +
         "a throwaway instance, fake agents, moving a card by editing its file and board.json, UI Automation) and write a script or test where none exists. " +
+        (worktrees is null ? "" : QaWorktrees.Rule(worktrees) + " ") +
         TestSuite + " " +
         "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +

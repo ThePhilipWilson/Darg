@@ -337,11 +337,34 @@ public partial class AgentsViewModel : ObservableObject
         _forgottenAt[a.Id] = DateTime.Now; // a read of the store already under way still has it (AGE-0007)
         AgentStore.Delete(_store, a.Id);
         Agents.Remove(a);
+        ClearQaWorktrees(a);
         Fill(); // a pending one forgotten leaves the line; one at work forgotten makes room
         AnyOutOfUsage = Agents.Any(x => x.CanContinueAfterReset);
         if (Selected == a) Selected = Agents.FirstOrDefault();
         if (Shown == a) Shown = Selected;
         Forgotten?.Invoke(a);
+    }
+
+    /// <summary>A QA agent's worktrees stayed (WOR-0277): uncommitted files or commits on no branch. The sentence names them.</summary>
+    public event Action<string>? QaWorktreesKept;
+    /// <summary>The cleanup of QA worktrees has run (the tests wait on it).</summary>
+    public event Action<string>? QaWorktreesCleared;
+
+    /// <summary>A QA agent is gone: its worktrees under <see cref="QaWorktrees.FolderFor"/> go, off the UI thread, except
+    /// those with uncommitted work or commits on no branch, which stay and are named (<see cref="QaWorktreesKept"/>).</summary>
+    void ClearQaWorktrees(AgentViewModel a)
+    {
+        if (a.Purpose != AgentPurposes.Qa || a.CardId is null || string.IsNullOrEmpty(a.Cwd)) return;
+        var (repo, id) = (a.Cwd, a.Id);
+        Task.Run(() =>
+        {
+            try { return QaWorktrees.Clear(repo, id); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return QaWorktrees.Outcome.None; }
+        }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        {
+            if (t.Result.Kept.Count > 0) QaWorktreesKept?.Invoke(string.Join(" ", t.Result.Kept));
+            QaWorktreesCleared?.Invoke(id);
+        }), TaskScheduler.Default);
     }
 
     /// <summary>Forget a Fettle chat from the list under this project's agents (as Fettle's own Forget does).</summary>

@@ -796,12 +796,16 @@ public partial class ProjectViewModel : ObservableObject
     [ObservableProperty] public partial bool TerminalStarted { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
     /// <summary>The footer's line: the project, its folder and the board on screen (all boards on the All board, WOR-0214).</summary>
+    /// <summary>A QA worktree that stayed when its agent ended (WOR-0277), named in the footer until the next one is cleared.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StatusLine))] public partial string QaNote { get; set; } = "";
+
     public string StatusLine => $"{Name} · {Config.WorkingFolder()}" + (Board switch
     {
         { ShowingAll: true } => " · all boards",
         { SelectedBoard: { } b } => $" · board {b}",
         _ => "",
-    }) + (PluginProblems.Count > 0 ? " · plugin not loaded: " + string.Join("; ", PluginProblems) : "");
+    }) + (PluginProblems.Count > 0 ? " · plugin not loaded: " + string.Join("; ", PluginProblems) : "")
+        + (QaNote.Length > 0 ? " · " + QaNote : "");
 
     public bool OnHome => Section == Section.Home;
     public bool OnBoard => Section == Section.Board;
@@ -1079,6 +1083,7 @@ public partial class ProjectViewModel : ObservableObject
             Reports.SendCardBack = Board.SendBackById;
             // a card looks up its agent only when the board rebuilds: forgetting the agent frees the card now
             Agents.Forgotten += a => { if (a.CardId is { } card) Board.AgentGone(card); };
+            Agents.QaWorktreesKept += note => { QaNote = note; };
             Board.OpenAgent = a => { Agents.Selected = a; Section = Section.Agents; };
             Board.StartAgent = (prompt, cwd, name, dirs) => { Agents.Start(prompt, cwd, name: name, dirs: dirs); Section = Section.Agents; };
             // finishWith: what to do with the card when the work is done, in place of the usual QA-or-done rules (a flow that takes it to done)
@@ -1117,7 +1122,7 @@ public partial class ProjectViewModel : ObservableObject
                 var inQa = Board.InQa(card);
                 // a card QA sent to needs more work: its agent is reworking it, so its return to QA runs QA (WOR-0115)
                 var purpose = inQa ? AgentPurposes.Qa : Board.InRework(card) ? AgentPurposes.Rework : AgentPurposes.Work;
-                Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
+                Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file, QaWorktrees.FolderFor(CardFolder(card), id)) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
                 if (show) Section = Section.Agents;
             };
             // Run QA (WOR-0108): an agent checks the card from its How to check section; the board stays showing
@@ -1125,7 +1130,7 @@ public partial class ProjectViewModel : ObservableObject
             {
                 if (Agents.QaRunningFor(card.Id)) return;
                 var id = AgentsViewModel.NewId();
-                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns)), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
+                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id)), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
                 // the button comes back once the QA agent's turn ends: the board reads its state again
                 if (Agents.Find(id) is { } qa)
                     qa.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentViewModel.State)) Board.ReloadAll(); };
