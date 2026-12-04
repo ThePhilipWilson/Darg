@@ -94,4 +94,54 @@ public class SameIdTests
         app.Board.Open(Tiles(app.Board, mine.Id).Single());
         Assert.False(app.Board.Editor!.CanRenumber);
     }
+
+    [AvaloniaFact]
+    public async Task The_notice_lines_Fix_renumbers_every_newer_card_and_the_line_clears()
+    {
+        // WOR-0274: a story board whose cards took ids the main board already had (as on the real boards before MER-0001),
+        // its cards waiting on each other, and a hand-made copy on the main board too
+        using var app = DargApp.Make();
+        var a = app.Card("main a");
+        var b = app.Card("main b");
+        var waitsOnMain = app.Card("waits on main a");
+        BoardStore.SetBlockedBy(app.BoardFolder, waitsOnMain.Id, [a.Id]);
+        var story = BoardStore.CreateBoard(app.Boards, "Story", ["To Do", "Done"], "T");
+        string Write(string folder, string id, string title, string created, string extra = "")
+        {
+            var file = Path.Combine(folder, "items", $"{id} - {title}.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, $"# {id}: {title}\n\n- **Status:** To Do\n- **Type:** Task\n- **Created:** {created}\n{extra}- **Done:**\n\n## Description\n\n");
+            return file;
+        }
+        var tomorrow = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
+        Write(story, a.Id, "story a", tomorrow);
+        Write(story, "T-0009", "story c", tomorrow, $"- **Blocked by:** {a.Id}\n");
+        Write(app.BoardFolder, b.Id, "copy of b", tomorrow);
+        await app.Start();
+        await app.Until(() => app.Board.ShowsFixSameIds, "the duplicate ids said, with Fix");
+        Assert.Contains($"{a.Id} is in 2 card files", app.Board.Status);
+        Assert.Contains($"{b.Id} is in 2 card files", app.Board.Status);
+        Assert.Contains("Fix gives each newer one the next free id", app.Board.Status);
+        app.Project.Section = Section.Board;
+        await DargApp.Settle();
+        app.Shot("fix-offered");
+
+        app.Board.FixSameIdsCommand.Execute(null);
+        await app.Until(() => !app.Board.ShowsFixSameIds && !Tiles(app.Board, a.Id).Any(t => t.HasSameId) && !Tiles(app.Board, b.Id).Any(t => t.HasSameId),
+            "renumbered, the line and chips gone");
+
+        Assert.Contains("Renumbered:", app.Board.Status);
+        Assert.DoesNotContain("card files", app.Board.Status);
+        var all = CardIndex.Read(app.Boards);
+        Assert.Empty(CardIndex.Duplicates(all));
+        var storyA = all.Single(c => c.Card.Title == "story a");
+        var copyB = all.Single(c => c.Card.Title == "copy of b");
+        Assert.Equal(("T-0010", "T-0011"), (storyA.Card.Id, copyB.Card.Id));
+        Assert.Equal(a.Id, all.Single(c => c.Card.Title == "main a").Card.Id);
+        Assert.Equal(b.Id, all.Single(c => c.Card.Title == "main b").Card.Id);
+        // the story board's card waited on its own board's card, which now has the new id; the main board's still waits on main a
+        Assert.Equal(["T-0010"], all.Single(c => c.Card.Title == "story c").Card.BlockedBy);
+        Assert.Equal([a.Id], app.Read(waitsOnMain.Id).BlockedBy);
+        app.Shot("fixed");
+    }
 }

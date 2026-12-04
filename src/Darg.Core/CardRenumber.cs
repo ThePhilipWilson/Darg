@@ -136,10 +136,11 @@ public static class CardRenumber
     /// <summary>A card file's boards folder: items (or .deleted), then its board, then the boards folder.</summary>
     static string BoardsOf(string cardFile) => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(cardFile))!)!)!;
 
-    /// <summary>Renumber one card of two that share an id (MER-0008: a duplicate found on a board read): only this file
-    /// changes, its heading, every mention of the id in its own text and its name, with a <c>Renumbered from:</c> line.
-    /// Mentions elsewhere (Blocked by lines, reports, notes, agents, its branch) are left alone, since they can't be told
-    /// apart and the older card keeps the id. <see cref="Renumbered"/> isn't raised (it moves the id's agents and phone
+    /// <summary>Renumber one card of two that share an id (MER-0008: a duplicate found on a board read): this file's heading,
+    /// every mention of the id in its own text and its name, with a <c>Renumbered from:</c> line; and on its own board
+    /// (<see cref="BoardStore.FollowRenumber"/>, WOR-0274) board.json's order, and the Blocked by lines when the other card is
+    /// on another board. Mentions elsewhere (other boards' Blocked by lines, reports, notes, agents, its branch) are left
+    /// alone, since they can't be told apart and the older card keeps the id. <see cref="Renumbered"/> isn't raised (it moves the id's agents and phone
     /// decision, which belong to the older card), but <see cref="OldIdOf"/> knows, so the new id arriving in its column
     /// starts no decision report. Throws <see cref="ArgumentException"/> when the file isn't a card or <paramref name="to"/>
     /// is taken.</summary>
@@ -162,7 +163,30 @@ public static class CardRenumber
         System.IO.File.WriteAllText(cardFile, text);
         DargSync.Deleting(cardFile);
         System.IO.File.Move(cardFile, target);
-        return new CardRenumbered(from, to, card.Title, [cardFile, target], []) { File = target };
+        // WOR-0274: its board's order and, when the other card is on another board, this board's Blocked by lines follow it
+        var board = Path.GetDirectoryName(Path.GetDirectoryName(target)!)!;
+        var followed = BoardStore.FollowRenumber(board, from, to);
+        return new CardRenumbered(from, to, card.Title, [cardFile, target, .. followed], []) { File = target };
+    }
+
+    /// <summary>Renumber every newer card of each id two or more card files claim (WOR-0274, the board's Fix): each but the
+    /// oldest (<see cref="SameId.Cards"/>) gets the next free id through <see cref="ApplyOne"/>, one at a time, so two
+    /// newer ones never take the same id. A card that can't be renumbered (gone, held) is named in the errors and the rest
+    /// still go. Blocking (files), so off the UI thread when there are many.</summary>
+    public static (List<CardRenumbered> Done, List<string> Errors) FixAll(IEnumerable<SameId> duplicates, DateTime? today = null)
+    {
+        var done = new List<CardRenumbered>();
+        var errors = new List<string>();
+        foreach (var same in duplicates)
+            foreach (var c in same.Cards.Skip(1))
+            {
+                try { done.Add(ApplyOne(c.File, NextFree(c.File, same.Id), today)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    errors.Add($"{same.Id} \"{c.Card.Title}\" ({c.Board}): {e.Message}");
+                }
+            }
+        return (done, errors);
     }
 
     /// <summary>The card files with this id on any board's <c>items/</c> or <c>.deleted/</c> (not a .mine copy).</summary>

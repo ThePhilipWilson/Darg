@@ -23,10 +23,11 @@ public sealed record SameId(string Id, IReadOnlyList<BoardCard> Cards)
             ? $"same id as \"{other.Card.Title}\""
             : $"same id as \"{other.Card.Title}\" on {other.Board}";
 
-    /// <summary>The status line's words for the project's duplicates, said once; null when there are none.</summary>
+    /// <summary>The status line's words for the project's duplicates, said once; null when there are none. The line carries
+    /// a Fix button (WOR-0274) that renumbers every newer one (<see cref="CardRenumber.FixAll"/>).</summary>
     public static string? Text(IReadOnlyList<SameId> all) => all.Count == 0 ? null
         : string.Join(" ", all.Select(d => $"{d.Id} is in {d.Cards.Count} card files: {string.Join(" and ", d.Cards.Select(c => $"\"{c.Card.Title}\" ({c.Board})"))}."))
-          + (all.Count == 1 ? " Renumber the newer from its panel, or delete a stale copy." : " Renumber each newer one from its panel, or delete a stale copy.");
+          + (all.Sum(d => d.Cards.Count - 1) == 1 ? " Fix gives the newer one the next free id; or delete a stale copy." : " Fix gives each newer one the next free id; or delete a stale copy.");
 }
 
 /// <summary>Every card on a project's boards, for the API's <c>cards</c> and <c>card</c> commands (WOR-0140), so a

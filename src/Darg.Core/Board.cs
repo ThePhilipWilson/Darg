@@ -612,6 +612,10 @@ public static class BoardStore
     {
         title = Regex.Replace(title.Replace('\n', ' ').Replace('\r', ' '), @"\s+", " ").Trim();
         if (title.Length == 0) throw new ArgumentException("A card needs a title.", nameof(title));
+        // WOR-0274: two cards made at once (a plan's Make all beside Fettle's new-card, or two copies of Darg on one boards
+        // folder) both read the same next id before either file is written, so the id is picked and its file written
+        // holding a lock on the boards folder
+        using var idLock = IdLock.Take(BoardsFolderOf(folder));
         var boardPath = Path.Combine(folder, "board.json");
         var json = JsonNode.Parse(File.ReadAllText(boardPath))!.AsObject();
         var prefix = (string?)json["prefix"] is { Length: > 0 } p ? p : "T";
@@ -677,6 +681,80 @@ public static class BoardStore
             }
         }
         return high == int.MaxValue ? high : high + 1;
+    }
+
+    /// <summary>A lock on handing out ids in one boards folder (WOR-0274), across threads and processes on this machine: a
+    /// file in the temp folder named for the boards folder, open with no sharing, deleted when let go. Kept outside the
+    /// boards folder so a sync round never commits it. Waits up to <see cref="Wait"/> for another holder, then goes on
+    /// without (a stuck holder mustn't stop cards being made; the board's same-id warning still catches a clash).</summary>
+    internal static class IdLock
+    {
+        public static TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+        public static IDisposable? Take(string boardsFolder)
+        {
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                Encoding.UTF8.GetBytes(Path.GetFullPath(boardsFolder).TrimEnd('\\', '/').ToUpperInvariant())))[..16];
+            var dir = Path.Combine(Path.GetTempPath(), "darg-ids");
+            var file = Path.Combine(dir, key + ".lock");
+            var until = DateTime.UtcNow + Wait;
+            while (true)
+            {
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    if (DateTime.UtcNow > until) return null;
+                    Thread.Sleep(15);
+                }
+            }
+        }
+    }
+
+    /// <summary>One of two cards with one id (MER-0008) was renumbered from <paramref name="from"/> to <paramref name="to"/>
+    /// on this board (WOR-0274): what on the board meant it follows. board.json's order (where it has one) names the new
+    /// id where the old one stood, or right after it when another card here keeps the old id; and when none here does (the
+    /// other card is on another board), each card here whose Blocked by line names the old id names the new one, since a
+    /// blocker named on a card's own board is that board's card. Blocked by lines on other boards, and on this board while
+    /// a card here keeps the old id, stay with the card that kept it. Returns the files it changed.</summary>
+    public static List<string> FollowRenumber(string folder, string from, string to)
+    {
+        var changed = new List<string>();
+        var cards = ReadCards(folder);
+        var kept = cards.Any(c => c.Id.Equals(from, StringComparison.OrdinalIgnoreCase));
+        var boardJson = Path.Combine(folder, "board.json");
+        if (File.Exists(boardJson) && ReadJson(folder) is { } json && json["order"] is JsonObject order)
+        {
+            var before = order.ToJsonString();
+            foreach (var (_, ids) in order)
+            {
+                if (ids is not JsonArray list) continue;
+                var at = list.Select((x, i) => ((string?)x, i)).Where(p => string.Equals(p.Item1, from, StringComparison.OrdinalIgnoreCase)).Select(p => p.i).ToList();
+                if (at.Count == 0 || list.Any(x => string.Equals((string?)x, to, StringComparison.OrdinalIgnoreCase))) continue;
+                if (!kept) foreach (var i in at) list[i] = JsonValue.Create(to);
+                else if (at.Count > 1) list[at[^1]] = JsonValue.Create(to); // both were named: the second is the newer's place
+                else list.Insert(at[0] + 1, JsonValue.Create(to));
+            }
+            if (order.ToJsonString() != before) { WriteJson(folder, json); changed.Add(boardJson); }
+        }
+        if (kept) return changed;
+        foreach (var card in cards)
+        {
+            var file = Path.Combine(folder, "items", card.File);
+            var raw = File.ReadAllText(file);
+            var text = raw.Replace("\r\n", "\n");
+            var desc = text.IndexOf("\n## ", StringComparison.Ordinal);
+            var head = desc < 0 ? text : text[..desc];
+            var now = BlockedByLine.Replace(head, m => m.Value[..(m.Groups[1].Index - m.Index)] + CardRenumber.Replace(m.Groups[1].Value, from, to), 1);
+            if (now == head) continue;
+            var whole = now + (desc < 0 ? "" : text[desc..]);
+            File.WriteAllText(file, raw.Contains("\r\n") ? whole.Replace("\n", "\r\n") : whole, new UTF8Encoding(false));
+            changed.Add(file);
+        }
+        return changed;
     }
 
     /// <summary>The boards folder a board's folder is in (its parent).</summary>

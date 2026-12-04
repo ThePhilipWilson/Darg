@@ -39,7 +39,7 @@ public partial class BoardViewModel
         if (FileOf(card) is not { } file || SameIdOf(file) is not { } same) return [];
         return same.Others(file).Select(o => new SameIdChip(SameId.Chip(o, SelectedBoard),
             $"{o.Card.Id} is also \"{o.Card.Title}\" in {o.Column} on {o.Board} ({o.File}). " +
-            (same.IsNewest(file) ? "This one is the newer: Renumber it from its panel." : "That one is the newer: Renumber it from its panel."))).ToList();
+            (same.IsNewest(file) ? "This one is the newer: Fix on the board's notice line, or Renumber in its panel, gives it the next free id." : "That one is the newer: Fix on the board's notice line, or Renumber in its panel, gives it the next free id."))).ToList();
     }
 
     /// <summary>The status line's words about the project's duplicate ids: the root row's only, so it is said once.</summary>
@@ -48,6 +48,38 @@ public partial class BoardViewModel
         if (_parent is not null) return null;
         SameIds();
         return SameId.Text(_sameIdList);
+    }
+
+    /// <summary>The status line, set by every pass (WOR-0274): a notice, else the duplicate ids with the Fix button, else the count.</summary>
+    void ShowStatus()
+    {
+        _sameIdsLine = _notice is null ? SameIdsText() : null;
+        Status = _notice ?? _sameIdsLine ?? CountText;
+        OnPropertyChanged(nameof(ShowsFixSameIds));
+    }
+
+    /// <summary>The duplicate-ids line the last pass showed, or null.</summary>
+    string? _sameIdsLine;
+
+    /// <summary>The status line is saying the project has duplicate ids (and not an error set since), so it shows Fix.</summary>
+    public bool ShowsFixSameIds => _sameIdsLine is not null && Status == _sameIdsLine;
+
+    /// <summary>The banner's Fix (WOR-0274): every newer card of each duplicate id gets the next free id
+    /// (<see cref="CardRenumber.FixAll"/>: its file, its board's order and, when the other is on another board, that board's
+    /// Blocked by lines), read from disk first so a card fixed or deleted meanwhile is left alone; then the boards are read
+    /// again and the line says what was done.</summary>
+    [RelayCommand]
+    public void FixSameIds()
+    {
+        var root = Root;
+        // the person's click: read every board as it is now (the lookup only notices board.json changing, not a card renamed)
+        var fresh = CardIndex.Duplicates(CardIndex.Read(_project.Boards));
+        if (fresh.Count == 0) { root._notice = "No two cards share an id any more."; root.ReloadAll(); return; }
+        var (done, errors) = CardRenumber.FixAll(fresh);
+        var said = done.Select(d => $"{d.From} \"{d.Title}\" is now {d.To}").ToList();
+        root._notice = (said.Count > 0 ? "Renumbered: " + string.Join("; ", said) + "." : "")
+                       + (errors.Count > 0 ? (said.Count > 0 ? " " : "") + "Couldn't renumber " + string.Join("; ", errors) : "");
+        root.ReloadAll();
     }
 
     /// <summary>Give the card in <paramref name="cardFile"/> the next free id (it must share its id with another card file and

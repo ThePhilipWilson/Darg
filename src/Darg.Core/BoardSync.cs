@@ -36,20 +36,52 @@ public static class BoardSync
         {
             var r = CardRenumber.Apply(project, c.Id, c.NewId);
             done.Add(r);
-            // the old name of a file git never had (a card not yet committed) is no path to git: only those it has or had
-            var tracked = GitRunner.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-            var paths = r.Changed.Where(p => File.Exists(Path.Combine(top, p)) || tracked.Contains(p)).ToList();
-            if (paths.Count > 0)
-            {
-                var add = GitRunner.Run(top, ["--literal-pathspecs", "add", "-A", "--", .. paths]);
-                if (!add.Ok) throw new IOException($"couldn't stage {r.From}'s renumbering: {add.Text}");
-                string[] message = machine is null ? ["-m", r.Message] : ["-m", r.Message, "-m", SyncRound.Trailer(machine)];
-                var commit = GitRunner.Run(top, ["--literal-pathspecs", "commit", "-q", .. message, "--", .. paths]);
-                if (!commit.Ok) throw new IOException($"couldn't commit {r.From}'s renumbering: {commit.Text}");
-                DargSync.Committed(r.Changed.Select(p => Path.Combine(top, p)));
-            }
+            CommitRenumber(top, r, r.Changed, r.Message, machine);
             foreach (var plan in r.Plans) PlanCommits.Commit(plan, $"{r.From} renumbered to {r.To}", null);
         }
+        return done;
+    }
+
+    /// <summary>Commits one renumbering's files (relative to <paramref name="top"/>, forward slashes) on their own.</summary>
+    static void CommitRenumber(string top, CardRenumbered r, IReadOnlyList<string> changed, string message, MachineMark? machine)
+    {
+        // the old name of a file git never had (a card not yet committed) is no path to git: only those it has or had
+        var tracked = GitRunner.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var paths = changed.Where(p => File.Exists(Path.Combine(top, p)) || tracked.Contains(p)).Distinct(StringComparer.Ordinal).ToList();
+        if (paths.Count == 0) return;
+        var add = GitRunner.Run(top, ["--literal-pathspecs", "add", "-A", "--", .. paths]);
+        if (!add.Ok) throw new IOException($"couldn't stage {r.From}'s renumbering: {add.Text}");
+        string[] lines = machine is null ? ["-m", message] : ["-m", message, "-m", SyncRound.Trailer(machine)];
+        var commit = GitRunner.Run(top, ["--literal-pathspecs", "commit", "-q", .. lines, "--", .. paths]);
+        if (!commit.Ok) throw new IOException($"couldn't commit {r.From}'s renumbering: {commit.Text}");
+        DargSync.Committed(changed.Select(p => Path.Combine(top, p)));
+    }
+
+    /// <summary>The commit message for a card renumbered after a merge (WOR-0274), ids only.</summary>
+    public static string AfterMergeMessage(CardRenumbered r) => $"Darg: {r.From} renumbered to {r.To}, two cards had that id after the merge";
+
+    /// <summary>The call a sync round makes once its merge is done (<see cref="SyncRequest.AfterMerge"/>, WOR-0274), on the
+    /// <c>.darg</c> worktree <paramref name="repo"/>, given the commit before the merge: every id that two or more card files
+    /// on the boards now claim, one of them a file the merge brought in since <paramref name="before"/> (so the merge made the clash, which
+    /// <see cref="BeforeMerge"/> couldn't see: both machines renamed one card, a card numbered by a copy of Darg without the
+    /// check, a file named by hand), has its newer cards renumbered (<see cref="CardRenumber.FixAll"/>: that file, its
+    /// board's order and Blocked by lines) and each committed on its own. A clash already on this machine before the merge
+    /// is left for the board's Fix. Returns what was renumbered.</summary>
+    public static IReadOnlyList<CardRenumbered> AfterMerge(string repo, string before, MachineMark? machine = null)
+    {
+        var top = Path.GetFullPath(repo).TrimEnd('\\', '/');
+        var boards = Path.Combine(top, BoardsFolderName);
+        var duplicates = CardIndex.Duplicates(CardIndex.Read(boards));
+        if (duplicates.Count == 0) return [];
+        // the card files the merge brought in (new, or under a new name): a clash none of whose files is one was here before
+        var added = GitRunner.Run(top, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", before, "HEAD").Output
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var made = duplicates.Where(d => d.Cards.Any(c => added.Contains(Path.GetRelativePath(top, c.File).Replace('\\', '/')))).ToList();
+        if (made.Count == 0) return [];
+        var (done, errors) = CardRenumber.FixAll(made);
+        foreach (var r in done)
+            CommitRenumber(top, r, r.Changed.Select(p => Path.GetRelativePath(top, p).Replace('\\', '/')).ToList(), AfterMergeMessage(r), machine);
+        if (done.Count == 0 && errors.Count > 0) throw new IOException(string.Join("; ", errors));
         return done;
     }
 

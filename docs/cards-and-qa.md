@@ -6,6 +6,12 @@ How a card goes from idea to Done, and what Darg does at each step, in the order
 
 A card comes from + Card on the board, a note's Make it a ticket ([guide.md](guide.md#notes)), a GitHub issue, PR or failed run (→ card, [guide.md](guide.md#github)), the API's `new-card`, or [Fettle](guide.md#fettle) (a described change becomes a Backlog card). It lands in the inbox board; Haiku then moves it to the story board it fits (WOR-0087).
 
+### One id, one card
+
+A new card's id is one past the highest with its prefix on any card file in any board of the project, deleted ones too (MER-0001), picked and written under a lock on the boards folder so two cards made at once (a plan's Make all beside Fettle's new-card, or two copies of Darg) never take the same one (WOR-0274). Across machines, a sync round renumbers this machine's new card when the other machine numbered one the same before it merges (MER-0006, MER-0007), and after the merge it renumbers the newer card of any id the merge itself left on two card files (both machines renamed one card, a card numbered by a copy without the check, a file named by hand), committed as `Darg: <id> renumbered to <id>, two cards had that id after the merge` (WOR-0274).
+
+Two card files with one id that got in another way (by hand, another board app, an agent picking an id, or from before these checks) are chipped on their tiles and said once in the board's notice line (MER-0008). The line's **Fix** gives the newer card of each such id (by Created, then by when its file was made) the next free id, the older keeping it: the card's file, heading and its own mentions of the id, with a `Renumbered from:` line; its board's board.json order (the new id where the old one stood, or right after it when the older card is on the same board); and, when the older card is on another board, the Blocked by lines of the cards on the renumbered card's board, since a blocker named on a card's own board is that board's card. Blocked by lines on other boards, reports, notes and agents keep meaning the older card. Renumber in the newer card's panel does the same for that one card. A card Fix couldn't renumber (deleted or held meanwhile) is named in the line and the rest still go.
+
 ✦ Improve this card starts an agent that reads the card, its source note, the project's CLAUDE.md and the code, asks (AskUserQuestion) if the words are ambiguous, then rewrites the card. Improve and Work on from a card no longer jump to Agents; questions arrive as notifications.
 
 ## Work on

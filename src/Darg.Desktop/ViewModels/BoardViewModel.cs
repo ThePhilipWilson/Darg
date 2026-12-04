@@ -125,7 +125,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string? SelectedBoard { get; set; }
     [ObservableProperty] public partial string Filter { get; set; } = "";
     [ObservableProperty] public partial bool ShowCompleted { get; set; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsNotice), nameof(ShowsRowNotice))] public partial string Status { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowsNotice), nameof(ShowsRowNotice), nameof(ShowsFixSameIds))] public partial string Status { get; set; } = "";
     /// <summary>The card count ("12 of 30 cards"), which the header shows while <see cref="Status"/> says something else
     /// in full on a line of its own below it (WOR-0173 QA: a notice cut off at the header's width lost which cards were
     /// left out and what they wait on).</summary>
@@ -1125,7 +1125,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         PickedChanged();
         foreach (var l in Lists) { l.BulkChanged(); l.SortChanged(); l.Regroup(); } // Work All counts across two columns, so every count is read again
         CountText = $"{total} of {_board.AllCards.Count()} cards";
-        Status = _notice ?? SameIdsText() ?? CountText; // MER-0008: the project's duplicate ids, said once (the root's), same-board pairs too
+        ShowStatus(); // MER-0008: the project's duplicate ids, said once (the root's), same-board pairs too, with Fix (WOR-0274)
         BuildMerged();
         queues?.TilesChanged();
     }

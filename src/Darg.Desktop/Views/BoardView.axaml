@@ -229,6 +229,10 @@
         <DockPanel DockPanel.Dock="Bottom" IsVisible="{Binding ShowsNotice}" Margin="0,6,0,0">
           <Button DockPanel.Dock="Right" Classes="head" Opacity="1" Content="✕" Command="{Binding DismissNoticeCommand}" VerticalAlignment="Top"
                   ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss the board's notice"/>
+          <!-- WOR-0274: the duplicate-ids line fixes itself: every newer card of each id gets the next free id -->
+          <Button DockPanel.Dock="Right" Content="Fix" Command="{Binding FixSameIdsCommand}" IsVisible="{Binding ShowsFixSameIds}"
+                  VerticalAlignment="Top" Margin="8,0,4,0" Padding="10,3" AutomationProperties.Name="Fix duplicate card ids"
+                  ToolTip.Tip="Give the newer card of each shared id the next free id, with its board's order and Blocked by lines"/>
           <SelectableTextBlock x:Name="Notice" Classes="dim" Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>
         <Button DockPanel.Dock="Left" Content="+ Board" Command="{Binding NewBoardCommand}" Margin="0,0,12,0"

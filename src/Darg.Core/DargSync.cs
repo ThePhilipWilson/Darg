@@ -34,6 +34,8 @@ public static class DargSync
         {
             // MER-0007: between fetch and merge, cards both machines numbered are renumbered here, references and all
             Clashes = theirs => BoardSync.BeforeMerge(folder, theirs, RenumberScope.ForRepo(repo), machine ?? Machines.This()),
+            // WOR-0274: and an id the merge itself left on two card files takes a new id on the newer card
+            AfterMerge = before => BoardSync.AfterMerge(folder, before, machine ?? Machines.This()),
         };
         var result = SyncRound.Run(with is null ? request : with(request));
         return new DargSyncResult(result, target.Note);

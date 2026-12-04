@@ -255,6 +255,85 @@ public sealed class BoardSyncTests : IDisposable
         Assert.Equal(("WOR-0201", "WOR-0202"), (c.Id, c.NewId));
     }
 
+    // ----- WOR-0274: an id the merge itself left on two card files -----
+
+    const string BoardJson = "{\"columns\":[{\"id\":\"c1\",\"name\":\"To Do\"}],\"prefix\":\"WOR\"}";
+
+    static void Dated(TwoMachines.Side side, string id, string title, string created, string extra = "") =>
+        side.Write(Card(id, title), $"# {id}: {title}\n\n- **Status:** Backlog\n- **Created:** {created}\n{extra}\n## Description\n\n");
+
+    SyncResult MacRoundAfterMergeOnly() =>
+        Mac.Round(q => q with { AfterMerge = before => BoardSync.AfterMerge(Mac.Darg, before, Mac.Mark) });
+
+    [Fact]
+    public void After_the_merge_an_id_on_two_card_files_takes_a_new_id_on_the_newer()
+    {
+        Pc.Write("tasks/Main/board.json", BoardJson);
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+        Assert.Equal(SyncKind.Synced, Mac.Round().State.Kind);
+        // the PC's card, and the Mac's made with the same id by a copy without the clash check (no Clashes here)
+        Dated(Pc, "WOR-0300", "The PC's card", "2026-11-01");
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+        Dated(Mac, "WOR-0300", "The Mac's card", "2026-12-01");
+        Dated(Mac, "WOR-0299", "Waits on the PC's", "2026-11-02", "- **Blocked by:** WOR-0300\n");
+
+        var round = MacRoundAfterMergeOnly();
+
+        Assert.Equal(SyncKind.Synced, round.State.Kind);
+        var r = Assert.Single(round.Renumbered);
+        Assert.Equal(("WOR-0300", "WOR-0301", "The Mac's card"), (r.From, r.To, r.Title));
+        Assert.StartsWith("# WOR-0300: The PC's card", Mac.Read(Card("WOR-0300", "The PC's card")));
+        Assert.StartsWith("# WOR-0301: The Mac's card", Mac.Read(Card("WOR-0301", "The Mac's card")));
+        Assert.Null(Mac.Read(Card("WOR-0300", "The Mac's card")));
+        // the older card kept the id, on the same board: what named it still does
+        Assert.Contains("- **Blocked by:** WOR-0300", Mac.Read(Card("WOR-0299", "Waits on the PC's")));
+        Assert.Empty(CardIndex.Duplicates(CardIndex.Read(Mac.PathOf("tasks"))));
+        Assert.Contains("Darg: WOR-0300 renumbered to WOR-0301, two cards had that id after the merge", Mac.Git("log", "--format=%s"));
+        Assert.Equal("", Mac.Git("status", "--porcelain").Trim());
+        // pushed: the PC's next round brings it in, and nothing more is renumbered
+        Assert.NotNull(_m.OnRemote(Card("WOR-0301", "The Mac's card")));
+        Assert.Null(_m.OnRemote(Card("WOR-0300", "The Mac's card")));
+        var back = Pc.Round(q => q with { AfterMerge = before => BoardSync.AfterMerge(Pc.Darg, before, Pc.Mark) });
+        Assert.Empty(back.Renumbered);
+        Assert.NotNull(Pc.Read(Card("WOR-0301", "The Mac's card")));
+    }
+
+    [Fact]
+    public void After_the_merge_a_clash_this_machine_already_had_is_left_for_the_boards_Fix()
+    {
+        Pc.Write("tasks/Main/board.json", BoardJson);
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+        Assert.Equal(SyncKind.Synced, Mac.Round().State.Kind);
+        Dated(Mac, "WOR-0400", "One", "2026-11-01");
+        Mac.Write("tasks/Main/items/copy of one.md", "# WOR-0400: Copy\n\n- **Status:** Backlog\n");
+        Commit(Mac);
+        Dated(Pc, "WOR-0401", "Something else", "2026-11-03");
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+
+        var round = MacRoundAfterMergeOnly();
+
+        Assert.Equal(SyncKind.Synced, round.State.Kind);
+        Assert.Empty(round.Renumbered);
+        Assert.Equal("WOR-0400", Assert.Single(CardIndex.Duplicates(CardIndex.Read(Mac.PathOf("tasks")))).Id);
+    }
+
+    [Fact]
+    public void After_the_merge_one_card_renamed_two_ways_is_not_two_cards_with_one_id()
+    {
+        Pc.Write("tasks/Main/board.json", BoardJson);
+        Dated(Pc, "WOR-0500", "First title", "2026-11-01");
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+        Assert.Equal(SyncKind.Synced, Mac.Round().State.Kind);
+        // each machine retitles the same card, so each renames its file
+        File.Move(Pc.PathOf(Card("WOR-0500", "First title")), Pc.PathOf(Card("WOR-0500", "The PC's title")));
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind);
+        File.Move(Mac.PathOf(Card("WOR-0500", "First title")), Mac.PathOf(Card("WOR-0500", "The Mac's title")));
+
+        MacRoundAfterMergeOnly();
+
+        Assert.Empty(CardIndex.Duplicates(CardIndex.Read(Mac.PathOf("tasks"))));
+    }
+
     [Fact]
     public void A_boards_folder_outside_the_repo_is_refused() =>
         Assert.Throws<ArgumentException>(() => BoardSync.FindClashes(Mac.Darg, Fetched, Pc.PathOf("tasks")));

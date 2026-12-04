@@ -29,6 +29,11 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
     /// answering what it renumbered. An exception stops the round before the merge, saying why.</summary>
     public Func<string, IReadOnlyList<CardRenumbered>>? Clashes { get; init; }
 
+    /// <summary>Runs once a merge is done, given the commit before it (WOR-0274): a <c>.darg</c>'s round renumbers the newer
+    /// card of each id the merge left on two card files that none had before (<see cref="BoardSync.AfterMerge"/>) and commits
+    /// that, answering what it renumbered. An exception is let go: the board's same-id warning still shows the clash.</summary>
+    public Func<string, IReadOnlyList<CardRenumbered>>? AfterMerge { get; init; }
+
     public CancellationToken Cancel { get; init; }
 }
 
@@ -347,6 +352,13 @@ public static class SyncRound
                 Git(f, "merge", "--abort");
                 return new([], [], committed, $"couldn't finish the merge: {FirstLine(done.Err + done.Out)}");
             }
+        }
+        // WOR-0274: an id the merge itself left on two card files (both sides renamed one card, a card made by a copy of Darg
+        // without the clash check, a file named by hand) is fixed here before it goes out
+        if (r.AfterMerge is { } after && before.Length > 0 && Git(f, "rev-parse", "HEAD").Out.Trim() != before) // nothing came in: nothing to look at
+        {
+            try { renumbered.AddRange(after(before)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
         }
         var changed = Paths(Git(f, "diff", "--name-only", "--no-renames", "-z", before, "HEAD").Out);
         return new(changed, kept, committed, null);

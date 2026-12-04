@@ -148,7 +148,7 @@ public partial class BoardViewModel
         foreach (var l in all.Lists) { l.SortChanged(); l.Regroup(); }
         var total = rows.Sum(r => r._board!.AllCards.Count());
         root.CountText = $"{shown} of {total} cards on {rows.Count} boards";
-        root.Status = root._notice ?? root.SameIdsText() ?? root.CountText;
+        root.ShowStatus();
     }
 
     /// <summary>Cards dropped on an All list: each goes to the list of that name on its own board (a drop never moves a
