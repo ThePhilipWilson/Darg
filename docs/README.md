@@ -12,6 +12,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 | [cards-and-qa.md](cards-and-qa.md) | The life of a card: Work on, QA, For Human Attention, decisions, reports, Done, CNR. |
 | [decisions-and-gotchas.md](decisions-and-gotchas.md) | Decisions, findings and traps collected from the finished-agent reports, with the card each came from. |
 | [performance.md](performance.md) | How to profile Darg (stalls.log with stacks, perf.log, analyze.ps1) and what the first trace found (WOR-0161). |
+| [agent-cost.md](agent-cost.md) | What one agent costs at 1, 5 and 12 at once (processes, memory, CPU; hooks are most of the CPU), the options ranked, and the plan (WOR-0292). |
 | [REMOTE.md](REMOTE.md) | How a phone reaches the desktop API (AND-0002): TLS with a pinned certificate, pairing by QR, per-phone tokens, what's exposed. |
 | [MAC-NOTES.md](MAC-NOTES.md) | The first Mac build (2026-11-24): what was fixed for it, what hasn't been tried yet, and its build warnings. |
 
