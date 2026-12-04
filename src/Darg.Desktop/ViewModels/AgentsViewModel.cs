@@ -177,6 +177,7 @@ public partial class AgentsViewModel : ObservableObject
         _closed = true;
         _watch?.Dispose();
         _followTimer?.Stop();
+        _diskTimer?.Stop();
         foreach (var a in Agents.ToList()) a.Shut();
     }
     bool _closed;
@@ -687,7 +688,8 @@ public partial class AgentsViewModel : ObservableObject
         try
         {
             _pending.RemoveAll(a => !a.IsPending || !Agents.Contains(a));
-            for (var free = AgentCap.Free(project.MaxAgents, Running()); free > 0 && _pending.Count > 0; free--)
+            CheckDisk();
+            for (var free = _diskHold ? 0 : AgentCap.Free(project.MaxAgents, Running()); free > 0 && _pending.Count > 0; free--)
             {
                 var next = _pending[0];
                 _pending.RemoveAt(0);
@@ -697,10 +699,34 @@ public partial class AgentsViewModel : ObservableObject
             for (var i = 0; i < _pending.Count; i++)
             {
                 _pending[i].PendingPlace = i + 1;
-                _pending[i].Activity = AgentCap.Why(project.MaxAgents, running);
+                _pending[i].Activity = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free) : AgentCap.Why(project.MaxAgents, running);
             }
         }
         finally { _filling = false; }
+    }
+
+    // ---- Free space (WOR-0278, DiskSpace): the drive of the project's folder or Darg's data under 20 GB warns, under 5 GB holds
+    // new agents like a reached cap. Looked at on starting an agent and every DiskSpace.Every, which also starts held ones.
+    (string Drive, long Free)? _disk;
+    bool _diskHold;
+    DispatcherTimer? _diskTimer;
+
+    /// <summary>The footer's warning for the drive, empty when there is room.</summary>
+    [ObservableProperty] public partial string DiskLine { get; set; } = "";
+
+    void CheckDisk()
+    {
+        _disk = DiskSpace.Lowest([project.WorkingFolder(), ProjectData.Root(project.Id)]);
+        _diskHold = DiskSpace.Holds(_disk?.Free);
+        DiskLine = _disk is { } d ? DiskSpace.Line(d.Drive, d.Free) : "";
+    }
+
+    /// <summary>Start looking at free space on a timer (called as the project opens).</summary>
+    public void WatchDisk()
+    {
+        CheckDisk();
+        _diskTimer ??= new DispatcherTimer(DiskSpace.Every, DispatcherPriority.Background, (_, _) => Fill());
+        _diskTimer.Start();
     }
 
     /// <summary>The project's cap was changed (Setup, or the API's max-agents): raised or taken off, waiting agents start now.</summary>
@@ -925,7 +951,8 @@ public partial class AgentsViewModel : ObservableObject
         var profile = ModelProfiles.StartPick(forJob);
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)
-        var wait = AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
+        CheckDisk();
+        var wait = _diskHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
         var agent = new AgentViewModel(folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
             args: [.. ArtifactArgs(id), .. RepoArgs(folder), .. (dirs ?? []).SelectMany(d => new[] { "--add-dir", d })], id: id, profile: profile, mcp: McpLaunch,
             pending: wait)

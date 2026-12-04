@@ -162,3 +162,39 @@ public class AgentCapTests
         Assert.Equal("", app.Crashes());
     }
 }
+
+/// <summary>WOR-0278: under 5 GB free a new agent waits as if the cap were reached, the footer warns under 20 GB, and both
+/// clear when space returns.</summary>
+public class DiskHoldTests
+{
+    [AvaloniaFact]
+    public async Task A_new_agent_waits_while_the_drive_is_nearly_full_and_starts_once_space_returns()
+    {
+        var was = (DiskSpace.Reader, DiskSpace.Every);
+        long free = 10 * DiskSpace.Gb;
+        DiskSpace.Reader = _ => free;
+        DiskSpace.Every = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            using var app = DargApp.Make();
+            var card = app.Card("disk card", "To Do");
+            await app.Start();
+            await app.Until(() => app.Main.FooterLine.Contains("nearly full"), "the footer to warn at 10 GB");
+            Assert.Empty(app.Agents.Pending);
+
+            free = 2 * DiskSpace.Gb;
+            await app.Api("work-on", new { project = "proj", card = card.Id });
+            var agent = app.Agents.Agents.First(a => a.CardId == card.Id);
+            Assert.True(agent.IsPending);
+            Assert.Contains("only 2 GB free", agent.Activity);
+            Assert.Contains("new agents wait", app.Main.FooterLine);
+            Assert.Empty(app.ClaudeCalls().Where(c => (string?)c["kind"] == "start"));
+
+            free = 50 * DiskSpace.Gb;
+            await app.Until(() => agent.State is AgentState.Starting or AgentState.Working or AgentState.Idle, "the held agent to start once space returned");
+            await app.Until(() => app.Main.FooterLine == app.Main.Selected!.StatusLine, "the footer to go back to the project's status line");
+            Assert.Equal("", app.Agents.DiskLine);
+        }
+        finally { (DiskSpace.Reader, DiskSpace.Every) = was; }
+    }
+}

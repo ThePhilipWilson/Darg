@@ -257,6 +257,7 @@ public partial class MainViewModel : ObservableObject
         // WOR-0264: a board counts as seen only while the person is looking at it here
         if (vm.Board is { } board) board.OnScreen = () => WindowActive && vm == Selected && vm.OnBoard;
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ProjectViewModel.StatusLine) && vm == Selected) OnPropertyChanged(nameof(FooterLine)); };
+        if (vm.Agents is { } diskWatch) diskWatch.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentsViewModel.DiskLine) && vm == Selected) OnPropertyChanged(nameof(FooterLine)); };
         if (vm.Agents is { } agents)
         {
             agents.Notify += (agent, what, detail) => Tell(vm, agent, what, detail);
@@ -705,7 +706,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial string Moved { get; set; } = "";
 
     /// <summary>The window's bottom line: what moved at start, else the project's.</summary>
-    public string FooterLine => SettingsNote.Length > 0 ? SettingsNote : Moved.Length > 0 ? Moved : Selected?.StatusLine ?? "";
+    public string FooterLine => SettingsNote.Length > 0 ? SettingsNote : Moved.Length > 0 ? Moved : Selected?.Agents?.DiskLine is { Length: > 0 } disk ? disk : Selected?.StatusLine ?? "";
 
     partial void OnMovedChanged(string value) => OnPropertyChanged(nameof(FooterLine));
 
@@ -856,6 +857,7 @@ public partial class ProjectViewModel : ObservableObject
         {
             Agents = new AgentsViewModel(config);
             Agents.ShowAgents = () => Section = Section.Agents;
+            Agents.WatchDisk(); // WOR-0278
             Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name);
             Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name);
             Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id));
