@@ -2175,9 +2175,9 @@ public partial class AgentViewModel : ObservableObject
     // builds). What it holds changes only when the store folder does or Setup's picture setting is ticked, so it is kept a
     // little while per store folder.
     (string Store, long At, PictureHome Home)? _pictureHome;
-    internal long PictureHomeKeptMs { get; set; } = 30_000;
+    public long PictureHomeKeptMs { get; set; } = 30_000;
 
-    internal PictureHome? PictureHome()
+    public PictureHome? PictureHome()
     {
         if (StoreFolder is not { } store) return null;
         var now = Environment.TickCount64;
