@@ -67,16 +67,37 @@ public sealed partial class FlowRun : ObservableObject
         Status = $"{_flow.Name}: {Where}"; // after the agent is listed, so whatever shows the status sees it
     }
 
-    void Wait(AgentViewModel a) => _waiting = a;
+    void Wait(AgentViewModel a)
+    {
+        _waiting = a;
+        _noted.Remove(a); // a new wait on it says so again if it goes into the background
+    }
+
+    /// <summary>Stages already told this wait that the flow holds for their background task, so it's said once, not every turn.</summary>
+    readonly HashSet<AgentViewModel> _noted = [];
 
     void OnTurn(AgentViewModel a, bool error)
     {
         if (Ended || a != _waiting) return; // a turn the flow didn't ask for (the person talking to it after)
-        _waiting = null;
-        if (error) { End(a, $"stopped: the {_flow.Stages[_stage].Role} ended with an error", false); return; }
-        var report = a.LastReply();
-        _reports[_stage] = report;
         var s = _flow.Stages[_stage];
+        var report = error ? "" : a.LastReply();
+        // WOR-0284: a stage whose turn ended while a background task of its own runs (its test suite, say) isn't done:
+        // Claude Code starts its next turn when the task ends, and that turn's reply is the hand-off. Judging this one
+        // ended a Full sweep on "the QA gave no VERDICT line" (or handed an engineer's "waiting on the tests" to QA), so
+        // the card never reached done and its queue paused while the stage was still at work. A checker that already
+        // gave its verdict, or a stage saying FLOW: STOP, is taken at its word.
+        if (!error && a.InBackground && !FlowStore.AsksToStop(report) && !(s.Checks && FlowStore.VerdictOf(report) != Verdict.None))
+        {
+            if (!_noted.Contains(a))
+            {
+                _noted.Add(a);
+                a.AddNote($"The flow waits for the {s.Role}'s background task ({string.Join(", ", a.Background)}) to end before handing on");
+            }
+            return;
+        }
+        _waiting = null;
+        if (error) { End(a, $"stopped: the {s.Role} ended with an error", false); return; }
+        _reports[_stage] = report;
         if (FlowStore.AsksToStop(report)) { End(a, $"the {s.Role} said it can't succeed (FLOW: STOP)", false); return; }
         if (s.Checks)
         {

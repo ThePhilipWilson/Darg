@@ -224,4 +224,44 @@ public class QueueSweepTests
         app.Shot("kept");
         Assert.Equal("", app.Crashes());
     }
+
+    /// <summary>WOR-0284: a stage whose turn ends while its own background task runs (a QA running the test suite in the
+    /// background, as real ones do) isn't done: Claude Code starts its next turn when the task ends, and that one holds the
+    /// verdict. The flow judged the first turn and ended on "the QA gave no VERDICT line", so the queue paused on the card as
+    /// stopped while its QA still worked, and when the QA then passed nothing moved the card to done. Now the flow holds for
+    /// the task, the queue waits rather than pausing, and the verdict that follows takes the card to done.</summary>
+    [AvaloniaFact]
+    public async Task A_stage_waiting_on_its_background_task_holds_the_flow_until_the_task_ends()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("FAKE_VERDICT PASS checked in the background", "Backlog");
+        var job = Path.Combine(app.Folder, "suite-running");
+        File.WriteAllText(job, "");
+        var flows = FlowStore.Folder(app.Home);
+        Directory.CreateDirectory(flows);
+        File.WriteAllLines(Path.Combine(flows, "background-sweep.md"), ["# Background sweep", "A sweep whose QA runs its tests in the background.",
+            "Max rounds: 1", "On pass: done", "", "## Engineer", "Do it.", "", "## QA", "Sends back to: Engineer", "Check it, running the suite with FAKE_BACKGROUND " + job]);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Bg", flow = "Background sweep" });
+        await app.Api("queue-run", new { project = "proj", queue = "Bg" });
+
+        AgentViewModel? Qa() => app.Agents.Agents.FirstOrDefault(x => x.CardId == card.Id && x.Name.Contains("QA"));
+        await app.Until(() => Qa() is { State: AgentState.Idle, InBackground: true }, "the QA's turn to end with its suite running in the background", 60);
+        var run = Qa()!.Flow!;
+        await DargApp.Settle(1500); // the boards are read and the queue looks again meanwhile
+        Assert.False(run.Ended, $"the flow ended on the QA's first turn: {run.Status}");
+        Assert.False(Queue(app, "Bg").Paused, $"paused while the QA's suite ran: {Queue(app, "Bg").Why}");
+        Assert.Contains(Qa()!.Items.OfType<NoteItem>(), n => n.Text.StartsWith("The flow waits for the QA's background task", StringComparison.Ordinal));
+        Assert.Equal("In Progress", app.Read(card.Id).Status);
+
+        File.Delete(job); // the suite ends: Claude Code starts the QA's next turn, which gives the verdict
+        var done = app.Board.Columns.Last().Name;
+        await app.Until(() => app.Read(card.Id).Status == done, "the card to go to done once the QA passes", 60);
+        Assert.True(run.Ended);
+        Assert.Contains("PASS", run.Status);
+        await app.Until(() => Lane(app, "Bg").Doing.StartsWith("Finished", StringComparison.Ordinal), "the queue to finish", 30);
+        Assert.False(Queue(app, "Bg").Paused);
+        Assert.Equal("", app.Crashes());
+    }
 }

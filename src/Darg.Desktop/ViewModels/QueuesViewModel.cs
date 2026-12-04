@@ -397,9 +397,9 @@ public partial class QueuesViewModel : ObservableObject
     public AgentViewModel? LiveAgent(string id) => _agents.ForCard(id);
 
     /// <summary>How the card's agents stand (<see cref="QueueAgents.Of"/>). Carrying on though not live (WOR-0253): a flow
-    /// on the card that hasn't ended (between stages, or waiting out a usage limit) or is still moving its card to done, and an agent cut off by a restart or an
-    /// update, which Darg resumes once the boards are read (WOR-0221).</summary>
-    /// Waiting out a usage limit is <see cref="QueueAgent.OutOfUsage"/>, and work cut short by Darg closing or a limit with
+    /// on the card that hasn't ended (between stages, waiting out a usage limit, or holding for a stage's background task)
+    /// or is still moving its card to done, and an agent cut off by a restart or an update, which Darg resumes once the
+    /// boards are read (WOR-0221). Waiting out a usage limit is <see cref="QueueAgent.OutOfUsage"/>, and work cut short by Darg closing or a limit with
     /// nothing to carry it on is <see cref="QueueAgent.CutShort"/> (WOR-0284), so neither pauses the queue as a failure.</summary>
     public QueueAgent AgentOf(string id) =>
         QueueAgents.Of(OnCard(id).Select(a => new QueueAgentFacts(a.IsLiveOnCard, a.State == AgentState.NeedsYou,

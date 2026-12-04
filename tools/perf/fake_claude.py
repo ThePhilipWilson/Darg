@@ -59,7 +59,8 @@ FAKE_REWORD   rewords an option in the plan file's Questions ("the slow one." to
 FAKE_BACKGROUND <file>  starts a background task (Bash with run_in_background, as a Monitor on a detached job is) that
               runs while the file exists, and ends the turn; once the file is gone the task ends and a turn starts by
               itself, as the real CLI's does (measured on 2.1.326, WOR-0255): background_tasks_changed lists the live
-              tasks, empty once the last ends
+              tasks, empty once the last ends. That turn ends saying it waits on the task, with no VERDICT line even
+              under FAKE_VERDICT: the verdict comes on the turn the task's end starts
 
 Every result line carries modelUsage as the real CLI's does (WOR-0249): totals per model, counted from the
 process's start, the model it runs on ("claude-fake", or --model's) growing by 1000 input, 200 output, 5000 cache read,
@@ -460,7 +461,9 @@ def work(text):
             except OSError:
                 pass
         time.sleep((0.5 if partial else 1) / rate)  # streamed, half the step went on writing its text
-    if verdict:
+    if bg:  # a turn that sets a task going ends waiting on it, as a real one does: the verdict comes on the turn its end starts
+        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "The suite is running in the background; I'll check its result when it ends."}]}})
+    elif verdict:
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Checked the work.\n\nVERDICT: " + verdict}]}})
     remember("assistant", "done after %d steps" % n)  # written before the result, as the real CLI's transcript is
     usage = totals.setdefault(usage_model, {"inputTokens": 0, "outputTokens": 0, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0})
