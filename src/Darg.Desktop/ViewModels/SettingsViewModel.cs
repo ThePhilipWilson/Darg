@@ -6,7 +6,7 @@ using Darg.Core;
 namespace Darg.Desktop.ViewModels;
 
 /// <summary>The app's own settings (the header's ⚙ Settings): the theme (a pick shows at once and is saved to
-/// settings.json in the instance's synced/ folder), phone notifications through ntfy (AND-0006, kept in synced/ntfy.json), and phone access (<see cref="PhoneViewModel"/>, AND-0002).</summary>
+/// settings.json in the instance's synced/ folder), how long an idle agent keeps its claude process (WOR-0291), phone notifications through ntfy (AND-0006, kept in synced/ntfy.json), and phone access (<see cref="PhoneViewModel"/>, AND-0002).</summary>
 public partial class SettingsViewModel : ObservableObject
 {
     readonly MainViewModel _main;
@@ -26,6 +26,39 @@ public partial class SettingsViewModel : ObservableObject
         ShowPush();
         ShowSync();
         main.SettingsSyncChanged += SyncChanged;
+        IdleMinutes = IdleClose.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        IdleState = IdleWords();
+    }
+
+    /// <summary>The Idle agents part (WOR-0291): minutes an agent may sit idle before its claude process is closed (0: never).</summary>
+    [ObservableProperty] public partial string IdleMinutes { get; set; } = "";
+    /// <summary>What the idle limit is now, or why what was typed wasn't taken.</summary>
+    [ObservableProperty] public partial string IdleState { get; set; } = "";
+
+    static string IdleWords() => IdleClose.Minutes <= 0
+        ? "Off: idle agents keep their claude process until closed by hand."
+        : $"An agent idle {IdleClose.Minutes} {(IdleClose.Minutes == 1 ? "minute" : "minutes")} has its claude process (and its MCP servers) closed. " +
+          "It stays listed as resting and carries on with its conversation when sent a message. Never one mid-turn, one asking you something, " +
+          "or one waiting on a background task.";
+
+    /// <summary>Save the typed minutes; every agent idle now takes them at once.</summary>
+    [RelayCommand] void SaveIdle()
+    {
+        if (IdleClose.Parse(IdleMinutes) is not { } minutes || minutes < 0 || minutes > IdleClose.MaxMinutes)
+        {
+            IdleState = $"\"{IdleMinutes}\" isn't a number of minutes from 0 (never) to {IdleClose.MaxMinutes}.";
+            return;
+        }
+        var why = _main.SetIdleClose(minutes);
+        IdleMinutes = IdleClose.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        IdleState = IdleWords() + (why is null ? "" : $" Couldn't save it: {why}");
+    }
+
+    /// <summary>The idle limit changed in <c>synced/settings.json</c> (PER-0007, another machine's) or through the API: show it.</summary>
+    public void IdleFromDisk()
+    {
+        IdleMinutes = IdleClose.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        IdleState = IdleWords();
     }
 
     /// <summary>The Sync part (PER-0008): the gh account and repo name the settings repo is under, and Connect.</summary>

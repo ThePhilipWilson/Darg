@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Desktop.ViewModels"
+             xmlns:views="using:Darg.Desktop.Views"
              x:Class="Darg.Desktop.Views.SettingsView"
              x:DataType="vm:SettingsViewModel"
              Background="{DynamicResource Bg}">
@@ -76,6 +77,17 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <!-- WOR-0291: idle close (WOR-0209's idleCloseMinutes in synced/settings.json) -->
+        <TextBlock Text="Idle agents" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,0"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="Close an agent's claude process after" VerticalAlignment="Center"/>
+          <TextBox Text="{Binding IdleMinutes}" Width="70" Watermark="10" AutomationProperties.Name="Idle minutes"
+                   views:EnterSends.Command="{Binding SaveIdleCommand}"/>
+          <TextBlock Text="minutes idle (0: never)" VerticalAlignment="Center"/>
+          <Button Content="Save" Command="{Binding SaveIdleCommand}" AutomationProperties.Name="Save idle minutes"/>
+        </StackPanel>
+        <TextBlock Classes="dim small" Text="{Binding IdleState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
+
         <TextBlock Text="Phone notifications" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,0"/>
         <TextBlock Classes="dim small" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
                    Text="What makes a desktop notification also goes to your phone through ntfy, even with the phone locked. A card waiting on your decision shows its options as buttons: tap one and Darg answers the card. Install the ntfy app, subscribe to the topic below on the server below, and keep the topic secret: anyone who knows it can read it."/>

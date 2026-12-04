@@ -134,6 +134,7 @@ To bring a second machine in:
 The header's 🎨 button opens it.
 
 - **Themes**: a card per theme (Dark, Light, Girlypop), saved in `settings.json`. How themes work is in [architecture.md](architecture.md#themes).
+- **Idle agents** (WOR-0291): minutes an agent may sit idle before its claude process and MCP servers are closed (default 10, 0 never), saved as `idleCloseMinutes` in `settings.json`. A closed agent stays listed as resting and carries on with its conversation when sent a message; one mid-turn, asking you something or waiting on a background task is never closed. Fettle can set it through the API's `idle-close`.
 - **Phone** (AND-0002): 📱 Pair a phone shows a QR and a code; each paired phone has a Revoke button. How the phone connects is in [REMOTE.md](REMOTE.md).
 - **Phone notifications** (AND-0006): ✦ New topic sets up an ntfy topic, 🔔 Send test sends one, Turn off stops them. What makes a desktop toast also goes to the phone, and a card's decision carries its options as buttons.
 

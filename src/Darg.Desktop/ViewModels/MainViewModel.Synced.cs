@@ -65,7 +65,14 @@ public partial class MainViewModel
                 SettingsPage?.Refresh();
                 did.Add($"theme {theme.Name}");
             }
+            var idleWas = IdleClose.Limit;
             IdleClose.Load(settings);
+            if (IdleClose.Limit != idleWas)
+            {
+                IdleLimitChanged();
+                SettingsPage?.IdleFromDisk();
+                did.Add($"idle close {IdleClose.Words(IdleClose.Minutes)}");
+            }
             if (settings.OptimiseTokens != TokenSaver.On || Usage.OptimiseTokens != settings.OptimiseTokens)
             {
                 TokenSaver.Load(settings);

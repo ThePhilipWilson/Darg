@@ -1196,8 +1196,25 @@ public partial class AgentViewModel : ObservableObject
     /// <see cref="IdleClose.Limit"/> (WOR-0209); a message then resumes the session as one saved by a restart is.</summary>
     void ArmIdle()
     {
-        _idleTimer?.Stop();
+        _idleFrom = DateTime.UtcNow;
+        StartIdleTimer(IdleClose.Limit);
+    }
+
+    /// <summary>When the agent was last seen go quiet (the timer was armed): a changed limit counts from here.</summary>
+    DateTime _idleFrom;
+
+    /// <summary>The idle limit changed (Settings, the API, or a synced settings.json, WOR-0291): an agent already idle takes
+    /// the new one counted from when it went idle, so a shorter limit it has already sat past closes it at once.</summary>
+    public void IdleLimitChanged()
+    {
         var limit = IdleClose.Limit;
+        var left = limit - (DateTime.UtcNow - _idleFrom);
+        StartIdleTimer(limit <= TimeSpan.Zero ? limit : left < TimeSpan.FromMilliseconds(50) ? TimeSpan.FromMilliseconds(50) : left);
+    }
+
+    void StartIdleTimer(TimeSpan limit)
+    {
+        _idleTimer?.Stop();
         if (State != AgentState.Idle || _session is null || limit <= TimeSpan.Zero || Background.Count > 0) return;
         _idleTimer ??= new DispatcherTimer(DispatcherPriority.Background);
         _idleTimer.Interval = limit;

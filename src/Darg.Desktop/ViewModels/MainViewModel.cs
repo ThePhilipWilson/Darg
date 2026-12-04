@@ -155,6 +155,21 @@ public partial class MainViewModel : ObservableObject
         return why;
     }
 
+    /// <summary>How long an agent may sit idle before its claude process is closed (WOR-0209; set in Settings or the API's
+    /// idle-close, WOR-0291): saved, and every agent idle now takes it at once. Null when saved, else why it wasn't.</summary>
+    public string? SetIdleClose(int minutes)
+    {
+        var why = IdleClose.Set(minutes);
+        IdleLimitChanged();
+        return why;
+    }
+
+    /// <summary>Every agent open now takes the idle limit as it stands (an idle one counted from when it went idle).</summary>
+    void IdleLimitChanged()
+    {
+        foreach (var a in Projects.SelectMany(p => p.Agents?.Agents ?? []).Concat(Mascot.Live()).Distinct().ToList()) a.IdleLimitChanged();
+    }
+
     /// <summary>Every agent open now takes Optimise tokens as it stands, from its next turn.</summary>
     void SwitchAgentsToTokenSaver()
     {

@@ -84,6 +84,9 @@ public class IdleCloseTests
 
             // the job ends: Claude Code starts a turn by itself, in the same process
             var turns = a.Items.OfType<NoteItem>().Count(n => n.Text.StartsWith("Turn done"));
+            // the timer arms as the task list empties, before the turn it starts arrives: 600 ms lost that race on a busy
+            // machine (WOR-0291's run), closing the session the turn needed
+            IdleClose.Limit = TimeSpan.FromSeconds(4);
             File.Delete(job);
             await app.Until(() => a.Items.OfType<NoteItem>().Count(n => n.Text.StartsWith("Turn done")) > turns, "the turn the task's end starts");
             Assert.Empty(a.Background);

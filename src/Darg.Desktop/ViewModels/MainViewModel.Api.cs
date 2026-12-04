@@ -118,6 +118,9 @@ public partial class MainViewModel
                              "| today | week, by?: project|agent|queue|card|kind|model (default every one), top?: rows each (10)}. Darg's agents' turns, heaviest first, " +
                              "each with its share (by cost at API prices), tokens, turns and cost. Terminal use isn't in it.",
             a => Task.Run(() => Json(TokenBreakdown.Report(a))));
+        Add("idle-close", "how long an agent may sit idle before Darg closes its claude process (Settings' Idle agents, WOR-0291): {} says it; " +
+                          "{minutes} sets it (0: never). A closed agent stays listed and carries on with its conversation when sent a message; " +
+                          "one mid-turn, asking Philip something or waiting on a background task is never closed. Only when Philip asks.", IdleCloseApi);
         Add("max-agents","a project's most agents at work at once (WOR-0245; Setup's box): {project} says it and how many are at work and waiting; " +
                           "{project, max} sets it (0 or none: no limit). Past it, a new agent waits to start, then starts by itself as one stops. Only when Philip asks.", MaxAgentsApi);
         Add("push", "phone notifications through ntfy (AND-0006): {} says how they stand; {topic: new} turns them on with a fresh secret topic " +
@@ -165,6 +168,19 @@ public partial class MainViewModel
         };
         var why = SetOptimiseTokens(on);
         return $"Optimise tokens is {(on ? "on" : "off")}." + (why is null ? "" : $" Couldn't save it: {why}");
+    }
+
+    string IdleCloseApi(ApiArgs a)
+    {
+        if (a.Get("minutes") is { } text)
+        {
+            if (IdleClose.Parse(text) is not { } minutes || minutes < 0 || minutes > IdleClose.MaxMinutes)
+                throw new ApiError($"minutes takes a whole number from 0 (never) to {IdleClose.MaxMinutes}, not \"{text}\".");
+            var why = SetIdleClose(minutes);
+            SettingsPage?.IdleFromDisk();
+            if (why is not null) return $"Idle close is {IdleClose.Words(IdleClose.Minutes)} for now, but couldn't save it: {why}";
+        }
+        return $"Idle close is {IdleClose.Words(IdleClose.Minutes)}.";
     }
 
     string MaxAgentsApi(ApiArgs a)
