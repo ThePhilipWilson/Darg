@@ -27,7 +27,7 @@ public sealed class OverflowTabsPanel : Panel
 
     void OnTab(object? s, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(BoardTab.IsShown)) InvalidateMeasure();
+        if (e.PropertyName is nameof(BoardTab.IsShown) or nameof(BoardTab.NewCount)) InvalidateMeasure();
     }
 
     protected override Size MeasureOverride(Size available)
@@ -116,13 +116,41 @@ public sealed class OverflowRow : Panel
     {
         var hidden = TabsPanel?.Hidden ?? [];
         var lead = LeadThere && !_leadIn ? Lead : null;
-        var names = (lead is null ? [] : new[] { lead.Content as string }).Concat(hidden.Select(t => t.Name));
-        if (_menu.Items.OfType<MenuItem>().Select(m => m.Header as string).SequenceEqual(names)) return;
+        // each entry's name and its count of cards new in For Human Attention (WOR-0285); the lead's total is on its own tab
+        var keys = (lead is null ? [] : new[] { (lead.Content as string ?? "", 0) }).Concat(hidden.Select(t => (t.Name, t.NewCount))).ToList();
+        if (_menu.Items.OfType<MenuItem>().Select(m => m.Tag).SequenceEqual(keys.Cast<object>())) return;
         _menu.Items.Clear();
-        if (lead is not null) _menu.Items.Add(new MenuItem { Header = lead.Content as string, Command = lead.Command });
+        if (lead is not null) _menu.Items.Add(new MenuItem { Header = lead.Content as string, Tag = keys[0], Command = lead.Command });
         foreach (var tab in hidden)
-            _menu.Items.Add(new MenuItem { Header = tab.Name, Command = tab.PickCommand });
+        {
+            object header = tab.NewCount > 0 ? WithPip(tab.Name, tab.NewCount, tab.NewTip) : tab.Name;
+            _menu.Items.Add(new MenuItem { Header = header, Tag = (tab.Name, tab.NewCount), Command = tab.PickCommand });
+        }
     }
+
+    /// <summary>A name with the freshpip the tabs wear, so a count reads the same in the menu and on the more button.</summary>
+    static StackPanel WithPip(string text, int count, string tip)
+    {
+        var pip = new Border { Classes = { "freshpip" }, Child = new TextBlock { Text = count.ToString() } };
+        ToolTip.SetTip(pip, tip);
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }, pip } };
+    }
+
+    /// <summary>The more button's words, with a pip counting the cards new in attention on the boards it holds.</summary>
+    void SetMore(int n, int fresh)
+    {
+        var text = $"▾ {n} more";
+        if (text == MoreText && fresh == MoreFresh) return; // a new content each measure would measure again for ever
+        MoreText = text;
+        MoreFresh = fresh;
+        More.Content = fresh > 0
+            ? WithPip(MoreText, fresh, fresh == 1 ? "1 card new in For Human Attention, on a board in this list" : $"{fresh} cards new in For Human Attention, on boards in this list")
+            : MoreText;
+    }
+    /// <summary>The words on the more button, whatever its pip.</summary>
+    public string MoreText { get; private set; } = "";
+    /// <summary>The count on the more button's pip: cards new in attention on the boards in the menu (0: no pip).</summary>
+    public int MoreFresh { get; private set; }
 
     protected override Size MeasureOverride(Size available)
     {
@@ -148,12 +176,12 @@ public sealed class OverflowRow : Panel
         // the button, as wide as its widest wording, takes its place off the end of the row, then the tabs fit what's left
         var all = (Items.ItemsSource is System.Collections.ICollection c ? c.Count : hidden) + extra;
         More.IsVisible = true;
-        More.Content = $"▾ {all} more";
+        SetMore(all, TabsPanel?.Hidden.Sum(t => t.NewCount) ?? 0);
         More.Measure(new Size(double.PositiveInfinity, available.Height));
         var mw = More.DesiredSize.Width;
         Items.Measure(new Size(Math.Max(0, w - lw - mw - Gap), available.Height));
         hidden = TabsPanel?.Hidden.Count ?? hidden;
-        More.Content = $"▾ {hidden + extra} more";
+        SetMore(hidden + extra, TabsPanel?.Hidden.Sum(t => t.NewCount) ?? 0);
         More.Measure(new Size(double.PositiveInfinity, available.Height));
         FillMenu();
         return new Size(lw + Items.DesiredSize.Width + Gap + More.DesiredSize.Width, Math.Max(Items.DesiredSize.Height, More.DesiredSize.Height));

@@ -90,7 +90,7 @@ public class BoardTabsTests
         Assert.NotNull(more);
         Assert.InRange(row.Count, 1, 13);
         // the All tab (WOR-0214) is in the menu with the boards that don't fit
-        Assert.Equal($"▾ {15 - row.Count} more", more!.Content);
+        Assert.Equal($"▾ {15 - row.Count} more", app.Window.GetVisualDescendants().OfType<OverflowRow>().Single().MoreText);
         var width = app.Window.ClientSize.Width;
         Assert.All(row.Append(more), b => Assert.True(b.TranslatePoint(new Avalonia.Point(b.Bounds.Width, 0), app.Window)!.Value.X <= width, "inside the window"));
         foreach (var name in new[] { "+ Card", "Show completed" })
@@ -150,6 +150,46 @@ public class BoardTabsTests
         app.Window.Width = 5000; await DargApp.Settle();
         Assert.Null(More(app));
         Assert.Equal(14, RowTabs(app).Count);
+    }
+
+    /// <summary>WOR-0285: cards new in For Human Attention on a board hidden under ▾ n more show as a pip on the button and on that board's menu item.</summary>
+    [AvaloniaFact]
+    public async Task Hidden_boards_new_attention_shows_on_the_more_button_and_menu()
+    {
+        using var app = DargApp.Make();
+        var names = Enumerable.Range(1, 13).Select(i => $"Story board number {i:00} with a long name").ToList();
+        foreach (var n in names) BoardStore.CreateBoard(app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        app.Window.Width = 1400;
+        await DargApp.Settle();
+        var board = app.Board;
+        var rowOf = app.Window.GetVisualDescendants().OfType<OverflowRow>().Single();
+        var hiddenTab = rowOf.TabsPanel!.Hidden.Last();
+        Assert.Equal(0, rowOf.MoreFresh);
+
+        // a card lands in attention on a board that is under the button
+        var folder = Directory.GetDirectories(app.Boards).Single(d => BoardStore.Load(d).Name == hiddenTab.Name);
+        var card = BoardStore.Create(folder, "needs a call", "");
+        await app.Api("move-card", new { project = "proj", card = card.Id, column = BoardStore.AttentionName });
+        await app.Until(() => hiddenTab.NewCount == 1, "the hidden tab to count the new card");
+        await DargApp.Settle();
+        Assert.Equal(1, rowOf.MoreFresh);
+        var more = More(app)!;
+        Assert.Contains(more.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("freshpip"));
+        app.Shot("more-pip");
+
+        // opened, that board's item carries its count and the others none
+        rowOf.More.Flyout!.ShowAt(more);
+        await DargApp.Settle();
+        var items = ((MenuFlyout)rowOf.More.Flyout!).Items.OfType<MenuItem>().ToList();
+        var withPip = items.Where(m => m.Header is StackPanel sp && sp.Children.OfType<Border>().Any(b => b.Classes.Contains("freshpip"))).ToList();
+        var one = Assert.Single(withPip);
+        var sp1 = (StackPanel)one.Header!;
+        Assert.Equal(hiddenTab.Name, sp1.Children.OfType<TextBlock>().First().Text);
+        Assert.Equal("1", ((TextBlock)sp1.Children.OfType<Border>().Single().Child!).Text);
+        app.Shot("more-pip-open");
+        rowOf.More.Flyout!.Hide();
     }
 
     [AvaloniaFact]
