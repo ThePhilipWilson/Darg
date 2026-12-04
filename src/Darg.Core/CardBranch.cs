@@ -72,7 +72,7 @@ public static partial class CardBranch
               "and push if the project's rules say to. If the merge is refused (another agent's uncommitted change in the way, or a conflict " +
               "you can't settle), leave the branch and say so. Once merged, step out before cleaning up (Windows won't delete a folder " +
               $"a session is still in): ExitWorktree with keep, then `cd {repo}`, then `git -C {repo} worktree remove {dir}` " +
-              $"and `git -C {repo} branch -d {branch}`."
+              $"and `git -C {repo} branch -d {branch}`. If the remove fails because a file is in use, leave it: Darg removes the worktree itself once nothing holds it."
             : $"When the work is done: push `{branch}` if the project's rules say to, and leave it for the next card on it. " +
               $"Step out before cleaning up: ExitWorktree with keep, then `cd {repo}`, then `git -C {repo} worktree remove {dir}` " +
               "(the branch stays).";

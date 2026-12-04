@@ -31,6 +31,9 @@ public partial class SetupViewModel : ObservableObject
     /// <summary>Projects taken out with Remove everywhere (PER-0003): Save takes them off the synced list for every machine.</summary>
     readonly HashSet<string> _everywhere = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The app, for what Setup shows of the open projects.</summary>
+    internal MainViewModel Main => _main;
+
     public SetupViewModel(MainViewModel main, InstanceConfig config)
     {
         _main = main;
@@ -38,6 +41,8 @@ public partial class SetupViewModel : ObservableObject
         InstanceName = config.Name;
         foreach (var p in config.Projects) Projects.Add(new ProjectSetup(this, p));
         Selected = Projects.FirstOrDefault();
+        // WOR-0275: a project's worktrees not measured yet are measured now, so the box says how much they take
+        foreach (var w in Projects.Select(p => p.Worktrees).OfType<WorktreeTending>().Where(w => w.Size is null)) _ = w.MeasureNow();
         RefreshOtherMachine();
     }
 
@@ -322,6 +327,10 @@ public partial class ProjectSetup : ObservableObject
     public IRelayCommand OpenProjectFileCommand { get; }
     /// <summary>Removes it from this instance and from the synced list, so every machine takes it off (PER-0003).</summary>
     public IRelayCommand RemoveEverywhereCommand { get; }
+    /// <summary>The project's agent worktrees as the open project tends them (WOR-0275): their size, the warning, those
+    /// kept and why, Clean up now. Null for a project not open here (just added) or without agents.</summary>
+    public WorktreeTending? Worktrees => _setup.Main.Projects.FirstOrDefault(p => p.Config.Id == _id)?.Agents?.Worktrees;
+    public bool HasWorktrees => Worktrees is not null;
 
     public ProjectSetup(SetupViewModel setup, ProjectConfig p)
     {

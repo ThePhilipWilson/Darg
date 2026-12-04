@@ -204,6 +204,7 @@ public partial class AgentsViewModel : ObservableObject
         _watch?.Dispose();
         _followTimer?.Stop();
         _diskTimer?.Stop();
+        _worktrees?.Stop();
         foreach (var a in Agents.ToList()) a.Shut();
     }
     bool _closed;
@@ -370,6 +371,7 @@ public partial class AgentsViewModel : ObservableObject
         if (Selected == a) Selected = Agents.FirstOrDefault();
         if (Shown == a) Shown = Selected;
         Forgotten?.Invoke(a);
+        WorktreesAfterForget(a); // WOR-0275: the card's worktree goes once no agent is on it
     }
 
     /// <summary>A QA agent's worktrees stayed (WOR-0277): uncommitted files or commits on no branch. The sentence names them.</summary>

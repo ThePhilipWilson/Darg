@@ -141,6 +141,8 @@ The header's 🎨 button opens it.
 
 The instance's projects, in two parts per project: **Shared with the repo** (name, colour, features as tick boxes, saved commands, commit rules; written to the project's [project.json](#project-file)) and **This machine** (folders, repos, boards, docs and the settings that stay in `instance.json`). Open project.json opens the file. Saving rebuilds only the projects that changed, and a shared setting you left alone is taken from the file as it is then, so a pull meanwhile isn't undone. A project's commit rules map a folder to `push`, `commit`, `ask` or `never` as `rule folder` lines; the deepest folder holding the work wins, and agents are told the rule. A folder added in Setup that holds a project.json is that project (same id); a repo of the project that isn't on this machine can be cloned from Setup.
 
+**Agent worktrees** (under This machine): how much the agents' worktrees in `.claude/worktrees` take, and Clean up now. A card's worktree goes by itself once its last agent is finished or closed, and the rest are swept every half hour, unless one has changes not committed or commits on no other branch or remote: that one stays, listed with ⚑ and why. Folders a removal left half-deleted (a program held a file) are deleted too. Past `worktreeWarnGb` in `instance.json` (20 GB if not set, 0 never) the box and the footer warn.
+
 ### Project file
 
 `.darg/project.json` in the project's first repo; the one place the fields are listed. Comments and trailing commas are allowed, keys Darg doesn't know are kept, and a file that can't be read is reported and left as it is.

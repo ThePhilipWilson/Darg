@@ -11,6 +11,9 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<ProjectViewModel> Projects { get; } = [];
     [ObservableProperty] public partial ProjectViewModel? Selected { get; set; }
     public string InstanceFile { get; }
+    /// <summary>The size in GB past which a project's agent worktrees are warned about (WOR-0275): instance.json's
+    /// <c>worktreeWarnGb</c>, read as the app starts; 0: never.</summary>
+    public double WorktreeWarnGb { get; set; }
     public bool Empty => Projects.Count == 0;
     public MascotViewModel Mascot { get; }
     static readonly IBrush FettleLightDefault = new SolidColorBrush(Color.Parse("#f5c56b"));
@@ -53,6 +56,7 @@ public partial class MainViewModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         SyncedProjects.WriteLater(config);
         InstanceFile = InstanceConfig.FilePath();
+        WorktreeWarnGb = config.WorktreeWarnGb ?? AgentWorktrees.DefaultWarnGb;
         foreach (var p in config.Projects) Projects.Add(Make(p, opening: true));
         Mascot = new MascotViewModel(config.Projects) { Context = Where };
         Mascot.Restore();
@@ -128,6 +132,7 @@ public partial class MainViewModel : ObservableObject
         Sync.Dispose();
         SyncStatus.Dispose();
         Usage.Stop();
+        foreach (var p in Projects) p.Agents?.Worktrees.Stop(); // WOR-0275: their sweep timers
         LastOpen?.Dispose(); // its timer, once SaveAll has written what waited
     }
 
@@ -262,6 +267,9 @@ public partial class MainViewModel : ObservableObject
         if (vm.Agents is { } diskWatch) diskWatch.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentsViewModel.DiskLine) && vm == Selected) OnPropertyChanged(nameof(FooterLine)); };
         if (vm.Agents is { } agents)
         {
+            // WOR-0275: the project's agent worktrees, cleaned up and warned about past this machine's size
+            agents.Worktrees.WarnGb = () => WorktreeWarnGb;
+            agents.Worktrees.Start();
             agents.Notify += (agent, what, detail) => Tell(vm, agent, what, detail);
             agents.AsksSettled += agent => Settle(vm.Config.Id, agent.Id);
             // WOR-0124: a card waiting on a decision notifies as a question does; clicking opens the card
@@ -812,7 +820,8 @@ public partial class ProjectViewModel : ObservableObject
         { SelectedBoard: { } b } => $" · board {b}",
         _ => "",
     }) + (PluginProblems.Count > 0 ? " · plugin not loaded: " + string.Join("; ", PluginProblems) : "")
-        + (QaNote.Length > 0 ? " · " + QaNote : "");
+        + (QaNote.Length > 0 ? " · " + QaNote : "")
+        + (Agents?.Worktrees.Warning is { } big ? $" · {big}" + (Agents.Worktrees.KeptWithWork is > 0 and var n ? $", {n} kept with work in them" : "") + ": see Setup" : "");
 
     public bool OnHome => Section == Section.Home;
     public bool OnBoard => Section == Section.Board;
@@ -864,6 +873,7 @@ public partial class ProjectViewModel : ObservableObject
             Agents = new AgentsViewModel(config);
             Agents.ShowAgents = () => Section = Section.Agents;
             Agents.WatchDisk(); // WOR-0278
+            Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
             Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name);
             Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name);
             Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id));

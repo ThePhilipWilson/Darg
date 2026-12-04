@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Desktop.ViewModels"
+             xmlns:core="using:Darg.Core"
              x:Class="Darg.Desktop.Views.SetupView"
              x:DataType="vm:SetupViewModel"
              Background="{DynamicResource Bg}">
@@ -211,6 +212,31 @@
           <TextBlock Text="Plugins, one folder per line. Each folder holds a plugin.json and a page; it shows as a section on this project's rail." Classes="dim small" TextWrapping="Wrap"/>
           <TextBox Text="{Binding PluginsText}" Classes="mono" AcceptsReturn="True" MinHeight="34"
                    PlaceholderText="D:/Projects/home/darg-plugins/disk"/>
+        </StackPanel>
+
+        <!-- WOR-0275: the agents' worktrees, their size against this machine's warning, and those kept with why -->
+        <StackPanel Spacing="4" IsVisible="{Binding HasWorktrees}">
+          <TextBlock Text="Agent worktrees (.claude/worktrees in the repos). A card's goes once its agents are done with it, and the rest are swept every half hour, unless one holds changes not committed or commits on no other branch or remote: that one stays, listed here. Folders left half-deleted by a removal a program blocked are deleted too. The warning's size is worktreeWarnGb in instance.json (20 GB if not set, 0 never)." Classes="dim small" TextWrapping="Wrap"/>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Clean up now" Command="{Binding Worktrees.CleanNowCommand}" Margin="10,0,0,0"
+                    IsEnabled="{Binding !Worktrees.Working}" AutomationProperties.Name="Clean up worktrees"
+                    ToolTip.Tip="Removes every worktree no agent here is on that holds no work only it has and that git has seen nothing done in for half an hour, deletes the half-deleted leftovers, then measures again"/>
+            <TextBlock Text="{Binding Worktrees.SizeText}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.Name="Worktrees size"/>
+          </DockPanel>
+          <TextBlock Text="{Binding Worktrees.Warning, StringFormat='⚠ {0}'}" IsVisible="{Binding Worktrees.HasWarning}" Foreground="{DynamicResource Warn}"
+                     TextWrapping="Wrap" AutomationProperties.Name="Worktrees warning"/>
+          <TextBlock Text="Measuring and cleaning up…" IsVisible="{Binding Worktrees.Working}" Classes="dim small"/>
+          <TextBlock Text="{Binding Worktrees.Note}" Classes="dim small" TextWrapping="Wrap"/>
+          <ItemsControl ItemsSource="{Binding Worktrees.Kept}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="core:KeptWorktree">
+                <Panel>
+                  <TextBlock Text="{Binding Text, StringFormat='⚑ kept {0}'}" IsVisible="{Binding HoldsWork}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" FontSize="12"/>
+                  <TextBlock Text="{Binding Text, StringFormat='kept {0}'}" IsVisible="{Binding !HoldsWork}" Classes="dim small" TextWrapping="Wrap"/>
+                </Panel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">

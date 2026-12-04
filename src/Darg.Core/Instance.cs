@@ -18,6 +18,10 @@ public sealed class InstanceConfig
     /// <summary>Phone access (AND-0002, <see cref="RemoteServer"/>): false leaves it out of this instance altogether (a
     /// work machine), so nothing listens and no phone can pair. Not set means allowed: it still listens only once a phone is paired.</summary>
     public bool? Remote { get; set; }
+    /// <summary>The size in GB past which a project's agent worktrees (<see cref="AgentWorktrees"/>, WOR-0275) are warned
+    /// about, in Setup and the footer: this machine's disk, so it lives here. Not set: <see cref="AgentWorktrees.DefaultWarnGb"/>;
+    /// 0: never.</summary>
+    public double? WorktreeWarnGb { get; set; }
     public List<ToolConfig> ToolsOrDefaults() => Tools is { Count: > 0 } t ? t : ToolConfig.Defaults();
 
     static readonly JsonSerializerOptions Json = new()
