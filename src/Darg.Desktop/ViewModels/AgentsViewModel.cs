@@ -2170,8 +2170,23 @@ public partial class AgentViewModel : ObservableObject
 
     /// <summary>Where this agent's pictures go (AGE-0004): its own folder in its store; null while it has no store (it isn't
     /// saved, so they needn't travel).</summary>
-    internal PictureHome? PictureHome() =>
-        StoreFolder is null ? null : new(AgentStore.AgentFolder(StoreFolder, Id), PathTokens.ForStore(StoreFolder), AgentPictures.Full(StoreFolder));
+    // WOR-0279: asked for on every tool call and result, and each ask read the instance config's stamp and every repo folder
+    // (stalls.log: 'Agent event ToolCall' 7 to 26 s on the UI thread with nothing named inside it, while many agents ran
+    // builds). What it holds changes only when the store folder does or Setup's picture setting is ticked, so it is kept a
+    // little while per store folder.
+    (string Store, long At, PictureHome Home)? _pictureHome;
+    internal long PictureHomeKeptMs { get; set; } = 30_000;
+
+    internal PictureHome? PictureHome()
+    {
+        if (StoreFolder is not { } store) return null;
+        var now = Environment.TickCount64;
+        if (_pictureHome is { } kept && kept.Store == store && now - kept.At < PictureHomeKeptMs) return kept.Home;
+        using var timing = StallWatch.Shared.Section("PictureHome");
+        var home = new PictureHome(AgentStore.AgentFolder(store, Id), PathTokens.ForStore(store), AgentPictures.Full(store));
+        _pictureHome = (store, now, home);
+        return home;
+    }
 
     static TranscriptItem FromRecord(ItemRecord r) => r.Kind switch
     {
@@ -2242,14 +2257,15 @@ public partial class AgentViewModel : ObservableObject
                 if (Working) Activity = OneLine(t.Text);
                 break;
             case ToolCall c:
-                var item = ToolItem.From(c, PictureHome());
+                ToolItem item;
+                using (StallWatch.Shared.Section("ToolItem.From")) item = ToolItem.From(c, PictureHome());
                 _tools[c.Id] = item;
-                Items.Add(item);
+                using (StallWatch.Shared.Section("Items.Add")) Items.Add(item);
                 Steps++;
                 Activity = OneLine(item.Summary.Length > 0 ? $"{c.Name}: {item.Summary}" : c.Name);
                 break;
             case ToolResult r when _tools.TryGetValue(r.ToolUseId, out var tool):
-                tool.SetResult(r, Cwd, PictureHome());
+                using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, PictureHome());
                 break;
             case PermissionAsked { ToolName: "AskUserQuestion" } q:
                 var question = new QuestionItem(q, this, Cwd);

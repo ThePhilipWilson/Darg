@@ -326,6 +326,32 @@ public static class PlanStore
         return plans;
     }
 
+    static readonly object KeptGate = new();
+    static (string Folder, string Stamp, List<PlanDoc> Plans)? _kept;
+
+    /// <summary><see cref="List"/> for callers that only read the plans and ask often (WOR-0279: every card agent's prompt read
+    /// and parsed every plan file on the UI thread): the list is made again only when a plan file's name, size or write time
+    /// differs from the last one (one pass over the folder, no file opened), so an edit is never missed. Don't change what
+    /// it returns.</summary>
+    public static List<PlanDoc> ListKept(string? folder)
+    {
+        if (folder is null || !Directory.Exists(folder)) return [];
+        string stamp;
+        try
+        {
+            stamp = string.Join("|", new DirectoryInfo(folder).EnumerateFiles("*.md", SearchOption.TopDirectoryOnly)
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(f => $"{f.Name}/{f.Length}/{f.LastWriteTimeUtc.Ticks}"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return List(folder); }
+        lock (KeptGate)
+        {
+            if (_kept is { } k && k.Folder == folder && k.Stamp == stamp) return k.Plans;
+        }
+        var plans = List(folder);
+        lock (KeptGate) _kept = (folder, stamp, plans);
+        return plans;
+    }
+
     public sealed record Node(PlanDoc Plan, List<Node> Children);
 
     /// <summary>The plans as a tree by <c>parent</c> (a plan's file name or title, case aside). A plan with no

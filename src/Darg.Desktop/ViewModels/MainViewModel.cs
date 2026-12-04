@@ -1118,11 +1118,15 @@ public partial class ProjectViewModel : ObservableObject
                 var finish = finishWith ?? ReportStore.Rules(Reports!.Folder, card, BoardColumns.Qa(Board.Columns), agentId, AttentionColumn.Find(Board.Columns));
                 // what it waits on, where that is and its newest report, so it builds on their work (WOR-0173)
                 var reports = Reports.Folder;
-                var blockers = !card.HasBlockers ? [] : BlockedStart.PromptLines(
-                    Blockers.Of(card, Blockers.Index(CardIndex.Read(Config.Boards))),
-                    id => CardIndex.ReportsFor(reports, id).FirstOrDefault()?.File is { } f ? Path.GetFullPath(f).Replace('\\', '/') : null);
+                IReadOnlyList<string> blockers;
+                using (StallWatch.Shared.Section("CardPrompt.Blockers"))
+                    blockers = !card.HasBlockers ? [] : BlockedStart.PromptLines(
+                        Blockers.Of(card, Board.BlockIndex()), // the kept lookup (WOR-0279): no read of every board per card started
+                        id => CardIndex.ReportsFor(reports, id).FirstOrDefault()?.File is { } f ? Path.GetFullPath(f).Replace('\\', '/') : null);
                 // the plan it was made from, and the rule for a choice the plan didn't settle (WOR-0178)
-                var plan = PlanStore.FolderFor(Config) is { } pf && PlanRules.PlanOf(PlanStore.List(pf), card.Id) is { } pd ? PlanRules.Prompt(pd.File, card.Id) : null;
+                IReadOnlyList<string>? plan;
+                using (StallWatch.Shared.Section("CardPrompt.Plan"))
+                    plan = PlanStore.FolderFor(Config) is { } pf && PlanRules.PlanOf(PlanStore.ListKept(pf), card.Id) is { } pd ? PlanRules.Prompt(pd.File, card.Id) : null;
                 return AgentsViewModel.CardPrompt(Name, card, file, others, repo, commits, finish, blockers, plan);
             }
             // what picks a card agent's model profile: the card's words, type and labels, not the house rules around them
@@ -1263,7 +1267,7 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <summary>Where a card's agent starts: the repo the card names ("repo:Workspace" label, "Repo: Workspace"
     /// line), else the project's first repo. The other repos are given to it either way.</summary>
-    string CardFolder(Card card) => Config.RepoFor(card.Labels, card.Description) ?? Config.WorkingFolder();
+    string CardFolder(Card card) =>Config.RepoFor(card.Labels, card.Description) ?? Config.WorkingFolder();
 
     static bool SameFolder(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
