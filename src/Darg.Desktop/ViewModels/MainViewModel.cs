@@ -1174,7 +1174,8 @@ public partial class ProjectViewModel : ObservableObject
                 var last = Agents.Agents.Where(a => a.CardId == card.Id).MaxBy(a => a.Created);
                 if (last is not { Purpose: AgentPurposes.Rework }) return;
                 static bool Busy(AgentViewModel a) => a.State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou;
-                void Go() { if (Board.CardInQa(card.Id) && !Agents.QaRunningFor(card.Id)) Board.RunQa?.Invoke(card, file); }
+                // WOR-0283: nor beside any agent still live on it (one stopped on the usage limit waits to carry on)
+                void Go() { if (Board.CardInQa(card.Id) && Board.QaRefusal(card.Id) is null) Board.RunQa?.Invoke(card, file); }
                 if (!Busy(last)) { Go(); return; }
                 System.ComponentModel.PropertyChangedEventHandler? ended = null;
                 ended = (_, e) =>

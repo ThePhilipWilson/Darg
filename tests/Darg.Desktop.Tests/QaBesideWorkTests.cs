@@ -112,4 +112,25 @@ public class QaBesideWorkTests
         Assert.Single(app.Agents.Agents, x => x.CardId == other.Id);
         turns.Release();
     }
+
+    [AvaloniaFact] // WOR-0115's Run QA after rework waits for a rework agent still live on the card, not just one mid-turn
+    public async Task A_reworked_card_back_in_QA_gets_no_QA_agent_while_its_rework_agent_waits_on_the_usage_limit()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("fix the logo aliasing", "QA Ready", "The logo's edges are jagged." + HowToCheck);
+        await app.Start();
+        // the rework agent's turn stops on the usage limit (reset an hour away): it stays live on the card, waiting to carry on
+        await app.Api("send-back", new { project = "proj", card = card.Id, notes = "still jagged FAKE_LIMIT 3600" });
+        var rework = app.Agents.ForCard(card.Id)!;
+        Assert.Equal(AgentPurposes.Rework, rework.Purpose);
+        await app.Until(() => rework.LimitHit && rework.State == AgentState.Idle, "the rework turn to stop on the limit");
+        Assert.True(rework.IsLiveOnCard);
+
+        // the card is back in QA, as the agent would have put it before the limit stopped it
+        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
+        await app.Until(() => app.Read(card.Id).Status == "QA Ready", "the card to be in QA");
+        await DargApp.Settle(1500);
+        Assert.DoesNotContain(app.Agents.Agents, a => a.CardId == card.Id && a.Purpose == AgentPurposes.Qa);
+        Assert.Contains(rework, app.Agents.Agents);
+    }
 }
