@@ -392,5 +392,10 @@ reproduced the leak: claude exited and its `tail -f` kept running.
   (each hook's PowerShell, git, bash) a conhost of its own, which is more of them, not fewer.
 - CefViewWing is StreamDock's. Removing the HTML plugins that aren't on any key, in StreamDock's own plugin
   manager, would remove a renderer each (about 15 to 50 MB). That is the person's setup, not Darg's.
+- An expired Monitor (30 minutes at most) or a stopped one, while its agent runs on. Claude Code kills the Monitor's
+  bash, and its `tail -F | grep` stages stay. A count at 18:35 found 3 such pairs, 45 to 85 minutes old, under agents
+  that were still running. The session-end fix above reaches them only when the agent's session ends. A sweep of each
+  live session's job that ends a pipeline program whose cygwin parent has gone is
+  [WOR-0330](card:WOR-0330).
 - The PowerShell tool's pipelines run in Microsoft Store pwsh, whose children go into its package's job. Those are
   still covered only by parent-following (WOR-0170), as before.
