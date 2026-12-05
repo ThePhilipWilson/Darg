@@ -24,16 +24,29 @@ def lines(name):
 
 # agent activity: id -> sorted times
 act = collections.defaultdict(list)
+# steps worth counting per minute: (time, kind, seconds); a Haiku pick is a whole claude -p process of its own
+steps = []
+pick = re.compile(r'model pick end \(([\d.]+) s\) · [^:]+: Haiku')
 for l in lines('agents.log'):
     m = re.match(r'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d+ (\S+) ', l)
     if m:
-        act[m.group(2)].append(dt.datetime.strptime(m.group(1), '%Y-%m-%d %H:%M:%S'))
+        t0 = dt.datetime.strptime(m.group(1), '%Y-%m-%d %H:%M:%S')
+        act[m.group(2)].append(t0)
+        p = pick.search(l)
+        if p:
+            steps.append((t0, 'haiku', float(p.group(1))))
+        elif '· turn end (' in l:
+            steps.append((t0, 'turn', 0.0))
+        elif '· process start (' in l:
+            steps.append((t0, 'start', 0.0))
+steps.sort()
+stimes = [s[0] for s in steps]
 events = sorted((t, i) for i, ts in act.items() for t in ts)
 
 sec = re.compile(r'^(.*?)(?: (\d+) ms)? \(x(\d+)\)$')
 perf = re.compile(r'^(\S+ \S+) perf (\d+) s · CPU ([\d.]+) cores · (\d+) MB working set, (\d+) MB GC heap, (\d+) gen2 · GC paused (\d+) ms · pool (\d+) threads, (\d+) queued · (.*)$')
 buckets = [(0, 0, '0'), (1, 1, '1'), (2, 3, '2-3'), (4, 6, '4-6'), (7, 10, '7-10'), (11, 999, '11+')]
-B = {b[2]: dict(min=0, cpu=0.0, ws=0, gc=0, held=0.0, sec=collections.Counter(), calls=collections.Counter()) for b in buckets}
+B = {b[2]: dict(min=0, cpu=0.0, ws=0, gc=0, held=0.0, haiku=0, haikus=0.0, turn=0, start=0, sec=collections.Counter(), calls=collections.Counter()) for b in buckets}
 import bisect
 times = [e[0] for e in events]
 for l in lines('perf.log'):
@@ -54,6 +67,11 @@ for l in lines('perf.log'):
     b['cpu'] += float(m.group(3)) * mins
     b['ws'] += int(m.group(4)) * mins
     b['gc'] += int(m.group(7))
+    for k in range(bisect.bisect_left(stimes, start), bisect.bisect_right(stimes, end)):
+        _, kind, s = steps[k]
+        b[kind] += 1
+        if kind == 'haiku':
+            b['haikus'] += s
     rest = m.group(10)
     h = re.match(r'UI held ([\d.]+) s', rest)
     if h:
@@ -65,13 +83,13 @@ for l in lines('perf.log'):
             b['sec'][s.group(1)] += int(s.group(2) or 0)
             b['calls'][s.group(1)] += int(s.group(3))
 
-print(f"{'agents':>7} {'minutes':>8} {'CPU cores':>9} {'WS MB':>6} {'GC ms/min':>9} {'UI held s/min':>13}")
+print(f"{'agents':>7} {'minutes':>8} {'CPU cores':>9} {'WS MB':>6} {'GC ms/min':>9} {'UI held s/min':>13} {'starts/min':>10} {'turn ends/min':>13} {'Haiku picks/min':>15} {'Haiku s/min':>11}")
 for _, _, k in buckets:
     b = B[k]
     if b['min'] == 0:
         continue
     m = b['min']
-    print(f"{k:>7} {m:8.0f} {b['cpu']/m:9.2f} {b['ws']/m:6.0f} {b['gc']/m:9.0f} {b['held']/m:13.2f}")
+    print(f"{k:>7} {m:8.0f} {b['cpu']/m:9.2f} {b['ws']/m:6.0f} {b['gc']/m:9.0f} {b['held']/m:13.2f} {b['start']/m:10.2f} {b['turn']/m:13.2f} {b['haiku']/m:15.2f} {b['haikus']/m:11.1f}")
 print()
 names = collections.Counter()
 for k in B:
