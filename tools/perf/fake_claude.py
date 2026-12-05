@@ -221,6 +221,7 @@ if "--resume" in args and conversation and os.path.exists(conversation):
         pass
 
 log("start", args=args, cwd=os.getcwd(), darg_api=os.environ.get("DARG_API"),
+    powershell_tool=os.environ.get("CLAUDE_CODE_USE_POWERSHELL_TOOL"),  # WOR-0313
     conversation=os.path.getsize(conversation) if conversation and os.path.exists(conversation) else None)
 
 # FAKE_NO_SESSION (AGE-0002): refuse a --resume as the real CLI does when it has no such conversation. "1" or "result" plays

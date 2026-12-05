@@ -399,3 +399,71 @@ reproduced the leak: claude exited and its `tail -f` kept running.
   [WOR-0330](card:WOR-0330).
 - The PowerShell tool's pipelines run in Microsoft Store pwsh, whose children go into its package's job. Those are
   still covered only by parent-following (WOR-0170), as before.
+
+## No bash, grep, head or tail: PowerShell in place of Bash (2026-12-05, WOR-0313)
+
+What made them, from a machine-wide snapshot with 17 agents open (the causes WOR-0312 names): every live Bash call
+is three bash processes (Git's `bin\bash.exe` launcher, `usr\bin\bash.exe`, and a forked bash per pipeline stage) and
+a conhost, plus one program per pipeline stage. Agents pipe their test runs through `grep` and `head`
+(`tools/test.ps1 ... | grep -E "Passed!|Failed!" | head -30`) and watch logs with the Monitor tool's
+`tail -f log | grep`. Git Bash runs a stage by forking a bash that execs the program and exits, so grep, head and
+tail name a parent that is gone, so Claude Code's tree kill misses them (WOR-0312, above, now ends them when the
+session ends; this section stops them being started). The
+snapshot held 46 bash, 9 grep, 6 head, 2 tail and 68 conhost: 17 conhosts were the claude processes' own, 18 the
+live bash calls', 13 another program's.
+
+So on Windows Darg now starts every agent with `--disallowedTools Bash` and `CLAUDE_CODE_USE_POWERSHELL_TOOL=1`
+(`AgentShell` in Core, applied in `AgentSession.Start`, so card agents, chats, flow stages, planners and Fettle
+alike; denying Bash also turns the PowerShell tool off unless that variable says on). Every agent's briefing says
+to search with Grep, find files with Glob, read with Read, and filter inside PowerShell (`Select-String`,
+`Select-Object -First`) rather than piping into another program. A PowerShell call is Claude Code's cmd launcher
+(`cmd /d /s /c "chcp 65001 & pwsh -NoProfile ..."`, holding the call's one conhost) and one pwsh, already
+`-NoProfile`, so no shell setup runs again per command and filtering stays in that process. Nothing watches for or
+ends leftovers: the programs are never started, which also leaves an expired Monitor's `tail -F | grep` nothing to
+leave behind on Windows (WOR-0330's sweep still matters on Mac and Linux). What is lost: the Monitor tool, which Claude Code builds on Bash
+and which goes with it (a long job runs with `run_in_background` and its output file is read when it ends), and
+bash itself, which an agent can still start from PowerShell for a script that needs it. Mac and Linux keep Bash.
+The person's commit-footer gate (`check-ai-attribution.ps1`) now matches the PowerShell tool too, or commits made
+through it would pass unchecked (they already could, since the PowerShell tool was on beside Bash).
+
+Measured with `pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants bash,darg -Counts 1,10 -Turns`, Haiku, the
+person's hooks on, no MCP server. **bash** is what Darg started before (Bash on), **darg** what it starts now. Three
+turns per agent, sent to all at once: plain ("reply ok"), Read, and a shell turn asking for `git log` filtered to its
+first three lines that mention WOR in the same command (the bash variant names the Bash tool, as real agents mostly
+use it: 2352 of 3516 calls). The script now counts each session's processes through a job of its own as well as by
+parent ids, since a pipeline stage's parent is gone (the first runs counted no grep or head for the same pipeline),
+and drops a child that started before its supposed parent (a hook shell's reused id had pulled other agents' dotnet
+and Darg into a 10-agent count).
+
+One agent, processes each turn started (18:10 run):
+
+| variant | turn | processes started | shell tools used | still running after the turn | children's CPU |
+|---|---|---|---|---|---|
+| bash | plain | 2 powershell, 2 conhost, 1 git | | none | 1.02 s |
+| bash | Read  | 3 powershell, 4 conhost | 2 Read | none | 1.80 s |
+| bash | shell | **6 to 7 bash, 1 grep, 1 head**, 5 to 7 conhost, 3 powershell, 3 git | 2 Bash | none | 1.19 to 2.14 s |
+| darg | plain | 2 powershell, 2 to 6 conhost, 1 to 3 git | | none | 1.36 to 1.94 s |
+| darg | Read  | 3 powershell, 3 to 5 conhost | 2 Read | none | 1.67 to 2.39 s |
+| darg | shell | **no bash, grep, head or tail**: 1 cmd, 1 chcp, 2 pwsh, 5 conhost, 3 powershell | 2 PowerShell | none | 2.55 to 4.47 s |
+
+The grep and head of the bash row come from a 17:56 run of the same turn; the 18:10 run's pipeline was over before
+a look caught it. Ten agents at once (17:43 run, the tree count with the start check; the 18:10 run at 10 missed
+most short-lived processes on a machine busy with other agents' test suites, turns taking 50 to 126 s, so it is
+left out):
+
+| variant | at rest, all ten | shell turn, per agent | shell tools used | still running after |
+|---|---|---|---|---|
+| bash | 10 claude, 10 conhost | **4.7 bash**, 6.2 conhost, 4 powershell (hooks), 0.4 git | 20 Bash, 20 Grep | 1 conhost, 2 git |
+| darg | 10 claude, 10 conhost | **no bash, grep, head or tail**: 1 cmd, 1.9 pwsh, 5.8 conhost, 3.9 powershell (hooks) | 20 PowerShell, 20 Grep | none |
+
+So with ten agents open there is one conhost per agent at rest (the claude process's own console, which Darg
+creates by starting it windowless), and no bash, grep, head or tail at any point. During a turn each child Claude
+Code starts (a hook's powershell, a git call, a PowerShell command's cmd) has a conhost of its own for as long as it
+runs, because Claude Code starts them hidden, which gives each a new console; Darg can't change that from outside.
+Sharing one console between all of Darg's claude processes would save the per-agent one (about 2 MB private and
+8.5 MB working set each): [WOR-0327](card:WOR-0327).
+
+What it costs: a PowerShell command is dearer to start than a bash one. The Microsoft Store pwsh 7 takes 0.5 to
+1 s of CPU a call here (14.9 s for 20 calls at ten agents), against 0.36 to 0.48 s for the three bash processes of a
+Bash call. Fewer processes, slightly more CPU per command; memory per agent and start-up are unchanged (450 to 460 MB
+private, 3.0 to 3.3 s of start CPU at ten).

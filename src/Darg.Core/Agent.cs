@@ -376,6 +376,9 @@ public sealed class AgentSession : IAsyncDisposable
         foreach (var a in new[] { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                                   "--include-partial-messages", "--permission-prompt-tool", "stdio" })
             psi.ArgumentList.Add(a);
+        // WOR-0313: PowerShell in place of Bash on Windows, so no bash, grep, head or tail is started
+        foreach (var a in AgentShell.Args) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in AgentShell.Env) psi.Environment[k] = v;
         if (model is not null) { psi.ArgumentList.Add("--model"); psi.ArgumentList.Add(model); }
         foreach (var a in extraArgs ?? []) psi.ArgumentList.Add(a);
         if (apiUrl is not null) psi.Environment["DARG_API"] = apiUrl;

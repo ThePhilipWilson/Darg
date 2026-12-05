@@ -632,6 +632,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         sb.AppendLine(FettleRules.SayWhatYouDo); // WOR-0157
         sb.AppendLine(FettleRules.DargIsDargs); // DAR-0008: git in a main checkout once cost 210 cards
         sb.AppendLine(FettleRules.MainCheckout);
+        sb.AppendLine(AgentShell.Briefing); // WOR-0313: PowerShell and the dedicated tools, no bash pipelines
         sb.AppendLine("Your manner is dry and wry: understated British humour, the odd quip when one comes naturally (\"Done. Three cards, none of them on fire.\"), never at the expense of the answer or of brevity. No exclamation marks, no cheerleading, no apologising for being an AI. When something's wrong or risky, say so plainly and drop the jokes.");
         sb.AppendLine("Each of his messages starts with [Philip is looking at: ...]: the project, the section and what's open there. Read his words against it: \"these\", \"them\", \"here\", \"the docs\", \"this card\" mean what's in that context, and changes stay inside it (that project, that folder) unless he names something else. If his words could reach further than what he's looking at, ask with AskUserQuestion first.");
         sb.AppendLine(Decisions.Briefing); // WOR-0078: only questions reach him

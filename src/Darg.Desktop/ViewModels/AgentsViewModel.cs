@@ -1054,7 +1054,7 @@ public partial class AgentsViewModel : ObservableObject
             var log = made.Log;
             List<string> reports = made.Reports ? ["--add-dir", _reports] : [];
             // DAR-0008: every agent, chats and flow stages too, keeps git off .darg and out of the main checkout
-            var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout;
+            var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout + " " + AgentShell.Briefing; // WOR-0313: the shell it has
             return log is null
                 ? ["--add-dir", dir, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + Decisions.Briefing + git]
                 : ["--add-dir", dir, "--add-dir", Path.GetDirectoryName(log)!, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(log) + " " + Decisions.Briefing + git];

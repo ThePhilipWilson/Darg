@@ -4,16 +4,21 @@
 # set, private bytes (what counts against commit), CPU spent starting and CPU while idle. Each variant changes one
 # thing Darg controls: the project's MCP servers (-Mcp, a --mcp-config file), the person's hooks (off through
 # --settings {"disableAllHooks": true}, as a profile's Hooks: off does).
-# -Turns also sends the first session of each variant at N=1 two short Haiku turns (one plain, one with a Read) and
-# counts what each turn spawned and its CPU, children included. That costs a few Haiku turns; the rest spends nothing.
+# -Turns also sends every session three short Haiku turns (one plain, one with a Read, one asking for git output
+# filtered in the same command, which Bash answers with a grep | head pipeline; the bash variant names the Bash tool, as
+# real agents mostly use it: 2352 of 3516 calls) all at once, and counts what each
+# turn spawned and its CPU, children included, per agent. That costs a few Haiku turns; the rest spends nothing.
+# Variants bash and darg (WOR-0313) are what Darg starts with the person's hooks and no MCP server: bash with Claude Code's
+# Bash tool, as before WOR-0313; darg as Darg starts an agent on Windows now (Bash denied, the PowerShell tool on).
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1                     # 1, 5, 12 agents, every variant, no turns
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Counts 1 -Turns     # adds the turn measurement
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants today,lean -Counts 12
+#   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants bash,darg -Counts 1,10 -Turns   # WOR-0313's before and after
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -HookBench           # one hook's cost, wrapped in bash or not
 # The findings: docs/agent-cost.md.
 # Writes .shots/agent-cost/<time>.json beside the table it prints. Only processes it started are ever stopped.
 param([string[]]$Counts = @('1', '5', '12'),
-      [string[]]$Variants = @('today', 'nomcp', 'nohooks', 'lean'),
+      [string[]]$Variants = @('today', 'nomcp', 'nohooks', 'lean'),   # also bash, darg
       [string]$Mcp,                         # an --mcp-config file for the variants with MCP (default: claude-draw's stdio shim)
       [int]$SettleSeconds = 15, [int]$IdleSeconds = 20, [int]$StartTimeout = 60,
       [switch]$Turns, [switch]$Detail, [string]$Claude,
@@ -22,8 +27,9 @@ $ErrorActionPreference = 'Stop'
 # pwsh -File hands "1,5" or "today,lean" over as one string
 $Counts = @($Counts -split ',' | ForEach-Object { [int]$_ })
 $Variants = @($Variants -split ',' | ForEach-Object { $_.Trim() })
-$bad = $Variants | Where-Object { $_ -notin 'today', 'nomcp', 'nohooks', 'lean' }
-if ($bad) { throw "Unknown variant: $($bad -join ', ') (today, nomcp, nohooks, lean)" }
+$known = 'today', 'nomcp', 'nohooks', 'lean', 'bash', 'darg'
+$bad = $Variants | Where-Object { $_ -notin $known }
+if ($bad) { throw "Unknown variant: $($bad -join ', ') ($($known -join ', '))" }
 $wt = (Resolve-Path "$PSScriptRoot/../..").Path
 $out = Join-Path $wt '.shots/agent-cost'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -57,19 +63,47 @@ public static class Snap {
         CloseHandle(h);
         return d;
     }
+    // A job of one session's own (WOR-0313): Windows keeps a process in its creator's job however its parent ends, so the
+    // job's list holds the programs Git Bash runs as pipeline stages, whose parent id names a bash that is gone.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr a, string n);
+    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr j, IntPtr p);
+    [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(IntPtr j, int c, IntPtr info, int len, IntPtr ret);
+    public static IntPtr Job(IntPtr process) { var j = CreateJobObjectW(IntPtr.Zero, null); if (j != IntPtr.Zero && !AssignProcessToJobObject(j, process)) { CloseHandle(j); return IntPtr.Zero; } return j; }
+    public static List<int> Members(IntPtr job) {
+        var l = new List<int>(); if (job == IntPtr.Zero) return l;
+        int size = 8 + 8 * 4096; var buf = Marshal.AllocHGlobal(size);
+        try { if (QueryInformationJobObject(job, 3, buf, size, IntPtr.Zero)) { int n = Marshal.ReadInt32(buf, 4); for (int i = 0; i < n; i++) l.Add((int)Marshal.ReadIntPtr(buf, 8 + i * IntPtr.Size)); } }
+        finally { Marshal.FreeHGlobal(buf); }
+        return l;
+    }
 }
 '@
+$jobs = @{}   # session pid -> its job
 
 # Every process seen under our sessions, held open so a hook shell that has already exited still says its CPU.
 $seen = @{}   # pid -> @{ Proc; Name; Root; PeakWs; PeakPriv }
 function Track([int[]]$roots) {
     $all = [Snap]::All()
     $set = [System.Collections.Generic.HashSet[int]]::new()
-    foreach ($r in $roots) { [void]$set.Add($r) }
+    foreach ($r in $roots) { [void]$set.Add($r); if ($jobs.ContainsKey($r)) { foreach ($m in [Snap]::Members($jobs[$r])) { [void]$set.Add($m) } } }
+    # Git Bash runs a pipeline stage by forking a bash that execs the program and exits, so grep or head names a parent
+    # that is gone (WOR-0312). So a process seen earlier that has exited, its id not yet reused, still counts as a parent.
+    foreach ($id in @($seen.Keys)) { if (-not $all.ContainsKey($id)) { [void]$set.Add($id) } }
+    # A child counts only if it started after its parent: a hook shell's id, once it exits, is soon another program's
+    # (WOR-0313: a 10-agent run counted other agents' dotnet and Darg.Desktop that way), and its children then
+    # name that id as their parent.
+    $starts = @{}
+    $startOf = { param($id) if (-not $starts.ContainsKey($id)) { $starts[$id] = $(if ($seen.ContainsKey($id)) { try { $seen[$id].Proc.StartTime } catch { $null } } else { try { [System.Diagnostics.Process]::GetProcessById($id).StartTime } catch { $null } }) }; $starts[$id] }
     $grew = $true
     while ($grew) {
         $grew = $false
-        foreach ($kv in $all.GetEnumerator()) { if ($set.Contains($kv.Value.Item1) -and $set.Add($kv.Key)) { $grew = $true } }
+        foreach ($kv in $all.GetEnumerator()) {
+            if ($set.Contains($kv.Value.Item1) -and -not $set.Contains($kv.Key)) {
+                $child = & $startOf $kv.Key; $parent = & $startOf $kv.Value.Item1
+                if ($child -and $parent -and $child -lt $parent) { continue }
+                [void]$set.Add($kv.Key); $grew = $true
+            }
+        }
     }
     foreach ($id in $set) {
         if (-not $seen.ContainsKey($id) -and $all.ContainsKey($id)) {
@@ -97,7 +131,13 @@ function ArgsFor([string]$variant) {
            '--permission-prompt-tool', 'stdio', '--model', 'haiku', '--no-session-persistence', '--strict-mcp-config')
     if ($variant -in 'today', 'nohooks') { $a += @('--mcp-config', $Mcp) }
     if ($variant -in 'nohooks', 'lean') { $a += @('--settings', $noHooks) }
+    if ($variant -eq 'darg') { $a += [Darg]::ShellArgs }
     $a
+}
+# What Darg adds on Windows (WOR-0313, AgentShell.Args and AgentShell.Env in Core), kept here by hand: change both together.
+class Darg {
+    static [string[]] $ShellArgs = @('--disallowedTools', 'Bash')
+    static [hashtable] $ShellEnv = @{ CLAUDE_CODE_USE_POWERSHELL_TOOL = '1' }
 }
 
 function Start-Agent([string]$variant) {
@@ -105,7 +145,9 @@ function Start-Agent([string]$variant) {
     $psi.WorkingDirectory = $cwd; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     foreach ($x in ArgsFor $variant) { $psi.ArgumentList.Add($x) }
+    if ($variant -eq 'darg') { foreach ($k in [Darg]::ShellEnv.Keys) { $psi.Environment[$k] = [Darg]::ShellEnv[$k] } }
     $p = [System.Diagnostics.Process]::Start($psi)
+    $jobs[$p.Id] = [Snap]::Job($p.Handle)
     $lines = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
     $null = Register-ObjectEvent -InputObject $p -EventName OutputDataReceived -MessageData $lines -Action { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
     $null = Register-ObjectEvent -InputObject $p -EventName ErrorDataReceived -Action { }
@@ -130,34 +172,47 @@ function Summarise($pids) {
     $rows
 }
 
-function Turn($agent, [string]$text) {
-    $roots = @($agent.Proc.Id)
+# One turn sent to every agent at once; what they spawned is summed and, in Spawned, divided by the agent count.
+# Leftover counts what the turn started that is still running once every agent's turn has ended and its Stop hooks ran.
+function Turn($agents, [string]$text) {
+    $agents = @($agents)
+    $roots = @($agents | ForEach-Object { $_.Proc.Id })
     $before = @(Track $roots) + @($seen.Keys)   # what ran before this turn, exited or not, isn't the turn's
-    $cpu0 = Cpu @($agent.Proc.Id)
-    $n0 = $agent.Lines.Count
+    $cpu0 = Cpu $roots
+    $n0 = @($agents | ForEach-Object { $_.Lines.Count })
     $msg = @{ type = 'user'; message = @{ role = 'user'; content = $text } } | ConvertTo-Json -Compress -Depth 5
-    $agent.Proc.StandardInput.WriteLine($msg); $agent.Proc.StandardInput.Flush()
+    foreach ($a in $agents) { $a.Proc.StandardInput.WriteLine($msg); $a.Proc.StandardInput.Flush() }
     $t = [Diagnostics.Stopwatch]::StartNew(); $done = $false; $peak = 0L
     $tree = { param($ids) $w = 0L; foreach ($id in $ids) { try { if (-not $seen[$id].Proc.HasExited) { $w += $seen[$id].Proc.WorkingSet64 } } catch {} }; $w }
-    while ($t.Elapsed.TotalSeconds -lt 120) {
+    $finished = @{}
+    while ($t.Elapsed.TotalSeconds -lt 180) {
         $w = & $tree (Track $roots); if ($w -gt $peak) { $peak = $w }
-        $new = $agent.Lines.ToArray() | Select-Object -Skip $n0
-        if ($new | Where-Object { $_ -match '"type":"result"' }) { $done = $true; break }
+        for ($i = 0; $i -lt $agents.Count; $i++) {
+            if (-not $finished[$i] -and ($agents[$i].Lines.ToArray() | Select-Object -Skip $n0[$i] | Where-Object { $_ -match '"type":"result"' })) { $finished[$i] = $true }
+        }
+        if ($finished.Count -eq $agents.Count) { $done = $true; break }
         Start-Sleep -Milliseconds 40
     }
     for ($i = 0; $i -lt 40; $i++) { $w = & $tree (Track $roots); if ($w -gt $peak) { $peak = $w }; Start-Sleep -Milliseconds 50 }   # Stop hooks run after the result line
-    $after = @($seen.Keys | Where-Object { $_ -notin $before -and $_ -ne $agent.Proc.Id })
-    $spawned = $after | ForEach-Object { $seen[$_].Name } | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" }
+    $after = @($seen.Keys | Where-Object { $_ -notin $before -and $_ -notin $roots })
+    $per = { param($n) if ($agents.Count -eq 1) { "$n" } else { '{0:0.#}' -f ($n / $agents.Count) } }
+    $spawned = $after | ForEach-Object { $seen[$_].Name } | Group-Object | Sort-Object Name | ForEach-Object { "$(& $per $_.Count)x $($_.Name)" }
+    $leftover = $after | Where-Object { try { -not $seen[$_].Proc.HasExited } catch { $false } } | ForEach-Object { $seen[$_].Name } | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" }
+    $tools = foreach ($i in 0..($agents.Count - 1)) {
+        foreach ($l in ($agents[$i].Lines.ToArray() | Select-Object -Skip $n0[$i])) { foreach ($m in [regex]::Matches($l, '"type":"tool_use","id":"[^"]+","name":"([^"]+)"')) { $m.Groups[1].Value } }
+    }
+    $toolsUsed = $tools | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" }
     $childCpu = 0.0; $byName = @{}
     foreach ($id in $after) { try { $c = $seen[$id].Proc.TotalProcessorTime.TotalSeconds; $childCpu += $c; $byName[$seen[$id].Name] = $byName[$seen[$id].Name] + $c } catch {} }
     # which children the CPU went to (WOR-0293): hook shells against Claude Code's own git and the like
     $cpuBy = ($byName.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { '{0} {1:N2} s' -f $_.Key, $_.Value }) -join ', '
-    $claudeCpu = (Cpu @($agent.Proc.Id))
+    $claudeCpu = (Cpu $roots)
     $commands = $after | Where-Object { $seen[$_].Cmd } | ForEach-Object {
         $c = $seen[$_].Cmd
         if ($c -match '([\w.-]+\.(ps1|js|py))\b') { $Matches[1] } else { $c.Substring(0, [math]::Min(60, $c.Length)) }
     } | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" }
     [pscustomobject]@{ Commands = ($commands -join ', '); Done = $done; Seconds = [math]::Round($t.Elapsed.TotalSeconds, 1); Spawned = ($spawned -join ', ');
+        Tools = ($toolsUsed -join ', '); Leftover = ($leftover -join ', ');
         ClaudeCpu = [math]::Round($claudeCpu - $cpu0, 2); ChildCpu = [math]::Round($childCpu, 2); ChildCpuBy = $cpuBy; PeakTreeMB = [math]::Round($peak / 1MB) }
 }
 
@@ -242,9 +297,10 @@ foreach ($v in $Variants) {
             CommitMB = [math]::Round(($c1 - $c0) / 1MB)
             Live = $kinds; EverSpawned = $everSpawned
         }
-        if ($Turns -and $n -eq 1) {
-            $r | Add-Member TurnPlain (Turn $agents[0] 'Reply with only the word ok.')
-            $r | Add-Member TurnRead (Turn $agents[0] 'Use the Read tool on small.txt, then reply with only the word ok.')
+        if ($Turns) {
+            $r | Add-Member TurnPlain (Turn $agents 'Reply with only the word ok.')
+            $r | Add-Member TurnRead (Turn $agents 'Use the Read tool on small.txt, then reply with only the word ok.')
+            $r | Add-Member TurnShell (Turn $agents "$(if ($v -eq 'bash') { 'With the Bash tool' } else { 'In a shell' }), run git log --oneline -40 and keep only the first three lines that mention WOR, filtering in that same command. Reply with those three lines and nothing else.")
         }
         $results.Add($r)
         $r | Format-List | Out-String -Width 200 | Write-Host
