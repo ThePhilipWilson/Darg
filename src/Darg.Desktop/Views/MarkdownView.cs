@@ -40,6 +40,9 @@ public sealed class MarkdownView : StackPanel
     /// <summary>Set by the app (WOR-0158): open a card's panel by its ID, false when no project has it. Unset,
     /// card links draw as plain links that do nothing.</summary>
     public static Func<string, bool>? OpenCard { get; set; }
+    /// <summary>Set by the app (WOR-0287): open an agent on the Agents page by its id (agent:0dc007b269), false when no
+    /// project has it. Unset, agent links draw as plain links that do nothing.</summary>
+    public static Func<string, bool>? OpenAgent { get; set; }
     /// <summary>Set by the app (WOR-0192): open a link to a markdown file (relative to the work in hand, or absolute)
     /// in the Docs viewer. A view with no LinkClicked handler (transcripts, Fettle) tries it before handing a link
     /// to the OS. Unset, such links go to the OS as before.</summary>
@@ -53,7 +56,7 @@ public sealed class MarkdownView : StackPanel
     public static bool IsDocLink(string link)
     {
         link = link.Trim().Trim('<', '>');
-        if (link.StartsWith("wiki:", StringComparison.Ordinal) || CardLinks.IdOf(link) is not null) return false;
+        if (link.StartsWith("wiki:", StringComparison.Ordinal) || CardLinks.IdOf(link) is not null || AgentLinks.IdOf(link) is not null) return false;
         var colon = link.IndexOf(':');
         if (colon > 1 && !link.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return false; // another scheme
         var path = link.Split('#', '?')[0];
@@ -246,12 +249,12 @@ public sealed class MarkdownView : StackPanel
             if (linkTo is not null)
             {
                 run.Foreground = Link; run.TextDecorations = TextDecorations.Underline;
-                if (LinkClicked is not null || IsWeb(linkTo) || (OpenDoc is not null && IsDocLink(linkTo)) || (OpenCard is not null && CardLinks.IdOf(linkTo) is not null))
+                if (LinkClicked is not null || IsWeb(linkTo) || (OpenDoc is not null && IsDocLink(linkTo)) || (OpenCard is not null && CardLinks.IdOf(linkTo) is not null) || (OpenAgent is not null && AgentLinks.IdOf(linkTo) is not null))
                 {
                     // a clickable link: the run inside a small text block that takes the click
                     var target = linkTo;
                     var link = new TextBlock { Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
-                    ToolTip.SetTip(link, CardLinks.IdOf(target) is { } cardId ? $"Open {cardId}" : target.StartsWith("wiki:", StringComparison.Ordinal) ? target[5..] : target);
+                    ToolTip.SetTip(link, CardLinks.IdOf(target) is { } cardId ? $"Open {cardId}" : AgentLinks.IdOf(target) is { } agentId ? $"Open agent {agentId}" : target.StartsWith("wiki:", StringComparison.Ordinal) ? target[5..] : target);
                     link.Inlines!.Add(run);
                     // The link takes the press itself. Left to bubble, SelectableTextBlock's OnPointerPressed captures
                     // the pointer, and the release then goes to the paragraph, not the link: clicks were lost.
@@ -297,6 +300,7 @@ public sealed class MarkdownView : StackPanel
     void Open(string target)
     {
         if (CardLinks.IdOf(target) is { } card) { OpenCard?.Invoke(card); return; }
+        if (AgentLinks.IdOf(target) is { } agent) { OpenAgent?.Invoke(agent); return; }
         if (LinkClicked is not null) { LinkClicked(target); return; }
         if (OpenDoc is not null && IsDocLink(target) && OpenDoc(target)) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }

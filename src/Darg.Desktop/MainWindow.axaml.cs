@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         DataContext = vm;
         // card links in any transcript or doc open the card (WOR-0158)
         Views.MarkdownView.OpenCard = vm.OpenCardLink;
+        Views.MarkdownView.OpenAgent = vm.OpenAgentLink; // agent links open the agent on the Agents page (WOR-0287)
         Views.MarkdownView.OpenDoc = vm.OpenDocLink; // md links in transcripts open in Docs (WOR-0192)
         Views.MarkdownView.FindFile = vm.FindLinkedFile; // a backticked report path opens it (WOR-0261)
         Views.MarkdownView.IsCardPrefix = vm.IsCardPrefix;
@@ -72,6 +73,7 @@ public partial class MainWindow : Window
             // nothing static keeps this window once it's closed (WOR-0226)
             vm.Unhook();
             if (Views.MarkdownView.OpenCard?.Target == vm) Views.MarkdownView.OpenCard = null;
+            if (Views.MarkdownView.OpenAgent?.Target == vm) Views.MarkdownView.OpenAgent = null;
             if (Views.MarkdownView.OpenDoc?.Target == vm) Views.MarkdownView.OpenDoc = null;
             if (Views.MarkdownView.FindFile?.Target == vm) Views.MarkdownView.FindFile = null;
             if (Views.MarkdownView.IsCardPrefix?.Target == vm) Views.MarkdownView.IsCardPrefix = null;

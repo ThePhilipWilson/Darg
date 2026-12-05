@@ -33,6 +33,23 @@ public partial class MainViewModel
         return false;
     }
 
+    /// <summary>An agent link was clicked (WOR-0287; Fettle's reply naming an agent): the Agents section opens on the
+    /// project that has it (the one on screen first) with that agent selected. False when no project has it.</summary>
+    public bool OpenAgentLink(string id)
+    {
+        var order = Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected));
+        foreach (var p in order)
+        {
+            if (p.Agents?.Find(id) is not { } agent) continue;
+            Setup = null; ToolsPage = null; // a page over the tabs would hide it, as the API's show
+            Selected = p;
+            p.OpenCommand.Execute(nameof(Section.Agents));
+            p.Agents.Selected = agent;
+            return true;
+        }
+        return false;
+    }
+
     HashSet<string>? _cardPrefixes;
     DateTime _cardPrefixesRead;
 
