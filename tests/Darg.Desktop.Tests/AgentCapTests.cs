@@ -198,3 +198,51 @@ public class DiskHoldTests
         finally { (DiskSpace.Reader, DiskSpace.Every) = was; }
     }
 }
+
+
+/// <summary>WOR-0294: over the commit threshold a new agent waits ("waiting for memory") and starts once the charge drops or the
+/// threshold is raised; 0 turns it off; a message to an agent already started is never held.</summary>
+public class MemoryHoldTests
+{
+    [AvaloniaFact]
+    public async Task A_new_agent_waits_for_memory_and_starts_once_the_threshold_is_raised()
+    {
+        var was = (MemoryCharge.Reader, MemoryCharge.HoldAbovePercent, DiskSpace.Every);
+        double charge = 70;
+        MemoryCharge.Reader = () => charge;
+        MemoryCharge.HoldAbovePercent = 60; // below the machine's current commit
+        DiskSpace.Every = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            using var app = DargApp.Make();
+            var card = app.Card("memory card", "To Do");
+            await app.Start();
+            await app.Api("work-on", new { project = "proj", card = card.Id });
+            var agent = app.Agents.Agents.First(a => a.CardId == card.Id);
+            Assert.True(agent.IsPending);
+            Assert.Contains("Waiting for memory", agent.Activity);
+            Assert.Contains("70%", agent.Activity);
+            Assert.Empty(app.ClaudeCalls().Where(c => (string?)c["kind"] == "start"));
+
+            // the charge drops under the threshold: the line fills by itself
+            charge = 50;
+            await app.Until(() => agent.State is AgentState.Starting or AgentState.Working or AgentState.Idle, "the held agent to start once the charge dropped");
+
+            // a second one, held again, starts when the threshold is raised in Settings
+            charge = 90;
+            var card2 = app.Card("memory card 2", "To Do");
+            await app.Api("work-on", new { project = "proj", card = card2.Id });
+            var second = app.Agents.Agents.First(a => a.CardId == card2.Id);
+            Assert.True(second.IsPending);
+            Assert.Null(app.Main.SetMemoryHold(95));
+            await app.Until(() => !second.IsPending, "the held agent to start once the threshold was raised");
+
+            // 0 is off: nothing is held, whatever the charge
+            Assert.Null(app.Main.SetMemoryHold(0));
+            var card3 = app.Card("memory card 3", "To Do");
+            await app.Api("work-on", new { project = "proj", card = card3.Id });
+            Assert.False(app.Agents.Agents.First(a => a.CardId == card3.Id).IsPending);
+        }
+        finally { (MemoryCharge.Reader, MemoryCharge.HoldAbovePercent, DiskSpace.Every) = was; }
+    }
+}

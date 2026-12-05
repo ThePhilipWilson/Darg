@@ -138,6 +138,10 @@ public sealed class AppSettings
     /// 0 never rebuilds it.</summary>
     [JsonPropertyName("installedRebuildMinutes")] public int InstalledRebuildMinutes { get; set; } = InstalledRebuild.DefaultMinutes;
 
+    /// <summary>The commit charge in percent above which a new agent waits to start (WOR-0294, <see cref="MemoryCharge"/>).
+    /// 0 never holds one.</summary>
+    [JsonPropertyName("memoryHoldPercent")] public int MemoryHoldPercent { get; set; } = MemoryCharge.DefaultPercent;
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001), so it travels with the person.</summary>

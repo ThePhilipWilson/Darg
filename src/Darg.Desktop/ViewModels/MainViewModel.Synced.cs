@@ -73,6 +73,14 @@ public partial class MainViewModel
                 SettingsPage?.IdleFromDisk();
                 did.Add($"idle close {IdleClose.Words(IdleClose.Minutes)}");
             }
+            var memWas = MemoryCharge.HoldAbovePercent;
+            MemoryCharge.Load(settings);
+            if (MemoryCharge.HoldAbovePercent != memWas)
+            {
+                MemoryHoldChanged();
+                SettingsPage?.MemoryFromDisk();
+                did.Add($"memory hold {MemoryCharge.HoldAbovePercent}%");
+            }
             if (settings.OptimiseTokens != TokenSaver.On || Usage.OptimiseTokens != settings.OptimiseTokens)
             {
                 TokenSaver.Load(settings);

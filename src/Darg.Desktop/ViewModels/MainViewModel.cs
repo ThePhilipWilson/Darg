@@ -164,6 +164,20 @@ public partial class MainViewModel : ObservableObject
         return why;
     }
 
+    /// <summary>The commit charge above which new agents wait (WOR-0294, set in Settings): saved, and agents waiting for memory
+    /// are looked at again now. Null when saved, else why it wasn't.</summary>
+    public string? SetMemoryHold(int percent)
+    {
+        var why = MemoryCharge.Set(percent);
+        MemoryHoldChanged();
+        return why;
+    }
+
+    void MemoryHoldChanged()
+    {
+        foreach (var p in Projects.ToList()) p.Agents?.CapChanged();
+    }
+
     /// <summary>Every agent open now takes the idle limit as it stands (an idle one counted from when it went idle).</summary>
     void IdleLimitChanged()
     {

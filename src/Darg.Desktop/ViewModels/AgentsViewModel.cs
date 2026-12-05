@@ -719,7 +719,8 @@ public partial class AgentsViewModel : ObservableObject
         {
             _pending.RemoveAll(a => !a.IsPending || !Agents.Contains(a));
             CheckDisk();
-            for (var free = _diskHold ? 0 : AgentCap.Free(project.MaxAgents, Running()); free > 0 && _pending.Count > 0; free--)
+            CheckMemory();
+            for (var free = _diskHold || _memHold ? 0 : AgentCap.Free(project.MaxAgents, Running()); free > 0 && _pending.Count > 0; free--)
             {
                 var next = _pending[0];
                 _pending.RemoveAt(0);
@@ -729,7 +730,9 @@ public partial class AgentsViewModel : ObservableObject
             for (var i = 0; i < _pending.Count; i++)
             {
                 _pending[i].PendingPlace = i + 1;
-                _pending[i].Activity = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free) : AgentCap.Why(project.MaxAgents, running);
+                _pending[i].Activity = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free)
+                    : _memHold && _mem is { } m ? MemoryCharge.Why(m)
+                    : AgentCap.Why(project.MaxAgents, running);
             }
         }
         finally { _filling = false; }
@@ -740,6 +743,16 @@ public partial class AgentsViewModel : ObservableObject
     (string Drive, long Free)? _disk;
     bool _diskHold;
     DispatcherTimer? _diskTimer;
+
+    // ---- Memory (WOR-0294, MemoryCharge): the machine's commit charge over its threshold holds new agents, read with the disk.
+    double? _mem;
+    bool _memHold;
+
+    void CheckMemory()
+    {
+        _mem = MemoryCharge.Reader();
+        _memHold = MemoryCharge.Holds(_mem);
+    }
 
     /// <summary>The footer's warning for the drive, empty when there is room.</summary>
     [ObservableProperty] public partial string DiskLine { get; set; } = "";
@@ -982,7 +995,8 @@ public partial class AgentsViewModel : ObservableObject
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)
         CheckDisk();
-        var wait = _diskHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
+        CheckMemory();
+        var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
         var agent = new AgentViewModel(folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
             args: [.. ArtifactArgs(id), .. RepoArgs(folder), .. (dirs ?? []).SelectMany(d => new[] { "--add-dir", d })], id: id, profile: profile, mcp: McpLaunch,
             pending: wait)

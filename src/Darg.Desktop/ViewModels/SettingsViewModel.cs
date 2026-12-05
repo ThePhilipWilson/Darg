@@ -28,6 +28,7 @@ public partial class SettingsViewModel : ObservableObject
         main.SettingsSyncChanged += SyncChanged;
         IdleMinutes = IdleClose.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
         IdleState = IdleWords();
+        MemoryFromDisk();
     }
 
     /// <summary>The Idle agents part (WOR-0291): minutes an agent may sit idle before its claude process is closed (0: never).</summary>
@@ -59,6 +60,30 @@ public partial class SettingsViewModel : ObservableObject
     {
         IdleMinutes = IdleClose.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
         IdleState = IdleWords();
+        MemoryFromDisk();
+    }
+
+    /// <summary>The Memory part (WOR-0294): the commit charge in percent above which new agents wait (0: never).</summary>
+    [ObservableProperty] public partial string MemoryPercent { get; set; } = "";
+    [ObservableProperty] public partial string MemoryState { get; set; } = "";
+
+    [RelayCommand] void SaveMemory()
+    {
+        if (!int.TryParse(MemoryPercent?.Trim().TrimEnd('%'), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var percent) || percent > 100)
+        {
+            MemoryState = $"'{MemoryPercent}' isn't a percentage from 0 (never) to 100.";
+            return;
+        }
+        var why = _main.SetMemoryHold(percent);
+        MemoryFromDisk();
+        if (why is not null) MemoryState += $" Couldn't save it: {why}";
+    }
+
+    /// <summary>The threshold changed in <c>synced/settings.json</c>: show it.</summary>
+    public void MemoryFromDisk()
+    {
+        MemoryPercent = MemoryCharge.HoldAbovePercent.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        MemoryState = MemoryCharge.Words(MemoryCharge.HoldAbovePercent);
     }
 
     /// <summary>The Sync part (PER-0008): the gh account and repo name the settings repo is under, and Connect.</summary>

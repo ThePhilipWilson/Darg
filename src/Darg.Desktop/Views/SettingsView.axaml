@@ -88,6 +88,17 @@
         </StackPanel>
         <TextBlock Classes="dim small" Text="{Binding IdleState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
 
+        <!-- WOR-0294: new agents wait while the machine's commit charge is high (memoryHoldPercent in synced/settings.json) -->
+        <TextBlock Text="Memory" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,0"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="Hold new agents while committed memory is over" VerticalAlignment="Center"/>
+          <TextBox Text="{Binding MemoryPercent}" Width="70" Watermark="85" AutomationProperties.Name="Memory percent"
+                   views:EnterSends.Command="{Binding SaveMemoryCommand}"/>
+          <TextBlock Text="% (0: never)" VerticalAlignment="Center"/>
+          <Button Content="Save" Command="{Binding SaveMemoryCommand}" AutomationProperties.Name="Save memory percent"/>
+        </StackPanel>
+        <TextBlock Classes="dim small" Text="{Binding MemoryState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
+
         <TextBlock Text="Phone notifications" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,0"/>
         <TextBlock Classes="dim small" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
                    Text="What makes a desktop notification also goes to your phone through ntfy, even with the phone locked. A card waiting on your decision shows its options as buttons: tap one and Darg answers the card. Install the ntfy app, subscribe to the topic below on the server below, and keep the topic secret: anyone who knows it can read it."/>

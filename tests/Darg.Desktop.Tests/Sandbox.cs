@@ -94,6 +94,9 @@ public static class Sandbox
         // the drive's free space (WOR-0278) as plenty unless a test sets its own: the real disk running low took the footer
         // in every test, failing those that read it, and would hold every agent under 5 GB (WOR-0275)
         DiskSpace.Reader = _ => 500 * DiskSpace.Gb;
+        // the machine's commit charge (WOR-0294) as low unless a test sets its own: a busy machine would hold every agent
+        MemoryCharge.Reader = () => 10;
+        MemoryCharge.HoldAbovePercent = MemoryCharge.DefaultPercent;
     }
 
     /// <summary>Environment variables a test run may keep: the python for the fake claude, Core's live-test switch.</summary>

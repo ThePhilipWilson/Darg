@@ -98,3 +98,39 @@ public class DiskSpaceTests : IDisposable
         Assert.Null(DiskSpace.Lowest([Path.GetFullPath("repo")]));
     }
 }
+
+
+public class MemoryChargeTests
+{
+    [Fact]
+    public void Holds_only_above_the_threshold_and_never_at_zero_or_without_a_reading()
+    {
+        var was = MemoryCharge.HoldAbovePercent;
+        try
+        {
+            MemoryCharge.HoldAbovePercent = 85;
+            Assert.True(MemoryCharge.Holds(86));
+            Assert.False(MemoryCharge.Holds(85));
+            Assert.False(MemoryCharge.Holds(null));
+            MemoryCharge.HoldAbovePercent = 0;
+            Assert.False(MemoryCharge.Holds(99));
+        }
+        finally { MemoryCharge.HoldAbovePercent = was; }
+    }
+
+    [Fact]
+    public void The_setting_defaults_to_85_saves_and_loads()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mem-" + Guid.NewGuid().ToString("N"));
+        var was = MemoryCharge.HoldAbovePercent;
+        try
+        {
+            Assert.Equal(85, new AppSettings().MemoryHoldPercent);
+            Assert.Null(MemoryCharge.Set(70, dir));
+            Assert.Equal(70, AppSettings.Load(dir).MemoryHoldPercent);
+            Assert.Null(MemoryCharge.Set(500, dir)); // brought inside
+            Assert.Equal(100, MemoryCharge.HoldAbovePercent);
+        }
+        finally { MemoryCharge.HoldAbovePercent = was; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+}
