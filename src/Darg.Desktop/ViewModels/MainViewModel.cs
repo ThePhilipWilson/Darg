@@ -74,7 +74,7 @@ public partial class MainViewModel : ObservableObject
             }
         };
         Mascot.AsksSettled += agent => Settle(MascotId, agent.Id);
-        _opened = (project, agent) => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenAgent(project, agent));
+        _opened = n => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenAgent(n.ProjectId, n.AgentId, n.CardId));
         Notifier.Opened += _opened;
         // PER-0009: the settings repo pulled first (a few seconds at most), so the last place read next is the newest
         var startPull = PullSettingsFirst();
@@ -106,7 +106,7 @@ public partial class MainViewModel : ObservableObject
 
     readonly Action<RenumberScope, CardRenumbered> _renumbered;
 
-    readonly Action<string, string> _opened;
+    readonly Action<Notifier.Notification> _opened;
     readonly Action<string> _openArtifact;
     readonly Action<ArtifactReply>? _reply;
 
@@ -650,7 +650,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand] void ShowNotificationsTab() => ShowNotifications = true;
     /// <summary>Empty the list and go back to the chat: an empty Notifications tab has nothing to show (WOR-0090).</summary>
     [RelayCommand] void ClearNotifications() { Notifications.Clear(); ShowNotifications = false; }
-    [RelayCommand] void OpenNotification(NotificationEntry? n) { if (n is not null) OpenAgent(n.ProjectId, n.AgentId); }
+    [RelayCommand] void OpenNotification(NotificationEntry? n) { if (n is not null) OpenAgent(n.ProjectId, n.AgentId, n.CardId); }
 
     /// <summary>An agent's questions and permission asks are all answered: their entries leave the list (WOR-0094).</summary>
     void Settle(string projectId, string agentId)
@@ -664,11 +664,11 @@ public partial class MainViewModel : ObservableObject
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Remove(); else Avalonia.Threading.Dispatcher.UIThread.Post(Remove);
     }
 
-    void Log(string projectId, string agentId, string project, string agent, string what, string detail)
+    void Log(string projectId, string agentId, string project, string agent, string what, string detail, string? cardId = null)
     {
         void Add()
         {
-            Notifications.Insert(0, new NotificationEntry(projectId, agentId, project, agent, what, detail, DateTime.Now));
+            Notifications.Insert(0, new NotificationEntry(projectId, agentId, project, agent, what, detail, DateTime.Now, cardId));
             while (Notifications.Count > 100) Notifications.RemoveAt(Notifications.Count - 1);
         }
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Add(); else Avalonia.Threading.Dispatcher.UIThread.Post(Add);
@@ -677,11 +677,12 @@ public partial class MainViewModel : ObservableObject
     /// <summary>A notification, unless the person is already looking at that agent.</summary>
     void Tell(ProjectViewModel project, AgentViewModel agent, string what, string detail)
     {
-        Log(project.Config.Id, agent.Id, project.Name, agent.Name, what, detail);
+        var card = agent.HasCard ? agent.CardId : null; // so a click still leads somewhere once the agent is forgotten (WOR-0308)
+        Log(project.Config.Id, agent.Id, project.Name, agent.Name, what, detail, card);
         var looking = WindowActive && Selected == project && project.OnAgents && project.Agents?.Shown == agent;
         using var timing = StallWatch.Shared.Section("Notifier.Show");
         if (looking) return;
-        Notifier.Show(project.Config.Id, agent.Id, NotificationEntry.HeaderFor(project.Name, agent.Name, what), project.Name, detail, NotificationEntry.Asks(what));
+        Notifier.Show(project.Config.Id, agent.Id, NotificationEntry.HeaderFor(project.Name, agent.Name, what), project.Name, detail, NotificationEntry.Asks(what), card);
         PushTell($"{project.Name}: " + NotificationEntry.HeaderFor(project.Name, agent.Name, what), what, detail);
     }
 
@@ -713,15 +714,21 @@ public partial class MainViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>Open a project's agent: its tab, the agents section, that agent, the window to the front.</summary>
-    public void OpenAgent(string projectId, string agentId)
+    /// <summary>Open a project's agent: its tab, the agents section, that agent, the window to the front. What a
+    /// notification's click does (WOR-0308): a card's decision opens the card; an agent no longer listed (a card agent is
+    /// forgotten once its turn ends, so a finished one's always is) opens its card's newest report, else the card, else
+    /// the project's Agents section. A page over the tabs (Setup, Tools, Settings) is closed, or it would hide it all.</summary>
+    public void OpenAgent(string projectId, string agentId, string? cardId = null)
     {
+        Setup = null; ToolsPage = null; SettingsPage = null;
         if (agentId.StartsWith(CardPrefix, StringComparison.Ordinal))
         {
-            if (Projects.FirstOrDefault(p => p.Config.Id == projectId) is { Board: { } board } owner)
+            if (Projects.FirstOrDefault(p => p.Config.Id == projectId) is { } owner)
             {
                 Selected = owner;
-                if (board.OpenById(agentId[CardPrefix.Length..])) owner.OpenCommand.Execute(nameof(Section.Board));
+                var card = agentId[CardPrefix.Length..];
+                if (owner.Board?.OpenById(card) == true) owner.OpenCommand.Execute(nameof(Section.Board));
+                else _ = OpenReportOrCard(owner, card);
             }
             BringToFront?.Invoke();
             return;
@@ -737,11 +744,40 @@ public partial class MainViewModel : ObservableObject
         }
         var project = Projects.FirstOrDefault(p => p.Config.Id == projectId);
         var agent = project?.Agents?.Find(agentId);
-        if (project is null || agent is null) { BringToFront?.Invoke(); return; }
+        if (project is null) { BringToFront?.Invoke(); return; }
+        if (agent is null)
+        {
+            Selected = project;
+            if (cardId is { Length: > 0 }) _ = OpenReportOrCard(project, cardId);
+            else project.OpenCommand.Execute(nameof(Section.Agents));
+            BringToFront?.Invoke();
+            return;
+        }
         Selected = project;
         project.OpenCommand.Execute(nameof(Section.Agents));
         project.Agents!.Selected = agent;
         BringToFront?.Invoke();
+    }
+
+    /// <summary>A card's newest report in the Reports section, else the card on the board, else the Board section (WOR-0308).
+    /// The reports are read again first: the one a finishing agent wrote may be newer than the list.</summary>
+    async Task OpenReportOrCard(ProjectViewModel project, string card)
+    {
+        if (project.Reports is { } reports)
+        {
+            try { await reports.ReloadAsync(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (Selected != project) return; // the person moved on meanwhile
+            if (reports.LatestFor(card) is { } file)
+            {
+                project.OpenCommand.Execute(nameof(Section.Reports));
+                await reports.Show(file);
+                return;
+            }
+        }
+        if (Selected != project) return;
+        project.Board?.OpenById(card);
+        project.OpenCommand.Execute(nameof(Section.Board));
     }
 
     /// <summary>What moved into .darg at start (WOR-0144), said in the status line until another project is picked.</summary>
@@ -772,7 +808,7 @@ public partial class MainViewModel : ObservableObject
 }
 
 /// <summary>One notification an agent raised, kept in the list Fettle shows.</summary>
-public record NotificationEntry(string ProjectId, string AgentId, string Project, string Agent, string What, string Detail, DateTime At)
+public record NotificationEntry(string ProjectId, string AgentId, string Project, string Agent, string What, string Detail, DateTime At, string? CardId = null)
 {
     /// <summary>The agent's name leads, so headers differ at a glance; the project (or Fettle) follows in Sub.</summary>
     public static string HeaderFor(string project, string agent, string what) =>

@@ -6,8 +6,9 @@ namespace Darg.Core;
 /// still show it. So a question has to come as AskUserQuestion, and every agent is told so.</summary>
 public static class Decisions
 {
-    /// <summary>A turn that ends sooner than this isn't worth a notification (Philip's pick, 2026-11-17).</summary>
-    public static readonly TimeSpan LongTurn = TimeSpan.FromMinutes(15);
+    /// <summary>A turn that ends sooner than this isn't worth a notification (Philip's pick, 2026-11-17). Settable so an
+    /// integration test can have a fake agent's short turn notify (WOR-0308).</summary>
+    public static TimeSpan LongTurn { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>Whether a turn's end notifies: only after a long turn, error or not. A turn whose start
     /// isn't known (null) doesn't.</summary>
