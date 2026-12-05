@@ -2,6 +2,10 @@
 
 Philip's one app for everything: per-project boards, notes, docs, code, agents, consoles and tools. Native Avalonia (C#, .NET 10), one codebase for Windows, Mac and mobile. The plan and decisions live in `docs/` (PLAN.md, the mockup, MORNING.md, PHONE-PLAN.md), which is the Docs section for this project; they moved there from the Obsidian vault on 2026-11-18 (WOR-0123), and the studio's name stays out of them as it does out of everything else here. A project's docs live in its own repo's `docs/` by default.
 
+## Dogma: prevent waste, don't tidy it up
+
+Better to stop a process, file, copy or cost being made than to clean it up after (Philip, 2026-12-05). Before writing a watcher, reaper, janitor or "close the leftovers" step, find what makes the waste and remove that: launch things so they aren't needed, share one where many were started, don't start it at all. Cleanup is a last resort for what can't be prevented, and needs a line saying why it can't.
+
 ## Public repo: no other project names
 
 This repo is public. Never name Philip's other projects, studios, accounts, people or private tools anywhere that gets committed: code, tests, docs, cards under `.darg/tasks`, card file names, commit messages, branch names, reports. Use the neutral stand-ins Alpha, Beta, Gamma, Delta, Project C and example-studio. The specific names to avoid are in `CLAUDE.local.md` (not committed). A name that slips in must be scrubbed from history, which means force-pushing a public repo. Before committing cards or docs, grep the staged files for those names.
