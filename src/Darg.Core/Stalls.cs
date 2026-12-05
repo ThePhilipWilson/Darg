@@ -28,7 +28,8 @@ public sealed class StallWatch
     public TimeSpan SampleEvery { get; set; } = TimeSpan.FromSeconds(2);
     public int MaxSamples { get; set; } = 5;
     /// <summary>Reads how loaded the machine is (<see cref="MachineLoad.Read"/>), at the stall's first sample, for its
-    /// log entry (WOR-0301); null: not read.</summary>
+    /// log entry (WOR-0301); null: not read. It runs on a thread of its own, never in front of the stack: a cold
+    /// read takes most of a second.</summary>
     public Func<string?>? Machine { get; set; }
     /// <summary>A gap this long between the watchdog's own steps means its thread was held too: the whole process waited.</summary>
     public TimeSpan WatchdogHeld { get; set; } = TimeSpan.FromSeconds(1);
@@ -49,7 +50,8 @@ public sealed class StallWatch
     long _askingFor = -1;     // the stall whose stack is being taken now (-1: none)
     double _askedAtMs;        // how far into that stall it was asked for
     long _askedAt;            // and when
-    string? _machine;         // the machine's load read for the stall _sampledFor
+    long _gaveNoneFor = -1;   // the stall the sampler last answered null for
+    Task<string?>? _machine;  // the machine's load, being read or read, for the stall _sampledFor
     double _machineAtMs;
     // when each logged stall began (its last beat before the gap) and when it was logged, for a stack that comes back after it
     readonly Dictionary<long, DateTime> _logged = [];
@@ -127,17 +129,21 @@ public sealed class StallWatch
                 return;
             }
             count = ++_sampledCount;
+            // asking from here on, in the same step as counting the look, so a stall ending now is told as one whose snapshot is out
+            _askingFor = last; _askedAtMs = held; _askedAt = start;
+            // the machine is read beside the snapshot, never in front of it
+            if (count == 1 && Machine is { } machine)
+            {
+                _machineAtMs = held;
+                _machine = Task.Factory.StartNew(() =>
+                {
+                    try { return machine(); }
+                    catch (Exception e) { return $"couldn't read it: {e.GetType().Name}"; }
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
         }
-        if (count == 1 && Machine is { } machine)
-        {
-            string? load;
-            try { load = machine(); }
-            catch (Exception e) { load = $"couldn't read it: {e.GetType().Name}"; }
-            lock (_lock) if (_sampledFor == last) { _machine = load; _machineAtMs = held; }
-        }
-        var asked = Now();
-        var askedAt = Ms(asked - last);
-        lock (_lock) { _askingFor = last; _askedAtMs = askedAt; _askedAt = asked; }
+        var asked = start;
+        var askedAt = held;
         string? stack;
         try { stack = sampler(); }
         catch (Exception e) { stack = $"(couldn't take the stack: {e.GetType().Name}: {e.Message})"; }
@@ -148,7 +154,7 @@ public sealed class StallWatch
         {
             _askingFor = -1;
             _watchedAt = back;
-            if (stack is null) return;
+            if (stack is null) { _gaveNoneFor = last; return; }
             if (Interlocked.Read(ref _last) == last) _samples.Add((askedAt, stack, took)); // no beat since: it's this stall's
             else if (_logged.TryGetValue(last, out var at)) endedAt = at;
         }
@@ -173,7 +179,8 @@ public sealed class StallWatch
         var now = Now();
         List<Timed> sections;
         List<(double At, string Stack, double Took)> samples;
-        string? noStack = null, machine = null;
+        string? noStack = null;
+        Task<string?>? machine = null;
         double machineAt = 0;
         var gcNow = GcPauses();
         var at = DateTime.Now; // the stall's time, also what a late stack names it by
@@ -201,7 +208,8 @@ public sealed class StallWatch
             GcMs = (gcNow - gcLast).TotalMilliseconds,
             Stacks = samples.GroupBy(x => x.Stack).Select(g => new StackSample(g.Select(x => x.At).ToList(), g.Key) { TookMs = g.Max(x => x.Took) }).ToList(),
             NoStack = noStack,
-            Machine = machine,
+            Machine = machine is { IsCompletedSuccessfully: true } done ? done.Result : null,
+            MachinePending = machine is { IsCompleted: false } ? machine : null,
             MachineAtMs = machineAt,
         };
         lock (_lock)
@@ -228,7 +236,7 @@ public sealed class StallWatch
             return double.IsPositiveInfinity(gap)
                 ? "the watchdog never ran during it"
                 : $"the watchdog's own thread didn't run for {gap / 1000:0.0} s of it, so the whole process was held (paging, suspended, or the machine asleep)";
-        return _sampledFor == last && _sampledCount > 0 ? "the sampler gave none" : "the watchdog didn't get to look in time";
+        return _gaveNoneFor == last ? "the sampler gave none" : "the watchdog didn't get to look in time";
     }
 
     void Log(Stall stall) => Write(null, stall);
@@ -257,8 +265,13 @@ public sealed class StallWatch
             var text = next.Text;
             if (next.Stall is { } stall)
             {
+                // still being read when the stall ended: wait for it here, off the UI thread
+                if (stall.Machine is null && stall.MachinePending is { } pending)
+                {
+                    try { if (pending.Wait(TimeSpan.FromSeconds(10))) stall = stall with { Machine = pending.Result }; } catch (Exception) { }
+                }
                 // the watchdog didn't read the machine for it (it was held, busy or off): read it now, saying so
-                if (stall.Machine is null && stall.NoStack is not null && Machine is { } machine)
+                else if (stall.Machine is null && stall.NoStack is not null && Machine is { } machine)
                 {
                     try { stall = stall with { Machine = machine(), MachineAtEnd = true }; } catch (Exception) { }
                 }
@@ -318,6 +331,8 @@ public sealed record Stall(DateTime At, double Ms, IReadOnlyList<Timed> Sections
     public string? Machine { get; init; }
     public double MachineAtMs { get; init; }
     public bool MachineAtEnd { get; init; }
+    /// <summary>The machine's load still being read when the stall ended; the log writer waits for it.</summary>
+    internal Task<string?>? MachinePending { get; init; }
 
     /// <summary>The stacks, indented under the stall's line in stalls.log ("" when none were taken).</summary>
     public string Detail()

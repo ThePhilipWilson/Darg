@@ -96,8 +96,8 @@ public sealed class StallNoStackTests : IDisposable
         var reads = 0;
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now),
-            Machine = () => { reads++; return "commit 60%, 2.0 GB RAM free"; },
+            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Machine = () => { Interlocked.Increment(ref reads); return "commit 60%, 2.0 GB RAM free"; },
             Sampler = () => { Interlocked.Add(ref now, 700 * Tick); return "Wait\n"; }, // a snapshot that takes 0.7 s
         };
         watch.Beat();
@@ -106,11 +106,85 @@ public sealed class StallNoStackTests : IDisposable
         Interlocked.Exchange(ref now, 3200 * Tick);
         watch.Watch(); // the second stack: the machine isn't read again
         var stall = watch.Beat()!;
+        watch.Flush();
 
         Assert.Null(stall.NoStack);
         Assert.Equal(1, reads);
-        Assert.Contains("    machine at 1.1 s: commit 60%, 2.0 GB RAM free", stall.Detail());
         Assert.Contains("    UI thread at 1.1 s, 3.2 s (the snapshot took 0.7 s):", stall.Detail());
+        Assert.Contains("    machine at 1.1 s: commit 60%, 2.0 GB RAM free", File.ReadAllText(Log));
+    }
+
+    /// <summary>QA, round 1: the machine was read on the watchdog's thread before the stack, a cold read takes most
+    /// of a second, and a stall ending inside it was blamed on the process being held or the sampler giving none.</summary>
+    [Fact]
+    public void A_slow_machine_read_never_holds_up_the_stack_and_a_stall_ending_during_it_keeps_both()
+    {
+        long now = 0;
+        using var reading = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var asked = 0;
+        var watch = new StallWatch
+        {
+            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Machine = () => { reading.Set(); release.Wait(); return "commit 70%, disk 0 D: queue 9 busy 100%"; },
+            Sampler = () => { Interlocked.Increment(ref asked); return "System.IO.File.ReadAllText\nDarg.Core.Slow.Read\n"; },
+        };
+        watch.Beat();
+        Interlocked.Exchange(ref now, 1100 * Tick);
+        var watchdog = Task.Run(watch.Watch);
+        Assert.True(watchdog.Wait(TimeSpan.FromSeconds(10)), "the watchdog waited on the machine read");
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, asked); // the stack was taken while the machine was still being read
+        Interlocked.Exchange(ref now, 2100 * Tick);
+        var stall = watch.Beat()!; // the stall ends with the machine read still out
+
+        Assert.Null(stall.NoStack);
+        Assert.Contains("Darg.Core.Slow.Read", stall.Detail());
+        release.Set();
+        watch.Flush();
+        var text = File.ReadAllText(Log);
+        Assert.Contains("    machine at 1.1 s: commit 70%, disk 0 D: queue 9 busy 100%", text);
+        Assert.DoesNotContain("no stack", text);
+    }
+
+    [Fact]
+    public void A_stall_ending_with_the_snapshot_and_the_machine_read_both_out_blames_the_snapshot()
+    {
+        long now = 0;
+        using var inSampler = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var watch = new StallWatch
+        {
+            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Machine = () => { release.Wait(); return "commit 95%"; },
+            Sampler = () => { inSampler.Set(); release.Wait(); return "x\n"; },
+        };
+        watch.Beat();
+        Interlocked.Exchange(ref now, 1100 * Tick);
+        var watchdog = Task.Run(watch.Watch);
+        Assert.True(inSampler.Wait(TimeSpan.FromSeconds(10)));
+        Interlocked.Exchange(ref now, 1700 * Tick);
+        var stall = watch.Beat()!;
+        release.Set();
+        watchdog.Wait(TimeSpan.FromSeconds(10));
+        watch.Flush();
+
+        Assert.Equal("the snapshot asked for at 1.1 s hadn't come back 0.6 s later (logged below as a late stack if it does)", stall.NoStack);
+        Assert.Contains("    machine at 1.1 s: commit 95%", File.ReadAllText(Log));
+    }
+
+    [Fact]
+    public void Only_a_sampler_that_answered_nothing_is_blamed_for_giving_none()
+    {
+        long now = 0;
+        var watch = new StallWatch { Now = () => now, Sampler = () => null };
+        watch.Beat();
+        now = 1100 * Tick;
+        watch.Watch();
+        now = 1800 * Tick;
+        watch.Watch(); // a step inside the stall, so the watchdog wasn't held
+        now = 2000 * Tick;
+        Assert.Equal("the sampler gave none", watch.Beat()!.NoStack);
     }
 
     [Fact]

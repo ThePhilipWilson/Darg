@@ -40,6 +40,8 @@ public static class UiStacks
         {
             Thread.Sleep(TimeSpan.FromSeconds(20));
             try { Take(_uiThread); } catch (Exception) { }
+            // and the machine reading's PDH counters: 650 to 700 ms cold, about 120 ms warm (WOR-0301, QA)
+            try { Darg.Core.MachineLoad.Reader(); } catch (Exception) { }
         }) { IsBackground = true, Name = "Darg stall watchdog warm-up", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
