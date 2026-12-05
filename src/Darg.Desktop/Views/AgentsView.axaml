@@ -261,17 +261,28 @@
       </ScrollViewer>
       <!-- scrolled up: back to the newest, standing out while the agent waits on an answer down there (WOR-0252) -->
       <views:GoToBottom x:Name="ToBottom" Needs="{Binding NeedsYou}" Margin="0,0,24,14"/>
-      <!-- search within the chat (WOR-0311): Ctrl+F opens it, Enter / Shift+Enter step between matches, Escape closes -->
-      <Border x:Name="FindBar" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,24,0"
-              Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="6,4">
-        <StackPanel Orientation="Horizontal" Spacing="4">
-          <TextBox x:Name="FindBox" Width="220" MinHeight="0" Padding="8,3" PlaceholderText="Find in this chat" AutomationProperties.Name="Find in chat"/>
-          <TextBlock x:Name="FindCount" Classes="dim small" VerticalAlignment="Center" MinWidth="70" TextAlignment="Center" AutomationProperties.Name="Matches"/>
-          <Button x:Name="FindPrevious" Content="↑" Padding="7,2" MinHeight="0" Background="Transparent" AutomationProperties.Name="Previous match" ToolTip.Tip="Previous match (Shift+Enter)"/>
-          <Button x:Name="FindNext" Content="↓" Padding="7,2" MinHeight="0" Background="Transparent" AutomationProperties.Name="Next match" ToolTip.Tip="Next match (Enter)"/>
-          <Button x:Name="FindClose" Content="✕" Padding="7,2" MinHeight="0" Background="Transparent" AutomationProperties.Name="Close search" ToolTip.Tip="Close (Escape)"/>
+      <!-- the find bar and, under it, the jumps between the person's messages: both top right, stacked so neither covers the other -->
+      <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top">
+        <!-- search within the chat (WOR-0311): Ctrl+F opens it, Enter / Shift+Enter step between matches, Escape closes -->
+        <Border x:Name="FindBar" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,24,0"
+                Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="6,4">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBox x:Name="FindBox" Width="220" MinHeight="0" Padding="8,3" PlaceholderText="Find in this chat" AutomationProperties.Name="Find in chat"/>
+            <TextBlock x:Name="FindCount" Classes="dim small" VerticalAlignment="Center" MinWidth="70" TextAlignment="Center" AutomationProperties.Name="Matches"/>
+            <Button x:Name="FindPrevious" Content="↑" Padding="7,2" MinHeight="0" Background="Transparent" AutomationProperties.Name="Previous match" ToolTip.Tip="Previous match (Shift+Enter)"/>
+            <Button x:Name="FindNext" Content="↓" Padding="7,2" MinHeight="0" Background="Transparent" AutomationProperties.Name="Next match" ToolTip.Tip="Next match (Enter)"/>
+            <Button x:Name="FindClose" Content="✕" Padding="7,2" MinHeight="0" Background="Transparent" AutomationProperties.Name="Close search" ToolTip.Tip="Close (Escape)"/>
+          </StackPanel>
+        </Border>
+        <!-- jump between the messages the person typed (WOR-0309; Alt+Up / Alt+Down) -->
+        <StackPanel x:Name="UserJumpBar" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,8,24,0" IsVisible="False">
+          <Button x:Name="PrevUser" Classes="gotobottom" Content="↑ You" AutomationProperties.Name="Previous message you sent"
+                  ToolTip.Tip="Jump to the previous message you sent (Alt+Up)"/>
+          <Button x:Name="NextUser" Classes="gotobottom" Content="↓ You" AutomationProperties.Name="Next message you sent"
+                  ToolTip.Tip="Jump to the next message you sent (Alt+Down)"/>
         </StackPanel>
-      </Border>
+      </StackPanel>
       </Panel>
 
       <Border Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">

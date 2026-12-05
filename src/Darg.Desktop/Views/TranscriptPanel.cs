@@ -40,6 +40,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
     readonly Dictionary<object, Stack<Control>> _pool = new();
     List<Control?> _built = new(); // entries _first.. in order; null: to build again (its item was replaced)
     readonly List<double> _tops = new(); // each built entry's top, as of the last measure
+    double[] _allTops = Array.Empty<double>(); // every entry's top as last placed (built ones measured, the rest guessed)
     int _first;
     double _builtTop, _builtBottom; // the span the built entries cover
     Rect _viewport;
@@ -193,6 +194,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
         {
             RecycleAll(removed: false);
             _builtTop = _builtBottom = 0;
+            _allTops = Array.Empty<double>();
             return default;
         }
         var width = availableSize.Width;
@@ -312,17 +314,20 @@ public sealed class TranscriptPanel : VirtualizingPanel
 
         // then placed from the top of the list, so the first entry is always at 0: what was built moves by however
         // far the guesses above it were out, all together, and the presenter's anchoring moves the offset with it
+        var allTops = new double[n];
         double y = 0;
-        for (var i = 0; i < first; i++) y += Height(i);
+        for (var i = 0; i < first; i++) { allTops[i] = y; y += Height(i); }
         _builtTop = y;
         _tops.Clear();
         for (var i = first; i <= last; i++)
         {
+            allTops[i] = y;
             _tops.Add(y);
             y += heights[i];
         }
         _builtBottom = y;
-        for (var i = last + 1; i < n; i++) y += Height(i);
+        for (var i = last + 1; i < n; i++) { allTops[i] = y; y += Height(i); }
+        _allTops = allTops;
         MeasureLater();
         return new Size(widest, y);
     }
@@ -462,6 +467,16 @@ public sealed class TranscriptPanel : VirtualizingPanel
         }
         this.BringIntoView(new Rect(0, top, Bounds.Width, h));
         return null;
+    }
+
+    /// <summary>Where entry <paramref name="index"/> starts, in the panel's own coordinates, as last placed: a built
+    /// entry's top is exact (its own container's, once arranged), one further off rests on guessed heights above it
+    /// and is close enough to scroll to, after which it is built and its true top known (<see cref="UserJumps"/>).
+    /// NaN for an entry added since the last measure.</summary>
+    public double TopOf(int index)
+    {
+        if (ContainerFromIndex(index) is { IsArrangeValid: true } c && c.IsVisible) return c.Bounds.Top;
+        return index >= 0 && index < _allTops.Length ? _allTops[index] : double.NaN;
     }
 
     protected override Control? ContainerFromIndex(int index)

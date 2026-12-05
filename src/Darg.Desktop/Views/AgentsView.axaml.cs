@@ -9,6 +9,7 @@ namespace Darg.Desktop.Views;
 public partial class AgentsView : UserControl
 {
     readonly StickToBottom _follow;
+    readonly UserJumps _jumps;
     AgentsViewModel? _vm;
 
     /// <summary>Search within the agent's chat (WOR-0311).</summary>
@@ -20,6 +21,15 @@ public partial class AgentsView : UserControl
         _follow = new StickToBottom(Scroll, ToBottom);
         Find = new TranscriptFind(Transcript, _follow);
         MiddleScroll.On(Scroll); // WOR-0310: middle-click autoscroll through a long chat
+        _jumps = new UserJumps(Scroll, Transcript, PrevUser, NextUser, UserJumpBar);
+        // Alt+Up / Alt+Down jump between the person's messages (WOR-0309); bubbling, so a ComboBox's own Alt+Down
+        // (open its list) is left to it
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.Alt || _vm?.Shown is null) return;
+            if (e.Key == Key.Up) { _jumps.Previous(); e.Handled = true; }
+            else if (e.Key == Key.Down) { _jumps.Next(); e.Handled = true; }
+        });
         // an agents tab pressed with Ctrl adds or removes its board (WOR-0150); the button's click reads the flag
         AddHandler(PointerPressedEvent, (_, e) =>
         {
