@@ -110,6 +110,22 @@ public class ModelProfilesTests
         Assert.Null(await ModelProfiles.Pick(set with { Otherwise = null }, new AgentJob(JobKinds.Chat, "hi")));
     }
 
+    [Fact] // WOR-0302: a flow stage never waits on a Haiku pick; a rule still wins, else Otherwise
+    public async Task FlowStageIsNotPickedByHaiku()
+    {
+        var set = ModelProfiles.Parse("Otherwise: B\n## A\nModel: haiku\n## B\nModel: opus\n## Rules\n- role: QA -> A\n");
+        var stage = new AgentJob(JobKinds.Flow, "build the thing", Role: "Engineer");
+        Assert.False(ModelProfiles.AsksHaiku(set, stage));
+        var picking = ModelProfiles.StartPick(stage, () => set);
+        Assert.Null(await picking.Waiting);
+        var pick = await picking.Result;
+        Assert.Equal("B", pick?.Profile.Name);
+        Assert.Equal("no rule matched", pick?.Why);
+        Assert.Equal("A", (await ModelProfiles.Pick(set, stage with { Role = "QA" }))?.Profile.Name);
+        Assert.True(ModelProfiles.PickWithoutText(set, stage, out _));
+        Assert.True(ModelProfiles.AsksHaiku(set, new AgentJob(JobKinds.Card, "build the thing")));
+    }
+
     [Fact] // WOR-0233: whether Haiku is asked is known before its pick, and the hooks an agent starts with meanwhile
     public async Task StartPickSaysFirstWhetherHaikuIsAsked()
     {

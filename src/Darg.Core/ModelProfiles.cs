@@ -193,15 +193,17 @@ public static partial class ModelProfiles
         pick = null;
         if (set.Profiles.Count == 0) return true;
         if (ByRule(set, job) is { } byRule) { pick = byRule; return true; }
-        if (set.AskHaiku && set.Profiles.Count > 1) return false;
+        if (set.AskHaiku && set.Profiles.Count > 1 && job.Kind != JobKinds.Flow) return false;
         if (set.Find(set.Otherwise) is { } fallback) pick = new ProfilePick(fallback, "no rule matched");
         return true;
     }
 
     /// <summary>Whether <see cref="Pick"/> asks Haiku for this job (no profile named for it, no rule matches, and there is a
     /// choice and words to read).</summary>
+    /// <summary>WOR-0302: never for a flow stage, whose role and brief are fixed by the flow; a pick took a whole claude -p
+    /// (median 3.1 s of a stage's first turn). With no rule it starts on Otherwise.</summary>
     public static bool AsksHaiku(ProfileSet set, AgentJob job) =>
-        set.Profiles.Count > 1 && set.AskHaiku && job.Text.Trim().Length > 0 && set.Find(job.Profile) is null && ByRule(set, job) is null;
+        job.Kind != JobKinds.Flow && set.Profiles.Count > 1 && set.AskHaiku && job.Text.Trim().Length > 0 && set.Find(job.Profile) is null && ByRule(set, job) is null;
 
     /// <summary>Pick a new agent's profile off the calling thread, in two steps (WOR-0233): <see cref="ProfilePicking.Waiting"/>
     /// is settled once profiles.md is read, saying whether Haiku is being asked (seconds, during which the agent's claude
