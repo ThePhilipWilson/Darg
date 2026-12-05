@@ -169,3 +169,119 @@ that hangs holds up the rest of its event, so the one that calls out to another 
 Checked through real `claude -p` sessions: a closing "Should I…?" is blocked by the Stop gate, a commit with a
 `Co-Authored-By: Claude` footer is denied before it runs, an admitted mistake is flagged at Stop and the reminder
 reaches the next prompt, and SessionStart and Stop still write the timer's file.
+
+## Darg's own side: what it redoes per agent (2026-12-05, WOR-0314)
+
+The sections above are claude.exe and the hooks. This one is Darg itself: what its process does again for every
+agent, every turn or every file an agent writes, where it could share one result, cache it or batch it. Two sources:
+
+- **A load test at 1, 5 and 10 agents**: `pwsh -File tools/perf/load.ps1 -Board <copy> -Cards n -Wait 70 -Seconds 50
+  -Rate 5 -Touch -StallMs 100` with `DARG_PERF_SECONDS=10`, on a copy of this project's boards (395 cards; one board's
+  12 cards set to Backlog with their blockers taken out so they start). Fake agents (`fake_claude.py`, 5 events a
+  second, each rewriting its card) on Full sweep, so each card's Engineer turn ends and its QA stage starts. A fake
+  agent streams far faster than a real one, so per-event costs are an upper bound; start and turn-end costs are real.
+  Raw logs in `.shots/wor-0314/`. Other agents were building at the time (the D: drive's queue was at 4 to 10, busy 100%).
+- **Real use**: `python tools/perf/by-agents.py` (new) reads the instance's `perf.log` and `agents.log` and sums
+  Darg's minutes by how many agents did something in each: 5,231 minutes from 2026-12-02 to 12-05.
+
+### Measured
+
+Load test (fake agents):
+
+| | 1 agent | 5 agents | 10 agents |
+|---|---|---|---|
+| UI frozen by one Work on N (stall) | 377 ms | 1,386 ms | 2,754 ms |
+| of which `Agents.Start`, per agent | 96 ms | 109 ms | 131 ms |
+| of which `Board.Reload (click)` | 99 ms (x2) | 270 ms (x6) | 386 ms (x11) |
+| of which `BoardStore.Move` | under 10 ms | 31 ms (x5) | 343 ms (x10) |
+| UI frozen when the Engineer turns end and the QA stages start together | 102 ms (1 start) | (turns ended apart) | 4,230 ms (8 at once: 360 ms each, `Agents.Start` 220 ms each) |
+| Darg CPU while agents stream | 0.25 cores | 0.35 cores | 0.42 cores |
+| `Watch.Agents` events in the 10 s of turn ends | 20 | | 144 |
+
+Real use (`by-agents.py`, per minute):
+
+| agents active | minutes | Darg CPU | GC paused | UI held | `Board.Reload` time / passes | `Agent.Save` calls | `Watch.Agents` events | `Usage.Refresh` |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 3,995 | 0.18 cores | 63 ms | 0.10 s | 1 ms / 0.1 | 0.1 | 0.7 | 3.3 |
+| 1 | 403 | 0.27 | 94 ms | 0.62 s | 7 ms / 0.3 | 0.2 | 2.7 | 3.4 |
+| 4 to 6 | 255 | 0.34 | 230 ms | 2.00 s | 79 ms / 1.9 | 0.8 | 11.4 | 6.2 |
+| 7 to 10 | 107 | 0.34 | 278 ms | 2.85 s | 170 ms / 1.9 | 1.4 | 13.6 | 8.9 |
+| 11+ | 30 | 0.36 | 398 ms | 2.83 s | 76 ms / 3.4 | 4.1 | 25.7 | 15.7 |
+
+So Darg's CPU barely moves with the count (a third of a core at 10), but **the UI thread is held 4 to 5 times as
+long at 4 or more agents as at 1**, and GC pauses triple. The held time is not steady streaming (a tool result costs
+the UI about 0.4 ms) but bursts: starting agents, and turns ending together. That is where the per-agent waste is.
+
+Sizes behind the reads, this project: 395 card files (2.1 MB), 111 saved `agent.json` (5.6 MB), `~/.claude.json`
+226 KB, the agents' conversation copies 159 MB (193 files, the largest 4.4 MB).
+
+### What repeats, and what it costs
+
+Ranked by what it costs at 10 agents.
+
+1. **Starting N agents is N separate starts, all on the UI thread.** Work on N moves each card (`BoardStore.Move`),
+   reloads the board on the UI thread after each (`Board.Reload (click)`: 11 reloads for 10 cards, each reading the
+   whole board), then `Agents.Start` for each. Inside every start: `CheckDisk` and `ArtifactArgs` each block the UI
+   up to 150 ms on a pool read (`UiIo.Within`), `McpServers.LaunchArgs` parses `~/.claude.json`, every repo's
+   `.mcp.json` and settings files, `installed_plugins.json` and every plugin manifest in `~/.claude/skills`, and
+   rewrites `mcp/<project>.json`, all to get the same answer as the last agent, and the process is spawned from the UI
+   thread (`AgentSession.Start`). Measured: 2.75 s frozen for 10, linear in N. The same path runs for a flow's next
+   stage, so turns ending together freeze it the same way (4.2 s for 8).
+2. **A Haiku `claude -p` per agent to pick its model.** 180 of 223 recent starts asked Haiku (mean 7.8 to 8.4 s, a
+   whole claude start with ~4,300 tokens, another ~500 MB process while it runs). WOR-0233 hides the wait, not the
+   process. Not cached: a card's rework and QA rounds ask again about the same text. A chat start adds a second Haiku
+   process for its title (`ChatTitle`).
+3. **Every agent save makes Darg re-read every saved agent.** An agent saves 3 to 6 times a turn (turn start, session
+   started, turn end, exit, picks, notes), and each save is a whole-record JSON write. The store watcher (`WatchStore`)
+   can't tell Darg's own write from another machine's, so 400 ms later `AgentStore.List` reads and parses all 111
+   `agent.json` files (5.6 MB, ~50 ms) and rebuilds the view model of any whose `Updated` moved. 144 watcher events in
+   the 10 s when 9 turns ended; 26 a minute at 11+ agents in real use.
+4. **Each board pass reads every card file, and several things do their own full read besides.** `ProjectBoards.Read`
+   loads all 395 cards with no parse cache, on every change in any board folder (agents edit cards all the time).
+   Real use: 7 ms a minute at 1 agent, 170 ms at 7 to 10. On top: `Queues.Look` does its own `CardIndex.Read` on every
+   pass and every 3 s while a queue runs; `StartQueued` does a `CardIndex.Find` on the UI thread per queued start;
+   `CardBranchOf` reads every board at every card agent's turn end (`CarryBranch`) and resume; `CleanWorktrees` and the
+   API's `cards` / `card` (on the UI thread) read them again; `SyncDecisions` reads every attention card's file on the
+   UI thread each pass. A column change an agent makes costs two passes: `MovedWatch` writes the card during the read.
+5. **Every agent state change fans out unbatched.** `Wire` runs, per State / Background / TurnFailed change:
+   `Fill()` (which re-checks disk space with a 150 ms UI wait, though a 30 s timer already keeps that reading),
+   `Board.CardAgentChanged` → `MarkNeeds` (every card on every tab × a linear scan of agents) plus a scan of every card
+   for a `Blocked` line, `Queues.AgentChanged` (another full read while a queue runs), and for a QA or Improve agent
+   `Board.ReloadAll()` on every state change rather than at its end. `StatesChanged` is the one already coalesced.
+6. **The whole conversation is copied after every turn.** `SessionCarry.Keep` copies the full `.jsonl` (up to 4.4 MB)
+   into the agent's `session/` at every turn end, limit stop and exit, through one global queue, so 10 agents' copies
+   wait on each other. On a project whose `.darg` is on its `darg` branch, each copy is a new blob that auto-sync
+   commits and pushes: a 4 MB conversation over 20 turns is 20 near-identical 1 to 4 MB blobs.
+7. **Card branch git work at every card agent's turn end.** `CardTravel.AfterTurn`: `git status --untracked-files=all`
+   in the worktree, `rev-parse`, `rev-list --count`, and with commits `remote`, `config`, `remote get-url` and a push;
+   3 to 7 git processes per agent per turn, plus the full board read of item 4, even when the turn made no commit.
+8. **Small files rewritten in full several times a turn.** `running-agents.json` and `was-running.json` are both
+   rewritten on every Running/Idle flip (4 writes per agent per turn); `usage.json` is written synchronously on every
+   `rate_limit_event`, from each agent's own reader thread with no temp file, so 10 agents race on it (and
+   `Usage.Refresh` runs 9 to 16 times a minute at 7+ agents); `agents.log` opens and closes the file and works out the
+   instance folder for every line.
+
+Already shared or batched, so no action: the leftover-process watcher (`ChildProcesses`, one 300 ms snapshot for all
+sessions), streamed text (`StreamInbox`, merged every 40 ms), agent file writes (latest per agent wins), the token
+ledger, GitHub visibility (kept 10 min), blockers' lookup (`BlockIndex`, from the pass), plans and reports (stamp
+caches). File watchers are per project or per shown board, never per agent. The briefing and system prompt are
+constant strings, built per start but trivially.
+
+### Fixes, ranked by saving against effort
+
+| # | fix | saving at 10 agents | effort | card |
+|---|---|---|---|---|
+| 1 | Batch Work on N and a flow's stage starts: move every card, then one board read; do a start's file work (disk check, artifact folders, MCP args, the spawn) off the UI thread | the 2.75 s and 4.2 s freezes to under 0.3 s | M | [WOR-0318](card:WOR-0318) |
+| 2 | Cache `McpServers.LaunchArgs` by the stamps of the files it reads; write `mcp/<project>.json` only when it differs | ~10 file reads and a parse of `~/.claude.json` per start to a stat each | S | [WOR-0319](card:WOR-0319) |
+| 3 | Don't re-read the agent store on Darg's own saves (know its writes, as `ProjectFile.TakeWritten` does); read only changed records | all of item 3: ~5.6 MB parsed per save burst to nothing | S | [WOR-0320](card:WOR-0320) |
+| 4 | Cache the profile pick per card text, purpose and profiles.md stamp | a claude process and ~4,300 tokens per rework/QA round of a card | S | [WOR-0321](card:WOR-0321) |
+| 5 | Coalesce `CardAgentChanged`'s work into one posted pass per dispatcher turn, `Fill` reuse the timer's disk reading, QA/Improve reload only on their end | the per-event O(cards × agents) walks and 150 ms UI waits | S | [WOR-0322](card:WOR-0322) |
+| 6 | Parse cache for card files (mtime and length) under `ProjectBoards.Read`, and let `Queues.Look`, `StartQueued`, `CardBranchOf`, `CleanWorktrees`, the API and `SyncDecisions` answer from the last pass; `MovedWatch` not cause a second pass | each pass reads only changed cards; 5 extra full reads gone | M | [WOR-0323](card:WOR-0323) |
+| 7 | Copy only what a conversation grew by since the last copy (append the tail), and keep `session/` out of every-turn commits | up to 4 MB copied per agent per turn to the turn's few KB | S to M | [WOR-0324](card:WOR-0324) |
+| 8 | Skip `CardTravel.AfterTurn`'s git when the branch's ref hasn't moved since the last look | 3 to 7 git processes per agent per turn to a file read when nothing was committed | S | [WOR-0325](card:WOR-0325) |
+| 9 | Write `running-agents.json` / `was-running.json` / `usage.json` once per change burst, from one thread, through a temp file | 4+ writes per agent per turn to ~1; no torn `usage.json` | S | [WOR-0326](card:WOR-0326) |
+| — | `agents.log` line batching, `ChildProcesses`' per-group set | a few ms | — | not worth a card |
+
+Order to take them: 1 and 2 together (the start path), then 3 and 5 (the turn-end burst), then 4, 6, 7, 8, 9. Measure
+again with the same load test and `by-agents.py`; WOR-0315 (how many agents Darg can run before something breaks)
+reads the same numbers.
