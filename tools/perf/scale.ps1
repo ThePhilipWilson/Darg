@@ -194,6 +194,10 @@ if ($GitWorktrees -gt 0) {
     foreach ($k in @(1, $GitWorktrees)) {
         $repo = "$wt/.shots/scale-git-{0:HHmmss}-$k" -f (Get-Date)
         git clone -q --shared "$wt" $repo 2>$null
+        # a clone that failed or was cut short leaves a folder git would climb out of, so the adds below would land in
+        # this repo itself (they did once: ten worktrees and branches): go on only when the folder is its own repo
+        $top = (git -C $repo rev-parse --show-toplevel 2>$null)
+        if (-not $top -or [IO.Path]::GetFullPath($top) -ne [IO.Path]::GetFullPath($repo)) { throw "the clone into $repo didn't finish: nothing added" }
         $sw = [Diagnostics.Stopwatch]::StartNew()
         $jobs = @(1..$k | ForEach-Object {
             Start-Process git -ArgumentList '-C', $repo, '-c', 'core.longpaths=true', 'worktree', 'add', '-q', "wt/c$_", '-b', "c$_", 'HEAD' -NoNewWindow -PassThru `
