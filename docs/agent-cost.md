@@ -124,7 +124,7 @@ With 1 to 4 done, 12 agents cost about 5.4 GB of commit resident (claude.exe alo
 about 1.2 GB more at worst as their turns end rather than 6 GB, and a turn's CPU falls from ~4.5 s to ~1.2 s plus
 the tool hooks' halved share.
 
-## After option 1: one PowerShell per hook event (WOR-0293, 2026-12-05)
+## After option 1: one PowerShell per hook event (2026-12-05, WOR-0293)
 
 Done in `~/.claude`, so every session gains: each event in `settings.json` is now one handler in exec form
 (`"command": "powershell.exe", "args": [..., "-File", "...hooks/dispatch.ps1", "<Event>"]`), which runs the scripts

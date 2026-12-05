@@ -10,7 +10,7 @@ The UI thread was held 1258 s in total, 173 stalls over 1 s, worst 82 s. 342 s s
 |---|---|---|---|
 | `DiskSpace.Read` (free space, from `AgentsViewModel.CheckDisk`, run by every `Fill` and every `Start`) | 24 | 94.9 | read off the thread, wait at most 150 ms, keep the last reading |
 | `ArtifactStore.AgentFolder` (a `CreateDirectory` in `Agents.Start`; also the mistake log and reports folder) | 7 | 85.6 | made off the thread, same wait |
-| `BoardStore.List` in `Board.BlockersFresh` (stats every board before Work on) | 1 | 76.0 | not changed: see below |
+| `BoardStore.List` in `Board.BlockersFresh` (stats every board before Work on) | 1 | 76.0 | not changed: WOR-0300 |
 | `ShownBoards.Save` (a three-line file, on a board tab click) | 3 | 28.8 | `SaveLater`: kept in memory, written in the background |
 | `AgentStore.DeleteFolder` (forgetting an agent) | 4 | 19.3 | deleted off the thread, same wait |
 | `CardDecision.Answer`, `AgentStore.List`, `BoardStore.Create`, `ToolItem.Show`, `ProjectFile.Read`, `CardLinks.Prefixes`, `BoardStore.WriteJson`, `PlanDoc.Load` | 1 to 2 each | 3 to 17 each | not changed |
@@ -26,12 +26,13 @@ From `agents.ps1`, over 98 finished turns. Darg's part of a turn is small. Added
 1. Model pick, 564 s in all: the Haiku pick is a whole `claude -p`. A flow stage's pick is asked every time with the same job text shape.
 2. Start-up 707 s: the chat that took 80.6 s to start (with hooks 80 s) and the two flow stages at 43 to 48 s were all in 15:57 and 10:56, when the drive was busy too.
 
-## Not fixed, with the evidence
+## Not fixed: a card each, with the evidence above
 
-- `Board.BlockersFresh` stats every board.json before Work on or a move (76 s once, 29.6 s in all). A card of its own: it could take the stamps from the last pass, which already runs off the UI thread, and read only when the watcher saw a change.
-- Model pick: a profile rule for `kind: flow` in `profiles.md` skips Haiku for the 46 flow-stage first turns (about 3 s each, 140 s here). That is a setting in the person's own file, not code.
-- The remaining sync file calls in the table (a `CardDecision.Answer` write 17 s, `AgentStore.List` 12 s) are the same class: each is one call on a busy drive. `UiIo` is the tool for them.
+- `Board.BlockersFresh` stats every board.json before Work on or a move (76 s once, 29.6 s in all): WOR-0300.
+- Seven whole-process stalls of 17 to 82 s with no section and no stack (about 340 s): WOR-0301.
+- Model pick for flow stages (about 3 s each, 140 s over the 46 first turns here): WOR-0302.
+- The remaining one-call stalls in the table (`CardDecision.Answer` 17 s, `AgentStore.List` 12 s) are the same class; `UiIo` is the tool for them, and the next stall log will say which still matter.
 
 ## Before and after
 
-Before: the numbers above. After: re-run `pwsh -File tools/perf/analyze.ps1` and `tools/perf/agents.ps1` on a stretch of use with this build and compare the `DiskSpace.Read`, `AgentFolder`, `ShownBoards.Save` and `DeleteFolder` rows and `Agents.Start`; it needs the installed copy rebuilt from this branch, which an agent can't do (publish closes its own host). The stall log keeps stacks, so a fixed call that is still on the UI thread shows up by name.
+Before: the numbers above. After: needs the installed copy rebuilt from this work and a day or so of use, then `pwsh -File tools/perf/analyze.ps1` and `tools/perf/agents.ps1` and a comparison of the `DiskSpace.Read`, `AgentFolder`, `ShownBoards.Save` and `DeleteFolder` stack rows and the `Agents.Start` section (118.7 s over 16 stalls before). An agent can't publish (closing the installed copy kills its own host), so this step is the person's; the card is marked blocked until the installed copy holds the fix commit.
