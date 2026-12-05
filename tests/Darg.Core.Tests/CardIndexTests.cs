@@ -11,6 +11,34 @@ public sealed class CardIndexTests : IDisposable
     public CardIndexTests() => _boards = Directory.CreateDirectory(Path.Combine(_root, "tasks")).FullName;
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 
+    /// <summary>WOR-0304: one card read again from its own file, placed by its Status as a full read places it (moved
+    /// there by its Status line alone, as on a board in a synced .darg), and null once the file is gone.</summary>
+    [Fact]
+    public void Recheck_reads_one_card_from_its_file_as_a_full_read_would()
+    {
+        var main = BoardStore.CreateBoard(_boards, "Main", ["To Do", "QA Ready", BoardStore.AttentionName, "Done"], "T");
+        BoardStore.Create(main, "the header");
+        var columns = BoardStore.Load(main).Columns;
+        var had = CardIndex.Read(_boards).Single();
+        Assert.Equal("Backlog", had.Column);
+        foreach (var (status, column, qa, attention, done) in new[]
+        {
+            ("QA Ready", "QA Ready", true, false, false), (BoardStore.AttentionName, BoardStore.AttentionName, false, true, false),
+            ("Done", "Done", false, false, true), ("Completed", "Completed", false, false, true), ("To Do", "To Do", false, false, false),
+            ("Nowhere", "Unsorted", false, false, false),
+        })
+        {
+            File.WriteAllText(had.File, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(had.File), @"^- \*\*Status:\*\*.*$",
+                $"- **Status:** {status}", System.Text.RegularExpressions.RegexOptions.Multiline));
+            var now = CardIndex.Recheck(had, columns)!;
+            var full = CardIndex.Read(_boards).Single();
+            Assert.Equal((column, qa, attention, done), (now.Column, now.InQa, now.InAttention, now.Done));
+            Assert.Equal((full.Column, full.InQa, full.InAttention, full.Done), (now.Column, now.InQa, now.InAttention, now.Done));
+        }
+        File.Delete(had.File);
+        Assert.Null(CardIndex.Recheck(had, columns));
+    }
+
     [Fact]
     public void Reads_every_board_and_knows_each_boards_qa_attention_and_done_lists()
     {

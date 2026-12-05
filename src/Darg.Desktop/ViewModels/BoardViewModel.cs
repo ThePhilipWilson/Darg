@@ -691,7 +691,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             .Where(p => p.Cards.Count > 0).ToList();
         if (picked.Count == 0) return;
         // a picked card with an open blocker is left out and named (WOR-0173); Work on alone on it asks instead
-        BlockersFresh();
+        BlockersFresh(picked.SelectMany(p => p.Cards));
         var split = picked.Select(p => { var (free, blocked) = p.Row.SplitBlocked(p.Cards, force: false); return (p.Row, Free: free, Blocked: blocked); }).ToList();
         var all = split.SelectMany(p => p.Free).Select(c => c.Id).ToList();
         foreach (var (row, free, blocked) in split)
@@ -750,7 +750,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (Root._board is null) return "No board is showing.";
         var byRow = Root.CardsByRow(ids);
         if (byRow.Count == 0) return "None of those cards is on the board without an agent and outside Done (a card in Done must be moved out first).";
-        BlockersFresh(); // as things are now, not as of the last reload
+        BlockersFresh(byRow.SelectMany(p => p.Cards)); // as things are now, not as of the last reload
         var split = byRow.Select(p => { var (free, blocked) = p.Row.SplitBlocked(p.Cards, force); return (p.Row, Free: free, Blocked: blocked); }).ToList();
         if (split.All(p => p.Free.Count == 0))
             throw new ApiError("Started nothing: " + string.Join(" ", split.SelectMany(p => p.Blocked).Select(b => BlockedStart.Refusal(b.Id, b.Open))));
@@ -856,7 +856,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public string StartBulk(string listId, bool force = false)
     {
         var kind = BulkKindOf(listId);
-        BlockersFresh(); // as things are now: a blocker may have reached QA on a board this one hasn't reloaded for
+        BlockersFresh(kind == BulkStart.Kind.Work ? BulkCandidates(listId).Select(c => c.Card) : null); // as things are now: a blocker may have reached QA on a board this one hasn't reloaded for
         // force is for blockers (WOR-0173); a busy agent is never forced past (WOR-0272): Run QA on the one card does that
         var cards = (force && kind == BulkStart.Kind.Work ? BulkCandidates(listId) : BulkCards(listId)).Select(c => c.Card).ToList();
         List<(string Id, IReadOnlyList<BlockerState> Open)> blocked = force ? [] : BulkBlocked(listId);
@@ -1195,7 +1195,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public IReadOnlyList<BlockerState> OpenBlockers(Card card, bool fresh = false)
     {
         if (!card.HasBlockers) return [];
-        if (fresh) BlockersFresh();
+        if (fresh) BlockersFresh([card]);
         return Blockers.Open(card, BlockIndex());
     }
 

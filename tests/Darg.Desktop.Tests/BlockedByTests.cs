@@ -147,6 +147,54 @@ public class BlockedByTests
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
     }
 
+    /// <summary>WOR-0304: since WOR-0300 Work on's check read no board unless the watcher had counted a board.json event, so a
+    /// blocker moved the instant before (its event not yet in) or moved on a board in a synced .darg (a move writes the
+    /// card's Status line and no board.json, so no event ever comes) was judged as the lookup last had it. Now the check
+    /// reads the blocker's own card file. Here the blocker's Status is changed in its file alone, straight before work-on:
+    /// the start is refused, then allowed, as the file says, and no board folder is listed for it.</summary>
+    [AvaloniaFact]
+    public async Task Work_on_sees_a_blocker_moved_straight_before_it_with_no_watcher_event()
+    {
+        using var app = DargApp.Make();
+        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(phone, "scaffold");
+        BoardStore.Move(phone, scaffold.Id, Board.Completed);
+        var waits = app.Card("board view", "To Do");
+        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        app.Board.SelectedBoard = "Main";
+        await app.Until(() => app.Board.BlockIndex().TryGetValue(scaffold.Id, out var s) && s.Done && !app.Board.BlockersDirty,
+            "the boards read and the watcher quiet");
+        var walks = app.Board.FreshWalks;
+        var rechecks = app.Board.FreshRechecks;
+
+        // back to To Do, in its file alone: no board.json event, and work-on asked at once
+        SetStatus(phone, scaffold.Id, "To Do");
+        Assert.False(app.Board.BlockersDirty);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("work-on", new { project = "proj", card = waits.Id }));
+        Assert.Contains(scaffold.Id, refused.Message);
+        Assert.Null(app.Agents.ForCard(waits.Id));
+
+        // done again: allowed at once
+        SetStatus(phone, scaffold.Id, "Completed");
+        Assert.Contains("Started", await app.Api("work-on", new { project = "proj", card = waits.Id }));
+
+        Assert.Equal(walks, app.Board.FreshWalks); // no board folder listed: only the blocker's file was read
+        Assert.True(app.Board.FreshRechecks >= rechecks + 2, $"rechecks {app.Board.FreshRechecks - rechecks}");
+    }
+
+    /// <summary>Write a card's Status line in its file and nothing else, as a move on a board in a synced .darg does.</summary>
+    static void SetStatus(string board, string id, string status)
+    {
+        var file = Directory.GetFiles(Path.Combine(board, "items"), id + " - *.md").Single();
+        var text = File.ReadAllText(file);
+        var now = System.Text.RegularExpressions.Regex.Replace(text, @"^- \*\*Status:\*\*.*$", $"- **Status:** {status}",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.NotEqual(text, now);
+        File.WriteAllText(file, now);
+    }
+
     [AvaloniaFact]
     public async Task The_panel_lists_both_ways_as_links_and_edits_Blocked_by()
     {

@@ -67,6 +67,30 @@ public static partial class CardIndex
         return all;
     }
 
+    /// <summary>One card read again from its own file (WOR-0304), placed by its Status among <paramref name="columns"/> as
+    /// <see cref="Cards"/> places it: so a card moved on disk (its Status line, which is all a move writes on a board in a
+    /// synced .darg) is seen without listing or reading the rest of its board. Null when the file is gone, won't read or no
+    /// longer holds that card (moved to another board, renamed, deleted), for the caller to read the boards instead.</summary>
+    public static BoardCard? Recheck(BoardCard had, IReadOnlyList<Column> columns)
+    {
+        Card? card;
+        try { card = File.Exists(had.File) ? BoardStore.Parse(File.ReadAllText(had.File), Path.GetFileName(had.File)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if (card is null || !string.Equals(card.Id, had.Card.Id, StringComparison.OrdinalIgnoreCase)) return null;
+        var listId = BoardStore.PlaceOf(card.Status, columns);
+        var name = listId switch
+        {
+            Board.Backlog => "Backlog",
+            Board.Completed => "Completed",
+            Board.Unsorted => "Unsorted",
+            _ => columns.First(c => c.Id == listId).Name,
+        };
+        var qa = BoardColumns.Qa(columns) is { } q ? BoardStore.PlaceOf(q, columns) : null;
+        var attention = AttentionColumn.Find(columns) is { } a ? BoardStore.PlaceOf(a, columns) : null;
+        return new BoardCard(card, had.Board, name, had.File, listId == qa, listId == attention,
+            listId == Board.Completed || listId == columns.LastOrDefault()?.Id);
+    }
+
     /// <summary>Ids that two or more card files claim across the project's boards (MER-0008: a card made outside Darg's sync,
     /// by hand, by the third-party board app or by an agent picking an id), each with its cards oldest first
     /// (<see cref="Newer"/>), in id order. A pair on one board counts too (<see cref="Board.Duplicates"/>).</summary>

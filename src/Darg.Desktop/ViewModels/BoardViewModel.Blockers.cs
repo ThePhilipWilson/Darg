@@ -12,7 +12,7 @@ public partial class BoardViewModel
 {
     /// <summary>One board's part of the lookup: its cards, and the board.json they were read with (write time and length,
     /// taken before the read; default when not known), so starting work reads again only a board changed since.</summary>
-    sealed record BlockBoard(List<BoardCard> Cards, (DateTime, long) Stamp);
+    sealed record BlockBoard(List<BoardCard> Cards, (DateTime, long) Stamp, IReadOnlyList<Column> Columns);
 
     /// <summary>Each board's cards by board name (the root's).</summary>
     readonly Dictionary<string, BlockBoard> _blockBoards = new(StringComparer.OrdinalIgnoreCase);
@@ -28,6 +28,8 @@ public partial class BoardViewModel
     int _blockEvents, _blockSeen;
     /// <summary>How many times <see cref="BlockersFresh"/> listed and stamped the boards on the UI thread (for the tests).</summary>
     public int FreshWalks { get; private set; }
+    /// <summary>How many blocker card files <see cref="BlockersFresh"/> read again on their own (WOR-0304; for the tests).</summary>
+    public int FreshRechecks { get; private set; }
     /// <summary>The watcher saw a board.json (or a board) change that no pass or walk has taken in yet.</summary>
     public bool BlockersDirty => Root._blockEvents != Root._blockSeen;
     /// <summary>Called from the file watcher's thread for any board.json event in the project.</summary>
@@ -67,7 +69,7 @@ public partial class BoardViewModel
     {
         if (_board is null || Folder is null) return;
         var root = Root;
-        root._blockBoards[_board.Name] = new BlockBoard(CardIndex.Cards(_board.Name, _board), StampOf(Folder));
+        root._blockBoards[_board.Name] = new BlockBoard(CardIndex.Cards(_board.Name, _board), StampOf(Folder), _board.Columns);
         root._blockIndex = null;
     }
 
@@ -78,7 +80,7 @@ public partial class BoardViewModel
         var kept = keep.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var gone in _blockBoards.Keys.Where(k => !kept.Contains(k)).ToList()) _blockBoards.Remove(gone);
         foreach (var board in all.Boards.Where(b => !kept.Contains(b.Name)))
-            _blockBoards[board.Name] = new BlockBoard(CardIndex.Cards(board.Name, board), stamps.GetValueOrDefault(board.Name));
+            _blockBoards[board.Name] = new BlockBoard(CardIndex.Cards(board.Name, board), stamps.GetValueOrDefault(board.Name), board.Columns);
         _blockAllRead = true;
         _blockIndex = null;
         _blockSeen = passAt; // events before the pass began are in it; later ones stay dirty
@@ -103,13 +105,18 @@ public partial class BoardViewModel
 
     /// <summary>Before starting anything (WOR-0173), catch up with the boards as they are now: each board.json's write time is
     /// checked and only a board changed since it was read (or never read) is read again, so in the usual case, the passes
-    /// having kept up, nothing is.</summary>
-    void BlockersFresh()
+    /// having kept up, nothing is. The blockers of <paramref name="starting"/> (the cards about to start) are read again
+    /// from their own card files whatever the watcher has said (WOR-0304): a blocker moved the instant before, whose
+    /// event hasn't arrived, or moved on a board in a synced .darg, where a move writes the card's Status and no board.json,
+    /// is seen as it is. One small file per blocker; no folder is listed for it.</summary>
+    void BlockersFresh(IEnumerable<Card>? starting = null)
     {
         var root = Root;
         if (_project.Boards is not { } boards) return;
         // WOR-0300: the stamps are the last pass's; list and stat the boards only when the watcher saw a change since
-        if (root._blockAllRead && !root.BlockersDirty) return;
+        // WOR-0304: the blockers of what's starting are read from their own files first, whatever the watcher has said
+        var stale = RecheckBlockers(starting);
+        if (root._blockAllRead && !root.BlockersDirty && stale.Count == 0) return;
         var seen = Volatile.Read(ref root._blockEvents);
         root.FreshWalks++;
         using var timing = StallWatch.Shared.Section("Board.BlockersFresh");
@@ -121,13 +128,40 @@ public partial class BoardViewModel
         {
             var folder = Path.Combine(boards, name);
             var stamp = StampOf(folder);
-            if (root._blockBoards.TryGetValue(name, out var had) && had.Stamp == stamp && stamp != default) continue;
-            try { root._blockBoards[name] = new BlockBoard(CardIndex.Cards(name, BoardStore.Load(folder)), stamp); changed = true; }
+            if (root._blockBoards.TryGetValue(name, out var had) && had.Stamp == stamp && stamp != default && !stale.Contains(name)) continue;
+            try { var board = BoardStore.Load(folder); root._blockBoards[name] = new BlockBoard(CardIndex.Cards(name, board), stamp, board.Columns); changed = true; }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { }
         }
         root._blockAllRead = true;
         root._blockSeen = seen;
         if (changed) root._blockIndex = null;
+    }
+
+    /// <summary>Read each blocker of <paramref name="starting"/> that the lookup holds again from its card file (WOR-0304) and
+    /// put what it says in the lookup. Returns the boards of any that can't be read that way (the file gone or holding another
+    /// card: moved to another board, renamed), for the caller to read whole.</summary>
+    HashSet<string> RecheckBlockers(IEnumerable<Card>? starting)
+    {
+        var stale = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (starting is null) return stale;
+        var root = Root;
+        var ids = starting.SelectMany(c => c.BlockedBy).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (ids.Count == 0) return stale;
+        var index = BlockIndex();
+        using var timing = StallWatch.Shared.Section("Board.RecheckBlockers");
+        foreach (var id in ids)
+        {
+            if (index.GetValueOrDefault(id) is not { } had) continue; // not on any board read: not counted as open anyway
+            if (!root._blockBoards.TryGetValue(had.Board, out var board)) { stale.Add(had.Board); continue; }
+            root.FreshRechecks++;
+            if (CardIndex.Recheck(had, board.Columns) is not { } now) { stale.Add(had.Board); continue; }
+            if (now.Column == had.Column && now.Card.Status == had.Card.Status
+                && now.Card.BlockedBy.SequenceEqual(had.Card.BlockedBy, StringComparer.OrdinalIgnoreCase)) continue;
+            root._blockBoards[had.Board] = board with { Cards = board.Cards.Select(c => ReferenceEquals(c, had) ? now : c).ToList() };
+            root._blockIndex = null;
+            index = BlockIndex();
+        }
+        return stale;
     }
 
     /// <summary>After a board was read again and drawn: other rows whose cards wait on cards are drawn again, since the
