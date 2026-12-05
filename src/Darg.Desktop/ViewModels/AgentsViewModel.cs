@@ -1008,17 +1008,22 @@ public partial class AgentsViewModel : ObservableObject
         // synchronous (one per card when several start at once, WOR-0076)
         // what the agent does with the job (a card's QA or rework agent reads the same card text as its worker, WOR-0263)
         var forJob = job with { Project = job.Project ?? project.Id, Purpose = job.Purpose ?? purpose, FavourSonnet = project.FavourSonnet == true };
+        var pick = StallWatch.Shared.Section("Agents.Pick");
         var profile = ModelProfiles.StartPick(forJob);
+        pick.Dispose();
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)
-        CheckDisk();
-        CheckMemory();
+        using (StallWatch.Shared.Section("Agents.Checks")) { CheckDisk(); CheckMemory(); }
         var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
+        List<string> args;
+        using (StallWatch.Shared.Section("Agents.Args")) args = [.. ArtifactArgs(id), .. RepoArgs(folder), .. (dirs ?? []).SelectMany(d => new[] { "--add-dir", d })];
+        var made = StallWatch.Shared.Section("Agents.New");
         var agent = new AgentViewModel(folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
-            args: [.. ArtifactArgs(id), .. RepoArgs(folder), .. (dirs ?? []).SelectMany(d => new[] { "--add-dir", d })], id: id, profile: profile, mcp: McpLaunch,
+            args: args, id: id, profile: profile, mcp: McpLaunch,
             pending: wait)
             { StoreFolder = _store, Purpose = purpose };
-        Add(agent, select: true);
+        made.Dispose();
+        using (StallWatch.Shared.Section("Agents.Add")) Add(agent, select: true);
         if (wait) { _pending.Add(agent); Fill(); }
         if (cardId is not null && purpose is AgentPurposes.Work or AgentPurposes.Rework or AgentPurposes.Qa) ForgetReplacedBy(agent);
         agent.Save();

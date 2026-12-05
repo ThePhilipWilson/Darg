@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Darg.Core;
@@ -65,9 +64,7 @@ public class ReportReadingTests
         // a cold cache, as when the app has just started
         foreach (var f in Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddSeconds(-30));
         opens.Clear();
-        var watch = Stopwatch.StartNew();
-        await app.Api("work-on", new { project = "proj", card = phone.Id, force = true });
-        watch.Stop();
+        var (_, heldMs) = await app.ApiTimed("work-on", new { project = "proj", card = phone.Id, force = true });
         await app.Until(() => app.Prompts().Any(p => p.Contains(phone.Id)), "the card agent's prompt");
 
         var prompt = app.Prompts().First(p => p.Contains(phone.Id));
@@ -76,8 +73,11 @@ public class ReportReadingTests
         var onUi = opens.Seen.Where(o => o.OnUi).Select(o => o.File).Distinct().Order(StringComparer.Ordinal).ToList();
         // the blocker's two reports and nothing else: before WOR-0228 every report in the folder and its archive was read here
         Assert.Equal([Path.GetFileName(newest), older], onUi.OrderByDescending(f => f.EndsWith("-qa.md")));
-        // the command runs on the UI thread, so this is how long it held the window
-        Assert.True(watch.ElapsedMilliseconds < 200, $"work-on held the UI {watch.ElapsedMilliseconds} ms");
+        // the command runs on the UI thread (with force it never awaits), so its own time is how long it held the window.
+        // WOR-0307: this timed app.Api, whose Settle after it (a 50 ms wait, the board reload and agent events queued
+        // meanwhile, a frame) was 100 to 160 ms of the 203 to 396 ms it failed with; the rest was claude's Process.Start
+        // (40 to 130 ms), now started off the UI thread
+        Assert.True(heldMs < 200, $"work-on held the UI {heldMs} ms");
     }
 
     [AvaloniaFact]

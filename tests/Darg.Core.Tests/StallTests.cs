@@ -29,6 +29,69 @@ public sealed class StallTests
         Assert.True(clock.ElapsedMilliseconds < 1000, $"Send held the caller for {clock.ElapsedMilliseconds} ms");
     }
 
+    /// <summary>WOR-0307: Process.Start took 40 to 130 ms, on the UI thread when an agent started there, the largest part of
+    /// what Work on held the window. It runs on another thread, and what is sent meanwhile is written once it's there.</summary>
+    [Fact]
+    public async Task The_process_is_started_off_the_callers_thread_and_what_was_sent_meanwhile_still_arrives()
+    {
+        var psi = OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-Command", "[Console]::Out.WriteLine([Console]::In.ReadLine()); [Console]::Out.WriteLine([Console]::In.ReadLine())"])
+            : new ProcessStartInfo("/bin/sh", ["-c", "head -n 2"]);
+        psi.RedirectStandardInput = psi.RedirectStandardOutput = psi.RedirectStandardError = true;
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        // a thread of its own that stays busy until the start is done, as the UI thread is: a pool thread that awaited
+        // could be handed the start itself
+        AgentSession? started = null;
+        var caller = 0;
+        var thread = new Thread(() =>
+        {
+            caller = Environment.CurrentManagedThreadId;
+            started = AgentSession.Run(psi);
+            started.Send("hello");
+            started.Starting.Wait(TimeSpan.FromSeconds(30));
+        });
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(40)), "the start never finished");
+        await using var s = started!;
+        Assert.True(await s.Starting);
+        Assert.NotEqual(0, s.StartedOnThread);
+        Assert.NotEqual(caller, s.StartedOnThread);
+        // the initialize request and the message, sent before the process was there, were both written to it in order
+        await DargWait(() => !s.Running, "the child to echo two lines and exit");
+    }
+
+    /// <summary>WOR-0307: the process is started off the caller's thread, so a start that fails comes after Run has
+    /// returned, often before anything listens. It is said as an exit to every handler, one added late too, and the
+    /// session reads as not running and disposes at once.</summary>
+    [Fact]
+    public async Task A_start_that_fails_off_the_callers_thread_is_said_as_an_exit_even_to_a_late_handler()
+    {
+        var psi = new ProcessStartInfo(Path.Combine(Path.GetTempPath(), $"no-such-claude-{Guid.NewGuid():N}.exe"))
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+        };
+        var s = AgentSession.Run(psi);
+        s.Send("sent before the start failed: queued, never written");
+        await DargWait(() => !s.Running, "the session to read as not running");
+        var seen = new TaskCompletionSource<AgentEvent>();
+        s.Event += e => seen.TrySetResult(e); // added after the failure
+        var exited = Assert.IsType<SessionExited>(await seen.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(-1, exited.ExitCode);
+        Assert.StartsWith("Couldn't start Claude:", exited.Stderr);
+        Assert.True(s.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)), "dispose waited on a process that never ran");
+    }
+
+    static async Task DargWait(Func<bool> condition, string what)
+    {
+        var end = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > end) throw new TimeoutException($"Waited 10 s for: {what}");
+            await Task.Delay(20);
+        }
+    }
+
     [Fact]
     public void A_gap_over_the_threshold_is_a_stall_with_what_ran_in_it()
     {

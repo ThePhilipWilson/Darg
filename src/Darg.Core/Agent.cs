@@ -323,10 +323,30 @@ public sealed class AgentSession : IAsyncDisposable
     Task _writer = Task.CompletedTask;
     int _nextId;
 
-    public event Action<AgentEvent>? Event;
+    Action<AgentEvent>? _event;
+    SessionExited? _couldntStart;
+    readonly Lock _eventLock = new();
+    /// <summary>What the session says, on the thread that read it. A handler added after the process failed to start (it is
+    /// started off the caller's thread, WOR-0307, so that can come first) is told at once.</summary>
+    public event Action<AgentEvent>? Event
+    {
+        add { SessionExited? failed; lock (_eventLock) { _event += value; failed = _couldntStart; } if (failed is not null) value?.Invoke(failed); }
+        remove { lock (_eventLock) _event -= value; }
+    }
+
+    void Raise(AgentEvent e) { Action<AgentEvent>? h; lock (_eventLock) h = _event; h?.Invoke(e); }
+
+    void CouldntStart(string why)
+    {
+        var e = new SessionExited(-1, why);
+        Action<AgentEvent>? h;
+        lock (_eventLock) { _couldntStart = e; h = _event; }
+        h?.Invoke(e);
+    }
     public string Cwd { get; }
     public string? SessionId { get; private set; }
-    public bool Running => !_proc.HasExited;
+    /// <summary>Its process is running, or still being started (WOR-0307); false once it has ended or couldn't start.</summary>
+    public bool Running => !_starting.IsCompleted || _starting.Result && !_proc.HasExited;
     /// <summary>The session's clock (WOR-0206): each step of its start and turns goes to agents.log; null: not timed.</summary>
     public AgentTimings? Timings { get; private set; }
     /// <summary>When its process was started.</summary>
@@ -402,18 +422,38 @@ public sealed class AgentSession : IAsyncDisposable
     {
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var s = new AgentSession(proc, psi.WorkingDirectory) { Timings = timings };
-        var spawn = Stopwatch.StartNew();
-        proc.Start();
-        s.StartedAt = DateTime.UtcNow;
-        timings?.ProcessStarted(spawn.Elapsed, psi.ArgumentList.Count, psi.ArgumentList.Contains("--resume"));
-        s._group = ChildProcesses.Leftovers(proc, LeftBehind);
-        proc.StandardInput.AutoFlush = true;
-        s._writer = Task.Run(s.WriteLoop);
-        _ = Task.Run(s.ReadLoop);
-        _ = Task.Run(async () => { string? l; while ((l = await proc.StandardError.ReadLineAsync()) is not null) lock (s._stderr) s._stderr.AppendLine(l); });
+        // WOR-0307: the process is started on a pool thread. Process.Start took 40 to 130 ms on the UI thread (more on a busy
+        // machine), the largest part of what Work on held the window; what is sent meanwhile waits in the outbox, which the
+        // writer only reads once the process is there
+        s._starting = Task.Run(() =>
+        {
+            var spawn = Stopwatch.StartNew();
+            s.StartedOnThread = Environment.CurrentManagedThreadId;
+            try { proc.Start(); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            {
+                // said as an exit, which the agent shows, as Begin showed the exception when this ran on its thread
+                s.CouldntStart($"Couldn't start Claude: {e.Message}");
+                return false;
+            }
+            s.StartedAt = DateTime.UtcNow;
+            timings?.ProcessStarted(spawn.Elapsed, psi.ArgumentList.Count, psi.ArgumentList.Contains("--resume"));
+            s._group = ChildProcesses.Leftovers(proc, LeftBehind);
+            proc.StandardInput.AutoFlush = true;
+            _ = Task.Run(s.ReadLoop);
+            _ = Task.Run(async () => { string? l; while ((l = await proc.StandardError.ReadLineAsync()) is not null) lock (s._stderr) s._stderr.AppendLine(l); });
+            return true;
+        });
+        s._writer = s._starting.ContinueWith(t => t.Result ? s.WriteLoop() : Task.CompletedTask, TaskScheduler.Default).Unwrap();
         s.SendRaw(new JsonObject { ["type"] = "control_request", ["request_id"] = "init", ["request"] = new JsonObject { ["subtype"] = "initialize" } });
         return s;
     }
+
+    /// <summary>Its process being started (WOR-0307): true once it runs, false when it couldn't be started.</summary>
+    Task<bool> _starting = Task.FromResult(false);
+    /// <summary>For the tests: its start, and the thread that started the process (never the caller's).</summary>
+    internal Task<bool> Starting => _starting;
+    internal int StartedOnThread { get; private set; }
 
     async Task ReadLoop()
     {
@@ -427,13 +467,13 @@ public sealed class AgentSession : IAsyncDisposable
                 var e = parsed is TurnFinished f ? f with { Used = _tally.Turn(f.Totals) } : parsed; // this turn's own tokens (WOR-0249)
                 if (e is SessionStarted st) SessionId = st.SessionId;
                 if (e is UsageLimited u) UsageMeter.Shared.Report(u);
-                Event?.Invoke(e);
+                Raise(e);
             }
         }
         await _proc.WaitForExitAsync();
         Timings?.Exited(_proc.ExitCode);
         string err; lock (_stderr) err = _stderr.ToString();
-        Event?.Invoke(new SessionExited(_proc.ExitCode, err));
+        Raise(new SessionExited(_proc.ExitCode, err));
     }
 
     /// <summary>Queue a line for the session's stdin; it is written in order, off the caller's thread.</summary>
@@ -526,6 +566,7 @@ public sealed class AgentSession : IAsyncDisposable
     {
         // what was sent goes first; a child that still hasn't read it after a while is stuck, and is ended
         _outbox.Writer.TryComplete();
+        if (!await _starting) { _proc.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
         try { await _writer.WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) { try { _proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }
         try { _proc.StandardInput.Close(); } catch (Exception e) when (e is InvalidOperationException or IOException) { }
