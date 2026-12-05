@@ -560,6 +560,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         SelectedBoard = Boards.FirstOrDefault();
         if (Boards.Count == 0) Status = project.Boards is null ? "This project has no boards folder set." : $"No boards in {project.Boards}. + Board makes one.";
         WatchBoards();
+        WatchArchived();
         SyncRows();
         _made = true;
     }
@@ -1654,7 +1655,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         _disposed = true;
         PassDone(int.MaxValue); // nothing waits on a pass that won't land
         StopWaits();
-        _watch?.Dispose(); _watchBoards?.Dispose();
+        _watch?.Dispose(); _watchBoards?.Dispose(); _watchArchived?.Dispose();
         foreach (var r in Rows.Where(r => r != this)) r.Dispose();
     }
 }

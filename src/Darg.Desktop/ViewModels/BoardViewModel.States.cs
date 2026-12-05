@@ -58,7 +58,7 @@ public partial class BoardViewModel
     /// <summary>The picked board changed other than by its tab (which leaves the All board first): leave it, so that board shows.</summary>
     void LeaveAll()
     {
-        if (_parent is not null || !_made || !ShowingAll) return;
+        if (_parent is not null || !_made || !ShowingAll || _keepAll) return;
         ShowingAll = false;
         Views.All = false;
         BoardViews.Save(_project.Id, Views);

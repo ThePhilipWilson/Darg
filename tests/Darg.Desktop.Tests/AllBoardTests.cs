@@ -77,6 +77,85 @@ public class AllBoardTests
         Assert.Equal("", app.Crashes());
     }
 
+    /// <summary>WOR-0288: an archived board's cards are not on the All board; restoring the board brings them back.</summary>
+    [AvaloniaFact]
+    public async Task The_All_tab_leaves_out_an_archived_board_and_restoring_it_brings_its_cards_back()
+    {
+        using var app = DargApp.Make();
+        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        var web = BoardStore.CreateBoard(app.Boards, "Web", ["To Do", "In Progress", "Done"], "W");
+        var m1 = app.Card("main card");
+        var a1 = BoardStore.Create(android, "android done", "");
+        BoardStore.Move(android, a1.Id, BoardStore.Load(android).Columns.Single(c => c.Name == "Done").Id);
+        var w1 = BoardStore.Create(web, "web card", "");
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        var board = app.Board;
+        board.PickAllBoardCommand.Execute(null);
+        string AllIds() => Ids(board.AllRow!.Lists.SelectMany(l => l.Cards));
+        var every = string.Join(",", new[] { m1.Id, a1.Id, w1.Id }.Order());
+        await app.Until(() => AllIds() == every, "every board's cards on the All board");
+
+        board.ArchiveBoard("Android");
+        await DargApp.Settle(200);
+        Assert.True(board.ShowingAll);
+        Assert.Equal(string.Join(",", new[] { m1.Id, w1.Id }.Order()), AllIds());
+        Assert.DoesNotContain(board.Rows, r => r.SelectedBoard == "Android");
+        Assert.Equal("2 of 2 cards on 2 boards", board.CountText);
+
+        // the board watcher's re-read (an agent touching a board.json) doesn't bring it back
+        board.ReloadAll();
+        await DargApp.Settle(600);
+        Assert.Equal(string.Join(",", new[] { m1.Id, w1.Id }.Order()), AllIds());
+
+        // a fresh section (the app opened again on the All board) leaves it out too
+        using (var again = new BoardViewModel(app.Project.Config))
+        {
+            await DargApp.Settle(600);
+            Assert.True(again.ShowingAll);
+            Assert.Equal(string.Join(",", new[] { m1.Id, w1.Id }.Order()), Ids(again.AllRow!.Lists.SelectMany(l => l.Cards)));
+        }
+
+        board.RestoreBoard("Android");
+        board.PickAllBoardCommand.Execute(null);
+        await app.Until(() => AllIds() == every, "the restored board's cards back on the All board");
+        Assert.Equal("", app.Crashes());
+    }
+
+    /// <summary>WOR-0288: the archived-boards file is in the project's synced .darg, so another machine's archive arrives
+    /// by a pull while Darg runs: the All board (and the tabs) leave that board out at once, and a restore there brings it back.</summary>
+    [AvaloniaFact]
+    public async Task An_archive_pulled_in_from_another_machine_leaves_the_board_off_the_All_tab()
+    {
+        using var app = DargApp.Make();
+        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        var web = BoardStore.CreateBoard(app.Boards, "Web", ["To Do", "In Progress", "Done"], "W");
+        var m1 = app.Card("main card");
+        var a1 = BoardStore.Create(android, "android card", "");
+        var w1 = BoardStore.Create(web, "web card", "");
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        var board = app.Board;
+        board.PickAllBoardCommand.Execute(null);
+        string AllIds() => Ids(board.AllRow!.Lists.SelectMany(l => l.Cards));
+        var every = string.Join(",", new[] { m1.Id, a1.Id, w1.Id }.Order());
+        await app.Until(() => AllIds() == every, "every board's cards on the All board");
+
+        // the picked board among them: it moves on, and the All board stays
+        var picked = board.SelectedBoard!;
+        Assert.True(ArchivedBoards.Save("proj", [picked, "Android"]));
+        var byBoard = new Dictionary<string, string> { ["Main"] = m1.Id, ["Android"] = a1.Id, ["Web"] = w1.Id };
+        var left = string.Join(",", byBoard.Where(kv => kv.Key != picked && kv.Key != "Android").Select(kv => kv.Value).Order());
+        await app.Until(() => AllIds() == left && !board.Boards.Contains("Android"), "the boards archived elsewhere off the All board and the tabs");
+        Assert.True(board.ShowingAll);
+        Assert.NotEqual(picked, board.SelectedBoard);
+        Assert.DoesNotContain(board.Rows, r => r.SelectedBoard == "Android" || r.SelectedBoard == picked);
+
+        Assert.True(ArchivedBoards.Save("proj", []));
+        await app.Until(() => AllIds() == every && board.Boards.Contains("Android"), "the restored boards back on the All board");
+        Assert.Equal("", app.Crashes());
+    }
+
     /// <summary>The All tab leads the board tabs; when they overflow it goes into the ▾ more menu with them, unless it's showing.</summary>
     [AvaloniaFact]
     public async Task The_All_tab_goes_into_the_more_menu_when_the_tabs_overflow_unless_it_is_showing()

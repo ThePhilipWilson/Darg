@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
@@ -25,6 +26,47 @@ public partial class BoardViewModel
     /// <summary>A copy of the archived names, for work off the UI thread (Haiku's story placing).</summary>
     List<string> ArchivedNow() => [.. ArchivedNames];
 
+    /// <summary>The root's: the picked board is moving on because its board was archived, not picked, so the All board stays.</summary>
+    bool _keepAll;
+
+    /// <summary>The root's watcher on the archived-boards file, which lives in the project's .darg and so changes under a
+    /// running Darg when a sync pulls another machine's archive or restore in (WOR-0288).</summary>
+    FileSystemWatcher? _watchArchived;
+
+    /// <summary>Watch the archived-boards file (its folder must exist; it does once the project has a .darg or boards).</summary>
+    void WatchArchived()
+    {
+        try
+        {
+            var file = ArchivedBoards.FileFor(_project.Id);
+            if (Path.GetDirectoryName(file) is not { } folder || !Directory.Exists(folder)) return;
+            var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); ArchivedChanged(); });
+            _watchArchived = new FileSystemWatcher(folder, Path.GetFileName(file)) { EnableRaisingEvents = true };
+            void Poke(object? s, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); });
+            _watchArchived.Created += Poke; _watchArchived.Changed += Poke; _watchArchived.Deleted += Poke; _watchArchived.Renamed += (s, e) => Poke(s, e);
+        }
+        catch (Exception) { _watchArchived = null; } // no watching: an archive made elsewhere shows at the next start
+    }
+
+    /// <summary>The archived-boards file changed on disk: read it again and, when it differs from what shows (not Darg's
+    /// own write), the tabs, rows and All board follow. A picked board archived elsewhere moves on as Archive board does.</summary>
+    void ArchivedChanged()
+    {
+        if (_disposed || _parent is not null) return;
+        var now = new HashSet<string>(ArchivedBoards.Load(_project.Id), StringComparer.OrdinalIgnoreCase);
+        if (_archivedNames is { } had && had.SetEquals(now)) return;
+        _archivedNames = now;
+        if (_also.RemoveWhere(now.Contains) > 0) ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        if (SelectedBoard is { } picked && now.Contains(picked) && Boards.FirstOrDefault(b => !now.Contains(b)) is { } next)
+        {
+            _keepAll = true;
+            try { SelectedBoard = next; }
+            finally { _keepAll = false; }
+        }
+        RefreshBoards();
+        Apply();
+    }
+
     /// <summary>A tab's Archive board: refused while any card on it isn't done (read from disk now, not the last pass), or
     /// when it is the only board left showing. Otherwise it goes from the tabs to the Archived list, kept for the project.</summary>
     public void ArchiveBoard(string board)
@@ -47,9 +89,17 @@ public partial class BoardViewModel
         if (!ArchivedBoards.Save(_project.Id, names)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
         if (root._also.Remove(board)) ShownBoards.SaveLater(_project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
         // the picked board moves on first: RefreshBoards keeps the picked one listed whatever the folder says
+        // (WOR-0288: on the All board, the pick moving on stays on the All board, which then leaves the archived one out)
         if (board.Equals(root.SelectedBoard, StringComparison.OrdinalIgnoreCase))
-            root.SelectedBoard = root.Boards.FirstOrDefault(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase) && root._also.Contains(b))
-                                 ?? root.Boards.First(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase));
+        {
+            root._keepAll = true;
+            try
+            {
+                root.SelectedBoard = root.Boards.FirstOrDefault(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase) && root._also.Contains(b))
+                                     ?? root.Boards.First(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase));
+            }
+            finally { root._keepAll = false; }
+        }
         root.RefreshBoards();
         root._notice = $"Archived {board}. The Archived button beside the tabs lists it; Restore brings it back.";
         root.Apply();
