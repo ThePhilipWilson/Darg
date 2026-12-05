@@ -154,17 +154,33 @@ public class ContinueSavedTests
         try
         {
             using var app = DargApp.Make();
+            using var turns = app.HoldTurns(held: false); // first turns take one step; held again before Continue all
             await app.Start();
             IdleClose.Limit = TimeSpan.FromMilliseconds(800);
             var a = app.Agents.Start("say hello", app.Repo, name: "rest one");
             var b = app.Agents.Start("say hello", app.Repo, name: "rest two");
-            await app.Until(() => a.State == AgentState.Saved && b.State == AgentState.Saved, "both to rest");
+            var done = app.Agents.Start("say hello", app.Repo, name: "card done");
+            await app.Until(() => a.Resting && b.Resting && done.Resting, "all three to rest");
             IdleClose.Limit = TimeSpan.Zero;
+            await app.Until(() => app.Agents.ToContinue == 3, "the button to count three");
+            Assert.Equal("▶ Continue all (3)", app.Agents.ContinueSavedText);
+            done.CardDone = true; // its card is done: finished, so left alone (and Clear finished's to forget)
+            await app.Until(() => app.Agents.ToContinue == 2, "the finished one to leave the count");
+
+            turns.Hold();
             Assert.True(app.Agents.ContinueSavedCommand.CanExecute(null));
             app.Agents.ContinueSavedCommand.Execute(null);
-            await app.Until(() => app.Prompts().Count(p => p.Contains("Carry on")) == 2, "both to be sent the message");
+            await app.Until(() => a.State == AgentState.Working && b.State == AgentState.Working, "both to show working again");
+            Assert.Contains("working", a.StateText);
+            Assert.Equal(2, app.Prompts().Count(p => p.Contains("Carry on")));
+            Assert.Equal(AgentState.Saved, done.State);
+            Assert.Equal(0, app.Agents.ToContinue);
+            Assert.False(app.Agents.ContinueSavedCommand.CanExecute(null));
+
+            turns.Release();
             await app.Until(() => a.State == AgentState.Idle && b.State == AgentState.Idle, "both to finish the resumed turn");
             Assert.False(a.Resting);
+            Assert.Equal(2, app.Prompts().Count(p => p.Contains("Carry on")));
         }
         finally { IdleClose.Limit = before; }
     }

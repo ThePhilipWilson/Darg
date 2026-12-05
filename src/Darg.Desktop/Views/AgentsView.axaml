@@ -85,7 +85,7 @@
                   BorderThickness="1" BorderBrush="{DynamicResource Accent}"
                   Command="{Binding ContinueAllCommand}" IsVisible="{Binding AnyOutOfUsage}"
                   ToolTip.Tip="Continue all after reset: every agent here that ran out of usage carries on when the limit resets."/>
-          <Button Content="▶ Continue all" FontSize="11" Padding="6,1" MinHeight="0" Margin="0,0,4,5"
+          <Button Content="{Binding ContinueSavedText}" FontSize="11" Padding="6,1" MinHeight="0" Margin="0,0,4,5"
                   BorderThickness="1" BorderBrush="{DynamicResource Accent}" AutomationProperties.Name="Continue all saved agents"
                   Command="{Binding ContinueSavedCommand}"
                   ToolTip.Tip="Send every saved or resting agent here a message so it resumes and carries on. Finished, failed and out-of-usage agents are left."/>

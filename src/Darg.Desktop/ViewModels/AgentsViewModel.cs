@@ -446,11 +446,20 @@ public partial class AgentsViewModel : ObservableObject
 
     /// <summary>Continue all saved (WOR-0273): send every saved or resting agent here a message so its session resumes and it
     /// carries on. Each goes as a message typed to it would (so the project's cap still holds new ones back).</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(AnyToContinue))]
     void ContinueSaved()
     {
         foreach (var a in Agents.Where(CanContinue).ToList()) a.Say("↻ Carry on", ContinueMessage);
     }
+
+    /// <summary>How many agents Continue all saved would send a message to; the button reads it and is off at 0.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ContinueSavedText))] [NotifyCanExecuteChangedFor(nameof(ContinueSavedCommand))]
+    public partial int ToContinue { get; set; }
+
+    /// <summary>The Continue all saved button's label, with the count so it isn't taken for Continue all after reset.</summary>
+    public string ContinueSavedText => ToContinue == 0 ? "▶ Continue all" : $"▶ Continue all ({ToContinue})";
+
+    bool AnyToContinue() => ToContinue > 0;
 
     /// <summary>Forget every finished agent here: one whose turn ended well and is waiting, a saved one whose card is done, and
     /// every task agent that isn't running (<see cref="TaskOver"/>). Working, waiting on you, set to carry on after a usage
@@ -613,6 +622,7 @@ public partial class AgentsViewModel : ObservableObject
                 RefreshWasRunning();
             }
             if (e.PropertyName == nameof(AgentViewModel.CanContinueAfterReset)) AnyOutOfUsage = Agents.Any(a => a.CanContinueAfterReset);
+            if (e.PropertyName is nameof(AgentViewModel.CardDone) or nameof(AgentViewModel.CanContinueAfterReset)) CountRunning(); // what Continue all saved counts
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && SortByStatus) Resort();
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) or nameof(AgentViewModel.Background) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
             if (e.PropertyName != nameof(AgentViewModel.State)) return;
@@ -698,7 +708,11 @@ public partial class AgentsViewModel : ObservableObject
     /// One waiting on the person isn't counted: it has the "!" instead.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(AnyRunning))] public partial int RunningCount { get; set; }
     public bool AnyRunning => RunningCount > 0;
-    void CountRunning() => RunningCount = Running();
+    void CountRunning()
+    {
+        RunningCount = Running();
+        ToContinue = Agents.Count(CanContinue);
+    }
     /// <summary>The project's agents at work: starting (a model being picked too) or mid-turn. What its cap counts (WOR-0245).</summary>
     int Running() => Agents.Count(a => a.Working);
 
