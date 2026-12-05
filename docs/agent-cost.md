@@ -111,7 +111,7 @@ peaks near 1.7 GB, WOR-0170), which `tools/test.ps1`'s machine-wide slots and co
 
 ## The plan
 
-1. Hooks: one dispatcher per event, in exec form, project-only hooks scoped (option 1, [WOR-0293](card:WOR-0293)). It is the biggest cut in CPU
+1. Hooks: one dispatcher per event, in exec form, project-only hooks scoped (option 1, [WOR-0293](card:WOR-0293)). Done: see "After option 1" below. It is the biggest cut in CPU
    and in the turn-end memory burst, for Darg's agents and every other session alike.
 2. A commit gate on starting agents (option 2, [WOR-0294](card:WOR-0294)), so a burst of starts waits rather than running the machine out of
    commit; with idle close already on, that bounds memory without picking a count per project.
@@ -122,3 +122,49 @@ peaks near 1.7 GB, WOR-0170), which `tools/test.ps1`'s machine-wide slots and co
 With 1 to 4 done, 12 agents cost about 5.4 GB of commit resident (claude.exe alone, which nothing here reduces),
 about 1.2 GB more at worst as their turns end rather than 6 GB, and a turn's CPU falls from ~4.5 s to ~1.2 s plus
 the tool hooks' halved share.
+
+## After option 1: one PowerShell per hook event (WOR-0293, 2026-12-05)
+
+Done in `~/.claude`, so every session gains: each event in `settings.json` is now one handler in exec form
+(`"command": "powershell.exe", "args": [..., "-File", "...hooks/dispatch.ps1", "<Event>"]`), which runs the scripts
+`hooks/dispatch.json` lists for that event one after another in the same process. Each script still reads the payload
+from `[Console]::In`, because the dispatcher points the process's standard input at a temp copy before each one. A
+`Console.SetIn` reader was the first idea, and setting `[Console]::InputEncoding` throws it away; four hooks do that,
+so the commit-footer gate would have read nothing and let everything through. A deny or an exit 2 stops the event.
+Stop scripts that block have their reasons joined. The two hooks that matter in one project each run only there:
+the Unity play-mode check only for edits under that project, and the other project's baseline check only when the
+session's folder is in that project. Both are filters in the dispatcher's table, not settings of the project's own,
+so they cost no process in their project either. PostToolUse's handler matches only the tools its scripts want,
+so a Read or Bash starts nothing after the call.
+
+Same command as above, `pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Counts 1 -Variants today -Turns` (which now
+also splits the children's CPU by program, `ChildCpuBy`), one session, Haiku. Before is the old settings, measured
+the same morning:
+
+| hooks | turn | processes it started | claude.exe CPU | children's CPU | of which powershell | peak tree working set |
+|---|---|---|---|---|---|---|
+| one PowerShell per script | plain | 10 powershell, 20 bash, 10 conhost | 0.69 s | 4.88 s | | 825 MB |
+| one PowerShell per script | Read  | 12 powershell, 24 bash, 12 conhost, 1 git | 0.50 s | 5.94 s | | 880 MB |
+| one per event, run 1 | plain | 2 powershell, 2 conhost | 0.50 s | 1.20 s | 1.16 s | 410 MB |
+| one per event, run 2 | plain | 2 powershell, 2 conhost | 0.70 s | 1.31 s | 1.27 s | 419 MB |
+| one per event, run 3 | plain | 2 powershell, 4 conhost, 3 git, 1 claude | 0.53 s | 1.70 s | 1.45 s | 411 MB |
+| one per event, runs 1 to 3 | Read | 3 powershell, 3 to 7 conhost (git in run 3) | 0.38 to 0.53 s | 1.70 to 2.38 s | 1.66 to 2.19 s | 412 to 416 MB |
+
+So a plain turn starts 2 PowerShell and no bash (was 10 and 20), its children's CPU falls from 4.9 s to 1.2 to 1.3 s,
+and the turn-end peak falls from ~825 MB to ~415 MB. Run 3's 1.70 s includes 0.25 s of git and a child claude.exe
+that Claude Code started itself (the "plain turn started a child claude.exe once" seen before); its PowerShell share
+was 1.45 s. A session start costs 2.5 to 2.75 s of CPU, down from 4 to 4.45 s.
+
+Where a dispatcher's ~0.5 to 0.65 s goes (`powershell.exe` 5.1, timed inside it): 0.22 to 0.3 s is PowerShell
+starting, which nothing in the scripts changes; ~0.1 s is loading the cmdlets for JSON and files, paid once now
+rather than once per script; the scripts themselves take 0.1 to 0.2 s. A bare `powershell -Command exit` is 0.24 s.
+So two dispatchers a turn is close to the floor for PowerShell hooks; going lower means option 6 (a resident hook
+server) or fewer events.
+
+What it costs: the scripts of an event now run one after another, not side by side. Stop on a 17 MB, 736-line
+transcript takes 0.9 s in all (the three transcript gates ~0.2 s each), against a 120 s handler timeout. A script
+that hangs holds up the rest of its event, so the one that calls out to another program (herdr) runs last.
+
+Checked through real `claude -p` sessions: a closing "Should I…?" is blocked by the Stop gate, a commit with a
+`Co-Authored-By: Claude` footer is denied before it runs, an admitted mistake is flagged at Stop and the reminder
+reaches the next prompt, and SessionStart and Stop still write the timer's file.

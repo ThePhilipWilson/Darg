@@ -148,14 +148,17 @@ function Turn($agent, [string]$text) {
     for ($i = 0; $i -lt 40; $i++) { $w = & $tree (Track $roots); if ($w -gt $peak) { $peak = $w }; Start-Sleep -Milliseconds 50 }   # Stop hooks run after the result line
     $after = @($seen.Keys | Where-Object { $_ -notin $before -and $_ -ne $agent.Proc.Id })
     $spawned = $after | ForEach-Object { $seen[$_].Name } | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" }
-    $childCpu = 0.0; foreach ($id in $after) { try { $childCpu += $seen[$id].Proc.TotalProcessorTime.TotalSeconds } catch {} }
+    $childCpu = 0.0; $byName = @{}
+    foreach ($id in $after) { try { $c = $seen[$id].Proc.TotalProcessorTime.TotalSeconds; $childCpu += $c; $byName[$seen[$id].Name] = $byName[$seen[$id].Name] + $c } catch {} }
+    # which children the CPU went to (WOR-0293): hook shells against Claude Code's own git and the like
+    $cpuBy = ($byName.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { '{0} {1:N2} s' -f $_.Key, $_.Value }) -join ', '
     $claudeCpu = (Cpu @($agent.Proc.Id))
     $commands = $after | Where-Object { $seen[$_].Cmd } | ForEach-Object {
         $c = $seen[$_].Cmd
         if ($c -match '([\w.-]+\.(ps1|js|py))\b') { $Matches[1] } else { $c.Substring(0, [math]::Min(60, $c.Length)) }
     } | Group-Object | ForEach-Object { "$($_.Count)x $($_.Name)" }
     [pscustomobject]@{ Commands = ($commands -join ', '); Done = $done; Seconds = [math]::Round($t.Elapsed.TotalSeconds, 1); Spawned = ($spawned -join ', ');
-        ClaudeCpu = [math]::Round($claudeCpu - $cpu0, 2); ChildCpu = [math]::Round($childCpu, 2); PeakTreeMB = [math]::Round($peak / 1MB) }
+        ClaudeCpu = [math]::Round($claudeCpu - $cpu0, 2); ChildCpu = [math]::Round($childCpu, 2); ChildCpuBy = $cpuBy; PeakTreeMB = [math]::Round($peak / 1MB) }
 }
 
 # -HookBench: what one command hook costs, in the shapes Claude Code can run it. On Windows with Git Bash a hook's
