@@ -106,8 +106,9 @@ Saving is for 12 agents at once unless said. Effort: S under a day, M a day or t
 | 7 | Stagger a burst of starts | 12 at once are ready in 7 to 8.5 s each against 1.3 s alone; CPU per start about the same | S | Only matters for Work All / queues starting many; the cap's line already spaces them. Not worth a card yet. |
 | 8 | One process for many sessions, `--bare`, the Agent SDK | none available | n/a | See above. |
 
-Not measured here, and bigger than all of it while it runs: an agent's own builds and test suites (a whole suite
-peaks near 1.7 GB, WOR-0170), which `tools/test.ps1`'s machine-wide slots and commit wait already hold back.
+An agent's own builds and test suites are measured in [agent-build-cost.md](agent-build-cost.md) (WOR-0299): a suite
+peaks near 2 GB and a cold build near 1.8 GB, `tools/test.ps1`'s slots hold at 12 at once but a wait past 20 minutes
+fails the run, and a third of agents' `dotnet` calls bypass them.
 
 ## The plan
 
