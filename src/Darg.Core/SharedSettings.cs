@@ -25,6 +25,7 @@ public static class SharedSettings
         ["preview"] = (to, from) => to.Preview = from.Preview,
         ["gitHub"] = (to, from) => to.GitHub = from.GitHub,
         ["features"] = (to, from) => to.Features = from.Features,
+        ["favourSonnet"] = (to, from) => to.FavourSonnet = from.FavourSonnet,
     };
 
     /// <summary>The shared settings as project.json would hold them, a JSON text per key: a command's or the preview's

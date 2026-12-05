@@ -197,6 +197,9 @@ public sealed class ProjectConfig
     /// "push", "commit", "ask" or "never" (<see cref="Core.Commits"/>). A folder with no rule is never committed
     /// by Fettle; a card agent there follows the repo's own CLAUDE.md.</summary>
     public Dictionary<string, string>? Commits { get; set; }
+    /// <summary>Favour Sonnet (WOR-0289, <see cref="ModelProfiles.ByBias"/>): the automatic model pick holds the project's agents
+    /// to the Sonnet profile unless a card clearly needs the dearer one. Null or false: the pick is as before. Shared in project.json.</summary>
+    public bool? FavourSonnet { get; set; }
     /// <summary>The MCP servers its agents start (WOR-0208, <see cref="McpServers"/>): those ticked on its Context page, with
     /// their definitions kept, and those on by default it unticked. Not set: only the ones on by default.</summary>
     public McpChoice? Mcp { get; set; }

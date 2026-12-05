@@ -1007,7 +1007,7 @@ public partial class AgentsViewModel : ObservableObject
         // off the UI thread: reading profiles.md, and Haiku's pick, whose process start and prompt write are
         // synchronous (one per card when several start at once, WOR-0076)
         // what the agent does with the job (a card's QA or rework agent reads the same card text as its worker, WOR-0263)
-        var forJob = job with { Project = job.Project ?? project.Id, Purpose = job.Purpose ?? purpose };
+        var forJob = job with { Project = job.Project ?? project.Id, Purpose = job.Purpose ?? purpose, FavourSonnet = project.FavourSonnet == true };
         var profile = ModelProfiles.StartPick(forJob);
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)

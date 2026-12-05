@@ -244,10 +244,10 @@ public partial class SetupViewModel : ObservableObject
     /// changes one in project.json leaves the project's agents running.</summary>
     public static bool SameButCap(ProjectConfig a, ProjectConfig b)
     {
-        var (cap, full, sync, flow, auto, commits) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits);
-        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow, a.AutoContinue, a.Commits);
+        var (cap, full, sync, flow, auto, commits, sonnet) = (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits, b.FavourSonnet);
+        (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits, b.FavourSonnet) = (a.MaxAgents, a.FullPictures, a.Sync, a.DefaultFlow, a.AutoContinue, a.Commits, a.FavourSonnet);
         try { return Same(a, b); }
-        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits) = (cap, full, sync, flow, auto, commits); }
+        finally { (b.MaxAgents, b.FullPictures, b.Sync, b.DefaultFlow, b.AutoContinue, b.Commits, b.FavourSonnet) = (cap, full, sync, flow, auto, commits, sonnet); }
     }
 
     /// <summary>Whether Setup holds unsaved edits to the project with this id (PRO-0010): one of its boxes changed, or the
@@ -287,6 +287,8 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] public partial string GitHubAccount { get; set; }
     [ObservableProperty] public partial string CommandsText { get; set; }
     [ObservableProperty] public partial string CommitsText { get; set; }
+    /// <summary>Favour Sonnet (WOR-0289), shared in project.json.</summary>
+    [ObservableProperty] public partial bool FavourSonnet { get; set; }
     /// <summary>The project's plugin folders, one per line (HOM-0001).</summary>
     [ObservableProperty] public partial string PluginsText { get; set; }
     /// <summary>The most agents at work at once (WOR-0245): a number, or empty for no limit.</summary>
@@ -341,6 +343,7 @@ public partial class ProjectSetup : ObservableObject
         GitHubAccount = p.GitHub ?? "";
         CommandsText = SavedCommand.Render(p.Commands);
         CommitsText = Core.Commits.Render(p.Commits);
+        FavourSonnet = p.FavourSonnet == true;
         PluginsText = string.Join(Environment.NewLine, p.Plugins ?? []);
         MaxAgentsText = AgentCap.Render(p.MaxAgents);
         AutoContinue = p.AutoContinue == true;
@@ -431,6 +434,7 @@ public partial class ProjectSetup : ObservableObject
             // OS's commands ([mac] Name: command), so another machine's are saved back as they were (PRO-0011)
             Commands = SavedCommand.Parse(CommandsText).Select(c => { c.Cwd = _keep.Commands.FirstOrDefault(o => o.Name == c.Name && o.Command == c.Command)?.Cwd; return c; }).ToList(),
             Commits = Core.Commits.ParseText(CommitsText),
+            FavourSonnet = FavourSonnet ? true : null,
             Preview = _keep.Preview, // no box here: shown as a line, edited in project.json
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)
             MaxAgents = AgentCap.Parse(MaxAgentsText),

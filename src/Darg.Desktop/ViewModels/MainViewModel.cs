@@ -580,6 +580,7 @@ public partial class MainViewModel : ObservableObject
             // auto-continue (WOR-0271) is read as a turn stops on the limit; switched on, those already stopped are set to carry on
             if (vm.Config.AutoContinue != c.AutoContinue) { vm.Config.AutoContinue = c.AutoContinue; vm.Agents?.AutoContinueChanged(); }
             vm.Config.Commits = c.Commits; // read as each agent is started (PRO-0010)
+            vm.Config.FavourSonnet = c.FavourSonnet; // read as each agent is started (WOR-0289)
             keep.Add(vm);
         }
         if (!keep.SequenceEqual(Projects))

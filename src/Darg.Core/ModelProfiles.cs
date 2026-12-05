@@ -41,8 +41,9 @@ public sealed record ProfileSet(IReadOnlyList<ModelProfile> Profiles, IReadOnlyL
 /// <param name="Text">The task in plain words (a card's title and description, not the house rules around it).</param>
 /// <param name="Purpose">What the agent does with it (<see cref="AgentPurposes"/>: work, qa, rework, improve…), which a
 /// card's agents differ by while their text is the card's (WOR-0263); a rule can match it and Haiku is told it.</param>
+/// <param name="FavourSonnet">The project's setting (WOR-0289, <see cref="ModelProfiles.ByBias"/>).</param>
 public sealed record AgentJob(string Kind, string Text, string? CardType = null, IReadOnlyList<string>? Labels = null,
-    string? Role = null, string? Project = null, string? Profile = null, string? Purpose = null);
+    string? Role = null, string? Project = null, string? Profile = null, string? Purpose = null, bool FavourSonnet = false);
 
 public static class JobKinds
 {
@@ -180,10 +181,38 @@ public static partial class ModelProfiles
                 "project" => Is(job.Project),
                 _ => false,
             };
-            if (hit && set.Find(rule.Profile) is { } p) return new ProfilePick(p, $"rule {rule}");
+            if (hit && set.Find(rule.Profile) is { } p)
+                return job.FavourSonnet && rule.Key != "label" && ByBias(set, job, p) is { } held ? held : new ProfilePick(p, $"rule {rule}");
         }
-        return null;
+        return job.FavourSonnet ? ByBias(set, job, null) : null;
     }
+
+    /// <summary>WOR-0289, the project's Favour Sonnet: the profile on Sonnet (the first in the file), or null when there is none.</summary>
+    public static ModelProfile? SonnetProfile(ProfileSet set) => set.Profiles.FirstOrDefault(p => p.Model == "sonnet");
+
+    /// <summary>Whether the job is a smaller one than its card's words suggest: a QA, rework or improve agent, or a flow's QA stage.</summary>
+    static bool IsCheckJob(AgentJob job) =>
+        job.Purpose is AgentPurposes.Qa or AgentPurposes.Rework or AgentPurposes.Improve
+        || job.Role is not null && job.Role.Trim().Equals("QA", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Favour Sonnet (WOR-0289): Opus was 71% of a 5-hour window's cost, mostly Deep flow-stage Engineer and QA agents.
+    /// With the setting on, <paramref name="picked"/> (a rule's profile; null when no rule matched) that is dearer than Sonnet
+    /// becomes the Sonnet profile, and a QA, rework or improve agent gets it with no model call; a <c>label</c> rule
+    /// (the card's own ask) and a queue's named profile are never held back. Returns null when the pick stands:
+    /// no Sonnet profile, the pick not dearer, or an ordinary job with no rule (Haiku is asked, told to lean to Sonnet,
+    /// <see cref="BiasText"/>).</summary>
+    public static ProfilePick? ByBias(ProfileSet set, AgentJob job, ModelProfile? picked)
+    {
+        if (!job.FavourSonnet || SonnetProfile(set) is not { } sonnet) return null;
+        if (picked is not null) return Rank(picked.Model) > Rank(sonnet.Model) ? new ProfilePick(sonnet, "held to Sonnet: the project favours it") : null;
+        return IsCheckJob(job) ? new ProfilePick(sonnet, "the project favours Sonnet and this agent checks or fixes finished work") : null;
+    }
+
+    /// <summary>Added to Haiku's question when the project favours Sonnet.</summary>
+    public const string BiasText =
+        "This project favours the Sonnet profile: pick it for every ordinary task, however large, and pick anything dearer only " +
+        "when the task's own words ask for a design or plan to be written, or for finding a cause with no lead at all. " +
+        "Pick anything cheaper than Sonnet only for a trivial mechanical job.";
 
     /// <summary>The profile <see cref="Pick"/> would give the job whatever its text says (WOR-0235: what a spare session
     /// starts on before the chat's words are known), with no model call. False when the pick would depend on the text
@@ -238,7 +267,9 @@ public static partial class ModelProfiles
             var reply = await Haiku.Ask(AskPrompt(set, job), timeout ?? TimeSpan.FromSeconds(30));
             if (reply is not null && ReadReply(set, reply) is { } picked) return picked;
         }
-        return set.Find(set.Otherwise) is { } fallback ? new ProfilePick(fallback, "no rule matched") : null;
+        if (set.Find(set.Otherwise) is not { } fallback) return null;
+        // Favour Sonnet (WOR-0289) holds a dearer Otherwise to Sonnet as it holds a rule's
+        return ByBias(set, job, fallback) ?? new ProfilePick(fallback, "no rule matched");
     }
 
     /// <summary>What Haiku is asked: the profiles cheapest first with what each is for, how to pick, and the task.
@@ -261,6 +292,7 @@ public static partial class ModelProfiles
         lines.AddRange(profiles.Select(p => $"- {p.Name} ({p.Summary}): {(p.UseFor.Length > 0 ? p.UseFor : "no description")}"));
         lines.Add("");
         lines.Add(HowToPick);
+        if (job.FavourSonnet && SonnetProfile(set) is { } sonnet) lines.Add(BiasText.Replace("the Sonnet profile", $"the {sonnet.Name} profile").Replace("pick it for", $"pick {sonnet.Name} for"));
         lines.Add("");
         lines.Add("Reply with one line and nothing else: the profile's name, a | and a reason of a few words. For example:");
         lines.Add($"{profiles[0].Name} | a one-line fix in a single file");

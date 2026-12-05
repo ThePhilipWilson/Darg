@@ -49,7 +49,7 @@ public sealed class ProjectFile
     public const int CurrentVersion = 1;
 
     static readonly string[] Known =
-        ["version", "id", "name", "color", "commands", "commits", "preview", "github", "features", "repos"];
+        ["version", "id", "name", "color", "commands", "commits", "preview", "github", "features", "favourSonnet", "repos"];
 
     static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
@@ -64,6 +64,8 @@ public sealed class ProjectFile
     public string? GitHub { get; set; }
     /// <summary>Features the project uses; empty means all, as <see cref="ProjectConfig.Features"/>.</summary>
     public List<string> Features { get; set; } = [];
+    /// <summary>Favour Sonnet (WOR-0289): see <see cref="ProjectConfig.FavourSonnet"/>. Written only when on.</summary>
+    public bool FavourSonnet { get; set; }
     public List<ProjectRepo> Repos { get; set; } = [];
     /// <summary>Keys this Darg doesn't know, as read.</summary>
     public JsonObject Extra { get; set; } = new();
@@ -161,6 +163,7 @@ public sealed class ProjectFile
             f.Preview = new() { Command = Str(p, "command"), Cwd = Str(p, "cwd"), Url = Str(p, "url") };
         if (o["features"] is JsonArray feats)
             f.Features = feats.Select(x => x is JsonValue fv && fv.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToList();
+        if (o["favourSonnet"] is JsonValue fs && fs.TryGetValue<bool>(out var favour)) f.FavourSonnet = favour;
         if (o["repos"] is JsonArray repos)
             foreach (var r in repos.OfType<JsonObject>())
                 f.Repos.Add(new() { Folder = Str(r, "folder") ?? "", Remote = Str(r, "remote") });
@@ -192,6 +195,7 @@ public sealed class ProjectFile
             o["preview"] = p;
         }
         o["features"] = new JsonArray(Features.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        if (FavourSonnet) o["favourSonnet"] = true;
         o["repos"] = new JsonArray(Repos.Select(r =>
         {
             var j = new JsonObject { ["folder"] = r.Folder };
@@ -231,7 +235,7 @@ public static class ProjectFileWatch
     static readonly Dictionary<string, string> Labels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["name"] = "name", ["color"] = "colour", ["commands"] = "commands", ["commits"] = "commit rules",
-        ["preview"] = "preview", ["gitHub"] = "GitHub account", ["features"] = "features",
+        ["preview"] = "preview", ["gitHub"] = "GitHub account", ["features"] = "features", ["favourSonnet"] = "favour Sonnet",
     };
 
     /// <summary>The project's settings with what the file says now, or null when there's nothing to take in: the text is the

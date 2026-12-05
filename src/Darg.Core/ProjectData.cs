@@ -67,7 +67,7 @@ public static class ProjectData
 
     /// <summary>The keys of a project's entry in instance.json that live in its project.json once it has one (PRO-0002).
     /// What isn't here (id, repos, boards, notes, docs, mcp, maxAgents, fullPictures, sync, plugins) stays in instance.json.</summary>
-    public static readonly string[] SharedKeys = ["name", "color", "commands", "commits", "preview", "gitHub", "features"];
+    public static readonly string[] SharedKeys = ["name", "color", "commands", "commits", "preview", "gitHub", "features", "favourSonnet"];
 
     /// <summary>The project's first repo as a full path, when it is on this machine; null when it isn't. Never a later repo
     /// that is here: project.json belongs with the first one (PRO-0009, the plan's answer on a missing first repo), so a
@@ -132,6 +132,7 @@ public static class ProjectData
         p.Commits = f.Commits.Count > 0 ? new Dictionary<string, string>(f.Commits) : null;
         p.Preview = f.Preview is { } pv ? new PreviewConfig { Command = pv.Command, Cwd = pv.Cwd, Url = pv.Url } : null;
         p.Features = [.. f.Features];
+        p.FavourSonnet = f.FavourSonnet ? true : null;
     }
 
     /// <summary>Writes the project's own settings to its project.json (made with its <c>.darg</c> if need be; left alone when
@@ -177,6 +178,7 @@ public static class ProjectData
         f.Commits = Commits.ForFile(p); // full paths made repo names, docs or boards (PRO-0003); one none holds kept as written
         f.Preview = p.Preview is { } pv ? new ProjectPreview { Command = pv.Command, Cwd = RelativeTo(repo, pv.Cwd), Url = pv.Url } : null;
         f.Features = [.. p.Features];
+        f.FavourSonnet = p.FavourSonnet == true;
         var repos = p.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r =>
         {
             var name = ProjectConfig.RepoName(r);

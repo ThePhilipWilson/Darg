@@ -119,6 +119,11 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
+          <CheckBox IsChecked="{Binding FavourSonnet}" Content="Favour Sonnet when picking a model"/>
+          <TextBlock Text="The automatic model pick holds this project's agents to the Sonnet profile: a QA, rework or improve agent always gets it, a rule that names a dearer profile is held to it (a label rule still wins), and Haiku is told to pick the dearer one only when the task asks for a design or a cause with no lead. Unticked: the pick is as the profiles say." Classes="dim small" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <StackPanel Spacing="4">
           <TextBlock Text="Preview (the Site section's dev server; no box here, edit it in project.json)" Classes="dim small"/>
           <DockPanel>
             <Button DockPanel.Dock="Right" Content="Open project.json" Command="{Binding OpenProjectFileCommand}" Margin="10,0,0,0"
