@@ -106,6 +106,7 @@ public sealed class StallTests
             watch.Beat();
             now += Stopwatch.Frequency; // a second
             watch.Beat();
+            watch.Flush();
             Assert.Contains("stall 1000 ms", File.ReadAllText(Path.Combine(dir, "stalls.log")));
         }
         finally { Directory.Delete(dir, true); }

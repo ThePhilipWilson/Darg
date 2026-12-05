@@ -17,7 +17,7 @@ The UI thread was held 1258 s in total, 173 stalls over 1 s, worst 82 s. 342 s s
 
 By named section (`analyze.ps1`): `Agents.Start` 118.7 s over 16 stalls (worst 46 s, with its own children under 100 ms: all of it was the calls above), `Agent event TurnFinished` 65 s (mostly a flow stage's next agent starting inside it), `Board.Reload` 31.7 s, `Board.BlockersFresh` 29.6 s, `Agent.Save` 25.8 s, `Agent event ToolResult` 17 s.
 
-Seven stalls of 17 to 82 s (65 s in `Agent event BackgroundTasks` with 2 ms of sections) had no stack and no section: the whole process waited, most likely the same drive.
+Seven stalls of 17 to 82 s (65 s in `Agent event BackgroundTasks` with 2 ms of sections) had no stack and no section. The guess here was that the whole process waited; WOR-0301 (below) found it didn't.
 
 ## Agent turns
 
@@ -36,3 +36,15 @@ From `agents.ps1`, over 98 finished turns. Darg's part of a turn is small. Added
 ## Before and after
 
 Before: the numbers above. After: needs the installed copy rebuilt from this work and a day or so of use, then `pwsh -File tools/perf/analyze.ps1` and `tools/perf/agents.ps1` and a comparison of the `DiskSpace.Read`, `AgentFolder`, `ShownBoards.Save` and `DeleteFolder` stack rows and the `Agents.Start` section (118.7 s over 16 stalls before). An agent can't publish (closing the installed copy kills its own host), so this step is the person's; the card is marked blocked until the installed copy holds the fix commit.
+
+## The stalls with no stack (WOR-0301)
+
+Read 2026-12-05 from the same logs.
+
+- **Only the UI thread was held, not the process.** perf.log's line comes from a thread-pool timer, and it ticked on time all through the two longest: at 14:09:33, 14:10:33 and 14:11:33, inside the 63 s stall that ended at 14:09:30 and the 82 s one from 14:10:30 to 14:11:52. CPU those minutes was 0.05 to 0.07 cores, so the UI thread was waiting on something, not computing.
+- **The watchdog lost the stacks without saying so.** Of the 139 stalls of 1.5 s or more from 2026-12-04 14:00, 84 (758 s) have no stack; since 17 Nov, 92 of the 174 stalls of 3 to 10 s have none, though the watchdog gets at least one look at each. `StallWatch.Watch` threw away a snapshot that came back after its stall had ended, and logged nothing to say so. Measured here: the first ClrMD snapshot in a process took about 200 ms with D: quiet and **5.5 s with D: at queue 4 to 17** (other agents' builds); the integration test's took 0.9 s with D: 100% busy; once warm, a snapshot took 40 to 110 ms, even under six fsync writers on D:. So a stall of a few seconds could end before its snapshot came back, and on a busy afternoon most did.
+- **What held the UI thread in those stalls is not named yet.** Each of the 55 that did get a stack was held by a single synchronous file-system call (the table above). These are probably the same kind, but nothing in the old logs shows it.
+
+Fixed, so the next log names each one: a stall of 1.5 s or more now carries the machine's load at the watchdog's first look (commit, free RAM, page reads per second, each disk's queue and how busy it was: `MachineLoad`), and without a stack a `no stack:` line saying why (the snapshot hadn't come back, the watchdog was still busy with an earlier stall's, the watchdog's own thread didn't run so the whole process was held, or stacks are off). A snapshot that comes back late follows its stall as a `late stack`. ClrMD is warmed up 20 s after start, off the UI thread, so the first real snapshot isn't the cold one. stalls.log is written off the UI thread: an append there on a busy drive would have shown up as the next stall, in no section. `pwsh -File tools/perf/analyze.ps1` adds the count of stalls with a stack, a late stack or none, the reasons for none, where the stacked ones were held, and the longest with the machine's load.
+
+Left: the installed copy rebuilt with this work, a day of use, then `analyze.ps1 -Since <rebuild>` to name what held each long stall. That step is the person's, since an agent can't publish.

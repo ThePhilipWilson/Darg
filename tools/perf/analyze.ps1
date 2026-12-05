@@ -48,6 +48,47 @@ if ($rows.Count) {
     "-- the $Top longest:"
     $rows | Sort-Object Ms -Descending | Select-Object -First $Top | ForEach-Object { '{0}  {1,6} ms  {2}' -f $_.At, $_.Ms, ((($_.Secs.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 2 | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', ') + $(if (-not $_.Secs.Count) { 'no section' })) }
 }
+# WOR-0301: of the stalls held past the watchdog's first look (1 s, plus two of its steps), which carry a stack, which
+# got one late (the snapshot came back after the stall ended), and why the rest have none; with the machine's load
+if (Test-Path -LiteralPath $stalls) {
+    $long = [System.Collections.Generic.List[object]]::new()
+    $byAt = @{}
+    $cur = $null
+    foreach ($l in Get-Content -LiteralPath $stalls) {
+        if ($l -match '^(\S+ \S+) stall (\d+) ms') {
+            $cur = $null
+            if ((-not $Since -or $Matches[1] -ge $Since) -and [int]$Matches[2] -ge 1500) {
+                $cur = [pscustomobject]@{ At = $Matches[1]; Ms = [int]$Matches[2]; Stack = $false; Late = $false; Why = ''; Machine = ''; Frame = '' }
+                $long.Add($cur); $byAt[$Matches[1]] = $cur
+            }
+        }
+        elseif ($l -match '^    late stack for the stall logged at (\S+ \S+):') { $cur = $byAt[$Matches[1]]; if ($cur) { $cur.Late = $true; $cur.Frame = '' } }
+        elseif (-not $cur) { continue }
+        elseif ($l -match '^    UI thread at') { $cur.Stack = $true }
+        elseif ($l -match '^    no stack: (.*)$') { $cur.Why = ($Matches[1] -replace '[\d.]+ s', 'n s') }
+        elseif ($l -match '^    machine [^:]*: (.*)$') { $cur.Machine = $Matches[1] }
+        # the first Darg frame names the call, else the innermost frame
+        elseif ($l -match '^      (\S.*)$' -and ($cur.Frame -eq '' -or ($cur.Frame -notmatch '^Darg\.' -and $Matches[1] -match '^Darg\.'))) {
+            $cur.Frame = $Matches[1] -replace '\(.*$', ''
+        }
+    }
+    if ($long.Count) {
+        ""
+        "-- the $($long.Count) stalls of 1.5 s or more: $(@($long | Where-Object Stack).Count) with a stack, $(@($long | Where-Object Late).Count) with a late one, $(@($long | Where-Object { -not $_.Stack -and -not $_.Late }).Count) with none"
+        "   why none (stalls, s held):"
+        $long | Where-Object { -not $_.Stack -and -not $_.Late } | Group-Object { if ($_.Why) { $_.Why } else { '(not said: logged before WOR-0301)' } } | Sort-Object Count -Descending |
+            ForEach-Object { '   {0,4}  {1,7:0.0} s  {2}' -f $_.Count, (($_.Group | Measure-Object Ms -Sum).Sum / 1000), $_.Name }
+        "   where the stacked ones were held (first Darg frame, else the innermost):"
+        $long | Where-Object { $_.Frame } | Group-Object Frame | Sort-Object { ($_.Group | Measure-Object Ms -Sum).Sum } -Descending | Select-Object -First $Top |
+            ForEach-Object { '   {0,4}  {1,7:0.0} s  {2}' -f $_.Count, (($_.Group | Measure-Object Ms -Sum).Sum / 1000), $_.Name }
+        $withMachine = @($long | Where-Object Machine)
+        if ($withMachine.Count) {
+            "   the 10 longest with the machine's load:"
+            $withMachine | Sort-Object Ms -Descending | Select-Object -First 10 |
+                ForEach-Object { '   {0}  {1,6} ms  {2}  {3}' -f $_.At, $_.Ms, $(if ($_.Stack -or $_.Late) { $_.Frame } else { 'no stack' }), $_.Machine }
+        }
+    }
+}
 $p = Take $perf
 $perfRows = @()
 ""

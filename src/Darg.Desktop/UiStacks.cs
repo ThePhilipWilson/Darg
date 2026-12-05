@@ -24,14 +24,23 @@ public static class UiStacks
         if (int.TryParse(Environment.GetEnvironmentVariable("DARG_STACK_MS"), out var after) && after >= 100)
             Darg.Core.StallWatch.Shared.SampleAfter = TimeSpan.FromMilliseconds(after);
         Darg.Core.StallWatch.Shared.Sampler = () => Take(_uiThread);
+        Darg.Core.StallWatch.Shared.WatchEvery = TimeSpan.FromMilliseconds(250);
         new Thread(() =>
         {
             while (true)
             {
-                Thread.Sleep(250);
+                Thread.Sleep(Darg.Core.StallWatch.Shared.WatchEvery);
                 Darg.Core.StallWatch.Shared.Watch();
             }
         }) { IsBackground = true, Name = "Darg stall watchdog", Priority = ThreadPriority.AboveNormal }.Start();
+        // the first snapshot in a process loads ClrMD and the DAC: about 200 ms on a quiet machine, 5.5 s measured with
+        // the drive busy with agents' builds, by when a stall had often ended and its stack was lost (WOR-0301). So
+        // take one, of nothing in particular, once start-up is over, on a thread of its own so the watchdog never waits on it.
+        new Thread(() =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(20));
+            try { Take(_uiThread); } catch (Exception) { }
+        }) { IsBackground = true, Name = "Darg stall watchdog warm-up", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     /// <summary>A thread's stack (the UI thread's, for the watchdog), innermost frame first, up to 40 frames; framework frames kept, since a stall

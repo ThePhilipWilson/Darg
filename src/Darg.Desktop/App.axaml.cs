@@ -37,6 +37,8 @@ public partial class App : Application
         // DARG_STALL_MS: a lower threshold, to look at smaller hitches
         if (int.TryParse(System.Environment.GetEnvironmentVariable("DARG_STALL_MS"), out var ms) && ms > 0)
             Darg.Core.StallWatch.Shared.Threshold = System.TimeSpan.FromMilliseconds(ms);
+        // a stall held past a second says how loaded the machine was (commit, page reads, each disk's queue), so one with no stack still says whether memory or the drive held it (WOR-0301)
+        Darg.Core.StallWatch.Shared.Machine = () => Darg.Core.MachineLoad.Reader();
         new Avalonia.Threading.DispatcherTimer(Darg.Core.StallWatch.Shared.Interval, Avalonia.Threading.DispatcherPriority.Input,
             (_, _) => Darg.Core.StallWatch.Shared.Beat()).Start();
         // held over a second: the UI thread's stack goes under the stall in stalls.log; and once a minute, what the

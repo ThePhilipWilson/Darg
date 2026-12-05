@@ -68,6 +68,7 @@ public sealed class PerfTests
             now += 1500 * Tick;
             watch.Watch();
             watch.Beat();
+            watch.Flush();
             var lines = File.ReadAllLines(log);
             Assert.Contains("stall 1500 ms", lines[0]);
             Assert.Equal("    UI thread at 1.5 s:", lines[1]);
