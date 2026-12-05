@@ -580,10 +580,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (_project.Boards is null || !Directory.Exists(_project.Boards)) return;
         var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); RefreshBoards(); });
         _watchBoards = new FileSystemWatcher(_project.Boards, "board.json") { IncludeSubdirectories = true, EnableRaisingEvents = true };
-        void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.BoardJson"); Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); }); }
+        void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); }); }
         _watchBoards.Created += Poke; _watchBoards.Deleted += Poke; _watchBoards.Renamed += (s, e) => Poke(s, e);
         // WOR-0172: a card moved on any board may clear (or reopen) a blocker shown on another
-        _watchBoards.Changed += (_, e) => Dispatcher.UIThread.Post(() => BoardJsonChanged(e.FullPath));
+        _watchBoards.Changed += (_, e) => { NoteBoardEvent(); Dispatcher.UIThread.Post(() => BoardJsonChanged(e.FullPath)); };
     }
 
     partial void OnSelectedBoardChanged(string? value)

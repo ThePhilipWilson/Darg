@@ -22,6 +22,16 @@ public partial class BoardViewModel
     /// warned of).</summary>
     bool _blockAllRead;
     DispatcherTimer? _blockDebounce;
+    /// <summary>The root's (WOR-0300): how many board.json events the file watcher has seen (bumped on its thread) and the
+    /// count the last pass or <see cref="BlockersFresh"/> walk caught up to. While equal, no board changed since the lookup
+    /// was taken, so starting work reads no board folder on the UI thread.</summary>
+    int _blockEvents, _blockSeen;
+    /// <summary>How many times <see cref="BlockersFresh"/> listed and stamped the boards on the UI thread (for the tests).</summary>
+    public int FreshWalks { get; private set; }
+    /// <summary>The watcher saw a board.json (or a board) change that no pass or walk has taken in yet.</summary>
+    public bool BlockersDirty => Root._blockEvents != Root._blockSeen;
+    /// <summary>Called from the file watcher's thread for any board.json event in the project.</summary>
+    void NoteBoardEvent() => Interlocked.Increment(ref Root._blockEvents);
 
     /// <summary>The project's cards by id (the root's, shared by every row), made from what is already read.</summary>
     public Dictionary<string, BoardCard> BlockIndex()
@@ -63,7 +73,7 @@ public partial class BoardViewModel
 
     /// <summary>A reload pass landed (the root's): every board is as it read them, but for <paramref name="keep"/>, rows read
     /// by a click since the pass began, whose parts are newer.</summary>
-    void BlockersLanded(ProjectBoards all, IReadOnlyDictionary<string, (DateTime, long)> stamps, IEnumerable<string> keep)
+    void BlockersLanded(ProjectBoards all, IReadOnlyDictionary<string, (DateTime, long)> stamps, IEnumerable<string> keep, int passAt)
     {
         var kept = keep.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var gone in _blockBoards.Keys.Where(k => !kept.Contains(k)).ToList()) _blockBoards.Remove(gone);
@@ -71,6 +81,7 @@ public partial class BoardViewModel
             _blockBoards[board.Name] = new BlockBoard(CardIndex.Cards(board.Name, board), stamps.GetValueOrDefault(board.Name));
         _blockAllRead = true;
         _blockIndex = null;
+        _blockSeen = passAt; // events before the pass began are in it; later ones stay dirty
         MarkNeeds();
     }
 
@@ -97,6 +108,10 @@ public partial class BoardViewModel
     {
         var root = Root;
         if (_project.Boards is not { } boards) return;
+        // WOR-0300: the stamps are the last pass's; list and stat the boards only when the watcher saw a change since
+        if (root._blockAllRead && !root.BlockersDirty) return;
+        var seen = Volatile.Read(ref root._blockEvents);
+        root.FreshWalks++;
         using var timing = StallWatch.Shared.Section("Board.BlockersFresh");
         var names = BoardStore.List(boards);
         var changed = false;
@@ -111,6 +126,7 @@ public partial class BoardViewModel
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { }
         }
         root._blockAllRead = true;
+        root._blockSeen = seen;
         if (changed) root._blockIndex = null;
     }
 

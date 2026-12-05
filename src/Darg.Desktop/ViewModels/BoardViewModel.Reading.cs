@@ -41,9 +41,10 @@ public partial class BoardViewModel
         root._readAgain = false;
         var rows = root.Rows.Where(r => r.Folder is not null).Select(r => new RowRead(r, r.Folder!, r._gen)).ToList();
         var boards = _project.Boards;
+        var passAt = Volatile.Read(ref root._blockEvents); // watcher events before this are in what the pass reads
         var stamps = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
         _ = Task.Run(() => Read(rows, boards, stamps))
-            .ContinueWith(t => Dispatcher.UIThread.Post(() => root.Landed(rows, t, stamps)), TaskScheduler.Default);
+            .ContinueWith(t => Dispatcher.UIThread.Post(() => root.Landed(rows, t, stamps, passAt)), TaskScheduler.Default);
     }
 
     sealed class RowRead(BoardViewModel row, string folder, int gen)
@@ -84,7 +85,7 @@ public partial class BoardViewModel
 
     /// <summary>The pass has read: on the UI thread, every row still showing the board it read takes it, the lists are
     /// drawn, and <see cref="Reloaded"/> is raised once.</summary>
-    void Landed(List<RowRead> rows, Task<ProjectBoards> read, IReadOnlyDictionary<string, (DateTime, long)> stamps)
+    void Landed(List<RowRead> rows, Task<ProjectBoards> read, IReadOnlyDictionary<string, (DateTime, long)> stamps, int passAt)
     {
         _reading = false;
         if (_disposed) return;
@@ -101,7 +102,7 @@ public partial class BoardViewModel
                 r.Row.NoticeAttention();
             }
             // the blocker lookup takes the pass's boards, but a row read by a click since keeps that newer read (WOR-0229)
-            if (!read.IsFaulted) BlockersLanded(read.Result, stamps, rows.Where(r => r.Row._gen != r.Gen).Select(r => Path.GetFileName(r.Folder)));
+            if (!read.IsFaulted) BlockersLanded(read.Result, stamps, rows.Where(r => r.Row._gen != r.Gen).Select(r => Path.GetFileName(r.Folder)), passAt);
             if (!read.IsFaulted) AttentionLanded(read.Result); // WOR-0264: cards new in For Human Attention flag their tabs
             if (!read.IsFaulted) MarkArchive(); // WOR-0265: which tabs can be archived, and the Archived list
             SyncLabels();

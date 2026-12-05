@@ -108,11 +108,43 @@ public class BlockedByTests
         await app.Until(() => Chips(app, waits.Id).Count == 0, "the chip to go when the blocker on Phone is done");
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
 
-        // back to To Do on Phone: Work on's check (fresh) reads the board whose board.json changed, before the watchers do
+        // back to To Do on Phone: once the watcher has seen it, Work on's check (fresh) reads the board whose board.json
+        // changed, before the pass lands (WOR-0300: with no watcher event it reads no board folder at all)
+        await app.Until(() => !app.Board.BlockersDirty, "the pass to take in the earlier changes");
         BoardStore.Move(phone, scaffold.Id, toDo);
+        await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
         Assert.Single(app.Board.OpenBlockers(app.Read(waits.Id), fresh: true));
         Assert.False(app.Board.BlockIndex()[scaffold.Id].Done);
+    }
+
+    /// <summary>WOR-0300: Work on's check listed and stamped every board's board.json on the UI thread each time (76 s in one
+    /// stall on the real instance). With the last pass's stamps and no change seen by the watcher it reads no board folder;
+    /// a change the watcher saw is still caught up with.</summary>
+    [AvaloniaFact]
+    public async Task Work_ons_check_reads_no_board_folder_unless_the_watcher_saw_a_change()
+    {
+        using var app = DargApp.Make();
+        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(phone, "scaffold");
+        var toDo = BoardStore.Load(phone).Columns.First(c => c.Name == "To Do").Id;
+        BoardStore.Move(phone, scaffold.Id, toDo);
+        var waits = app.Card("board view", "To Do");
+        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        app.Board.SelectedBoard = "Main";
+        await app.Until(() => Chips(app, waits.Id).Count == 1 && !app.Board.BlockersDirty, "the boards read and the watcher quiet");
+
+        var walks = app.Board.FreshWalks;
+        for (var i = 0; i < 3; i++) Assert.Single(app.Board.OpenBlockers(app.Read(waits.Id), fresh: true));
+        Assert.Equal(walks, app.Board.FreshWalks);
+
+        // a blocker moves on Phone: the watcher sees it, and the check reads it
+        BoardStore.Move(phone, scaffold.Id, Board.Completed);
+        await app.Until(() => app.Board.BlockersDirty || app.Board.BlockIndex()[scaffold.Id].Done, "the watcher to see Phone change");
+        Assert.Empty(app.Board.OpenBlockers(app.Read(waits.Id), fresh: true));
+        Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
     }
 
     [AvaloniaFact]
