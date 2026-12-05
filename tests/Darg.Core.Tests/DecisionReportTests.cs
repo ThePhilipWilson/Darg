@@ -176,4 +176,90 @@ public class DecisionReportTests
         Assert.DoesNotContain("decision report", ReportStore.Rules("r", C, "QA Ready", null));
         foreach (var c in "<>&|\"") Assert.DoesNotContain(c, rules);
     }
+
+    /// <summary>WOR-0298: a stub done report lists and links the docs the card's commits added or changed, and a card
+    /// whose commits touch no docs gets the report it always did.</summary>
+    [Fact]
+    public void A_done_report_links_the_docs_the_cards_commits_wrote()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "darg-docs-" + Guid.NewGuid().ToString("N"));
+        var repo = Path.Combine(dir, "repo");
+        Directory.CreateDirectory(Path.Combine(repo, "docs", "design"));
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        try
+        {
+            Git(repo, "init", "-q", "-b", "main");
+            File.WriteAllText(Path.Combine(repo, "docs", "old.md"), "old");
+            Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "start");
+            File.WriteAllText(Path.Combine(repo, "docs", "agent cost.md"), "new doc");
+            File.WriteAllText(Path.Combine(repo, "docs", "design", "plan.md"), "plan");
+            File.WriteAllText(Path.Combine(repo, "docs", "chart.png"), "png");
+            File.WriteAllText(Path.Combine(repo, "src", "Code.cs"), "code");
+            Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "WOR-0200: measure it");
+            File.WriteAllText(Path.Combine(repo, "docs", "design", "plan.md"), "plan, changed");
+            File.Delete(Path.Combine(repo, "docs", "old.md")); // a deleted doc isn't one the card wrote
+            Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "WOR-0200: more");
+            File.WriteAllText(Path.Combine(repo, "src", "Code.cs"), "code 2");
+            Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "WOR-0201: code only");
+
+            var commits = DecisionReport.CommitsFor(repo, C.Id);
+            Assert.Equal(2, commits.Count);
+            var docs = DecisionReport.DocsFor(repo, commits, null);
+            Assert.Equal(["docs/agent cost.md", "docs/chart.png", "docs/design/plan.md"], docs.Order(StringComparer.Ordinal));
+            // the project's docs folder, full or relative, narrows it; one outside the repo has none
+            Assert.Equal(["docs/design/plan.md"], DecisionReport.DocsFor(repo, commits, Path.Combine(repo, "docs", "design")));
+            Assert.Equal(["docs/design/plan.md"], DecisionReport.DocsFor(repo, commits, "docs/design"));
+            Assert.Empty(DecisionReport.DocsFor(repo, commits, Path.Combine(dir, "vault", "Code")));
+
+            var card = Path.Combine(dir, "card.md");
+            File.WriteAllText(card, CardText);
+            var reports = Path.Combine(dir, "reports");
+            var file = DecisionReport.WriteDone(reports, C, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
+            var done = DecisionReport.Section(File.ReadAllText(file!), "Done");
+            Assert.Contains("[docs/agent cost.md](docs/agent%20cost.md)", done);
+            Assert.Contains("[docs/design/plan.md](docs/design/plan.md)", done);
+            Assert.Contains("`docs/chart.png`", done); // not a markdown file: named, not linked
+            Assert.DoesNotContain("Code.cs", done);
+            Assert.DoesNotContain("old.md", done);
+            Assert.Contains("Docs: ", done);
+
+            // a card whose commits wrote no docs: just the commits, as before
+            var other = C with { Id = "WOR-0201" };
+            var otherFile = DecisionReport.WriteDone(reports, other, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
+            var otherDone = DecisionReport.Section(File.ReadAllText(otherFile!), "Done");
+            Assert.DoesNotContain("Docs", otherDone);
+            Assert.Equal(DecisionReport.BuildDone(other, CardText, DecisionReport.CommitsFor(repo, other.Id), repo, null, new DateTime(2026, 12, 5, 10, 0, 0)),
+                File.ReadAllText(otherFile!));
+        }
+        finally
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void The_docs_folder_is_read_from_the_repos_top()
+    {
+        var repo = Path.Combine(Path.GetTempPath(), "r");
+        Assert.Equal("docs/", DecisionReport.DocsUnder(repo, null));
+        Assert.Equal("docs/", DecisionReport.DocsUnder(repo, Path.Combine(repo, "docs") + Path.DirectorySeparatorChar));
+        Assert.Equal("notes/docs/", DecisionReport.DocsUnder(repo, "notes/docs"));
+        Assert.Equal("", DecisionReport.DocsUnder(repo, repo));
+        Assert.Null(DecisionReport.DocsUnder(repo, Path.Combine(Path.GetTempPath(), "vault")));
+        Assert.Null(DecisionReport.DocsUnder(repo, Path.Combine(Path.GetTempPath(), "repo2", "docs")));
+        Assert.Equal("", DecisionReport.DocsLine([]));
+    }
+
+    static string Git(string cwd, params string[] args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" }.Concat(args)) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var output = p.StandardOutput.ReadToEndAsync();
+        var error = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
+        return output.Result;
+    }
 }

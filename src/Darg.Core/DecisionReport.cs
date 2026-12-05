@@ -43,8 +43,47 @@ public static partial class DecisionReport
     public static IReadOnlyList<string> CommitsFor(string repo, string cardId)
     {
         if (repo.Length == 0 || !Repo.IsGit(repo)) return [];
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in new[] { "log", "--all", "-n", "8", "--format=%h", "--grep=" + cardId }) psi.ArgumentList.Add(a);
+        return GitLines(repo, ["log", "--all", "-n", "8", "--format=%h", "--grep=" + cardId]);
+    }
+
+    /// <summary>The docs files the commits added or changed (WOR-0298), as paths from the repo's top with forward
+    /// slashes, in the order git names them, each once. The docs folder is the project's (<paramref name="docs"/>,
+    /// full or relative to the repo), else the repo's <c>docs/</c>; one outside the repo has none. Best effort: none
+    /// without git.</summary>
+    public static IReadOnlyList<string> DocsFor(string repo, IReadOnlyList<string> commits, string? docs)
+    {
+        if (repo.Length == 0 || commits.Count == 0 || !Repo.IsGit(repo)) return [];
+        if (DocsUnder(repo, docs) is not { } under) return [];
+        var lines = GitLines(repo, ["-c", "core.quotePath=false", "show", "--format=", "--name-only", "--diff-filter=AMR", .. commits]);
+        return lines.Select(l => l.Replace('\\', '/')).Where(l => l.StartsWith(under, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The docs folder as a path from the repo's top ending in "/" ("" for the repo's top itself), or null
+    /// when it is outside the repo. None given is the repo's <c>docs/</c>.</summary>
+    public static string? DocsUnder(string repo, string? docs)
+    {
+        if (string.IsNullOrWhiteSpace(docs)) return "docs/";
+        string rel;
+        try { rel = Path.GetRelativePath(Path.GetFullPath(repo), Path.GetFullPath(Path.Combine(repo, docs))); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+        rel = rel.Replace('\\', '/').Trim('/');
+        if (rel == ".") return "";
+        if (rel == ".." || rel.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(rel)) return null;
+        return rel + "/";
+    }
+
+    /// <summary>The Done section's line naming the docs a card's commits wrote (WOR-0298), or "" for none: a markdown
+    /// file as a link from the repo's top, which Darg's report view opens in Docs, anything else as code.</summary>
+    public static string DocsLine(IReadOnlyList<string> docs) =>
+        docs.Count == 0 ? "" : "Docs: " + string.Join(", ", docs.Select(d =>
+            d.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || d.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase)
+                ? $"[{d}]({d.Replace(" ", "%20")})" : $"`{d}`")) + ".";
+
+    static IReadOnlyList<string> GitLines(string repo, IEnumerable<string> args)
+    {
+        var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
+        foreach (var a in args) psi.ArgumentList.Add(a);
         try
         {
             using var p = Process.Start(psi)!;
@@ -160,7 +199,7 @@ public static partial class DecisionReport
     /// of an agent's own, from the QA reports just archived (their Changed and Checked carried over) or else the card
     /// and the commits naming it. Returns its file, or null when the card already has one: a card agent writes its own as
     /// its last step, so a finished report dated since the newest archived QA report (else within <paramref name="within"/>) stands.</summary>
-    public static string? WriteDone(string folder, Card card, string cardFile, string repo, DateTime now, IReadOnlyList<AgentReport> archived, TimeSpan within)
+    public static string? WriteDone(string folder, Card card, string cardFile, string repo, DateTime now, IReadOnlyList<AgentReport> archived, TimeSpan within, string? docs = null)
     {
         var since = archived.Select(r => DateTime.TryParse(r.Date, out var d) ? d : (DateTime?)null).Where(d => d is not null).DefaultIfEmpty(null).Max();
         bool Counts(AgentReport r) => r.Card == card.Id && r.Kind == ReportKind.Finished
@@ -173,14 +212,14 @@ public static partial class DecisionReport
         var file = Path.Combine(folder, $"{now:yyyyMMdd-HHmm}-{card.Id}.md");
         if (System.IO.File.Exists(file)) return null;
         Directory.CreateDirectory(folder);
-        System.IO.File.WriteAllText(file, BuildDone(card, text, commits, repo, qa, now), new UTF8Encoding(false));
+        System.IO.File.WriteAllText(file, BuildDone(card, text, commits, repo, qa, now, DocsFor(repo.Length > 0 ? repo : qa?.Repo ?? "", commits, docs)), new UTF8Encoding(false));
         return file;
     }
 
     /// <summary>Clean up (WOR-0112): for every done card that has a QA report, in the list or already archived, archive
     /// what is still in the list and make sure a done report exists (written from the QA report when none does).
     /// Returns how many QA reports were archived and how many done reports written.</summary>
-    public static (int Archived, int Written) CleanUp(string folder, IEnumerable<(Card Card, string File)> doneCards, Func<Card, string> repoFor, DateTime now)
+    public static (int Archived, int Written) CleanUp(string folder, IEnumerable<(Card Card, string File)> doneCards, Func<Card, string> repoFor, DateTime now, string? docs = null)
     {
         int archived = 0, written = 0;
         var inArchive = Directory.Exists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder)).Where(r => r.Qa).ToList() : [];
@@ -190,12 +229,13 @@ public static partial class DecisionReport
             var before = inArchive.Where(r => r.Card == card.Id).ToList();
             if (moved.Count == 0 && before.Count == 0) continue; // never had a QA report: nothing to tidy
             archived += moved.Count;
-            if (WriteDone(folder, card, file, repoFor(card), now, [.. moved, .. before], TimeSpan.MaxValue) is not null) written++;
+            if (WriteDone(folder, card, file, repoFor(card), now, [.. moved, .. before], TimeSpan.MaxValue, docs) is not null) written++;
         }
         return (archived, written);
     }
 
-    public static string BuildDone(Card card, string cardText, IReadOnlyList<string> commits, string repo, AgentReport? qa, DateTime now)
+    /// <param name="docs">The docs files the commits wrote (<see cref="DocsFor"/>), listed and linked in Done (WOR-0298).</param>
+    public static string BuildDone(Card card, string cardText, IReadOnlyList<string> commits, string repo, AgentReport? qa, DateTime now, IReadOnlyList<string>? docs = null)
     {
         static string Or(string s, string none) => s.Trim().Length > 0 ? s.Trim() : none;
         var body = qa?.Body ?? "";
@@ -215,6 +255,7 @@ public static partial class DecisionReport
         sb.Append("## Asked\n\n").Append(Or(asked, "The card has no description.")).Append("\n\n");
         sb.Append("## Done\n\n").Append(Or(changed, commits.Count > 0 ? $"Commits naming {card.Id}: {string.Join(", ", commits)}." : "Nothing recorded: no QA report and no commit names this card."));
         if (checkedText.Length > 0) sb.Append("\n\nChecked: ").Append(checkedText);
+        if (DocsLine(docs ?? []) is { Length: > 0 } docsLine) sb.Append("\n\n").Append(docsLine);
         sb.Append("\n\nMoved to Done, so its QA report is in the reports archive folder.\n\n");
         sb.Append("## Left\n\n").Append(notes.Length > 0 ? "None. QA notes along the way:\n\n" + notes : "None.").Append('\n');
         return sb.ToString();

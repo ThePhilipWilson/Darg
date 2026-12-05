@@ -1112,9 +1112,9 @@ public partial class ProjectViewModel : ObservableObject
             };
             Board.EnteredDone = (card, file) =>
             {
-                var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card);
+                var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card); var docs = Config.Docs;
                 // then (WOR-0131) the card's agents close and go: settled ones now, ones mid-turn once their turn ends well
-                InBackground(() => ReportFlow.EnteredDone(folder, card, file, repo, DateTime.Now, agent))
+                InBackground(() => ReportFlow.EnteredDone(folder, card, file, repo, DateTime.Now, agent, docs))
                     .ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() => Agents.CardFinished(card.Id)), TaskScheduler.Default);
             };
             Board.ReportFor = id => Reports!.LatestFor(id);
@@ -1122,7 +1122,7 @@ public partial class ProjectViewModel : ObservableObject
             Reports!.ApproveCard = Board.Approve;
             Reports.CleanUpDone = () =>
             {
-                var (archived, written) = DecisionReport.CleanUp(Reports.Folder, Board.DoneCards(), CardFolder, DateTime.Now);
+                var (archived, written) = DecisionReport.CleanUp(Reports.Folder, Board.DoneCards(), CardFolder, DateTime.Now, Config.Docs);
                 // and the agents left on done cards close and go (WOR-0131), after their reports are in
                 var forgotten = Agents.ClearDoneCards(Board.DoneCards(completedToo: true).Select(d => d.Card.Id));
                 return archived == 0 && written == 0 && forgotten == 0 ? "Nothing to clean up: no done card has a QA report left in the list, a missing done report or an agent."

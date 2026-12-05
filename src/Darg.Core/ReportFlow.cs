@@ -59,10 +59,11 @@ public static class ReportFlow
     /// <summary>A card has reached done: its QA reports go to <c>reports/archive/</c>, and a done report is written
     /// unless a card agent still at work will write its own (a QA agent writes none, so Darg writes it then too).
     /// Returns the QA reports archived and the done report written (or null).</summary>
-    public static (List<AgentReport> Archived, string? Done) EnteredDone(string reports, Card card, string cardFile, string repo, DateTime now, string? agentPurpose)
+    /// <param name="docs">The project's docs folder, so the done report links the docs the card's commits wrote (WOR-0298).</param>
+    public static (List<AgentReport> Archived, string? Done) EnteredDone(string reports, Card card, string cardFile, string repo, DateTime now, string? agentPurpose, string? docs = null)
     {
         var archived = DecisionReport.Archive(reports, card.Id);
         if (agentPurpose is not null && agentPurpose != AgentPurposes.Qa) return (archived, null);
-        return (archived, DecisionReport.WriteDone(reports, card, cardFile, repo, now, archived, DoneWithin));
+        return (archived, DecisionReport.WriteDone(reports, card, cardFile, repo, now, archived, DoneWithin, docs));
     }
 }
