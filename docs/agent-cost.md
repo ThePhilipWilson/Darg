@@ -525,7 +525,7 @@ Real sessions (`nomcp`), per session; 20 and 40 from the per-session figures:
 
 Each working session adds, per turn, the hooks' ~1.2 to 1.7 s of PowerShell CPU and a burst to ~415 MB of tree working
 set at the turn's end (WOR-0293), and whatever it builds and tests: a suite peaks near 2 GB and a cold build near
-1.8 GB (agent-build-cost.md).
+1.8 GB ([agent-build-cost.md](agent-build-cost.md)).
 
 `git worktree add`, which every card agent runs as it starts, on one repo at once (`scale.ps1 -GitWorktrees n`, a
 shared clone of this repo): 1 alone 3.3 to 7.6 s on the busy disk, 10 at once 14 s, 40 at once 45 s, none failed. Git
