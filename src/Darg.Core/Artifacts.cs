@@ -26,10 +26,14 @@ public static class ArtifactStore
     /// <summary>The folder one agent writes its artifacts into (made if missing, so it can be --add-dir'd).</summary>
     public static string AgentFolder(string projectId, string agentId, string? instanceFolder = null)
     {
-        var dir = Path.Combine(Folder(projectId, instanceFolder), Safe(agentId));
+        var dir = AgentPath(projectId, agentId, instanceFolder);
         Directory.CreateDirectory(dir);
         return dir;
     }
+
+    /// <summary>Where <see cref="AgentFolder"/> is, without making it (WOR-0279: making it can wait on a busy drive).</summary>
+    public static string AgentPath(string projectId, string agentId, string? instanceFolder = null) =>
+        Path.Combine(Folder(projectId, instanceFolder), Safe(agentId));
 
     /// <summary>Every artifact in a project, newest first.</summary>
     public static List<Artifact> List(string projectId, string? instanceFolder = null)

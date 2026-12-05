@@ -45,7 +45,7 @@ public partial class BoardViewModel
         var names = root.ArchivedNames;
         names.Add(board);
         if (!ArchivedBoards.Save(_project.Id, names)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
-        if (root._also.Remove(board)) ShownBoards.Save(_project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
+        if (root._also.Remove(board)) ShownBoards.SaveLater(_project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
         // the picked board moves on first: RefreshBoards keeps the picked one listed whatever the folder says
         if (board.Equals(root.SelectedBoard, StringComparison.OrdinalIgnoreCase))
             root.SelectedBoard = root.Boards.FirstOrDefault(b => !b.Equals(board, StringComparison.OrdinalIgnoreCase) && root._also.Contains(b))

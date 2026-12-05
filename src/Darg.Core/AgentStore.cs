@@ -294,8 +294,10 @@ public static class AgentStore
         {
             Waiting.Remove(path);
             if (_inHand == path) Deleted.Add(path); // the writer deletes it once written
-            DeleteFolder(path);
         }
+        // outside the gate and off the UI thread (WOR-0279: a folder delete held it 19 s over 4 stalls); the app is
+        // never told to save it again, and a save of it still in hand is deleted by the writer
+        UiIo.Within(() => DeleteFolder(path));
     }
 
     /// <summary>A card renumbered (MER-0007): every saved agent in the store on card <paramref name="from"/> is on

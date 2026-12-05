@@ -175,6 +175,7 @@ public static class ShownBoards
 
     public static List<string> Load(string projectId, string? instanceFolder = null)
     {
+        lock (Gate) if (Waiting.TryGetValue((projectId, instanceFolder), out var waiting)) return [.. waiting.Distinct(StringComparer.OrdinalIgnoreCase)];
         try
         {
             var file = FileFor(projectId, instanceFolder);
@@ -184,6 +185,33 @@ public static class ShownBoards
         }
         catch (Exception) { return []; }
     }
+
+    // WOR-0279: writing this three-line file on a click held the UI thread 29 s on a busy drive (3 stalls, 2026-12-04). SaveLater
+    // keeps the list in memory (Load answers from it) and writes it in the background, in order; the newest list wins.
+    static readonly object Gate = new();
+    static readonly Dictionary<(string, string?), string[]> Waiting = [];
+    static Task _writer = Task.CompletedTask;
+
+    /// <summary>Save without waiting for the disk: <see cref="Load"/> gives this list at once.</summary>
+    public static void SaveLater(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    {
+        var key = (projectId, instanceFolder);
+        var list = boards.ToArray();
+        lock (Gate)
+        {
+            Waiting[key] = list;
+            _writer = _writer.ContinueWith(_ =>
+            {
+                string[] now;
+                lock (Gate) { if (!Waiting.TryGetValue(key, out now!)) return; }
+                Save(projectId, now, instanceFolder);
+                lock (Gate) { if (Waiting.TryGetValue(key, out var still) && ReferenceEquals(still, now)) Waiting.Remove(key); }
+            }, TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>Wait for the saves in the background (tests, closing).</summary>
+    public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
     public static void Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
     {
@@ -208,6 +236,7 @@ public static class BoardOrder
 
     public static List<string> Load(string projectId, string? instanceFolder = null)
     {
+        lock (Gate) if (Waiting.TryGetValue((projectId, instanceFolder), out var waiting)) return [.. waiting.Distinct(StringComparer.OrdinalIgnoreCase)];
         try
         {
             var file = FileFor(projectId, instanceFolder);
@@ -217,6 +246,33 @@ public static class BoardOrder
         }
         catch (Exception) { return []; }
     }
+
+    // WOR-0279: writing this three-line file on a click held the UI thread 29 s on a busy drive (3 stalls, 2026-12-04). SaveLater
+    // keeps the list in memory (Load answers from it) and writes it in the background, in order; the newest list wins.
+    static readonly object Gate = new();
+    static readonly Dictionary<(string, string?), string[]> Waiting = [];
+    static Task _writer = Task.CompletedTask;
+
+    /// <summary>Save without waiting for the disk: <see cref="Load"/> gives this list at once.</summary>
+    public static void SaveLater(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    {
+        var key = (projectId, instanceFolder);
+        var list = boards.ToArray();
+        lock (Gate)
+        {
+            Waiting[key] = list;
+            _writer = _writer.ContinueWith(_ =>
+            {
+                string[] now;
+                lock (Gate) { if (!Waiting.TryGetValue(key, out now!)) return; }
+                Save(projectId, now, instanceFolder);
+                lock (Gate) { if (Waiting.TryGetValue(key, out var still) && ReferenceEquals(still, now)) Waiting.Remove(key); }
+            }, TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>Wait for the saves in the background (tests, closing).</summary>
+    public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
     public static void Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
     {

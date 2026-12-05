@@ -759,7 +759,10 @@ public partial class AgentsViewModel : ObservableObject
 
     void CheckDisk()
     {
-        _disk = DiskSpace.Lowest([project.WorkingFolder(), ProjectData.Root(project.Id)]);
+        // WOR-0279: a free-space read held the UI thread 95 s over 24 stalls on 2026-12-04 (Fill runs on every agent state change);
+        // read off it, and when the drive is slow to answer keep what was last read
+        var paths = new[] { project.WorkingFolder(), ProjectData.Root(project.Id) };
+        _disk = UiIo.Within(() => DiskSpace.Lowest(paths), _disk);
         _diskHold = DiskSpace.Holds(_disk?.Free);
         DiskLine = _disk is { } d ? DiskSpace.Line(d.Drive, d.Free) : "";
     }
@@ -1028,15 +1031,28 @@ public partial class AgentsViewModel : ObservableObject
     {
         try
         {
-            var dir = ArtifactStore.AgentFolder(project.Id.Length > 0 ? project.Id : "default", agentId);
-            // the mistake log has a folder of its own: --add-dir so the agent can append without a prompt
-            string? log = null;
-            try { log = MistakeLog.Ensure(MistakeLog.PathFor(project.Id), project.Name); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // no log; artifacts still work
-            // so is the reports folder: a card agent files its report there when it's done (WOR-0061)
-            List<string> reports = [];
-            try { Directory.CreateDirectory(_reports); reports = ["--add-dir", _reports]; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            var projectId = project.Id.Length > 0 ? project.Id : "default";
+            var dir = ArtifactStore.AgentPath(projectId, agentId);
+            var logPath = MistakeLog.PathFor(project.Id);
+            // the three folders and the log are made off the UI thread (WOR-0279: one CreateDirectory held it 29 s on a busy drive); the
+            // agent's session starts after its model is picked, well after they land, so waiting a moment here loses nothing
+            (string? Log, bool Reports) made = (null, false);
+            var done = UiIo.Within(() =>
+            {
+                Directory.CreateDirectory(dir);
+                string? log = null;
+                // the mistake log has a folder of its own: --add-dir so the agent can append without a prompt
+                try { log = MistakeLog.Ensure(logPath, project.Name); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // no log; artifacts still work
+                // so is the reports folder: a card agent files its report there when it's done (WOR-0061)
+                var reportsMade = false;
+                try { Directory.CreateDirectory(_reports); reportsMade = true; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                made = (log, reportsMade);
+            });
+            if (!done) made = (logPath, true); // still being made: the paths are the same
+            var log = made.Log;
+            List<string> reports = made.Reports ? ["--add-dir", _reports] : [];
             // DAR-0008: every agent, chats and flow stages too, keeps git off .darg and out of the main checkout
             var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout;
             return log is null

@@ -395,7 +395,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void SetShown(string board, bool shown)
     {
         if (shown ? !_also.Add(board) : !_also.Remove(board)) return;
-        ShownBoards.Save(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
         SyncRows();
     }
 
@@ -408,7 +408,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (!additive)
         {
             _also.Clear();
-            ShownBoards.Save(_project.Id, []);
+            ShownBoards.SaveLater(_project.Id, []);
             if (SelectedBoard == board) SyncRows(); else SelectedBoard = board; // the change syncs
             return;
         }
@@ -417,7 +417,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             var next = Boards.FirstOrDefault(_also.Contains);
             if (next is null) return;
             _also.Remove(next);
-            ShownBoards.Save(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+            ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
             SelectedBoard = next;
 
             return;
@@ -430,7 +430,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void ShowAllBoards()
     {
         foreach (var b in Boards) _also.Add(b);
-        ShownBoards.Save(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
         SyncRows();
     }
 
@@ -439,7 +439,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void ShowOneBoard()
     {
         _also.Clear();
-        ShownBoards.Save(_project.Id, []);
+        ShownBoards.SaveLater(_project.Id, []);
         SyncRows();
     }
 
