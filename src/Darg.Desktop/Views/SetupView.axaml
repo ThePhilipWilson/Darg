@@ -120,7 +120,7 @@
 
         <StackPanel Spacing="4">
           <CheckBox IsChecked="{Binding FavourSonnet}" Content="Favour Sonnet when picking a model"/>
-          <TextBlock Text="The automatic model pick holds this project's agents to the Sonnet profile: a QA, rework or improve agent always gets it, a rule that names a dearer profile is held to it (a label rule still wins), and Haiku is told to pick the dearer one only when the task asks for a design or a cause with no lead. Unticked: the pick is as the profiles say." Classes="dim small" TextWrapping="Wrap"/>
+          <TextBlock Text="The automatic model pick holds this project's agents to the Sonnet profile: a QA, rework or improve agent always gets it, so does one that would otherwise run on your own Claude settings (a flow stage with no rule, say), a rule or Otherwise that names a dearer profile is held to it (a label rule still wins), and Haiku is told to pick the dearer one only when the task asks for a design or a cause with no lead. Unticked: the pick is as the profiles say." Classes="dim small" TextWrapping="Wrap"/>
         </StackPanel>
 
         <StackPanel Spacing="4">

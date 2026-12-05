@@ -223,8 +223,20 @@ public static partial class ModelProfiles
         if (set.Profiles.Count == 0) return true;
         if (ByRule(set, job) is { } byRule) { pick = byRule; return true; }
         if (set.AskHaiku && set.Profiles.Count > 1 && job.Kind != JobKinds.Flow) return false;
-        if (set.Find(set.Otherwise) is { } fallback) pick = new ProfilePick(fallback, "no rule matched");
+        pick = Fallback(set, job);
         return true;
+    }
+
+    /// <summary>Where the pick ends when no queue profile, rule or Haiku names one: Otherwise, else null for the person's
+    /// own settings. Favour Sonnet (WOR-0289) holds a dearer Otherwise to Sonnet as it holds a rule's, and takes Sonnet in
+    /// place of the person's own settings, since those may be the dearest model (a flow stage, which never asks Haiku,
+    /// WOR-0302, ran on them).</summary>
+    static ProfilePick? Fallback(ProfileSet set, AgentJob job)
+    {
+        if (set.Find(set.Otherwise) is { } fallback) return ByBias(set, job, fallback) ?? new ProfilePick(fallback, "no rule matched");
+        return job.FavourSonnet && SonnetProfile(set) is { } sonnet
+            ? new ProfilePick(sonnet, "the project favours Sonnet; nothing named another profile")
+            : null;
     }
 
     /// <summary>Whether <see cref="Pick"/> asks Haiku for this job (no profile named for it, no rule matches, and there is a
@@ -267,9 +279,7 @@ public static partial class ModelProfiles
             var reply = await Haiku.Ask(AskPrompt(set, job), timeout ?? TimeSpan.FromSeconds(30));
             if (reply is not null && ReadReply(set, reply) is { } picked) return picked;
         }
-        if (set.Find(set.Otherwise) is not { } fallback) return null;
-        // Favour Sonnet (WOR-0289) holds a dearer Otherwise to Sonnet as it holds a rule's
-        return ByBias(set, job, fallback) ?? new ProfilePick(fallback, "no rule matched");
+        return Fallback(set, job);
     }
 
     /// <summary>What Haiku is asked: the profiles cheapest first with what each is for, how to pick, and the task.

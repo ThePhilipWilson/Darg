@@ -57,6 +57,30 @@ public class FavourSonnetTests
         Assert.Contains("pick Standard for every ordinary task", p);
     }
 
+    [Theory]
+    [InlineData("Engineer")]
+    [InlineData("Designer")]
+    public async Task A_flow_stage_that_would_run_on_the_persons_own_settings_gets_standard(string role)
+    {
+        // the starter's Otherwise: default and no kind: flow rule; a flow stage never asks Haiku (WOR-0302), so without
+        // the setting it runs on the person's own settings, which may be Opus (the QA's round-1 finding)
+        var job = new AgentJob(JobKinds.Flow, "Fix the logo", Role: role, Purpose: "flow");
+        Assert.Null(Starter.Otherwise);
+        Assert.Null(await ModelProfiles.Pick(Starter, job));
+        Assert.Equal("Standard", (await ModelProfiles.Pick(Starter, job with { FavourSonnet = true }))!.Profile.Name);
+        Assert.True(ModelProfiles.PickWithoutText(Starter, job with { FavourSonnet = true }, out var pick));
+        Assert.Equal("Standard", pick!.Profile.Name);
+    }
+
+    [Fact]
+    public async Task With_haiku_off_and_no_otherwise_an_ordinary_card_gets_standard()
+    {
+        var set = ModelProfiles.Parse(ModelProfiles.Starter.Replace("Ask Haiku: yes", "Ask Haiku: no"));
+        var job = new AgentJob(JobKinds.Card, "Add a button");
+        Assert.Null(await ModelProfiles.Pick(set, job));
+        Assert.Equal("Standard", (await ModelProfiles.Pick(set, job with { FavourSonnet = true }))!.Profile.Name);
+    }
+
     [Fact]
     public async Task A_deep_otherwise_is_held_to_standard()
     {

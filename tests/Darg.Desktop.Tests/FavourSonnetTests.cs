@@ -43,4 +43,25 @@ public class FavourSonnetTests
         await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt");
         Assert.Equal("Standard", Assert.Single(app.Agents.Agents).Profile);
     }
+
+    /// <summary>QA round 1: under the starter profiles (Otherwise: default, no flow rule) a flow's working stage ran on
+    /// the person's own settings, which may be Opus; with Favour Sonnet it starts on Standard.</summary>
+    [AvaloniaTheory]
+    [InlineData(false, "")]
+    [InlineData(true, "Standard")]
+    public async Task A_flow_stage_under_the_starter_profiles_starts_on_standard_when_the_project_favours_it(bool favour, string expected)
+    {
+        using var app = DargApp.Make();
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), ModelProfiles.Starter);
+        var card = app.Card("fix the logo aliasing", "To Do", "The logo's edges are jagged.");
+        await app.Start();
+        app.Project.Config.FavourSonnet = favour ? true : null; // read as each agent starts
+        var flow = app.Agents.Flows.First();
+        Assert.NotEqual("QA", flow.Stages[0].Role, StringComparer.OrdinalIgnoreCase);
+
+        await app.Api("run-flow", new { project = "proj", card = card.Id, flow = flow.Name });
+
+        await app.Until(() => app.Prompts().Count > 0, "the first stage to be sent its prompt");
+        Assert.Equal(expected, Assert.Single(app.Agents.Agents).Profile);
+    }
 }

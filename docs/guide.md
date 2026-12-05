@@ -158,7 +158,7 @@ The instance's projects, in two parts per project: **Shared with the repo** (nam
 | `commits` | Commit rules: a repo's folder name, `docs` or `boards`, plus any path under it (`Site/public`), to `push`, `commit`, `ask` or `never`. |
 | `preview` | The dev server for the Site section: `command`, `cwd` (relative to a repo) and `url`. Edited in the file; Setup shows what it holds. |
 | `github` | The GitHub account the project's `gh` calls use. |
-| `favourSonnet` | `true` holds the automatic model pick to the Sonnet profile (written only when on). |
+| `favourSonnet` | `true` holds the automatic model pick to the Sonnet profile: QA, rework and improve agents and any agent that would run on your own Claude settings (a flow stage with no rule) get it, a dearer rule or Otherwise is held to it, a label rule and a queue's profile still win (written only when on). |
 | `repos` | Each repo's `folder` name and `remote` URL, the first holding the file. Never a path. |
 
 `instance.json` keeps what is about this machine: each project's `id`, its repo paths in the same order, `boards`, `notes` and `docs`, and the settings not shared (`mcp`, `maxAgents`, `autoContinue`, `fullPictures`, `sync`, `plugins`), plus the instance's own tools, shell, push and remote. If both files carry a setting, `project.json` wins. The first start moves a project's settings across, keeping `instance.json.bak`; a project with no repo here keeps them in `instance.json`.
