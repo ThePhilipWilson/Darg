@@ -85,4 +85,57 @@ public class ChildProcessesTests
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }
     }
+
+    // Git's usr/bin bash itself, not bin/bash.exe: that launcher starts it at once, which can be before the test has put
+    // the launcher in the group's job (claude.exe is in its job seconds before its first Bash call, so a session can't race)
+    const string GitBash = @"C:\Program Files\Git\usr\bin\bash.exe";
+
+    /// <summary>WOR-0312: a Monitor's `tail -f log | grep` outlived its agent by 15 hours. Claude Code ends a Bash call by
+    /// killing the shell's process tree, but Git Bash runs each stage of a pipeline by forking a bash that then execs the
+    /// program, and that forked bash's Windows process exits as the program starts: tail and grep have no parent left, so
+    /// a kill that follows parent ids, Claude Code's or Darg's own, never reaches them.</summary>
+    [Fact]
+    public void A_pipeline_stage_Git_Bash_ran_outlives_a_tree_kill_and_ends_with_its_session()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(GitBash)) return;
+        var dir = Directory.CreateTempSubdirectory("darg-msys-").FullName;
+        var log = Path.Combine(dir, "x.log").Replace('\\', '/');
+        File.WriteAllText(log, "start\n");
+        var pidFile = Path.Combine(dir, "winpid").Replace('\\', '/');
+        var psi = new ProcessStartInfo(GitBash) { UseShellExecute = false, CreateNoWindow = true };
+        psi.ArgumentList.Add("-c");
+        // a Monitor's shape; tail as a background job of the pipeline's first stage, which bash runs the same way (fork,
+        // then exec), only so its Windows id can be read: other agents' tails run beside the test
+        psi.ArgumentList.Add($"export PATH=/usr/bin:$PATH; {{ tail -n +1 -f '{log}' & cat /proc/$!/winpid > '{pidFile}'; wait; }} | grep --line-buffered wor0312-never");
+        using var shell = Process.Start(psi)!;
+        using var group = ChildProcesses.Leftovers(shell, AgentSession.LeftBehind);
+        Process? tail = null;
+        try
+        {
+            var until = DateTime.UtcNow.AddSeconds(15);
+            while (tail is null && DateTime.UtcNow < until)
+            {
+                try { if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out var id)) tail = Process.GetProcessById(id); }
+                catch (Exception e) when (e is IOException or ArgumentException) { }
+                if (tail is null) Thread.Sleep(100);
+            }
+            Assert.NotNull(tail);
+            Assert.Equal("tail", tail.ProcessName);
+            Thread.Sleep(500);
+
+            shell.Kill(entireProcessTree: true); // as Claude Code ends a Bash call, and as the session's exit ends the rest
+            shell.WaitForExit(5000);
+            Thread.Sleep(500);
+            Assert.False(tail.HasExited); // the leak: the tree kill missed it
+
+            group.Dispose();
+
+            Assert.True(tail.WaitForExit(5000), "the orphaned tail -f is still running after its session ended");
+        }
+        finally
+        {
+            try { if (tail is { HasExited: false }) tail.Kill(); } catch (Exception) { } // its grep then reads the end and goes
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
 }

@@ -296,12 +296,24 @@ public sealed class AgentSession : IAsyncDisposable
     /// its test host) and the Android emulator (its qemu, headless or not), with whatever those started. One night agents
     /// left an emulator and debug copies running after they were done; they lived on until Darg closed, and with the
     /// emulator leaking, Windows ran out of memory and the PC bluescreened. Not everything an agent started: a daemon
-    /// its tools start for every session to share (claude-draw, Forge) must outlive it. Tests add a name of their own.</summary>
+    /// its tools start for every session to share (claude-draw, Forge) must outlive it. Tests add a name of their own.
+    ///
+    /// Also the pipeline programs of Git Bash (WOR-0312): a stage of an agent's Bash command has no live parent (see
+    /// <see cref="ChildProcesses.Leftovers"/>), so Claude Code ending the command misses it, and one that never ends by
+    /// itself lives on: a Monitor's `tail -f log | grep` ran 15 hours after its agent. Still running once the session
+    /// has ended, none of these is anyone's daemon. Not bash or sh, which may be what a daemon was started under.</summary>
     public static Func<string, bool> LeftBehind { get; set; } = name =>
         name.Equals("Darg.Desktop.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Darg.Desktop.Tests.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("emulator.exe", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("qemu-system-", StringComparison.OrdinalIgnoreCase);
+        name.StartsWith("qemu-system-", StringComparison.OrdinalIgnoreCase) ||
+        PipelinePrograms.Contains(name);
+
+    static readonly HashSet<string> PipelinePrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "tail.exe", "sleep.exe", "cat.exe", "tee.exe", "grep.exe", "head.exe", "sed.exe", "gawk.exe", "awk.exe",
+        "sort.exe", "uniq.exe", "wc.exe", "cut.exe", "tr.exe", "less.exe", "yes.exe",
+    };
     readonly StringBuilder _stderr = new();
     readonly TokenTally _tally = new(); // the process's token totals, so each turn's own use is known (WOR-0249)
     // what's sent goes through a queue written on a thread of its own: a write to stdin blocks until the child reads,

@@ -339,3 +339,56 @@ constant strings, built per start but trivially.
 Order to take them: 1 and 2 together (the start path), then 3 and 5 (the turn-end burst), then 4, 6, 7, 8, and 9
 before the first project's `.darg` goes on its branch. Measure again with `per-agent-counts.ps1` and `by-agents.py`;
 WOR-0315 (how many agents Darg can run before something breaks) reads the same numbers.
+
+## What the piles in Task Manager are (2026-12-05, WOR-0312)
+
+After WOR-0293 no hook starts bash, yet Task Manager still showed 35 bash, 55 conhost, 18 CefViewWing, 7 grep, 6 tail
+and 4 head beside 14 claude. Counted again at 17:05 with 15 claude running, then at 17:25 with 18 claude, using
+`pwsh -NoProfile -File tools/perf/process-census.ps1`. The script walks each process's live parents to a cause, and
+follows a Git Bash program that has no Windows parent through Git Bash's own process table (`ps -e`, which keeps the
+cygwin parent across an exec) back to its bash. Every process was accounted for. All but two were live work:
+
+| process | count (17:05 / 17:25) | parent | cause | leaked? |
+|---|---|---|---|---|
+| bash.exe | 35 / 62 | claude.exe | **An agent's Bash call that is still running.** Claude Code starts Git's `bin/bash.exe`, a small launcher, which starts `usr/bin/bash.exe`, which forks one more bash per pipeline stage that runs a Windows program (it waits on that program). So `pwsh tools/test.ps1 \| tail -30` is 3 bash for as long as the suite runs. At 17:05, 12 agents had a test run going in the foreground at once, most waiting for one of `test.ps1`'s two slots (WOR-0299). None came from hooks. | no |
+| grep.exe, head.exe, tail.exe, sleep.exe | 7, 5, 5, 0 / 6, 2, 2, 12 | none alive | **The later stages of those same pipelines** (`\| grep -E "Passed!\|Failed!" \| head -5`), and the `sleep 5` of `until grep -q …; do sleep 5; done` waits. Git Bash runs a stage by forking a bash that then execs the program, and that forked bash's Windows process exits once the program starts. So the program's parent id names a dead process, which reads as an orphan in Task Manager. Each one traced back to a live Bash call. | all but one pair: a Monitor's `tail -f …/wor-0279/…test.log \| grep --line-buffered …`, started at 02:16, with its worktree deleted. It had run for 15 hours and used 54 s of CPU when it was ended. |
+| conhost.exe | 58 / 86 | claude.exe (15 / 18), the usr/bin bash of each Bash call (12 / 25), StreamDock's node plugins (13 + 3), dotnet build nodes and test hosts, cmd of each PowerShell call, services (Sunshine, Jellyfin, Google Drive) | Windows gives every console program started without a console a hidden one of its own. Darg starts claude with no window, so each claude has one; Claude Code starts each shell the same way. About 1.5 MB private each (87 MB for 60). | no |
+| CefViewWing.exe | 18 / 18 | StreamDock.exe | **StreamDock's embedded Chromium**, nothing to do with Darg or Claude: 1 GPU process, 3 utility, and 14 renderers, one per HTML page its plugins keep open (12 of its installed plugins are HTML: clocks, calendar, weather, memo, screensaver and others that came with it). Running since StreamDock started (12-04 17:31), 554 MB private in all. Two animated clock renderers had used 156 s and 99 s of CPU in a day. | no |
+
+**The leak, and why parent-following missed it.** Claude Code ends a Bash call, and its session's exit ends what
+remains, by killing the shell's process tree, and a tree follows parent ids. Darg's own `ChildProcesses.Leftovers`
+also follows parent ids (every 300 ms). An exec'd pipeline stage has no live parent, so neither one reaches it. A stage
+that ends by itself (grep reaching the end of its input, head, `sleep 5`) does no harm. One that never ends, such as
+`tail -f`, a Monitor's usual shape, lives on until something kills it. Darg's kill-on-close job didn't end it at
+Darg's 15:21 restart either: the msys2 runtime asks to break away from its job whenever that job allows it (a
+workaround for Windows' compatibility assistant, in `winsup/cygwin/spawn.cc`), and Darg's job allows it for the
+updater. So every bash an agent starts, and everything that bash runs, leaves Darg's job. A real `claude -p` run
+reproduced the leak: claude exited and its `tail -f` kept running.
+
+**Fixed in Darg** (`ChildProcesses.Leftovers`, `AgentSession.LeftBehind`):
+
+- Each agent session's claude.exe now also goes in a job of its own that only records who belongs. It has no limits,
+  is never ended as a whole, and doesn't allow breaking away. Windows keeps a process in its creator's job whatever
+  happens to the creator, so an orphaned stage is still a member. As the innermost job, this is the one Cygwin asks
+  about, so Git Bash stops breaking away: it stays in the session's job and in Darg's kill-on-close job too.
+- When the session ends, members whose name `LeftBehind` picks are ended. That now includes Git Bash's pipeline
+  programs (tail, sleep, cat, tee, grep, head, sed, awk, sort, uniq, wc, cut, tr, less, yes): once the session has
+  ended, none of them is anyone's daemon. bash and sh are left out, because a daemon may have been started under one.
+  Daemons (claude-draw, Forge) still outlive the session.
+- Checked: `ChildProcessesTests.A_pipeline_stage_Git_Bash_ran_outlives_a_tree_kill_and_ends_with_its_session` runs a
+  `tail -f` stage, kills the shell's tree as Claude Code does (tail survives), then ends the session's group (tail
+  goes). It fails with the job taken out, and fails if breaking away is allowed. A real `claude -p` running its Bash
+  tool inside a job that refuses breakaway worked, and its bash, sleep and tail were members.
+
+**Not changed, with why:**
+
+- Three bash and a conhost per running Bash call are Git Bash's and Claude Code's design. They last only as long as
+  the call, and cost about 5 MB of private memory each. Pointing Claude Code at `usr/bin/bash.exe` directly
+  (`CLAUDE_CODE_GIT_BASH_PATH`) would save one bash per call, but it skips the launcher's PATH and MSYSTEM setup, which
+  is too risky for 5 MB.
+- A conhost per claude: starting claude detached from any console instead would give every console program it starts
+  (each hook's PowerShell, git, bash) a conhost of its own, which is more of them, not fewer.
+- CefViewWing is StreamDock's. Removing the HTML plugins that aren't on any key, in StreamDock's own plugin
+  manager, would remove a renderer each (about 15 to 50 MB). That is the person's setup, not Darg's.
+- The PowerShell tool's pipelines run in Microsoft Store pwsh, whose children go into its package's job. Those are
+  still covered only by parent-following (WOR-0170), as before.

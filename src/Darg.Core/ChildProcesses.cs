@@ -48,8 +48,27 @@ public static class ChildProcesses
     /// <summary>Watches what a process starts and, on Dispose, ends what is still running of it whose exe name
     /// <paramref name="ends"/> picks, with whatever those started; the process itself and the rest are left alone. An agent
     /// session's (WOR-0170): the copies of Darg and the emulators an agent left running go when it does, but not a daemon
-    /// its tools started for every session to share (claude-draw, Forge), which a job would end too. Windows only.</summary>
-    public static ProcessGroup Leftovers(System.Diagnostics.Process started, Func<string, bool> ends) => new(started, IntPtr.Zero, ends);
+    /// its tools started for every session to share (claude-draw, Forge), which a job would end too. Windows only.
+    ///
+    /// The watching misses a program Git Bash runs as a pipeline stage (WOR-0312): bash forks a copy of itself that execs
+    /// the program, and that copy's Windows process exits as the program starts, usually before a look has seen it, so
+    /// the program's parent id names nobody (and a tree kill, Claude Code's included, misses it too). A Monitor's
+    /// `tail -f log | grep` outlived its agent by 15 hours that way. So the process is also put in a job of its own that
+    /// only says who belongs (no limits, never ended as a whole, breaking away allowed): Windows keeps a process in its
+    /// creator's job whatever becomes of the creator, and Dispose ends the members <paramref name="ends"/> picks too.</summary>
+    public static ProcessGroup Leftovers(System.Diagnostics.Process started, Func<string, bool> ends)
+    {
+        var g = new ProcessGroup(started, IntPtr.Zero, ends);
+        if (OperatingSystem.IsWindows())
+            try
+            {
+                var job = MembershipJob();
+                if (AssignProcessToJobObject(job, started.Handle)) g.Members = job;
+                else CloseHandle(job);
+            }
+            catch (Exception) { } // a job refused: the watching still covers what it sees
+        return g;
+    }
 
     /// <summary>How often groups look for new descendants: often enough to see a shell that lives a moment
     /// (Store pwsh takes longer than this to start) before it lets go of what it started. Each look notes every process
@@ -70,6 +89,8 @@ public static class ChildProcesses
         readonly Dictionary<int, int> _missing = [];
         const int ForgetAfter = 20;
         bool _disposed;
+        /// <summary>A job that only records who belongs (see <see cref="Leftovers"/>); never terminated.</summary>
+        internal IntPtr Members;
 
         internal ProcessGroup(System.Diagnostics.Process process, IntPtr job, Func<string, bool>? ends)
         {
@@ -119,6 +140,21 @@ public static class ChildProcesses
                 Learn(Snapshot()); // a last look, for what started since the last
             }
             if (_job != IntPtr.Zero) { TerminateJobObject(_job, 1); CloseHandle(_job); _job = IntPtr.Zero; }
+            if (Members != IntPtr.Zero)
+            {
+                // what the watching never linked to the process (an orphaned pipeline stage) is still in its job
+                var ids = JobMembers(Members);
+                CloseHandle(Members);
+                Members = IntPtr.Zero;
+                if (ids.Count > 0)
+                {
+                    var now = Snapshot().ToDictionary(s => s.Id);
+                    lock (_seen)
+                        foreach (var id in ids)
+                            if (id != _root && !_seen.ContainsKey(id) && now.TryGetValue(id, out var s) && StartTime(id) is { } start)
+                                _seen[id] = (start, s.Parent, s.Name);
+                }
+            }
             if (_ends is null) try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch (Exception) { }
             Dictionary<int, (long Start, int Parent, string Name)> seen;
             lock (_seen) { _disposed = true; seen = new(_seen); _seen.Clear(); }
@@ -297,6 +333,45 @@ public static class ChildProcesses
         return job;
     }
 
+    /// <summary>A job with no limits at all, only for knowing who belongs. Not even breaking away: Cygwin (Git Bash and
+    /// every program of its usr/bin) asks to break away from its job whenever that job allows it (msys2-runtime's
+    /// spawn.cc, a workaround for Windows' compatibility assistant), so with it allowed bash and all it ran left this job,
+    /// and Darg's own kill-on-close job too, which allows it for <see cref="StartOutsideJob"/>; that is how a tail -f
+    /// outlived a restart of Darg (WOR-0312). As the innermost job this one is what Cygwin asks about, so they stay.</summary>
+    static IntPtr MembershipJob()
+    {
+        var job = CreateJobObject(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) throw new Win32Exception();
+        return job;
+    }
+
+    /// <summary>The ids of the processes in a job now (its nested jobs' too).</summary>
+    static List<int> JobMembers(IntPtr job)
+    {
+        for (var room = 256; room <= 65536; room *= 4)
+        {
+            var size = 8 + room * IntPtr.Size; // two DWORD counts, then the ids (ULONG_PTR each)
+            var ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (QueryInformationJobObject(job, JobObjectBasicProcessIdList, ptr, (uint)size, IntPtr.Zero))
+                {
+                    var listed = Marshal.ReadInt32(ptr, 4);
+                    var ids = new List<int>(listed);
+                    for (var i = 0; i < listed; i++) ids.Add((int)Marshal.ReadIntPtr(ptr, 8 + i * IntPtr.Size));
+                    return ids;
+                }
+                if (Marshal.GetLastWin32Error() != ERROR_MORE_DATA) return [];
+            }
+            finally { Marshal.FreeHGlobal(ptr); }
+        }
+        return [];
+    }
+
+    const int JobObjectBasicProcessIdList = 3, ERROR_MORE_DATA = 234;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length, IntPtr returnLength);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool TerminateJobObject(IntPtr job, uint exitCode);
     [DllImport("kernel32.dll", SetLastError = true)]
