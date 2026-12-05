@@ -301,14 +301,14 @@ public static partial class ReportStore
             $"{FileFor("-qa")} so I can triage this from Reports; Darg lists it as unread and keeps this agent, for me to talk to about what I find. " +
             $"It starts with these properties between --- lines: status: qa, {props}. Below them, three short sections: " +
             "## Changed (what you changed, in a few lines), ## Look at (what to try and what to look for; the How to check section has the detail), " +
-            "## Checked (what you verified yourself and how, and what you could not check). " + ReportMedia + " " +
+            "## Checked (what you verified yourself and how, and what you could not check), and, only if you made follow-up cards, ## Left (the id of each and what it is for). " + ReportMedia + " " +
             "Otherwise, when you are confident it is done and verified, move the card to done yourself: " +
             "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
             "and move its id into that column in board.json's order. Then, as the very last thing you do (after any merge, so the commit ids are final), " +
             $"write a short report to {FileFor("")} for me to read later; Darg lists it under Reports as unread " +
             "and forgets this agent once your turn ends, so the report is what I will see of this work. " +
             $"It starts with these properties between --- lines: {props}. Below them, three short sections: ## Asked (the problem, in a sentence or two), " +
-            "## Done (what you changed and how you checked it), ## Left (anything not done, or None). " + ReportMedia + " " +
+            "## Done (what you changed and how you checked it), ## Left (anything not done, each with the id of the follow-up card you made for it, or None). " + ReportMedia + " " +
             "If the card asked you to look into something, find something out or answer a question, and you changed no code, the report is the finding: " +
             $"write it to {FileFor("")} as above but with status: investigation as its first property (Asked is the question, Done is what you found and how, Left is what is still unknown, or None), then move the card to done. " +
             Cnr(FileFor("")) + " " +
@@ -334,17 +334,18 @@ public static partial class ReportStore
 
     /// <summary>The prompt for Work on a card already in the QA column: not more work, but getting the result
     /// in front of the person. Free of double quotes, angle brackets, ampersands and pipes.</summary>
-    public static string CheckPrompt(string projectName, Card card, string file, string? worktrees = null) =>
+    public static string CheckPrompt(string projectName, Card card, string file, string? worktrees = null, string? projectId = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want to try it, not have it changed. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then get it running for me: build and start the app (or open the page, or run the command) from the branch or commit " +
         "the card names, in a git worktree of its own if that is not what the main folder is on, and leave it running. Say in one message what is running, " +
         "from which commit, and what to look at. Change no code and don't move the card. If something won't build or the How to check section is missing, say so plainly." +
-        (worktrees is null ? "" : " " + QaWorktrees.Rule(worktrees));
+        (worktrees is null ? "" : " " + QaWorktrees.Rule(worktrees)) +
+        (projectId is null ? "" : " " + FollowUpCards.QaRules(projectId, card.Id));
 
     /// <summary>The prompt for Run QA on a card in QA (WOR-0108): the agent does the checking itself, from the How to check
     /// section, and reports what passed and what didn't. Free of double quotes, angle brackets, ampersands and pipes.</summary>
-    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null) =>
+    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want you to QA it for me, not change it. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then do the checking yourself as far as you can: build it from the branch or commit the card names " +
@@ -353,6 +354,7 @@ public static partial class ReportStore
         "a throwaway instance, fake agents, moving a card by editing its file and board.json, UI Automation) and write a script or test where none exists. " +
         (worktrees is null ? "" : QaWorktrees.Rule(worktrees) + " ") +
         TestSuite + " " +
+        (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
         "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +
         (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and move its id into that column in board.json's order; " : "everything passed: leave it where it is; ") +

@@ -309,4 +309,26 @@ public class ReportStoreTests
         }
         Assert.DoesNotContain(".claude/worktrees/qa", ReportStore.QaRunPrompt("Darg", card, "x.md"));
     }
+
+    [Fact] // WOR-0303: leftovers become follow-up cards in the agent's project, listed in its report
+    public void Follow_up_card_rules_name_the_project_and_card_and_stay_command_line_safe()
+    {
+        var card = new Card("WOR-0303", "follow-ups", "QA Ready", "", "Task", [], "x.md", "");
+        var rules = FollowUpCards.Rules("darg", card.Id);
+        Assert.Contains("project: darg", rules);
+        Assert.Contains("$DARG_API/new-card", rules);
+        Assert.Contains("follow-up from WOR-0303", rules);
+        Assert.Contains("make none", rules); // finishing everything makes none
+        Assert.Contains(TicketQuality.Shape, rules); // new-card refuses a description under amber
+        foreach (var p in new[] { ReportStore.CheckPrompt("Darg", card, "x.md", null, "darg"), ReportStore.QaRunPrompt("Darg", card, "x.md", "Done", "Attention", "Rework", null, "darg") })
+        {
+            Assert.Contains(FollowUpCards.QaRules("darg", card.Id), p);
+            Assert.DoesNotContain("\"", p);
+            foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
+        }
+        Assert.DoesNotContain("new-card", ReportStore.QaRunPrompt("Darg", card, "x.md")); // no project, no rule
+        var report = ReportStore.Rules("r", card, "QA Ready", "a1");
+        Assert.Contains("## Left (anything not done, each with the id of the follow-up card you made for it, or None)", report);
+        Assert.Contains("only if you made follow-up cards, ## Left", report);
+    }
 }

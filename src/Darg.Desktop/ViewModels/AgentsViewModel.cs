@@ -1069,9 +1069,10 @@ public partial class AgentsViewModel : ObservableObject
     /// (<see cref="CardBranch"/>) and how to decide on, and use, a worktree of its own.</param>
     /// <param name="finish">What to do when the work is finished (<see cref="ReportStore.Rules"/>: QA or done and a report);
     /// null: move the card to done.</param>
+    /// <param name="projectId">The project's id, for the follow-up cards it makes with the API's new-card (<see cref="FollowUpCards"/>); null: none asked for.</param>
     /// <param name="blockers">Lines naming the cards it waits on, their columns and newest reports (<see cref="BlockedStart.PromptLines"/>).</param>
     public static string CardPrompt(string projectName, Card card, string file, IReadOnlyList<string>? alongside = null, string? repo = null, string? commits = null,
-        string? finish = null, IReadOnlyList<string>? blockers = null, IReadOnlyList<string>? plan = null)
+        string? finish = null, IReadOnlyList<string>? blockers = null, IReadOnlyList<string>? plan = null, string? projectId = null)
     {
         var lines = new List<string> { $"Work on this card from the {projectName} board.", "", $"{card.Id}: {card.Title}" };
         if (card.IsBug) lines.Add("Type: Bug. First check it still happens (if it doesn't, see CNR below). Find the cause before changing anything, and add a test that fails without the fix where one can be written.");
@@ -1088,6 +1089,8 @@ public partial class AgentsViewModel : ObservableObject
                   "When the work is finished and pushed, move the card to done yourself: " +
                   "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
                   "and move its id into that column in board.json's order. Leave the card where it is while work is left."));
+        // WOR-0303: what it leaves undone becomes backlog cards, named in its report (or, in a flow, its last message)
+        if (projectId is not null) lines.Add(FollowUpCards.Rules(projectId, card.Id));
         // WOR-0248: a card that can't start yet for a reason that isn't a card is marked blocked by its agent, and Darg does the rest
         lines.Add(CardWait.Rules(file));
         if (commits is not null) lines.Add(commits + " This is Darg's rule for that folder and wins over any general one.");

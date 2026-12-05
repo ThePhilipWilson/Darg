@@ -1169,7 +1169,7 @@ public partial class ProjectViewModel : ObservableObject
                 IReadOnlyList<string>? plan;
                 using (StallWatch.Shared.Section("CardPrompt.Plan"))
                     plan = PlanStore.FolderFor(Config) is { } pf && PlanRules.PlanOf(PlanStore.ListKept(pf), card.Id) is { } pd ? PlanRules.Prompt(pd.File, card.Id) : null;
-                return AgentsViewModel.CardPrompt(Name, card, file, others, repo, commits, finish, blockers, plan);
+                return AgentsViewModel.CardPrompt(Name, card, file, others, repo, commits, finish, blockers, plan, Config.Id);
             }
             // what picks a card agent's model profile: the card's words, type and labels, not the house rules around them
             static AgentJob CardJob(Card card) => new(JobKinds.Card, $"{card.Title}\n\n{card.Description}".Trim(), card.Type, card.Labels);
@@ -1184,7 +1184,7 @@ public partial class ProjectViewModel : ObservableObject
                 var inQa = Board.InQa(card);
                 // a card QA sent to needs more work: its agent is reworking it, so its return to QA runs QA (WOR-0115)
                 var purpose = inQa ? AgentPurposes.Qa : Board.InRework(card) ? AgentPurposes.Rework : AgentPurposes.Work;
-                Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file, QaWorktrees.FolderFor(CardFolder(card), id)) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
+                Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file, QaWorktrees.FolderFor(CardFolder(card), id), Config.Id) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
                 if (show) Section = Section.Agents;
             };
             // Run QA (WOR-0108): an agent checks the card from its How to check section; the board stays showing
@@ -1192,7 +1192,7 @@ public partial class ProjectViewModel : ObservableObject
             {
                 if (Agents.QaRunningFor(card.Id)) return;
                 var id = AgentsViewModel.NewId();
-                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id)), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
+                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id), Config.Id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
                 // the button comes back once the QA agent's turn ends: the board reads its state again
                 if (Agents.Find(id) is { } qa)
                     qa.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentViewModel.State)) Board.ReloadAll(); };
