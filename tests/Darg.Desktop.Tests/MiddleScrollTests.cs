@@ -47,6 +47,7 @@ public class MiddleScrollTests
         var sv = list.GetVisualAncestors().OfType<ScrollViewer>().First();
         var auto = MiddleScroll.Of(sv);
         Assert.NotNull(auto);
+        Assert.False(auto!.Ticking, "no timer runs before a middle click (a running one kept the window alive)");
         await app.Until(() => sv.Offset.Y > 0 && sv.Offset.Y >= sv.Extent.Height - sv.Viewport.Height - 2, "the chat to open at its end");
 
         var top = (TopLevel)app.Window;
@@ -57,7 +58,8 @@ public class MiddleScrollTests
         top.MouseDown(At(0), MouseButton.Middle);
         top.MouseUp(At(0), MouseButton.Middle);
         await DargApp.Settle(100);
-        Assert.True(auto!.Active, "a middle click starts autoscroll");
+        Assert.True(auto.Active, "a middle click starts autoscroll");
+        Assert.True(auto.Ticking);
         var still = sv.Offset.Y;
         await DargApp.Settle(150);
         Assert.Equal(still, sv.Offset.Y, 1);
@@ -86,6 +88,7 @@ public class MiddleScrollTests
         top.MouseUp(At(100), MouseButton.Left);
         await DargApp.Settle(50);
         Assert.False(auto.Active, "a click ends autoscroll");
+        Assert.False(auto.Ticking, "the timer stops with it");
         var stopped = sv.Offset.Y;
         await DargApp.Settle(200);
         Assert.Equal(stopped, sv.Offset.Y, 1);
@@ -118,6 +121,7 @@ public class MiddleScrollTests
         top.MouseUp(At(80), MouseButton.Middle);
         await DargApp.Settle(50);
         Assert.False(auto.Active, "letting go after a drag ends autoscroll");
+        Assert.False(auto.Ticking);
         Assert.Equal("", app.Crashes());
     }
 }

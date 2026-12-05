@@ -43,13 +43,19 @@ public sealed class MiddleScroll
     MiddleScroll(ScrollViewer sv)
     {
         _sv = sv;
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => Tick());
+        // made stopped: the constructor that takes a callback starts the timer at once, which kept every chat ticking
+        // 66 times a second and its window alive after closing (QA, WOR-0310); it runs only between Start and Stop
+        _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
+        _timer.Tick += (_, _) => Tick();
         sv.AddHandler(InputElement.PointerPressedEvent, Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         sv.DetachedFromVisualTree += (_, _) => Stop();
     }
 
     /// <summary>Whether it is scrolling (or waiting at the point for the pointer to move).</summary>
     public bool Active => _top is not null;
+
+    /// <summary>Whether its frame timer runs: only while <see cref="Active"/>, so an idle chat costs nothing and holds nothing.</summary>
+    public bool Ticking => _timer.IsEnabled;
 
     /// <summary>The point it scrolls from, in the viewer's coordinates.</summary>
     public Point Origin => _origin;
