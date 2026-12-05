@@ -31,6 +31,33 @@ public partial class BoardViewModel
     /// <summary>How many passes have landed (for the tests: several agents ending at once make one or two, not one each).</summary>
     public int Passes { get; private set; }
 
+    /// <summary>The root's: how many passes have begun reading, and who waits for a pass (WOR-0305), each with the number of
+    /// the first pass that will do (one begun after it asked).</summary>
+    int _passesBegun;
+    readonly List<(int Pass, TaskCompletionSource Done)> _passWaiters = [];
+
+    /// <summary>A pass begun from now (one reading already may have listed the boards before a change the caller must see),
+    /// asked for and waited on: it reads on a pool thread and the task ends once it has landed on the UI thread. Ends at once,
+    /// changing nothing, if the section is closed meanwhile.</summary>
+    Task NextPass()
+    {
+        var root = Root;
+        if (root._disposed) return Task.CompletedTask;
+        // run what waits after the landing, not inside it (its StallWatch section is the pass's)
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        root._passWaiters.Add((root._passesBegun + 1, done));
+        root.ReloadLater();
+        return done.Task;
+    }
+
+    /// <summary>The root's: the waiters a landed pass numbered <paramref name="pass"/> satisfies (all of them when closing).</summary>
+    void PassDone(int pass)
+    {
+        var ready = _passWaiters.Where(w => w.Pass <= pass).ToList();
+        _passWaiters.RemoveAll(w => w.Pass <= pass);
+        foreach (var w in ready) w.Done.TrySetResult();
+    }
+
     /// <summary>Read every board off the UI thread and apply them all at once (see the class summary). Cheap to call often:
     /// calls while a pass reads make one more pass, not one each.</summary>
     public void ReloadLater()
@@ -39,12 +66,13 @@ public partial class BoardViewModel
         if (root._reading) { root._readAgain = true; return; }
         root._reading = true;
         root._readAgain = false;
+        var pass = ++root._passesBegun;
         var rows = root.Rows.Where(r => r.Folder is not null).Select(r => new RowRead(r, r.Folder!, r._gen)).ToList();
         var boards = _project.Boards;
         var passAt = Volatile.Read(ref root._blockEvents); // watcher events before this are in what the pass reads
         var stamps = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
         _ = Task.Run(() => Read(rows, boards, stamps))
-            .ContinueWith(t => Dispatcher.UIThread.Post(() => root.Landed(rows, t, stamps, passAt)), TaskScheduler.Default);
+            .ContinueWith(t => Dispatcher.UIThread.Post(() => root.Landed(rows, t, stamps, passAt, pass)), TaskScheduler.Default);
     }
 
     sealed class RowRead(BoardViewModel row, string folder, int gen)
@@ -85,10 +113,10 @@ public partial class BoardViewModel
 
     /// <summary>The pass has read: on the UI thread, every row still showing the board it read takes it, the lists are
     /// drawn, and <see cref="Reloaded"/> is raised once.</summary>
-    void Landed(List<RowRead> rows, Task<ProjectBoards> read, IReadOnlyDictionary<string, (DateTime, long)> stamps, int passAt)
+    void Landed(List<RowRead> rows, Task<ProjectBoards> read, IReadOnlyDictionary<string, (DateTime, long)> stamps, int passAt, int pass)
     {
         _reading = false;
-        if (_disposed) return;
+        if (_disposed) { PassDone(int.MaxValue); return; }
         using (StallWatch.Shared.Section("Board.Reload"))
         {
             if (read.IsFaulted) Status = $"Couldn't read the boards: {read.Exception?.GetBaseException().Message}";
@@ -111,6 +139,7 @@ public partial class BoardViewModel
             if (!read.IsFaulted) { Reloaded?.Invoke(); SweepWaits(); } // WOR-0248: blocked cards back to the backlog, ended waits cleared
             Editor?.RefreshSendBack();
         }
+        PassDone(pass); // starts waiting on this pass go on (WOR-0305), each after this landing has run
         if (_readAgain) ReloadLater();
     }
 

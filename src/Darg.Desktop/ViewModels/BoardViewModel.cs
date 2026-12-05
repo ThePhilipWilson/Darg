@@ -685,13 +685,15 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// folder; each is told which other cards are being worked on beside it. The board stays showing, and each
     /// card shows its agent's state.</summary>
     [RelayCommand]
-    void WorkOnPicked()
+    async Task WorkOnPicked()
     {
+        if (!Root.Rows.Any(r => r.Tiles().Any(c => c.IsPicked && c.CanStart))) return;
+        // a picked card with an open blocker is left out and named (WOR-0173); Work on alone on it asks instead. The boards
+        // as they are now, read off the UI thread when one changed (WOR-0305); the picks are taken after
+        await BlockersFresh(Root.Rows.SelectMany(r => r.Tiles().Where(c => c.IsPicked && c.CanStart).Select(c => c.Card)));
         var picked = Root.Rows.Select(r => (Row: r, Cards: r.Tiles().Where(c => c.IsPicked && c.CanStart).Select(c => c.Card).ToList()))
             .Where(p => p.Cards.Count > 0).ToList();
         if (picked.Count == 0) return;
-        // a picked card with an open blocker is left out and named (WOR-0173); Work on alone on it asks instead
-        BlockersFresh(picked.SelectMany(p => p.Cards));
         var split = picked.Select(p => { var (free, blocked) = p.Row.SplitBlocked(p.Cards, force: false); return (p.Row, Free: free, Blocked: blocked); }).ToList();
         var all = split.SelectMany(p => p.Free).Select(c => c.Id).ToList();
         foreach (var (row, free, blocked) in split)
@@ -745,12 +747,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>Start agents on cards of the boards showing by id, together, as ▶ Work on N does (the API's work-on
     /// with several cards), each on its own board. Cards that already have an agent are left out. Says what was started.</summary>
-    public string WorkOnCards(IReadOnlyList<string> ids, bool force = false)
+    public async Task<string> WorkOnCards(IReadOnlyList<string> ids, bool force = false)
     {
         if (Root._board is null) return "No board is showing.";
+        if (Root.CardsByRow(ids).Count == 0) return NoneToStart;
+        // as things are now, not as of the last reload: blockers from their files (WOR-0304), boards off the UI thread (WOR-0305)
+        await BlockersFresh(Root.CardsByRow(ids).SelectMany(p => p.Cards));
         var byRow = Root.CardsByRow(ids);
-        if (byRow.Count == 0) return "None of those cards is on the board without an agent and outside Done (a card in Done must be moved out first).";
-        BlockersFresh(byRow.SelectMany(p => p.Cards)); // as things are now, not as of the last reload
+        if (byRow.Count == 0) return NoneToStart;
         var split = byRow.Select(p => { var (free, blocked) = p.Row.SplitBlocked(p.Cards, force); return (p.Row, Free: free, Blocked: blocked); }).ToList();
         if (split.All(p => p.Free.Count == 0))
             throw new ApiError("Started nothing: " + string.Join(" ", split.SelectMany(p => p.Blocked).Select(b => BlockedStart.Refusal(b.Id, b.Open))));
@@ -761,6 +765,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             else said.Add("Started nothing on " + row.SelectedBoard + "; " + BlockedStart.LeftOut(blocked));
         return string.Join(" ", said.Where(x => x.Length > 0));
     }
+
+    const string NoneToStart = "None of those cards is on the board without an agent and outside Done (a card in Done must be moved out first).";
 
     /// <summary>Improve agents on cards of the boards showing by id, one each, as ✦ Improve N does (the API's
     /// improve-card with several cards), each on its own board. Cards with an agent at work are left out. Says what was started.</summary>
@@ -841,22 +847,24 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>The API's work-all / qa-all: what the working column's ▶ Work All (backlog included, WOR-0218) or the QA
     /// column's 🧪 QA Run All would do.</summary>
-    public string StartBulk(BulkStart.Kind kind, bool force = false)
+    public Task<string> StartBulk(BulkStart.Kind kind, bool force = false)
     {
         if (_board is not null && BulkStart.ButtonList(kind, _board.Columns) is { } list) return StartBulk(list, force);
         _notice = kind == BulkStart.Kind.Qa ? "Nothing to QA: this board has no QA column" : "Nothing to start: this board has no column to work in";
         Apply();
-        return _notice;
+        return Task.FromResult(_notice);
     }
 
     /// <summary>Work All / QA Run All (WOR-0125): start every card the list's button counts, at once, the board staying on
     /// screen. Work All moves backlog and To Do cards to In Progress as Work on does, and tells each agent the others beside
     /// it. What started and what didn't goes in the status line, with no dialog per card. Returns that line. Work All leaves
     /// out cards with an open blocker and names them (WOR-0173), unless <paramref name="force"/> (the API's).</summary>
-    public string StartBulk(string listId, bool force = false)
+    public async Task<string> StartBulk(string listId, bool force = false)
     {
+        // as things are now: a blocker may have reached QA on a board this one hasn't reloaded for (read off the UI thread
+        // when the watcher saw a change, WOR-0305; only Work All looks at blockers)
+        if (BulkKindOf(listId) == BulkStart.Kind.Work) await BlockersFresh(BulkCandidates(listId).Select(c => c.Card));
         var kind = BulkKindOf(listId);
-        BlockersFresh(kind == BulkStart.Kind.Work ? BulkCandidates(listId).Select(c => c.Card) : null); // as things are now: a blocker may have reached QA on a board this one hasn't reloaded for
         // force is for blockers (WOR-0173); a busy agent is never forced past (WOR-0272): Run QA on the one card does that
         var cards = (force && kind == BulkStart.Kind.Work ? BulkCandidates(listId) : BulkCards(listId)).Select(c => c.Card).ToList();
         List<(string Id, IReadOnlyList<BlockerState> Open)> blocked = force ? [] : BulkBlocked(listId);
@@ -1163,13 +1171,31 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// the first column) if it was waiting in the backlog or the first column, and the agent opens. A card with an open
     /// blocker (WOR-0173) asks on its tile first, "Blocked by WOR-0172, In Progress. Start anyway?", unless
     /// <paramref name="force"/> (its Start anyway).</summary>
-    public void StartWork(CardViewModel card, bool force = false)
+    public Task StartWork(CardViewModel card, bool force = false)
+    {
+        // the card's blockers are read from their files (WOR-0304); a check against boards changed since the last pass waits
+        // for a pass read off the UI thread (WOR-0305);
+        // else it all happens in this call, as before
+        if (!force && card.Card.HasBlockers && !InQa(card.Card) && WorkRefusal(card.Id) is null
+            && BlockersFresh([card.Card]) is { IsCompleted: false } reading)
+            return StartWorkFresh(card, reading);
+        StartWorkNow(card, force);
+        return Task.CompletedTask;
+    }
+
+    async Task StartWorkFresh(CardViewModel card, Task reading)
+    {
+        await reading;
+        StartWorkNow(card, force: false); // asks again whether an agent started on it meanwhile
+    }
+
+    void StartWorkNow(CardViewModel card, bool force)
     {
         // WOR-0283: never beside a live agent, a QA one above all (force is for blockers, not this); a tile built before the
         // agent started may still offer the button
         if (WorkRefusal(card.Id) is { } busy) { _notice = busy; Apply(); return; }
         // in QA, Work on only gets the result running to try: nothing new is built, so a blocker doesn't hold it
-        if (!force && !InQa(card.Card) && OpenBlockers(card.Card, fresh: true) is { Count: > 0 } open)
+        if (!force && !InQa(card.Card) && OpenBlockers(card.Card) is { Count: > 0 } open)
         {
             _asking = (card.Id, BlockedStart.Question(open));
             card.BlockedAsk = _asking.Value.Text;
@@ -1189,14 +1215,17 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         card.BlockedAsk = null;
     }
 
-    /// <summary>The card's blockers still holding it up (WOR-0173): on any of the project's boards and not yet in QA or done.
-    /// <paramref name="fresh"/> first reads again any board changed on disk since it was read (before starting anything),
-    /// rather than trust the kept lookup (<see cref="BlockIndex"/>, which a board changing updates only after a short wait).</summary>
-    public IReadOnlyList<BlockerState> OpenBlockers(Card card, bool fresh = false)
+    /// <summary>The card's blockers still holding it up (WOR-0173): on any of the project's boards and not yet in QA or done,
+    /// as the kept lookup has them (<see cref="BlockIndex"/>, which a board changing updates only after a short wait).</summary>
+    public IReadOnlyList<BlockerState> OpenBlockers(Card card) => card.HasBlockers ? Blockers.Open(card, BlockIndex()) : [];
+
+    /// <summary><see cref="OpenBlockers"/> with the boards as they are now (before starting anything): when the watcher saw
+    /// a board change, after a pass has read them off the UI thread (WOR-0305); else at once, in the same call.</summary>
+    public async Task<IReadOnlyList<BlockerState>> OpenBlockersFresh(Card card)
     {
         if (!card.HasBlockers) return [];
-        if (fresh) BlockersFresh([card]);
-        return Blockers.Open(card, BlockIndex());
+        await BlockersFresh([card]);
+        return OpenBlockers(card);
     }
 
     /// <summary>Split cards into those free to start and those an open blocker holds (WOR-0173); with
@@ -1623,6 +1652,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        PassDone(int.MaxValue); // nothing waits on a pass that won't land
         StopWaits();
         _watch?.Dispose(); _watchBoards?.Dispose();
         foreach (var r in Rows.Where(r => r != this)) r.Dispose();
@@ -1766,9 +1796,9 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     void Bulk()
     {
         if (BulkStart.NeedsAsking(BulkCount)) ConfirmingBulk = true;
-        else Board.StartBulk(Id);
+        else _ = Board.StartBulk(Id);
     }
-    [RelayCommand] void ConfirmBulk() { ConfirmingBulk = false; Board.StartBulk(Id); }
+    [RelayCommand] void ConfirmBulk() { ConfirmingBulk = false; _ = Board.StartBulk(Id); }
     [RelayCommand] void CancelBulk() => ConfirmingBulk = false;
     public void BulkChanged()
     {
@@ -1927,8 +1957,8 @@ public sealed partial class CardViewModel : ObservableObject
         Board = board;
         Agent = agent;
         QaWasRunning = board.QaRunning?.Invoke(card.Id) == true;
-        WorkOnCommand = new RelayCommand(() => board.StartWork(this));
-        StartAnywayCommand = new RelayCommand(() => board.StartWork(this, force: true));
+        WorkOnCommand = new AsyncRelayCommand(() => board.StartWork(this));
+        StartAnywayCommand = new AsyncRelayCommand(() => board.StartWork(this, force: true));
         CancelBlockedCommand = new RelayCommand(() => board.CancelBlocked(this));
         OpenAgentCommand = new RelayCommand(() => { if (Agent is not null) board.OpenAgent?.Invoke(Agent); });
         ImproveCommand = new RelayCommand(() => board.StartImprove(this));
@@ -2376,14 +2406,17 @@ public partial class CardEditor : ObservableObject
     }
 
     [RelayCommand]
-    void WorkOn()
+    async Task WorkOn()
     {
         if (_card is null) return;
         if (_board.WorkRefusal(_card.Id) is { } busy) { Error = busy; OnPropertyChanged(nameof(CanWorkOn)); return; } // WOR-0283
-        // a blocked card asks here first (WOR-0173); in QA, Work on only gets it running to try, so it doesn't
-        if (!InQa && _board.OpenBlockers(_card.Card, fresh: true) is { Count: > 0 } open) { BlockedAsk = BlockedStart.Question(open); return; }
+        // a blocked card asks here first (WOR-0173); in QA, Work on only gets it running to try, so it doesn't. The boards as
+        // they are now, read off the UI thread when one changed (WOR-0305)
+        if (!InQa && await _board.OpenBlockersFresh(_card.Card) is { Count: > 0 } open) { BlockedAsk = BlockedStart.Question(open); return; }
+        if (_card is null || _board.Root.Editor != this) return; // closed while the boards were read
+        if (_board.WorkRefusal(_card.Id) is { } since) { Error = since; OnPropertyChanged(nameof(CanWorkOn)); return; }
         _board.Root.Editor = null;
-        _board.StartWork(_card, force: true);
+        _ = _board.StartWork(_card, force: true);
     }
 
     /// <summary>Work on was pressed on a blocked card (WOR-0173): the panel asks "Blocked by WOR-0172, In Progress. Start

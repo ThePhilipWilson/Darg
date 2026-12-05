@@ -24,6 +24,12 @@ public partial class CardEditor
     {
         if (_card is null || !_card.Card.IsStory) return;
         IsStoryCard = true;
+        MakeStoryLinks(); // drawn again once a pass lands if the lookup was behind (WOR-0305, InitBlockers)
+    }
+
+    void MakeStoryLinks()
+    {
+        if (_card is null) return;
         IReadOnlyList<BoardCard> all;
         try { all = _board.AllProjectCards(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = []; }

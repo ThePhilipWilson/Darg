@@ -92,7 +92,7 @@ public class QaBesideWorkTests
         Assert.False(app.Board.Editor!.CanRunQa);
 
         // pressed anyway, nothing starts beside it
-        app.Board.StartWork(Tile(app, card.Id), force: true);
+        await app.Board.StartWork(Tile(app, card.Id), force: true);
         await DargApp.Settle(300);
         Assert.Single(app.Agents.Agents, x => x.CardId == card.Id);
         Assert.Contains("QA agent", app.Board.Status);

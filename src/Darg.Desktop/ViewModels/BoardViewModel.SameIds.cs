@@ -52,9 +52,9 @@ public partial class BoardViewModel
 
     /// <summary>Give the card in <paramref name="cardFile"/> the next free id (it must share its id with another card file and
     /// be the newer). Null when done, else why not.</summary>
-    public string? RenumberDuplicate(string cardFile)
+    public async Task<string?> RenumberDuplicate(string cardFile)
     {
-        BlockersFresh();
+        await BlockersFresh(); // read off the UI thread when the watcher saw a change (WOR-0305)
         if (SameIdOf(cardFile) is not { } same) return "No other card has this one's id any more.";
         if (!same.IsNewest(cardFile)) return $"The newer {same.Id} is \"{same.Newest.Card.Title}\" on {same.Newest.Board}: renumber that one.";
         CardRenumbered done;
@@ -97,10 +97,10 @@ public partial class CardEditor
 
     /// <summary>Give this card the next free id. The panel closes, as Block's does: the card's file has a new name.</summary>
     [RelayCommand]
-    void Renumber()
+    async Task Renumber()
     {
         if (_card is null || _board.Folder is null) return;
-        if (_board.RenumberDuplicate(Path.Combine(_board.Folder, "items", _card.Card.File)) is { } error) { Error = error; return; }
+        if (await _board.RenumberDuplicate(Path.Combine(_board.Folder, "items", _card.Card.File)) is { } error) { Error = error; return; }
         _board.Root.Editor = null;
     }
 }

@@ -148,6 +148,7 @@ public static class BoardStore
 
     public static Board Load(string folder)
     {
+        FileReads.Note("board", folder); // which thread reads a board (WOR-0305's tests)
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
         var columns = (json["columns"] as JsonArray ?? [])
             .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).Where(c => c.Id != "").ToList();

@@ -108,19 +108,19 @@ public class BlockedByTests
         await app.Until(() => Chips(app, waits.Id).Count == 0, "the chip to go when the blocker on Phone is done");
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
 
-        // back to To Do on Phone: once the watcher has seen it, Work on's check (fresh) reads the board whose board.json
-        // changed, before the pass lands (WOR-0300: with no watcher event it reads no board folder at all)
+        // back to To Do on Phone: once the watcher has seen it, Work on's check (fresh) waits for a pass that reads the board
+        // whose board.json changed (WOR-0300: with no watcher event it waits for nothing; WOR-0305: the pass reads off the UI thread)
         await app.Until(() => !app.Board.BlockersDirty, "the pass to take in the earlier changes");
         BoardStore.Move(phone, scaffold.Id, toDo);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
-        Assert.Single(app.Board.OpenBlockers(app.Read(waits.Id), fresh: true));
+        Assert.Single(await app.Board.OpenBlockersFresh(app.Read(waits.Id)));
         Assert.False(app.Board.BlockIndex()[scaffold.Id].Done);
     }
 
     /// <summary>WOR-0300: Work on's check listed and stamped every board's board.json on the UI thread each time (76 s in one
     /// stall on the real instance). With the last pass's stamps and no change seen by the watcher it reads no board folder;
-    /// a change the watcher saw is still caught up with.</summary>
+    /// a change the watcher saw is still caught up with, by a pass read off the UI thread (WOR-0305).</summary>
     [AvaloniaFact]
     public async Task Work_ons_check_reads_no_board_folder_unless_the_watcher_saw_a_change()
     {
@@ -136,15 +136,76 @@ public class BlockedByTests
         app.Board.SelectedBoard = "Main";
         await app.Until(() => Chips(app, waits.Id).Count == 1 && !app.Board.BlockersDirty, "the boards read and the watcher quiet");
 
-        var walks = app.Board.FreshWalks;
-        for (var i = 0; i < 3; i++) Assert.Single(app.Board.OpenBlockers(app.Read(waits.Id), fresh: true));
-        Assert.Equal(walks, app.Board.FreshWalks);
+        var waited = app.Board.FreshWaits;
+        for (var i = 0; i < 3; i++)
+        {
+            var check = app.Board.OpenBlockersFresh(app.Read(waits.Id));
+            Assert.True(check.IsCompleted, "the check waited with nothing changed");
+            Assert.Single(check.Result);
+        }
+        Assert.Equal(waited, app.Board.FreshWaits);
 
-        // a blocker moves on Phone: the watcher sees it, and the check reads it
-        BoardStore.Move(phone, scaffold.Id, Board.Completed);
-        await app.Until(() => app.Board.BlockersDirty || app.Board.BlockIndex()[scaffold.Id].Done, "the watcher to see Phone change");
-        Assert.Empty(app.Board.OpenBlockers(app.Read(waits.Id), fresh: true));
+        // a blocker moves on Phone: the watcher sees it, and the check waits for a pass that reads it, off the UI thread
+        BoardStore.Move(phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
+        using var reads = UiReads(phone);
+        await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
+        Assert.Empty(await app.Board.OpenBlockersFresh(app.Read(waits.Id)));
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
+        Assert.Equal(waited + 1, app.Board.FreshWaits);
+        Assert.Equal(0, reads.OnUi);
+        Assert.True(reads.OffUi > 0, "the pass read Phone");
+    }
+
+    /// <summary>WOR-0305: after a change the watcher saw, Work All took its stamps and cards from a walk of every board on the
+    /// UI thread. Now it waits for a pass read on a pool thread, and still sees the change: a card whose blocker was just
+    /// done on another board starts.</summary>
+    [AvaloniaFact]
+    public async Task Work_All_after_a_change_waits_for_a_pass_read_off_the_UI_thread()
+    {
+        using var app = DargApp.Make();
+        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(phone, "scaffold");
+        BoardStore.Move(phone, scaffold.Id, BoardStore.Load(phone).Columns.First(c => c.Name == "In Progress").Id);
+        var waits = app.Card("board view", "To Do");
+        var free = app.Card("icon", "To Do");
+        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        app.Board.SelectedBoard = "Main";
+        await app.Until(() => Chips(app, waits.Id).Count == 1 && !app.Board.BlockersDirty, "the boards read and the watcher quiet");
+        var waited = app.Board.FreshWaits;
+
+        BoardStore.Move(phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
+        using var reads = UiReads(phone);
+        await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
+        var said = await app.Api("work-all", new { project = "proj" });
+
+        Assert.Equal(waited + 1, app.Board.FreshWaits);
+        Assert.Equal(0, reads.OnUi);
+        Assert.True(reads.OffUi > 0, "the pass read Phone");
+        Assert.Contains("Started work on 2 cards", said);
+        await app.Until(() => app.Agents.Agents.Any(a => a.CardId == waits.Id) && app.Agents.Agents.Any(a => a.CardId == free.Id), "both cards started");
+        Assert.Equal("", app.Crashes());
+    }
+
+    /// <summary>Counts the reads of a board folder from now on, on the UI thread and off it.</summary>
+    static BoardReads UiReads(string folder) => new(folder);
+
+    sealed class BoardReads : IDisposable
+    {
+        readonly string _folder;
+        int _onUi, _offUi;
+        public int OnUi => Volatile.Read(ref _onUi);
+        public int OffUi => Volatile.Read(ref _offUi);
+        public BoardReads(string folder) { _folder = Trim(folder); FileReads.Reading += Seen; }
+        static string Trim(string f) => Path.GetFullPath(f).TrimEnd('\\', '/');
+        void Seen(string what, string folder)
+        {
+            if (what != "board" || !string.Equals(Trim(folder), _folder, StringComparison.OrdinalIgnoreCase)) return;
+            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref _onUi);
+            else Interlocked.Increment(ref _offUi);
+        }
+        public void Dispose() => FileReads.Reading -= Seen;
     }
 
     /// <summary>WOR-0304: since WOR-0300 Work on's check read no board unless the watcher had counted a board.json event, so a
@@ -166,7 +227,7 @@ public class BlockedByTests
         app.Board.SelectedBoard = "Main";
         await app.Until(() => app.Board.BlockIndex().TryGetValue(scaffold.Id, out var s) && s.Done && !app.Board.BlockersDirty,
             "the boards read and the watcher quiet");
-        var walks = app.Board.FreshWalks;
+        var waits0 = app.Board.FreshWaits;
         var rechecks = app.Board.FreshRechecks;
 
         // back to To Do, in its file alone: no board.json event, and work-on asked at once
@@ -180,7 +241,7 @@ public class BlockedByTests
         SetStatus(phone, scaffold.Id, "Completed");
         Assert.Contains("Started", await app.Api("work-on", new { project = "proj", card = waits.Id }));
 
-        Assert.Equal(walks, app.Board.FreshWalks); // no board folder listed: only the blocker's file was read
+        Assert.Equal(waits0, app.Board.FreshWaits); // no pass waited for, no board folder listed: only the blocker's file was read
         Assert.True(app.Board.FreshRechecks >= rechecks + 2, $"rechecks {app.Board.FreshRechecks - rechecks}");
     }
 

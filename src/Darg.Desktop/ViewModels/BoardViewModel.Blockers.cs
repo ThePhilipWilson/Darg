@@ -23,11 +23,12 @@ public partial class BoardViewModel
     bool _blockAllRead;
     DispatcherTimer? _blockDebounce;
     /// <summary>The root's (WOR-0300): how many board.json events the file watcher has seen (bumped on its thread) and the
-    /// count the last pass or <see cref="BlockersFresh"/> walk caught up to. While equal, no board changed since the lookup
-    /// was taken, so starting work reads no board folder on the UI thread.</summary>
+    /// count the last pass caught up to. While equal, no board changed since the lookup was taken, so starting work waits
+    /// for nothing.</summary>
     int _blockEvents, _blockSeen;
-    /// <summary>How many times <see cref="BlockersFresh"/> listed and stamped the boards on the UI thread (for the tests).</summary>
-    public int FreshWalks { get; private set; }
+    /// <summary>How many times <see cref="BlockersFresh"/> waited for a pass before work started (WOR-0305; for the tests).</summary>
+    public int FreshWaits => Root._freshWaits;
+    int _freshWaits;
     /// <summary>How many blocker card files <see cref="BlockersFresh"/> read again on their own (WOR-0304; for the tests).</summary>
     public int FreshRechecks { get; private set; }
     /// <summary>The watcher saw a board.json (or a board) change that no pass or walk has taken in yet.</summary>
@@ -48,12 +49,14 @@ public partial class BoardViewModel
     List<BoardCard> BlockCards() =>
         _blockBoards.OrderBy(b => b.Key, StringComparer.OrdinalIgnoreCase).SelectMany(b => b.Value.Cards).ToList();
 
-    /// <summary>Every card of the project, as things are now (for the panel's Blocks list).</summary>
-    public IReadOnlyList<BoardCard> AllProjectCards()
-    {
-        BlockersFresh();
-        return Root.BlockCards();
-    }
+    /// <summary>Every card of the project as the lookup holds it (for the panel's Blocks and story lists). Reads nothing:
+    /// when the watcher saw a change since, the panel asks <see cref="BlockersFresh"/> and draws its lists again once the
+    /// pass lands (WOR-0305).</summary>
+    public IReadOnlyList<BoardCard> AllProjectCards() => Root.BlockCards();
+
+    /// <summary>The lookup may be behind the disk: the watcher saw a board change no pass has taken in, or not every board
+    /// has been read yet.</summary>
+    internal bool BlockersStale => _project.Boards is not null && (!Root._blockAllRead || Root.BlockersDirty);
 
     /// <summary>The board has cards with a Blocked by line, so its tiles depend on other cards (maybe on other boards).</summary>
     bool HasBlockedCards => _board?.AllCards.Any(c => c.BlockedBy.Count > 0) == true;
@@ -103,38 +106,21 @@ public partial class BoardViewModel
         root.AnyNeedsYou = any;
     }
 
-    /// <summary>Before starting anything (WOR-0173), catch up with the boards as they are now: each board.json's write time is
-    /// checked and only a board changed since it was read (or never read) is read again, so in the usual case, the passes
-    /// having kept up, nothing is. The blockers of <paramref name="starting"/> (the cards about to start) are read again
-    /// from their own card files whatever the watcher has said (WOR-0304): a blocker moved the instant before, whose
-    /// event hasn't arrived, or moved on a board in a synced .darg, where a move writes the card's Status and no board.json,
-    /// is seen as it is. One small file per blocker; no folder is listed for it.</summary>
-    void BlockersFresh(IEnumerable<Card>? starting = null)
+    /// <summary>Before starting anything (WOR-0173), catch up with the boards as they are now. The blockers of
+    /// <paramref name="starting"/> (the cards about to start) are read again from their own card files whatever the watcher
+    /// has said (WOR-0304): a blocker moved the instant before, whose event hasn't arrived, or moved on a board in a synced
+    /// .darg, where a move writes the card's Status and no board.json, is seen as it is (one small file per blocker). Then,
+    /// while the watcher has seen no board change since the last pass (WOR-0300) and every blocker read that way, the lookup
+    /// is current and this ends at once, so the start goes on in the same call. Else it waits for a pass begun from now
+    /// (<see cref="NextPass"/>), which lists, stamps and reads the boards on a pool thread (WOR-0305: the walk this did on the
+    /// UI thread stalled after a Work All moved many cards), and the start goes on once it has landed.</summary>
+    internal Task BlockersFresh(IEnumerable<Card>? starting = null)
     {
-        var root = Root;
-        if (_project.Boards is not { } boards) return;
-        // WOR-0300: the stamps are the last pass's; list and stat the boards only when the watcher saw a change since
-        // WOR-0304: the blockers of what's starting are read from their own files first, whatever the watcher has said
+        if (_project.Boards is null) return Task.CompletedTask;
         var stale = RecheckBlockers(starting);
-        if (root._blockAllRead && !root.BlockersDirty && stale.Count == 0) return;
-        var seen = Volatile.Read(ref root._blockEvents);
-        root.FreshWalks++;
-        using var timing = StallWatch.Shared.Section("Board.BlockersFresh");
-        var names = BoardStore.List(boards);
-        var changed = false;
-        foreach (var gone in root._blockBoards.Keys.Except(names, StringComparer.OrdinalIgnoreCase).ToList())
-            changed |= root._blockBoards.Remove(gone);
-        foreach (var name in names)
-        {
-            var folder = Path.Combine(boards, name);
-            var stamp = StampOf(folder);
-            if (root._blockBoards.TryGetValue(name, out var had) && had.Stamp == stamp && stamp != default && !stale.Contains(name)) continue;
-            try { var board = BoardStore.Load(folder); root._blockBoards[name] = new BlockBoard(CardIndex.Cards(name, board), stamp, board.Columns); changed = true; }
-            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { }
-        }
-        root._blockAllRead = true;
-        root._blockSeen = seen;
-        if (changed) root._blockIndex = null;
+        if (stale.Count == 0 && !BlockersStale) return Task.CompletedTask;
+        Root._freshWaits++;
+        return NextPass();
     }
 
     /// <summary>Read each blocker of <paramref name="starting"/> that the lookup holds again from its card file (WOR-0304) and
@@ -222,6 +208,30 @@ public partial class CardEditor
     {
         if (_card is null) return;
         BlockedByText = Blockers.Format(_card.Card.BlockedBy);
+        MakeBlockerLinks();
+        if (_board.BlockersStale) RefreshLinksAfterPass();
+    }
+
+    /// <summary>The lookup was behind the disk as the panel opened (WOR-0305): once a pass has read the boards off the UI
+    /// thread, the Blocked by, Blocks and story lists are made again, if this panel is still open.</summary>
+    async void RefreshLinksAfterPass()
+    {
+        try { await _board.BlockersFresh(); }
+        catch (Exception e) { Error = e.Message; return; }
+        if (_board.Root.Editor != this || _card is null) return;
+        MakeBlockerLinks();
+        OnPropertyChanged(nameof(BlockedByLinks)); OnPropertyChanged(nameof(HasBlockedByLinks));
+        OnPropertyChanged(nameof(BlocksLinks)); OnPropertyChanged(nameof(HasBlocksLinks));
+        if (IsStoryCard)
+        {
+            MakeStoryLinks();
+            OnPropertyChanged(nameof(StoryLinks)); OnPropertyChanged(nameof(HasStoryLinks)); OnPropertyChanged(nameof(StoryHeading));
+        }
+    }
+
+    void MakeBlockerLinks()
+    {
+        if (_card is null) return;
         IReadOnlyList<BoardCard> all;
         try { all = _board.AllProjectCards(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = []; }
