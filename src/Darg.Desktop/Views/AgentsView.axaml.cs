@@ -19,6 +19,7 @@ public partial class AgentsView : UserControl
         InitializeComponent();
         _follow = new StickToBottom(Scroll, ToBottom);
         Find = new TranscriptFind(Transcript, _follow);
+        MiddleScroll.On(Scroll); // WOR-0310: middle-click autoscroll through a long chat
         // an agents tab pressed with Ctrl adds or removes its board (WOR-0150); the button's click reads the flag
         AddHandler(PointerPressedEvent, (_, e) =>
         {
