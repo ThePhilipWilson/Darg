@@ -617,6 +617,14 @@
     <Style Selector="ItemsControl.transcript.folded > ContentPresenter">
       <Setter Property="Margin" Value="0,0,0,8"/>
     </Style>
+    <!-- search within a chat (WOR-0311, TranscriptFind): entries holding a match tinted, the current one more so -->
+    <Style Selector="ItemsControl.transcript > ContentPresenter.searchhit">
+      <Setter Property="Background" Value="{DynamicResource AccentWash}"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="ItemsControl.transcript > ContentPresenter.searchcurrent">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+    </Style>
     <Style Selector="Button.primary">
       <Setter Property="Background" Value="{DynamicResource Accent}"/>
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>

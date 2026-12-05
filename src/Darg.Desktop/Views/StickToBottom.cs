@@ -80,6 +80,14 @@ public sealed class StickToBottom
         if (_button is not null && _button.IsVisible != Away) _button.IsVisible = Away;
     }
 
+    /// <summary>Something else is taking the view up the history (a search stepping to a match, WOR-0311): stop
+    /// following, as if the person had scrolled up, so the next growth doesn't throw the view back to the end.</summary>
+    public void Hold()
+    {
+        _stick = false;
+        ShowButton();
+    }
+
     /// <summary>The button's click: to the newest line, following again.</summary>
     public void GoToEnd()
     {

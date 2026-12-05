@@ -49,6 +49,27 @@ public sealed class TranscriptPanel : VirtualizingPanel
     readonly List<(object Item, double Width, double Height)> _measured = new(); // measured off screen, not yet taken
     readonly System.Diagnostics.Stopwatch _sinceTaken = new();
 
+    IReadOnlySet<object>? _hits; // a search's entries holding a match (WOR-0311)
+    object? _current; // and the one holding the current match
+
+    /// <summary>Marks the entries a search found (class <c>searchhit</c> on their containers) and the one holding the
+    /// current match (<c>searchcurrent</c>), now and as entries are built while scrolling. Null clears them.</summary>
+    public void Mark(IReadOnlySet<object>? hits, object? current)
+    {
+        _hits = hits is { Count: > 0 } ? hits : null;
+        _current = current;
+        foreach (var c in _built)
+            if (c is not null) MarkOne(c);
+    }
+
+    void MarkOne(Control c)
+    {
+        var item = c.DataContext ?? c;
+        var hit = _hits is not null && _hits.Contains(item);
+        c.Classes.Set("searchhit", hit);
+        c.Classes.Set("searchcurrent", hit && ReferenceEquals(item, _current));
+    }
+
     /// <summary>How many entries have been measured off screen, for the tests.</summary>
     public int MeasuredOffScreen { get; private set; }
 
@@ -384,6 +405,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
                 gen.ItemContainerPrepared(own, item, index);
             }
             own.SetCurrentValue(IsVisibleProperty, true);
+            MarkOne(own);
             return own;
         }
         if (key is not null && _pool.TryGetValue(key, out var stack) && stack.Count > 0)
@@ -393,6 +415,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
             gen.PrepareItemContainer(reused, item, index);
             AddInternalChild(reused);
             gen.ItemContainerPrepared(reused, item, index);
+            MarkOne(reused);
             return reused;
         }
         var made = gen.CreateContainer(item, index, key);
@@ -400,6 +423,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
         gen.PrepareItemContainer(made, item, index);
         AddInternalChild(made);
         gen.ItemContainerPrepared(made, item, index);
+        MarkOne(made);
         return made;
     }
 
