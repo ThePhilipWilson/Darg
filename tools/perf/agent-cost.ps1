@@ -15,6 +15,9 @@
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants today,lean -Counts 12
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants bash,darg -Counts 1,10 -Turns   # WOR-0313's before and after
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -HookBench           # one hook's cost, wrapped in bash or not
+#   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants nomcp -Counts 1,5,10,20,40   # WOR-0315's sweep; a count
+#       that would push commit past -MaxCommitPct (80) at -PerAgentMB (520) each is skipped and says so
+# What Darg itself does per agent (UI thread, its memory, handles) is tools/perf/scale.ps1's, with fake agents.
 # The findings: docs/agent-cost.md.
 # Writes .shots/agent-cost/<time>.json beside the table it prints. Only processes it started are ever stopped.
 param([string[]]$Counts = @('1', '5', '12'),
@@ -22,7 +25,8 @@ param([string[]]$Counts = @('1', '5', '12'),
       [string]$Mcp,                         # an --mcp-config file for the variants with MCP (default: claude-draw's stdio shim)
       [int]$SettleSeconds = 15, [int]$IdleSeconds = 20, [int]$StartTimeout = 60,
       [switch]$Turns, [switch]$Detail, [string]$Claude,
-      [switch]$HookBench, [int]$HookRuns = 10)
+      [switch]$HookBench, [int]$HookRuns = 10,
+      [int]$MaxCommitPct = 80, [int]$PerAgentMB = 520)   # a count that would take commit past this isn't started (WOR-0315)
 $ErrorActionPreference = 'Stop'
 # pwsh -File hands "1,5" or "today,lean" over as one string
 $Counts = @($Counts -split ',' | ForEach-Object { [int]$_ })
@@ -262,6 +266,16 @@ foreach ($v in $Variants) {
     foreach ($n in $Counts) {
         $seen.Clear()
         $c0 = & $commit
+        # WOR-0315: a real session is ~500 MB of commit and the 2026-11-20 bluescreen was commit running out, so a count
+        # that would take the machine past -MaxCommitPct isn't started; its row says so and the next count is tried
+        $limitB = [double](Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize * 1024
+        $wouldB = [double]$c0 + [double]$n * $PerAgentMB * 1048576
+        if (100 * $wouldB / $limitB -gt $MaxCommitPct) {
+            $skip = [pscustomobject]@{ Variant = $v; Agents = $n; Ready = 'skipped'
+                Live = ('commit {0:N1} GB of {1:N1}; {2} more sessions at ~{3} MB would be {4:N0}%, over -MaxCommitPct {5}' -f ($c0 / 1GB), ($limitB / 1GB), $n, $PerAgentMB, (100 * $wouldB / $limitB), $MaxCommitPct) }
+            $results.Add($skip); Write-Host "$v x$n skipped: $($skip.Live)"
+            continue
+        }
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $agents = @(1..$n | ForEach-Object { Start-Agent $v })
         $roots = $agents | ForEach-Object { $_.Proc.Id }
