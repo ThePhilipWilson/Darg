@@ -9,6 +9,11 @@ testing at the same time, so machine-wide numbers (the commit charge) are noisy;
 
 ## The short answer
 
+- **How many at once (WOR-0315, below):** today 8 agents at work across the instance. Past that Darg's own thread pool
+  is full (each agent holds two pool threads reading its pipes), so the API stops answering and every start and turn
+  end freezes the UI. With that fixed (WOR-0331), memory sets the ceiling at about 15 working agents on this PC, and
+  the memory hold already makes the rest wait.
+
 - **Memory is claude.exe, and nothing Darg sets makes it smaller.** A live session is 450 to 510 MB private
   (what counts against commit) and about 230 MB working set, idle or not, at 1, 5 or 12 sessions alike. Nothing is
   shared between sessions. 12 live agents are about 5.6 GB of commit. The only lever is having fewer of them alive:
@@ -467,3 +472,132 @@ What it costs: a PowerShell command is dearer to start than a bash one. The Micr
 1 s of CPU a call here (14.9 s for 20 calls at ten agents), against 0.36 to 0.48 s for the three bash processes of a
 Bash call. Fewer processes, slightly more CPU per command; memory per agent and start-up are unchanged (450 to 460 MB
 private, 3.0 to 3.3 s of start CPU at ten).
+
+## How many at once: 1 to 40 agents, and what breaks first (2026-12-05, WOR-0315)
+
+WOR-0314 above measured what Darg redoes per agent at 1, 5 and 10. This takes the count to 20 and 40, asks what fails
+first, and sets a ceiling. Two halves, because no machine here can hold 40 real sessions:
+
+- **Darg's side, with fake agents:** `pwsh -NoProfile -File tools/perf/scale.ps1 -Counts 0,1,5,10,20,40 -Touch` (new)
+  starts the debug build on a throwaway instance holding a copy of this project's boards (all their cards, so board
+  reads cost what they do) plus N open cards, starts an agent on each through the API's `work-on` (as ▶ Work on N
+  does, so on the Full sweep flow: each Engineer turn ends and a QA stage starts), and samples Darg every second until
+  the turns end: its private bytes, handles, threads and CPU, every process under it, the agents' states through the
+  API (which answers on the UI thread, so its answer time is itself a probe), then the run's `stalls.log` and
+  `perf.log`. The memory hold is off in that instance so other agents' builds don't hold ours. Fake agents stream 1 tool
+  call a second for 60 s and rewrite their cards (`-Touch`). Raw files: `.shots/scale/` (per count `stalls-<n>.log`,
+  `perf-<n>.log`, `agents-<n>.log`, and the run's JSON).
+- **Claude Code's side, with real sessions:** `agent-cost.ps1 -Variants nomcp -Counts 1,5,10,20,40` (nomcp is today's
+  agent since WOR-0290: no stdio MCP shim, the one-PowerShell-per-event hooks of WOR-0293). It now refuses a count
+  that would take commit past `-MaxCommitPct` (80) at `-PerAgentMB` (520) a session; with 15 other Claude sessions
+  running, 20 and 40 were refused (92% and 115% of the 44.4 GB limit). Their rows are worked out from the measured
+  per-session cost, which stayed flat from 1 to 12 here and in WOR-0292.
+
+The machine was busy throughout (15 to 18 other Claude sessions, their builds and suites), so times swing between
+runs; counts, memory per process and thread counts don't.
+
+### The table
+
+Darg with N fake agents (one run per count):
+
+| agents | Darg private, peak | Darg handles / threads, peak | pool threads / queued, peak (perf.log) | Darg CPU | processes under Darg, peak | UI held in all / worst stall | agents API answer, worst | `work-on` took |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 303 MB | 1,325 / 104 | 6 / 1 | 0.28 cores | 3 (Fettle's spare) | 0 | 0.13 s | |
+| 1 | 562 MB | 1,378 / 107 | 12 / 1 | 0.29 | 9 | 0.7 s / 0.5 s | 0.19 s | 0.45 s |
+| 5 | 597 MB | 1,558 / 123 | 34 / 13 | 0.29 | 36 | 6.5 s / 2.9 s | 22.6 s | 2.7 s |
+| 10 | 640 MB | 1,715 / 143 | 53 / 39 | 0.29 | 65 | 11.0 s / 4.4 s | 30 s (timed out) | 3.8 s |
+| 20 | 651 MB | 1,993 / 169 | 79 / 87 | 0.23 | 117 | 27.4 s / 8.9 s | 30 s (timed out, most calls) | 30.4 s |
+| 40 | 651 MB | 2,092 / 177 | 102 / 160 | 0.26 | 141 | 30.0 s / 8.0 s, plus a 15.3 s Work on stall perf.log saw that stalls.log didn't | 30 s (timed out, all but one call) | 34.7 s |
+
+The 0 row's 3 processes are Fettle's spare session (WOR-0235). Processes per fake agent are cmd, python and conhost
+plus a Haiku pick's; a real agent is claude.exe and conhost while idle, plus 2 PowerShell and 2 conhost per turn for
+the hooks (WOR-0293). Darg CPU is a quarter of a core with no agents at all (WOR-0333), and doesn't move with the count.
+
+Real sessions (`nomcp`), per session; 20 and 40 from the per-session figures:
+
+| sessions | private (commit) each | working set each | processes each, idle | start CPU each | idle CPU, all | commit added | ready (mean, all started together) |
+|---|---|---|---|---|---|---|---|
+| 1 | 530 MB | 259 MB | 2 | 3.4 s | 3% of a core | 0.4 GB | 1.4 s |
+| 5 | 464 MB | 229 MB | 2 | 2.5 s | 3% | 2.4 GB | 8.2 s |
+| 10 | 443 MB | 224 MB | 2 | 2.8 s | 9% | 4.8 GB | 9.7 s |
+| 20 | ~450 MB | ~225 MB | 2 | ~2.8 s | ~20% | ~9.5 GB | not run (refused: 92% of commit) |
+| 40 | ~450 MB | ~225 MB | 2 | ~2.8 s | ~40% | ~19 GB | not run (refused: 115% of commit) |
+
+Each working session adds, per turn, the hooks' ~1.2 to 1.7 s of PowerShell CPU and a burst to ~415 MB of tree working
+set at the turn's end (WOR-0293), and whatever it builds and tests: a suite peaks near 2 GB and a cold build near
+1.8 GB (agent-build-cost.md).
+
+`git worktree add`, which every card agent runs as it starts, on one repo at once (`scale.ps1 -GitWorktrees n`, a
+shared clone of this repo): 1 alone 3.3 to 7.6 s on the busy disk, 10 at once 14 s, 40 at once 45 s, none failed. Git
+takes a lock per worktree, so it queues on the disk, not on a lock, and grows linearly.
+
+### What breaks first: the thread pool, from about 8 agents
+
+**Each agent holds a thread-pool thread per pipe for its whole life.** `AgentSession` reads claude's stdout and
+stderr with `await ReadLineAsync()`. On Windows a redirected process pipe is opened for synchronous I/O, so each
+"async" read is a blocking read on a pool thread. Checked on its own with `dotnet run tools/perf/poolcheck.cs -- n`
+(new): with n children whose pipes are read that way, a trivial pool work item waits 0 ms at 5 children, **5.1 s at
+10, 21.7 s at 20 and 25.2 s at 40** (until the children exit and free their threads); with each pipe read on a thread
+of its own (`-- 40 threads`), 15 ms. The pool's minimum is the core count, 16 here, so 8 agents' pipes fill it, and
+past that it adds threads slowly while everything else queues. Haiku picks and git and gh calls read their output the
+same way, so a burst of starts (N sessions plus N Haiku picks plus a spare) gets there sooner: 5 cards started
+together already queued 13 items and held one agents call 22.6 s.
+
+Everything Darg does off the UI thread is on that pool: board passes (WOR-0227), agent saves, the API's handlers,
+the stdin writes, `UiIo.Within`'s disk work, the perf timer. So past ~8 agents:
+
+- the API stops answering (30 s timeouts at 10, 20 and 40), so the phone and Fettle stop working;
+- `work-on` takes 30 s at 20, because starting work awaits a fresh board pass (WOR-0305) that waits in the queue;
+- **every `UiIo.Within` becomes a full 150 ms UI wait**, because its work can't get a thread: `Fill` runs one
+  (`CheckDisk`) on every agent state change, so each start and turn end holds the UI 150 ms or more. That is most of
+  the per-start cost WOR-0314 measured and much of the 27 to 30 s of UI held at 20 and 40;
+- an agent's output isn't read while its reader waits for a thread, so it blocks on a full pipe and slows down
+  (at 20 and 40 the turns hadn't all ended 150 s after a 60 s fake turn);
+- perf.log's 5 s lines came 25 to 39 s apart at 20 and 40, so the instruments go blind as well.
+
+Real use shows it as well: since 2026-12-04 the real instance's perf.log has 314 lines with the pool over 20 threads (up to 79),
+50 of them with work queued (up to 54 items), and one minute where 3 agent starts held the UI 10 s with 16 items
+queued.
+
+### What grows faster than the count
+
+- **The pool queue:** 1, 13, 39, 87, 160 items at 1, 5, 10, 20 and 40, so waits grow with it: the queue's length
+  times what each item waits.
+- **Starting N cards:** N moves and N + 1 whole-board reloads on the UI thread (WOR-0314's item 1, WOR-0318), so
+  N times the board's size. With 395 cards, ~330 ms a card, 15.3 s at 40.
+- **Each state change walks every agent and every card** (`Agents.Any`, `CountRunning`, `MarkNeeds`, the Blocked
+  scan; WOR-0322): N agents changing state in a burst is N × (N + cards) of work.
+- **`running-agents.json` rewritten whole on every state change** (WOR-0326): N writes of an N-entry file in a burst.
+
+Linear and not a problem: Darg's own memory (+3 to 6 MB a fake agent; it peaked at ~650 MB from 10 agents on),
+handles (~20 an agent), threads (~3 an agent, mostly the pool's), git worktree adds.
+
+**Memory is linear, and the real ceiling after the pool.** ~450 to 530 MB of commit a session, flat with the count.
+On this PC (44.4 GB commit limit) the memory hold (WOR-0294, 85%) stops new agents at 37.7 GB. Without Claude's sessions
+the machine sat near 21 GB (28.4 GB measured with 15 sessions holding 7.4 GB), which leaves room for about 30 idle sessions, or about 15 to 18 working ones
+once two test suites and two builds (the slots allow two suites; builds bypass them) and a burst of Haiku picks are
+counted in. Past that the hold makes new agents wait, which is the right failure.
+
+### The ceiling
+
+- **Today: 8 agents at work at once across the instance.** Past that Darg's own pool is full, the API and phone stop
+  answering, and every start and turn end freezes the UI. Fettle's spare and the Haiku picks count towards it.
+- **With WOR-0331 (pipes on threads of their own), WOR-0318 and WOR-0322: about 15.** Memory then sets it, and the
+  memory hold already turns the next ones into a wait rather than a crash.
+- **Design to 20 working, 40 alive** (most idle or resting, which idle close keeps cheap) on a 32 GB machine; past
+  that, only fewer live claude processes help (see the options above).
+
+### Changes to raise it, ranked
+
+| # | change | what it moves | effort | card |
+|---|---|---|---|---|
+| 1 | Read each session's stdout and stderr (and write its stdin) on threads of its own; the same for Haiku picks, git and gh output | the ceiling from ~8 to memory's ~15; API answers again at any count; `UiIo.Within` back to its real disk time | S | [WOR-0331](card:WOR-0331) |
+| 2 | A cap across the instance, not only per project (default 15; 8 until #1 lands) | turns everything past the ceiling into a visible wait, whatever the projects' own caps | S | [WOR-0332](card:WOR-0332) |
+| 3 | Batch Work on N and flow stage starts, file work off the UI thread | the O(N × cards) start freeze (15 s at 40) | M | [WOR-0318](card:WOR-0318) |
+| 4 | Coalesce a state change's work; `Fill` reuses the disk timer's reading | the O(N²) burst at turn ends; no UI wait on the pool | S | [WOR-0322](card:WOR-0322) |
+| 5 | Cache the Haiku profile pick | up to N extra claude processes in a burst of N starts | S | [WOR-0321](card:WOR-0321) |
+| 6 | Write running-agents and usage files once per burst | O(N²) writes in a burst | S | [WOR-0326](card:WOR-0326) |
+| 7 | Find Darg's 0.2 to 0.28 cores with nothing running | not a scaling cost; it is there at 0 agents | S | [WOR-0333](card:WOR-0333) |
+
+Then measure again with `scale.ps1 -Counts 1,5,10,20,40 -Touch`: after #1 the pool queue column should stay near 0
+and the API under a second at 40.
