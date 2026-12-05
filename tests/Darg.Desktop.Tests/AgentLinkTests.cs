@@ -1,7 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Darg.Core;
+using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
