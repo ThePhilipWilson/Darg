@@ -82,7 +82,7 @@ public sealed record HubRepo(string Owner, string Name, IReadOnlyList<HubItem> P
 /// GH_PATH names another gh (the integration tests' fake).</summary>
 public static class GitHub
 {
-    static readonly ConcurrentDictionary<string, string?> Tokens = new(StringComparer.OrdinalIgnoreCase);
+    static readonly ConcurrentDictionary<string, string> Tokens = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>owner/name from a repo's origin, when it's on github.com (ssh or https form).</summary>
     public static (string Owner, string Name)? ParseRemote(string url)
@@ -218,7 +218,14 @@ public static class GitHub
 
     /// <summary>The account's token (<c>gh auth token --user</c>, kept for the run), for a git call to sign in with; null
     /// with no account named or no login for it.</summary>
-    internal static string? Token(string? account) => account is { Length: > 0 } ? Tokens.GetOrAdd(account, TokenFor) : null;
+    /// <summary>The account's gh token, kept once read. A read that found none isn't kept (WOR-0338): a <c>gh auth token</c>
+    /// that failed once on a loaded machine read as "no login" until Darg restarted.</summary>
+    internal static string? Token(string? account)
+    {
+        if (account is not { Length: > 0 }) return null;
+        if (Tokens.TryGetValue(account, out var kept)) return kept;
+        return TokenFor(account) is { } token ? Tokens[account] = token : null;
+    }
 
     static string? TokenFor(string account)
     {
@@ -273,7 +280,7 @@ public static class GitHub
         /// <summary>Null when the account is named but gh has no login for it.</summary>
         public static Gh? For(string? account)
         {
-            var token = account is { Length: > 0 } ? Tokens.GetOrAdd(account, TokenFor) : null;
+            var token = Token(account);
             return account is { Length: > 0 } && token is null ? null : new Gh(token, account);
         }
 
@@ -326,16 +333,29 @@ public static class GitHub
     /// <summary>Whether <paramref name="owner"/>/<paramref name="name"/> is private, as <paramref name="account"/> sees it
     /// (<c>gh repo view --json visibility</c> with its token), kept <see cref="VisibilityKept"/>. Missing when GitHub has no
     /// such repo the account can see (a private one it can't see answers the same); Unknown when gh has no login for the
-    /// account or can't say. <paramref name="now"/> is the tests' clock.</summary>
+    /// account or can't say. <paramref name="now"/> is the tests' clock.
+    /// An Unknown is tried again after each of <see cref="VisibilityRetries"/> and never kept (WOR-0338): a gh that failed once,
+    /// slow to start or out of memory on a loaded machine, answered Unknown, and keeping that for 10 minutes stopped every
+    /// round's push for 10 minutes (and failed every sync test after it in that process).</summary>
     public static RepoVisibility Visibility(string owner, string name, string? account, DateTime? now = null)
     {
         var at = now ?? DateTime.UtcNow;
         var key = $"{owner}/{name}|{account}";
         if (Seen.TryGetValue(key, out var s) && at >= s.At && at - s.At < VisibilityKept) return s.Seen;
         var seen = ReadVisibility(owner, name, account);
-        Seen[key] = (seen, at);
+        foreach (var pause in VisibilityRetries)
+        {
+            if (seen != RepoVisibility.Unknown) break;
+            Thread.Sleep(pause);
+            seen = ReadVisibility(owner, name, account);
+        }
+        if (seen == RepoVisibility.Unknown) Seen.TryRemove(key, out _);
+        else Seen[key] = (seen, at);
         return seen;
     }
+
+    /// <summary>The pauses before each further try of a visibility read gh couldn't answer.</summary>
+    public static readonly TimeSpan[] VisibilityRetries = [TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2)];
 
     /// <summary>A visibility known without asking (a repo just made private), kept as a read would be.</summary>
     internal static void Saw(string owner, string name, string? account, RepoVisibility seen, DateTime? now = null) =>

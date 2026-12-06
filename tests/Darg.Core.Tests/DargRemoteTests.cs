@@ -198,6 +198,44 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true).Remote);
     }
 
+    /// <summary>WOR-0338: a gh failing once (a loaded machine) is tried again, so the round still pushes.</summary>
+    [Fact]
+    public void A_visibility_read_that_fails_once_is_tried_again()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "ERROR_ONCE"));
+
+        Assert.Equal("origin", DargRemote.For(_repo, _account).Remote);
+        Assert.Equal(2, GhCalls().Count(c => c.Contains("\"view\"") && c.Contains($"{Owner}/{_name}\"")));
+    }
+
+    /// <summary>WOR-0338: a visibility gh couldn't read isn't kept for the 10 minutes a read is, so the next round reads
+    /// it again rather than committing here only until they are up.</summary>
+    [Fact]
+    public void A_visibility_that_couldnt_be_read_is_read_again_by_the_next_round()
+    {
+        using var gh = Gh();
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "ERROR"));
+        var t0 = DateTime.UtcNow;
+        Assert.Null(DargRemote.For(_repo, _account, now: t0).Remote);
+
+        GitHubHas((_name, "PRIVATE"));
+        Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(1)).Remote);
+    }
+
+    /// <summary>WOR-0338: a <c>gh auth token</c> that found no login isn't kept either: once gh has the login, the next
+    /// round reads the visibility.</summary>
+    [Fact]
+    public void No_login_is_looked_for_again_by_the_next_round()
+    {
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "PRIVATE"));
+        using (Gh(noLogin: true)) Assert.Contains($"no login for {_account}", DargRemote.For(_repo, _account).Note);
+        using (Gh()) Assert.Equal("origin", DargRemote.For(_repo, _account).Remote);
+    }
+
     [Fact]
     public void A_public_repo_is_never_sent_to_origin_even_marked_private()
     {

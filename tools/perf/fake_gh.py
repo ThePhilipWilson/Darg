@@ -7,7 +7,8 @@ FAKE_GH_LOG   a file: each call's arguments are appended to it as a JSON line
 FAKE_GH_VISIBILITY   what `gh repo view --json visibility` answers (PRIVATE when not set)
 FAKE_GH_REPOS   a JSON file of the repos GitHub has, {"owner/name": {"visibility": "PUBLIC"}} (DAR-0003's darg remote):
                 `repo view` answers from it (one not there is GitHub's "Could not resolve to a Repository", one whose
-                visibility is ERROR a server error), and `repo create` adds to it, keeping the GH_TOKEN it was made with
+                visibility is ERROR a server error, ERROR_ONCE a server error this once and PRIVATE from then on, as a gh
+                failing on a loaded machine), and `repo create` adds to it, keeping the GH_TOKEN it was made with
                 (refused when the repo is there already); FAKE_GH_VISIBILITY is then not read
 FAKE_GH_CLONES   a JSON file of what `gh repo clone owner/name target` clones (PER-0004): {"owner/name": {"from": "<a folder
                 or URL git clones>", "token": "<the GH_TOKEN it needs>"}}. A repo not there, or a call with another token (the
@@ -65,6 +66,11 @@ if repos_file and args[:2] in (["repo", "view"], ["repo", "create"]):
         if name not in repos:
             fail(f"GraphQL: Could not resolve to a Repository with the name '{name}'. (repository)")
         if repos[name]["visibility"] == "ERROR":
+            fail("HTTP 502: Bad Gateway (https://api.github.com/graphql)")
+        if repos[name]["visibility"] == "ERROR_ONCE":
+            repos[name]["visibility"] = "PRIVATE"
+            with open(repos_file, "w", encoding="utf-8") as f:
+                json.dump(repos, f)
             fail("HTTP 502: Bad Gateway (https://api.github.com/graphql)")
         out(repos[name]["visibility"])
     if name in repos:
