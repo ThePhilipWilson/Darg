@@ -35,7 +35,10 @@ public static class CardFileCache
         foreach (var info in new DirectoryInfo(key).EnumerateFiles("*.md"))
         {
             if (MineCopy.Is(info.FullName)) continue; // a sync conflict's copy, not a second card (AUT-0002)
-            // the enumeration fills these from the directory listing itself: no extra call per file
+            // the file's own size and write time, not the directory listing's: NTFS can update a directory entry late
+            // (while another handle is open), which left a changed card read as it was
+            try { info.Refresh(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (!info.Exists) continue; // deleted since the listing
             var write = info.LastWriteTimeUtc;
             var length = info.Length;
             Entry? entry = null;
