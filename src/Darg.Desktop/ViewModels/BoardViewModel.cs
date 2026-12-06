@@ -511,6 +511,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// not every card file read again).</summary>
     public Dictionary<string, string> CardBoards() => AllBoards().CardBoards();
 
+    /// <summary>A card as the boards were last read (WOR-0325), or null when they haven't been or it wasn't on one. Reads
+    /// no file, so it can be asked from any thread.</summary>
+    public Card? CardFromLastRead(string id) => Root._all?.Find(id);
+
     /// <summary>Open a card by its ID, on whichever board holds it (clearing filters that hide it).</summary>
     public bool OpenById(string id)
     {

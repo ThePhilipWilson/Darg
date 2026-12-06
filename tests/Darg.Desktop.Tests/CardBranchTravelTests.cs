@@ -48,6 +48,20 @@ public class CardBranchTravelTests
             "the transcript to say the branch was pushed");
         Assert.Equal(Git(tree, "rev-parse", "HEAD"), Git(bare, "rev-parse", $"refs/heads/{branch}"));
         Assert.Contains(agent.Items.OfType<NoteItem>(), n => n.Text.StartsWith($"1 uncommitted change in .claude/worktrees/{branch} stays on this machine", StringComparison.Ordinal));
+
+        // WOR-0325: a turn that moves nothing is skipped after one look, and the turn after it that commits still pushes
+        await app.Until(() => agent.State == AgentState.Idle, "the first turn to end");
+        agent.Compose = "check it over"; agent.SendCommand.Execute(null);
+        await app.Until(() => agent.State == AgentState.Idle && app.Prompts().Any(p => p.Contains("check it over")), "a turn that changes nothing");
+        using (var second = app.HoldTurns())
+        {
+            agent.Compose = "and more"; agent.SendCommand.Execute(null);
+            await app.Until(() => agent.State == AgentState.Working, "the third turn to start");
+            Git(tree, "add", "."); Git(tree, "commit", "-q", "-m", $"{card.Id}: the rest");
+            second.Release();
+        }
+        var head = Git(tree, "rev-parse", "HEAD");
+        await app.Until(() => Git(bare, "rev-parse", $"refs/heads/{branch}") == head, "the third turn's commit to be pushed");
         Assert.Equal("", app.Crashes());
     }
 

@@ -34,8 +34,15 @@ public static class GitRunner
 
     /// <summary>As <see cref="RunWithInput"/>, with <paramref name="env"/> set for this call only (a token a credential
     /// helper reads, say).</summary>
+    /// <summary>For the tests (WOR-0325): while set, every git process started on this thread through here or
+    /// <see cref="CardTravel"/> adds its arguments, so a test can count what a call starts.</summary>
+    [ThreadStatic] internal static List<string[]>? Started;
+
+    internal static void Note(IEnumerable<string> args) => Started?.Add([.. args]);
+
     public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
     {
+        Note(args);
         var psi = new ProcessStartInfo("git")
         {
             WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,

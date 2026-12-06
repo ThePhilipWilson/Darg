@@ -228,6 +228,8 @@ public partial class AgentsViewModel : ObservableObject
 
     /// <summary>Set by the project: each card's board by card id (<c>BoardViewModel.CardBoards</c>).</summary>
     public Func<Dictionary<string, string>>? CardBoards { get; set; }
+    /// <summary>Set by the project: a card as the boards were last read (<c>BoardViewModel.CardFromLastRead</c>), any thread.</summary>
+    public Func<string, Card?>? CardFromLastRead { get; set; }
     Dictionary<string, string> _cardBoards = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The boards whose agents show; empty is all of them (the All tab lit).</summary>
     readonly HashSet<string> _shownBoards = new(StringComparer.OrdinalIgnoreCase);
@@ -644,7 +646,8 @@ public partial class AgentsViewModel : ObservableObject
     CardBranchAt? CardBranchOf(AgentViewModel a)
     {
         if (a.CardId is not { } id || !Repo.IsGit(a.Cwd)) return null;
-        var card = CardIndex.Find(project.Boards, id)?.Card;
+        // the boards' last read first (WOR-0325: this ran at every turn's end and read every board)
+        var card = CardFromLastRead?.Invoke(id) ?? CardIndex.Find(project.Boards, id)?.Card;
         return new(a.Cwd, card is null ? id.ToLowerInvariant() : CardBranch.Of(card), project.GitHub, Core.Commits.For(project, a.Cwd));
     }
 
@@ -2154,6 +2157,9 @@ public partial class AgentViewModel : ObservableObject
     readonly object _branchLock = new();
     /// <summary>The last line about its branch added at a turn's end, so the same one isn't said after every turn.</summary>
     string? _lastBranchNote;
+    /// <summary>How its branch stood after the last turn's branch work (<see cref="CardTravel.Look"/>), touched only inside
+    /// <see cref="BranchLater"/>, which runs one at a time; null: look in full next turn.</summary>
+    string? _branchSeen;
 
     /// <summary>Branch work in the background, one at a time in order for this agent (a push before the next resume's fetch).
     /// A failure is a note, never a crash.</summary>
@@ -2175,7 +2181,14 @@ public partial class AgentViewModel : ObservableObject
     void CarryBranch()
     {
         if (CardBranchOf is not { } of || StoreFolder is null) return;
-        BranchLater(() => of() is { } at ? CardTravel.AfterTurn(at).Select(l => new CardTravel.Result(l.StartsWith("Pushed ", StringComparison.Ordinal), l)).ToList() : [])
+        BranchLater(() =>
+            {
+                if (of() is not { } at) return [];
+                // WOR-0325: a turn that left the branch and its worktree as they were runs one git process, not five
+                var lines = CardTravel.AfterTurn(at, _branchSeen, out var seen);
+                _branchSeen = seen;
+                return lines.Select(l => new CardTravel.Result(l.StartsWith("Pushed ", StringComparison.Ordinal), l)).ToList();
+            })
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
             {
                 if (Gone) return;

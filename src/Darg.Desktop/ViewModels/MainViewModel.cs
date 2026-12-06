@@ -1001,6 +1001,7 @@ public partial class ProjectViewModel : ObservableObject
             // a card agent shows its card's state: "Complete, pending removal" once the card is done
             Agents.DoneCardIds = Board.DoneCardIds;
             Agents.CardBoards = Board.CardBoards;
+            Agents.CardFromLastRead = Board.CardFromLastRead;
             // WOR-0227: these answer from the boards' last read, which lands off the UI thread and then runs RefreshCards
             Agents.BoardsRead = () => Board.BoardsRead;
             Board.Reloaded += Agents.RefreshCards;

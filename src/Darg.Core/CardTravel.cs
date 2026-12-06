@@ -26,9 +26,12 @@ public static class CardTravel
 
     /// <summary>What happened, as the transcript says it; an empty <see cref="Note"/> is nothing worth a line (no branch,
     /// nothing new, no remote at all).</summary>
-    public sealed record Result(bool Done, string Note)
+    /// <param name="Settled">From <see cref="Push"/>: nothing is left to try for the branch as it stands (pushed, nothing
+    /// new, no remote, or a commit rule that keeps it here), so until it moves another look would find the same
+    /// (<see cref="AfterTurn(CardBranchAt, string?, out string?)"/>). A push that failed, or a visibility gh couldn't read, isn't.</param>
+    public sealed record Result(bool Done, string Note, bool Settled = false)
     {
-        public static readonly Result Nothing = new(false, "");
+        public static readonly Result Nothing = new(false, "", true);
     }
 
     /// <summary>The remote card branches of <paramref name="repo"/> go to, or null with why not ("" when there is no remote
@@ -66,14 +69,16 @@ public static class CardTravel
     {
         if (!Repo.IsGit(repo) || !HasBranch(repo, branch)) return Result.Nothing;
         var (code, count) = Git(repo, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
-        if (code != 0 || !int.TryParse(count.Trim(), out var ahead) || ahead == 0) return Result.Nothing;
+        if (code != 0 || !int.TryParse(count.Trim(), out var ahead)) return new(false, "");
+        if (ahead == 0) return Result.Nothing;
         var (remote, why) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account), rule);
         if (remote is null)
             return why.Length == 0 ? Result.Nothing
-                : new(false, $"{branch} has {CommitCount(ahead)} only this machine has: {why}. Carrying it on elsewhere won't find them.");
+                : new(false, $"{branch} has {CommitCount(ahead)} only this machine has: {why}. Carrying it on elsewhere won't find them.",
+                    Settled: rule is CommitRule.Commit or CommitRule.Ask or CommitRule.Never);
         var push = GitAs(repo, remote, account, "push", "--porcelain", remote, $"refs/heads/{branch}:refs/heads/{branch}");
         return push.Code == 0
-            ? new(true, $"Pushed {branch} ({CommitCount(ahead)}) to {remote}, so carrying it on on another machine finds its work.")
+            ? new(true, $"Pushed {branch} ({CommitCount(ahead)}) to {remote}, so carrying it on on another machine finds its work.", true)
             : new(false, $"Couldn't push {branch} to {remote}: {FirstLine(push.Output)}");
     }
 
@@ -127,12 +132,42 @@ public static class CardTravel
 
     /// <summary>After a card agent's turn: push its branch (<see cref="Push"/>) and say what its worktree holds that won't
     /// travel (<see cref="Uncommitted"/>). The lines worth putting in its transcript, in order.</summary>
-    public static List<string> AfterTurn(CardBranchAt at)
+    public static List<string> AfterTurn(CardBranchAt at) => AfterTurn(at, null, out _);
+
+    /// <summary><see cref="AfterTurn(CardBranchAt)"/>, skipped when the branch hasn't moved since the last turn (WOR-0325):
+    /// <paramref name="before"/> is the <paramref name="seen"/> the last call gave back. One git process (<see cref="Look"/>)
+    /// tells whether the branch's commit or its worktree's status changed; when neither did and the last call left nothing
+    /// to try, nothing more runs and no line is given. <paramref name="seen"/> is null while something is still to try (a
+    /// push that failed, a visibility gh couldn't read), so the next turn tries again.</summary>
+    public static List<string> AfterTurn(CardBranchAt at, string? before, out string? seen)
     {
+        var look = Look(at);
+        if (look is not null && look == before) { seen = before; return []; }
         var lines = new List<string>();
         if (Uncommitted(at.Repo, at.Branch) is { } left) lines.Add(left);
-        if (Push(at.Repo, at.Branch, at.Account, at.Visibility, at.Rule).Note is { Length: > 0 } said) lines.Add(said);
+        var pushed = Push(at.Repo, at.Branch, at.Account, at.Visibility, at.Rule);
+        if (pushed.Note is { Length: > 0 } said) lines.Add(said);
+        seen = pushed.Settled ? look : null;
         return lines;
+    }
+
+    /// <summary>How a card branch stands, in one git process, to tell whether a turn moved it (WOR-0325): with its worktree
+    /// at <see cref="CardBranch.Worktree"/> on the branch, that worktree's <c>git status</c> (its commit and every change);
+    /// otherwise the branch's commit (empty when there is no such branch). Null when git couldn't say, which never matches.</summary>
+    public static string? Look(CardBranchAt at)
+    {
+        if (!Repo.IsGit(at.Repo)) return "no repo";
+        var tree = Path.Combine(at.Repo, CardBranch.Worktree(at.Branch));
+        var inTree = "";
+        if (Repo.IsGit(tree))
+        {
+            var status = Git(tree, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all");
+            if (status.Code != 0) return null;
+            if (status.Output.Split('\0').Contains($"# branch.head {at.Branch}")) return "tree\0" + status.Output;
+            inTree = status.Output; // on another branch: its changes still count (Uncommitted reads them), and the branch is read apart
+        }
+        var head = Git(at.Repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{at.Branch}");
+        return head.Code is 0 or 1 ? "ref\0" + head.Output.Trim() + "\0" + inTree : null;
     }
 
     /// <summary><see cref="Bring"/> for a card agent's branch.</summary>
@@ -184,6 +219,7 @@ public static class CardTravel
     /// <summary>git in <paramref name="repo"/>: its output, or on failure what it said on stderr then stdout.</summary>
     static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args)
     {
+        GitRunner.Note(args);
         var psi = new ProcessStartInfo("git")
         {
             WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,

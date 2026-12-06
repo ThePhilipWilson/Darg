@@ -65,6 +65,75 @@ public sealed class CardTravelTests : IDisposable
         Assert.Empty(CardTravel.AfterTurn(at with { Branch = "no-such-branch" }));
     }
 
+    /// <summary>The git processes <paramref name="act"/> starts on this thread (WOR-0325).</summary>
+    static (T Result, List<string[]> Started) Counting<T>(Func<T> act)
+    {
+        GitRunner.Started = [];
+        try { return (act(), GitRunner.Started); }
+        finally { GitRunner.Started = null; }
+    }
+
+    [Fact]
+    public void A_turn_that_moved_nothing_starts_one_git_process_and_one_with_a_commit_still_pushes()
+    {
+        WorkOnThePc();
+        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var (first, full) = Counting(() => (Lines: CardTravel.AfterTurn(at, null, out var s), Seen: s));
+        Assert.Contains(first.Lines, l => l.StartsWith("Pushed age-0008 (1 commit)", StringComparison.Ordinal));
+        Assert.NotNull(first.Seen);
+        Assert.True(full.Count >= 5, $"a full look runs status, rev-parse, rev-list, remote and push: {full.Count}");
+
+        // a turn that committed nothing and changed nothing: the look alone
+        var (second, quiet) = Counting(() => (Lines: CardTravel.AfterTurn(at, first.Seen, out var s), Seen: s));
+        Assert.Empty(second.Lines);
+        Assert.Equal(first.Seen, second.Seen);
+        Assert.Single(quiet);
+        Assert.Equal("status", quiet[0][0]);
+
+        // a turn that left a file uncommitted is looked at in full and says so
+        var tree = Path.Combine(_pc, ".claude", "worktrees", "age-0008");
+        File.WriteAllText(Path.Combine(tree, "half.txt"), "not committed");
+        var third = CardTravel.AfterTurn(at, second.Seen, out var thirdSeen);
+        Assert.Contains(third, l => l.Contains("1 uncommitted change"));
+
+        // a turn with a commit still pushes
+        Git(tree, "add", "."); Git(tree, "commit", "-q", "-m", "AGE-0008: more");
+        var fourth = CardTravel.AfterTurn(at, thirdSeen, out var fourthSeen);
+        Assert.Contains(fourth, l => l.StartsWith("Pushed age-0008 (1 commit)", StringComparison.Ordinal));
+        Assert.Equal(Git(tree, "rev-parse", "HEAD").Trim(), Git(_remote, "rev-parse", "refs/heads/age-0008").Trim());
+        Assert.Empty(Counting(() => CardTravel.AfterTurn(at, fourthSeen, out _)).Result);
+    }
+
+    [Fact]
+    public void A_branch_with_no_worktree_is_looked_at_by_its_ref_alone()
+    {
+        WorkOnThePc();
+        Git(_pc, "worktree", "remove", Path.Combine(_pc, ".claude", "worktrees", "age-0008"));
+        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        CardTravel.AfterTurn(at, null, out var seen);
+        var (lines, started) = Counting(() => CardTravel.AfterTurn(at, seen, out _));
+        Assert.Empty(lines);
+        Assert.Equal(["rev-parse"], started.Select(a => a[0]));
+
+        // the branch moved without a worktree (a commit made from elsewhere): pushed
+        Git(_pc, "branch", "-f", "age-0008", Git(_pc, "commit-tree", "-p", "age-0008", "-m", "more", "age-0008^{tree}").Trim());
+        Assert.Contains(CardTravel.AfterTurn(at, seen, out _), l => l.StartsWith("Pushed age-0008", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_push_that_failed_is_tried_again_next_turn_even_with_nothing_moved()
+    {
+        WorkOnThePc();
+        Git(_pc, "remote", "set-url", "origin", Path.Combine(_dir, "nowhere.git"));
+        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var failed = CardTravel.AfterTurn(at, null, out var seen);
+        Assert.Contains(failed, l => l.StartsWith("Couldn't push", StringComparison.Ordinal));
+        Assert.Null(seen);
+        Git(_pc, "remote", "set-url", "origin", _remote);
+        Assert.Contains(CardTravel.AfterTurn(at, seen, out var after), l => l.StartsWith("Pushed age-0008", StringComparison.Ordinal));
+        Assert.NotNull(after);
+    }
+
     [Fact]
     public void Uncommitted_changes_stay_and_the_transcript_says_so()
     {

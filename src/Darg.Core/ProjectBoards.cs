@@ -63,6 +63,13 @@ public sealed class ProjectBoards
     /// <summary>Each card's board name by card id (the first board holding it wins). A copy: the caller may keep or change it.</summary>
     public Dictionary<string, string> CardBoards() => new(_cardBoards.Value, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The card with this id on any board (the first board holding it), or null.</summary>
+    public Card? Find(string id)
+    {
+        foreach (var b in Boards) foreach (var c in b.AllCards) if (c.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) return c;
+        return null;
+    }
+
     /// <summary>Every card in the done (last) column of each board, with its card file; with <paramref name="completedToo"/>,
     /// cards whose Status is Completed as well.</summary>
     public List<(Card Card, string File)> DoneCards(bool completedToo = false) =>
