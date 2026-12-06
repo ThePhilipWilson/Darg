@@ -82,6 +82,13 @@ folder, so the real ones weren't touched):
   14 GB away.
 - Slot files keep the text of their last holder after it lets go (only the lock says who holds one now), which only
   shows if someone reads them by hand.
+- **Since WOR-0329 the line is first come, first served** (option 1 below): each run takes a numbered ticket
+  (`ticket-<n>.lock`, held open and deleted on close, so a killed run leaves the line) before anything else, only the
+  run with no live ticket below its own tries for a slot, and the waiting line says where it stands ("3rd in line, 2
+  waiting ahead of it (ticket 6)"). `-WaitMinutes` now counts from the last time anything moved (a slot changing hands,
+  a place gained), so a run gives up only when the line is stuck. `slot-sim.ps1 -Runs 8 -Slots 2 -HoldSeconds 20
+  -WaitMinutes 1 -MB 50 -CommitPct 100` on 2026-12-06: every run started in ticket order, none gave up, and the last
+  two started at 61 and 68 s, past the 1 minute limit. Not done: a separate exit code for a limit.
 
 ## The options, ranked
 
@@ -89,7 +96,7 @@ Saving is for 12 agents at once. Effort: S under a day, M a day or two, L more.
 
 | # | option | saving | effort | notes |
 |---|---|---|---|---|
-| 1 | **Make waiting for a slot first come first served and not a failure** | no agent gives up on a suite it queued for; stops the order being luck | S | A ticket per run in the slot folder (a file named by start time and pid), a run takes a free slot only when it is first in line, and one whose process has gone leaves the line. Raise the 20-minute limit (say 90) and print "waiting, n in front". Exit 75 or a message on its own line for a limit, so an agent doesn't report it as a failing test. |
+| 1 | **Make waiting for a slot first come first served and not a failure** (done in WOR-0329, but the exit code) | no agent gives up on a suite it queued for; stops the order being luck | S | A ticket per run in the slot folder (a file named by start time and pid), a run takes a free slot only when it is first in line, and one whose process has gone leaves the line. Raise the 20-minute limit (say 90) and print "waiting, n in front". Exit 75 or a message on its own line for a limit, so an agent doesn't report it as a failing test. |
 | 2 | **Send direct `dotnet test` and `dotnet build` through the same slots** | the cap would cover a third of agents' runs that nothing covers now: 107 direct calls in 88 agents | S to M | CLAUDE.md already says to use `tools/test.ps1`, and 31 agents didn't. A `-NoTest` mode of `test.ps1` for the build alone (no suite) gives them an allowed way to build; then a PreToolUse hook (in `~/.claude`, through its README and the hook-validator) refuses `dotnet test` and `dotnet build` of this solution with "use tools/test.ps1". A build alone is 1.8 GB and 3 cores for 40 s cold, 0.3 GB warm, so it needs no slot when warm: count only a cold one if that is easy, else let builds through and slot suites. |
 | 3 | **Seed a new worktree with a built tree** | up to ~120 s of CPU and ~1.5 GB peak per new card (the cold build is 135 s against 14 s) | M | Copy `bin` and `obj` from a built tree before the first build; `obj` holds absolute paths in its restore files, so the build restores again and keeps most of its output: measure how much before taking it. Not tested here. |
 | 4 | Fewer processes in the suites | the unit suite's 1,367 processes are mostly git; the integration suite's 2,346 mostly cmd, conhost and python | M | Not a memory saving (each is short) but a CPU one, and what makes a suite slow under load. The integration tests already copy one template repo (WOR-0226); the same for the unit tests' repos would take most of the git. |

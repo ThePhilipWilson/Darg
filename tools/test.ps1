@@ -45,27 +45,84 @@ while (-not $lock) {
 # the machine's committed memory is above DARG_TEST_COMMIT_PCT (default 85) percent of what it can commit, as it does
 # again before the integration tests. A -Filter run takes no slot (WOR-0356): it is one process of a few tests, and QA
 # agents checking one test sat up to 20 minutes behind two whole suites; it still waits on the memory.
+# Slots go first come, first served (WOR-0329): a freed slot used to go to whichever waiter polled first, and one run
+# gave up three times in a row after 20 minutes while slots kept changing hands. Each run takes a numbered ticket first
+# (ticket-<n>.lock in the slots folder, n from ticket-counter), held open and deleted on close, so a killed run's ticket
+# goes with it; only the waiter with no live ticket below its own tries for a slot, and drops its ticket once it has
+# one. The wait gives up only after WaitMinutes with nothing moving: no slot changing hands, no place gained in line.
 $slotDir = New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA 'Darg\test-slots')
 $slots = if ($env:DARG_TEST_SLOTS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SLOTS) } else { 2 }
-$slot = $null; $said = $false
+$slot = $null; $said = $null; $ticket = $null; $myNumber = 0
+function Get-Ticket {
+    $counter = Join-Path $slotDir 'ticket-counter'
+    while ($true) {
+        try {
+            $f = [IO.File]::Open($counter, 'OpenOrCreate', 'ReadWrite', 'None')
+            try {
+                $text = (New-Object IO.StreamReader($f, [Text.Encoding]::UTF8, $false, 64, $true)).ReadToEnd().Trim()
+                $n = 1 + ($text -as [long])
+                $f.Position = 0; $f.SetLength(0)
+                $b = [Text.Encoding]::UTF8.GetBytes("$n"); $f.Write($b, 0, $b.Length); $f.Flush()
+            } finally { $f.Dispose() }
+            $path = Join-Path $slotDir ('ticket-{0:D9}.lock' -f $n)
+            $t = New-Object IO.FileStream($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read, 4096, [IO.FileOptions]::DeleteOnClose)
+            $me = [Text.Encoding]::UTF8.GetBytes("$repo, pid $PID, waiting since $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
+            $t.Write($me, 0, $me.Length); $t.Flush()
+            $script:myNumber = $n
+            return $t
+        } catch [IO.IOException] { Start-Sleep -Milliseconds (50 + (Get-Random -Maximum 100)) }
+    }
+}
+function Get-Ahead {
+    # Live tickets numbered below mine. A ticket file nobody holds (its run gone, its delete-on-close missed) is stale:
+    # deleting it succeeds only then, since a live one is held without delete sharing.
+    $ahead = 0
+    foreach ($f in [IO.Directory]::GetFiles($slotDir, 'ticket-*.lock')) {
+        $n = [IO.Path]::GetFileNameWithoutExtension($f).Substring(7) -as [long]
+        if ($null -eq $n -or $n -ge $myNumber) { continue }
+        try { [IO.File]::Delete($f); continue } catch { }
+        if ([IO.File]::Exists($f)) { $ahead++ }
+    }
+    $ahead
+}
+function Get-Ordinal([int]$n) { $s = switch ($n % 100) { { $_ -in 11..13 } { 'th' } default { switch ($n % 10) { 1 { 'st' } 2 { 'nd' } 3 { 'rd' } default { 'th' } } } }; "$n$s" }
+if (-not $Filter) { $ticket = Get-Ticket; $env:DARG_TEST_TICKET = "$myNumber" }
+$slotUntil = (Get-Date).AddMinutes($WaitMinutes); $lastBusy = $null; $lastAhead = [int]::MaxValue
 while (-not $slot -and -not $Filter) {
     $busy = @()
+    $ahead = Get-Ahead
+    $free = 0
     for ($i = 1; $i -le $slots -and -not $slot; $i++) {
         $path = Join-Path $slotDir "slot$i.lock"
         try {
-            $slot = [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'Read')
-            $slot.SetLength(0)
-            $me = [Text.Encoding]::UTF8.GetBytes("$repo, pid $PID, started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
-            $slot.Write($me, 0, $me.Length); $slot.Flush()
+            if ($ahead -eq 0) {
+                $slot = [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'Read')
+                $slot.SetLength(0)
+                $me = [Text.Encoding]::UTF8.GetBytes("$repo, pid $PID, started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
+                $slot.Write($me, 0, $me.Length); $slot.Flush()
+            } else {
+                # Not my turn: only see whether it is held (a holder shares it for reading alone, so this open fails).
+                ([IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'ReadWrite')).Dispose(); $free++
+            }
         } catch [IO.IOException] {
             $busy += try { $r = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite'); try { (New-Object IO.StreamReader($r)).ReadToEnd() } finally { $r.Dispose() } } catch { 'unknown' }
         }
     }
-    if ($slot) { break }
-    if ((Get-Date) -gt $until) { $lock.Dispose(); Write-Host "All $slots test slots on this machine have been busy for $WaitMinutes min ($($busy -join '; ')). Giving up." -ForegroundColor Red; exit 1 }
-    if (-not $said) { Write-Host "All $slots test slots on this machine are in use ($($busy -join '; ')); waiting for one to come free." -ForegroundColor Yellow; $said = $true }
-    Start-Sleep -Seconds 3
+    if ($slot) { $ticket.Dispose(); $ticket = $null; break }
+    # Anything moving (a slot changing hands, a place gained) starts the give-up clock again.
+    $busyKey = ($busy | Sort-Object) -join '|'
+    if ($busyKey -ne $lastBusy -or $ahead -lt $lastAhead) { $slotUntil = (Get-Date).AddMinutes($WaitMinutes) }
+    $place = Get-Ordinal ($ahead + 1)
+    if ((Get-Date) -gt $slotUntil) { $ticket.Dispose(); $lock.Dispose(); Write-Host "No test slot on this machine has changed hands for $WaitMinutes min ($($busy -join '; ')), $place in line. Giving up." -ForegroundColor Red; exit 1 }
+    if ($ahead -ne $lastAhead) {
+        $why = if ($busy.Count) { "All $slots test slots on this machine are in use ($($busy -join '; '))" } else { "$free of $slots test slots on this machine are free" }
+        $line = if ($ahead -eq 0) { "next in line" } else { "$place in line, $ahead waiting ahead of it" }
+        Write-Host "$why; waiting, $line (ticket $myNumber)." -ForegroundColor Yellow
+    }
+    $lastBusy = $busyKey; $lastAhead = $ahead
+    Start-Sleep -Seconds 1
 }
+if ($ticket) { $ticket.Dispose(); $ticket = $null }
 $pct = if ($env:DARG_TEST_COMMIT_PCT -as [int]) { [int]$env:DARG_TEST_COMMIT_PCT } else { 85 }
 function Wait-Memory {
     $said = $false; $until = (Get-Date).AddMinutes($WaitMinutes)
