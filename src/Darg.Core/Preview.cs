@@ -115,13 +115,13 @@ public sealed class DevServer : IDisposable
         psi.Environment["FORCE_COLOR"] = "0";
         psi.Environment["NO_COLOR"] = "1";
         _process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        _process.OutputDataReceived += (_, e) => OnLine(e.Data);
-        _process.ErrorDataReceived += (_, e) => OnLine(e.Data);
         _process.Exited += (_, _) => Exited?.Invoke(_process.ExitCode);
         _process.Start();
         _group = ChildProcesses.Group(_process); // straight away, before cmd gets to start npm, so all of it is caught
-        _process.BeginOutputReadLine();
-        _process.BeginErrorReadLine();
+        // WOR-0331: read on threads of their own; BeginOutputReadLine's reads on a synchronous pipe held two pool threads
+        // for the server's whole life
+        Pipes.ReadLines(_process.StandardOutput, OnLine, "dev server out");
+        Pipes.ReadLines(_process.StandardError, OnLine, "dev server err");
     }
 
     void OnLine(string? line)

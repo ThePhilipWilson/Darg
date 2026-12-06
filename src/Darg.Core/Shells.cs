@@ -74,7 +74,7 @@ public static class Shells
                 StandardOutputEncoding = Encoding.Unicode, // wsl.exe writes UTF-16
             };
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
+            var output = Pipes.ReadToEnd(p.StandardOutput, "wsl"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(3000)) { try { p.Kill(); } catch (InvalidOperationException) { } return []; }
             return ParseWslList(output.Result);
         }

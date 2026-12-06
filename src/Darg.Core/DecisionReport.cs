@@ -87,8 +87,7 @@ public static partial class DecisionReport
         try
         {
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            p.StandardError.ReadToEnd();
+            var (output, _) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(15_000)) { p.Kill(); return []; }
             return output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         }

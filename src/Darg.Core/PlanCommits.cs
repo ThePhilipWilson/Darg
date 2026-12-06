@@ -99,8 +99,7 @@ public static class PlanCommits
         try
         {
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            var errors = p.StandardError.ReadToEndAsync();
+            var (output, errors) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(60_000)) { try { p.Kill(true); } catch (InvalidOperationException) { } return (-1, "git took over a minute"); }
             return (p.ExitCode, output.Result + errors.Result);
         }

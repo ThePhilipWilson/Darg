@@ -44,19 +44,22 @@ public static class Haiku
             foreach (var a in Args) psi.ArgumentList.Add(a);
             if (Folder() is { } folder) psi.WorkingDirectory = folder;
             p = Process.Start(psi)!;
-            await p.StandardInput.WriteAsync(prompt);
-            p.StandardInput.Close();
-            using var cts = new CancellationTokenSource(timeout);
-            string? line;
-            while ((line = await p.StandardOutput.ReadLineAsync(cts.Token)) is not null)
-                if (Result(line) is { } answer)
-                {
-                    Reap(p, timeout);
-                    p = null; // Reap has it now
-                    return answer.Ok ? answer.Text : null;
-                }
-            await p.WaitForExitAsync(cts.Token);
-            return null; // it ended without a result
+            var proc = p;
+            // WOR-0331: its pipes on threads of their own, never the pool's (see Pipes): a prompt written to a claude not
+            // yet reading, and a read waiting for the answer, each held a pool thread for seconds
+            Pipes.Start("haiku in", () =>
+            {
+                try { proc.StandardInput.Write(prompt); proc.StandardInput.Close(); }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
+            });
+            _ = Pipes.ReadToEnd(proc.StandardError, "haiku err"); // drained, so a chatty stderr can't stall it
+            var result = new TaskCompletionSource<(bool Ok, string Text)?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Pipes.ReadLines(proc.StandardOutput, l => { if (Result(l) is { } a) result.TrySetResult(a); }, "haiku out")
+                .ContinueWith(_ => result.TrySetResult(null), TaskScheduler.Default); // it ended without a result
+            var answer = await result.Task.WaitAsync(timeout);
+            Reap(p, timeout);
+            p = null; // Reap has it now
+            return answer is { Ok: true } ok ? ok.Text : null;
         }
         catch (Exception)
         {

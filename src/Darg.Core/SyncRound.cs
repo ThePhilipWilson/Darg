@@ -525,8 +525,8 @@ public static class SyncRound
         {
             using var p = Process.Start(psi)!;
             using var buffer = new MemoryStream();
-            var copy = p.StandardOutput.BaseStream.CopyToAsync(buffer);
-            var error = p.StandardError.ReadToEndAsync();
+            var copy = Pipes.CopyTo(p.StandardOutput.BaseStream, buffer, "git out"); // WOR-0331: on threads of their own, not the pool's
+            var error = Pipes.ReadToEnd(p.StandardError, "git err");
             if (!p.WaitForExit(TimeSpan.FromSeconds(60)))
             {
                 try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }

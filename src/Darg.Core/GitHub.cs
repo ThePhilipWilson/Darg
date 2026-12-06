@@ -416,8 +416,7 @@ public static class GitHub
         try
         {
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            var err = p.StandardError.ReadToEndAsync();
+            var (output, err) = Pipes.ReadBoth(p, "gh"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(wait)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, "timed out"); }
             return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
         }

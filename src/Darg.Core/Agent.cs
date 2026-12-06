@@ -320,7 +320,9 @@ public sealed class AgentSession : IAsyncDisposable
     // and claude reads nothing until it has started up, so a card's prompt (more than the pipe holds) written
     // straight from the UI thread froze the window until then (WOR-0076)
     readonly Channel<string> _outbox = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
-    Task _writer = Task.CompletedTask;
+    /// <summary>Done once the writer thread has written all it was given (or the child went).</summary>
+    readonly TaskCompletionSource _written = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    Task _writer => _written.Task;
     int _nextId;
 
     Action<AgentEvent>? _event;
@@ -440,11 +442,12 @@ public sealed class AgentSession : IAsyncDisposable
             timings?.ProcessStarted(spawn.Elapsed, psi.ArgumentList.Count, psi.ArgumentList.Contains("--resume"));
             s._group = ChildProcesses.Leftovers(proc, LeftBehind);
             proc.StandardInput.AutoFlush = true;
-            _ = Task.Run(s.ReadLoop);
-            _ = Task.Run(async () => { string? l; while ((l = await proc.StandardError.ReadLineAsync()) is not null) lock (s._stderr) s._stderr.AppendLine(l); });
+            // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
+            Pipes.Start("agent out", s.ReadLoop);
+            Pipes.ReadLines(proc.StandardError, l => { lock (s._stderr) s._stderr.AppendLine(l); }, "agent err");
+            Pipes.Start("agent in", s.WriteLoop);
             return true;
         });
-        s._writer = s._starting.ContinueWith(t => t.Result ? s.WriteLoop() : Task.CompletedTask, TaskScheduler.Default).Unwrap();
         s.SendRaw(new JsonObject { ["type"] = "control_request", ["request_id"] = "init", ["request"] = new JsonObject { ["subtype"] = "initialize" } });
         return s;
     }
@@ -455,10 +458,11 @@ public sealed class AgentSession : IAsyncDisposable
     internal Task<bool> Starting => _starting;
     internal int StartedOnThread { get; private set; }
 
-    async Task ReadLoop()
+    /// <summary>Its stdout, line by line, on a thread of its own (WOR-0331).</summary>
+    void ReadLoop()
     {
         string? line;
-        while ((line = await _proc.StandardOutput.ReadLineAsync()) is not null)
+        while ((line = ReadOut()) is not null)
         {
             if (StreamParser.Read(line) is not { } m) continue;
             Timings?.Saw(m); // stamped here, as it's read, not when the UI thread gets to it
@@ -470,7 +474,7 @@ public sealed class AgentSession : IAsyncDisposable
                 Raise(e);
             }
         }
-        await _proc.WaitForExitAsync();
+        _proc.WaitForExit();
         Timings?.Exited(_proc.ExitCode);
         string err; lock (_stderr) err = _stderr.ToString();
         Raise(new SessionExited(_proc.ExitCode, err));
@@ -479,14 +483,25 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>Queue a line for the session's stdin; it is written in order, off the caller's thread.</summary>
     void SendRaw(JsonObject msg) => _outbox.Writer.TryWrite(msg.ToJsonString());
 
-    async Task WriteLoop()
+    string? ReadOut()
+    {
+        try { return _proc.StandardOutput.ReadLine(); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException) { return null; } // it has gone
+    }
+
+    /// <summary>Its stdin, written in order on a thread of its own (WOR-0331): a write to a child that isn't reading
+    /// blocks, which held a pool thread. Waiting for the next line blocks only this thread.</summary>
+    void WriteLoop()
     {
         try
         {
-            await foreach (var line in _outbox.Reader.ReadAllAsync())
-                await _proc.StandardInput.WriteLineAsync(line);
+            var reader = _outbox.Reader;
+            while (reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
+                while (reader.TryRead(out var line))
+                    _proc.StandardInput.WriteLine(line);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // it has gone
+        finally { _written.TrySetResult(); }
     }
 
     /// <summary>A message from the person, as a new turn.</summary>

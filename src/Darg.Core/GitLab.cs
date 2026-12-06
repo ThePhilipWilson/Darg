@@ -71,8 +71,7 @@ public static class GitLab
         try
         {
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            var err = p.StandardError.ReadToEndAsync();
+            var (output, err) = Pipes.ReadBoth(p, "glab"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(30_000)) { p.Kill(); return (-1, "timed out"); }
             return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
         }

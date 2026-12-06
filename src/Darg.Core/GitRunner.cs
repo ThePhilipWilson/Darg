@@ -55,8 +55,7 @@ public static class GitRunner
         try
         {
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            var error = p.StandardError.ReadToEndAsync();
+            var (output, error) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
             try
             {
                 if (input is not null) p.StandardInput.Write(input);

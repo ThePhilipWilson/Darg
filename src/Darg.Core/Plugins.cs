@@ -132,8 +132,6 @@ public sealed class PluginRunner
         info.Environment.Remove("NoDefaultCurrentDirectoryInExePath");
         var job = new PluginJob { Plugin = plugin.Id };
         var p = new Process { StartInfo = info, EnableRaisingEvents = true };
-        p.OutputDataReceived += (_, e) => job.Line(e.Data);
-        p.ErrorDataReceived += (_, e) => job.Error(e.Data);
         try { p.Start(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -142,11 +140,13 @@ public sealed class PluginRunner
         job.Process = p;
         _jobs[job.Id] = job;
         p.StandardInput.Close();
-        p.BeginOutputReadLine();
-        p.BeginErrorReadLine();
+        // WOR-0331: read on threads of their own, not the pool's (see Pipes)
+        var output = Pipes.ReadLines(p.StandardOutput, l => job.Line(l), "plugin out");
+        var errors = Pipes.ReadLines(p.StandardError, l => job.Error(l), "plugin err");
         _ = Task.Run(async () =>
         {
-            await p.WaitForExitAsync(); // also waits for the output to be read to its end
+            await p.WaitForExitAsync();
+            await Task.WhenAll(output, errors); // the output read to its end
             job.End(p.ExitCode);
             p.Dispose();
         });

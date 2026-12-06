@@ -306,8 +306,7 @@ public sealed class AutoSync : IDisposable
         try
         {
             using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            _ = p.StandardError.ReadToEndAsync();
+            var (output, _) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(TimeSpan.FromSeconds(30))) { try { p.Kill(true); } catch (InvalidOperationException) { } return true; }
             return p.ExitCode != 0 || output.Result.Trim().Length > 0; // unsure: let the round look
         }
