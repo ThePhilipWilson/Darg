@@ -18,9 +18,12 @@ public static class AgentPictures
     public static string Folder(string agentFolder) => Path.Combine(agentFolder, FolderName);
 
     /// <summary>Whether the project whose store this is keeps whole copies (<see cref="ProjectConfig.FullPictures"/>).</summary>
-    public static bool Full(string storeFolder) =>
-        AgentStore.PlaceOf(storeFolder) is { ProjectId: { } id } place
-        && ProjectData.Projects(place.Instance).FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))?.FullPictures == true;
+    public static bool Full(string storeFolder)
+    {
+        FileReads.Note("full pictures", storeFolder); // reads the instance's project list: never on the UI thread (WOR-0358)
+        return AgentStore.PlaceOf(storeFolder) is { ProjectId: { } id } place
+            && ProjectData.Projects(place.Instance).FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))?.FullPictures == true;
+    }
 
     /// <summary>A file name for an image a tool sent back.</summary>
     public static string NewName() => $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png";

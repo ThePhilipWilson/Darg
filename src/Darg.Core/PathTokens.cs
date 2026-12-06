@@ -53,6 +53,7 @@ public sealed class PathTokens
     /// <c>&lt;instance&gt;/agents/&lt;project id or ~bench&gt;</c>, is read the same way. Any other folder gets the home folder only.</summary>
     public static PathTokens ForStore(string folder)
     {
+        FileReads.Note("path tokens", folder); // reads the instance's project list: never on the UI thread (WOR-0358)
         var home = UserHome.Folder;
         string instance;
         string? projectId;

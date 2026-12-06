@@ -2356,14 +2356,14 @@ public partial class AgentViewModel : ObservableObject
     (string Store, long At, PictureHome Home)? _pictureHome;
     public long PictureHomeKeptMs { get; set; } = 30_000;
 
+    // WOR-0358: making one still read the project list (PathTokens.ForStore, AgentPictures.Full) on the UI thread once per 30 s,
+    // 646 ms with the drive busy. Now it is only the folder's name; the rest is read on first use, which is KeepCopy's task.
     public PictureHome? PictureHome()
     {
         if (StoreFolder is not { } store) return null;
         var now = Environment.TickCount64;
         if (_pictureHome is { } kept && kept.Store == store && now - kept.At < PictureHomeKeptMs) return kept.Home;
-        using var timing = StallWatch.Shared.Section("PictureHome");
-        var home = new PictureHome(AgentStore.AgentFolder(store, Id), PathTokens.ForStore(store), AgentPictures.Full(store));
-        _pictureHome = (store, now, home);
+        var home = new PictureHome(AgentStore.AgentFolder(store, Id), store);        _pictureHome = (store, now, home);
         return home;
     }
 
@@ -2934,11 +2934,13 @@ public sealed partial class ToolItem : TranscriptItem
     static void KeepCopy(PictureHome home, string original, Bitmap shown, Action<string> done)
     {
         var dir = AgentPictures.Folder(home.AgentFolder);
-        var copy = Path.Combine(dir, AgentPictures.CopyName(original, home.Full, $"{shown.PixelSize.Width}x{shown.PixelSize.Height}"));
+        var size = $"{shown.PixelSize.Width}x{shown.PixelSize.Height}";
         var task = Task.Run(() =>
         {
             try
             {
+                // home.Full and home.Tokens read the project list from disk (WOR-0358): only ever here, off the UI thread
+                var copy = Path.Combine(dir, AgentPictures.CopyName(original, home.Full, size));
                 if (!AgentPictures.NeedsCopy(original, home.AgentFolder, home.Tokens)) return;
                 if (!File.Exists(copy))
                 {
@@ -3203,7 +3205,30 @@ public sealed class StepPicture(string original, string? copy)
 
 /// <summary>Where a step's pictures go and how (AGE-0004): its agent's folder in its store, the roots its paths are told
 /// apart by, and whether its project keeps whole copies.</summary>
-public sealed record PictureHome(string AgentFolder, PathTokens Tokens, bool Full);
+/// <summary>Where an agent's pictures go (AGE-0004): its folder, known at once, and the store's path tokens and Keep whole
+/// pictures setting, which read the instance's project list from disk and so are worked out on first use (WOR-0358): read
+/// them only off the UI thread. A failed read isn't kept, so the next use tries again.</summary>
+public sealed class PictureHome
+{
+    readonly Lazy<(PathTokens Tokens, bool Full)> _look;
+
+    public PictureHome(string agentFolder, string storeFolder)
+        : this(agentFolder, () => (PathTokens.ForStore(storeFolder), AgentPictures.Full(storeFolder))) { }
+
+    public PictureHome(string agentFolder, Func<(PathTokens Tokens, bool Full)> look)
+    {
+        AgentFolder = agentFolder;
+        _look = new(look, LazyThreadSafetyMode.PublicationOnly);
+    }
+
+    public string AgentFolder { get; }
+    /// <summary>Reads the disk the first time: off the UI thread only.</summary>
+    public PathTokens Tokens => _look.Value.Tokens;
+    /// <summary>Reads the disk the first time: off the UI thread only.</summary>
+    public bool Full => _look.Value.Full;
+    /// <summary>Whether <see cref="Tokens"/> and <see cref="Full"/> have been read.</summary>
+    public bool Looked => _look.IsValueCreated;
+}
 
 /// <summary>A thumbnail of an image a step made; clicking it opens the full image in the system's viewer, where the
 /// original is on this machine, else the copy shown.</summary>
