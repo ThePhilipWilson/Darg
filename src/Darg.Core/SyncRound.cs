@@ -179,15 +179,17 @@ public static class SyncRound
     static (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored,
         Func<IReadOnlyList<(char Status, string Path)>, string>? describe)
     {
-        var add = Git(f, "add", "-A");
-        if (add.Code != 0) return (null, FirstLine(add.Err + add.Out));
+        var add = Step(f, "git add", "add", "-A");
+        if (add.Code != 0) return (null, Why("git add", add));
         if (Guard(f, restored) is { } guardError) return (null, guardError);
-        var staged = Changes(Git(f, "diff", "--cached", "--name-status", "--no-renames", "-z").Out);
+        var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
+        if (listed.Code != 0) return (null, $"couldn't list what is staged: {Why("git diff", listed)}");
+        var staged = Changes(listed.Out);
         if (staged.Count == 0) return (null, null);
         var message = describe is null ? Message(staged) : describe(staged);
         if (Refuses(message) is { } refused) return (null, refused);
-        var commit = Git(f, "commit", "-q", "-m", message, "-m", Trailer(machine));
-        if (commit.Code != 0) return (null, FirstLine(commit.Err + commit.Out));
+        var commit = Step(f, "git commit", "commit", "-q", "-m", message, "-m", Trailer(machine));
+        if (commit.Code != 0) return (null, Why("git commit", commit));
         DargSync.Committed(staged.Where(c => c.Status == 'D').Select(c => Path.Combine(f, c.Path)));
         return (message, null);
     }
@@ -208,8 +210,14 @@ public static class SyncRound
     /// however few. Answers why it couldn't put them back, if so.</summary>
     static string? Guard(string f, List<string> restored)
     {
-        if (Git(f, "rev-parse", "-q", "--verify", "HEAD").Code != 0) return null; // nothing committed yet: nothing to lose
-        var deleted = Changes(Git(f, "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD").Out, renames: true)
+        // WOR-0338: a git that died is no answer. Read as "nothing committed yet" or "nothing deleted", it let the deletions
+        // through unguarded; now the round commits nothing and says why
+        var head = Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD");
+        if (Died(head)) return Why("git rev-parse", head);
+        if (head.Code != 0) return null; // nothing committed yet: nothing to lose
+        var diff = Step(f, "git diff", "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD");
+        if (diff.Code != 0) return $"couldn't read what the stage deletes: {Why("git diff", diff)}";
+        var deleted = Changes(diff.Out, renames: true)
             .Where(c => c.Status == 'D' && !DargSync.MadeByDarg(Path.Combine(f, c.Path)))
             .Select(c => c.Path).ToList();
         if (deleted.Count == 0) return null;
@@ -500,6 +508,69 @@ public static class SyncRound
             .Select(l => l.StartsWith("fatal: ", StringComparison.Ordinal) ? l["fatal: ".Length..] : l.StartsWith("error: ", StringComparison.Ordinal) ? l["error: ".Length..] : l)
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal) && !l.StartsWith("To ", StringComparison.Ordinal)) ?? "git gave no reason";
 
+    // ----- git that dies (WOR-0338) -----
+
+    /// <summary>A git that ended with an exit code outside git's own (0 to 255) having said nothing: Windows couldn't start
+    /// or keep it (0xC0000142, its DLLs failing to load; 0xC0000017 or 0xC000012D, out of memory), as happens on a machine
+    /// short of memory. Git never ran, so nothing it would have answered can be read from it.</summary>
+    static bool Died((int Code, string Out, string Err) r) =>
+        (r.Code < 0 || r.Code > 255) && r.Out.Length == 0 && r.Err.Trim().Length == 0;
+
+    /// <summary>How long after a git that <see cref="Died"/> it is run once more.</summary>
+    public static readonly TimeSpan DiedRetry = TimeSpan.FromSeconds(1);
+
+    /// <summary>A step of the round's commit: run once more, <see cref="DiedRetry"/> later, when the first <see cref="Died"/>.
+    /// Every step it runs reads or changes the index only, so a second run after one that never started is safe.</summary>
+    static (int Code, string Out, string Err) Step(string f, string step, params string[] args)
+    {
+        var r = Git(f, args);
+        if (!Died(r)) return r;
+        Thread.Sleep(DiedRetry);
+        return Git(f, args);
+    }
+
+    /// <summary>Why <paramref name="step"/> failed: git's own first line, or, when it said nothing, its exit code and what
+    /// that code means, so a blank reason never reaches the footer.</summary>
+    static string Why(string step, (int Code, string Out, string Err) r)
+    {
+        var said = (r.Err + "\n" + r.Out).Trim();
+        if (said.Length > 0) return $"{step}: {FirstLine(said)}";
+        return $"{step} exited {ExitText(r.Code)} and said nothing";
+    }
+
+    /// <summary>An exit code as people look it up: small ones as they are, Windows' NTSTATUS ones in hex with what the
+    /// common ones mean.</summary>
+    public static string ExitText(int code)
+    {
+        if (code >= 0 && code <= 255) return code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var hex = $"0x{unchecked((uint)code):X8}";
+        return unchecked((uint)code) switch
+        {
+            0xC0000142 => $"{hex} (Windows couldn't start it: its DLLs failed to load, as when the machine is short of memory)",
+            0xC0000017 or 0xC000012D => $"{hex} (out of memory)",
+            0xC0000005 => $"{hex} (it crashed)",
+            0xFFFFFFFF => $"{hex} (it was ended)",
+            _ => hex,
+        };
+    }
+
+    sealed record GitStandIn(string Path);
+    static readonly AsyncLocal<GitStandIn?> StandIn = new();
+
+    /// <summary>For the tests: every git a round runs in this async flow is <paramref name="path"/> instead (a fake that
+    /// dies on cue), until disposed. The tests beside it don't see it.</summary>
+    public static IDisposable UseGit(string path)
+    {
+        var before = StandIn.Value;
+        StandIn.Value = new GitStandIn(path);
+        return new PutBack(() => StandIn.Value = before);
+    }
+
+    sealed class PutBack(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
     // ----- git -----
 
     static (int Code, string Out, string Err) Git(string folder, params string[] args)
@@ -518,7 +589,7 @@ public static class SyncRound
 
     static (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
     {
-        var psi = new ProcessStartInfo("git")
+        var psi = new ProcessStartInfo(StandIn.Value?.Path ?? "git")
         {
             WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
             StandardErrorEncoding = Encoding.UTF8,
