@@ -34,7 +34,7 @@ public class RenumberSyncTests
         foreach (var (n, v) in env) Environment.SetEnvironmentVariable(n, v);
         try { await app.Start(); }
         finally { foreach (var (n, _) in env) Environment.SetEnvironmentVariable(n, null); }
-        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end");
+        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: 120);
 
         // this machine makes S-0002 and starts work on it
         var mine = BoardStore.Create(board, "polish the coins", "");

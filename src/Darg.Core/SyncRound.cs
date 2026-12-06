@@ -11,8 +11,13 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
 {
     public bool On { get; init; } = true;
 
-    /// <summary>How long a fetch or push may take before it counts as offline.</summary>
-    public TimeSpan NetworkWait { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>How long a fetch or push may take before it counts as offline (<see cref="DefaultNetworkWait"/> unless set).</summary>
+    public TimeSpan NetworkWait { get; init; } = DefaultNetworkWait;
+
+    /// <summary>The <see cref="NetworkWait"/> a request starts with: 30 s. The integration tests' Sandbox raises it, since
+    /// their remote is a local bare repo whose fetch ran past 30 s on a machine loaded with other suites and read as offline
+    /// (WOR-0338); a remote that is gone still fails at once.</summary>
+    public static TimeSpan DefaultNetworkWait { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>How long to wait for another copy of Darg holding the lock before giving up as syncing.</summary>
     public TimeSpan LockWait { get; init; } = TimeSpan.FromMinutes(3);

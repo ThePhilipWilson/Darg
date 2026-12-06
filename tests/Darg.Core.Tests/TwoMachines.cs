@@ -122,10 +122,12 @@ public sealed class TwoMachines : IDisposable
         /// <summary>A card file's path on a board: <c>tasks/&lt;board&gt;/items/&lt;id&gt; - &lt;title&gt;.md</c>.</summary>
         public static string Card(string id, string title, string board = "Main") => $"tasks/{board}/items/{id} - {title}.md";
 
-        /// <summary>A round as Darg runs it on this machine, against origin.</summary>
+        /// <summary>A round as Darg runs it on this machine, against origin. Its fetch and push to the bare remote get two
+        /// minutes: on a machine loaded with other suites a local git call ran past 20 s and the round read as Offline
+        /// (WOR-0338). A remote that is gone (<see cref="Offline"/>) still fails at once.</summary>
         public SyncResult Round(Func<SyncRequest, SyncRequest>? with = null)
         {
-            var r = new SyncRequest(Darg, Branch, "origin", Mark) { NetworkWait = TimeSpan.FromSeconds(20), LockWait = TimeSpan.FromSeconds(10) };
+            var r = new SyncRequest(Darg, Branch, "origin", Mark) { NetworkWait = TimeSpan.FromMinutes(2), LockWait = TimeSpan.FromSeconds(60) };
             return SyncRound.Run(with is null ? r : with(r));
         }
 

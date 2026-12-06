@@ -42,7 +42,7 @@ public class AutoSyncTests
         /// <summary>The round at open has ended. With a short timer (<paramref name="idle"/> false) the next round is under way
         /// by then whenever a round takes longer than the timer, as it does on a busy machine, so only the first round's end is
         /// waited for, not a moment with none running.</summary>
-        public Task Opened(bool idle = true) => App.Until(() => Target.Rounds >= 1 && (!idle || !Target.Running), "the round at open to end");
+        public Task Opened(bool idle = true) => App.Until(() => Target.Rounds >= 1 && (!idle || !Target.Running), "the round at open to end", seconds: 120);
 
         public void Dispose() { Machines.Dispose(); App.Dispose(); }
     }

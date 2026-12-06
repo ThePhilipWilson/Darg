@@ -35,8 +35,9 @@ public class SyncApiTests
         File.WriteAllText(file, json.ToJsonString());
 
         await app.Start();
-        // the round at open ends first, so nothing the test does races it
-        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end");
+        // the round at open ends first, so nothing the test does races it (two minutes: a round is a dozen git and gh
+        // processes, which ran past 30 s on a machine loaded with other suites, WOR-0338)
+        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: 120);
         return new Setup(machines, BoardStore.ReadCards(board).Single(c => c.Id == card.Id), board);
     }
 

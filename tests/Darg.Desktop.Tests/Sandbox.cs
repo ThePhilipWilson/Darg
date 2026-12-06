@@ -84,6 +84,9 @@ public static class Sandbox
         Environment.SetEnvironmentVariable("FAKE_RATE", "4");
         Environment.SetEnvironmentVariable("FAKE_RESULT", "200");
         Environment.SetEnvironmentVariable("FAKE_TOUCH", "0");
+        // the app's sync rounds fetch from and push to a local bare repo: two minutes, not 30 s, before that reads as offline
+        // on a machine loaded with other suites (WOR-0338)
+        SyncRequest.DefaultNetworkWait = TimeSpan.FromMinutes(2);
         Darg.Desktop.ViewModels.RemoteHost.PortOverride = 0; // phone access on any free port, never the real app's 47818 (not a DARG_ variable: a test clears those)
         // no spare Fettle session (WOR-0235) unless a test is about it: one starting a few seconds in would add a claude
         // start to every test that counts them
