@@ -229,6 +229,18 @@ public sealed class BoardJsonMergeTests : IDisposable
     }
 
     [Fact]
+    public void Cards_moved_to_the_backlog_keep_number_order_when_the_clock_ticks_between_them()
+    {
+        // WOR-0347: each card was stamped with the time it was written, so two either side of a second came out T-0002, T-0001
+        var r = BoardJsonMerge.Merge(Base, With(Base, o => Rename(o, "c3", "Review")), With(Base, o => Remove(o, "c3")));
+        var dir = Board(r.Json, (1, "Review"), (2, "QA"));
+        var at = new DateTime(2026, 12, 6, 10, 0, 0);
+        BoardStore.FixStatuses(dir, r, () => at = at.AddSeconds(1));
+        Assert.Equal(["T-0001", "T-0002"], BoardStore.Load(dir).Lists[Darg.Core.Board.Backlog].Select(c => c.Id));
+        Assert.Contains("- **Moved:** 2026-12-06 10:00:01", File.ReadAllText(Path.Combine(dir, "items", "T-0002 - Card 2.md")));
+    }
+
+    [Fact]
     public void An_old_name_another_column_now_has_is_left_alone()
     {
         // this machine renamed QA to Review and made a new column named QA

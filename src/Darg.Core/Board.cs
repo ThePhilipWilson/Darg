@@ -367,13 +367,16 @@ public static class BoardStore
     /// <summary>After a merged board.json (MER-0005, <see cref="BoardJsonMerge"/>) is written into <paramref name="folder"/>:
     /// rewrite the Status line of every card that still names a column the merge renamed (to its new name) or removed (to
     /// Backlog, with a Moved stamp, as <see cref="RemoveColumn"/> does), so none falls into Unsorted. A card made on one
-    /// machine in a column the other renamed shows in that column. Returns the cards as rewritten.</summary>
-    public static IReadOnlyList<Card> FixStatuses(string folder, BoardJsonMergeResult merge)
+    /// machine in a column the other renamed shows in that column. Returns the cards as rewritten. Every card moved gets the
+    /// one stamp, read once from <paramref name="clock"/> (default the time now), so the backlog (newest arrival first, ties by
+    /// number) shows them in number order whichever second each was written in (WOR-0347).</summary>
+    public static IReadOnlyList<Card> FixStatuses(string folder, BoardJsonMergeResult merge, Func<DateTime>? clock = null)
     {
         var done = new List<Card>();
+        var now = (clock ?? (() => DateTime.Now))();
         foreach (var (card, status) in merge.Stale(ReadCards(folder)))
         {
-            RewriteFields(folder, card, t => status == "Backlog" ? StampMoved(SetField(t, "Status", status), DateTime.Now) : SetField(t, "Status", status));
+            RewriteFields(folder, card, t => status == "Backlog" ? StampMoved(SetField(t, "Status", status), now) : SetField(t, "Status", status));
             done.Add(card with { Status = status });
         }
         return done;
