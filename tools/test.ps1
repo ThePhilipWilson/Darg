@@ -1,7 +1,7 @@
 ﻿# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
 #   unit tests         tests/Darg.Core.Tests      Core, no UI
 #   integration tests  tests/Darg.Desktop.Tests   the real app headless on a throwaway instance, fake claude; the whole
-#                      suite as DARG_TEST_SHARDS processes at once (default 2; 1 for one), a -Filter run as one
+#                      suite as DARG_TEST_SHARDS processes at once (default 3; 1 for one), a -Filter run as one
 # The integration tests leave a folder per test in .shots/integration/<test>: its instance, board files,
 # fake-claude.jsonl (what each agent was started with and sent) and PNGs of what the window showed.
 # Exits non-zero if anything fails, and if no test ran at all (a -Filter that matches nothing is a failure).
@@ -42,11 +42,13 @@ while (-not $lock) {
 # And a few runs on the whole machine at a time (WOR-0170): each worktree is its own folder, so five agents ran five
 # builds and suites at once (a suite alone peaks near 1.6 GB), beside two emulators, until Windows ran out of memory
 # and the PC bluescreened. A run takes one of DARG_TEST_SLOTS slots (default 2), waiting for one, and then waits while
-# the machine's committed memory is above DARG_TEST_COMMIT_PCT (default 85) percent of what it can commit.
+# the machine's committed memory is above DARG_TEST_COMMIT_PCT (default 85) percent of what it can commit, as it does
+# again before the integration tests. A -Filter run takes no slot (WOR-0356): it is one process of a few tests, and QA
+# agents checking one test sat up to 20 minutes behind two whole suites; it still waits on the memory.
 $slotDir = New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA 'Darg\test-slots')
 $slots = if ($env:DARG_TEST_SLOTS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SLOTS) } else { 2 }
 $slot = $null; $said = $false
-while (-not $slot) {
+while (-not $slot -and -not $Filter) {
     $busy = @()
     for ($i = 1; $i -le $slots -and -not $slot; $i++) {
         $path = Join-Path $slotDir "slot$i.lock"
@@ -65,15 +67,18 @@ while (-not $slot) {
     Start-Sleep -Seconds 3
 }
 $pct = if ($env:DARG_TEST_COMMIT_PCT -as [int]) { [int]$env:DARG_TEST_COMMIT_PCT } else { 85 }
-$said = $false
-while ($true) {
-    $os = Get-CimInstance Win32_OperatingSystem
-    $used = 100 * ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) / $os.TotalVirtualMemorySize
-    if ($used -le $pct) { break }
-    if ((Get-Date) -gt $until) { $slot.Dispose(); $lock.Dispose(); Write-Host ("The machine's memory has been {0:N0}% committed (over {1}%) for too long. Giving up: see what's using it (an emulator, other agents' builds)." -f $used, $pct) -ForegroundColor Red; exit 1 }
-    if (-not $said) { Write-Host ("The machine's memory is {0:N0}% committed (over {1}%); waiting for some to be freed." -f $used, $pct) -ForegroundColor Yellow; $said = $true }
-    Start-Sleep -Seconds 5
+function Wait-Memory {
+    $said = $false; $until = (Get-Date).AddMinutes($WaitMinutes)
+    while ($true) {
+        $os = Get-CimInstance Win32_OperatingSystem
+        $used = 100 * ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) / $os.TotalVirtualMemorySize
+        if ($used -le $pct) { return }
+        if ((Get-Date) -gt $until) { if ($slot) { $slot.Dispose() }; $lock.Dispose(); Write-Host ("The machine's memory has been {0:N0}% committed (over {1}%) for too long. Giving up: see what's using it (an emulator, other agents' builds)." -f $used, $pct) -ForegroundColor Red; exit 1 }
+        if (-not $said) { Write-Host ("The machine's memory is {0:N0}% committed (over {1}%); waiting for some to be freed." -f $used, $pct) -ForegroundColor Yellow; $said = $true }
+        Start-Sleep -Seconds 5
+    }
 }
+Wait-Memory
 
 try {
     dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false   # WOR-0210: no MSBuild workers left behind
@@ -92,16 +97,20 @@ try {
         $trx = Join-Path $results "$name.trx"
         $script:ran[$name] = if (Test-Path -LiteralPath $trx) { [int]([xml](Get-Content -LiteralPath $trx -Raw)).TestRun.ResultSummary.Counters.total } else { 0 }
     }
-    # The whole integration suite runs as DARG_TEST_SHARDS processes at once (default 2, WOR-0226): its tests run one
+    # The whole integration suite runs as DARG_TEST_SHARDS processes at once (default 3, WOR-0356; 2 from WOR-0226): its tests run one
     # after another within a process (one app, one DARG_HOME), so two processes, each with its own share of the test
     # classes and its own sandbox folder (Sandbox.RunFolder), take about half the time. The classes are shared out by
-    # how long each took last time (.shots/integration-times.json, written after every sharded run), else by how many
-    # tests each has; the last shard runs every test not in the others, so a class the split didn't see still runs.
+    # how long each took last time, else by how many tests each has; the last shard runs every test not in the others,
+    # so a class the split didn't see still runs. The times are kept for the machine (integration-times.json in
+    # %LOCALAPPDATA%\Darg, merged after every sharded run in any worktree; WOR-0356), since an agent's worktree is new
+    # and had none: split by test count, one run's shards took 27 and 58 minutes.
     function Invoke-Shards([string]$project, [int]$count) {
         Write-Host "`n== integration ($count processes) ==" -ForegroundColor Cyan
-        $timesFile = Join-Path $shots 'integration-times.json'
+        $timesFile = Join-Path $env:LOCALAPPDATA 'Darg\integration-times.json'
         $times = @{}
-        if (Test-Path -LiteralPath $timesFile) { try { (Get-Content -LiteralPath $timesFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $times[$_.Name] = [double]$_.Value } } catch { } }
+        foreach ($f in @((Join-Path $shots 'integration-times.json'), $timesFile)) {   # the machine's last, so it wins
+            if (Test-Path -LiteralPath $f) { try { (Get-Content -LiteralPath $f -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $times[$_.Name] = [double]$_.Value } } catch { } }
+        }
         $classes = @{}
         foreach ($f in Get-ChildItem -LiteralPath "$repo/tests/$project" -Filter *.cs) {
             $text = Get-Content -LiteralPath $f.FullName -Raw
@@ -149,12 +158,21 @@ try {
             }
         }
         $script:ran['integration'] = $total
-        if ($newTimes.Count) { $newTimes | ConvertTo-Json | Set-Content -LiteralPath $timesFile -Encoding utf8 }
+        if ($newTimes.Count) {
+            # merged into what the machine knew (a class this run didn't have keeps its time), through a temp file so a
+            # run reading it meanwhile never sees half of it
+            foreach ($k in $newTimes.Keys) { $times[$k] = $newTimes[$k] }
+            $sorted = [ordered]@{}; foreach ($k in ($times.Keys | Sort-Object)) { $sorted[$k] = [math]::Round($times[$k], 1) }
+            $temp = "$timesFile.$PID.tmp"
+            $sorted | ConvertTo-Json | Set-Content -LiteralPath $temp -Encoding utf8
+            try { Move-Item -LiteralPath $temp -Destination $timesFile -Force } catch { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+        }
     }
 
     if ($both -or $Unit) { Invoke-Suite 'unit' 'Darg.Core.Tests' }
     if ($both -or $Integration) {
-        $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } else { 2 }
+        Wait-Memory   # the build and unit tests took minutes, in which other runs started
+        $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } else { 3 }
         if ($Filter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
         Write-Host "Integration folders and pictures: $repo/.shots/integration"
     }
@@ -171,4 +189,4 @@ try {
     if ($failed.Count) { Write-Host "`nFAILED: $($failed -join ', ') (tests run: $counts)" -ForegroundColor Red; exit 1 }
     Write-Host "`nAll passed ($counts tests)." -ForegroundColor Green
 }
-finally { $slot.Dispose(); $lock.Dispose() }
+finally { if ($slot) { $slot.Dispose() }; $lock.Dispose() }

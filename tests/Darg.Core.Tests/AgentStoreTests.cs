@@ -36,6 +36,9 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal(("s1", "hi"), (list[1].SessionId, list[1].Items[0].Text));
         Assert.Equal(["--add-dir", "x"], list[0].Args);
         AgentStore.Delete(_dir, "a");
+        // Delete waits UiIo.Wait (150 ms) for the folder delete on the pool and goes on without it; on a machine loaded
+        // with other suites the pool can take longer to start it (WOR-0356), so what's asserted is that it goes
+        Eventually(() => AgentStore.List(_dir).Count == 1, "the deleted agent to leave the list");
         Assert.Single(AgentStore.List(_dir));
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp", SearchOption.AllDirectories));
     }
@@ -159,8 +162,10 @@ public sealed class AgentStoreTests : IDisposable
             var clock = System.Diagnostics.Stopwatch.StartNew();
             AgentStore.Delete(_dir, "gone");
             clock.Stop();
-            Assert.True(clock.ElapsedMilliseconds < 100, $"Delete took {clock.ElapsedMilliseconds} ms");
-            Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "gone");
+            // waiting for the save would take the 30 s it's held; anything well short of that is not waiting for it
+            // (under 100 ms failed on loaded machines, where the pool alone took 150 ms to start the delete, WOR-0356)
+            Assert.True(clock.ElapsedMilliseconds < 5000, $"Delete took {clock.ElapsedMilliseconds} ms");
+            Eventually(() => !AgentStore.List(_dir).Any(r => r.Id == "gone"), "the deleted agent to leave the list");
         }
         finally { release.Set(); }
         AgentStore.Flush();
@@ -193,4 +198,14 @@ public sealed class AgentStoreTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_dir, true);
+
+    static void Eventually(Func<bool> condition, string what)
+    {
+        var end = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < end, $"Waited 10 s for {what}");
+            Thread.Sleep(20);
+        }
+    }
 }

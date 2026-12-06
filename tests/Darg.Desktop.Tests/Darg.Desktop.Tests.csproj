@@ -29,6 +29,7 @@
     <Compile Include="../Darg.Core.Tests/FakeNtfy.cs" Link="FakeNtfy.cs" />
     <!-- two machines syncing .darg through a bare remote (AUT-0003), shared with the unit tests -->
     <Compile Include="../Darg.Core.Tests/TwoMachines.cs" Link="TwoMachines.cs" />
+    <Compile Include="../Darg.Core.Tests/FastGit.cs" Link="FastGit.cs" />
   </ItemGroup>
 
   <ItemGroup>

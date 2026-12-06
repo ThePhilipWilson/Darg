@@ -25,17 +25,63 @@ public sealed class TwoMachines : IDisposable
     /// <param name="dir">A folder for the remote and the Mac's clone (and the PC's repo when <paramref name="pcRepo"/> is null);
     /// a temp folder deleted on Dispose when null.</param>
     /// <param name="pcRepo">An existing repo to be the PC (its plain <c>.darg</c>, if any, is moved onto the branch); null
-    /// makes one.</param>
-    public TwoMachines(string? dir = null, string? pcRepo = null)
+    /// makes one, as a copy of <see cref="Template"/>.</param>
+    public TwoMachines(string? dir = null, string? pcRepo = null) : this(dir, pcRepo, copy: pcRepo is null) { }
+
+    TwoMachines(string? dir, string? pcRepo, bool copy)
     {
         _ownDir = dir is null;
         _dir = dir ?? Directory.CreateTempSubdirectory("darg-sync-").FullName;
         Directory.CreateDirectory(_dir);
         Remote = Path.Combine(_dir, "remote.git");
-        Git(_dir, "init", "-q", "--bare", "-b", "main", Remote);
+        Pc = new Side(pcRepo ?? Path.Combine(_dir, "pc", "repo"), new MachineMark("pc-machine", "PC", "windows"));
+        Mac = new Side(Path.Combine(_dir, "mac", "repo"), new MachineMark("mac-machine", "the Mac", "mac"));
+        if (copy) CopyFrom(Template.Value, _dir);
+        else Build(pcRepo is null);
+    }
 
-        var pc = pcRepo ?? Path.Combine(_dir, "pc", "repo");
-        if (pcRepo is null)
+    /// <summary>A PC repo of its own, the remote and the Mac, made with git once per test process (WOR-0356): about 20 git
+    /// calls, two pushes and a clone, which was half a sync test's time and far more on a machine loaded with other
+    /// suites. Each <c>new TwoMachines()</c> copies it and rewrites the absolute paths git keeps (the remotes' URLs, the
+    /// worktrees' <c>gitdir</c> files), so it starts no git at all. Deleted as the process exits.</summary>
+    public static readonly Lazy<string> Template = new(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory("darg-sync-template-").FullName;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(dir);
+        _ = new TwoMachines(dir, null, copy: false);
+        return dir;
+    }, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>The template's files into <paramref name="to"/>, every text file outside <c>objects</c> naming the
+    /// template's folder (in any spelling git writes: backslashes, forward slashes, a config's doubled backslashes) made
+    /// to name <paramref name="to"/> instead.</summary>
+    public static void CopyFrom(string template, string to)
+    {
+        var slash = template.Replace('\\', '/');
+        var doubled = template.Replace("\\", "\\\\");
+        var spellings = new List<(string From, string To)> { (doubled, to.Replace("\\", "\\\\")), (template, to), (slash, to.Replace('\\', '/')) }
+            .DistinctBy(s => s.From).ToList();
+        foreach (var dir in Directory.EnumerateDirectories(template, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(template, dir)));
+        foreach (var file in Directory.EnumerateFiles(template, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(template, file);
+            var dest = Path.Combine(to, rel);
+            if (rel.Split(Path.DirectorySeparatorChar).Contains("objects") || new FileInfo(file).Length > 64 * 1024) { File.Copy(file, dest); continue; }
+            var bytes = File.ReadAllBytes(file);
+            var text = Array.IndexOf(bytes, (byte)0) >= 0 ? null : Encoding.UTF8.GetString(bytes);
+            var changed = text;
+            if (changed is not null) foreach (var (from, into) in spellings) changed = changed.Replace(from, into, StringComparison.OrdinalIgnoreCase);
+            if (changed == text) File.WriteAllBytes(dest, bytes);
+            else File.WriteAllText(dest, changed, new UTF8Encoding(false));
+        }
+    }
+
+    void Build(bool newPc)
+    {
+        Git(_dir, "init", "-q", "--bare", "-b", "main", Remote);
+        var pc = Pc.Repo;
+        if (newPc)
         {
             Directory.CreateDirectory(pc);
             Git(pc, "init", "-q", "-b", "main");
@@ -47,13 +93,11 @@ public sealed class TwoMachines : IDisposable
         else Configure(pc);
         Git(pc, "remote", "add", "origin", Remote);
         Git(pc, "push", "-q", "origin", "HEAD:refs/heads/main");
-        Pc = new Side(pc, new MachineMark("pc-machine", "PC", "windows"));
         AttachPc();
 
-        var mac = Path.Combine(_dir, "mac", "repo");
+        var mac = Mac.Repo;
         Git(_dir, "clone", "-q", "-b", "main", Remote, mac);
         Configure(mac);
-        Mac = new Side(mac, new MachineMark("mac-machine", "the Mac", "mac"));
         ProjectData.Exclude(mac);
         Git(mac, "worktree", "add", "-q", Mac.Darg, Branch);
     }
@@ -168,11 +212,15 @@ public sealed class TwoMachines : IDisposable
 
     public void Dispose()
     {
-        if (!_ownDir) return;
+        if (_ownDir) DeleteTree(_dir);
+    }
+
+    static void DeleteTree(string dir)
+    {
         try
         {
-            foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-            Directory.Delete(_dir, true);
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(dir, true);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
