@@ -99,8 +99,86 @@ Every failure on either side passed when run again alone, and both sides had fai
 delete within `UiIo.Wait` (150 ms). They now wait for the delete to land, and `Delete_doesnt_wait…` tells "didn't wait
 for the save held 30 s" by a 5 s bound instead of 100 ms.
 
-## Left
+## Left after WOR-0356
 
-The integration suite is still long under load, and most of it is the app's own waiting (sync quiet times, fake
-claude turns, polling in `DargApp.Until`). A test can't wait less than the app's timers; shortening them per test, or
-running integration classes in parallel within a process, would be the next step.
+The integration suite is still long under load. The guess then was that it was the app's own waiting (sync quiet
+times, fake claude turns, polling in `DargApp.Until`). WOR-0360 measured it, below: it isn't.
+
+## Where an integration test's time goes (WOR-0360)
+
+Every `DargApp` now writes `profile.json` into its test's folder (`TestProfile` in Desktop.Tests): the test from Make to
+Dispose, Start, each `Until` / `Wait` by what it waited for, the `Settle`s outside them, and fake claude's starts and
+messages. Run under `DARG_TEST_PROFILE=1` (kept through `test.ps1` and `Sandbox.ClearInherited`), it also points
+`GIT_TRACE2_EVENT` at the test's folder, so every git process the test, its fixtures and the app under test start leaves
+a trace, summed by command. `python tools/perf/test-profile.py --waits [.shots/integration]` reads them all.
+
+### What it showed
+
+95 tests from the 14 slowest classes (AutoSyncCard, SyncPanel, QueueSweep, MakeAll, Decision, AnswerStays, Planner,
+IdleLimit, Transcript, Queue, QaWorktree, DoneCard, SettingsSyncApp, IdleClose, RunningOn, SyncLine), traced, beside
+the usual agents:
+
+| | |
+|---|---|
+| from Make to Dispose | 1066 s |
+| Start | 124 s (12%) |
+| waits (`Until`) | 341 s (32%) |
+| `Settle` outside them | 121 s (11%) |
+| the rest: the test's own steps and fixtures | 480 s (45%) |
+| git, overlapping all of the above | 2082 processes, 518 s of their own run time |
+| fake claude | 63 starts, 74 messages |
+
+- **The sync tests wait on git, not on timers.** A test in AutoSyncCardTests starts 130 to 145 git processes one after
+  another (its `TwoMachines` fixture about 20, the Mac's rounds, the app's rounds about 26 each) and spends nearly all
+  its time in them: a `git push` to the local bare remote is ~1 s on its own (receive-pack, unpack-objects, rev-list,
+  each a process), every other call ~0.1 s start to start idle and several times that under load. The longest waits,
+  "the round at open to end" (106 s over 16 tests) and "on the remote right after it was made", are those rounds. No
+  quiet time or timer was waited out: the tests that need one set `DARG_SYNC_*` short already.
+- `receive.unpackLimit=1` and `core.fsync=none` were tried on the bare remote and made no difference measurable under
+  the machine's load; dropped.
+- **Fake claude is a small share.** 63 starts in 95 tests; a 1 s turn (`FAKE_SECONDS`) is a few seconds of the agent
+  tests, and 56 places in the tests count on a turn lasting that long ("while the agent is still at work"), so it stays.
+- **Two transcript tests were 54 s of timer ticks.** `TranscriptTests.ScrollUp` settled 30 ms after each of ~1000 scroll
+  steps, and a `Task.Delay` on Windows waits a whole timer tick (16 to 31 ms). What remains of them is real layout and
+  drawing per step.
+- Fixed `Settle(n)` / `Task.Delay(n)` of a second or more add up to about 66 s over the whole suite, nearly all of them
+  the "nothing happens meanwhile" half of a test. Left as they are.
+
+### What changed
+
+- **A sync round makes 5 fewer git calls** (`SyncRound`, which the app's every round and every sync test runs): it read
+  origin's URL three times (`git remote`, then `remote get-url` again inside `Repo.Talk` for the fetch and for the push)
+  and now reads it once (`Repo.TalkVia`); it counted commits ahead with a `rev-parse --verify` and a `rev-list` (now the
+  `rev-list` alone, falling back when the ref isn't there), and counted them twice on its synced and pushed paths (now
+  once, and not at all after a push it followed with `update-ref`). That is the real app's rounds too: every 5 minutes
+  per project and after every change.
+- **`TwoMachines` writes its four config settings into each repo's config file** instead of four `git config` calls per
+  repo (eight a sync integration test).
+- **`DargApp.Frame()`**: queued work, a render tick and what it queued, with no timer wait, for a test stepping the view
+  hundreds of times; `TranscriptTests.ScrollUp` uses it (54 s to 33 s for the two tests).
+
+### Measured
+
+The whole integration suite (569 tests, 3 shards), this change and its base (73e97c5), each run by `tools/test.ps1
+-Integration` beside the agents running that evening. They were meant to run at once, as WOR-0356's were, but the
+memory gate let only one through at a time (the machine sat at 87 to 93% committed), so they ran one after the other:
+
+| | WOR-0356's figure | base (ran second) | this change (ran first) |
+|---|---|---|---|
+| time in integration tests | ~4400 s | 4010 s | 1602 s |
+| slowest shard (wall) | 1888 s | 1436 s | 600 s |
+| tests failing | 3 | 3 | 0 |
+
+That is less than half, but most of the gap is the load, not the change: classes this change doesn't touch fell as far
+as those it does (QueueSweepTests 307 s on the machine's earlier record to 37 s, MakeAllTests 141 s to 11 s), so the
+change's own share can't be read from one pair of runs at different times. What can be read: a sync round starts 5
+fewer git processes than its ~26, a sync integration test's fixture 8 fewer than its ~20, and the two transcript tests
+lost 21 s of timer ticks. The base's failures (`QueueSweepTests.A_board_read_in_flight…`,
+`LeavingCheckApiTests.It_answers_the_findings…`, `AutoSyncCardTests.A_card_made_offline…`) are on code this change
+leaves alone.
+
+### Left
+
+Git is the integration suite's cost. Cutting more means fewer git processes per round in the app (it still runs about
+21: `DargRemote` reads `git remote` and origin's URL again, the checkout guard and the clash finder each list trees) or
+fixtures that copy a made state instead of building it with git, as `TwoMachines()` without a PC repo already does.
