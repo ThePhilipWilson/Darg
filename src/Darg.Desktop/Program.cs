@@ -39,6 +39,13 @@ class Program
         };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Darg.Core.ExitLog.Write(instance, $"ended (exit code {Environment.ExitCode})");
         Darg.Core.ChildProcesses.TieToThisProcess();
+        // one hidden console every claude shares, in place of a conhost each (WOR-0327); agents started before it's made
+        // get a console of their own, as before
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            if (!Darg.Core.SharedConsole.Make() && Darg.Core.SharedConsole.Why is { } why)
+                Darg.Core.ExitLog.Write(instance, $"no shared console: {why}");
+        });
         // a published copy says where it is, so the live copy and debug builds find it for an installed wait (WOR-0248)
         System.Threading.Tasks.Task.Run(() => Darg.Core.InstalledCopy.NoteThisCopy());
         Notifier.Init();

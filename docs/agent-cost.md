@@ -498,6 +498,40 @@ runs, because Claude Code starts them hidden, which gives each a new console; Da
 Sharing one console between all of Darg's claude processes would save the per-agent one (about 2 MB private and
 8.5 MB working set each): [WOR-0327](card:WOR-0327).
 
+## One console for every claude (2026-12-06, WOR-0327)
+
+Darg now has one hidden console of its own (`SharedConsole` in Core, made off the UI thread as Darg starts): it starts
+a windowless `cmd /d /q /k` waiting on its stdin, `AttachConsole`s to that cmd's console, then lets the cmd go; the
+console lives while anything is attached. From then on `AgentSession.Start` and Haiku's one-shots start claude without
+CreateNoWindow (`SharedConsole.Use`), so it inherits that console instead of getting one. The console is made the way
+CreateNoWindow makes one, so it has no window and Windows Terminal, as default terminal, never takes it (it takes only
+windowed consoles). Agents started before it is made, or any start when making it failed (said in exits.log as
+`no shared console: …`), keep CreateNoWindow, since a console program started by a process with no console would get a
+console with a window. A process that already has a console (the test host, a console build) is left alone for the
+same reason, and so nothing shares a console a person can see or press Ctrl+C in.
+
+Ctrl events: Darg registers a handler that swallows every one (a GUI program with no console never gets them), so a
+Ctrl+C or Ctrl+Break on the console never closes Darg (checked by sending both to the console of a debug copy with 11
+fake agents: Darg carried on). The cost is that the agents now share one console, so an event sent to it (group 0)
+reaches every claude rather than one: the Ctrl+Break of that check ended all 11 fake agents. claude.exe imports
+`GenerateConsoleCtrlEvent`, but every agent is the same program and takes an event the same way, so an event a claude
+sends to its own console and survives, the others survive too. What it starts with windowsHide (hook shells, git, a
+PowerShell command's cmd) has a console of its own as before, which Darg can't change.
+
+`pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants darg -Counts 10` (09:24 run; the darg variant now starts
+claude on the script's own console, as Darg starts it on its hidden one, and the row's Consoles counts the conhosts
+the sessions hold at rest plus that one):
+
+| variant | at rest, all ten | processes per agent | Consoles |
+|---|---|---|---|
+| darg before | 10 claude, 10 conhost | 2 | 10 |
+| darg now | 10 claude | 1 | 1 |
+
+In the app (a debug copy, 11 fake agents and Fettle's spare): no conhost under any of them, one conhost in all
+(the holder's, its cmd gone), no Windows Terminal process started. `SharedConsoleTests` runs the real thing in a
+process with no console (the test assembly's own `Main`, run by a dotnet started with DETACHED_PROCESS): three children
+started through `Use` make no conhost, where without it they make three.
+
 What it costs: a PowerShell command is dearer to start than a bash one. The Microsoft Store pwsh 7 takes 0.5 to
 1 s of CPU a call here (14.9 s for 20 calls at ten agents), against 0.36 to 0.48 s for the three bash processes of a
 Bash call. Fewer processes, slightly more CPU per command; memory per agent and start-up are unchanged (450 to 460 MB
@@ -552,7 +586,7 @@ time. Darg's threads grow by 3 a session (stdout, stderr, stdin), ~256 KB of sta
 Work on's own (`Work on picked`, WOR-0318) and turn ends (`TurnFinished`, WOR-0322).
 
 The 0 row's 3 processes are Fettle's spare session (WOR-0235). Processes per fake agent are cmd, python and conhost
-plus a Haiku pick's; a real agent is claude.exe and conhost while idle, plus 2 PowerShell and 2 conhost per turn for
+plus a Haiku pick's; a real agent is claude.exe and conhost while idle (claude.exe alone since WOR-0327), plus 2 PowerShell and 2 conhost per turn for
 the hooks (WOR-0293). Darg CPU is a quarter of a core with no agents at all (found in WOR-0333, below), and doesn't move with the count.
 
 **Darg idle (WOR-0333).** The quarter of a core with no agents was two things that ran whether anything changed or not:

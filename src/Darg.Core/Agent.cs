@@ -405,6 +405,7 @@ public sealed class AgentSession : IAsyncDisposable
         foreach (var a in extraArgs ?? []) psi.ArgumentList.Add(a);
         if (apiUrl is not null) psi.Environment["DARG_API"] = apiUrl;
         NoBuildNodeReuse(psi);
+        SharedConsole.Use(psi); // WOR-0327: on Darg's one hidden console, not a conhost of its own
         return Run(psi, timings);
     }
 

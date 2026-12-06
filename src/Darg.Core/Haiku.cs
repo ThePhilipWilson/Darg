@@ -43,6 +43,8 @@ public static class Haiku
             };
             foreach (var a in Args) psi.ArgumentList.Add(a);
             if (Folder() is { } folder) psi.WorkingDirectory = folder;
+            SharedConsole.Use(psi); // WOR-0327
+
             p = Process.Start(psi)!;
             var proc = p;
             // WOR-0331: its pipes on threads of their own, never the pool's (see Pipes): a prompt written to a claude not

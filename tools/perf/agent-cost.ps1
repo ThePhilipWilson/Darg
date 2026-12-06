@@ -9,7 +9,9 @@
 # real agents mostly use it: 2352 of 3516 calls) all at once, and counts what each
 # turn spawned and its CPU, children included, per agent. That costs a few Haiku turns; the rest spends nothing.
 # Variants bash and darg (WOR-0313) are what Darg starts with the person's hooks and no MCP server: bash with Claude Code's
-# Bash tool, as before WOR-0313; darg as Darg starts an agent on Windows now (Bash denied, the PowerShell tool on).
+# Bash tool, as before WOR-0313; darg as Darg starts an agent on Windows now (Bash denied, the PowerShell tool on, and
+# since WOR-0327 on one shared console rather than a conhost each: here the script's own console, as Darg's hidden one
+# is in Darg; Consoles in the row counts the conhosts the sessions' trees hold at rest plus that shared one).
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1                     # 1, 5, 12 agents, every variant, no turns
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Counts 1 -Turns     # adds the turn measurement
 #   pwsh -NoProfile -File tools/perf/agent-cost.ps1 -Variants today,lean -Counts 12
@@ -146,7 +148,9 @@ class Darg {
 
 function Start-Agent([string]$variant) {
     $psi = [System.Diagnostics.ProcessStartInfo]::new($Claude)
-    $psi.WorkingDirectory = $cwd; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.WorkingDirectory = $cwd; $psi.UseShellExecute = $false
+    # WOR-0327: Darg starts claude on its one shared console (SharedConsole.Use), so darg inherits this script's
+    $psi.CreateNoWindow = $variant -ne 'darg'
     $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     foreach ($x in ArgsFor $variant) { $psi.ArgumentList.Add($x) }
     if ($variant -eq 'darg') { foreach ($k in [Darg]::ShellEnv.Keys) { $psi.Environment[$k] = [Darg]::ShellEnv[$k] } }
@@ -309,6 +313,7 @@ foreach ($v in $Variants) {
             StartCpuSPerAgent = [math]::Round($startCpu / $n, 2)
             IdleCpuPct = [math]::Round(100 * $idleCpu / $IdleSeconds, 2)
             CommitMB = [math]::Round(($c1 - $c0) / 1MB)
+            Consoles = @($live | Where-Object Name -eq 'conhost.exe').Count + $(if ($v -eq 'darg') { 1 } else { 0 })
             Live = $kinds; EverSpawned = $everSpawned
         }
         if ($Turns) {
@@ -324,5 +329,5 @@ foreach ($v in $Variants) {
 }
 $file = Join-Path $out ("{0:yyyyMMdd-HHmm}.json" -f (Get-Date))
 $results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $file -Encoding utf8
-$results | Format-Table Variant, Agents, Ready, ReadyS, ProcsPerAgent, WsMBPerAgent, PrivMBPerAgent, ClaudePrivMB, StartCpuSPerAgent, IdleCpuPct, CommitMB -AutoSize | Out-String -Width 200
+$results | Format-Table Variant, Agents, Ready, ReadyS, ProcsPerAgent, WsMBPerAgent, PrivMBPerAgent, ClaudePrivMB, StartCpuSPerAgent, IdleCpuPct, CommitMB, Consoles -AutoSize | Out-String -Width 200
 "Written: $file"
