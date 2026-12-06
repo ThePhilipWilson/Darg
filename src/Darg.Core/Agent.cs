@@ -61,6 +61,32 @@ public static class AgentChoices
     /// picks it: ANTHROPIC_MODEL, else "model" in the project's .claude/settings.local.json, its
     /// .claude/settings.json, then the person's own settings.json. Null when none says (the account's default,
     /// which only a running session reports).</summary>
+    /// <summary><see cref="DefaultModel"/> as last read for the folder, read again on the pool each time it's asked (WOR-0318:
+    /// a new agent's constructor read up to three settings files on the UI thread, 100 ms each on a busy drive, ten at once
+    /// when a flow's stages started together). Only a folder's first ask reads there and then. For a label: a change to the
+    /// settings shows from the next agent on.</summary>
+    public static string? DefaultModelKept(string? cwd)
+    {
+        var key = cwd ?? "";
+        var env = Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") + "|" + Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        if (!Kept.TryGetValue(key, out var kept) || kept.Env != env)
+        {
+            var read = DefaultModel(cwd);
+            Kept[key] = (env, read);
+            return read;
+        }
+        if (Rereading.TryAdd(key, 0))
+            _ = Task.Run(() =>
+            {
+                try { Kept[key] = (env, DefaultModel(cwd)); }
+                finally { Rereading.TryRemove(key, out _); }
+            });
+        return kept.Model;
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Env, string? Model)> Kept = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Rereading = new();
+
     public static string? DefaultModel(string? cwd, string? home = null)
     {
         if (Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") is { Length: > 0 } env) return env;

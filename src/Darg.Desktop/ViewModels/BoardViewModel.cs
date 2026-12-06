@@ -827,23 +827,34 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var unmoved = await MoveCards(moves);
         var together = alongside ?? cards.Select(c => c.Id).ToList();
         var made = new List<(string Id, string To)>(); // StartWork's own moves: already made above
-        for (var i = 0; i < go.Count; i++)
+        // the rows aren't drawn again per start (each flow's first status redrew every row, and each start's frame then laid
+        // the whole board out again); once, below, when all have started (WOR-0318)
+        Root._batching++;
+        try
         {
-            // the window draws between starts (WOR-0318): ten in one go held it while all ten were laid out at once
-            if (i > 0) await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            var card = go[i];
-            using var timing = StallWatch.Shared.Section("Work on picked");
-            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: made); }
-            catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
-            if (AgentFor?.Invoke(card.Id) is null) failed.Add((card.Id, "no agent started"));
-            else started.Add(card.Id);
+            for (var i = 0; i < go.Count; i++)
+            {
+                // the window draws between starts (WOR-0318): ten in one go held it while all ten were laid out at once. A real
+                // pause, not a low-priority post: posts keep the message queue busy, and Windows hands out timer messages (the
+                // stall watch's heartbeat among them) only when it is empty, so ten queued starts still read as one freeze
+                if (i > 0) await Task.Delay(1);
+                var card = go[i];
+                using var timing = StallWatch.Shared.Section("Work on picked");
+                try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: made); }
+                catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
+                if (AgentFor?.Invoke(card.Id) is null) failed.Add((card.Id, "no agent started"));
+                else started.Add(card.Id);
+            }
         }
+        finally { Root._batching--; }
         _notice = bulk || failed.Count > 0 || blocked is { Count: > 0 } ? BulkStart.Summary(BulkStart.Kind.Work, started, failed, blocked)
             : started.Count == 1 ? $"Started an agent on {started[0]}" : $"Started {started.Count} agents: {string.Join(", ", started)}";
         if (unmoved.Count > 0) _notice += "; couldn't move " + string.Join(", ", unmoved);
         var line = _notice;
-        Apply(); // the tiles show their agents and the status line at once, from the board in memory
-        await NextPass(); // then the moves, drawn as the read lands
+        // the pass after the moves draws every row (its tiles' agents, the status line, a redraw held back meanwhile), so it
+        // is the batch's one redraw, not one here and another as it lands (WOR-0318)
+        if (Root._batching == 0) Root._redrawHeld = false;
+        await NextPass();
         return line;
     }
 
@@ -1751,9 +1762,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// off the UI thread.</summary>
     public void ReloadAll()
     {
-        ApplyAll();
+        if (Root._batching > 0) Root._redrawHeld = true; // drawn once when the batch has started (WOR-0318)
+        else ApplyAll();
         ReloadLater();
     }
+
+    /// <summary>The root's: Work on N batches starting their agents now, and whether a redraw was asked for meanwhile.</summary>
+    int _batching;
+    bool _redrawHeld;
 
     public void Dispose()
     {

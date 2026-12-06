@@ -24,9 +24,20 @@ $r = $home2.Replace('\', '/')
 { "name": "perf", "projects": [ { "id": "perf", "name": "Perf", "color": "#e07ab8",
   "boards": "$r/proj/tasks", "repos": [ "$r/proj/repo" ], "features": [] } ] }
 "@ | Set-Content -LiteralPath "$home2/instance.json" -Encoding utf8
+# the memory hold (WOR-0294) off in this throwaway instance: with the machine's commit over its threshold every agent waited
+# as Pending and started no claude, so the run measured no starts at all
+New-Item -ItemType Directory -Force "$home2/synced" | Out-Null
+$settingsFile = "$home2/synced/settings.json"
+$settings = if (Test-Path -LiteralPath $settingsFile) { Get-Content -Raw -LiteralPath $settingsFile | ConvertFrom-Json -AsHashtable } else { @{} }
+if ($null -eq $settings) { $settings = @{} }
+$settings['memoryHoldPercent'] = 0
+$settings | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $settingsFile -Encoding utf8
 Set-Content -LiteralPath "$home2/claude.cmd" -Value "@python `"$here/fake_claude.py`" %*" -Encoding ascii
 Remove-Item -Force -ErrorAction SilentlyContinue "$home2/stalls.log", "$home2/crash.log"
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$home2/agents", "$home2/proj/tasks"
+# saved agents live in the repo's .darg since AGE-0003: one a killed run cut off comes back live on its card, and the next
+# run's work-on refuses that card ("None of those cards…"), so they go too, with the list of what was running
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$home2/agents", "$home2/proj/tasks", "$home2/proj/repo/.darg/agents",
+    "$home2/proj/repo/.darg/chats", "$home2/running-agents.json", "$home2/was-running.json"
 # a fresh copy of the board each run, so the same cards are free to start
 Copy-Item -Recurse -Force -LiteralPath $Board -Destination "$home2/proj/tasks"
 $seeded = @()

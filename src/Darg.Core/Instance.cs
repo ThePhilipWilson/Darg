@@ -272,11 +272,14 @@ public sealed class ProjectConfig
 
     /// <summary>The project's repos other than the one an agent starts in: each given to it with --add-dir, so
     /// an agent in Site can read and edit Workspace too.</summary>
-    public List<string> OtherRepos(string cwd)
+    public List<string> OtherRepos(string cwd) => OthersOf(ExistingRepos(), cwd);
+
+    /// <summary>Of <paramref name="repos"/>, those that aren't <paramref name="cwd"/> and don't hold it; asks no disk.</summary>
+    public static List<string> OthersOf(IEnumerable<string> repos, string cwd)
     {
         static string Norm(string p) => Path.GetFullPath(p).TrimEnd('\\', '/');
         var here = Norm(cwd);
-        return ExistingRepos().Where(r => !string.Equals(Norm(r), here, StringComparison.OrdinalIgnoreCase)
+        return repos.Where(r => !string.Equals(Norm(r), here, StringComparison.OrdinalIgnoreCase)
             && !here.StartsWith(Norm(r) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 }

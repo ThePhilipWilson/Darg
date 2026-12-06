@@ -238,7 +238,7 @@ public static class AgentStore
         {
             Waiting.Remove(path);
             Deleted.Remove(path);
-            if (_inHand == path) { Queue(path, r, tokens); return; }
+            if (_inHand == path) { Queue(path, r, tokens, folder); return; }
         }
         Write(path, r, tokens);
     }
@@ -391,7 +391,10 @@ public static class AgentStore
     // (a snapshot), and written here; only the newest record of each agent waiting is written.
 
     static readonly object Gate = new();
-    static readonly Dictionary<string, (AgentRecord Record, PathTokens Tokens)> Waiting = [];
+    /// <summary>Each agent's newest record waiting, with the store folder its path tokens come from: worked out by the
+    /// writer, not the caller (WOR-0318: ForStore reads instance.json's stamp and asks whether each repo exists, which held
+    /// the UI thread half a second a burst of saves on a busy drive).</summary>
+    static readonly Dictionary<string, (AgentRecord Record, PathTokens? Tokens, string Folder)> Waiting = [];
     /// <summary>Deleted while being written: the writer deletes the file again once its write lands.</summary>
     static readonly HashSet<string> Deleted = new(StringComparer.OrdinalIgnoreCase);
     static Task _writer = Task.CompletedTask;
@@ -405,18 +408,18 @@ public static class AgentStore
     public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null)
     {
         var path = PathOf(folder, r.Id);
-        tokens ??= PathTokens.ForStore(folder);
+        // no disk here: the caller is the UI thread, and the writer works the tokens out (WOR-0318)
         lock (Gate)
         {
             Deleted.Remove(path); // saved again after a delete: this save stands
-            Queue(path, r, tokens);
+            Queue(path, r, tokens, folder);
         }
     }
 
     /// <summary>Under <see cref="Gate"/>: put a record in the queue and make sure the writer is running.</summary>
-    static void Queue(string path, AgentRecord r, PathTokens tokens)
+    static void Queue(string path, AgentRecord r, PathTokens? tokens, string folder)
     {
-        Waiting[path] = (r, tokens);
+        Waiting[path] = (r, tokens, folder);
         if (_writing) return;
         _writing = true;
         _writer = Task.Run(WriteWaiting);
@@ -427,24 +430,32 @@ public static class AgentStore
         while (true)
         {
             AgentRecord r;
-            PathTokens tokens;
-            string path;
+            PathTokens? tokens;
+            string path, folder;
             lock (Gate)
             {
                 if (Waiting.Count == 0) { _writing = false; _inHand = null; _inHandRecord = null; return; }
-                (path, (r, tokens)) = Waiting.First();
+                (path, (r, tokens, folder)) = Waiting.First();
                 Waiting.Remove(path);
                 _inHand = path;
                 _inHandRecord = r;
             }
             BeforeWrite?.Invoke(path);
-            try { Write(path, r, tokens); }
+            try { Write(path, r, tokens ?? PathTokens.ForStore(folder)); }
             catch (Exception) { /* a failed save must never take the agent down */ }
-            lock (Gate)
+            // a delete asked for while it was written is done outside the gate (WOR-0318): SaveLater takes the gate on the UI
+            // thread, and a folder delete on a busy drive held it as long as the delete took. Still in hand meanwhile, so a
+            // Delete asked for during it is done once more before it is let go.
+            while (true)
             {
-                if (Deleted.Remove(path)) DeleteFolder(path);
-                _inHand = null;
-                _inHandRecord = null;
+                bool deleted;
+                lock (Gate)
+                {
+                    deleted = Deleted.Remove(path);
+                    if (!deleted) { _inHand = null; _inHandRecord = null; }
+                }
+                if (!deleted) break;
+                DeleteFolder(path);
             }
         }
     }

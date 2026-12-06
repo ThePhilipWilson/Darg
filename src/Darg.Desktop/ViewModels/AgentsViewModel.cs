@@ -13,6 +13,10 @@ public partial class AgentsViewModel : ObservableObject
     readonly ProjectConfig project;
     readonly string _store;
     readonly string _reports;
+    readonly string _artifacts, _mistakeLog;
+    /// <summary>The project's repos that are here, as last looked at; looked at again on the pool at every start (WOR-0318).</summary>
+    volatile List<string> _repos;
+    int _reposLooking;
 
     /// <summary>The project's repos not on this machine, said until they are cloned from Setup (PRO-0008): an agent here
     /// can't work in them. Empty when none.</summary>
@@ -25,6 +29,11 @@ public partial class AgentsViewModel : ObservableObject
         this.project = project;
         _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
         _reports = ReportStore.FolderFor(project.Id);
+        // worked out once, as the reports folder is (WOR-0318): each asks the disk whether the project's repo is there, and
+        // two of them per agent start held the UI thread over a second when five QA stages started on a busy drive
+        _artifacts = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default");
+        _mistakeLog = MistakeLog.PathFor(project.Id);
+        _repos = project.ExistingRepos();
         MissingRepoText = MissingRepos.Say(MissingRepos.Of(project));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
@@ -599,7 +608,8 @@ public partial class AgentsViewModel : ObservableObject
 
     void Add(AgentViewModel agent, bool select)
     {
-        Wire(agent);
+        using (StallWatch.Shared.Section("Agents.Wire")) Wire(agent);
+        using var listing = StallWatch.Shared.Section("Agents.List"); // the list and its view taking it in (WOR-0318)
         if (select) { Agents.Insert(0, agent); Selected = agent; }
         else Agents.Add(agent);
     }
@@ -609,7 +619,7 @@ public partial class AgentsViewModel : ObservableObject
     {
         agent.StoreFolder ??= _store;
         agent.McpArgs ??= McpLaunch;
-        agent.MistakeLogFile ??= MistakeLog.PathFor(project.Id);
+        agent.MistakeLogFile ??= _mistakeLog; // found once (WOR-0318: PathFor asks the disk where the project's repo is)
         agent.ProjectName ??= project.Name;
         agent.ProjectId ??= project.Id;
         agent.QueueOf ??= card => QueueOf?.Invoke(card); // read as each turn ends, for the token ledger (WOR-0249)
@@ -1106,7 +1116,10 @@ public partial class AgentsViewModel : ObservableObject
     /// Kept in its saved args like the artifacts folder.</summary>
     List<string> RepoArgs(string cwd)
     {
-        try { return project.OtherRepos(cwd).SelectMany(r => new[] { "--add-dir", r }).ToList(); }
+        // from the repos as last looked at, and looked at again off the UI thread for the next start (WOR-0318)
+        if (Interlocked.Exchange(ref _reposLooking, 1) == 0)
+            _ = Task.Run(() => { try { _repos = project.ExistingRepos(); } catch (Exception) { } finally { _reposLooking = 0; } });
+        try { return ProjectConfig.OthersOf(_repos, cwd).SelectMany(r => new[] { "--add-dir", r }).ToList(); }
         catch (Exception) { return []; }
     }
 
@@ -1121,8 +1134,8 @@ public partial class AgentsViewModel : ObservableObject
         try
         {
             var projectId = project.Id.Length > 0 ? project.Id : "default";
-            var dir = ArtifactStore.AgentPath(projectId, agentId);
-            var logPath = MistakeLog.PathFor(project.Id);
+            var dir = Path.Combine(_artifacts, FileNames.Safe(agentId)); // ArtifactStore.AgentPath, from the folder found once
+            var logPath = _mistakeLog;
             var reportsFolder = _reports;
             var projectName = project.Name;
             // the three folders and the log are made off the UI thread (WOR-0279: one CreateDirectory held it 29 s on a busy drive),
@@ -1655,7 +1668,7 @@ public partial class AgentViewModel : ObservableObject
         Cwd = cwd;
         CardId = cardId;
         _args = args?.ToList() ?? [];
-        NameDefaultModel(AgentChoices.DefaultModel(cwd));
+        NameDefaultModel(AgentChoices.DefaultModelKept(cwd)); // no settings file read here per agent (WOR-0318)
         _mode = AgentChoices.NewAgentMode; // saved with it, so a resume stays in Auto too
         ShowMode(_mode);
         var visible = shown ?? prompt;
@@ -1952,7 +1965,7 @@ public partial class AgentViewModel : ObservableObject
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
         _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks;
-        NameDefaultModel(AgentChoices.DefaultModel(Cwd));
+        NameDefaultModel(AgentChoices.DefaultModelKept(Cwd));
         _fromSession = true;
         ModelChoice = AgentChoices.Find(ModelChoices, r.Model);
         EffortChoice = AgentChoices.Find(AgentChoices.Efforts, r.Effort);
