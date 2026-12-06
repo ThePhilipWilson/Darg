@@ -336,7 +336,7 @@ Ranked by what it costs at 10 agents.
    `.darg` is on its `darg` branch, each turn's copy is committed and pushed as a new whole blob (three turns of a 1 MB
    conversation: three commits holding 1,000,000, 1,010,000 and 1,020,000-byte blobs, all on the remote). At 7 to 10
    agents that is ~1.4 MB of new blobs a minute, ~80 MB an hour, until git packs them as deltas. No project on this
-   machine has its `.darg` on the branch yet, so this hasn't happened here.
+   machine has its `.darg` on the branch yet, so this hasn't happened here. **WOR-0343** holds a conversation copy out of Auto-sync's rounds until it has been still 10 minutes (Sync now, closing and the leaving check commit it at once): the same probe now pushes no conversation blob over the three turns and one of about 1.02 MB once it is still (`ConversationSyncTests`).
 
 Already shared or batched, so no action: the leftover-process watcher (`ChildProcesses`, one 300 ms snapshot for all
 sessions), streamed text (`StreamInbox`, merged every 40 ms), agent file writes (latest per agent wins), the token

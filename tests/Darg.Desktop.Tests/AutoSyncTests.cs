@@ -190,6 +190,34 @@ public class AutoSyncTests
     }
 
     [AvaloniaFact]
+    public async Task A_conversation_copy_waits_out_the_change_rounds_and_goes_on_close()
+    {
+        // WOR-0343: a turn's end rewrites the agent's session/ copy; a change round sends the agent's record, not a fresh
+        // whole conversation, and the push as Darg closes sends it
+        using var app = DargApp.Make();
+        using var s = await Make(app, [("DARG_SYNC_QUIET_MS", "500")]);
+        await s.Opened();
+        await app.Until(() => !s.Target.Running, "the round at open to end");
+        const string conversation = "agents/a1/session/s1.jsonl";
+
+        // a conversation alone starts no round
+        var rounds = s.Target.Rounds;
+        s.Machines.Pc.Write(conversation, "{\"type\":\"user\"}\n");
+        await DargApp.Settle(2000);
+        Assert.Equal(rounds, s.Target.Rounds);
+
+        // the agent's record beside it does, and goes without it
+        s.Machines.Pc.Write("agents/a1/agent.json", "{\"id\":\"a1\"}");
+        await app.Until(() => s.Machines.OnRemote("agents/a1/agent.json") is not null, "the agent's record on the remote", 30);
+        await app.Until(() => !s.Target.Running, "the round to end");
+        Assert.Null(s.Machines.OnRemote(conversation));
+
+        Assert.True(await app.Main.Sync.PushBeforeClosing());
+        Assert.Equal("{\"type\":\"user\"}\n", s.Machines.OnRemote(conversation));
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
     public async Task A_project_switched_off_in_Setup_pushes_nothing()
     {
         using var app = DargApp.Make();
@@ -244,6 +272,9 @@ public class AutoSyncTests
     [InlineData("tasks/Main/board.mine.json", false)]
     [InlineData(".git", false)]
     [InlineData("index.lock", false)]
+    [InlineData("agents/a1/agent.json", true)]
+    [InlineData("agents/a1/session/s1.jsonl", false)] // WOR-0343: the timer round takes it once still
+    [InlineData("chats/c1/session/s1.jsonl", false)]
     public void The_watcher_counts_changes_but_mine_copies_and_git_s_own(string rel, bool counts)
     {
         var folder = Path.Combine(Path.GetTempPath(), "darg-autosync", ".darg");

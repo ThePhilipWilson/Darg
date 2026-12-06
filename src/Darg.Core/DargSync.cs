@@ -23,8 +23,11 @@ public static class DargSync
     /// <param name="account">The project's gh account, for the visibility read and the push.</param>
     /// <param name="markedPrivate">The person has said the repo is private (see <see cref="DargRemote.For"/>).</param>
     /// <param name="with">Changes the request (a test's waits, <see cref="SyncRequest.On"/> off).</param>
+    /// <param name="holdConversations">Leave agents' conversation copies written in the last
+    /// <see cref="SyncRound.ConversationQuiet"/> out of the commit (WOR-0343): Auto-sync's own rounds do; Sync now, closing
+    /// and the leaving check commit everything.</param>
     public static DargSyncResult Round(string repo, string? account = null, bool markedPrivate = false,
-        MachineMark? machine = null, Func<SyncRequest, SyncRequest>? with = null)
+        MachineMark? machine = null, Func<SyncRequest, SyncRequest>? with = null, bool holdConversations = false)
     {
         var folder = Path.Combine(repo, ProjectData.FolderName);
         // DargRemote reads remotes from the main checkout's config, which the worktree shares; it changes nothing there
@@ -34,6 +37,7 @@ public static class DargSync
         {
             // MER-0007: between fetch and merge, cards both machines numbered are renumbered here, references and all
             Clashes = theirs => BoardSync.BeforeMerge(folder, theirs, RenumberScope.ForRepo(repo), machine ?? Machines.This()),
+            HoldConversations = holdConversations ? SyncRound.ConversationQuiet : null,
         };
         var result = SyncRound.Run(with is null ? request : with(request));
         return new DargSyncResult(result, target.Note);

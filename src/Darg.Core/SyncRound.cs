@@ -39,6 +39,12 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
     /// way the message goes through <see cref="SyncRound.Refuses"/> before anything is committed.</summary>
     public Func<IReadOnlyList<(char Status, string Path)>, string>? Describe { get; init; }
 
+    /// <summary>WOR-0343: an agent's conversation copy (<see cref="SyncRound.IsConversation"/>) written less than this long
+    /// ago stays out of the round's commit, so a turn's few KB of new conversation don't send a fresh 1 to 4 MB blob every
+    /// round; the first round after it has been still this long commits it. Null (the default, and every round asked for:
+    /// Sync now, closing, the leaving check) commits everything.</summary>
+    public TimeSpan? HoldConversations { get; init; }
+
     public CancellationToken Cancel { get; init; }
 }
 
@@ -105,7 +111,7 @@ public static class SyncRound
         // that commit's copies over them: a commit now would send the old text out, so nothing happens until it moves off
         if (CheckoutTracking(f) is { } why) return Done(State(SyncKind.CantPush, r, why));
 
-        var (committed, commitError) = Commit(f, machine, restored, r.Describe);
+        var (committed, commitError) = Commit(f, machine, restored, r.Describe, r.HoldConversations);
         if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
 
         if (r.Remote is null || !Git(f, "remote").Out.Split('\n').Select(l => l.Trim()).Contains(r.Remote))
@@ -177,11 +183,12 @@ public static class SyncRound
     /// answers the message (null when nothing changed) or why the commit failed. A mass deletion (<see cref="Guard"/>) is put
     /// back first and never committed, and nor is a message <see cref="Refuses"/> turns down.</summary>
     static (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored,
-        Func<IReadOnlyList<(char Status, string Path)>, string>? describe)
+        Func<IReadOnlyList<(char Status, string Path)>, string>? describe, TimeSpan? hold = null)
     {
         var add = Step(f, "git add", "add", "-A");
         if (add.Code != 0) return (null, Why("git add", add));
         if (Guard(f, restored) is { } guardError) return (null, guardError);
+        if (hold is { } quiet && Hold(f, quiet) is { } holdError) return (null, holdError);
         var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
         if (listed.Code != 0) return (null, $"couldn't list what is staged: {Why("git diff", listed)}");
         var staged = Changes(listed.Out);
@@ -192,6 +199,47 @@ public static class SyncRound
         if (commit.Code != 0) return (null, Why("git commit", commit));
         DargSync.Committed(staged.Where(c => c.Status == 'D').Select(c => Path.Combine(f, c.Path)));
         return (message, null);
+    }
+
+    // ----- conversation copies (WOR-0343) -----
+
+    /// <summary>How long an agent's conversation copy must have been still before a round that holds them
+    /// (<see cref="SyncRequest.HoldConversations"/>: Auto-sync's change, timer, open and card rounds) commits it: 10 minutes,
+    /// so an agent between turns has its conversation on the remote within a timer round after that, while one taking turn
+    /// after turn sends it at most every 10 to 15 minutes rather than every turn.</summary>
+    public static readonly TimeSpan ConversationQuiet = TimeSpan.FromMinutes(10);
+
+    /// <summary>An agent's or chat's conversation copy in <c>.darg</c> (<see cref="SessionCarry"/>): <c>agents/&lt;id&gt;/session/*.jsonl</c>
+    /// or <c>chats/&lt;id&gt;/session/*.jsonl</c>, relative, either slash.</summary>
+    public static bool IsConversation(string path)
+    {
+        var seg = path.Replace('\\', '/').Split('/');
+        return seg.Length == 4 && seg[0] is "agents" or "chats" && seg[1].Length > 0
+            && seg[2] == SessionCarry.FolderName && seg[3].EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>With everything staged: takes back out of the stage each conversation copy added or changed that was written
+    /// less than <paramref name="quiet"/> ago, so it waits in the folder for a later round. A deleted one (its agent
+    /// forgotten) goes as usual. Answers why it couldn't, if so.</summary>
+    static string? Hold(string f, TimeSpan quiet)
+    {
+        var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
+        if (listed.Code != 0) return $"couldn't list what is staged: {Why("git diff", listed)}";
+        var since = DateTime.UtcNow - quiet;
+        var held = Changes(listed.Out)
+            .Where(c => c.Status != 'D' && IsConversation(c.Path) && WrittenSince(Path.Combine(f, c.Path), since))
+            .Select(c => c.Path).ToList();
+        if (held.Count == 0) return null;
+        var hasHead = Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD").Code == 0;
+        string[] unstage = hasHead ? ["--literal-pathspecs", "reset", "-q", "--"] : ["--literal-pathspecs", "rm", "--cached", "-q", "--"];
+        var back = Step(f, "git reset", [.. unstage, .. held]);
+        return back.Code == 0 ? null : $"couldn't hold back {held.Count} conversation copies: {Why("git reset", back)}";
+
+        static bool WrittenSince(string file, DateTime since)
+        {
+            try { return File.GetLastWriteTimeUtc(file) > since; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+        }
     }
 
     // ----- the mass-delete guard (DAR-0005) -----

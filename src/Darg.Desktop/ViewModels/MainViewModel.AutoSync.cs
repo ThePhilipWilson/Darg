@@ -45,12 +45,14 @@ public partial class MainViewModel
         var config = p.Config;
         var folder = ProjectData.Root(config.Id);
         var repo = Path.GetDirectoryName(folder)!;
-        return new AutoSync.Target(config.Id, folder, DargRemote.Branch, () =>
+        return new AutoSync.Target(config.Id, folder, DargRemote.Branch, whole =>
         {
             // read as each round starts, so the switch in Setup takes effect without reopening the project; off asks no one
             // where the branch would go
             if (!config.Syncs) return (SyncRound.Run(new SyncRequest(folder, DargRemote.Branch) { On = false }), "");
-            var done = DargSync.Round(repo, config.GitHub);
+            // WOR-0343: a round asked for (closing, a settled conflict) commits agents' conversations too; the rest hold back
+            // those written in the last few minutes, so each turn doesn't push a fresh copy of the whole conversation
+            var done = DargSync.Round(repo, config.GitHub, holdConversations: !whole);
             return (done.Round, done.Note);
         }, () => SaveTyped(p, folder));
     }

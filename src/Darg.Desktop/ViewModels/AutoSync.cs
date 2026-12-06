@@ -48,13 +48,18 @@ public sealed class AutoSync : IDisposable
     /// <summary>One folder to sync: a key (a project's id), the folder (a worktree or repo of its own), its branch, the round
     /// itself (called off the UI thread: a project's is <see cref="DargSync.Round"/>, which reads where it pushes with git
     /// and gh; any other folder's can be <see cref="SyncRound.Run"/>; a note says why it pushes nowhere, else ""), and what to
-    /// do on the UI thread first (save what's typed).</summary>
-    public sealed class Target(string key, string folder, string branch, Func<(SyncResult Result, string Note)> round, Action? before = null)
+    /// do on the UI thread first (save what's typed). A round given a bool is told whether it was asked for (closing, a
+    /// settled conflict: <see cref="Trigger.Asked"/>), when it commits everything; else it may hold some back (WOR-0343's
+    /// conversation copies).</summary>
+    public sealed class Target(string key, string folder, string branch, Func<bool, (SyncResult Result, string Note)> round, Action? before = null)
     {
+        public Target(string key, string folder, string branch, Func<(SyncResult Result, string Note)> round, Action? before = null)
+            : this(key, folder, branch, _ => round(), before) { }
+
         public string Key { get; } = key;
         public string Folder { get; } = folder;
         public string Branch { get; } = branch;
-        internal Func<(SyncResult Result, string Note)> Sync { get; } = round;
+        internal Func<bool, (SyncResult Result, string Note)> Sync { get; } = round;
         internal Action? Before { get; } = before;
 
         /// <summary>How long after the last change this target's round runs, when sooner than <see cref="Timings.Quiet"/>
@@ -77,6 +82,8 @@ public sealed class AutoSync : IDisposable
         public bool Syncing { get; internal set; }
         internal bool Again;
         internal bool AgainOnlyIfChanged = true;
+        /// <summary>The round queued after this one was asked for (<see cref="Trigger.Asked"/>), so it commits everything.</summary>
+        internal bool AgainWhole;
         internal FileSystemWatcher? Watcher;
         internal DispatcherTimer? Quiet;
         internal DispatcherTimer? Opening;
@@ -185,6 +192,7 @@ public sealed class AutoSync : IDisposable
         {
             // one more after this one; it skips the commit-less check only if something other than a change asked for it
             t.AgainOnlyIfChanged = t.Again ? t.AgainOnlyIfChanged && why == Trigger.Changes : why == Trigger.Changes;
+            t.AgainWhole = (t.Again && t.AgainWhole) || why == Trigger.Asked;
             t.Again = true;
             return null;
         }
@@ -194,7 +202,8 @@ public sealed class AutoSync : IDisposable
         try { t.Before?.Invoke(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // the round goes on; what was typed stays typed
         var onlyIfChanged = why == Trigger.Changes;
-        var round = Task.Run(() => Round(t, onlyIfChanged, () => Dispatcher.UIThread.Post(() => Began(t))));
+        var whole = why == Trigger.Asked;
+        var round = Task.Run(() => Round(t, onlyIfChanged, whole, () => Dispatcher.UIThread.Post(() => Began(t))));
         round.ContinueWith(done =>
             Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
         return round;
@@ -236,7 +245,7 @@ public sealed class AutoSync : IDisposable
         var targets = _targets.Values.Where(t => !t.Gone && ProjectData.IsSynced(t.Folder))
             .Select(t => (Target: t, Busy: t.Running || (t.State?.Ahead ?? 0) > 0)).ToList();
         if (_disposed || targets.Count == 0) return true;
-        var look = Task.Run(() => targets.Where(x => x.Busy || HasChanges(x.Target.Folder)).Select(x => x.Target).ToList());
+        var look = Task.Run(() => targets.Where(x => x.Busy || HasChanges(x.Target.Folder, conversations: true)).Select(x => x.Target).ToList());
         if (await Task.WhenAny(look, by) != look) return false;
         var rounds = new List<Task>();
         foreach (var t in look.Result)
@@ -251,11 +260,11 @@ public sealed class AutoSync : IDisposable
     }
 
     /// <summary>Off the UI thread: the round, or null when it was skipped (a change trigger and nothing uncommitted).</summary>
-    static SyncResult? Round(Target t, bool onlyIfChanged, Action began)
+    static SyncResult? Round(Target t, bool onlyIfChanged, bool whole, Action began)
     {
-        if (onlyIfChanged && !HasChanges(t.Folder)) return null;
+        if (onlyIfChanged && !HasChanges(t.Folder, conversations: false)) return null;
         began();
-        var (result, note) = t.Sync();
+        var (result, note) = t.Sync(whole);
         return WithNote(result, note);
     }
 
@@ -290,25 +299,32 @@ public sealed class AutoSync : IDisposable
         if (wasSyncing && !t.Gone && !_disposed) Stopped?.Invoke(t);
         if (!t.Again) return;
         var onlyIfChanged = t.AgainOnlyIfChanged;
+        var whole = t.AgainWhole;
         t.Again = false;
         t.AgainOnlyIfChanged = true;
-        Run(t, onlyIfChanged ? Trigger.Changes : Trigger.Asked);
+        t.AgainWhole = false;
+        Run(t, whole ? Trigger.Asked : onlyIfChanged ? Trigger.Changes : Trigger.Timer);
     }
 
-    /// <summary>Anything in the folder not committed (a quick status, taking no lock git could trip over).</summary>
-    static bool HasChanges(string folder)
+    /// <summary>Anything in the folder not committed (a quick status, taking no lock git could trip over). Without
+    /// <paramref name="conversations"/>, agents' conversation copies don't count (WOR-0343): a change round would only hold
+    /// them back again, and the timer round commits them once they are still.</summary>
+    static bool HasChanges(string folder, bool conversations)
     {
         var psi = new ProcessStartInfo("git")
         {
             WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         };
-        foreach (var a in new[] { "--no-optional-locks", "status", "--porcelain", "--untracked-files=all" }) psi.ArgumentList.Add(a);
+        foreach (var a in new[] { "-c", "core.quotepath=off", "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all" }) psi.ArgumentList.Add(a);
         try
         {
             using var p = Process.Start(psi)!;
             var (output, _) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
             if (!p.WaitForExit(TimeSpan.FromSeconds(30))) { try { p.Kill(true); } catch (InvalidOperationException) { } return true; }
-            return p.ExitCode != 0 || output.Result.Trim().Length > 0; // unsure: let the round look
+            if (p.ExitCode != 0) return true; // unsure: let the round look
+            // "XY path" entries, NUL-separated; a rename's second path (no XY) counts as a change, which is only cautious
+            var entries = output.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+            return conversations ? entries.Length > 0 : entries.Any(e => e.Length < 4 || !SyncRound.IsConversation(e[3..]));
         }
         catch (System.ComponentModel.Win32Exception) { return false; }
     }
@@ -342,8 +358,8 @@ public sealed class AutoSync : IDisposable
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Whether a change at <paramref name="path"/> is one to sync: not a <c>.mine</c> copy a conflict left (AUT-0001),
-    /// not git's own (<c>.git</c>, its lock and the sync lock).</summary>
+    /// <summary>Whether a change at <paramref name="path"/> starts a change round: not a <c>.mine</c> copy a conflict left
+    /// (AUT-0001), not git's own (<c>.git</c>, its lock and the sync lock), not an agent's conversation copy (WOR-0343).</summary>
     public static bool Counts(string folder, string path)
     {
         var rel = Path.GetRelativePath(folder, path).Replace('\\', '/');
@@ -352,7 +368,8 @@ public sealed class AutoSync : IDisposable
         if (first.Equals(".git", StringComparison.OrdinalIgnoreCase)) return false;
         var name = Path.GetFileName(rel);
         if (name.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)) return false;
-        return !MineCopy.Is(rel);
+        // WOR-0343: an agent's conversation copy, written at every turn's end, waits for the timer round once still
+        return !MineCopy.Is(rel) && !SyncRound.IsConversation(rel);
     }
 
     /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or inside it.</summary>
