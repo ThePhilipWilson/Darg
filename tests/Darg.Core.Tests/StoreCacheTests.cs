@@ -89,6 +89,27 @@ public sealed class StoreCacheTests : IDisposable
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, AgentStore.AgentFile);
         File.WriteAllText(file, $$"""{ "id": "{{id}}", "name": "{{name}}", "updated": "2026-12-06T10:{{minute:00}}:00" }""");
-        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(minute)); // a time of its own, whatever the clock's resolution
+        // a time of its own, whatever the clock's resolution, and settled (CardFileCache.Racy past), as a pull's file is by the next read
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(-60 + minute));
+    }
+
+    [Fact]
+    public void A_rewrite_in_the_same_timestamp_tick_keeping_the_size_is_still_read()
+    {
+        // another machine's write and then its next, the same size, both stamped with one time (a coarse clock's tick)
+        var file = Path.Combine(AgentStore.AgentFolder(_dir, "a"), AgentStore.AgentFile);
+        var tick = DateTime.UtcNow;
+        WriteOutside("a", "turn 5", 1);
+        File.SetLastWriteTimeUtc(file, tick);
+        var cache = new StoreCache();
+        Assert.Equal("turn 5", AgentStore.List(_dir, cache: cache).Single().Name);
+        WriteOutside("a", "turn 6", 1);
+        File.SetLastWriteTimeUtc(file, tick);
+        Assert.Equal("turn 6", AgentStore.List(_dir, cache: cache).Single().Name); // read just after its write: not trusted yet
+        Assert.Equal(["a", "a"], Reads());
+        File.SetLastWriteTimeUtc(file, tick.AddMinutes(-1)); // settled now: read once more, then trusted
+        AgentStore.List(_dir, cache: cache);
+        AgentStore.List(_dir, cache: cache);
+        Assert.Equal(["a"], Reads());
     }
 }

@@ -265,9 +265,17 @@ public static class AgentStore
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The record Darg itself last wrote to <paramref name="file"/>, if the file still holds that write (a copy);
-    /// null when it wrote none there or the file has changed since. Taken once.</summary>
-    internal static AgentRecord? TakeWritten(string file, FileStamp stamp) =>
-        Written.TryRemove(Path.GetFullPath(file), out var mine) && mine.Stamp == stamp ? mine.Record.Clone() : null;
+    /// null when it wrote none there or the file has changed since. Kept while the write is within
+    /// <see cref="CardFileCache.Racy"/> of <paramref name="now"/>, since a later save in the same timestamp tick, of the same
+    /// size, has the same stamp and replaces it here; let go once settled, when a reader's copy can be trusted instead.</summary>
+    internal static AgentRecord? TakeWritten(string file, FileStamp stamp, DateTime now)
+    {
+        var key = Path.GetFullPath(file);
+        if (!Written.TryGetValue(key, out var mine)) return null;
+        if (mine.Stamp != stamp) { Written.TryRemove(KeyValuePair.Create(key, mine)); return null; } // changed since: not ours
+        if (stamp.Settled(now)) Written.TryRemove(KeyValuePair.Create(key, mine));
+        return mine.Record.Clone();
+    }
 
     /// <summary>For tests: called with each record file actually read and parsed.</summary>
     internal static Action<string>? OnRead;
@@ -456,6 +464,9 @@ public static class AgentStore
 /// <summary>A file's size and last write time (UTC): what tells a record file changed without reading it.</summary>
 public readonly record struct FileStamp(long Length, DateTime WrittenUtc)
 {
+    /// <summary>Written more than <see cref="CardFileCache.Racy"/> before <paramref name="nowUtc"/>: no later write can share this stamp.</summary>
+    public bool Settled(DateTime nowUtc) => nowUtc - WrittenUtc > CardFileCache.Racy;
+
     public static FileStamp? Of(string path)
     {
         try
@@ -473,10 +484,13 @@ public readonly record struct FileStamp(long Length, DateTime WrittenUtc)
 public sealed class StoreCache
 {
     readonly object _gate = new();
-    readonly Dictionary<string, (FileStamp Stamp, AgentRecord Record)> _files = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (FileStamp Stamp, bool Trusted, AgentRecord Record)> _files = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The record in <paramref name="file"/> (a copy the caller may change), read only if it changed since the last
-    /// time and isn't what Darg itself last wrote there; null if it won't read.</summary>
+    /// <summary>The record in <paramref name="file"/> (a copy the caller may change): Darg's own last save there if the file
+    /// still holds it, else what was read before if the file's stamp hasn't changed and that read came
+    /// <see cref="CardFileCache.Racy"/> after its write (a second write in the same timestamp tick, keeping the size, has
+    /// the same stamp: so a read of a file written just before is read again next time, as git treats a racily clean
+    /// index entry), else read now; null if it won't read.</summary>
     internal AgentRecord? Get(string file, PathTokens tokens)
     {
         if (FileStamp.Of(file) is not { } stamp)
@@ -484,13 +498,18 @@ public sealed class StoreCache
             lock (_gate) _files.Remove(file);
             return null;
         }
-        lock (_gate)
-            if (_files.TryGetValue(file, out var c) && c.Stamp == stamp) return c.Record.Clone();
-        var r = AgentStore.TakeWritten(file, stamp) ?? AgentStore.Read(file, tokens);
+        var now = DateTime.UtcNow; // before looking: a write landing after this can't count as settled
+        var r = AgentStore.TakeWritten(file, stamp, now);
+        if (r is null)
+        {
+            lock (_gate)
+                if (_files.TryGetValue(file, out var c) && c.Stamp == stamp && c.Trusted) return c.Record.Clone();
+            r = AgentStore.Read(file, tokens);
+        }
         lock (_gate)
         {
             if (r is null) { _files.Remove(file); return null; }
-            _files[file] = (stamp, r);
+            _files[file] = (stamp, stamp.Settled(now), r);
         }
         return r.Clone();
     }

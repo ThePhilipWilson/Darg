@@ -87,7 +87,12 @@ public class AgentsFollowDiskTests
         var store = AgentStore.Folder("proj", app.Home);
         var then = DateTime.Now.AddHours(-1);
         string[] others = ["other-1", "other-2", "other-3", "other-4"];
-        for (var i = 0; i < others.Length; i++) Arrive(store, AgentStore.AgentFile, others[i], "Other agent " + i, then.AddMinutes(-i), "Old reply.", app.Repo);
+        for (var i = 0; i < others.Length; i++)
+        {
+            Arrive(store, AgentStore.AgentFile, others[i], "Other agent " + i, then.AddMinutes(-i), "Old reply.", app.Repo);
+            // pulled a while ago: a file written just before a read is read once more (a same-size rewrite in that tick would share its stamp)
+            File.SetLastWriteTimeUtc(AgentStore.PathOf(store, others[i]), DateTime.UtcNow.AddMinutes(-10 - i));
+        }
         await app.Start();
         var agents = app.Agents;
         Assert.All(others, id => Assert.NotNull(agents.Find(id)));
