@@ -170,8 +170,11 @@ public class QueueSweepTests
 
         var done = app.Board.Columns.Last();
         await app.Until(() => app.Read(raced.Id).Status == done.Name, "the card to land in done once the files are let go", 30);
-        Assert.Contains(raced.Id, BoardStore.Load(app.BoardFolder).Lists[done.Id].Select(c => c.Id));
-        Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}", File.ReadAllText(file));
+        // Darg may still be writing board.json (the move's order, or the next queued card starting) and the card's Done
+        // line (a second write after its Status): a read meeting either write is "not yet", which Until takes as such
+        // (an IOException), rather than a failure; read on their own they failed 2 runs in 19 on a loaded machine (WOR-0359)
+        await app.Until(() => BoardStore.Load(app.BoardFolder).Lists[done.Id].Any(c => c.Id == raced.Id), "board.json to list the card in done", 10);
+        await app.Until(() => File.ReadAllText(file).Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}"), "the card's Done date", 10);
         await app.Until(() => app.Agents.ForCard(after.Id)?.Flow is not null, "the next card to start", 30);
         Assert.False(Queue(app, "R").Paused);
         Assert.Equal("", app.Crashes());
