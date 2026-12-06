@@ -174,6 +174,8 @@ public sealed class DargApp : IDisposable
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         // the shared usage meter outlives a test: it starts empty, as a new process does, and reads this instance's usage.json
         UsageMeter.Shared.Forget();
+        // Haiku's kept profile picks (WOR-0321) live for the process, as a new process starts with none
+        ModelProfiles.PickCache.Clear();
         // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
         ThemeManager.ApplySaved();

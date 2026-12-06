@@ -151,6 +151,40 @@ public class ModelProfilesTests
         await Assert.ThrowsAsync<IOException>(() => failing.Result);
     }
 
+    [Fact] // WOR-0321: a kept Haiku reply is the pick at once, keyed on profiles.md's text and the whole question
+    public async Task KeptPickIsReusedUntilTheTextOrProfilesChange()
+    {
+        var set = ModelProfiles.Parse("## A\nModel: haiku\n## B\nModel: opus\n");
+        var job = new AgentJob(JobKinds.Card, "fix the logo " + Guid.NewGuid().ToString("N"), Purpose: AgentPurposes.Work);
+        Assert.True(ModelProfiles.AsksHaiku(set, job));
+        Assert.Null(ModelProfiles.PickCache.Get(set, ModelProfiles.AskPrompt(set, job)));
+        ModelProfiles.PickCache.Put(set, ModelProfiles.AskPrompt(set, job), "B | big job");
+
+        var picking = ModelProfiles.StartPick(job, () => set);
+        Assert.Null(await picking.Waiting); // nothing to wait for: the session starts on the kept pick
+        var pick = await picking.Result;
+        Assert.Equal("B", pick?.Profile.Name);
+        Assert.Contains("big job", pick!.Why);
+        Assert.Contains("picked before", pick.Why);
+
+        // another purpose, other words, or an edited profiles.md is another question
+        Assert.False(ModelProfiles.PickCache.Has(set, ModelProfiles.AskPrompt(set, job with { Purpose = AgentPurposes.Qa })));
+        Assert.False(ModelProfiles.PickCache.Has(set, ModelProfiles.AskPrompt(set, job with { Text = job.Text + "!" })));
+        var edited = ModelProfiles.Parse("## A\nModel: haiku\n## B\nModel: opus\n# edited\n");
+        Assert.NotEqual(set.Stamp, edited.Stamp);
+        Assert.Equal(ModelProfiles.AskPrompt(set, job), ModelProfiles.AskPrompt(edited, job));
+        Assert.False(ModelProfiles.PickCache.Has(edited, ModelProfiles.AskPrompt(edited, job)));
+    }
+
+    [Fact]
+    public void PickCacheStaysUnderItsLimit()
+    {
+        var set = ModelProfiles.Parse("## A\nModel: haiku\n## B\nModel: opus\n" + Guid.NewGuid());
+        for (var i = 0; i <= ModelProfiles.PickCache.Limit + 5; i++) ModelProfiles.PickCache.Put(set, "q" + i, "A");
+        Assert.True(ModelProfiles.PickCache.Count <= ModelProfiles.PickCache.Limit);
+        Assert.NotNull(ModelProfiles.PickCache.Get(set, "q" + (ModelProfiles.PickCache.Limit + 5))); // the newest stays
+    }
+
     [Fact]
     public void LoadWritesTheStarterOnce()
     {

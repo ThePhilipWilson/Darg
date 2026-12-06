@@ -32,6 +32,10 @@ public sealed record ProfileSet(IReadOnlyList<ModelProfile> Profiles, IReadOnlyL
 {
     public static readonly ProfileSet None = new([], [], false, null);
 
+    /// <summary>A hash of the profiles.md text it was read from (<see cref="ModelProfiles.Parse"/>), so a kept Haiku pick
+    /// (WOR-0321, <see cref="ModelProfiles.PickCache"/>) is asked again once the file is edited; empty when not read from text.</summary>
+    public string Stamp { get; init; } = "";
+
     public ModelProfile? Find(string? name) =>
         name is null ? null : Profiles.FirstOrDefault(p => p.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
 }
@@ -161,7 +165,7 @@ public static partial class ModelProfiles
         }
         Close();
         // a rule naming a profile that isn't there is dropped, so it can't block the ones after it
-        var set = new ProfileSet(profiles, [], askHaiku, otherwise);
+        var set = new ProfileSet(profiles, [], askHaiku, otherwise) { Stamp = PickCache.Hash(text) };
         return set with { Rules = rules.Where(r => set.Find(r.Profile) is not null).ToList() };
     }
 
@@ -257,8 +261,10 @@ public static partial class ModelProfiles
             try
             {
                 var set = (load ?? (() => Load()))();
-                // a session started while Haiku picks can't take --settings later: without hooks only when every profile is
-                waiting.TrySetResult(AsksHaiku(set, job) ? new HaikuWait(set.Profiles.All(p => !p.Hooks)) : null);
+                // a session started while Haiku picks can't take --settings later: without hooks only when every profile is;
+                // a pick kept from an earlier start (WOR-0321) is there at once, so the session starts on it
+                var asks = AsksHaiku(set, job) && !PickCache.Has(set, AskPrompt(set, job));
+                waiting.TrySetResult(asks ? new HaikuWait(set.Profiles.All(p => !p.Hooks)) : null);
                 return await Pick(set, job, timeout);
             }
             finally { waiting.TrySetResult(null); }
@@ -276,8 +282,15 @@ public static partial class ModelProfiles
         if (ByRule(set, job) is { } byRule) return byRule;
         if (AsksHaiku(set, job))
         {
-            var reply = await Haiku.Ask(AskPrompt(set, job), timeout ?? TimeSpan.FromSeconds(30));
-            if (reply is not null && ReadReply(set, reply) is { } picked) return picked;
+            var prompt = AskPrompt(set, job);
+            if (PickCache.Get(set, prompt) is { } kept && ReadReply(set, kept) is { } again)
+                return again with { Why = $"{again.Why} (as picked before for this text)" };
+            var reply = await Haiku.Ask(prompt, timeout ?? TimeSpan.FromSeconds(30));
+            if (reply is not null && ReadReply(set, reply) is { } picked)
+            {
+                PickCache.Put(set, prompt, reply);
+                return picked;
+            }
         }
         return Fallback(set, job);
     }
