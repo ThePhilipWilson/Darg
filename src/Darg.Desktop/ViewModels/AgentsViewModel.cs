@@ -632,7 +632,7 @@ public partial class AgentsViewModel : ObservableObject
             if (_goWhenFinished.Contains(agent.Id) && Finished(agent) || TaskOver(agent)) Dispatcher.UIThread.Post(() => { if (Agents.Contains(agent) && (Finished(agent) && _goWhenFinished.Contains(agent.Id) || TaskOver(agent))) Forget(agent); });
             NeedingYou = Agents.Any(a => a.State == AgentState.NeedsYou);
             CountRunning();
-            Fill(); // one stopped: the next pending one starts (WOR-0245)
+            FillLater(); // one stopped: the next pending one starts (WOR-0245), once for a burst of changes (WOR-0322)
             if (agent.State == AgentState.NeedsYou) AgentNeedsYou?.Invoke(agent);
             // news from an agent that isn't the one open here stays marked in the list until it's looked at
             if (agent != Shown && agent.State is AgentState.NeedsYou or AgentState.Idle or AgentState.Exited) agent.Unseen = true;
@@ -727,15 +727,18 @@ public partial class AgentsViewModel : ObservableObject
     public IReadOnlyList<AgentViewModel> Pending => _pending.Where(a => a.IsPending).ToList();
 
     /// <summary>Start pending agents while the project has room under its cap (all of them with no cap), and tell the rest
-    /// their place in line. Run whenever an agent's state changes, one is forgotten, or the cap changes.</summary>
-    void Fill()
+    /// their place in line. Run whenever an agent's state changes (<see cref="FillLater"/>), one is forgotten, or the cap
+    /// changes. The drive's free space is the last reading (WOR-0322: reading it held the UI thread up to 150 ms on every
+    /// agent's state change), read afresh only by the timer (<paramref name="readDisk"/>), on starting an agent, or here
+    /// when nothing has read it yet; the memory charge is one cheap call, read every time.</summary>
+    void Fill(bool readDisk = false)
     {
         if (_filling || _closed) return;
         _filling = true;
         try
         {
             _pending.RemoveAll(a => !a.IsPending || !Agents.Contains(a));
-            CheckDisk();
+            if (readDisk || !_diskRead) CheckDisk();
             CheckMemory();
             for (var free = _diskHold || _memHold ? 0 : AgentCap.Free(project.MaxAgents, Running()); free > 0 && _pending.Count > 0; free--)
             {
@@ -755,11 +758,25 @@ public partial class AgentsViewModel : ObservableObject
         finally { _filling = false; }
     }
 
+    bool _fillPosted;
+
+    /// <summary><see cref="Fill"/> once after whatever else this dispatcher turn holds (WOR-0322): ten agents changing state
+    /// together fill the line once.</summary>
+    void FillLater()
+    {
+        if (_fillPosted || _closed) return;
+        _fillPosted = true;
+        Dispatcher.UIThread.Post(() => { _fillPosted = false; Fill(); });
+    }
+
     // ---- Free space (WOR-0278, DiskSpace): the drive of the project's folder or Darg's data under 20 GB warns, under 5 GB holds
     // new agents like a reached cap. Looked at on starting an agent and every DiskSpace.Every, which also starts held ones.
     (string Drive, long Free)? _disk;
     bool _diskHold;
+    bool _diskRead;
     DispatcherTimer? _diskTimer;
+    /// <summary>How many times free space was looked at (CheckDisk; WOR-0322: a burst of state changes looks none).</summary>
+    public int DiskChecks { get; private set; }
 
     // ---- Memory (WOR-0294, MemoryCharge): the machine's commit charge over its threshold holds new agents, read with the disk.
     double? _mem;
@@ -778,6 +795,8 @@ public partial class AgentsViewModel : ObservableObject
     {
         // WOR-0279: a free-space read held the UI thread 95 s over 24 stalls on 2026-12-04 (Fill runs on every agent state change);
         // read off it, and when the drive is slow to answer keep what was last read
+        DiskChecks++;
+        _diskRead = true;
         // the folders are found on the pool too: WorkingFolder and ProjectData.Root each ask the disk whether a folder exists,
         // which held the UI thread for most of a second with ten turns ending at once on a busy drive (WOR-0318)
         string[] Paths() => [project.WorkingFolder(), ProjectData.Root(project.Id)];
@@ -816,7 +835,7 @@ public partial class AgentsViewModel : ObservableObject
     public void WatchDisk()
     {
         CheckDisk();
-        _diskTimer ??= new DispatcherTimer(DiskSpace.Every, DispatcherPriority.Background, (_, _) => Fill());
+        _diskTimer ??= new DispatcherTimer(DiskSpace.Every, DispatcherPriority.Background, (_, _) => Fill(readDisk: true));
         _diskTimer.Start();
     }
 

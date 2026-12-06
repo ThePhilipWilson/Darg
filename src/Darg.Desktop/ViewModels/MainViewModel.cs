@@ -1226,6 +1226,19 @@ public partial class ProjectViewModel : ObservableObject
                 Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file, QaWorktrees.FolderFor(CardFolder(card), id), Config.Id) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
                 if (show) Section = Section.Agents;
             };
+            // WOR-0322: the board is read again when a QA or Improve agent stops being busy (its turn ended) or starts again,
+            // not on every state change it makes (starting to working, working to asking and back), each a read of every board
+            void ReloadWhenBusyFlips(AgentViewModel a)
+            {
+                static bool Busy(AgentViewModel a) => a.State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou or AgentState.Pending;
+                var was = Busy(a);
+                a.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName != nameof(AgentViewModel.State) || Busy(a) == was) return;
+                    was = !was;
+                    Board.ReloadAll();
+                };
+            }
             // Run QA (WOR-0108): an agent checks the card from its How to check section; the board stays showing
             Board.RunQa = (card, file) =>
             {
@@ -1233,8 +1246,7 @@ public partial class ProjectViewModel : ObservableObject
                 var id = AgentsViewModel.NewId();
                 Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id), Config.Id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
                 // the button comes back once the QA agent's turn ends: the board reads its state again
-                if (Agents.Find(id) is { } qa)
-                    qa.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentViewModel.State)) Board.ReloadAll(); };
+                if (Agents.Find(id) is { } qa) ReloadWhenBusyFlips(qa);
                 Board.ReloadAll(); // the button goes at once, not when the agent's state next changes
             };
             // WOR-0115: a card back in QA after rework (sent back from QA, or Work on in the needs-more-work column) gets
@@ -1276,7 +1288,7 @@ public partial class ProjectViewModel : ObservableObject
                 var prompt = CardImprover.Prompt(Name, card, file, CardImprover.NoteFile(Config.NotesFolder(), card.Description), commits);
                 var improver = Agents.Start(prompt, CardFolder(card), cardId: card.Id, name: $"Improve {card.Id} {card.Title}", job: CardJob(card), purpose: AgentPurposes.Improve);
                 // the lock lifts when its turn ends: the board reads its state again
-                improver.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentViewModel.State)) Board.ReloadAll(); };
+                ReloadWhenBusyFlips(improver);
                 Board.ReloadAll(); // the lock shows at once, not when the agent's state next changes
             };
             // WOR-0212: named queues of cards, worked one at a time; the next starts as the one before finishes

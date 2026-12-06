@@ -29,6 +29,9 @@ public partial class BoardViewModel
     /// <summary>How many times <see cref="BlockersFresh"/> waited for a pass before work started (WOR-0305; for the tests).</summary>
     public int FreshWaits => Root._freshWaits;
     int _freshWaits;
+    /// <summary>How many times <see cref="MarkNeeds"/> ran over the cards and their agents (WOR-0322; for the tests).</summary>
+    public int MarkNeedsRuns => Root._markNeedsRuns;
+    int _markNeedsRuns;
     /// <summary>How many blocker card files <see cref="BlockersFresh"/> read again on their own (WOR-0304; for the tests).</summary>
     public int FreshRechecks { get; private set; }
     /// <summary>The watcher saw a board.json (or a board) change that no pass or walk has taken in yet.</summary>
@@ -96,6 +99,7 @@ public partial class BoardViewModel
     {
         var root = Root;
         if (AgentFor is not { } agentFor) return;
+        root._markNeedsRuns++;
         var any = false;
         foreach (var tab in root.Tabs)
         {

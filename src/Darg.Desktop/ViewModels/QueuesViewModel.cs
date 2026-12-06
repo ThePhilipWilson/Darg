@@ -288,8 +288,12 @@ public partial class QueuesViewModel : ObservableObject
         if (_closed || cardId is null || !Has(cardId)) return;
         _changed[cardId] = DateTime.UtcNow;
         foreach (var r in Queues) if (r.Queue.Has(cardId)) r.Refresh();
-        if (_queues.Any(q => !q.Paused)) Dispatcher.UIThread.Post(Look, DispatcherPriority.Background);
+        // one look for a burst of changes (WOR-0322), not one posted per change
+        if (_lookPosted || !_queues.Any(q => !q.Paused)) return;
+        _lookPosted = true;
+        Dispatcher.UIThread.Post(() => { _lookPosted = false; Look(); }, DispatcherPriority.Background);
     }
+    bool _lookPosted;
 
     /// <summary>When each queued card's agent last changed, so a pause isn't taken from boards read before that change
     /// (a flow ending moves its card to done just as its agent stops).</summary>

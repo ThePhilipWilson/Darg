@@ -1024,14 +1024,33 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         CardAgentChanged(cardId);
     }
 
-    /// <summary>A card's agent changed state (WOR-0243): started or stopped asking, so its open panel shows what it asks now.</summary>
+    /// <summary>A card's agent changed state (WOR-0243): started or stopped asking, so its open panel shows what it asks now.
+    /// What it sets off runs once after whatever else this dispatcher turn holds (WOR-0322): ten agents changing state
+    /// together light the Needs you chips once and look for blocked cards once.</summary>
     public void CardAgentChanged(string cardId)
     {
-        Root.MarkNeeds();
-        if (Root.Editor is { } e && e.CardId == cardId) e.AgentChanged();
+        var root = Root;
+        root._agentChanged.Add(cardId);
+        if (root._agentChangePosted) return;
+        root._agentChangePosted = true;
+        Dispatcher.UIThread.Post(root.AgentsChangedPass);
+    }
+
+    readonly HashSet<string> _agentChanged = new(StringComparer.OrdinalIgnoreCase);
+    bool _agentChangePosted;
+
+    /// <summary>The one pass for the cards whose agents changed since the last (on the root).</summary>
+    void AgentsChangedPass()
+    {
+        _agentChangePosted = false;
+        if (_disposed || _agentChanged.Count == 0) return;
+        var ids = _agentChanged.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _agentChanged.Clear();
+        MarkNeeds();
+        if (Editor is { } e && e.CardId is { } open && ids.Contains(open)) e.AgentChanged();
         // WOR-0248: an agent that marked its card blocked has stopped: the card goes back to the backlog now, not at the next read
-        if (Root._all?.Boards.Any(b => b.AllCards.Any(c => c.Blocked is not null && c.Id.Equals(cardId, StringComparison.OrdinalIgnoreCase))) == true)
-            Root.SweepWaits();
+        if (_all?.Boards.Any(b => b.AllCards.Any(c => c.Blocked is not null && ids.Contains(c.Id))) == true)
+            SweepWaits();
     }
 
     /// <summary>Reload this row now, after the person's own click wrote its board (a move, a column edited, a card made), so
