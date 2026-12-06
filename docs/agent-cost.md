@@ -9,7 +9,7 @@ testing at the same time, so machine-wide numbers (the commit charge) are noisy;
 
 ## The short answer
 
-- **How many at once (WOR-0315, below):** today 8 agents at work across the instance. Past that Darg's own thread pool
+- **How many at once (WOR-0315, below):** before WOR-0331, 8 agents at work across the instance. Past that Darg's own thread pool
   is full (each agent holds two pool threads reading its pipes), so the API stops answering and every start and turn
   end freezes the UI. With that fixed (WOR-0331), memory sets the ceiling at about 15 working agents on this PC, and
   the memory hold already makes the rest wait.
@@ -538,6 +538,18 @@ Darg with N fake agents (one run per count):
 | 10 | 640 MB | 1,715 / 143 | 53 / 39 | 0.29 | 65 | 11.0 s / 4.4 s | 30 s (timed out) | 3.8 s |
 | 20 | 651 MB | 1,993 / 169 | 79 / 87 | 0.23 | 117 | 27.4 s / 8.9 s | 30 s (timed out, most calls) | 30.4 s |
 | 40 | 651 MB | 2,092 / 177 | 102 / 160 | 0.26 | 141 | 30.0 s / 8.0 s, plus a 15.3 s Work on stall perf.log saw that stalls.log didn't | 30 s (timed out, all but one call) | 34.7 s |
+
+After WOR-0331 (every child's pipes read on threads of their own, `Pipes` in Core), the same run at 20 and 40
+(2026-12-06, the machine as busy):
+
+| agents | Darg private, peak | Darg handles / threads, peak | pool threads / queued, peak (perf.log) | UI held in all / worst stall | agents API answer, median / worst | `work-on` took |
+|---|---|---|---|---|---|---|
+| 20 | 677 MB | 2,436 / 232 | 16 / 0 | 7.3 s / 5.0 s | 4 ms / 351 ms | 4.9 s |
+| 40 | 724 MB | 3,368 / 355 | 19 / 0 | 15.2 s / 9.0 s | 19 ms / 417 ms | 8.5 s |
+
+Nothing queues on the pool any more and the API answers in under half a second at 40; perf.log's 5 s lines come on
+time. Darg's threads grow by 3 a session (stdout, stderr, stdin), ~256 KB of stack reserved each. The stalls left are
+Work on's own (`Work on picked`, WOR-0318) and turn ends (`TurnFinished`, WOR-0322).
 
 The 0 row's 3 processes are Fettle's spare session (WOR-0235). Processes per fake agent are cmd, python and conhost
 plus a Haiku pick's; a real agent is claude.exe and conhost while idle, plus 2 PowerShell and 2 conhost per turn for
