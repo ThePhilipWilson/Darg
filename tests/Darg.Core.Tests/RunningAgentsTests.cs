@@ -98,6 +98,51 @@ public class RunningAgentsTests : IDisposable
     }
 
     [Fact]
+    public void Ten_agents_flipping_together_write_each_file_once_or_twice()
+    {
+        // WOR-0326: every Running and Idle flip rewrote both files, five writes per agent per turn (measured on WOR-0314)
+        var run = RunningAgents.Start(_home);
+        Parallel.For(0, 10, new ParallelOptions { MaxDegreeOfParallelism = 10 }, i =>
+        {
+            var id = "a" + i;
+            for (var flip = 0; flip < 5; flip++)
+            {
+                run.Running(Entry(id, session: "s-" + flip)); // a changed session: each one a change to keep
+                run.Stopped(id);
+            }
+            run.Running(Entry(id, session: "s-last"));
+        });
+        Thread.Sleep(BurstWriter.DefaultQuiet * 3); // written by itself once the burst is over, as in the app
+        Assert.InRange(run.RunningWrites, 1, 2);
+        Assert.Equal(0, run.WasWrites); // nothing in it changed: not written again
+        var kept = RunningAgents.Read(run.RunningFile);
+        Assert.Equal(10, kept.Count);
+        Assert.All(kept, e => Assert.Equal("s-last", e.Session));
+
+        // ending their turns together: one more write takes the file away
+        Parallel.For(0, 10, i => run.Stopped("a" + i));
+        run.Flush();
+        Assert.InRange(run.RunningWrites, 2, 3);
+        Assert.False(File.Exists(run.RunningFile));
+    }
+
+    [Fact]
+    public void A_burst_that_ends_as_it_began_writes_nothing()
+    {
+        var since = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
+        RunningEntry A() { var e = Entry("a"); e.Since = since; return e; }
+        var run = RunningAgents.Start(_home);
+        run.Running(A());
+        run.Flush();
+        var writes = run.RunningWrites;
+        Assert.Equal(1, writes);
+        run.Stopped("a");
+        run.Running(A()); // an Idle and Running flip within the burst
+        run.Flush();
+        Assert.Equal(writes, run.RunningWrites);
+    }
+
+    [Fact]
     public void A_file_that_will_not_read_is_none_and_a_long_prompt_is_clipped()
     {
         File.WriteAllText(Path.Combine(_home, RunningAgents.FileName), "{ half written");

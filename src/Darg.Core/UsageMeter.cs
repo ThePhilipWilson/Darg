@@ -30,8 +30,11 @@ public sealed class UsageMeter
     public static UsageMeter Shared { get; } = new();
 
     readonly object _lock = new();
+    readonly BurstWriter _writer;
     string? _file;
     Snapshot _now = new([], null);
+
+    public UsageMeter() => _writer = new BurstWriter(Save);
 
     /// <summary>Raised (on whatever thread the agent's output is read on) when the windows change.</summary>
     public event Action? Changed;
@@ -80,18 +83,30 @@ public sealed class UsageMeter
             else return;
             _now = next;
         }
-        Save(next);
+        _writer.Ask();
         Changed?.Invoke();
     }
 
-    void Save(Snapshot s)
+    /// <summary>Write the latest reading now and wait for it (closing, and tests).</summary>
+    public void Flush(TimeSpan? timeout = null) => _writer.Flush(timeout);
+
+    /// <summary>How many times usage.json has been written.</summary>
+    public int Writes => _writer.Writes;
+
+    /// <summary>WOR-0326: every agent's reader thread reports each rate_limit_event, and each used to write the file there and
+    /// then, straight over it, so ten agents raced on it and a reader could find it torn. Now the one writer writes the latest
+    /// reading once per burst, through a temp file moved over.</summary>
+    void Save()
     {
-        string? path; lock (_lock) path = _file;
-        if (path is null) return;
+        string? path; Snapshot s;
+        lock (_lock) { path = _file; s = _now; }
+        if (path is null || s.SeenAt is null) return; // forgotten, or nothing heard since
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(s));
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(s));
+            File.Move(tmp, path, overwrite: true);
         }
         catch (IOException) { } // a missed save only means an older reading on the next start
         catch (UnauthorizedAccessException) { }

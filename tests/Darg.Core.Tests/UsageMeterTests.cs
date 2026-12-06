@@ -47,6 +47,7 @@ public sealed class UsageMeterTests : IDisposable
         meter.Report(Parse(Real), Now);
         Assert.Equal(1, changed);
         Assert.Equal(Now, meter.SeenAt);
+        meter.Flush(); // written by the meter's one writer, once per burst (WOR-0326)
 
         var next = new UsageMeter();
         next.Attach(_dir);
@@ -57,8 +58,46 @@ public sealed class UsageMeterTests : IDisposable
     [Fact]
     public void Nothing_is_written_until_attached()
     {
-        new UsageMeter().Report(Parse(Real), Now);
+        var meter = new UsageMeter();
+        meter.Report(Parse(Real), Now);
+        meter.Flush();
         Assert.False(File.Exists(UsageMeter.FilePath(_dir)));
+    }
+
+    [Fact]
+    public void Ten_agents_reporting_at_once_write_the_file_once_or_twice_and_never_torn()
+    {
+        // WOR-0326: each agent's reader thread reports its rate_limit_event; each used to write usage.json there and then,
+        // straight over it, so ten at once raced and a reader could find half a file
+        var meter = new UsageMeter();
+        meter.Attach(_dir);
+        var path = UsageMeter.FilePath(_dir);
+        using var stop = new CancellationTokenSource();
+        var torn = 0;
+        var reader = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                try { if (File.Exists(path)) System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)).Dispose(); }
+                catch (System.Text.Json.JsonException) { Interlocked.Increment(ref torn); }
+                catch (IOException) { } // caught mid-rename: not a torn file
+            }
+        });
+        var e = Parse(Real);
+        Parallel.For(0, 10, new ParallelOptions { MaxDegreeOfParallelism = 10 }, i =>
+        {
+            for (var n = 0; n < 20; n++) meter.Report(e, Now.AddSeconds(i * 20 + n));
+        });
+        Thread.Sleep(BurstWriter.DefaultQuiet * 3); // the burst is written by itself, as in the app, no Flush needed
+        Assert.True(File.Exists(path));
+        stop.Cancel();
+        reader.Wait();
+
+        Assert.InRange(meter.Writes, 1, 2);
+        Assert.Equal(0, torn);
+        var next = new UsageMeter();
+        next.Attach(_dir);
+        Assert.Equal(meter.SeenAt, next.SeenAt); // the latest reading, whichever thread reported it last
     }
 
     [Fact]

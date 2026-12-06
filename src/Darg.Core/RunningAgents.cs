@@ -36,7 +36,8 @@ public sealed class RunningEntry
 /// else said what had been running. <c>running-agents.json</c> in the instance folder holds this run's running agents; a
 /// crash or close leaves it as it was, so when Darg starts again (<see cref="Start"/>) what it holds is moved into
 /// <c>was-running.json</c>, which each project's Agents view lists with Restart until dismissed. Written off the caller's
-/// thread, in order, whole each time (a temp file moved over), so a crash leaves the last complete write.</summary>
+/// thread by one <see cref="BurstWriter"/>, once per burst of changes (WOR-0326), whole each time (a temp file moved over),
+/// so a crash leaves the last complete write.</summary>
 public sealed class RunningAgents
 {
     public const string FileName = "running-agents.json", WasFileName = "was-running.json";
@@ -55,13 +56,23 @@ public sealed class RunningAgents
     readonly Dictionary<string, RunningEntry> _now = new(StringComparer.Ordinal);
     readonly List<RunningEntry> _was;
     bool _frozen;
-    Task _writer = Task.CompletedTask;
+    readonly BurstWriter _writer;
+    /// <summary>What each file was last written with (null: deleted), so a burst that ends as it began writes nothing.
+    /// Touched only by the writer (and the constructor, before it exists).</summary>
+    string? _runningText, _wasText;
+    int _runningWrites, _wasWrites;
 
-    RunningAgents(string folder, List<RunningEntry> was)
+    RunningAgents(string folder, List<RunningEntry> was, string? wasText)
     {
         _folder = folder;
         _was = was;
+        _wasText = wasText;
+        _writer = new BurstWriter(WriteNow);
     }
+
+    /// <summary>How many times this run has written each file (WOR-0326: once per burst, not once per change).</summary>
+    public int RunningWrites => Volatile.Read(ref _runningWrites);
+    public int WasWrites => Volatile.Read(ref _wasWrites);
 
     public string RunningFile => Path.Combine(_folder, FileName);
     public string WasFile => Path.Combine(_folder, WasFileName);
@@ -80,14 +91,15 @@ public sealed class RunningAgents
             was.RemoveAll(w => w.Id == e.Id); // the newer run's account of it stands
             was.Add(e);
         }
-        var log = new RunningAgents(folder, was);
+        var wasText = Text(was);
         try
         {
             Directory.CreateDirectory(folder);
-            WriteFile(log.WasFile, was);
-            File.Delete(log.RunningFile);
+            WriteFile(Path.Combine(folder, WasFileName), wasText);
+            File.Delete(Path.Combine(folder, FileName));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var log = new RunningAgents(folder, was, wasText);
         Opened[folder] = log;
         return log;
     }
@@ -167,37 +179,35 @@ public sealed class RunningAgents
         WriteLater();
     }
 
-    /// <summary>Wait for the writes asked for so far (closing, and tests).</summary>
-    public void Flush(TimeSpan? timeout = null)
-    {
-        Task w;
-        lock (_gate) w = _writer;
-        try { w.Wait(timeout ?? TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
-    }
+    /// <summary>Write what has been asked for now and wait for it (closing, and tests).</summary>
+    public void Flush(TimeSpan? timeout = null) => _writer.Flush(timeout);
 
-    void WriteLater()
-    {
-        lock (_gate) _writer = _writer.ContinueWith(_ => WriteNow(), TaskScheduler.Default);
-    }
+    /// <summary>WOR-0326: a change is written with the rest of its burst by the one writer (every Running and Idle flip of
+    /// every agent used to rewrite both files, five writes per agent per turn).</summary>
+    void WriteLater() => _writer.Ask();
 
     void WriteNow()
     {
-        List<RunningEntry> now, was;
-        lock (_gate) { now = [.. _now.Values.OrderBy(e => e.Since)]; was = [.. _was]; }
+        string? now, was;
+        lock (_gate) { now = Text(_now.Values.OrderBy(e => e.Since)); was = Text(_was); }
         try
         {
             Directory.CreateDirectory(_folder);
-            WriteFile(RunningFile, now);
-            WriteFile(WasFile, was);
+            if (now != _runningText) { WriteFile(RunningFile, now); _runningText = now; Interlocked.Increment(ref _runningWrites); }
+            if (was != _wasText) { WriteFile(WasFile, was); _wasText = was; Interlocked.Increment(ref _wasWrites); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next write tries again */ }
     }
 
-    static void WriteFile(string path, List<RunningEntry> entries)
+    /// <summary>A file's text for these entries; null for none, which deletes the file.</summary>
+    static string? Text(IEnumerable<RunningEntry> entries) =>
+        entries.ToList() is { Count: > 0 } list ? JsonSerializer.Serialize(list, Json) : null;
+
+    static void WriteFile(string path, string? text)
     {
-        if (entries.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
+        if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(entries, Json));
+        File.WriteAllText(tmp, text);
         File.Move(tmp, path, overwrite: true); // never a half-written file
     }
 

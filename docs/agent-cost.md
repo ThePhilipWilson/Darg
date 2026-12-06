@@ -568,6 +568,8 @@ queued.
 - **Each state change walks every agent and every card** (`Agents.Any`, `CountRunning`, `MarkNeeds`, the Blocked
   scan; WOR-0322): N agents changing state in a burst is N × (N + cards) of work.
 - **`running-agents.json` rewritten whole on every state change** (WOR-0326): N writes of an N-entry file in a burst.
+  Fixed: it, `was-running.json` and `usage.json` are now written by one `BurstWriter` each, once per 250 ms burst,
+  through a temp file, and a file whose text didn't change isn't written (ten agents flipping together: one write).
 
 Linear and not a problem: Darg's own memory (+3 to 6 MB a fake agent; it peaked at ~650 MB from 10 agents on),
 handles (~20 an agent), threads (~3 an agent, mostly the pool's), git worktree adds.

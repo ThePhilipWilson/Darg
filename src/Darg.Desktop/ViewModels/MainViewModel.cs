@@ -492,6 +492,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var p in Projects) p.Agents?.SaveAll();
         Mascot.SaveAll();
         AgentStore.Flush(); // saves are written in the background: all of them before the app goes
+        UsageMeter.Shared.Flush(); // WOR-0326: the last reading, if its burst hasn't been written yet
     }
 
     // ---------------------------------------------------------------- Setup
