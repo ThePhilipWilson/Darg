@@ -1655,19 +1655,22 @@ public partial class AgentViewModel : ObservableObject
     /// Null: start now on the person's own settings.</param>
     /// <param name="spare">WOR-0235: offered the folder and full arguments its first session would start with, gives back a
     /// session already started with exactly those (a spare, Fettle's), or null to start one as ever.</param>
+    /// <param name="argsLater">Its arguments, made on the pool before its first session starts (WOR-0342: a Fettle chat's
+    /// look at every project's folders and write its briefing file), in place of <paramref name="args"/>.</param>
     public AgentViewModel(string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
-        ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, IReadOnlyList<string>, AgentSession?>? spare = null,
-        bool pending = false, Task<IReadOnlyList<string>?>? prepared = null)
+        ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, AgentSession?>? spare = null,
+        bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null)
     {
         if (id is not null) Id = id;
-        _prepared = prepared;
+        // its first session's disk work starts on the pool now, so Begin finds it done (WOR-0318, WOR-0342)
+        _args = args?.ToList() ?? [];
+        _prepared = PrepareLaunch(cwd, prepared, mcp, argsLater, [.. _args], spare is not null, noHooks: false);
         if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
         McpArgs = mcp;
         _takeSpare = spare;
         _firstClock = new AgentTimings(Id); // from now, so the model pick counts in its first turn (WOR-0206)
         Cwd = cwd;
         CardId = cardId;
-        _args = args?.ToList() ?? [];
         NameDefaultModel(AgentChoices.DefaultModelKept(cwd)); // no settings file read here per agent (WOR-0318)
         _mode = AgentChoices.NewAgentMode; // saved with it, so a resume stays in Auto too
         ShowMode(_mode);
@@ -1727,7 +1730,7 @@ public partial class AgentViewModel : ObservableObject
     public bool NoHooks { get; private set; }
     bool _handPicked, _ended;
     // where its first session may come from ready started (WOR-0235); asked once, by the first Begin
-    Func<string, IReadOnlyList<string>, AgentSession?>? _takeSpare;
+    Func<string, AgentSession?>? _takeSpare;
     // the clock its first session takes over: started when the agent was made (WOR-0206); a resumed session starts its own
     AgentTimings? _firstClock;
 
@@ -1811,9 +1814,37 @@ public partial class AgentViewModel : ObservableObject
         Save();
     }
 
-    /// <summary>What its first session needs made first (WOR-0318: its artifact, mistake-log and reports folders, and its MCP
-    /// flags worked out), done on the pool as it was listed; null once taken, or for an agent that needs nothing made.</summary>
-    Task<IReadOnlyList<string>?>? _prepared;
+    /// <summary>What its next session needs read or made on disk first (WOR-0318: its artifact, mistake-log and reports
+    /// folders, and its MCP flags worked out; WOR-0342: and the rest of Begin's disk work), done on the pool: for its first
+    /// session as it was made, for a later one as Begin asks. Null once Begin has taken it.</summary>
+    Task<Launch>? _prepared;
+
+    /// <summary>What a session starts with that needs the disk (WOR-0342), worked out on the pool: <see cref="Begin"/> on the
+    /// UI thread reads nothing. Before it, a saturated D: held the window 13 to 28 s (stalls.log 2026-12-06 08:54, 08:57)
+    /// in McpServers' reads of ~/.claude.json and the plugins, and a Fettle chat's InstanceConfig.Load.</summary>
+    /// <param name="Mcp">Its MCP flags (<see cref="McpArgs"/>).</param>
+    /// <param name="Args">Its arguments made afresh (<see cref="FreshArgs"/>, or a Fettle chat's first); null: its own stand.</param>
+    /// <param name="FolderHere">Whether its folder is on this machine.</param>
+    /// <param name="Texts">For a session that may take a spare (WOR-0235): the text of each file its arguments name, which
+    /// is part of the spare's key; null otherwise.</param>
+    internal sealed record Launch(IReadOnlyList<string> Mcp, List<string>? Args, bool FolderHere, IReadOnlyDictionary<string, string>? Texts);
+
+    static Task<Launch> PrepareLaunch(string cwd, Task<IReadOnlyList<string>?>? ready, Func<IReadOnlyList<string>>? mcp,
+        Func<IEnumerable<string>>? args, List<string> argsNow, bool spare, bool noHooks) =>
+        Task.Run(async () =>
+        {
+            IReadOnlyList<string>? flags = null;
+            if (ready is not null) try { flags = await ready.ConfigureAwait(false); } catch (Exception) { }
+            if (flags is null && mcp is not null) try { flags = mcp(); } catch (Exception) { }
+            flags ??= McpServers.LaunchArgs(null);
+            List<string>? made = null;
+            if (args is not null) try { made = args().ToList(); } catch (Exception) { }
+            IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs() : []; // its file checked here, so Begin only names it
+            var texts = spare ? SpareSession.FileTexts([.. made ?? argsNow, .. flags, .. hooks]) : null;
+            bool here;
+            try { here = Directory.Exists(cwd); } catch (Exception) { here = false; }
+            return new Launch(flags, made, here, texts);
+        });
 
     /// <summary>Wait, without holding the UI thread, for <see cref="_prepared"/>: it shows as starting meanwhile, so it counts
     /// as at work.</summary>
@@ -1828,7 +1859,15 @@ public partial class AgentViewModel : ObservableObject
     void BeginWith(string prompt, List<string> held)
     {
         Begin(prompt, resume: false);
+        SendAfter(held);
+    }
+
+    /// <summary>What was held for a session Begin just started; when Begin is still waiting on its <see cref="Launch"/>,
+    /// they wait with it.</summary>
+    void SendAfter(List<string> held)
+    {
         if (_session is { } session) foreach (var m in held) session.Send(m);
+        else _bringingIn?.AddRange(held);
     }
 
     /// <summary>The pick is in (WOR-0233): tell the session started early what to run on, then send the message held for it.
@@ -2078,8 +2117,18 @@ public partial class AgentViewModel : ObservableObject
         // its conversation (and card branch) copied in first (AGE-0005, AGE-0008): fetching the branch can make a missing worktree
         if (resume && !_broughtIn && SessionId is { } sid && StoreFolder is { } store && (CardBranchOf is not null || Directory.Exists(Cwd)))
         { BringIn(message, sid, store); return; }
+        // what it starts with that needs the disk is worked out on the pool, never here (WOR-0342): wait for it if it isn't in
+        if (_prepared is not { IsCompleted: true } prepared)
+        {
+            _prepared ??= PrepareLaunch(Cwd, null, McpArgs, resume && SessionId is not null ? FreshArgs : null, [.. _args],
+                spare: !resume && _takeSpare is not null, noHooks: NoHooks);
+            AwaitLaunch(message, resume);
+            return;
+        }
+        _prepared = null;
+        var launch = prepared.IsCompletedSuccessfully ? prepared.Result : new Launch(McpServers.LaunchArgs(null), null, true, null);
         _broughtIn = false;
-        if (FolderMissing()) return; // AGE-0002: says which repo or worktree is missing, and starts nothing
+        if (!launch.FolderHere && FolderMissing()) return; // AGE-0002: says which repo or worktree is missing, and starts nothing
         Resting = false;
         _resuming = resume && SessionId is not null;
         _resumeMessage = _resuming ? message : null;
@@ -2088,17 +2137,11 @@ public partial class AgentViewModel : ObservableObject
         using var timing = StallWatch.Shared.Section("Agent.Begin");
         try
         {
-            if (resume && SessionId is not null && FreshArgs?.Invoke() is { } fresh) { _args.Clear(); _args.AddRange(fresh); }
+            if (launch.Args is { } fresh) { _args.Clear(); _args.AddRange(fresh); }
             List<string> args = resume && SessionId is not null ? ["--resume", SessionId, .. _args] : [.. _args];
             var (runModel, runEffort) = Running();
             args.AddRange(AgentChoices.LaunchArgs(runModel, runEffort, _mode));
-            // its first session takes the flags worked out on the pool as it was listed (WOR-0318); a later one asks again
-            var ready = _prepared is { IsCompletedSuccessfully: true } p ? p.Result : null;
-            _prepared = null;
-            IReadOnlyList<string> mcp;
-            try { mcp = ready ?? McpArgs?.Invoke() ?? McpServers.LaunchArgs(null); }
-            catch (Exception) { mcp = McpServers.LaunchArgs(null); }
-            args.AddRange(mcp);
+            args.AddRange(launch.Mcp);
             if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs());
             if (message is not null) NoteTokenSaver(runModel, runEffort); // held: said once the pick says what it runs on
             AgentSession session;
@@ -2107,7 +2150,7 @@ public partial class AgentViewModel : ObservableObject
             var take = resume ? null : _takeSpare;
             _takeSpare = null;
             // a spare started with exactly these args is already past start-up: its first reply skips it (WOR-0235)
-            if (take?.Invoke(Cwd, args) is { } spare) { session = spare; session.Retime(clock); }
+            if (take is not null && take(SpareSession.KeyFor(Cwd, args, ArtifactHost.Server?.ApiUrl, launch.Texts)) is { } spare) { session = spare; session.Retime(clock); }
             else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock);
             _session = session;
             // a resumed process reports the totals its conversation's last clean exit wrote plus its own: its turns are told
@@ -2142,6 +2185,22 @@ public partial class AgentViewModel : ObservableObject
             Activity = OneLine($"Couldn't start Claude: {e.Message}");
             State = AgentState.Exited;
         }
+    }
+
+    /// <summary>Begin once <see cref="_prepared"/> is in (WOR-0342): it shows as starting meanwhile, and what is sent waits
+    /// with it, as while its conversation is brought in; ended meanwhile, it never starts.</summary>
+    void AwaitLaunch(string? message, bool resume)
+    {
+        var held = _bringingIn = [];
+        State = AgentState.Starting;
+        if (message is not null) Activity = "Starting…";
+        _prepared!.ContinueWith(_ => Dispatcher.UIThread.Post(() =>
+        {
+            if (_bringingIn != held) return; // ended or forgotten meanwhile
+            _bringingIn = null;
+            Begin(message, resume);
+            SendAfter(held);
+        }), TaskScheduler.Default);
     }
 
     // ---- Its Claude conversation travels with it (AGE-0005, SessionCarry): kept in its .darg folder's session/ after
@@ -2180,7 +2239,7 @@ public partial class AgentViewModel : ObservableObject
                 _broughtIn = true;
                 _resumeTokens = carried;
                 Begin(message, resume: true);
-                if (_session is { } session) foreach (var m in held) session.Send(m);
+                SendAfter(held);
             });
         }, TaskScheduler.Default);
     }
@@ -2685,7 +2744,7 @@ public partial class AgentViewModel : ObservableObject
         _ended = true;
         if (stopWaiting) _waitTimer?.Stop(); // ContinueAt stays saved: shown again, it waits again
         _slot?.TrySetResult(); // a pending one never starts now (let go, it sees it has ended)
-        if (_bringingIn is not null) { _bringingIn = null; State = SessionId is not null ? AgentState.Saved : AgentState.Exited; } // its resume never starts
+        if (_bringingIn is not null) { _bringingIn = null; _prepared = null; State = SessionId is not null ? AgentState.Saved : AgentState.Exited; } // its resume never starts
         MarkTurnEnded();
         var s = _session;
         if (s is null) return;

@@ -25,7 +25,9 @@ public sealed class SpareSession
 
     /// <summary>What a session started in <paramref name="cwd"/> with <paramref name="args"/> and the API at
     /// <paramref name="apiUrl"/> would be, as one string: two keys equal means one session can stand in for the other.</summary>
-    public static string KeyFor(string cwd, IReadOnlyList<string> args, string? apiUrl)
+    /// <param name="texts">The files' texts as <see cref="FileTexts"/> read them (on the pool, WOR-0342), so this reads
+    /// nothing for a file it holds; null: each is read here.</param>
+    public static string KeyFor(string cwd, IReadOnlyList<string> args, string? apiUrl, IReadOnlyDictionary<string, string>? texts = null)
     {
         var sb = new StringBuilder();
         sb.Append(Path.GetFullPath(cwd).TrimEnd('\\', '/')).Append('\n').Append(apiUrl).Append('\n');
@@ -34,13 +36,27 @@ public sealed class SpareSession
             sb.Append(args[i]).Append('\n');
             if (i + 1 < args.Count && FileArgs.Contains(args[i]))
             {
-                string text;
-                try { text = File.Exists(args[i + 1]) ? File.ReadAllText(args[i + 1]) : "(missing)"; }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { text = "(unreadable " + Guid.NewGuid() + ")"; } // never matches
+                var text = texts is not null && texts.TryGetValue(args[i + 1], out var t) ? t : TextOf(args[i + 1]);
                 sb.Append("<<").Append(text).Append(">>\n");
             }
         }
         return sb.ToString();
+    }
+
+    /// <summary>The text of every file <paramref name="args"/> name after a <see cref="FileArgs"/> flag, by path, as
+    /// <see cref="KeyFor"/> puts it in a key: read once, off the UI thread, ahead of the key (WOR-0342).</summary>
+    public static Dictionary<string, string> FileTexts(IReadOnlyList<string> args)
+    {
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i + 1 < args.Count; i++)
+            if (FileArgs.Contains(args[i]) && !texts.ContainsKey(args[i + 1])) texts[args[i + 1]] = TextOf(args[i + 1]);
+        return texts;
+    }
+
+    static string TextOf(string file)
+    {
+        try { return File.Exists(file) ? File.ReadAllText(file) : "(missing)"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "(unreadable " + Guid.NewGuid() + ")"; } // never matches
     }
 
     /// <summary>Start one: its process starts and answers initialize; nothing more is sent until a chat takes it.</summary>

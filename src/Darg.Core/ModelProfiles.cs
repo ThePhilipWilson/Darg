@@ -401,9 +401,14 @@ public static partial class ModelProfiles
     /// while their settings, permissions included, are still read (checked on Claude Code 2.1.326: no hook events with it,
     /// the permission mode still the person's). A file rather than the JSON inline, because a claude that is a .cmd would
     /// have cmd mangle the quotes. Written again when missing, so a saved agent's resume finds it after temp is cleared.</summary>
+    /// <remarks>Checked at most every <see cref="NoHooksRecheck"/> (WOR-0342): an agent's start works it out on the pool
+    /// first, so the UI thread's call as the session starts finds it checked and touches no disk.</remarks>
     public static IReadOnlyList<string> NoHooksArgs()
     {
         var path = NoHooksFile;
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _noHooksChecked);
+        if (last != 0 && now - last < NoHooksRecheck.TotalMilliseconds && _noHooksPath == path) return ["--settings", path];
         try
         {
             if (!File.Exists(path) || File.ReadAllText(path) != NoHooksJson)
@@ -411,11 +416,17 @@ public static partial class ModelProfiles
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, NoHooksJson);
             }
+            _noHooksPath = path;
+            Interlocked.Exchange(ref _noHooksChecked, now);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return ["--settings", path];
     }
+
+    static long _noHooksChecked;
+    static volatile string? _noHooksPath;
+    static readonly TimeSpan NoHooksRecheck = TimeSpan.FromMinutes(10);
 
     public static string NoHooksFile => Path.Combine(Path.GetTempPath(), "darg-settings", "no-hooks.json");
     const string NoHooksJson = """{"disableAllHooks": true}""";

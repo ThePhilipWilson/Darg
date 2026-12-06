@@ -382,7 +382,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         Fresh();
         var home = InstanceConfig.Folder();
         Directory.CreateDirectory(home);
-        Agent = Wire(new AgentViewModel(home, WithContext(text), name: ChatTitle.Guess(shown), args: Args(), shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+        Agent = Wire(new AgentViewModel(home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
         Agent.Save();
         ListChats();
         Open = true;
@@ -427,7 +427,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
             // a quick title from the words now, a better one from Haiku a few seconds later
-            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), args: Args(), shown: text, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
             ListChats();
             _ = Retitle(Agent.Id, text);
@@ -450,7 +450,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         {
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
-            chat = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), args: Args(), shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
+            chat = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
                 { StoreFolder = StoreOf(projectId), Project = projectId });
             chat.Save();
             _ = Retitle(chat.Id, text);
@@ -592,15 +592,15 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         return args;
     }
 
-    /// <summary>A new chat's first session (AgentViewModel's spare hook): the spare, when it was started with exactly what
-    /// this one would be; else null, and the spare (if any) is ended. Either way another is planned.</summary>
-    AgentSession? TakeSpare(string cwd, IReadOnlyList<string> args)
+    /// <summary>A new chat's first session (AgentViewModel's spare hook, given the <see cref="SpareSession.KeyFor"/> of what
+    /// it would start with, made from file texts read on the pool, WOR-0342): the spare, when it was started with exactly
+    /// that; else null, and the spare (if any) is ended. Either way another is planned.</summary>
+    AgentSession? TakeSpare(string key)
     {
         var spare = _spare;
         _spare = null;
         PlanSpare();
         if (spare is null) return null;
-        var key = SpareSession.KeyFor(cwd, args, ArtifactHost.Server?.ApiUrl);
         if (spare.Misfit(key) is { } why) { spare.End(why); return null; }
         return spare.Session;
     }
