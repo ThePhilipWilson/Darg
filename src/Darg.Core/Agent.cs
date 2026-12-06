@@ -463,21 +463,25 @@ public sealed class AgentSession : IAsyncDisposable
     {
         string? line;
         while ((line = ReadOut()) is not null)
-        {
-            if (StreamParser.Read(line) is not { } m) continue;
-            Timings?.Saw(m); // stamped here, as it's read, not when the UI thread gets to it
-            foreach (var parsed in StreamParser.Parse(m))
-            {
-                var e = parsed is TurnFinished f ? f with { Used = _tally.Turn(f.Totals) } : parsed; // this turn's own tokens (WOR-0249)
-                if (e is SessionStarted st) SessionId = st.SessionId;
-                if (e is UsageLimited u) UsageMeter.Shared.Report(u);
-                Raise(e);
-            }
-        }
+            try { ReadLine(line); }
+            catch (Exception e) { Pipes.Fail("agent out", e); } // a handler's throw: reading goes on, as the pipe must
         _proc.WaitForExit();
         Timings?.Exited(_proc.ExitCode);
         string err; lock (_stderr) err = _stderr.ToString();
         Raise(new SessionExited(_proc.ExitCode, err));
+    }
+
+    void ReadLine(string line)
+    {
+        if (StreamParser.Read(line) is not { } m) return;
+        Timings?.Saw(m); // stamped here, as it's read, not when the UI thread gets to it
+        foreach (var parsed in StreamParser.Parse(m))
+        {
+            var e = parsed is TurnFinished f ? f with { Used = _tally.Turn(f.Totals) } : parsed; // this turn's own tokens (WOR-0249)
+            if (e is SessionStarted st) SessionId = st.SessionId;
+            if (e is UsageLimited u) UsageMeter.Shared.Report(u);
+            Raise(e);
+        }
     }
 
     /// <summary>Queue a line for the session's stdin; it is written in order, off the caller's thread.</summary>

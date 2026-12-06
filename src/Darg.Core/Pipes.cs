@@ -19,13 +19,25 @@ public static class Pipes
     /// <summary>Pipe threads running now, for the tests and perf.log.</summary>
     public static long Running => Interlocked.Read(ref _running);
 
-    /// <summary>Run <paramref name="body"/> on a background thread of its own named <paramref name="name"/>.</summary>
+    /// <summary>Raised (on the pipe's thread) with the pipe's name and what a pipe thread or a line's handler threw.</summary>
+    public static event Action<string, Exception>? Failed;
+
+    internal static void Fail(string name, Exception e)
+    {
+        Trace.WriteLine($"Pipe {name}: {e}");
+        try { Failed?.Invoke(name, e); } catch (Exception) { }
+    }
+
+    /// <summary>Run <paramref name="body"/> on a background thread of its own named <paramref name="name"/>. What it
+    /// throws is kept from ending the app (an unhandled exception on a thread of its own would, where on the pool it only
+    /// faulted a task nobody read): it goes to <see cref="Failed"/> and the trace.</summary>
     public static Thread Start(string name, Action body)
     {
         var t = new Thread(() =>
         {
             Interlocked.Increment(ref _running);
             try { body(); }
+            catch (Exception e) { Fail(name, e); }
             finally { Interlocked.Decrement(ref _running); }
         }, StackSize) { IsBackground = true, Name = name };
         t.Start();
@@ -59,7 +71,8 @@ public static class Pipes
     }
 
     /// <summary>Each line <paramref name="reader"/> gives, handed to <paramref name="line"/> on a thread of its own, in
-    /// order; the task ends when the pipe does (or a read fails: the child has gone).</summary>
+    /// order; the task ends when the pipe does (or a read fails: the child has gone). A line whose handler throws is
+    /// passed (<see cref="Failed"/>) and reading goes on, so the child never blocks on a pipe nobody reads.</summary>
     public static Task ReadLines(TextReader reader, Action<string> line, string name = "pipe")
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -68,7 +81,9 @@ public static class Pipes
             try
             {
                 string? l;
-                while ((l = reader.ReadLine()) is not null) line(l);
+                while ((l = reader.ReadLine()) is not null)
+                    try { line(l); }
+                    catch (Exception e) { Fail(name, e); }
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
             finally { done.SetResult(); }

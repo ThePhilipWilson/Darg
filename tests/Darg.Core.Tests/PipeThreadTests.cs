@@ -7,8 +7,13 @@ namespace Darg.Core.Tests;
 /// <summary>WOR-0331: each agent's pipes are read on threads of their own. On Windows a redirected pipe is synchronous,
 /// so an awaited ReadLineAsync held a pool thread for the session's life; from about 8 agents the pool was full and
 /// every other pool job waited (25 s at 40 children in docs/agent-cost.md's check).</summary>
+[Collection(Alone)]
 public sealed class PipeThreadTests
 {
+    /// <summary>Run with no other test at once (xunit runs it after the parallel ones): it times the pool, which the
+    /// rest of the suite starting up fills by itself, and its 30 python starts slow any timing test beside it.</summary>
+    public const string Alone = "PipeThreadTests alone";
+
     static string Repo()
     {
         var dir = AppContext.BaseDirectory;
@@ -86,8 +91,25 @@ public sealed class PipeThreadTests
         var lines = new List<string>();
         await Pipes.ReadLines(new StringReader("one\ntwo"), lines.Add);
         Assert.Equal(["one", "two"], lines);
+
+        // a handler that throws neither ends the reading nor escapes the thread (which would end the app)
+        var after = new List<string>();
+        var failed = 0;
+        void Count(string name, Exception e) { if (name == "throwing") Interlocked.Increment(ref failed); }
+        Pipes.Failed += Count;
+        try
+        {
+            await Pipes.ReadLines(new StringReader("bad\ngood"), l => { if (l == "bad") throw new InvalidDataException(); after.Add(l); }, "throwing")
+                .WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally { Pipes.Failed -= Count; }
+        Assert.Equal(["good"], after);
+        Assert.Equal(1, failed);
         using var to = new MemoryStream();
         await Pipes.CopyTo(new MemoryStream([1, 2, 3]), to);
         Assert.Equal([1, 2, 3], to.ToArray());
     }
 }
+
+[CollectionDefinition(PipeThreadTests.Alone, DisableParallelization = true)]
+public sealed class PipeThreadsAlone;
