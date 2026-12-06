@@ -697,12 +697,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (picked.Count == 0) return;
         var split = picked.Select(p => { var (free, blocked) = p.Row.SplitBlocked(p.Cards, force: false); return (p.Row, Free: free, Blocked: blocked); }).ToList();
         var all = split.SelectMany(p => p.Free).Select(c => c.Id).ToList();
+        var moving = new List<Task>();
         foreach (var (row, free, blocked) in split)
         {
             row._picked.Clear();
-            if (free.Count > 0) row.WorkOnAll(free, all, blocked: blocked);
+            if (free.Count > 0) moving.Add(row.WorkOnAll(free, all, blocked: blocked));
             else { row._notice = "Started nothing; " + BlockedStart.LeftOut(blocked); row.Apply(); }
         }
+        await Task.WhenAll(moving);
         if (split.Count(p => p.Free.Count > 0) > 1)
         {
             var leftOut = split.SelectMany(p => p.Blocked).ToList();
@@ -760,10 +762,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (split.All(p => p.Free.Count == 0))
             throw new ApiError("Started nothing: " + string.Join(" ", split.SelectMany(p => p.Blocked).Select(b => BlockedStart.Refusal(b.Id, b.Open))));
         var all = split.SelectMany(p => p.Free).Select(c => c.Id).ToList();
-        var said = new List<string>();
-        foreach (var (row, free, blocked) in split)
-            if (free.Count > 0) { row.WorkOnAll(free, all, blocked: blocked); said.Add(row._notice ?? ""); }
-            else said.Add("Started nothing on " + row.SelectedBoard + "; " + BlockedStart.LeftOut(blocked));
+        // a start at a time, the window drawing between, then every card moved and the boards read again (WOR-0318)
+        var said = await Task.WhenAll(split.Select(p => p.Free.Count > 0 ? p.Row.WorkOnAll(p.Free, all, blocked: p.Blocked)
+            : Task.FromResult("Started nothing on " + p.Row.SelectedBoard + "; " + BlockedStart.LeftOut(p.Blocked))));
         return string.Join(" ", said.Where(x => x.Length > 0));
     }
 
@@ -785,24 +786,31 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Start an agent on each card, all together; a card that fails to start is named in the status line and the
-    /// rest still start (WOR-0125: one bad card shouldn't stop a Work All).</summary>
-    void WorkOnAll(List<Card> cards, IReadOnlyList<string>? alongside = null, bool bulk = false,
+    /// rest still start (WOR-0125: one bad card shouldn't stop a Work All). Every agent is started first, then every card
+    /// moved together off the UI thread and the boards read once (WOR-0318); the task ends once that read has landed.</summary>
+    async Task<string> WorkOnAll(List<Card> cards, IReadOnlyList<string>? alongside = null, bool bulk = false,
         IReadOnlyList<(string Id, IReadOnlyList<BlockerState> Open)>? blocked = null)
     {
-        using var timing = StallWatch.Shared.Section("Work on picked");
         var started = new List<string>();
         var failed = new List<(string Id, string Why)>();
+        var moves = new List<(string Id, string To)>();
         var together = alongside ?? cards.Select(c => c.Id).ToList();
-        foreach (var card in cards)
+        for (var i = 0; i < cards.Count; i++)
         {
-            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true); }
+            // the window draws between starts (WOR-0318): ten in one go held it while all ten were laid out at once
+            if (i > 0) await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            var card = cards[i];
+            using var timing = StallWatch.Shared.Section("Work on picked");
+            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: moves); }
             catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
             if (AgentFor?.Invoke(card.Id) is null) failed.Add((card.Id, "no agent started"));
             else started.Add(card.Id);
         }
         _notice = bulk || failed.Count > 0 || blocked is { Count: > 0 } ? BulkStart.Summary(BulkStart.Kind.Work, started, failed, blocked)
             : started.Count == 1 ? $"Started an agent on {started[0]}" : $"Started {started.Count} agents: {string.Join(", ", started)}";
-        Reload();
+        var line = _notice;
+        await MoveAll(moves);
+        return line;
     }
 
     /// <summary>The cards a column's bulk button would start (WOR-0125), among those showing on this row: for Work All,
@@ -883,7 +891,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             return _notice;
         }
         Root.Editor = null; // its panel, left open, could save over what an agent writes into the card
-        if (kind == BulkStart.Kind.Work) { WorkOnAll(cards, bulk: true, blocked: blocked); return _notice ?? ""; }
+        if (kind == BulkStart.Kind.Work) return await WorkOnAll(cards, bulk: true, blocked: blocked);
         using var timing = StallWatch.Shared.Section(kind == BulkStart.Kind.Improve ? "Improve all" : "QA run all");
         var started = new List<string>();
         var failed = new List<(string Id, string Why)>();
@@ -1462,7 +1470,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    void StartWork(Card card, IReadOnlyList<string> alongside, bool show, bool reload, string? profile = null, bool useDefaultFlow = false)
+    /// <param name="moves">WOR-0318: a batch's list the card's move to the working column goes on (moved with the others, and
+    /// the board read once, by <see cref="MoveAll"/>), in place of moving it and reloading now; null: one card, moved now.</param>
+    void StartWork(Card card, IReadOnlyList<string> alongside, bool show, bool reload, string? profile = null, bool useDefaultFlow = false,
+        List<(string Id, string To)>? moves = null)
     {
         if (Folder is null || _board is null || WorkOn is null) return;
         if (WorkRefusal(card.Id) is { } busy) throw new InvalidOperationException(busy); // WOR-0283: Work All names it
@@ -1472,16 +1483,51 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             && FlowStore.DefaultName(_project.DefaultFlow) is { } name
             && FlowList().FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } flow)
         {
-            StartFlow(card, flow, show: false);
+            StartFlow(card, flow, show: false, moves);
             return;
         }
         using var timing = StallWatch.Shared.Section("StartWork");
+        WorkOn(card, Path.GetFullPath(Path.Combine(Folder, "items", card.File)), alongside, show, profile);
+        if (ToWorking(card) is { } to)
+        {
+            if (moves is not null) moves.Add((card.Id, to));
+            else Move(card.Id, to, reload: reload);
+        }
+        else if (reload && moves is null) Reload();
+    }
+
+    /// <summary>The working column a card started on goes to (In Progress, else the first), or null when it stays: it isn't
+    /// waiting in the backlog or the first column, or is there already.</summary>
+    string? ToWorking(Card card)
+    {
+        if (_board is null) return null;
         var working = _board.Columns.FirstOrDefault(c => c.Name.Equals("In Progress", StringComparison.OrdinalIgnoreCase)) ?? _board.Columns.FirstOrDefault();
         var place = BoardStore.PlaceOf(card.Status, _board.Columns);
-        WorkOn(card, Path.GetFullPath(Path.Combine(Folder, "items", card.File)), alongside, show, profile);
-        if (working is not null && (place == Board.Backlog || place == _board.Columns[0].Id) && place != working.Id)
-            Move(card.Id, working.Id, reload: reload);
-        else if (reload) Reload();
+        return working is not null && (place == Board.Backlog || place == _board.Columns[0].Id) && place != working.Id ? working.Id : null;
+    }
+
+    /// <summary>A batch's moves (WOR-0318): every card to its column on the pool, one after another (each writes only its own
+    /// file), then one pass reads the boards. Ten cards made ten moves and eleven reads of the whole board on the UI thread.
+    /// A move that fails is said in the status line; the others still move.</summary>
+    async Task MoveAll(List<(string Id, string To)> moves)
+    {
+        if (Folder is not { } folder) return;
+        Apply(); // the tiles show their agents and the status line at once, from the board in memory
+        if (moves.Count > 0)
+        {
+            var failed = await Task.Run(() =>
+            {
+                var bad = new List<string>();
+                foreach (var (id, to) in moves)
+                {
+                    try { BoardStore.Move(folder, id, to); }
+                    catch (Exception e) { bad.Add($"{id} ({e.Message})"); }
+                }
+                return bad;
+            });
+            if (failed.Count > 0) _notice = (_notice is { Length: > 0 } n ? n + "; " : "") + "couldn't move " + string.Join(", ", failed);
+        }
+        await NextPass(); // drawn as it lands
     }
 
     /// <summary>Run QA on a card in QA: an agent checks it from the How to check section. The card stays where it is.
@@ -1551,16 +1597,23 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void StartFlow(CardViewModel card, Flow flow) => StartFlow(card.Card, flow, show: true);
 
     /// <summary>Run a flow on a card; <paramref name="show"/> takes the screen to the Agents section (a queue's doesn't, WOR-0246).</summary>
-    void StartFlow(Card card, Flow flow, bool show)
+    /// <param name="moves">A batch's moves (<see cref="StartWork(Card, IReadOnlyList{string}, bool, bool, string?, bool, List{ValueTuple{string, string}}?)"/>):
+    /// the card's goes on it rather than being made now with a reload.</param>
+    void StartFlow(Card card, Flow flow, bool show, List<(string Id, string To)>? moves = null)
     {
         if (Folder is null || _board is null || RunFlow is null) return;
-        if (WorkRefusal(card.Id) is { } busy) { _notice = busy; Apply(); return; } // WOR-0283
-        var working = _board.Columns.FirstOrDefault(c => c.Name.Equals("In Progress", StringComparison.OrdinalIgnoreCase)) ?? _board.Columns.FirstOrDefault();
-        var place = BoardStore.PlaceOf(card.Status, _board.Columns);
+        if (WorkRefusal(card.Id) is { } busy)
+        {
+            if (moves is not null) throw new InvalidOperationException(busy); // a batch names it among those that didn't start
+            _notice = busy; Apply(); return; // WOR-0283
+        }
         RunFlow(card, Path.GetFullPath(Path.Combine(Folder, "items", card.File)), flow, show);
-        if (working is not null && (place == Board.Backlog || place == _board.Columns[0].Id) && place != working.Id)
-            Move(card.Id, working.Id);
-        else Reload();
+        if (ToWorking(card) is { } to)
+        {
+            if (moves is not null) moves.Add((card.Id, to));
+            else Move(card.Id, to);
+        }
+        else if (moves is null) Reload();
     }
 
     internal IReadOnlyList<Flow> FlowList() => Flows?.Invoke() ?? [];

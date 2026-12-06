@@ -776,9 +776,35 @@ public partial class AgentsViewModel : ObservableObject
         // WOR-0279: a free-space read held the UI thread 95 s over 24 stalls on 2026-12-04 (Fill runs on every agent state change);
         // read off it, and when the drive is slow to answer keep what was last read
         var paths = new[] { project.WorkingFolder(), ProjectData.Root(project.Id) };
-        _disk = UiIo.Within(() => DiskSpace.Lowest(paths), _disk);
+        if (_disk is null) _disk = UiIo.Within(() => DiskSpace.Lowest(paths), _disk);
+        else ReadDiskLater(paths); // WOR-0318: the UI waited up to 150 ms on every start and state change; the last reading answers now
+        ShowDisk();
+    }
+
+    void ShowDisk()
+    {
         _diskHold = DiskSpace.Holds(_disk?.Free);
         DiskLine = _disk is { } d ? DiskSpace.Line(d.Drive, d.Free) : "";
+    }
+
+    bool _diskReading;
+
+    /// <summary>Read free space on the pool (one read at a time) and take it in on the UI thread; a hold it lifts lets the
+    /// waiting agents start (WOR-0318). What is asked meanwhile is answered from the reading before.</summary>
+    void ReadDiskLater(string[] paths)
+    {
+        if (_diskReading) return;
+        _diskReading = true;
+        _ = Task.Run(() => { try { return DiskSpace.Lowest(paths); } catch (Exception) { return null; } })
+            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            {
+                _diskReading = false;
+                if (_closed) return;
+                var held = _diskHold;
+                if (t.Result is { } read) _disk = read;
+                ShowDisk();
+                if (held != _diskHold) Fill();
+            }), TaskScheduler.Default);
     }
 
     /// <summary>Start looking at free space on a timer (called as the project opens).</summary>
@@ -1016,11 +1042,18 @@ public partial class AgentsViewModel : ObservableObject
         using (StallWatch.Shared.Section("Agents.Checks")) { CheckDisk(); CheckMemory(); }
         var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
         List<string> args;
-        using (StallWatch.Shared.Section("Agents.Args")) args = [.. ArtifactArgs(id), .. RepoArgs(folder), .. (dirs ?? []).SelectMany(d => new[] { "--add-dir", d })];
+        Task<IReadOnlyList<string>?> prepared;
+        using (StallWatch.Shared.Section("Agents.Args"))
+        {
+            args = [.. ArtifactArgs(id, out var folders), .. RepoArgs(folder), .. (dirs ?? []).SelectMany(d => new[] { "--add-dir", d })];
+            // WOR-0318: its folders made and its MCP flags worked out on the pool (McpServers reads ~/.claude.json, every repo's
+            // .mcp.json and the plugins, and writes the project's file), awaited before its session starts, not on the UI thread
+            prepared = folders.ContinueWith(_ => McpPrepared(), TaskScheduler.Default);
+        }
         var made = StallWatch.Shared.Section("Agents.New");
         var agent = new AgentViewModel(folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
             args: args, id: id, profile: profile, mcp: McpLaunch,
-            pending: wait)
+            pending: wait, prepared: prepared)
             { StoreFolder = _store, Purpose = purpose };
         made.Dispose();
         using (StallWatch.Shared.Section("Agents.Add")) Add(agent, select: true);
@@ -1036,6 +1069,12 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>The MCP servers ticked on this project's Context page, as flags (WOR-0208): read when each session starts.</summary>
     IReadOnlyList<string> McpLaunch() => McpServers.LaunchArgs(project);
 
+    /// <summary><see cref="McpLaunch"/> on the pool for a new agent's first session (WOR-0318); null: ask again as it starts.</summary>
+    IReadOnlyList<string>? McpPrepared()
+    {
+        try { return McpLaunch(); } catch (Exception) { return null; }
+    }
+
     /// <summary>The project's other repos, so an agent started in one can work in the rest (Site and Workspace).
     /// Kept in its saved args like the artifacts folder.</summary>
     List<string> RepoArgs(string cwd)
@@ -1046,37 +1085,36 @@ public partial class AgentsViewModel : ObservableObject
 
     /// <summary>Every agent gets a folder for its artifacts (local HTML pages it can show and hear back
     /// from) and is told how to use it. Kept in its saved args, so a resumed session has them too.</summary>
-    List<string> ArtifactArgs(string agentId)
+    List<string> ArtifactArgs(string agentId) => ArtifactArgs(agentId, out _);
+
+    /// <param name="made">The folders and the log being made on the pool: a new agent's session waits for it (WOR-0318).</param>
+    List<string> ArtifactArgs(string agentId, out Task made)
     {
+        made = Task.CompletedTask;
         try
         {
             var projectId = project.Id.Length > 0 ? project.Id : "default";
             var dir = ArtifactStore.AgentPath(projectId, agentId);
             var logPath = MistakeLog.PathFor(project.Id);
-            // the three folders and the log are made off the UI thread (WOR-0279: one CreateDirectory held it 29 s on a busy drive); the
-            // agent's session starts after its model is picked, well after they land, so waiting a moment here loses nothing
-            (string? Log, bool Reports) made = (null, false);
-            var done = UiIo.Within(() =>
+            var reportsFolder = _reports;
+            var projectName = project.Name;
+            // the three folders and the log are made off the UI thread (WOR-0279: one CreateDirectory held it 29 s on a busy drive),
+            // and not waited for here (WOR-0318: up to 150 ms a start, more when ten start at once and the pool is busy): the
+            // paths are known, and the agent's session starts once they are made
+            made = Task.Run(() =>
             {
-                Directory.CreateDirectory(dir);
-                string? log = null;
+                try { Directory.CreateDirectory(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 // the mistake log has a folder of its own: --add-dir so the agent can append without a prompt
-                try { log = MistakeLog.Ensure(logPath, project.Name); }
+                try { MistakeLog.Ensure(logPath, projectName); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // no log; artifacts still work
                 // so is the reports folder: a card agent files its report there when it's done (WOR-0061)
-                var reportsMade = false;
-                try { Directory.CreateDirectory(_reports); reportsMade = true; }
+                try { Directory.CreateDirectory(reportsFolder); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                made = (log, reportsMade);
             });
-            if (!done) made = (logPath, true); // still being made: the paths are the same
-            var log = made.Log;
-            List<string> reports = made.Reports ? ["--add-dir", _reports] : [];
             // DAR-0008: every agent, chats and flow stages too, keeps git off .darg and out of the main checkout
             var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout + " " + AgentShell.Briefing; // WOR-0313: the shell it has
-            return log is null
-                ? ["--add-dir", dir, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + Decisions.Briefing + git]
-                : ["--add-dir", dir, "--add-dir", Path.GetDirectoryName(log)!, .. reports, "--append-system-prompt", ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(log) + " " + Decisions.Briefing + git];
+            return ["--add-dir", dir, "--add-dir", Path.GetDirectoryName(logPath)!, "--add-dir", reportsFolder, "--append-system-prompt",
+                ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(logPath) + " " + Decisions.Briefing + git];
         }
         catch (Exception) { return []; } // no folder, no artifacts; the agent still runs
     }
@@ -1579,9 +1617,10 @@ public partial class AgentViewModel : ObservableObject
     /// session already started with exactly those (a spare, Fettle's), or null to start one as ever.</param>
     public AgentViewModel(string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
         ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, IReadOnlyList<string>, AgentSession?>? spare = null,
-        bool pending = false)
+        bool pending = false, Task<IReadOnlyList<string>?>? prepared = null)
     {
         if (id is not null) Id = id;
+        _prepared = prepared;
         if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
         McpArgs = mcp;
         _takeSpare = spare;
@@ -1675,6 +1714,7 @@ public partial class AgentViewModel : ObservableObject
             Activity = "Picking a model…";
             HaikuWait? wait = null;
             try { wait = await picking.Waiting; } catch (Exception) { }
+            if (wait is not null && !_ended && !_shut && !picking.Result.IsCompleted) await Prepared();
             if (wait is not null && !_ended && !_shut && !picking.Result.IsCompleted)
             {
                 NoHooks = earlyNoHooks = wait.NoHooks;
@@ -1715,6 +1755,8 @@ public partial class AgentViewModel : ObservableObject
         else if (early is null)
         {
             if (!await WaitForSlot(prompt)) return;
+            await Prepared();
+            if (_ended) return;
             BeginWith(prompt, held);
         }
         else if (_session is { } session) SendHeld(session, [prompt, .. held]);
@@ -1727,6 +1769,19 @@ public partial class AgentViewModel : ObservableObject
             State = AgentState.Exited;
         }
         Save();
+    }
+
+    /// <summary>What its first session needs made first (WOR-0318: its artifact, mistake-log and reports folders, and its MCP
+    /// flags worked out), done on the pool as it was listed; null once taken, or for an agent that needs nothing made.</summary>
+    Task<IReadOnlyList<string>?>? _prepared;
+
+    /// <summary>Wait, without holding the UI thread, for <see cref="_prepared"/>: it shows as starting meanwhile, so it counts
+    /// as at work.</summary>
+    async Task Prepared()
+    {
+        if (_prepared is not { IsCompleted: false } p) return;
+        if (State != AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; }
+        try { await p; } catch (Exception) { }
     }
 
     /// <summary>Start its first session with the first message, then what was sent while its model was picked.</summary>
@@ -1997,8 +2052,11 @@ public partial class AgentViewModel : ObservableObject
             List<string> args = resume && SessionId is not null ? ["--resume", SessionId, .. _args] : [.. _args];
             var (runModel, runEffort) = Running();
             args.AddRange(AgentChoices.LaunchArgs(runModel, runEffort, _mode));
+            // its first session takes the flags worked out on the pool as it was listed (WOR-0318); a later one asks again
+            var ready = _prepared is { IsCompletedSuccessfully: true } p ? p.Result : null;
+            _prepared = null;
             IReadOnlyList<string> mcp;
-            try { mcp = McpArgs?.Invoke() ?? McpServers.LaunchArgs(null); }
+            try { mcp = ready ?? McpArgs?.Invoke() ?? McpServers.LaunchArgs(null); }
             catch (Exception) { mcp = McpServers.LaunchArgs(null); }
             args.AddRange(mcp);
             if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs());

@@ -271,6 +271,12 @@ Ranked by what it costs at 10 agents.
    is spawned from the UI thread (`AgentSession.Start`). Measured: frozen under 0.4 s at 1, 0.9 to 2.1 s at 5, 2.4 to
    5.5 s at 10. The same path runs for a flow's next stage, so turns ending together freeze it the same way (0.1 to
    0.3 s, 1.4 to 3.6 s, 3.2 to 5.4 s).
+   **Fixed in WOR-0318 (2026-12-06):** Work on N starts each agent in its own dispatcher turn (the window draws
+   between), then moves every card on the pool and reads the boards in one pass; a start reads free space from the
+   last reading (refreshed on the pool), makes its folders and works out its MCP flags on the pool, and its first
+   session waits for them. `load.ps1 -Cards 10`, same busy machine: Work on 2,166 ms frozen before, 226 to 252 ms
+   after; 7 QA stages starting together 4,098 ms before, the worst burst 281 ms after. What is left in each is mostly
+   layout and render ("no section", ~180 ms).
 2. **A Haiku `claude -p` per agent to pick its model.** 180 of 223 recent starts asked Haiku, a whole claude start
    (mean 7.8 to 8.4 s, ~4,300 tokens, a session's ~450 to 510 MB of commit while it runs). Real use: none a minute at 1
    agent, 0.21 at 4 to 6, 0.45 at 7 to 10 and 1.66 at 11+, which is 22 s of Haiku process a minute at 11+: on average

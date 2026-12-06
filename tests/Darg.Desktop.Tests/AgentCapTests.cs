@@ -183,6 +183,8 @@ public class DiskHoldTests
             Assert.Empty(app.Agents.Pending);
 
             free = 2 * DiskSpace.Gb;
+            // a start answers from the last reading, taken on the pool every DiskSpace.Every (WOR-0318: never waited on by the UI)
+            await app.Until(() => app.Main.FooterLine.Contains("new agents wait"), "the footer to say new agents wait at 2 GB");
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = app.Agents.Agents.First(a => a.CardId == card.Id);
             Assert.True(agent.IsPending);
