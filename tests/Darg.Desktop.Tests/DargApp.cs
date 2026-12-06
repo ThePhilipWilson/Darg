@@ -169,6 +169,19 @@ public sealed class DargApp : IDisposable
         }
     }
 
+    /// <summary>Run a test's own read or write of a file the app may have open at that moment (a board pass reading a card it
+    /// has just seen appear), trying again for up to <paramref name="seconds"/> while Windows says it is in use (WOR-0357).
+    /// The action runs whole each time, so make it read before it writes.</summary>
+    public static void WhileHeld(Action action, int seconds = 5)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(seconds);
+        while (true)
+        {
+            try { action(); return; }
+            catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(25); }
+        }
+    }
+
     /// <summary>Wait for every Work on N, Work All and QA Run All begun so far to land: agents started, cards moved, the boards
     /// read again (WOR-0318). A press returns before then, so wait on this after one, never a fixed time.</summary>
     public async Task BatchesLanded(int seconds = 30)

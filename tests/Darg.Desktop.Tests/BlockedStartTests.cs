@@ -20,14 +20,33 @@ public class BlockedStartTests
             t.IsEffectivelyVisible && t.Bounds.Width > 0 && (t.Text ?? "").Contains(text, StringComparison.Ordinal)
             && !t.TextLayout.TextLines.Any(l => l.HasCollapsed));
 
-    /// <summary>Give a card a Blocked by line among its properties, as WOR-0172's panel writes it.</summary>
+    /// <summary>Give a card a Blocked by line among its properties, as WOR-0172's panel writes it. Tried again while the card
+    /// file is held (WOR-0357: the board pass a running app starts when the card appears has it open to read).</summary>
     static void BlockedBy(DargApp app, Card card, params string[] ids)
     {
         var file = Path.Combine(app.BoardFolder, "items", card.File);
-        var text = File.ReadAllText(file).Replace("\r\n", "\n");
-        var at = text.IndexOf("- **Labels:**", StringComparison.Ordinal);
-        var end = text.IndexOf('\n', at);
-        File.WriteAllText(file, text.Insert(end, $"\n- **Blocked by:** {string.Join(", ", ids)}"));
+        DargApp.WhileHeld(() =>
+        {
+            var text = File.ReadAllText(file).Replace("\r\n", "\n");
+            var at = text.IndexOf("- **Labels:**", StringComparison.Ordinal);
+            var end = text.IndexOf('\n', at);
+            File.WriteAllText(file, text.Insert(end, $"\n- **Blocked by:** {string.Join(", ", ids)}"));
+        });
+    }
+
+    /// <summary>WOR-0357: the helper waits out a card file another reader holds shut, rather than failing on the IOException.</summary>
+    [AvaloniaFact]
+    public async Task Blocked_by_helper_waits_while_the_card_file_is_held()
+    {
+        using var app = DargApp.Make();
+        var scaffold = app.Card("the scaffold", "In Progress");
+        var card = app.Card("needs the scaffold", "To Do");
+        var file = Path.Combine(app.BoardFolder, "items", card.File);
+        var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        var let = Task.Run(async () => { await Task.Delay(300); held.Dispose(); });
+        BlockedBy(app, card, scaffold.Id);
+        await let;
+        Assert.Contains($"- **Blocked by:** {scaffold.Id}", File.ReadAllText(file));
     }
 
     static string Report(DargApp app, Card card)
