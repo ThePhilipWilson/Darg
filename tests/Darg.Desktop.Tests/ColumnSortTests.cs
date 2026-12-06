@@ -110,4 +110,27 @@ public class ColumnSortTests
         await app.Until(() => app.Read(edited.Id).Moved > before, "the agent's move to be stamped");
         Assert.Equal("", app.Crashes());
     }
+
+    [AvaloniaFact]
+    public async Task The_moved_stamp_a_pass_writes_sets_off_no_second_pass()
+    {
+        // WOR-0323: a pass stamps Moved on a card an agent moved and reads it back; the watcher's event for that write
+        // made a second pass of every board
+        using var app = DargApp.Make();
+        var edited = app.Card("edited by an agent", "To Do");
+        BoardStore.MarkMoved(app.BoardFolder, edited, new DateTime(2026, 1, 1));
+        await app.Start();
+        await app.Until(() => app.Board.Passes > 0, "the board's first read");
+        for (var i = 0; i < 10; i++) await DargApp.Settle(100); // whatever the start set off has landed
+        var before = DateTime.Now.AddSeconds(-5);
+
+        var file = Path.Combine(app.BoardFolder, "items", edited.File);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** In Progress"));
+        await app.Until(() => app.Read(edited.Id).Moved > before, "the agent's move stamped by the pass the watcher set off");
+        await app.Until(() => app.Board.Lists.Single(l => l.Name == "In Progress").Cards.Any(c => c.Id == edited.Id), "the card shown moved");
+        var passes = app.Board.Passes;
+        for (var i = 0; i < 15; i++) await DargApp.Settle(100); // past the watcher's 300 ms wait, twice over
+        Assert.Equal(passes, app.Board.Passes);
+        Assert.Equal("", app.Crashes());
+    }
 }

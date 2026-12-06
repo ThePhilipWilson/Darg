@@ -99,8 +99,37 @@ public sealed class MovedWatch
         {
             if (twice.Contains(card.Id) || !before!.TryGetValue(card.Id, out var was) || was == place) continue;
             if (card.Moved is { } m && DateTime.Now - m < TimeSpan.FromSeconds(10)) continue; // already stamped by Move
+            var file = Path.GetFullPath(Path.Combine(folder, "items", card.File));
+            lock (_wrote) _wrote[file] = null; // being written: a watcher event meanwhile is ours too
             try { BoardStore.MarkMoved(folder, card); stamped.Add(card.Id); } catch (Exception) { }
+            lock (_wrote) { if (StampOf(file) is { } after) _wrote[file] = after; else _wrote.Remove(file); }
         }
         return stamped;
+    }
+
+    /// <summary>The card files this watch stamped, with their size and write time just after (null while writing). The read
+    /// that stamped them reads them again at once, so a board watcher's event for one of them needs no second pass
+    /// (WOR-0323: every column change an agent made cost two).</summary>
+    readonly Dictionary<string, (DateTime, long)?> _wrote = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether <paramref name="path"/> is a card file this watch stamped and nobody has written since (or is being
+    /// stamped now). Thread safe, for a file watcher's thread. A file changed since is forgotten and answers false.</summary>
+    public bool Wrote(string path)
+    {
+        var file = Path.GetFullPath(path);
+        lock (_wrote)
+        {
+            if (!_wrote.TryGetValue(file, out var was)) return false;
+            if (was is null) return true;
+            if (StampOf(file) == was) return true;
+            _wrote.Remove(file);
+            return false;
+        }
+    }
+
+    static (DateTime, long)? StampOf(string file)
+    {
+        try { var i = new FileInfo(file); return i.Exists ? (i.LastWriteTimeUtc, i.Length) : null; }
+        catch (Exception) { return null; }
     }
 }

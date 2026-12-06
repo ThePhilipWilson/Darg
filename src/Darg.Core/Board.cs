@@ -397,18 +397,13 @@ public static class BoardStore
         return columns.FirstOrDefault(c => c.Name.Equals(s, StringComparison.OrdinalIgnoreCase))?.Id ?? Board.Unsorted;
     }
 
+    /// <summary>Every card in a board's items folder. A file whose size and write time are as they were at its last read is
+    /// taken from <see cref="CardFileCache"/> rather than opened again (WOR-0323: each board pass read all ~400 card files).</summary>
     public static List<Card> ReadCards(string folder)
     {
         var items = Path.Combine(folder, "items");
         if (!Directory.Exists(items)) return [];
-        var cards = new List<Card>();
-        foreach (var file in Directory.GetFiles(items, "*.md"))
-        {
-            if (MineCopy.Is(file)) continue; // a sync conflict's copy, not a second card (AUT-0002)
-            var card = Parse(File.ReadAllText(file), Path.GetFileName(file));
-            if (card is not null) cards.Add(card);
-        }
-        return cards;
+        return CardFileCache.Read(items, file => Parse(File.ReadAllText(file), Path.GetFileName(file)));
     }
 
     public static Card? Parse(string text, string file)

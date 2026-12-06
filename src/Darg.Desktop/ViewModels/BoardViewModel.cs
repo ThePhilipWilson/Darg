@@ -1325,7 +1325,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public CardDecision? DecisionOf(Card card)
     {
         if (Folder is null) return null;
-        try { return CardDecision.Read(File.ReadAllText(Path.GetFullPath(Path.Combine(Folder, "items", card.File)))) is { Valid: true } d ? d : null; }
+        // WOR-0323: every pass asks this for each attention card; the file is opened again only once it changed
+        try { return CardFileCache.Of(Path.GetFullPath(Path.Combine(Folder, "items", card.File)), t => CardDecision.Read(t) is { Valid: true } d ? d : null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
@@ -1695,7 +1696,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         _debounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
         _watch = new FileSystemWatcher(Folder) { IncludeSubdirectories = true, EnableRaisingEvents = true };
         void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Board"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-        _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+        // WOR-0323: the Moved stamp a pass just wrote (and read back) sets off no second pass
+        _watch.Changed += (s, e) => { if (_stamps.Wrote(e.FullPath)) StallWatch.Shared.Count("Watch.Board own"); else Poke(s, e); };
+        _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
     }
 
     /// <summary>Reload every row (an agent ended: its card may be on any of them): the tiles are drawn again at once from the

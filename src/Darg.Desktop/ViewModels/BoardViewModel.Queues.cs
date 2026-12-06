@@ -21,7 +21,7 @@ public partial class BoardViewModel
     {
         if (_project.Boards is null || WorkOn is null) return "the project has no boards or agents";
         if (AgentFor?.Invoke(id) is not null) return null; // at work already: the queue waits on it
-        if (CardIndex.Find(_project.Boards, id) is not { } found) return "no board has it";
+        if (FindQueued(id) is not { } found) return "no board has it";
         // a queue's flow runs in place of the single agent (WOR-0246): the flow file is read again, as the card menu's Run flow does (its handler reloads the files)
         Flow? flow = null;
         if (flowName is not null)
@@ -40,7 +40,8 @@ public partial class BoardViewModel
         var folder = Path.Combine(_project.Boards, found.Board);
         try
         {
-            var board = BoardStore.Load(folder);
+            // the board's columns from the last pass (they rarely change; Move reads the board itself), else read now
+            var board = Root._all?.Boards.FirstOrDefault(b => b.Name.Equals(found.Board, StringComparison.OrdinalIgnoreCase)) ?? BoardStore.Load(folder);
             if (flow is not null) RunFlow!(found.Card, found.File, flow, false);
             else WorkOn(found.Card, found.File, [], false, profile);
             var working = BulkStart.Working(board.Columns);
@@ -50,6 +51,20 @@ public partial class BoardViewModel
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return e.Message; }
         return AgentFor?.Invoke(id) is null ? "no agent started" : null;
+    }
+
+    /// <summary>A queued card as it stands now, without listing every board on the UI thread (WOR-0323): found in the last
+    /// pass and read again from its own file (<see cref="CardIndex.Recheck"/>), else (a card made or moved to another board
+    /// since, or no pass yet) from every board.</summary>
+    BoardCard? FindQueued(string id)
+    {
+        if (Root._all is { } all)
+            foreach (var b in all.Boards)
+                if (b.AllCards.Any(c => c.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase))
+                    && CardIndex.Cards(b.Name, b).FirstOrDefault(c => c.Card.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)) is { } had
+                    && CardIndex.Recheck(had, b.Columns) is { } now)
+                    return now;
+        return CardIndex.Find(_project.Boards, id);
     }
 
     /// <summary>What a tile's queue chips and menu entries were made from: its chips and the queues' names (a new queue adds an entry to every menu, WOR-0241).</summary>
