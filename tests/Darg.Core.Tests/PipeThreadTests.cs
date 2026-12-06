@@ -109,6 +109,34 @@ public sealed class PipeThreadTests
         await Pipes.CopyTo(new MemoryStream([1, 2, 3]), to);
         Assert.Equal([1, 2, 3], to.ToArray());
     }
+
+    /// <summary>The rule in CLAUDE.md, held: no code reads a child's pipe through the pool. Every shape it was found in:
+    /// an async read on <c>StandardOutput</c> / <c>StandardError</c> itself or its <c>BaseStream</c>, the
+    /// <c>Begin…ReadLine</c> events, and an async read on a reader taken from one into a variable (a file that names a
+    /// child's pipe and also reads asynchronously). Pipes.cs is the one place that may name them.</summary>
+    [Fact]
+    public void No_code_reads_a_childs_pipe_on_the_pool()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "Darg.sln"))) d = d.Parent;
+        Assert.NotNull(d);
+        var sep = Path.DirectorySeparatorChar;
+        var files = Directory.EnumerateFiles(Path.Combine(d!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}") && Path.GetFileName(f) != "Pipes.cs");
+        var pipe = new System.Text.RegularExpressions.Regex(@"\.Standard(Output|Error)\b");
+        var asyncRead = new System.Text.RegularExpressions.Regex(@"\b(ReadLineAsync|ReadToEndAsync|ReadAsync|CopyToAsync|ReadBlockAsync)\s*\(");
+        var begin = new System.Text.RegularExpressions.Regex(@"\bBegin(Output|Error)ReadLine\s*\(");
+        var found = new List<string>();
+        foreach (var f in files)
+        {
+            var lines = File.ReadAllLines(f);
+            var namesPipe = lines.Any(l => pipe.IsMatch(l));
+            for (var i = 0; i < lines.Length; i++)
+                if (begin.IsMatch(lines[i]) || (namesPipe && asyncRead.IsMatch(lines[i])))
+                    found.Add($"{Path.GetFileName(f)}:{i + 1}: {lines[i].Trim()}");
+        }
+        Assert.Empty(found);
+    }
 }
 
 [CollectionDefinition(PipeThreadTests.Alone, DisableParallelization = true)]

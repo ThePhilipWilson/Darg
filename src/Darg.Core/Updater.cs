@@ -135,12 +135,11 @@ public static class Updater
             lock (output) output.Add(l);
             progress?.Invoke(l.Trim());
         }
-        p.OutputDataReceived += (_, e) => Line(e.Data);
-        p.ErrorDataReceived += (_, e) => Line(e.Data);
         try { p.Start(); }
         catch (Exception e) { return $"Couldn't run dotnet: {e.Message}"; }
-        p.BeginOutputReadLine(); p.BeginErrorReadLine();
-        try { await p.WaitForExitAsync(ct); }
+        // WOR-0331: read on threads of their own, as every child's pipes are (BeginOutputReadLine held pool threads)
+        var reads = Task.WhenAll(Pipes.ReadLines(p.StandardOutput, Line, "publish out"), Pipes.ReadLines(p.StandardError, Line, "publish err"));
+        try { await p.WaitForExitAsync(ct); await reads; }
         catch (OperationCanceledException) { try { p.Kill(entireProcessTree: true); } catch (Exception) { } throw; }
         if (p.ExitCode == 0 && File.Exists(Path.Combine(staging, ExeName)))
         {

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Threading.Channels;
 
 namespace Darg.Core;
 
@@ -319,7 +318,8 @@ public sealed class AgentSession : IAsyncDisposable
     // what's sent goes through a queue written on a thread of its own: a write to stdin blocks until the child reads,
     // and claude reads nothing until it has started up, so a card's prompt (more than the pipe holds) written
     // straight from the UI thread froze the window until then (WOR-0076)
-    readonly Channel<string> _outbox = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+    // (a blocking queue, so the writer thread waits on it alone and never on a pool work item to wake it, WOR-0331)
+    readonly System.Collections.Concurrent.BlockingCollection<string> _outbox = new();
     /// <summary>Done once the writer thread has written all it was given (or the child went).</summary>
     readonly TaskCompletionSource _written = new(TaskCreationOptions.RunContinuationsAsynchronously);
     Task _writer => _written.Task;
@@ -486,7 +486,11 @@ public sealed class AgentSession : IAsyncDisposable
     }
 
     /// <summary>Queue a line for the session's stdin; it is written in order, off the caller's thread.</summary>
-    void SendRaw(JsonObject msg) => _outbox.Writer.TryWrite(msg.ToJsonString());
+    void SendRaw(JsonObject msg)
+    {
+        try { _outbox.Add(msg.ToJsonString()); }
+        catch (InvalidOperationException) { } // closing: nothing more is sent, as the channel's TryWrite refused it
+    }
 
     string? ReadOut()
     {
@@ -500,10 +504,8 @@ public sealed class AgentSession : IAsyncDisposable
     {
         try
         {
-            var reader = _outbox.Reader;
-            while (reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
-                while (reader.TryRead(out var line))
-                    _proc.StandardInput.WriteLine(line);
+            foreach (var line in _outbox.GetConsumingEnumerable())
+                _proc.StandardInput.WriteLine(line);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // it has gone
         finally { _written.TrySetResult(); }
@@ -585,7 +587,7 @@ public sealed class AgentSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         // what was sent goes first; a child that still hasn't read it after a while is stuck, and is ended
-        _outbox.Writer.TryComplete();
+        _outbox.CompleteAdding();
         if (!await _starting) { _proc.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
         try { await _writer.WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) { try { _proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }

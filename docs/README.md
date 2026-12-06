@@ -14,6 +14,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 | [performance.md](performance.md) | How to profile Darg (stalls.log with stacks, perf.log, analyze.ps1) and what the first trace found (WOR-0161). |
 | [agent-cost.md](agent-cost.md) | What one agent costs at 1, 5 and 12 at once (processes, memory, CPU; hooks are most of the CPU), the options ranked, and the plan (WOR-0292). |
 | [agent-build-cost.md](agent-build-cost.md) | What an agent's own builds and test suites cost (peaks, CPU, processes), whether the test slots and commit wait hold at 12 agents, the options ranked (WOR-0299). |
+| [test-suite-cost.md](test-suite-cost.md) | What the test suite costs and why agents queued behind it: the profile of both test projects, what was cut and the shard split (WOR-0356). |
 | [perf-findings-wor-0279.md](perf-findings-wor-0279.md) | Where the real instance's UI stalls and slow agent turns came from on 2026-12-04 (disk calls on the UI thread), what was fixed and what was not (WOR-0279). |
 | [REMOTE.md](REMOTE.md) | How a phone reaches the desktop API (AND-0002): TLS with a pinned certificate, pairing by QR, per-phone tokens, what's exposed. |
 | [MAC-NOTES.md](MAC-NOTES.md) | The first Mac build (2026-11-24): what was fixed for it, what hasn't been tried yet, and its build warnings. |

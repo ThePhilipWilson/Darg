@@ -362,8 +362,7 @@ public static class ChildProcesses
             var psi = new System.Diagnostics.ProcessStartInfo(ps, "-e")
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = System.Diagnostics.Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEndAsync();
-            _ = p.StandardError.ReadToEndAsync();
+            var (output, _) = Pipes.ReadBoth(p, "ps"); // WOR-0331: never a pool thread held on a pipe
             if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch (Exception) { } return null; }
             return p.ExitCode == 0 ? output.Result : null;
         }
