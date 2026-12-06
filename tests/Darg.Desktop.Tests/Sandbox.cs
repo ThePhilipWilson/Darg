@@ -118,8 +118,9 @@ public static class Sandbox
         MemoryCharge.HoldAbovePercent = MemoryCharge.DefaultPercent;
     }
 
-    /// <summary>Environment variables a test run may keep: the python for the fake claude, Core's live-test switch.</summary>
-    static readonly string[] Keep = ["DARG_TEST_PYTHON", "DARG_LIVE"];
+    /// <summary>Environment variables a test run may keep: the python for the fake claude, Core's live-test switch, the git
+    /// traces of <see cref="TestProfile"/>.</summary>
+    static readonly string[] Keep = ["DARG_TEST_PYTHON", "DARG_LIVE", "DARG_TEST_PROFILE"];
 
     /// <summary>Clear every DARG_ and WORKBENCH_ variable this process inherited (but <see cref="Keep"/>): whatever
     /// started the run (the live copy's DARG_LIVE_*, a debug DARG_SECTION or DARG_AGENT, a DARG_INSTANCE) must

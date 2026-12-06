@@ -58,7 +58,7 @@ public class TranscriptTests
         var top = TopShown(list);
         var y = ScreenY(list, top);
         sv.Offset = new Vector(0, Math.Max(0, sv.Offset.Y - by));
-        await DargApp.Settle(30);
+        await DargApp.Frame(); // layout and anchoring only: a Settle's timer wait per step was most of these tests (WOR-0360)
         var now = TopShown(list);
         Assert.True(now <= top, $"{what}: the view went forward from entry {top} to entry {now}");
         var after = ScreenY(list, top);

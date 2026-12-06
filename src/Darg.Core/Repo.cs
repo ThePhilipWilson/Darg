@@ -205,6 +205,11 @@ public static class Repo
     internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, params string[] args) =>
         TalkTo(root, Git(root, "remote", "get-url", remote).Output.Trim(), account, wait, args);
 
+    /// <summary><see cref="Talk"/> to a remote whose URL (<c>git remote get-url</c>) the caller already read, so a sync round
+    /// that fetches and pushes asks for it once rather than three times (WOR-0360).</summary>
+    internal static GitReply TalkVia(string root, string url, string? account, TimeSpan wait, params string[] args) =>
+        TalkTo(root, url, account, wait, args);
+
     /// <summary>A git call in <paramref name="dir"/> that talks to <paramref name="url"/>, signed in as <see cref="Talk"/> is.
     /// The account's token is gh's for that account (<c>gh auth token --user</c>), so gh's active account is never switched.</summary>
     static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args)

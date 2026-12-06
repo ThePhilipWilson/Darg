@@ -36,6 +36,8 @@ public sealed class DargApp : IDisposable
     public string ClaudeLog { get; }
 
     MainWindow? _window;
+    /// <summary>Where this test's time went, written as profile.json in its folder on Dispose (WOR-0360).</summary>
+    readonly TestProfile _profile;
     public MainWindow Window => _window ?? throw new InvalidOperationException("Start the app first.");
     public MainViewModel Main => (MainViewModel)Window.DataContext!;
     public ProjectViewModel Project => Main.Projects.Single();
@@ -47,6 +49,8 @@ public sealed class DargApp : IDisposable
         Name = name;
         Folder = Path.Combine(Sandbox.Root, name);
         Wipe(Folder);
+        Directory.CreateDirectory(Folder);
+        _profile = new TestProfile(name, Folder);
         Home = Directory.CreateDirectory(Path.Combine(Folder, "home")).FullName;
         // where settings.json, profiles.md and the shared flows live (PER-0001), there to write into before Start
         Directory.CreateDirectory(SyncedFolder.Path(Home));
@@ -198,6 +202,7 @@ public sealed class DargApp : IDisposable
     /// <summary>Open the app on this instance: the main window, shown, with its view model.</summary>
     public async Task Start()
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         Be();
         Sandbox.Check();
         if (!OldInstanceJson) ProjectData.MoveSettings(Home);
@@ -212,6 +217,7 @@ public sealed class DargApp : IDisposable
         _window = new MainWindow { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
+        _profile.Started(clock.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>Make this the instance the process is (DARG_HOME) and the log fake claude writes to (FAKE_LOG), as Start does.
@@ -251,10 +257,26 @@ public sealed class DargApp : IDisposable
     /// <summary>Let the UI catch up: queued work, bindings, layout and a frame.</summary>
     public static async Task Settle(int ms = 50)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();
         await Task.Delay(ms);
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        TestProfile.Current?.Settled(clock.Elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>One frame with no wait on a timer: queued work, layout, a render tick and what that queued. For a test that
+    /// steps the view hundreds of times (a scroll a page at a time) and needs only layout between steps: a
+    /// <see cref="Settle"/> waits at least one Windows timer tick (~16 ms, often 31) each time, which was 20 to 30 s of a
+    /// transcript test (WOR-0360). Anything on a timer (MeasureRest, a quiet time) still needs Settle or Until.</summary>
+    public static Task Frame()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+        TestProfile.Current?.Settled(clock.Elapsed.TotalMilliseconds);
+        return Task.CompletedTask;
     }
 
     /// <summary>Wait until something is true, letting the app run meanwhile; fails the test with <paramref name="what"/> if it never is.
@@ -262,6 +284,7 @@ public sealed class DargApp : IDisposable
     public static async Task Wait(Func<bool> condition, string what, int seconds = 30)
     {
         var end = DateTime.UtcNow.AddSeconds(seconds);
+        using var timed = TestProfile.Current?.Waiting(what);
         while (!Holds())
         {
             if (DateTime.UtcNow > end) throw new TimeoutException($"Waited {seconds} s for: {what}");
@@ -419,7 +442,16 @@ public sealed class DargApp : IDisposable
         await Start();
     }
 
-    public void Dispose() => Close();
+    public void Dispose()
+    {
+        Close();
+        try
+        {
+            var calls = ClaudeCalls();
+            _profile.Write(calls.Count(c => (string?)c["kind"] == "start"), calls.Count(c => (string?)c["kind"] == "message"));
+        }
+        catch (Exception) { _profile.Write(-1, -1); }
+    }
 
     void Close()
     {

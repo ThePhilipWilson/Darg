@@ -114,14 +114,16 @@ public static class SyncRound
         var (committed, commitError) = Commit(f, machine, restored, r.Describe, r.HoldConversations);
         if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
 
-        if (r.Remote is null || !Git(f, "remote").Out.Split('\n').Select(l => l.Trim()).Contains(r.Remote))
+        // the remote's URL, read once for the fetch and the push (a remote git can't name a URL for isn't there: no remote)
+        var url = r.Remote is null ? null : Git(f, "remote", "get-url", r.Remote) is { Code: 0 } got ? got.Out.Trim() : null;
+        if (r.Remote is null || string.IsNullOrEmpty(url))
             return new(State(SyncKind.NoRemote, r), committed, [], [], false);
 
         var pulled = new List<string>();
         var met = new List<SyncConflict>();
         for (var attempt = 0; ; attempt++)
         {
-            var fetch = Repo.Talk(f, r.Remote, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
+            var fetch = Repo.TalkVia(f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
                 $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
             var remoteHasIt = fetch.Code == 0;
             if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
@@ -136,14 +138,16 @@ public static class SyncRound
                 if (merged.Committed is not null) committed = committed is null ? merged.Committed : $"{committed}; {merged.Committed}";
             }
 
-            if (Ahead(r) == 0 && remoteHasIt) return new(State(SyncKind.Synced, r), committed, pulled, met, false);
-            var push = Repo.Push(f, r.Remote, r.Branch, $"refs/heads/{r.Branch}", r.Account, r.NetworkWait);
+            // counted once here and handed on: a round's every git process costs ~0.1 s idle and far more on a loaded machine (WOR-0360)
+            if (remoteHasIt && Ahead(r) == 0) return new(State(SyncKind.Synced, r, ahead: 0), committed, pulled, met, false);
+            // as Repo.Push pushes, never forced, to the URL read above
+            var push = Repo.TalkVia(f, url, r.Account, r.NetworkWait, "push", "--porcelain", r.Remote, $"refs/heads/{r.Branch}:refs/heads/{r.Branch}");
             var outcome = LeavingCheck.Outcome(push);
             if (outcome == LeavingCheck.PushOutcome.Pushed)
             {
                 // the remote-tracking ref follows the push, so the next round's ahead count starts from here
-                Git(f, "update-ref", $"refs/remotes/{r.Remote}/{r.Branch}", "HEAD");
-                return new(State(SyncKind.Synced, r), committed, pulled, met, true);
+                var followed = Git(f, "update-ref", $"refs/remotes/{r.Remote}/{r.Branch}", "HEAD").Code == 0;
+                return new(State(SyncKind.Synced, r, ahead: followed ? 0 : null), committed, pulled, met, true);
             }
             if (outcome == LeavingCheck.PushOutcome.Behind && attempt == 0) continue; // the other machine pushed meanwhile
             return new(Failed(r, push), committed, pulled, met, false);
@@ -157,26 +161,28 @@ public static class SyncRound
             : State(SyncKind.CantPush, r, FirstLine(reply));
 
     /// <summary>The round's end state: unsettled conflicts win over everything but off (the footer's "1 conflict"), and every
-    /// count is filled in whatever the kind.</summary>
-    static SyncState State(SyncKind kind, SyncRequest r, string reason = "")
+    /// count is filled in whatever the kind; <paramref name="ahead"/> when the round already knows it.</summary>
+    static SyncState State(SyncKind kind, SyncRequest r, string reason = "", int? ahead = null)
     {
         var conflicts = Conflicts(r.Folder);
-        var ahead = Ahead(r);
-        if (kind == SyncKind.Synced && ahead > 0) kind = SyncKind.ToPush;
+        var n = ahead ?? Ahead(r);
+        if (kind == SyncKind.Synced && n > 0) kind = SyncKind.ToPush;
         if (conflicts > 0 && kind is not SyncKind.Off) kind = SyncKind.Conflict;
-        return new SyncState(kind, DateTimeOffset.Now, ahead, conflicts, reason);
+        return new SyncState(kind, DateTimeOffset.Now, n, conflicts, reason);
     }
 
     static int Conflicts(string folder) => SyncConflicts.List(folder).Count;
 
-    /// <summary>Commits on the branch the remote's copy (as last fetched) hasn't got; with none fetched, those on no remote.</summary>
+    /// <summary>Commits on the branch the remote's copy (as last fetched) hasn't got; with none fetched, those on no remote.
+    /// One git call when the remote's copy is there (rev-list refuses a range naming a ref that isn't, and then the second
+    /// counts), where a rev-parse first cost one more every time (WOR-0360).</summary>
     static int Ahead(SyncRequest r)
     {
         var tracking = r.Remote is null ? null : $"refs/remotes/{r.Remote}/{r.Branch}";
-        string[] range = tracking is not null && Git(r.Folder, "rev-parse", "-q", "--verify", tracking).Code == 0
-            ? [$"{tracking}..HEAD"] : ["HEAD", "--not", "--remotes"];
-        var (code, output, _) = Git(r.Folder, ["rev-list", "--count", .. range]);
-        return code == 0 && int.TryParse(output.Trim(), out var n) ? n : 0;
+        if (tracking is not null && Count(Git(r.Folder, "rev-list", "--count", $"{tracking}..HEAD")) is { } n) return n;
+        return Count(Git(r.Folder, "rev-list", "--count", "HEAD", "--not", "--remotes")) ?? 0;
+
+        static int? Count((int Code, string Out, string Err) reply) => reply.Code == 0 && int.TryParse(reply.Out.Trim(), out var c) ? c : null;
     }
 
     /// <summary>Stages everything and commits it with <see cref="Message"/> (or the request's own <paramref name="describe"/>);

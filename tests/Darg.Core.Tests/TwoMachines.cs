@@ -128,8 +128,17 @@ public sealed class TwoMachines : IDisposable
         Git(Pc.Darg, "push", "-q", "origin", $"{Branch}:{Branch}");
     }
 
+    /// <summary>The settings every machine's repo gets. Written into its config file when it has one of its own (four git
+    /// processes a repo were ~0.4 s idle and seconds on a loaded machine, in every sync integration test, WOR-0360);
+    /// through git otherwise.</summary>
     static void Configure(string repo)
     {
+        var config = Path.Combine(repo, ".git", "config");
+        if (File.Exists(config))
+        {
+            File.AppendAllText(config, "[user]\n\tname = Darg tests\n\temail = tests@example.com\n[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n");
+            return;
+        }
         Git(repo, "config", "user.name", "Darg tests");
         Git(repo, "config", "user.email", "tests@example.com");
         Git(repo, "config", "core.autocrlf", "false");
