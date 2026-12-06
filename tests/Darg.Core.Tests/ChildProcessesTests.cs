@@ -138,4 +138,102 @@ public class ChildProcessesTests
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }
     }
+
+    /// <summary>A session (Windows PowerShell, which unlike the Store's pwsh keeps what it starts in the caller's job,
+    /// standing for claude.exe) whose Bash call runs a Monitor's `tail -f log | grep`, its group looking for strays every
+    /// second.</summary>
+    static (Process Session, ChildProcesses.ProcessGroup Group) Session(string dir, string name)
+    {
+        var log = Path.Combine(dir, name + ".log").Replace('\\', '/');
+        File.WriteAllText(log, "start\n");
+        var pidFile = Path.Combine(dir, name + ".pid").Replace('\\', '/');
+        var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+        // the script goes in through the environment, so PowerShell's quoting never touches it
+        psi.Environment["WOR0330_SCRIPT"] =
+            $"export PATH=/usr/bin:$PATH; cat /proc/$$/winpid > \"{pidFile}\"; tail -n +1 -f \"{log}\" | grep --line-buffered wor0330-never";
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", $"& '{GitBash}' -c $env:WOR0330_SCRIPT; Start-Sleep 600" })
+            psi.ArgumentList.Add(a);
+        var session = Process.Start(psi)!;
+        var group = ChildProcesses.Leftovers(session, AgentSession.LeftBehind);
+        group.StrayEvery = TimeSpan.FromSeconds(1);
+        group.NextStrayLook = DateTime.UtcNow;
+        return (session, group);
+    }
+
+    /// <summary>The session's bash (from the id it wrote) and the pipeline's tail, found among the group's members.</summary>
+    static (Process Bash, Process Tail) MonitorIn(ChildProcesses.ProcessGroup group, string dir, string name)
+    {
+        var pidFile = Path.Combine(dir, name + ".pid");
+        var until = DateTime.UtcNow.AddSeconds(20);
+        Process? bash = null, tail = null;
+        while ((bash is null || tail is null) && DateTime.UtcNow < until)
+        {
+            try { if (bash is null && File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out var id)) bash = Process.GetProcessById(id); }
+            catch (Exception e) when (e is IOException or ArgumentException) { }
+            var names = ChildProcesses.Snapshot().ToDictionary(s => s.Id, s => s.Name);
+            var t = group.MemberIds().FirstOrDefault(m => names.GetValueOrDefault(m) == "tail.exe");
+            if (t != 0 && tail is null) try { tail = Process.GetProcessById(t); } catch (ArgumentException) { }
+            if (bash is null || tail is null) Thread.Sleep(100);
+        }
+        Assert.NotNull(bash);
+        Assert.NotNull(tail);
+        return (bash, tail);
+    }
+
+    /// <summary>WOR-0330: when a Monitor expires or is stopped, Claude Code kills its bash, but the exec'd tail and grep
+    /// have no Windows parent and lived on, a pair per Monitor, while the agent ran. The live session's group now ends
+    /// them within its look's interval; a Monitor whose bash still runs is left alone.</summary>
+    [Fact]
+    public void An_expired_Monitors_tail_ends_while_its_session_runs_and_a_live_one_stays()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(GitBash)) return;
+        var dir = Directory.CreateTempSubdirectory("darg-stray-").FullName;
+        var (expiredSession, expiredGroup) = Session(dir, "expired");
+        var (liveSession, liveGroup) = Session(dir, "live");
+        Process? expiredTail = null, liveTail = null;
+        try
+        {
+            (var expiredBash, expiredTail) = MonitorIn(expiredGroup, dir, "expired");
+            (_, liveTail) = MonitorIn(liveGroup, dir, "live");
+            Thread.Sleep(2500); // a look or two with both live: neither is a stray
+            Assert.False(expiredTail.HasExited);
+            Assert.False(liveTail.HasExited);
+
+            expiredBash.Kill(entireProcessTree: true); // as Claude Code ends an expired Monitor's Bash call
+            expiredBash.WaitForExit(5000);
+
+            Assert.True(expiredTail.WaitForExit(6000), "the expired Monitor's tail -f is still running");
+            Assert.False(expiredSession.HasExited); // the session runs on
+            Thread.Sleep(2500); // more looks
+            Assert.False(liveTail.HasExited); // a stage whose bash is alive is never ended
+        }
+        finally
+        {
+            expiredGroup.Dispose();
+            liveGroup.Dispose();
+            foreach (var p in new[] { expiredTail, liveTail, expiredSession, liveSession })
+                try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch (Exception) { }
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void Orphans_are_stages_whose_cygwin_parent_ps_no_longer_lists()
+    {
+        const string ps = """
+                  PID    PPID    PGID     WINPID   TTY         UID    STIME COMMAND
+               108311       1  108310      33824  ?         197609 08:58:43 /usr/bin/bash
+               108314  108311  108310      27000  ?         197609 08:58:43 /usr/bin/tail
+            S  104705  104704  104705      31952  ?         197609 01:12:44 /usr/bin/tail
+               104706  104704  104705      45148  ?         197609 01:12:44 /usr/bin/grep
+               100000       1  100000      11111  ?         197609 00:10:00 /usr/bin/bash
+               100002  100000  100000      22222  ?         197609 00:10:00 /usr/bin/tail
+            """;
+        // 27000's bash is listed and running; 31952's and 45148's (104704) isn't listed; 22222's (100000) is listed but
+        // its Windows process (11111) is gone, a stale entry; 999 isn't one of ps's at all
+        HashSet<int> running = [33824, 27000, 31952, 45148, 22222, 999];
+        Assert.Equal([31952, 45148, 22222], ChildProcesses.Orphans(ps, [27000, 31952, 45148, 22222, 999], running));
+        running.Add(11111);
+        Assert.Equal([31952, 45148], ChildProcesses.Orphans(ps, [27000, 31952, 45148, 22222, 999], running));
+    }
 }

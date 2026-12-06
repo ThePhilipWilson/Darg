@@ -76,6 +76,16 @@ public static class ChildProcesses
     /// is known once the shell has gone.</summary>
     public static readonly TimeSpan Every = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>How often a live <see cref="Leftovers"/> group looks through its membership job for a stray (WOR-0330): a
+    /// Git Bash pipeline stage whose bash has gone while the session runs on. When a Monitor expires or is stopped, Claude
+    /// Code kills its bash, but the exec'd `tail -F | grep` stages have no Windows parent to be reached through, so a pair
+    /// lived on per Monitor until the session ended. A stray is ended only when it is a member of the job that
+    /// <see cref="Leftovers"/>' <c>ends</c> picks, its Windows parent is gone and Git Bash's own process table
+    /// (<c>ps -e</c>, beside the program's exe) gives it a cygwin parent that isn't running: a stage whose bash still runs
+    /// is that bash's, and a program started straight from a Windows process (no cygwin parent) keeps its live Windows
+    /// one. Each look runs ps once per Git install, and only when some group has a member that could be one.</summary>
+    public static readonly TimeSpan StrayEvery = TimeSpan.FromMinutes(3);
+
     public sealed class ProcessGroup : IDisposable
     {
         readonly System.Diagnostics.Process _process;
@@ -91,6 +101,9 @@ public static class ChildProcesses
         bool _disposed;
         /// <summary>A job that only records who belongs (see <see cref="Leftovers"/>); never terminated.</summary>
         internal IntPtr Members;
+        /// <summary>How often this group looks for strays (<see cref="ChildProcesses.StrayEvery"/>); tests shorten it.</summary>
+        internal TimeSpan StrayEvery = ChildProcesses.StrayEvery;
+        internal DateTime NextStrayLook = DateTime.UtcNow + ChildProcesses.StrayEvery;
 
         internal ProcessGroup(System.Diagnostics.Process process, IntPtr job, Func<string, bool>? ends)
         {
@@ -101,6 +114,16 @@ public static class ChildProcesses
             if (!OperatingSystem.IsWindows()) return;
             if (StartTime(_root) is { } t) _seen[_root] = (t, 0, "");
             Watch.Add(this);
+        }
+
+        internal int Root => _root;
+        internal bool Ends(string name) => _ends is not null && _ends(name);
+        internal bool LooksForStrays => _ends is not null && Members != IntPtr.Zero;
+
+        /// <summary>The ids in the membership job now (none once disposed, or with no job).</summary>
+        internal IReadOnlyList<int> MemberIds()
+        {
+            lock (_seen) return _disposed || Members == IntPtr.Zero ? [] : JobMembers(Members);
         }
 
         internal void Learn(IReadOnlyList<(int Id, int Parent, string Name)> snapshot)
@@ -143,9 +166,13 @@ public static class ChildProcesses
             if (Members != IntPtr.Zero)
             {
                 // what the watching never linked to the process (an orphaned pipeline stage) is still in its job
-                var ids = JobMembers(Members);
-                CloseHandle(Members);
-                Members = IntPtr.Zero;
+                List<int> ids;
+                lock (_seen) // a stray look may be reading it
+                {
+                    ids = JobMembers(Members);
+                    CloseHandle(Members);
+                    Members = IntPtr.Zero;
+                }
                 if (ids.Count > 0)
                 {
                     var now = Snapshot().ToDictionary(s => s.Id);
@@ -203,10 +230,107 @@ public static class ChildProcesses
                 if (groups.Length == 0) return;
                 var snapshot = Snapshot();
                 foreach (var g in groups) g.Learn(snapshot);
+                if (Volatile.Read(ref _looking) == 0)
+                {
+                    var now = DateTime.UtcNow;
+                    var due = groups.Where(g => g.LooksForStrays && now >= g.NextStrayLook).ToList();
+                    if (due.Count > 0 && Interlocked.Exchange(ref _looking, 1) == 0)
+                    {
+                        foreach (var g in due) g.NextStrayLook = now + g.StrayEvery;
+                        // off the timer: ps takes a moment, and the timer's next ticks must not wait for it
+                        _ = Task.Run(() =>
+                        {
+                            try { EndStrays(due, snapshot); }
+                            catch (Exception) { }
+                            finally { Volatile.Write(ref _looking, 0); }
+                        });
+                    }
+                }
             }
             catch (Exception) { } // a timer thread throwing would end the app; the next tick tries again
         }
+
+        static int _looking; // a stray look is running
     }
+
+    /// <summary>Ends each stray (see <see cref="StrayEvery"/>) in the groups' membership jobs. Returns the ids ended.</summary>
+    internal static List<int> EndStrays(IReadOnlyList<ProcessGroup> groups, IReadOnlyList<(int Id, int Parent, string Name)> snapshot)
+    {
+        var byId = new Dictionary<int, (int Parent, string Name)>();
+        foreach (var (id, parent, name) in snapshot) byId[id] = (parent, name);
+        // members the group would end whose Windows parent is gone: every pipeline stage, live or not, until ps says
+        var maybe = new List<(int Id, long Start, string Exe)>();
+        foreach (var g in groups)
+            foreach (var id in g.MemberIds())
+            {
+                if (id == g.Root || !byId.TryGetValue(id, out var s) || !g.Ends(s.Name) || StartTime(id) is not { } start) continue;
+                if (StartTime(s.Parent) is { } parentStart && parentStart <= start) continue; // its Windows parent runs
+                if (ImagePath(id) is { } exe) maybe.Add((id, start, exe));
+            }
+        var ended = new List<int>();
+        foreach (var install in maybe.GroupBy(m => Path.GetDirectoryName(m.Exe) ?? "", StringComparer.OrdinalIgnoreCase))
+        {
+            var ps = Path.Combine(install.Key, "ps.exe");
+            if (!File.Exists(ps) || RunPs(ps) is not { } table) continue; // not Git Bash's, or ps failed: leave it
+            var running = Snapshot().Select(s => s.Id).ToHashSet(); // after ps, so a parent started meanwhile counts
+            foreach (var id in Orphans(table, install.Select(m => m.Id), running))
+            {
+                End(id, install.First(m => m.Id == id).Start);
+                ended.Add(id);
+            }
+        }
+        return ended;
+    }
+
+    /// <summary>Of the Windows ids given, those Git Bash's <c>ps -e</c> output lists with a cygwin parent that has gone:
+    /// not listed, or listed with a Windows id not in <paramref name="running"/> (Cygwin's table can keep an entry for a
+    /// process that was killed). An id ps doesn't list isn't one of its processes and is never an orphan; one listed
+    /// twice (a reused Windows id beside a stale entry) is one only if every entry's parent has gone.</summary>
+    internal static List<int> Orphans(string psOutput, IEnumerable<int> winIds, ISet<int> running)
+    {
+        var entries = new List<(int Pid, int Ppid, int Win)>();
+        foreach (var line in psOutput.Split('\n'))
+        {
+            // "      PID    PPID    PGID     WINPID   TTY  UID  STIME COMMAND", a line maybe led by a state letter
+            var f = line.TrimStart(' ', 'S', 'I', 'O', 'Z').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length < 4 || !int.TryParse(f[0], out var pid) || !int.TryParse(f[1], out var ppid) || !int.TryParse(f[3], out var win)) continue;
+            entries.Add((pid, ppid, win));
+        }
+        var alive = entries.Where(e => running.Contains(e.Win)).Select(e => e.Pid).ToHashSet(); // cygwin ids running
+        return [.. winIds.Where(w => entries.Any(e => e.Win == w) && entries.Where(e => e.Win == w).All(e => !alive.Contains(e.Ppid)))];
+    }
+
+    static string? RunPs(string ps)
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(ps, "-e")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEndAsync();
+            _ = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch (Exception) { } return null; }
+            return p.ExitCode == 0 ? output.Result : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>A running process's exe, by full path, or null.</summary>
+    static string? ImagePath(int id)
+    {
+        var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new System.Text.StringBuilder(1024);
+            var size = sb.Capacity;
+            return QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString(0, size) : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, System.Text.StringBuilder name, ref int size);
 
     /// <summary>Every process running now: its id, its parent's id and its exe's name. Windows only (empty elsewhere).</summary>
     internal static IReadOnlyList<(int Id, int Parent, string Name)> Snapshot()

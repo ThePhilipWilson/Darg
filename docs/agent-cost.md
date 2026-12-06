@@ -399,11 +399,35 @@ reproduced the leak: claude exited and its `tail -f` kept running.
   manager, would remove a renderer each (about 15 to 50 MB). That is the person's setup, not Darg's.
 - An expired Monitor (30 minutes at most) or a stopped one, while its agent runs on. Claude Code kills the Monitor's
   bash, and its `tail -F | grep` stages stay. A count at 18:35 found 3 such pairs, 45 to 85 minutes old, under agents
-  that were still running. The session-end fix above reaches them only when the agent's session ends. A sweep of each
-  live session's job that ends a pipeline program whose cygwin parent has gone is
-  [WOR-0330](card:WOR-0330).
+  that were still running. The session-end fix above reaches them only when the agent's session ends. Fixed by
+  WOR-0330, below.
 - The PowerShell tool's pipelines run in Microsoft Store pwsh, whose children go into its package's job. Those are
   still covered only by parent-following (WOR-0170), as before.
+
+## An expired Monitor's tail -f, while its agent runs on (2026-12-06, WOR-0330)
+
+Every `ChildProcesses.StrayEvery` (3 minutes) each live session's group (`Leftovers`) looks through its membership job.
+A member is a stray, and is ended, when `LeftBehind` picks its name, its Windows parent is gone (true of every pipeline
+stage, live or not, so this alone says nothing), and Git Bash's own table (`ps -e`, run from beside the program's exe,
+the same reading `process-census.ps1` does) gives it a cygwin parent that has gone: not listed, or listed with a
+WINPID that isn't running, since Cygwin's table can keep an entry for a killed process. A stage whose bash still runs
+is that bash's; a Git program started straight from a Windows process (PowerShell running `grep.exe`) keeps a live
+Windows parent and is never looked at. ps runs only when some group has a member that passes the first two tests, once
+per Git install, off the timer thread, one look at a time.
+
+Measured first: after `taskkill /T` on a Monitor-shaped `bash -c "tail -f log | grep x"`, `ps -e` still listed tail and
+grep with the dead bash's cygwin PID as PPID, and that PID was no longer listed.
+
+Checked: `ChildProcessesTests.An_expired_Monitors_tail_ends_while_its_session_runs_and_a_live_one_stays` runs two
+sessions (Windows PowerShell standing for claude.exe, each running a Monitor's pipeline through Git Bash, looking every
+second), kills one bash's tree as Claude Code does, and sees that tail end within the look while its session runs on,
+and the other session's tail still running after several looks. It fails with the `End` call taken out.
+`Orphans_are_stages_whose_cygwin_parent_ps_no_longer_lists` pins the reading of `ps -e`.
+
+What it doesn't reach: Darg's own agents on Windows have no Bash tool since WOR-0313, so they start no Monitor; this
+covers a session that still has one (an older installed copy, or Bash turned back on) and a bash an agent starts from
+PowerShell only when that bash is in the session's job, which the Store pwsh's children aren't (WOR-0170). It is
+Windows only: on Mac and Linux a pipeline stage keeps a live parent while its shell runs.
 
 ## No bash, grep, head or tail: PowerShell in place of Bash (2026-12-05, WOR-0313)
 
@@ -425,7 +449,7 @@ to search with Grep, find files with Glob, read with Read, and filter inside Pow
 (`cmd /d /s /c "chcp 65001 & pwsh -NoProfile ..."`, holding the call's one conhost) and one pwsh, already
 `-NoProfile`, so no shell setup runs again per command and filtering stays in that process. Nothing watches for or
 ends leftovers: the programs are never started, which also leaves an expired Monitor's `tail -F | grep` nothing to
-leave behind on Windows (WOR-0330's sweep still matters on Mac and Linux). What is lost: the Monitor tool, which Claude Code builds on Bash
+leave behind on Windows (WOR-0330's sweep, above, is for sessions that still have Bash). What is lost: the Monitor tool, which Claude Code builds on Bash
 and which goes with it (a long job runs with `run_in_background` and its output file is read when it ends), and
 bash itself, which an agent can still start from PowerShell for a script that needs it. Mac and Linux keep Bash.
 The person's commit-footer gate (`check-ai-attribution.ps1`) now matches the PowerShell tool too, or commits made
