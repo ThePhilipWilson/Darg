@@ -356,7 +356,12 @@ public sealed record Stall(DateTime At, double Ms, IReadOnlyList<Timed> Sections
     {
         var sb = new StringBuilder();
         if (Machine is not null)
-            sb.Append("    machine ").Append(MachineAtEnd ? "as it was logged" : $"at {MachineAtMs / 1000:0.0} s").Append(": ").AppendLine(Machine);
+        {
+            // a reading of more than a line (the busiest processes' disk I/O under a saturated disk, WOR-0363): each further line on its own
+            var lines = Machine.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            sb.Append("    machine ").Append(MachineAtEnd ? "as it was logged" : $"at {MachineAtMs / 1000:0.0} s").Append(": ").AppendLine(lines.FirstOrDefault()?.TrimEnd() ?? "");
+            foreach (var more in lines.Skip(1)) sb.Append("    ").AppendLine(more.TrimEnd());
+        }
         if (NoStack is not null) sb.Append("    no stack: ").AppendLine(NoStack);
         foreach (var s in Stacks)
         {

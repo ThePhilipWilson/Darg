@@ -20,7 +20,12 @@ public static class MachineLoad
     static IntPtr _query, _queue, _idle, _pageReads;
     static bool _failed;
 
-    /// <summary>"commit 91%, 1.2 GB RAM free, 340 page reads/s, disk 0 C: queue 0 busy 3%, 1 D: queue 14 busy 100%"; null when nothing could be read.</summary>
+    /// <summary>A disk busier than this (percent) has the processes doing the most I/O named under the machine line (WOR-0363).</summary>
+    public const double BusyAbove = 90;
+
+    /// <summary>"commit 91%, 1.2 GB RAM free, 340 page reads/s, disk 0 C: queue 0 busy 3%, 1 D: queue 14 busy 100%"; null when nothing could be read.
+    /// When a disk is over <see cref="BusyAbove"/> busy, a second line follows naming the processes doing the most
+    /// I/O (<see cref="ProcessIo"/>, WOR-0363): "disk I/O over 0.3 s: MsMpEng (4120) read 210 MB/s, write 0.1 MB/s, 900 hard faults/s; …".</summary>
     public static string? Read()
     {
         if (!OperatingSystem.IsWindows()) return null;
@@ -34,13 +39,26 @@ public static class MachineLoad
             }
         }
         catch (Exception) { }
-        try { if (Disks() is { } d) parts.Add(d); }
+        double busiest = 0;
+        try { if (Disks(out busiest) is { } d) parts.Add(d); }
         catch (Exception e) { parts.Add($"disk counters failed: {e.GetType().Name}"); }
-        return parts.Count == 0 ? null : string.Join(", ", parts);
+        return parts.Count == 0 ? null : WithIo(string.Join(", ", parts), busiest, ProcessIo.Busiest);
     }
 
-    static string? Disks()
+    /// <summary>The machine line, and under it the busiest processes' I/O (<paramref name="io"/>, read only then)
+    /// when the busiest disk is over <see cref="BusyAbove"/>.</summary>
+    public static string WithIo(string machine, double busiestDisk, Func<string?> io)
     {
+        if (busiestDisk <= BusyAbove) return machine;
+        string? line;
+        try { line = io(); }
+        catch (Exception e) { line = $"disk I/O couldn't be read: {e.GetType().Name}"; }
+        return line is null ? machine : machine + "\n" + line;
+    }
+
+    static string? Disks(out double busiest)
+    {
+        busiest = 0;
         lock (Lock)
         {
             if (_failed) return null;
@@ -53,6 +71,7 @@ public static class MachineLoad
             var sb = new StringBuilder();
             if (Values(_pageReads).FirstOrDefault() is { Name: not null } pr) sb.Append($"{pr.Value:0} page reads/s");
             var disks = queue.Where(q => q.Name != "_Total").ToList();
+            foreach (var d in idle.Where(x => x.Name is not null and not "_Total")) busiest = Math.Max(busiest, Math.Clamp(100 - d.Value, 0, 100));
             if (disks.Count > 0)
             {
                 if (sb.Length > 0) sb.Append(", ");

@@ -58,7 +58,7 @@ if (Test-Path -LiteralPath $stalls) {
         if ($l -match '^(\S+ \S+) stall (\d+) ms') {
             $cur = $null
             if ((-not $Since -or $Matches[1] -ge $Since) -and [int]$Matches[2] -ge 1500) {
-                $cur = [pscustomobject]@{ At = $Matches[1]; Ms = [int]$Matches[2]; Stack = $false; Late = $false; Why = ''; Machine = ''; Frame = '' }
+                $cur = [pscustomobject]@{ At = $Matches[1]; Ms = [int]$Matches[2]; Stack = $false; Late = $false; Why = ''; Machine = ''; Io = ''; Frame = '' }
                 $long.Add($cur); $byAt[$Matches[1]] = $cur
             }
         }
@@ -67,6 +67,7 @@ if (Test-Path -LiteralPath $stalls) {
         elseif ($l -match '^    UI thread at') { $cur.Stack = $true }
         elseif ($l -match '^    no stack: (.*)$') { $cur.Why = ($Matches[1] -replace '[\d.]+ s', 'n s') }
         elseif ($l -match '^    machine [^:]*: (.*)$') { $cur.Machine = $Matches[1] }
+        elseif ($l -match '^    disk I/O over [^:]*: (.*)$') { $cur.Io = $Matches[1] }
         # the first Darg frame names the call, else the innermost frame
         elseif ($l -match '^      (\S.*)$' -and ($cur.Frame -eq '' -or ($cur.Frame -notmatch '^Darg\.' -and $Matches[1] -match '^Darg\.'))) {
             $cur.Frame = $Matches[1] -replace '\(.*$', ''
@@ -85,7 +86,8 @@ if (Test-Path -LiteralPath $stalls) {
         if ($withMachine.Count) {
             "   the 10 longest with the machine's load:"
             $withMachine | Sort-Object Ms -Descending | Select-Object -First 10 |
-                ForEach-Object { '   {0}  {1,6} ms  {2}  {3}' -f $_.At, $_.Ms, $(if ($_.Stack -or $_.Late) { $_.Frame } else { 'no stack' }), $_.Machine }
+                ForEach-Object { '   {0}  {1,6} ms  {2}  {3}' -f $_.At, $_.Ms, $(if ($_.Stack -or $_.Late) { $_.Frame } else { 'no stack' }), $_.Machine
+                if ($_.Io) { '      disk I/O: {0}' -f $_.Io } }
         }
     }
 }
