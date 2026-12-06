@@ -58,8 +58,11 @@ public static class SessionCarry
     {
         /// <summary>Nothing to copy: Claude has no conversation for it here (turn end), or both copies already match.</summary>
         Nothing,
-        /// <summary>Copied.</summary>
+        /// <summary>Copied whole.</summary>
         Copied,
+        /// <summary>Turn end (WOR-0324): the kept copy was what Claude's file starts with, so only what it grew by was
+        /// added to it.</summary>
+        Appended,
         /// <summary>Before a resume: this machine's copy is as long as the saved one or longer, so it stays.</summary>
         KeptLocal,
         /// <summary>Before a resume: nothing saved in <c>session/</c> to bring.</summary>
@@ -71,7 +74,9 @@ public static class SessionCarry
     /// <summary>When a turn ends: copy Claude's conversation into the agent's <c>session/</c>, replacing any older
     /// conversation of it there (a fresh session after a failed resume leaves one). Claude's file is found under the
     /// key of <paramref name="cwd"/>, else under any key (a session id is unique; a cwd Darg spells differently from
-    /// how Claude resolved it still finds it).</summary>
+    /// how Claude resolved it still finds it). A conversation only grows, so when the kept copy is shorter and is,
+    /// byte for byte, what Claude's file starts with, only the rest is appended to it (WOR-0324: a turn adds a few KB to
+    /// a file of up to 4 MB); shorter, or different anywhere, it is copied whole.</summary>
     public static Outcome Keep(string projects, string cwd, string sessionId, string agentFolder)
     {
         try
@@ -85,8 +90,12 @@ public static class SessionCarry
             Outcome done = Outcome.Nothing;
             if (!target.Exists || target.Length != source.Length || target.LastWriteTimeUtc < source.LastWriteTimeUtc)
             {
-                Copy(from, to);
-                done = Outcome.Copied;
+                if (target.Exists && target.Length < source.Length && Append(from, to)) done = Outcome.Appended;
+                else
+                {
+                    Copy(from, to);
+                    done = Outcome.Copied;
+                }
             }
             foreach (var old in Directory.EnumerateFiles(folder, "*.jsonl"))
                 if (!string.Equals(Path.GetFileName(old), sessionId + ".jsonl", StringComparison.OrdinalIgnoreCase)) File.Delete(old);
@@ -129,6 +138,35 @@ public static class SessionCarry
             if (File.Exists(there)) return there;
         }
         return null;
+    }
+
+    /// <summary>Appends to <paramref name="to"/> what <paramref name="from"/> holds past its length, if <paramref name="to"/>
+    /// is what <paramref name="from"/> starts with; false, writing nothing, if it isn't. Read in full on both sides
+    /// (reads are cheap next to the write and the sync a whole copy costs), so a change anywhere earlier is caught. The
+    /// tail is taken as it is at the moment of reading and written in one go.</summary>
+    static bool Append(string from, string to)
+    {
+        using var source = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+        using var target = new FileStream(to, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.SequentialScan);
+        var kept = target.Length;
+        if (source.Length <= kept) return false;
+        var a = new byte[81920];
+        var b = new byte[81920];
+        for (long left = kept; left > 0;)
+        {
+            var n = (int)Math.Min(a.Length, left);
+            source.ReadExactly(a, 0, n);
+            target.ReadExactly(b, 0, n);
+            if (!a.AsSpan(0, n).SequenceEqual(b.AsSpan(0, n))) return false;
+            left -= n;
+        }
+        // what Claude has written by now; a line it is still writing is finished by the next turn's append
+        var tail = new MemoryStream();
+        source.CopyTo(tail);
+        target.Seek(0, SeekOrigin.End);
+        target.Write(tail.GetBuffer(), 0, (int)tail.Length);
+        target.Flush(flushToDisk: false);
+        return true;
     }
 
     /// <summary>Through a file beside the target, so a reader (Claude resuming, a sync) never sees half a copy.</summary>

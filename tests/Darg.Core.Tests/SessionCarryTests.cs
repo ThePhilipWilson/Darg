@@ -66,7 +66,7 @@ public class SessionCarryTests : IDisposable
 
         // the Mac's turn grows its copy; kept, then the PC's own copy is shorter, so the PC brings the Mac's in
         File.AppendAllText(macFile, "{\"type\":\"user\",\"on\":\"mac\"}\n");
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(macProjects, macCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(macProjects, macCwd, sid, agent)); // only the new line, WOR-0324
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(pcProjects, pcCwd, sid, agent));
         Assert.Contains("\"on\":\"mac\"", File.ReadAllText(pcFile));
     }
@@ -118,6 +118,81 @@ public class SessionCarryTests : IDisposable
 
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, "s-new", agent));
         Assert.Equal(["s-new.jsonl"], Directory.GetFiles(Path.Combine(agent, "session")).Select(f => Path.GetFileName(f)!).ToArray());
+    }
+
+    /// <summary>Conversation lines <paramref name="from"/> on, <paramref name="count"/> of them, about 1 KB each.</summary>
+    static string Lines(int from, int count, string tag) =>
+        string.Concat(Enumerable.Range(from, count).Select(i => $"{{\"type\":\"assistant\",\"n\":{i},\"on\":\"{tag}\",\"text\":\"{new string('x', 1000)}\"}}\n"));
+
+    [Fact]
+    public void A_turn_that_adds_a_few_KB_to_a_4_MB_conversation_appends_only_those_and_the_other_machine_still_resumes_it_whole()
+    {
+        var pcProjects = Path.Combine(Folder("pc-home"), ".claude", "projects");
+        var macProjects = Path.Combine(Folder("mac-home"), ".claude", "projects");
+        var pcCwd = Folder("pc-repo");
+        var macCwd = Folder("mac-repo");
+        var agent = Folder("agent");
+        const string sid = "s-big";
+        var file = SessionCarry.ConversationFile(pcProjects, pcCwd, sid);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, Lines(0, 4000, "pc")); // ~4 MB
+        Assert.True(new FileInfo(file).Length > 4_000_000);
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(pcProjects, pcCwd, sid, agent)); // first: whole
+        var saved = Path.Combine(agent, "session", sid + ".jsonl");
+
+        for (var turn = 0; turn < 3; turn++)
+        {
+            File.AppendAllText(file, Lines(4000 + turn * 3, 3, "pc")); // a turn: ~3 KB
+            var before = new FileInfo(saved).Length;
+            // a reader holding the kept copy without delete sharing: a whole copy's rename over it would fail on
+            // Windows, so this passing shows the copy was added to in place, not written again
+            using (new FileStream(saved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+            Assert.InRange(new FileInfo(saved).Length - before, 3000, 3200);
+            Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
+        }
+        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+        Assert.Empty(Directory.GetFiles(Path.Combine(agent, "session"), "*.copying"));
+
+        // the other machine's resume reads the whole conversation, every appended turn in it
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(macProjects, macCwd, sid, agent));
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(SessionCarry.ConversationFile(macProjects, macCwd, sid)));
+    }
+
+    [Fact]
+    public void A_conversation_that_shrank_or_changed_before_the_kept_part_ends_is_copied_whole()
+    {
+        var projects = Path.Combine(Folder("home"), ".claude", "projects");
+        var cwd = Folder("repo");
+        var agent = Folder("agent");
+        const string sid = "s-changed";
+        var file = SessionCarry.ConversationFile(projects, cwd, sid);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, Lines(0, 300, "a"));
+        SessionCarry.Keep(projects, cwd, sid, agent);
+        var saved = Path.Combine(agent, "session", sid + ".jsonl");
+
+        // longer, but a line well inside what was kept changed: copied whole
+        File.WriteAllText(file, Lines(0, 100, "a") + Lines(100, 1, "b") + Lines(101, 210, "a"));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
+
+        // only the last kept byte but one differs: still caught
+        var bytes = File.ReadAllBytes(file);
+        bytes[^2] = (byte)'y';
+        File.WriteAllBytes(file, [.. bytes, .. System.Text.Encoding.UTF8.GetBytes(Lines(400, 2, "a"))]);
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
+
+        // shorter (written afresh): copied whole
+        File.WriteAllText(file, Lines(0, 5, "c"));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
+
+        // and from there it grows: appended again
+        File.AppendAllText(file, Lines(5, 1, "c"));
+        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
     }
 
     [Fact]
