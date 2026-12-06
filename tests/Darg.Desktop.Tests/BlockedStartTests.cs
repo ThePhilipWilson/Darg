@@ -61,7 +61,7 @@ public class BlockedStartTests
             var backlog = Column(app, app.ColumnId("In Progress"));
             Assert.Equal("▶ Work All (3, 1 blocked)", backlog.BulkText);
             backlog.BulkCommand.Execute(null); // three: no asking
-            await DargApp.Settle(300);
+            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
 
             Assert.Single(app.Agents.Agents, a => a.CardId == free.Id);
             Assert.Single(app.Agents.Agents, a => a.CardId == scaffold.Id);

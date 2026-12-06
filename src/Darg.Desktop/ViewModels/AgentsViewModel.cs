@@ -778,9 +778,11 @@ public partial class AgentsViewModel : ObservableObject
     {
         // WOR-0279: a free-space read held the UI thread 95 s over 24 stalls on 2026-12-04 (Fill runs on every agent state change);
         // read off it, and when the drive is slow to answer keep what was last read
-        var paths = new[] { project.WorkingFolder(), ProjectData.Root(project.Id) };
-        if (_disk is null) _disk = UiIo.Within(() => DiskSpace.Lowest(paths), _disk);
-        else ReadDiskLater(paths); // WOR-0318: the UI waited up to 150 ms on every start and state change; the last reading answers now
+        // the folders are found on the pool too: WorkingFolder and ProjectData.Root each ask the disk whether a folder exists,
+        // which held the UI thread for most of a second with ten turns ending at once on a busy drive (WOR-0318)
+        string[] Paths() => [project.WorkingFolder(), ProjectData.Root(project.Id)];
+        if (_disk is null) _disk = UiIo.Within(() => DiskSpace.Lowest(Paths()), _disk);
+        else ReadDiskLater(Paths); // WOR-0318: the UI waited up to 150 ms on every start and state change; the last reading answers now
         ShowDisk();
     }
 
@@ -794,11 +796,11 @@ public partial class AgentsViewModel : ObservableObject
 
     /// <summary>Read free space on the pool (one read at a time) and take it in on the UI thread; a hold it lifts lets the
     /// waiting agents start (WOR-0318). What is asked meanwhile is answered from the reading before.</summary>
-    void ReadDiskLater(string[] paths)
+    void ReadDiskLater(Func<string[]> paths)
     {
         if (_diskReading) return;
         _diskReading = true;
-        _ = Task.Run(() => { try { return DiskSpace.Lowest(paths); } catch (Exception) { return null; } })
+        _ = Task.Run(() => { try { return DiskSpace.Lowest(paths()); } catch (Exception) { return null; } })
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
             {
                 _diskReading = false;

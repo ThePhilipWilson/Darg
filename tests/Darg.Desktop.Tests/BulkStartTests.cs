@@ -44,7 +44,7 @@ public class BulkStartTests
             Assert.Single(app.Agents.Agents); // busy's, nothing more yet
             inProgress.ConfirmBulkCommand.Execute(null);
 
-            await DargApp.Settle(300);
+            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
             foreach (var c in new[] { backlog1, backlog2, todo, busy, idle })
             {
                 Assert.Single(app.Agents.Agents, a => a.CardId == c.Id);
@@ -93,7 +93,7 @@ public class BulkStartTests
             Assert.Equal("▶ Work All (1)", toDo.BulkText);
             Assert.Equal("✦ Improve All (4)", Column(app, Board.Backlog).BulkText); // a, b, c, blocked: improving has its agent
             toDo.BulkCommand.Execute(null);
-            await DargApp.Settle(300);
+            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
             Assert.Equal("In Progress", app.Read(todo.Id).Status);
             Assert.All(new[] { a, b, c }, x => Assert.DoesNotContain(app.Agents.Agents, g => g.CardId == x.Id));
 
@@ -101,7 +101,7 @@ public class BulkStartTests
             Assert.Equal("▶ Work All (3, 1 blocked)", inProgress.BulkText);
             inProgress.BulkCommand.Execute(null);
             Assert.False(inProgress.ConfirmingBulk); // three: no asking
-            await DargApp.Settle(300);
+            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
 
             foreach (var x in new[] { a, b, c })
             {
@@ -167,7 +167,7 @@ public class BulkStartTests
             Assert.Empty(app.Agents.Agents);
 
             backlog.ConfirmBulkCommand.Execute(null);
-            await DargApp.Settle(300);
+            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
             foreach (var x in new[] { a, b, c, d })
                 Assert.Single(app.Agents.Agents, g => g.CardId == x.Id);
             Assert.Equal("✦ Improve All (0)", Column(app, Board.Backlog).BulkText);
@@ -193,7 +193,7 @@ public class BulkStartTests
             Assert.Equal("🧪 QA Run All (2)", qa.BulkText);
             qa.BulkCommand.Execute(null); // two: no asking
             Assert.False(qa.ConfirmingBulk);
-            await DargApp.Settle(300);
+            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
 
             Assert.Single(app.Agents.Agents, x => x.CardId == a.Id && x.Purpose == AgentPurposes.Qa);
             Assert.Single(app.Agents.Agents, x => x.CardId == b.Id && x.Purpose == AgentPurposes.Qa);

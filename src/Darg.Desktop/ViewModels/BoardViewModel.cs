@@ -690,7 +690,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// folder; each is told which other cards are being worked on beside it. The board stays showing, and each
     /// card shows its agent's state.</summary>
     [RelayCommand]
-    async Task WorkOnPicked()
+    Task WorkOnPicked() => Batch(WorkOnPickedNow());
+
+    async Task WorkOnPickedNow()
     {
         if (!Root.Rows.Any(r => r.Tiles().Any(c => c.IsPicked && c.CanStart))) return;
         // a picked card with an open blocker is left out and named (WOR-0173); Work on alone on it asks instead. The boards
@@ -754,7 +756,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>Start agents on cards of the boards showing by id, together, as ▶ Work on N does (the API's work-on
     /// with several cards), each on its own board. Cards that already have an agent are left out. Says what was started.</summary>
-    public async Task<string> WorkOnCards(IReadOnlyList<string> ids, bool force = false)
+    public Task<string> WorkOnCards(IReadOnlyList<string> ids, bool force = false) => Batch(WorkOnCardsNow(ids, force));
+
+    async Task<string> WorkOnCardsNow(IReadOnlyList<string> ids, bool force)
     {
         if (Root._board is null) return "No board is showing.";
         if (Root.CardsByRow(ids).Count == 0) return NoneToStart;
@@ -789,31 +793,57 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         return Root._notice;
     }
 
+    /// <summary>The root's: Work on N, Work All and QA Run All presses still starting agents, moving cards or waiting for the
+    /// boards' read (WOR-0318).</summary>
+    readonly List<Task> _batches = [];
+
+    /// <summary>Counts a press as under way until it has landed (<see cref="BatchesLanded"/>).</summary>
+    T Batch<T>(T press) where T : Task
+    {
+        var batches = Root._batches;
+        batches.Add(press);
+        _ = press.ContinueWith(_ => Dispatcher.UIThread.Post(() => batches.Remove(press)), TaskScheduler.Default);
+        return press;
+    }
+
+    /// <summary>Ends once every Work on N, Work All and QA Run All begun so far has started its agents, moved its cards and had
+    /// the boards read again (WOR-0318: a button's press returns before that, so a test waits on this, not a fixed time).</summary>
+    public Task BatchesLanded() => Task.WhenAll(Root._batches.ToArray()).ContinueWith(_ => { }, TaskScheduler.Default); // a refused one has landed too
+
     /// <summary>Start an agent on each card, all together; a card that fails to start is named in the status line and the
-    /// rest still start (WOR-0125: one bad card shouldn't stop a Work All). Every agent is started first, then every card
-    /// moved together off the UI thread and the boards read once (WOR-0318); the task ends once that read has landed.</summary>
+    /// rest still start (WOR-0125: one bad card shouldn't stop a Work All). WOR-0318: every card is moved first, together and
+    /// off the UI thread, then the agents start one dispatcher turn apart, then the boards are read once; the task ends once
+    /// that read has landed. Moving first means no agent can finish (and move its card on) before its card has moved.</summary>
     async Task<string> WorkOnAll(List<Card> cards, IReadOnlyList<string>? alongside = null, bool bulk = false,
         IReadOnlyList<(string Id, IReadOnlyList<BlockerState> Open)>? blocked = null)
     {
         var started = new List<string>();
         var failed = new List<(string Id, string Why)>();
-        var moves = new List<(string Id, string To)>();
+        // a card an agent is already live on is refused before anything moves (WOR-0283: Work All names it)
+        var go = new List<Card>();
+        foreach (var card in cards)
+            if (WorkRefusal(card.Id) is { } busy) failed.Add((card.Id, busy)); else go.Add(card);
+        var moves = go.Select(c => (c.Id, To: ToWorking(c))).Where(m => m.To is not null).Select(m => (m.Id, m.To!)).ToList();
+        var unmoved = await MoveCards(moves);
         var together = alongside ?? cards.Select(c => c.Id).ToList();
-        for (var i = 0; i < cards.Count; i++)
+        var made = new List<(string Id, string To)>(); // StartWork's own moves: already made above
+        for (var i = 0; i < go.Count; i++)
         {
             // the window draws between starts (WOR-0318): ten in one go held it while all ten were laid out at once
             if (i > 0) await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            var card = cards[i];
+            var card = go[i];
             using var timing = StallWatch.Shared.Section("Work on picked");
-            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: moves); }
+            try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: made); }
             catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
             if (AgentFor?.Invoke(card.Id) is null) failed.Add((card.Id, "no agent started"));
             else started.Add(card.Id);
         }
         _notice = bulk || failed.Count > 0 || blocked is { Count: > 0 } ? BulkStart.Summary(BulkStart.Kind.Work, started, failed, blocked)
             : started.Count == 1 ? $"Started an agent on {started[0]}" : $"Started {started.Count} agents: {string.Join(", ", started)}";
+        if (unmoved.Count > 0) _notice += "; couldn't move " + string.Join(", ", unmoved);
         var line = _notice;
-        await MoveAll(moves);
+        Apply(); // the tiles show their agents and the status line at once, from the board in memory
+        await NextPass(); // then the moves, drawn as the read lands
         return line;
     }
 
@@ -872,7 +902,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// screen. Work All moves backlog and To Do cards to In Progress as Work on does, and tells each agent the others beside
     /// it. What started and what didn't goes in the status line, with no dialog per card. Returns that line. Work All leaves
     /// out cards with an open blocker and names them (WOR-0173), unless <paramref name="force"/> (the API's).</summary>
-    public async Task<string> StartBulk(string listId, bool force = false)
+    public Task<string> StartBulk(string listId, bool force = false) => Batch(StartBulkNow(listId, force));
+
+    async Task<string> StartBulkNow(string listId, bool force)
     {
         // as things are now: a blocker may have reached QA on a board this one hasn't reloaded for (read off the UI thread
         // when the watcher saw a change, WOR-0305; only Work All looks at blockers)
@@ -1476,7 +1508,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     }
 
     /// <param name="moves">WOR-0318: a batch's list the card's move to the working column goes on (moved with the others, and
-    /// the board read once, by <see cref="MoveAll"/>), in place of moving it and reloading now; null: one card, moved now.</param>
+    /// the board read once, by <see cref="WorkOnAll"/>), in place of moving it and reloading now; null: one card, moved now.</param>
     void StartWork(Card card, IReadOnlyList<string> alongside, bool show, bool reload, string? profile = null, bool useDefaultFlow = false,
         List<(string Id, string To)>? moves = null)
     {
@@ -1512,27 +1544,21 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>A batch's moves (WOR-0318): every card to its column on the pool, one after another (each writes only its own
-    /// file), then one pass reads the boards. Ten cards made ten moves and eleven reads of the whole board on the UI thread.
-    /// A move that fails is said in the status line; the others still move.</summary>
-    async Task MoveAll(List<(string Id, string To)> moves)
+    /// file); the caller reads the boards once after. Ten cards made ten moves and eleven reads of the whole board on the UI
+    /// thread. Returns the cards that couldn't move, with why; the others still move.</summary>
+    async Task<List<string>> MoveCards(List<(string Id, string To)> moves)
     {
-        if (Folder is not { } folder) return;
-        Apply(); // the tiles show their agents and the status line at once, from the board in memory
-        if (moves.Count > 0)
+        if (Folder is not { } folder || moves.Count == 0) return [];
+        return await Task.Run(() =>
         {
-            var failed = await Task.Run(() =>
+            var bad = new List<string>();
+            foreach (var (id, to) in moves)
             {
-                var bad = new List<string>();
-                foreach (var (id, to) in moves)
-                {
-                    try { BoardStore.Move(folder, id, to); }
-                    catch (Exception e) { bad.Add($"{id} ({e.Message})"); }
-                }
-                return bad;
-            });
-            if (failed.Count > 0) _notice = (_notice is { Length: > 0 } n ? n + "; " : "") + "couldn't move " + string.Join(", ", failed);
-        }
-        await NextPass(); // drawn as it lands
+                try { BoardStore.Move(folder, id, to); }
+                catch (Exception e) { bad.Add($"{id} ({e.Message})"); }
+            }
+            return bad;
+        });
     }
 
     /// <summary>Run QA on a card in QA: an agent checks it from the How to check section. The card stays where it is.

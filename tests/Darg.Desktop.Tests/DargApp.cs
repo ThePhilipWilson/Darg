@@ -157,8 +157,25 @@ public sealed class DargApp : IDisposable
     /// <summary>A board column's list id, by name.</summary>
     public string ColumnId(string name) => BoardStore.Load(BoardFolder).Columns.First(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Id;
 
-    /// <summary>The card as it is on disk now.</summary>
-    public Card Read(string id) => BoardStore.ReadCards(BoardFolder).Single(c => c.Id == id);
+    /// <summary>The card as it is on disk now. Tried again for up to 2 s while a card file is open for writing (the app moves a
+    /// Work on N batch's cards on the pool, WOR-0318, and an agent writes its card whenever it likes).</summary>
+    public Card Read(string id)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (true)
+        {
+            try { return BoardStore.ReadCards(BoardFolder).Single(c => c.Id == id); }
+            catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(25); }
+        }
+    }
+
+    /// <summary>Wait for every Work on N, Work All and QA Run All begun so far to land: agents started, cards moved, the boards
+    /// read again (WOR-0318). A press returns before then, so wait on this after one, never a fixed time.</summary>
+    public async Task BatchesLanded(int seconds = 30)
+    {
+        var landed = Board.BatchesLanded();
+        await Until(() => landed.IsCompleted, "the Work on / Work All batches to start their agents, move their cards and be read", seconds);
+    }
 
     /// <summary>Whether <see cref="Start"/> leaves instance.json as the test wrote it, project settings and all, for the app's
     /// own first-start move to take (PRO-0004's <c>ProjectSettingsMoveTests</c>). Off, Start moves them first, as a real
