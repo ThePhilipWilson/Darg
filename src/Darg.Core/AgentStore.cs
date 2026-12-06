@@ -369,6 +369,7 @@ public static class AgentStore
     static void DeleteFolder(string file)
     {
         var dir = Path.GetDirectoryName(file)!;
+        BeforeDelete?.Invoke(file);
         Written.TryRemove(Path.GetFullPath(file), out _);
         DargSync.Deleting(dir);
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
@@ -403,6 +404,10 @@ public static class AgentStore
     static AgentRecord? _inHandRecord;
     /// <summary>For tests: called on the writer's thread with each file's path just before it's written.</summary>
     internal static Action<string>? BeforeWrite;
+    /// <summary>For tests: called with a record's file just before its folder is deleted, on whichever thread deletes it.</summary>
+    internal static Action<string>? BeforeDelete;
+    /// <summary>For tests: called with the store folder whenever a save's path tokens are worked out (they read the disk).</summary>
+    internal static Action<string>? OnTokens;
 
     /// <summary>Save in the background: returns at once. <see cref="Flush"/> waits for every save to be written.</summary>
     public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null)
@@ -425,6 +430,12 @@ public static class AgentStore
         _writer = Task.Run(WriteWaiting);
     }
 
+    static PathTokens Tokens(string folder)
+    {
+        OnTokens?.Invoke(folder);
+        return PathTokens.ForStore(folder);
+    }
+
     static void WriteWaiting()
     {
         while (true)
@@ -441,7 +452,7 @@ public static class AgentStore
                 _inHandRecord = r;
             }
             BeforeWrite?.Invoke(path);
-            try { Write(path, r, tokens ?? PathTokens.ForStore(folder)); }
+            try { Write(path, r, tokens ?? Tokens(folder)); }
             catch (Exception) { /* a failed save must never take the agent down */ }
             // a delete asked for while it was written is done outside the gate (WOR-0318): SaveLater takes the gate on the UI
             // thread, and a folder delete on a busy drive held it as long as the delete took. Still in hand meanwhile, so a

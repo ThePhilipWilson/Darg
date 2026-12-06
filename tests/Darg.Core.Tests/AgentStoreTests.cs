@@ -197,6 +197,78 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
     }
 
+    [Fact] // WOR-0349: Agent.Save held the UI thread 327 to 2,280 ms on a busy drive, waiting on the writer's gate
+    public void SaveLater_doesnt_wait_while_the_writer_deletes_a_folder()
+    {
+        using var writing = new ManualResetEventSlim();
+        using var writeRelease = new ManualResetEventSlim();
+        using var deleteRelease = new ManualResetEventSlim();
+        using var writerDeleting = new ManualResetEventSlim();
+        var gone = AgentStore.PathOf(_dir, "gone");
+        var writerThread = -1;
+        AgentStore.BeforeWrite = p =>
+        {
+            if (p != gone) return;
+            Volatile.Write(ref writerThread, Environment.CurrentManagedThreadId);
+            writing.Set();
+            writeRelease.Wait(TimeSpan.FromSeconds(30));
+        };
+        // every delete of it is held, as a folder delete on a drive 100% busy is
+        AgentStore.BeforeDelete = p =>
+        {
+            if (p != gone) return;
+            if (Environment.CurrentManagedThreadId == Volatile.Read(ref writerThread)) writerDeleting.Set();
+            deleteRelease.Wait(TimeSpan.FromSeconds(30));
+        };
+        try
+        {
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone" });
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(10)), "the writer took it");
+            AgentStore.Delete(_dir, "gone"); // asked for while it is written: the writer deletes it once written
+            writeRelease.Set(); // the write lands; the writer then deletes the folder, held
+            Assert.True(writerDeleting.Wait(TimeSpan.FromSeconds(10)), "the writer is deleting the folder");
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "other", Name = "saved meanwhile" });
+            clock.Stop();
+            // under the gate, it would wait the 30 s the delete is held
+            Assert.True(clock.ElapsedMilliseconds < 1000, $"SaveLater took {clock.ElapsedMilliseconds} ms");
+        }
+        finally
+        {
+            writeRelease.Set();
+            deleteRelease.Set();
+            AgentStore.Flush();
+            AgentStore.BeforeWrite = null;
+            AgentStore.BeforeDelete = null;
+        }
+        Assert.Equal("saved meanwhile", AgentStore.List(_dir).Single(r => r.Id == "other").Name);
+        Assert.False(File.Exists(gone));
+    }
+
+    [Fact] // WOR-0349: the path tokens read instance.json's stamp and whether each repo exists, so the writer works them out
+    public void SaveLater_works_out_no_path_tokens_on_the_callers_thread()
+    {
+        var caller = Environment.CurrentManagedThreadId;
+        var onCaller = 0;
+        using var worked = new ManualResetEventSlim();
+        AgentStore.OnTokens = f =>
+        {
+            if (!f.StartsWith(_dir)) return;
+            if (Environment.CurrentManagedThreadId == caller) Interlocked.Increment(ref onCaller);
+            worked.Set();
+        };
+        try
+        {
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "a" });
+            Assert.True(worked.Wait(TimeSpan.FromSeconds(10)), "the writer worked the tokens out");
+            AgentStore.Flush();
+        }
+        finally { AgentStore.OnTokens = null; }
+        Assert.Equal(0, onCaller);
+        Assert.True(File.Exists(AgentStore.PathOf(_dir, "a")));
+    }
+
     public void Dispose() => Directory.Delete(_dir, true);
 
     static void Eventually(Func<bool> condition, string what)
