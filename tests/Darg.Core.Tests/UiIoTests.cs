@@ -39,6 +39,31 @@ public sealed class UiIoTests : IDisposable
         Assert.Throws<IOException>(() => UiIo.Within(() => throw new IOException("busy")));
     }
 
+    [Fact] // WOR-0316: queued on the pool, the work waited for a free pool thread, past the wait under a full test run
+    public void The_work_runs_on_a_thread_of_its_own_not_the_pool()
+    {
+        bool? onPool = null;
+        Assert.True(UiIo.Within(() => onPool = Thread.CurrentThread.IsThreadPoolThread));
+        Assert.False(onPool);
+        Assert.False(UiIo.Within(() => Thread.CurrentThread.IsThreadPoolThread, true));
+    }
+
+    [Fact] // WOR-0316: an error (and a quick answer) still comes out with every pool thread held
+    public void An_error_inside_the_wait_comes_out_with_the_pool_full()
+    {
+        using var gate = new ManualResetEventSlim();
+        ThreadPool.GetMinThreads(out var workers, out _);
+        try
+        {
+            // More blocked items than threads: whatever isn't running yet sits ahead of anything queued after it
+            for (var i = 0; i < workers + 16; i++)
+                ThreadPool.UnsafeQueueUserWorkItem(_ => gate.Wait(), null);
+            Assert.Throws<IOException>(() => UiIo.Within(() => throw new IOException("busy")));
+            Assert.Equal(7, UiIo.Within(() => 7, -1));
+        }
+        finally { gate.Set(); }
+    }
+
     [Fact]
     public void Shown_boards_saved_later_read_back_at_once_and_reach_the_file()
     {
