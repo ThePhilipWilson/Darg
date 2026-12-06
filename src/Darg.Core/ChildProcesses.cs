@@ -54,8 +54,9 @@ public static class ChildProcesses
     /// the program, and that copy's Windows process exits as the program starts, usually before a look has seen it, so
     /// the program's parent id names nobody (and a tree kill, Claude Code's included, misses it too). A Monitor's
     /// `tail -f log | grep` outlived its agent by 15 hours that way. So the process is also put in a job of its own that
-    /// only says who belongs (no limits, never ended as a whole, breaking away allowed): Windows keeps a process in its
-    /// creator's job whatever becomes of the creator, and Dispose ends the members <paramref name="ends"/> picks too.</summary>
+    /// only says who belongs (no limits, never ended as a whole, and breaking away refused, which is the fix: Cygwin
+    /// leaves any job that allows it, see <see cref="MembershipJob"/>): Windows keeps a process in its creator's job
+    /// whatever becomes of the creator, and Dispose ends the members <paramref name="ends"/> picks too.</summary>
     public static ProcessGroup Leftovers(System.Diagnostics.Process started, Func<string, bool> ends)
     {
         var g = new ProcessGroup(started, IntPtr.Zero, ends);

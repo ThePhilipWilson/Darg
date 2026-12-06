@@ -390,7 +390,6 @@ reproduced the leak: claude exited and its `tail -f` kept running.
 
 ### Fixed in Darg (`ChildProcesses.Leftovers`, `AgentSession.LeftBehind`)
 
-
 - Each agent session's claude.exe now also goes in a job of its own that only records who belongs. It has no limits,
   is never ended as a whole, and doesn't allow breaking away. Windows keeps a process in its creator's job whatever
   happens to the creator, so an orphaned stage is still a member. As the innermost job, this is the one Cygwin asks
@@ -405,7 +404,6 @@ reproduced the leak: claude exited and its `tail -f` kept running.
   tool inside a job that refuses breakaway worked, and its bash, sleep and tail were members.
 
 ### Not changed, and why
-
 
 - Three bash and a conhost per running Bash call are Git Bash's and Claude Code's design. They last only as long as
   the call, and cost about 5 MB of private memory each. Pointing Claude Code at `usr/bin/bash.exe` directly

@@ -317,6 +317,13 @@ public sealed class AgentSession : IAsyncDisposable
     // what the session's process starts, watched so the heavy things it leaves running end with the session (WOR-0170)
     ChildProcesses.ProcessGroup? _group;
 
+    // Git Bash's pipeline programs that LeftBehind names. Declared before it: static fields are set in the order
+    // written, and nullable analysis reads the lambda below as touching this field before it is set (CS8602, WOR-0337).
+    static readonly HashSet<string> PipelinePrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "tail.exe", "sleep.exe", "cat.exe", "tee.exe", "grep.exe", "head.exe", "sed.exe", "gawk.exe", "awk.exe",
+        "sort.exe", "uniq.exe", "wc.exe", "cut.exe", "tr.exe", "less.exe", "yes.exe",
+    };
     /// <summary>What an agent may leave running that ends with its session (WOR-0170), by exe name: copies of Darg (and
     /// its test host) and the Android emulator (its qemu, headless or not), with whatever those started. One night agents
     /// left an emulator and debug copies running after they were done; they lived on until Darg closed, and with the
@@ -334,11 +341,6 @@ public sealed class AgentSession : IAsyncDisposable
         name.StartsWith("qemu-system-", StringComparison.OrdinalIgnoreCase) ||
         PipelinePrograms.Contains(name);
 
-    static readonly HashSet<string> PipelinePrograms = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "tail.exe", "sleep.exe", "cat.exe", "tee.exe", "grep.exe", "head.exe", "sed.exe", "gawk.exe", "awk.exe",
-        "sort.exe", "uniq.exe", "wc.exe", "cut.exe", "tr.exe", "less.exe", "yes.exe",
-    };
     readonly StringBuilder _stderr = new();
     readonly TokenTally _tally = new(); // the process's token totals, so each turn's own use is known (WOR-0249)
     // what's sent goes through a queue written on a thread of its own: a write to stdin blocks until the child reads,
