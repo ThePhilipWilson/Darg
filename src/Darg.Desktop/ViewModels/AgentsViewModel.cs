@@ -1446,6 +1446,18 @@ public partial class AgentViewModel : ObservableObject
         _fromSession = false;
     }
 
+    /// <summary><see cref="NameDefaultModel"/> from the folder's kept answer, or once it is read on the pool when there is
+    /// none yet (WOR-0342): a folder's first agent read its settings files on the UI thread. <see cref="Begin"/> also takes
+    /// it from its <see cref="Launch"/>, so Optimise tokens knows it before a session starts.</summary>
+    void NameDefaultModelSoon(string cwd)
+    {
+        if (AgentChoices.TryDefaultModelKept(cwd, out var kept)) { NameDefaultModel(kept); return; }
+        Task.Run(() => AgentChoices.DefaultModelKept(cwd)).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && t.Result is { } model) Dispatcher.UIThread.Post(() => { if (_defaultModel is null) NameDefaultModel(model); });
+        }, TaskScheduler.Default);
+    }
+
     /// <summary>Show what the session reports without sending it back as a change.</summary>
     void ShowMode(string mode)
     {
@@ -1671,7 +1683,7 @@ public partial class AgentViewModel : ObservableObject
         _firstClock = new AgentTimings(Id); // from now, so the model pick counts in its first turn (WOR-0206)
         Cwd = cwd;
         CardId = cardId;
-        NameDefaultModel(AgentChoices.DefaultModelKept(cwd)); // no settings file read here per agent (WOR-0318)
+        NameDefaultModelSoon(cwd); // no settings file read here (WOR-0318, WOR-0342)
         _mode = AgentChoices.NewAgentMode; // saved with it, so a resume stays in Auto too
         ShowMode(_mode);
         var visible = shown ?? prompt;
@@ -1827,7 +1839,8 @@ public partial class AgentViewModel : ObservableObject
     /// <param name="FolderHere">Whether its folder is on this machine.</param>
     /// <param name="Texts">For a session that may take a spare (WOR-0235): the text of each file its arguments name, which
     /// is part of the spare's key; null otherwise.</param>
-    internal sealed record Launch(IReadOnlyList<string> Mcp, List<string>? Args, bool FolderHere, IReadOnlyDictionary<string, string>? Texts);
+    /// <param name="DefaultModel">What "default" runs on in its folder (<see cref="AgentChoices.DefaultModelKept"/>), for Optimise tokens.</param>
+    internal sealed record Launch(IReadOnlyList<string> Mcp, List<string>? Args, bool FolderHere, IReadOnlyDictionary<string, string>? Texts, string? DefaultModel = null);
 
     static Task<Launch> PrepareLaunch(string cwd, Task<IReadOnlyList<string>?>? ready, Func<IReadOnlyList<string>>? mcp,
         Func<IEnumerable<string>>? args, List<string> argsNow, bool spare, bool noHooks) =>
@@ -1843,7 +1856,9 @@ public partial class AgentViewModel : ObservableObject
             var texts = spare ? SpareSession.FileTexts([.. made ?? argsNow, .. flags, .. hooks]) : null;
             bool here;
             try { here = Directory.Exists(cwd); } catch (Exception) { here = false; }
-            return new Launch(flags, made, here, texts);
+            string? model = null;
+            try { model = AgentChoices.DefaultModelKept(cwd); } catch (Exception) { }
+            return new Launch(flags, made, here, texts, model);
         });
 
     /// <summary>Wait, without holding the UI thread, for <see cref="_prepared"/>: it shows as starting meanwhile, so it counts
@@ -2004,7 +2019,7 @@ public partial class AgentViewModel : ObservableObject
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
         _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks;
-        NameDefaultModel(AgentChoices.DefaultModelKept(Cwd));
+        NameDefaultModelSoon(Cwd);
         _fromSession = true;
         ModelChoice = AgentChoices.Find(ModelChoices, r.Model);
         EffortChoice = AgentChoices.Find(AgentChoices.Efforts, r.Effort);
@@ -2138,6 +2153,7 @@ public partial class AgentViewModel : ObservableObject
         try
         {
             if (launch.Args is { } fresh) { _args.Clear(); _args.AddRange(fresh); }
+            if (_defaultModel is null && launch.DefaultModel is { } named) NameDefaultModel(named); // read on the pool, before Running() needs it
             List<string> args = resume && SessionId is not null ? ["--resume", SessionId, .. _args] : [.. _args];
             var (runModel, runEffort) = Running();
             args.AddRange(AgentChoices.LaunchArgs(runModel, runEffort, _mode));

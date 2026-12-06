@@ -31,4 +31,26 @@ public class DefaultModelKeptTests
         }
         finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
     }
+
+    /// <summary>WOR-0342: the UI thread asks with TryDefaultModelKept, which never reads: a folder with nothing kept says so
+    /// (the caller reads it on the pool), and once kept it answers.</summary>
+    [Fact]
+    public void Try_reads_nothing_for_a_folder_with_nothing_kept_and_answers_once_it_is_kept()
+    {
+        var cwd = Path.Combine(Path.GetTempPath(), "darg-model-try-" + Guid.NewGuid().ToString("N")[..8]);
+        var settings = Path.Combine(cwd, ".claude", "settings.local.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        try
+        {
+            File.WriteAllText(settings, """{ "model": "opus" }""");
+            Assert.False(AgentChoices.TryDefaultModelKept(cwd, out var none));
+            Assert.Null(none);
+            Assert.False(AgentChoices.TryDefaultModelKept(cwd, out _)); // asking didn't read it either
+
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd)); // the pool's read
+            Assert.True(AgentChoices.TryDefaultModelKept(cwd, out var kept));
+            Assert.Equal("opus", kept);
+        }
+        finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
+    }
 }

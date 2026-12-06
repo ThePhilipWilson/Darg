@@ -57,6 +57,17 @@ public static class AgentChoices
         string.IsNullOrWhiteSpace(defaultModel) ? Models
             : [new(Default, $"Model: default ({ModelName(defaultModel)})"), .. Models.Skip(1)];
 
+    /// <summary><see cref="DefaultModelKept"/> without ever reading the disk here (WOR-0342: a folder's first ask, on the UI
+    /// thread, held it 20 s with the drive saturated): false when the folder has no kept answer yet, so the caller reads it
+    /// on the pool. A kept answer is read again on the pool, as DefaultModelKept does.</summary>
+    public static bool TryDefaultModelKept(string? cwd, out string? model)
+    {
+        var env = Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") + "|" + Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        if (Kept.TryGetValue(cwd ?? "", out var kept) && kept.Env == env) { model = DefaultModelKept(cwd); return true; }
+        model = null;
+        return false;
+    }
+
     /// <summary><see cref="DefaultModel"/> as last read for the folder, read again on the pool each time it's asked (WOR-0318:
     /// a new agent's constructor read up to three settings files on the UI thread, 100 ms each on a busy drive, ten at once
     /// when a flow's stages started together). Only a folder's first ask reads there and then. For a label: a change to the
