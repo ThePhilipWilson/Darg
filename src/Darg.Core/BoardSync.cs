@@ -77,8 +77,13 @@ public static class BoardSync
         if (theirCards.Count == 0) return [];
 
         var mine = LocalCards(boards);
-        var shared = Repo.MergeBase(top, "HEAD", fetchedRef);
-        var known = shared is null ? [] : CardsIn(Repo.FilesAt(top, shared, relative) ?? [], relative).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // WOR-0338: a git call that fails or runs out of time is no answer. Read as "no shared commit" or "a shared commit
+        // with no cards", it made every card the remote already had from this machine a clash, renumbered and pushed (seen
+        // on a loaded machine). So either answer must be read, or the round stops before the merge and the next one asks again.
+        var shared = SharedCommit(top, fetchedRef);
+        var known = shared is null ? [] : CardsIn(Repo.FilesAt(top, shared, relative)
+                ?? throw new IOException($"git couldn't list the cards in the commit both machines share ({shared[..Math.Min(7, shared.Length)]}), so no card was renumbered."), relative)
+            .Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var theirIds = theirCards.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var theirNames = theirCards.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -102,6 +107,17 @@ public static class BoardSync
             clashes.Add(new CardClash(g[0].Id, $"{prefix}-{n:0000}", g[0].Title, g.Select(c => c.Path).ToList()));
         }
         return clashes;
+    }
+
+    /// <summary>The last commit HEAD and <paramref name="fetchedRef"/> share, or null when they share none (git's merge-base
+    /// answering 1 with nothing said, as for two branches each made apart). Any other failure (a timeout, git not starting,
+    /// a bad ref) throws: it says nothing about whether they share a commit.</summary>
+    static string? SharedCommit(string top, string fetchedRef)
+    {
+        var r = GitRunner.Run(top, TimeSpan.FromSeconds(30), "merge-base", "HEAD", fetchedRef);
+        if (r.Ok && r.Output.Trim() is { Length: > 0 } sha) return sha;
+        if (r.Code == 1 && !r.TimedOut && r.Text.Length == 0) return null;
+        throw new IOException($"git couldn't find the commit both machines share ({(r.Text.Length > 0 ? r.Text : $"exit {r.Code}")}), so no card was renumbered.");
     }
 
     /// <summary>A card file: its id (as the file names it), prefix and number, file name, title and path.</summary>

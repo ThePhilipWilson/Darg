@@ -132,6 +132,42 @@ public sealed class BoardSyncTests : IDisposable
         Assert.NotNull(Pc.Read(Card("WOR-0200", "The PC's card")));
     }
 
+    /// <summary>WOR-0338: when git can't list the commit both sides share (a timeout on a loaded machine; here its tree is
+    /// gone), that is no answer: read as "no cards in common" it renumbered a card the remote had from this very machine.
+    /// Now nothing is renumbered and the round stops before the merge, saying why.</summary>
+    [Fact]
+    public void A_shared_commit_git_cant_read_renumbers_nothing_and_stops_the_round()
+    {
+        Make(Mac, "WOR-0200", "Made on the Mac");
+        Commit(Mac);
+        Push(Mac);
+        Pc.Git("pull", "-q", "origin", "darg");
+        var shared = Pc.Git("rev-parse", "HEAD").Trim();
+        Mac.Write(Card("WOR-0200", "Made on the Mac"), "# WOR-0200: Made on the Mac\n\n- **Status:** In Progress\n");
+        Commit(Mac);
+        Push(Mac);
+        Make(Pc, "WOR-0201", "Only the PC's");
+        Commit(Pc);
+        Fetch(Pc);
+        // the shared commit's own tree goes from the PC's objects: merge-base still answers, listing that commit fails
+        var tree = Pc.Git("rev-parse", shared + "^{tree}").Trim();
+        var objects = Path.Combine(Pc.Git("rev-parse", "--path-format=absolute", "--git-common-dir").Trim(), "objects");
+        var loose = Path.Combine(objects, tree[..2], tree[2..]);
+        Assert.True(File.Exists(loose), "the shared tree is a loose object");
+        File.SetAttributes(loose, FileAttributes.Normal);
+        File.Delete(loose);
+        var head = Pc.Git("rev-parse", "HEAD");
+
+        var e = Assert.Throws<IOException>(() => BoardSync.FindClashes(Pc.Darg, Fetched, Pc.PathOf("tasks")));
+        Assert.Contains("no card was renumbered", e.Message);
+        var round = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(Pc.Darg, theirs, machine: Pc.Mark) });
+
+        Assert.NotEqual(SyncKind.Synced, round.State.Kind);
+        Assert.Empty(round.Renumbered);
+        Assert.NotNull(Pc.Read(Card("WOR-0200", "Made on the Mac")));
+        Assert.Equal(head, Pc.Git("rev-parse", "HEAD")); // nothing renumbered, committed or merged
+    }
+
     [Fact]
     public void A_card_made_on_one_side_only_is_no_clash()
     {
