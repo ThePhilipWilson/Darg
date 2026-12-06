@@ -85,6 +85,46 @@ public sealed class ColumnSortTests : IDisposable
     }
 
     [Fact]
+    public void A_stamp_whose_file_is_held_is_written_by_a_later_read()
+    {
+        // WOR-0346: another read of the board had the card file open as the stamp was written; the write failed, the new
+        // place was learned all the same, and the card was never stamped
+        Make(1, "one", "2026-11-10");
+        var watch = new MovedWatch();
+        watch.Read(_dir, BoardStore.Load(_dir));
+        var file = Directory.GetFiles(Path.Combine(_dir, "items"))[0];
+        File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
+        var board = BoardStore.Load(_dir);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) // as File.ReadAllText holds it
+        {
+            Assert.Empty(watch.Read(_dir, board));
+            Assert.True(watch.Missed);
+        }
+        Assert.Null(BoardStore.ReadCards(_dir)[0].Moved);
+        Assert.Equal(["T-0001"], watch.Read(_dir, BoardStore.Load(_dir)));
+        Assert.False(watch.Missed);
+        Assert.NotNull(BoardStore.ReadCards(_dir)[0].Moved);
+    }
+
+    [Fact]
+    public void A_file_held_for_good_is_given_up_after_a_few_reads()
+    {
+        Make(1, "one", "2026-11-10");
+        var watch = new MovedWatch();
+        watch.Read(_dir, BoardStore.Load(_dir));
+        var file = Directory.GetFiles(Path.Combine(_dir, "items"))[0];
+        File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
+        var board = BoardStore.Load(_dir);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            for (var i = 1; i < MovedWatch.MaxMisses; i++) { watch.Read(_dir, board); Assert.True(watch.Missed); }
+            watch.Read(_dir, board);
+            Assert.False(watch.Missed); // no pass asked for every 300 ms for ever
+        }
+        Assert.Empty(watch.Read(_dir, BoardStore.Load(_dir))); // its place was taken unstamped
+    }
+
+    [Fact]
     public void Two_files_with_one_id_read_and_are_named_not_stamped()
     {
         // DAR-0003: a renamed card's old file left beside the new one made every read of the board throw

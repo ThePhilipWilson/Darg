@@ -578,7 +578,7 @@ public static class BoardStore
     }
 
     /// <summary>An IOException that a moment's wait may clear: a file in use, not one missing.</summary>
-    static bool Busy(IOException e) => e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException or EndOfStreamException);
+    internal static bool Busy(IOException e) => e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException or EndOfStreamException);
 
     /// <summary>Move a card to a list (backlog, a column id or completed), before another card or at the
     /// end: sets its Status line (and Done date, going to or from completed) and a Rank between its new neighbours

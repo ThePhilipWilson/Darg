@@ -107,9 +107,15 @@ public partial class BoardViewModel
         BoardStore.EnsureAttentionColumn(folder);
         var board = BoardStore.Load(folder);
         // a column change made outside Move (an agent editing the card) is stamped Moved, then read again
-        lock (_stamps) if (_stamps.Read(folder, board).Count > 0) board = BoardStore.Load(folder);
+        bool missed;
+        lock (_stamps) { if (_stamps.Read(folder, board).Count > 0) board = BoardStore.Load(folder); missed = _stamps.Missed; }
+        // WOR-0346: a stamp whose card file was held (another read had it open) is tried by the next read, so ask for one
+        if (missed) Dispatcher.UIThread.Post(() => DispatcherTimer.RunOnce(() => { if (!Root._disposed) Root.ReloadLater(); }, StampRetry));
         return board;
     }
+
+    /// <summary>How long after a read that couldn't write a Moved stamp the next pass is asked for.</summary>
+    static readonly TimeSpan StampRetry = TimeSpan.FromMilliseconds(300);
 
     /// <summary>The pass has read: on the UI thread, every row still showing the board it read takes it, the lists are
     /// drawn, and <see cref="Reloaded"/> is raised once.</summary>
