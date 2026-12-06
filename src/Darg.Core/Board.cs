@@ -270,8 +270,20 @@ public static class BoardStore
     }
 
     static JsonObject ReadJson(string folder) => JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
-    static void WriteJson(string folder, JsonObject json) =>
-        File.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+    /// <summary>Writes board.json, trying again for up to a second while another reader has it open: a board pass reads every
+    /// board.json on a pool thread (WOR-0227), and a write meeting it failed with "being used by another process" (seen
+    /// making a card mid-test, 1 run in 6, WOR-0318).</summary>
+    static void WriteJson(string folder, JsonObject json)
+    {
+        var path = Path.Combine(folder, "board.json");
+        var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(1);
+        while (true)
+        {
+            try { File.WriteAllText(path, text, new UTF8Encoding(false)); return; }
+            catch (IOException e) when (Busy(e) && DateTime.UtcNow < until) { Thread.Sleep(20); }
+        }
+    }
     static JsonArray ColumnsOf(JsonObject json) => json["columns"] as JsonArray ?? (JsonArray)(json["columns"] = new JsonArray());
 
     /// <summary>A usable column name, as Tatty checks it: one line, at most 40 characters, not a list of
