@@ -86,6 +86,47 @@ public class ChildProcessesTests
         }
     }
 
+    /// <summary>WOR-0333: the shared look at every process on the machine (about 12 ms of CPU each, every 300 ms) is skipped
+    /// for a group none of whose processes can have started anything: an idle session reads as quiet, and one that starts
+    /// a process doesn't, so the look still happens then.</summary>
+    [Fact]
+    public void A_group_reads_quiet_while_idle_and_not_once_it_starts_a_process()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var psi = new ProcessStartInfo("cmd.exe", "/q /k") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true };
+        using var shell = Process.Start(psi)!;
+        Process? child = null;
+        var group = ChildProcesses.Leftovers(shell, _ => false);
+        try
+        {
+            Thread.Sleep(500); // cmd has settled at its prompt
+            // Mark is what Quiet compares from one look to the next (the shared timer calls Quiet itself meanwhile)
+            var before = group.Mark();
+            var quiet = false;
+            for (var i = 0; i < 20 && !quiet; i++) { Thread.Sleep(100); var now = group.Mark(); quiet = now == before; before = now; }
+            Assert.True(quiet, "an idle cmd never read as quiet");
+
+            shell.StandardInput.WriteLine("powershell -NoProfile -Command \"Start-Sleep 30\"");
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (child is null && DateTime.UtcNow < until)
+            {
+                Thread.Sleep(50);
+                child = Process.GetProcessesByName("powershell").FirstOrDefault(p => ParentOf(p) == shell.Id);
+            }
+            Assert.NotNull(child);
+            Assert.NotEqual(before, group.Mark()); // so Quiet says no, and the look happens
+        }
+        finally
+        {
+            group.Dispose();
+            try { child?.Kill(); } catch (Exception) { }
+            try { shell.Kill(entireProcessTree: true); } catch (Exception) { }
+        }
+    }
+
+    static int ParentOf(Process p) =>
+        ChildProcesses.Snapshot().FirstOrDefault(s => s.Id == p.Id).Parent;
+
     // Git's usr/bin bash itself, not bin/bash.exe: that launcher starts it at once, which can be before the test has put
     // the launcher in the group's job (claude.exe is in its job seconds before its first Bash call, so a session can't race)
     const string GitBash = @"C:\Program Files\Git\usr\bin\bash.exe";

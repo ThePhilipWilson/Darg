@@ -126,6 +126,57 @@ public static class ChildProcesses
             lock (_seen) return _disposed || Members == IntPtr.Zero ? [] : JobMembers(Members);
         }
 
+        ulong? _mark; // what Quiet last read
+
+        /// <summary>Nothing the group has seen can have started a process since the last call, so the look can be skipped
+        /// (WOR-0333: a snapshot of the machine's processes costs about 12 ms of CPU with 450 running, every
+        /// <see cref="Every"/>, and Fettle's spare session alone kept that going in an idle Darg, 0.04 of a core, and every
+        /// live session in real use). Quiet when all of these read as at the last call: how many processes have ever been
+        /// in <see cref="Members"/> (Windows puts every process a member starts in the job too); the handle count of each
+        /// seen process in that job (one started some other way, as a Store app's alias does, leaves its parent holding a
+        /// handle to it, and an idle claude's count stays put where its CPU cycles never do); the CPU cycles of each seen
+        /// process outside it (a Store pwsh: starting a process takes running, and Windows counts cycles exactly); and which
+        /// of them are still running. Without a job every seen process is read by its cycles.</summary>
+        internal bool Quiet()
+        {
+            lock (_seen)
+            {
+                if (_disposed) return true;
+                var mark = Mark();
+                var quiet = _mark == mark;
+                _mark = mark;
+                return quiet;
+            }
+        }
+
+        /// <summary>What <see cref="Quiet"/> compares: a number mixed from those readings, the same while none changes.</summary>
+        internal ulong Mark()
+        {
+            ulong mark = 17;
+            void Mix(ulong v) => mark = (mark ^ v) * 0x100000001B3UL;
+            lock (_seen)
+            {
+                var members = Members;
+                if (members != IntPtr.Zero) Mix(JobTotal(members));
+                Mix((ulong)_seen.Count);
+                foreach (var id in _seen.Keys)
+                {
+                    Mix((ulong)id);
+                    var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id);
+                    if (h == IntPtr.Zero) { Mix(0xDEAD); continue; } // gone (or out of reach): a mark of its own
+                    try
+                    {
+                        if (members != IntPtr.Zero && IsProcessInJob(h, members, out var inJob) && inJob)
+                            Mix(GetProcessHandleCount(h, out var handles) ? handles : 0xBAD);
+                        else Mix(QueryProcessCycleTime(h, out var cycles) ? cycles : 0xBAD);
+                        Mix(GetExitCodeProcess(h, out var code) && code == STILL_ACTIVE ? 1UL : 2UL);
+                    }
+                    finally { CloseHandle(h); }
+                }
+                return mark;
+            }
+        }
+
         internal void Learn(IReadOnlyList<(int Id, int Parent, string Name)> snapshot)
         {
             lock (_seen)
@@ -227,6 +278,10 @@ public static class ChildProcesses
             {
                 ProcessGroup[] groups;
                 lock (Groups) groups = [.. Groups];
+                // a group none of whose processes ran has started nothing, so it needs no look, unless its look for strays
+                // is due (WOR-0330: an expired Monitor's tail -f sits still, so its group reads as quiet)
+                var at = DateTime.UtcNow;
+                groups = [.. groups.Where(g => !g.Quiet() | (g.LooksForStrays && at >= g.NextStrayLook))];
                 if (groups.Length == 0) return;
                 var snapshot = Snapshot();
                 foreach (var g in groups) g.Learn(snapshot);
@@ -400,6 +455,12 @@ public static class ChildProcesses
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
     [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetProcessHandleCount(IntPtr process, out uint count);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
+    [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool TerminateProcess(IntPtr process, uint exitCode);
@@ -492,7 +553,16 @@ public static class ChildProcesses
         return [];
     }
 
-    const int JobObjectBasicProcessIdList = 3, ERROR_MORE_DATA = 234;
+    const int JobObjectBasicProcessIdList = 3, ERROR_MORE_DATA = 234, JobObjectBasicAccountingInformation = 1;
+
+    /// <summary>How many processes have ever been in a job (JOBOBJECT_BASIC_ACCOUNTING_INFORMATION's TotalProcesses,
+    /// after four 8-byte times and the page fault count); 0 when it can't be read.</summary>
+    static ulong JobTotal(IntPtr job)
+    {
+        var ptr = Marshal.AllocHGlobal(48);
+        try { return QueryInformationJobObject(job, JobObjectBasicAccountingInformation, ptr, 48, IntPtr.Zero) ? (uint)Marshal.ReadInt32(ptr, 36) : 0; }
+        finally { Marshal.FreeHGlobal(ptr); }
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length, IntPtr returnLength);

@@ -64,13 +64,13 @@ public sealed class WorkTimer
         var from = DayStart(now);
         var turns = new List<Turn>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(_folder, "*.jsonl").ToList(); }
+        // the listing carries each file's write time, so the thousands of old files cost no call each (WOR-0333:
+        // 4,000 timings files here meant 4,000 stats every 20 s)
+        List<(string Path, DateTime Written)> files;
+        try { files = new DirectoryInfo(_folder).EnumerateFiles("*.jsonl").Select(i => (i.FullName, i.LastWriteTimeUtc)).ToList(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { files = []; }
-        foreach (var f in files)
+        foreach (var (f, written) in files)
         {
-            DateTime written;
-            try { written = File.GetLastWriteTimeUtc(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             if (written < (from - OpenTurnCap).UtcDateTime) continue;
             seen.Add(f);
             if (!_cache.TryGetValue(f, out var c) || c.Written != written)

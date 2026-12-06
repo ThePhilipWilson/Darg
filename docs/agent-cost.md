@@ -541,7 +541,21 @@ Darg with N fake agents (one run per count):
 
 The 0 row's 3 processes are Fettle's spare session (WOR-0235). Processes per fake agent are cmd, python and conhost
 plus a Haiku pick's; a real agent is claude.exe and conhost while idle, plus 2 PowerShell and 2 conhost per turn for
-the hooks (WOR-0293). Darg CPU is a quarter of a core with no agents at all (WOR-0333), and doesn't move with the count.
+the hooks (WOR-0293). Darg CPU is a quarter of a core with no agents at all (found in WOR-0333, below), and doesn't move with the count.
+
+**Darg idle (WOR-0333).** The quarter of a core with no agents was two things that ran whether anything changed or not:
+Fettle's bob and blink, animations with `IterationCount="Infinite"`, which keep Avalonia drawing every frame (about
+0.13 of a core), and `ChildProcesses`' shared look at every process on the machine every 300 ms, to follow what a
+session starts (about 12 ms of CPU a look with 450 processes running, so 0.04 of a core), which Fettle's spare session
+alone keeps going. Fettle now sits still and blinks once every 4.3 s (`Views.Beat` adds a class for 0.3 s, so a one-off
+animation plays and nothing draws between), and an endless animation applies only to a `.working` state
+(`IdleAnimationTests`). The look is skipped while nothing a session has seen could have started a process
+(`ProcessGroup.Quiet`): the session's membership job has had no new process, no member's handle count moved (an idle
+claude.exe's stays put, though its CPU cycles change on nearly every look) and no process outside the job ran a cycle.
+`WorkTimer` also takes each timings file's write time from the listing rather than a stat per file (4,000 files every
+20 s). `pwsh -NoProfile -File tools/perf/idle.ps1` measures it (window shown, no agents, no API calls, one minute; exit
+1 at 0.05 cores or more; `-RealClaude` makes Fettle's spare a real claude): 0.18 to 0.20 cores before, 0.062 with the
+animations gone, 0.015 with the look skipped too, 0.014 with a real claude as the spare.
 
 Real sessions (`nomcp`), per session; 20 and 40 from the per-session figures:
 
@@ -629,7 +643,7 @@ counted in. Past that the hold makes new agents wait, which is the right failure
 | 4 | Coalesce a state change's work; `Fill` reuses the disk timer's reading | the O(N²) burst at turn ends; no UI wait on the pool | S | [WOR-0322](card:WOR-0322) |
 | 5 | Cache the Haiku profile pick | up to N extra claude processes in a burst of N starts | S | [WOR-0321](card:WOR-0321) |
 | 6 | Write running-agents and usage files once per burst | O(N²) writes in a burst | S | [WOR-0326](card:WOR-0326) |
-| 7 | Find Darg's 0.2 to 0.28 cores with nothing running | not a scaling cost; it is there at 0 agents | S | [WOR-0333](card:WOR-0333) |
+| 7 | Find Darg's 0.2 to 0.28 cores with nothing running | not a scaling cost; it is there at 0 agents | done: 0.015 cores (above) | [WOR-0333](card:WOR-0333) |
 
 Then measure again with `scale.ps1 -Counts 1,5,10,20,40 -Touch`: after #1 the pool queue column should stay near 0
 and the API under a second at 40.

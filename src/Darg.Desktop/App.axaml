@@ -465,7 +465,7 @@
     <Style Selector=".agentstate.unseen TextBlock.name">
       <Setter Property="FontWeight" Value="Bold"/>
     </Style>
-    <!-- Fettle: bobs gently and blinks; squishes under the pointer; while it works it bobs quicker,
+    <!-- Fettle: sits still and blinks now and then; squishes under the pointer; while it works it bobs quicker,
          glances about and purses its mouth; when it needs you it says "oh" and shows a badge -->
     <Style Selector="Button.critter">
       <Setter Property="Background" Value="Transparent"/>
@@ -473,13 +473,6 @@
       <Setter Property="Padding" Value="6,6,6,0"/>
       <Setter Property="CornerRadius" Value="0"/>
       <Setter Property="RenderTransform" Value="translate(0px, 0px)"/>
-      <Style.Animations>
-        <Animation Duration="0:0:2.6" IterationCount="Infinite" Easing="SineEaseInOut">
-          <KeyFrame Cue="0%"><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame>
-          <KeyFrame Cue="50%"><Setter Property="TranslateTransform.Y" Value="-4"/></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame>
-        </Animation>
-      </Style.Animations>
     </Style>
     <Style Selector="Button.critter.working">
       <Style.Animations>
@@ -523,13 +516,15 @@
       <Setter Property="RenderTransform">
         <TransformGroup><ScaleTransform/><TranslateTransform/></TransformGroup>
       </Setter>
+    </Style>
+    <!-- a blink every few seconds: Views.Beat gives the critter the beat class now and then, so the blink plays once
+         and nothing animates between (WOR-0333: an endless animation redraws every frame, and Fettle's idle bob and
+         blink kept an idle Darg at about 0.13 of a core) -->
+    <Style Selector="Button.critter.beat Panel.eye">
       <Style.Animations>
-        <!-- a blink every few seconds -->
-        <Animation Duration="0:0:4.3" IterationCount="Infinite">
+        <Animation Duration="0:0:0.22">
           <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
-          <KeyFrame Cue="93%"><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
-          <KeyFrame Cue="95.5%"><Setter Property="ScaleTransform.ScaleY" Value="0.1"/></KeyFrame>
-          <KeyFrame Cue="98%"><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="0.1"/></KeyFrame>
           <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
         </Animation>
       </Style.Animations>

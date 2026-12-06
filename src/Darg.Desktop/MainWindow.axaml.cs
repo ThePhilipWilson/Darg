@@ -181,6 +181,7 @@ public partial class MainWindow : Window
         MoveByHeader(MascotBubble, MascotHeader);
         // Fettle himself moves too: drag the critter (a click still opens the box) and the box goes with it
         MoveByHeader(MascotStack, MascotCritter, dragFrom: 6);
+        Views.Beat.On(MascotCritter); // WOR-0333: blinks now and then rather than animating forever
     }
 
     /// <summary>Drag <paramref name="handle"/> to move <paramref name="box"/> anywhere in the window (its
