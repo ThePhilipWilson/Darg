@@ -59,6 +59,14 @@ if ($Transcripts -gt 0) {
     }
 }
 $main = (Get-ChildItem "$home2/proj/tasks" -Directory | Select-Object -First 1).FullName
+# the cards it starts are reopened in this copy (WOR-0358): once the first board's first cards were all done, work-on refused
+# every one ("None of those cards…") and the run measured no starts
+if (-not $seeded) {
+    Get-ChildItem "$main/items" -Filter *.md | Sort-Object { ($_.BaseName -split ' - ')[0] } | Select-Object -First $Cards | ForEach-Object {
+        $text = [IO.File]::ReadAllText($_.FullName) -replace '(?m)^- \*\*Status:\*\* .*$', '- **Status:** Backlog'
+        [IO.File]::WriteAllText($_.FullName, $text)
+    }
+}
 $env:DARG_HOME = $home2
 $env:DARG_SECTION = $Section
 $env:DARG_STALL_MS = "$StallMs"
@@ -88,7 +96,7 @@ try {
     "starting $($ids -join ' ') on port $port at $(Get-Date -Format HH:mm:ss.fff)"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $r = Invoke-RestMethod -Method Post -Uri "http://localhost:$port/api/$token/work-on" -ContentType 'application/json' `
-        -Body (@{ project = 'perf'; cards = ($ids -join ' ') } | ConvertTo-Json)
+        -Body (@{ project = 'perf'; cards = ($ids -join ' '); force = $true } | ConvertTo-Json) # reopened, they block each other
     "work-on returned in $($sw.ElapsedMilliseconds) ms: $r"
     }
     Start-Sleep -Seconds $Wait
