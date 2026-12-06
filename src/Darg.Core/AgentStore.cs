@@ -331,8 +331,21 @@ public static class AgentStore
             if (_inHand == path) Deleted.Add(path); // the writer deletes it once written
         }
         // outside the gate and off the UI thread (WOR-0279: a folder delete held it 19 s over 4 stalls); the app is
-        // never told to save it again, and a save of it still in hand is deleted by the writer
-        UiIo.Within(() => DeleteFolder(path));
+        // never told to save it again, and a save of it still in hand is deleted by the writer. A delete that outlasts
+        // UiIo.Wait goes on in the background, and Flush waits for it as it does for the writer (WOR-0328: it didn't, so a
+        // close could end Darg before the delete landed, and on a loaded machine a test's Flush came back with it undone)
+        var delete = Track(Task.Run(() => DeleteFolder(path)));
+        try { delete.Wait(UiIo.Wait); } catch (AggregateException e) { throw e.InnerExceptions[0]; } // as UiIo.Within
+    }
+
+    /// <summary>Deletes started by <see cref="Delete"/> and not yet finished, for <see cref="Flush"/>.</summary>
+    static readonly HashSet<Task> Deleting = [];
+
+    static Task Track(Task task)
+    {
+        lock (Gate) Deleting.Add(task);
+        task.ContinueWith(t => { lock (Gate) Deleting.Remove(t); }, TaskContinuationOptions.ExecuteSynchronously);
+        return task;
     }
 
     /// <summary>A card renumbered (MER-0007): every saved agent in the store on card <paramref name="from"/> is on
@@ -372,12 +385,21 @@ public static class AgentStore
         BeforeDelete?.Invoke(file);
         Written.TryRemove(Path.GetFullPath(file), out _);
         DargSync.Deleting(dir);
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        // a file just written can be held a moment (a virus scan or the search indexer opening it, worst on a loaded
+        // machine), and two deletes of one folder (Delete's and the writer's) can meet: then try again shortly (WOR-0328)
+        foreach (var pause in DeleteRetries)
         {
-            try { if (File.Exists(file)) File.Delete(file); } catch (IOException) { } // something holds the folder: the record goes at least
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (pause is null) break;
+                Thread.Sleep(pause.Value);
+            }
         }
+        try { if (File.Exists(file)) File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // something holds the folder: the record goes at least
     }
+
+    static readonly TimeSpan?[] DeleteRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500), null];
 
     /// <summary>The file is <c>folder/&lt;id&gt;/&lt;name&gt;</c>.</summary>
     internal static bool In(string folder, string path) =>
@@ -471,15 +493,21 @@ public static class AgentStore
         }
     }
 
-    /// <summary>Write every save still waiting, and wait for the one being written, and for the conversations being
-    /// copied into agents' folders. Only on closing the app (and in tests): while agents keep saving the writer doesn't
+    /// <summary>Write every save still waiting, and wait for the one being written, for the agent folders being deleted,
+    /// and for the conversations being copied into agents' folders. Only on closing the app (and in tests): while agents keep saving the writer doesn't
     /// finish, so this waits out its whole timeout.</summary>
     public static void Flush(TimeSpan? timeout = null)
     {
         SessionCarry.Flush(timeout); // the conversations copied into agents' folders too (AGE-0005)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var limit = timeout ?? TimeSpan.FromSeconds(10);
         Task writer;
         lock (Gate) writer = _writer;
-        try { writer.Wait(timeout ?? TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
+        try { writer.Wait(limit); } catch (AggregateException) { }
+        Task[] deletes;
+        lock (Gate) deletes = [.. Deleting]; // after the writer: a delete it was asked for during a write is its own, done by then
+        var left = limit - clock.Elapsed;
+        try { if (deletes.Length > 0 && left > TimeSpan.Zero) Task.WaitAll(deletes, left); } catch (AggregateException) { }
     }
 }
 

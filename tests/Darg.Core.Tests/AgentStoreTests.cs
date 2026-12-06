@@ -53,6 +53,7 @@ public sealed class AgentStoreTests : IDisposable
         File.WriteAllText(Path.Combine(AgentStore.AgentFolder(_dir, "a"), "preview.png"), "x");
 
         AgentStore.Delete(_dir, "a");
+        AgentStore.Flush(); // the delete may outlast UiIo.Wait on a loaded machine (WOR-0328)
 
         Assert.False(Directory.Exists(Path.Combine(_dir, "a")));
         Assert.Equal("b", Assert.Single(AgentStore.List(_dir)).Id);
@@ -172,6 +173,43 @@ public sealed class AgentStoreTests : IDisposable
         AgentStore.BeforeWrite = null;
         Assert.False(File.Exists(gone), "the save in hand wrote it back");
         Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "gone");
+    }
+
+    [Fact] // WOR-0328: Delete goes on without a slow folder delete, and Flush (the app closing, a test) came back before it landed
+    public void Flush_waits_for_a_delete_that_outlasted_its_wait()
+    {
+        using var deleting = new ManualResetEventSlim();
+        var gone = AgentStore.PathOf(_dir, "slow");
+        AgentStore.Save(_dir, new AgentRecord { Id = "slow" });
+        // a folder delete on a busy drive: longer than Delete waits for it, well within Flush's limit
+        AgentStore.BeforeDelete = p => { if (p == gone) { deleting.Set(); Thread.Sleep(1000); } };
+        try
+        {
+            AgentStore.Delete(_dir, "slow");
+            Assert.True(deleting.Wait(TimeSpan.FromSeconds(10)), "the delete started");
+            Assert.True(Directory.Exists(Path.GetDirectoryName(gone)), "Delete came back before the delete landed, as it should");
+            AgentStore.Flush();
+            Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "Flush came back before the delete landed");
+        }
+        finally { AgentStore.BeforeDelete = null; }
+    }
+
+    [Fact] // WOR-0328: a file in the folder held for a moment (a virus scan of what was just written) doesn't leave the folder behind
+    public void Delete_tries_again_when_a_file_in_the_folder_is_held_a_moment()
+    {
+        var gone = AgentStore.PathOf(_dir, "held");
+        AgentStore.Save(_dir, new AgentRecord { Id = "held" });
+        var other = Path.Combine(Path.GetDirectoryName(gone)!, "preview.png");
+        File.WriteAllText(other, "x");
+        var holder = new FileStream(other, FileMode.Open, FileAccess.Read, FileShare.Read); // no delete sharing: the delete fails while open
+        var let = Task.Run(async () => { await Task.Delay(120); holder.Dispose(); });
+        try
+        {
+            AgentStore.Delete(_dir, "held");
+            AgentStore.Flush();
+            Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder stayed after the file was let go");
+        }
+        finally { let.Wait(); holder.Dispose(); }
     }
 
     [Fact]
