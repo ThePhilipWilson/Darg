@@ -130,6 +130,119 @@ public sealed class McpServersTests : IDisposable
         Assert.Equal("secret", (string?)servers["google-sheets"]!["env"]!["TOKEN"]); // the server still gets its env
     }
 
+    /// <summary>Every file and folder under the test's root written an hour ago, as files are by the time a second agent
+    /// starts: one written in the last moments isn't trusted by its stamp (WOR-0319).</summary>
+    void Age()
+    {
+        var then = DateTime.UtcNow.AddHours(-1);
+        foreach (var f in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(f, then);
+        foreach (var d in Directory.EnumerateDirectories(_root, "*", SearchOption.AllDirectories)) Directory.SetLastWriteTimeUtc(d, then);
+    }
+
+    /// <summary>What <paramref name="act"/> read whole and which --mcp-config files it wrote, under this test's root.</summary>
+    (List<string> Read, List<string> Wrote) Watch(Action act)
+    {
+        var read = new List<string>();
+        var wrote = new List<string>();
+        void R(string f) { if (f.StartsWith(_root, StringComparison.OrdinalIgnoreCase)) lock (read) read.Add(f); }
+        void W(string f) { if (f.StartsWith(_root, StringComparison.OrdinalIgnoreCase)) lock (wrote) wrote.Add(f); }
+        McpServers.Reading += R;
+        McpServers.Writing += W;
+        try { act(); }
+        finally { McpServers.Reading -= R; McpServers.Writing -= W; }
+        return (read, wrote);
+    }
+
+    List<string> Servers(List<string> args) =>
+        args.IndexOf("--mcp-config") is var at and >= 0
+            ? JsonNode.Parse(File.ReadAllText(args[at + 1]))!["mcpServers"]!.AsObject().Select(kv => kv.Key).ToList() : [];
+
+    [Fact]
+    public void A_second_start_with_nothing_changed_reads_no_file_and_writes_none()
+    {
+        var p = Project();
+        Age();
+        var first = Watch(() => McpServers.LaunchArgs(p, _instance, _from));
+        Assert.Contains(_from.ClaudeJson, first.Read);
+        Assert.Single(first.Wrote);
+
+        List<string> args = [];
+        var second = Watch(() => args = McpServers.LaunchArgs(p, _instance, _from));
+        Assert.Empty(second.Read);
+        Assert.Empty(second.Wrote);
+        Assert.Equal(["github", "claude-draw"], Servers(args));
+    }
+
+    [Fact]
+    public void An_edited_claude_json_a_tick_a_new_mcp_json_or_plugin_reaches_the_next_start()
+    {
+        var p = Project();
+        Age();
+        Assert.Equal(["github", "claude-draw"], Servers(McpServers.LaunchArgs(p, _instance, _from)));
+
+        // ~/.claude.json edited: a server set up for this folder
+        var json = JsonNode.Parse(File.ReadAllText(_from.ClaudeJson))!.AsObject();
+        json["projects"]![_repo.Replace('\\', '/')]!["mcpServers"]!.AsObject()["local-two"] = new JsonObject { ["command"] = "node" };
+        Write(_from.ClaudeJson, json);
+        var edited = Watch(() => Assert.Equal(["github", "local-two", "claude-draw"], Servers(McpServers.LaunchArgs(p, _instance, _from))));
+        Assert.Contains(_from.ClaudeJson, edited.Read);
+        Assert.Single(edited.Wrote);
+
+        // a tick, with nothing on disk changed
+        Age();
+        McpServers.Tick(p, Server(p, "design-tool"), true);
+        Assert.Equal(["github", "local-two", "design-tool", "claude-draw"], Servers(McpServers.LaunchArgs(p, _instance, _from)));
+
+        // the repo gains a .mcp.json it didn't have
+        Write(Path.Combine(_repo, ".mcp.json"), new JsonObject { ["mcpServers"] = new JsonObject { ["repo-tool"] = new JsonObject { ["command"] = "node" } } });
+        Assert.Contains("repo-tool", Servers(McpServers.LaunchArgs(p, _instance, _from)));
+
+        // a new plugin folder in ~/.claude/skills
+        Age();
+        var other = Directory.CreateDirectory(Path.Combine(_claudeDir, "skills", "painter")).FullName;
+        Write(Path.Combine(other, ".claude-plugin", "plugin.json"), new JsonObject { ["name"] = "painter" });
+        Write(Path.Combine(other, ".mcp.json"), new JsonObject { ["mcpServers"] = new JsonObject { ["painter"] = new JsonObject { ["command"] = "node" } } });
+        McpServers.Tick(p, McpServers.Offered(p, _from).Single(s => s.Name == "painter"), true);
+        Assert.Contains("painter", Servers(McpServers.LaunchArgs(p, _instance, _from)));
+
+        // a plugin folder taken away, ticks as they were: only the folder's listing can say
+        Age();
+        Assert.Contains("claude-draw", Servers(McpServers.LaunchArgs(p, _instance, _from)));
+        Directory.Delete(Path.Combine(_claudeDir, "skills", "claude-draw"), recursive: true);
+        Assert.DoesNotContain("claude-draw", Servers(McpServers.LaunchArgs(p, _instance, _from)));
+
+        // untick everything: no --mcp-config at all
+        foreach (var s in McpServers.Offered(p, _from)) McpServers.Tick(p, s, false);
+        Assert.Equal(["--strict-mcp-config"], McpServers.LaunchArgs(p, _instance, _from));
+    }
+
+    [Fact]
+    public void The_mcp_file_is_written_again_when_it_was_deleted_or_changed()
+    {
+        var p = Project();
+        Age();
+        var file = McpServers.LaunchArgs(p, _instance, _from)[2];
+        var text = File.ReadAllText(file);
+
+        File.Delete(file);
+        Assert.Single(Watch(() => McpServers.LaunchArgs(p, _instance, _from)).Wrote);
+        Assert.Equal(text, File.ReadAllText(file));
+
+        File.WriteAllText(file, "{}");
+        Assert.Single(Watch(() => McpServers.LaunchArgs(p, _instance, _from)).Wrote);
+        Assert.Equal(text, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void A_file_written_in_the_last_moments_is_read_again()
+    {
+        var p = Project();
+        McpServers.LaunchArgs(p, _instance, _from); // the test's files were all just written
+        var again = Watch(() => McpServers.LaunchArgs(p, _instance, _from));
+        Assert.Contains(_from.ClaudeJson, again.Read);
+        Assert.Empty(again.Wrote); // the same text, so the file stays as it was
+    }
+
     [Fact]
     public void An_installed_plugin_counts_only_when_enabled()
     {

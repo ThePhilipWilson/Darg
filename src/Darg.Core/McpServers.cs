@@ -47,7 +47,7 @@ public static class McpServers
     /// <summary>A Unity project: one of its repos has a ProjectSettings folder.</summary>
     public static bool IsUnityProject(ProjectConfig project)
     {
-        try { return project.ExistingRepos().Any(r => Directory.Exists(Path.Combine(r, "ProjectSettings"))); }
+        try { return project.ExistingRepos().Any(r => FolderHere(Path.Combine(r, "ProjectSettings"))); }
         catch (Exception) { return false; }
     }
 
@@ -149,25 +149,146 @@ public static class McpServers
 
     /// <summary>What a new (or resumed) agent of the project starts with: <c>--strict-mcp-config</c>, and when anything is
     /// ticked, <c>--mcp-config</c> naming a file written now with just those servers. No project (a Fettle chat that
-    /// belongs to none): none at all. Never throws: a file that can't be written leaves the agent with no servers.</summary>
+    /// belongs to none): none at all. Never throws: a file that can't be written leaves the agent with no servers.
+    /// Every start and resume asks, so the answer is kept (WOR-0319): per project file, with the stamps (exists, size,
+    /// write time) of every file and folder the last working-out looked at, and the project's repos and ticks; while all
+    /// of those are as they were, the next start only stats them. The file is written only when its text would change.</summary>
     public static List<string> LaunchArgs(ProjectConfig? project, string? instanceFolder = null, Sources? from = null)
     {
         List<string> args = ["--strict-mcp-config"];
         if (project is null) return args;
         try
         {
-            var chosen = Chosen(project, from);
-            if (chosen.Count == 0) return args;
+            from ??= Sources.Here();
             var file = FileFor(project.Id, instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            // several agents start at once: each writes the whole file aside and moves it in, so none reads half of one
-            var temp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
-            File.WriteAllText(temp, ConfigText(chosen), new UTF8Encoding(false));
-            File.Move(temp, file, overwrite: true);
+            var text = KeptText(project, file, from);
+            if (text is null) return args;
+            WriteIfChanged(file, text);
             args.AddRange(["--mcp-config", file]);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         return args;
+    }
+
+    // --- the kept answer (WOR-0319) ---
+
+    /// <summary>A file's or folder's stamp: whether it's there, its size and its write time. A folder's write time moves
+    /// when an entry in it is added, removed or renamed, which is all a listing of it can see.</summary>
+    sealed record Stamp(string Path, bool Folder, bool Exists, long Length, long Ticks)
+    {
+        public static Stamp Of(string path, bool folder)
+        {
+            try
+            {
+                if (folder) { var d = new DirectoryInfo(path); return d.Exists ? new(path, true, true, 0, d.LastWriteTimeUtc.Ticks) : new(path, true, false, 0, 0); }
+                var f = new FileInfo(path);
+                return f.Exists ? new(path, false, true, f.Length, f.LastWriteTimeUtc.Ticks) : new(path, false, false, 0, 0);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return new(path, folder, false, -1, 0);
+            }
+        }
+
+        public bool Current => Of(Path, Folder) == this;
+
+        /// <summary>Old enough to trust: a write time moves in clock ticks (up to ~16 ms on Windows, a second on some
+        /// disks), so a file written again within one at the same size keeps its stamp. One written in the
+        /// <see cref="Racy"/> before <paramref name="lookedAt"/> isn't kept by (as git does with its index).</summary>
+        public bool SettledBy(DateTime lookedAt) => !Exists || Ticks < (lookedAt - Racy).Ticks;
+    }
+
+    static readonly TimeSpan Racy = TimeSpan.FromSeconds(2);
+
+    sealed record Kept(string Key, List<Stamp> Stamps, string? Text);
+
+    static readonly object Gate = new();
+    /// <summary>Per --mcp-config file: what was worked out last and from what.</summary>
+    static readonly Dictionary<string, Kept> Answers = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Per --mcp-config file: the text last written (or found there) and the file's stamp after.</summary>
+    static readonly Dictionary<string, (string Text, Stamp Stamp)> Written = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Small files' text by their stamp, so a working-out after one file changed reads only that file.</summary>
+    static readonly Dictionary<string, (Stamp Stamp, string Text)> Texts = new(StringComparer.OrdinalIgnoreCase);
+    const long KeepTextUnder = 256 * 1024;
+
+    /// <summary>The stamps looked at during a working-out on this thread, or null when none is being kept.</summary>
+    [ThreadStatic] static List<Stamp>? _looked;
+
+    /// <summary>Each file read whole, by path, as it's read: for tests (a start with nothing changed reads none).</summary>
+    public static event Action<string>? Reading;
+
+    /// <summary>Each --mcp-config file written, by path: for tests.</summary>
+    public static event Action<string>? Writing;
+
+    static Stamp Look(string path, bool folder)
+    {
+        var s = Stamp.Of(path, folder);
+        _looked?.Add(s);
+        return s;
+    }
+
+    static bool FileHere(string path) => Look(path, false).Exists;
+    static bool FolderHere(string path) => Look(path, true).Exists;
+
+    /// <summary>The --mcp-config text for the project (null: nothing ticked), kept while its sources are unchanged.</summary>
+    static string? KeptText(ProjectConfig project, string file, Sources from)
+    {
+        var repos = SafeRepos(project);
+        var key = string.Join('\n', project.Id, from.ClaudeDir, from.ClaudeJson, string.Join('|', repos),
+            JsonSerializer.Serialize(project.Mcp));
+        Kept? kept;
+        lock (Gate) Answers.TryGetValue(file, out kept);
+        if (kept is not null && kept.Key == key && kept.Stamps.All(s => s.Current)) return kept.Text;
+
+        var outer = _looked;
+        _looked = [];
+        try
+        {
+            var lookedAt = DateTime.UtcNow;
+            var chosen = Chosen(project, from);
+            var text = chosen.Count == 0 ? null : ConfigText(chosen);
+            lock (Gate)
+                if (_looked.All(s => s.SettledBy(lookedAt))) Answers[file] = new Kept(key, _looked, text);
+                else Answers.Remove(file);
+            return text;
+        }
+        finally { _looked = outer; }
+    }
+
+    /// <summary>Writes the file unless it already holds the text: known from the last write when the file's stamp is as
+    /// that left it, else read once to see.</summary>
+    static void WriteIfChanged(string file, string text)
+    {
+        (string Text, Stamp Stamp) last;
+        bool known;
+        lock (Gate) known = Written.TryGetValue(file, out last);
+        if (known && last.Text == text && last.Stamp.Current) return;
+        var now = Stamp.Of(file, false);
+        if (now.Exists && now.Length < KeepTextUnder * 4)
+        {
+            Reading?.Invoke(file);
+            if (File.ReadAllText(file) == text) { lock (Gate) Written[file] = (text, now); return; }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        Writing?.Invoke(file);
+        // several agents start at once: each writes the whole file aside and moves it in, so none reads half of one
+        var temp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        File.WriteAllText(temp, text, new UTF8Encoding(false));
+        File.Move(temp, file, overwrite: true);
+        lock (Gate) Written[file] = (text, Stamp.Of(file, false));
+    }
+
+    static string ReadText(string file, Stamp stamp)
+    {
+        lock (Gate)
+            if (Texts.TryGetValue(file, out var t) && t.Stamp == stamp) return t.Text;
+        var readAt = DateTime.UtcNow;
+        Reading?.Invoke(file);
+        var text = File.ReadAllText(file);
+        lock (Gate)
+            if (stamp.Length < KeepTextUnder && stamp.SettledBy(readAt)) Texts[file] = (stamp, text);
+            else Texts.Remove(file);
+        return text;
     }
 
     // --- reading Claude Code's files ---
@@ -187,8 +308,9 @@ public static class McpServers
     {
         try
         {
-            if (!File.Exists(file)) return null;
-            return JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+            var stamp = Look(file, false);
+            if (!stamp.Exists) return null;
+            return JsonNode.Parse(ReadText(file, stamp), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
@@ -236,9 +358,9 @@ public static class McpServers
         var skills = Path.Combine(dir, "skills");
         try
         {
-            if (Directory.Exists(skills))
+            if (FolderHere(skills))
                 foreach (var d in Directory.EnumerateDirectories(skills))
-                    if (File.Exists(Path.Combine(d, ".claude-plugin", "plugin.json")))
+                    if (FileHere(Path.Combine(d, ".claude-plugin", "plugin.json")))
                     {
                         var name = (string?)ReadObject(Path.Combine(d, ".claude-plugin", "plugin.json"))?["name"] ?? Path.GetFileName(d);
                         var key = $"{name}@skills-dir";
