@@ -64,14 +64,18 @@ public sealed class WorkTimer
         var from = DayStart(now);
         var turns = new List<Turn>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // the listing carries each file's write time, so the thousands of old files cost no call each (WOR-0333:
-        // 4,000 timings files here meant 4,000 stats every 20 s)
-        List<(string Path, DateTime Written)> files;
-        try { files = new DirectoryInfo(_folder).EnumerateFiles("*.jsonl").Select(i => (i.FullName, i.LastWriteTimeUtc)).ToList(); }
+        // the listing carries each file's write time, so the thousands of old files are passed over with no call each
+        // (WOR-0333: 4,000 timings files here meant 4,000 stats every 20 s); a recent one is stat'd for its own time,
+        // since NTFS can update a directory entry late while a writer has the file open (WOR-0323)
+        var oldest = (from - OpenTurnCap).UtcDateTime;
+        List<string> files;
+        try { files = [.. new DirectoryInfo(_folder).EnumerateFiles("*.jsonl").Where(i => i.LastWriteTimeUtc >= oldest).Select(i => i.FullName)]; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { files = []; }
-        foreach (var (f, written) in files)
+        foreach (var f in files)
         {
-            if (written < (from - OpenTurnCap).UtcDateTime) continue;
+            DateTime written;
+            try { written = File.GetLastWriteTimeUtc(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            if (written < oldest) continue;
             seen.Add(f);
             if (!_cache.TryGetValue(f, out var c) || c.Written != written)
                 _cache[f] = c = (written, TurnsIn(ReadLines(f)));

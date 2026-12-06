@@ -552,8 +552,8 @@ animation plays and nothing draws between), and an endless animation applies onl
 (`IdleAnimationTests`). The look is skipped while nothing a session has seen could have started a process
 (`ProcessGroup.Quiet`): the session's membership job has had no new process, no member's handle count moved (an idle
 claude.exe's stays put, though its CPU cycles change on nearly every look) and no process outside the job ran a cycle.
-`WorkTimer` also takes each timings file's write time from the listing rather than a stat per file (4,000 files every
-20 s). `pwsh -NoProfile -File tools/perf/idle.ps1` measures it (window shown, no agents, no API calls, one minute; exit
+`WorkTimer` also passes over old timings files by the listing's write time rather than a stat each (4,000 files every
+20 s), stat'ing only the recent ones. `pwsh -NoProfile -File tools/perf/idle.ps1` measures it (window shown, no agents, no API calls, one minute; exit
 1 at 0.05 cores or more; `-RealClaude` makes Fettle's spare a real claude): 0.18 to 0.20 cores before, 0.062 with the
 animations gone, 0.015 with the look skipped too, 0.014 with a real claude as the spare.
 
