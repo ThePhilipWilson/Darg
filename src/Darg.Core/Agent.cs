@@ -57,10 +57,6 @@ public static class AgentChoices
         string.IsNullOrWhiteSpace(defaultModel) ? Models
             : [new(Default, $"Model: default ({ModelName(defaultModel)})"), .. Models.Skip(1)];
 
-    /// <summary>The model a session started in <paramref name="cwd"/> with no --model gets, as Claude Code
-    /// picks it: ANTHROPIC_MODEL, else "model" in the project's .claude/settings.local.json, its
-    /// .claude/settings.json, then the person's own settings.json. Null when none says (the account's default,
-    /// which only a running session reports).</summary>
     /// <summary><see cref="DefaultModel"/> as last read for the folder, read again on the pool each time it's asked (WOR-0318:
     /// a new agent's constructor read up to three settings files on the UI thread, 100 ms each on a busy drive, ten at once
     /// when a flow's stages started together). Only a folder's first ask reads there and then. For a label: a change to the
@@ -87,6 +83,10 @@ public static class AgentChoices
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Env, string? Model)> Kept = new();
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Rereading = new();
 
+    /// <summary>The model a session started in <paramref name="cwd"/> with no --model gets, as Claude Code
+    /// picks it: ANTHROPIC_MODEL, else "model" in the project's .claude/settings.local.json, its
+    /// .claude/settings.json, then the person's own settings.json. Null when none says (the account's default,
+    /// which only a running session reports).</summary>
     public static string? DefaultModel(string? cwd, string? home = null)
     {
         if (Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") is { Length: > 0 } env) return env;
