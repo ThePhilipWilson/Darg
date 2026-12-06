@@ -70,4 +70,33 @@ public class WorkOnBatchTests
         }
         Assert.Equal("", app.Crashes());
     }
+
+    /// <summary>A batch's new tiles come in a few a frame (WOR-0318: ten laid out in one frame held the window ~400 ms), and
+    /// every one is in its list by the time work-on answers.</summary>
+    [AvaloniaFact]
+    public async Task A_batchs_new_tiles_arrive_over_several_frames_and_all_land()
+    {
+        var was = Darg.Desktop.ViewModels.BoardViewModel.SpreadPerFrame;
+        Darg.Desktop.ViewModels.BoardViewModel.SpreadPerFrame = 1;
+        try
+        {
+            using var app = DargApp.Make();
+            var cards = Enumerable.Range(1, 4).Select(i => app.Card($"spread item {i}", "To Do")).ToList();
+            await app.Start();
+            await app.Api("show", new { project = "proj", section = "Board" });
+            await app.Until(() => app.Board.Passes > 0, "the board's first read");
+            await DargApp.Settle(300);
+
+            var seen = await Sections(() => app.Api("work-on", new { project = "proj", cards = string.Join(" ", cards.Select(c => c.Id)) }));
+
+            // one new tile a frame: the pass's own frame, then a redraw from memory for each of the rest
+            Assert.True(seen.Count(p => p.EndsWith("Board.Spread", StringComparison.Ordinal)) >= 3,
+                "spread frames: " + string.Join(" | ", seen.Where(p => p.Contains("Spread"))));
+            var inProgress = app.Board.Lists.Single(l => l.Id == app.ColumnId("In Progress"));
+            Assert.All(cards, c => Assert.Contains(inProgress.Cards, t => t.Id == c.Id));
+            Assert.All(app.Board.Lists.SelectMany(l => l.Cards), t => Assert.Equal(1, app.Board.Lists.SelectMany(l => l.Cards).Count(o => o.Id == t.Id)));
+            Assert.Equal("", app.Crashes());
+        }
+        finally { Darg.Desktop.ViewModels.BoardViewModel.SpreadPerFrame = was; }
+    }
 }

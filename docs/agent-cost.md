@@ -283,6 +283,12 @@ Ranked by what it costs at 10 agents.
    2,166 ms frozen before, the worst stall 273 to 310 ms in the last three runs (none over 250 ms in one), Darg's own
    code under 10 ms of it, the rest the board's pass landing and layout; ten QA stages starting together 4,098 ms
    before, 5 to 36 ms after. A frame with no work of Darg's took up to 357 ms on that machine at the time.
+   QA then measured Work on at 384 to 430 ms: the batch's one redraw laid ten new tiles out in one frame (a moved card
+   gets a new tile). So that redraw is spread (`BoardViewModel.Spread`): each list takes at most `SpreadPerFrame` (3) new
+   tiles a frame, and the rows are drawn again from memory, `FramePause` (1 ms) apart, until all are in; work-on answers
+   once they are. On a machine at 92% commit and 605% disk time the worst Work on stall was then 202 to 453 ms over six
+   runs (four under 300 ms), and a 20 ms pause measured worse (227 to 714 ms) while the load rose: the setting is to be
+   tuned again on a quiet machine.
 2. **A Haiku `claude -p` per agent to pick its model.** 180 of 223 recent starts asked Haiku, a whole claude start
    (mean 7.8 to 8.4 s, ~4,300 tokens, a session's ~450 to 510 MB of commit while it runs). Real use: none a minute at 1
    agent, 0.21 at 4 to 6, 0.45 at 7 to 10 and 1.66 at 11+, which is 22 s of Haiku process a minute at 11+: on average

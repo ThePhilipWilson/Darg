@@ -837,7 +837,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
                 // the window draws between starts (WOR-0318): ten in one go held it while all ten were laid out at once. A real
                 // pause, not a low-priority post: posts keep the message queue busy, and Windows hands out timer messages (the
                 // stall watch's heartbeat among them) only when it is empty, so ten queued starts still read as one freeze
-                if (i > 0) await Task.Delay(1);
+                if (i > 0) await Task.Delay(FramePause);
                 var card = go[i];
                 using var timing = StallWatch.Shared.Section("Work on picked");
                 try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: made); }
@@ -852,9 +852,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (unmoved.Count > 0) _notice += "; couldn't move " + string.Join(", ", unmoved);
         var line = _notice;
         // the pass after the moves draws every row (its tiles' agents, the status line, a redraw held back meanwhile), so it
-        // is the batch's one redraw, not one here and another as it lands (WOR-0318)
+        // is the batch's one redraw, not one here and another as it lands (WOR-0318), spread over frames (Spread)
         if (Root._batching == 0) Root._redrawHeld = false;
-        await NextPass();
+        await Spread(NextPass);
         return line;
     }
 
@@ -1771,6 +1771,70 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     int _batching;
     bool _redrawHeld;
 
+    // ---- Spreading a batch's redraw (WOR-0318). Every card a Work on N started has a new tile (its column, its agent), and
+    // laying ten new tiles out in one frame held the window 380 to 430 ms on a busy machine, though Darg's own code took under
+    // 10 ms of it. So while a batch's redraw lands, each list takes at most SpreadPerFrame new tiles a frame (the cards already
+    // there stay), and the rows are drawn again from the boards in memory, a real pause apart, until all are in.
+
+    /// <summary>The pause between a batch's starts and between its redraw's frames, so the window draws between them. 1 ms
+    /// measured better than 20 ms on a saturated machine (4 of 6 runs under 300 ms against 1 of 5), though the load moved
+    /// between the two sets; to be tuned again on a quiet one.</summary>
+    public static TimeSpan FramePause { get; set; } = TimeSpan.FromMilliseconds(1);
+
+    /// <summary>New tiles a frame while a batch's redraw lands.</summary>
+    public static int SpreadPerFrame { get; set; } = 3;
+    /// <summary>The root's: new tiles this frame may still take; below 0, no spreading (every redraw takes them all).</summary>
+    int _spreadLeft = -1;
+    /// <summary>The root's: a list was left short this frame, so the rows are drawn again next.</summary>
+    bool _spreadMore;
+
+    /// <summary>What a list shows this frame: <paramref name="want"/> whole, unless a batch's redraw is spreading and more new
+    /// tiles are wanted than this frame has left; then the tiles it has stay and the first new ones up to what's left join
+    /// them, in <paramref name="want"/>'s order.</summary>
+    internal IReadOnlyList<CardViewModel> SpreadCut(IReadOnlyCollection<CardViewModel> now, IReadOnlyList<CardViewModel> want)
+    {
+        var root = Root;
+        if (root._spreadLeft < 0) return want;
+        var have = new HashSet<CardViewModel>(now);
+        var fresh = want.Count(c => !have.Contains(c));
+        if (fresh <= root._spreadLeft) { root._spreadLeft -= fresh; return want; }
+        var allow = root._spreadLeft;
+        root._spreadLeft = 0;
+        root._spreadMore = true;
+        var cut = new List<CardViewModel>();
+        foreach (var c in want)
+            if (have.Contains(c) || allow-- > 0) cut.Add(c);
+        return cut;
+    }
+
+    /// <summary>Run <paramref name="redraw"/> (a pass, which draws every row as it lands) with each frame taking at most
+    /// <see cref="SpreadPerFrame"/> new tiles, then draw the rows again from memory a real pause apart until no list is
+    /// short. Ends once every tile is in.</summary>
+    async Task Spread(Func<Task> redraw)
+    {
+        var root = Root;
+        root._spreadMore = false;
+        root._spreadLeft = SpreadPerFrame;
+        try
+        {
+            await redraw();
+            for (var frames = 0; root._spreadMore && !root._disposed && frames < 100; frames++)
+            {
+                await Task.Delay(FramePause); // a pause, so the window draws what landed before the next tiles come
+                root._spreadMore = false;
+                root._spreadLeft = SpreadPerFrame;
+                using (StallWatch.Shared.Section("Board.Spread")) root.ApplyAll();
+            }
+        }
+        finally
+        {
+            var more = root._spreadMore;
+            root._spreadLeft = -1;
+            root._spreadMore = false;
+            if (more && !root._disposed) root.ApplyAll(); // never left short: whatever is still out comes in whole
+        }
+    }
+
     public void Dispose()
     {
         _disposed = true;
@@ -1844,7 +1908,7 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     public void Show(IReadOnlyList<CardViewModel> cards, int count)
     {
         all = count;
-        ListSync.Sync(Cards, cards);
+        ListSync.Sync(Cards, Board.SpreadCut(Cards, cards)); // WOR-0318: a few new tiles a frame while a batch lands
         Error = "";
         OnPropertyChanged(nameof(Count));
         OnPropertyChanged(nameof(HasCards));
