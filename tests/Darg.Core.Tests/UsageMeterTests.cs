@@ -88,7 +88,9 @@ public sealed class UsageMeterTests : IDisposable
         {
             for (var n = 0; n < 20; n++) meter.Report(e, Now.AddSeconds(i * 20 + n));
         });
-        Thread.Sleep(BurstWriter.DefaultQuiet * 3); // the burst is written by itself, as in the app, no Flush needed
+        // the burst is written by itself, as in the app, no Flush needed (waited for: a loaded pool runs it late)
+        Assert.True(SpinWait.SpinUntil(() => meter.Writes > 0, TimeSpan.FromSeconds(10)), "never written");
+        Thread.Sleep(BurstWriter.DefaultQuiet * 2);
         Assert.True(File.Exists(path));
         stop.Cancel();
         reader.Wait();
