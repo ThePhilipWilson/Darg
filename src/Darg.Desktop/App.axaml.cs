@@ -31,8 +31,10 @@ public partial class App : Application
             catch (System.Exception) { }
             e.Handled = true;
         };
-        // a heartbeat on the UI thread: any gap over 200 ms (a freeze) goes to stalls.log with what ran in it (WOR-0076)
-        try { Darg.Core.StallWatch.Shared.LogFile = System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "stalls.log"); }
+        // a heartbeat on the UI thread: any gap over 200 ms (a freeze) goes to stalls.log with what ran in it (WOR-0076).
+        // Only when nothing set it first: the integration tests' Sandbox points it (and perf.log) into its run folder before
+        // the app starts, so a test run never writes into the real instance's logs (WOR-0341)
+        try { Darg.Core.StallWatch.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "stalls.log"); }
         catch (System.Exception) { }
         // DARG_STALL_MS: a lower threshold, to look at smaller hitches
         if (int.TryParse(System.Environment.GetEnvironmentVariable("DARG_STALL_MS"), out var ms) && ms > 0)
@@ -44,7 +46,7 @@ public partial class App : Application
         // held over a second: the UI thread's stack goes under the stall in stalls.log; and once a minute, what the
         // app was busy with (CPU, memory, GC, sections, file watchers, API calls) goes to perf.log (WOR-0161)
         UiStacks.Start();
-        try { Darg.Core.PerfLog.Shared.LogFile = System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "perf.log"); }
+        try { Darg.Core.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "perf.log"); }
         catch (System.Exception) { }
         var perfEvery = int.TryParse(System.Environment.GetEnvironmentVariable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
         Darg.Core.PerfLog.Shared.Tick();

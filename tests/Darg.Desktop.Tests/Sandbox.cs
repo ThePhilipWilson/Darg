@@ -22,11 +22,23 @@ public static class Sandbox
     public static List<Notifier.Notification> Notifications { get; } = [];
 
     static bool _done;
+    static bool _set;
+    static Exception? _failed;
 
+    /// <summary>Set the sandbox up, once. One that failed part way (the folder's lock waited out, a file it couldn't write)
+    /// throws again on every later call rather than returning: returning left DARG_HOME, claude and the logs as the
+    /// process inherited them, so the app started on the real instance and wrote its stalls there (WOR-0341).</summary>
     public static void Init()
     {
+        if (_failed is not null) throw new InvalidOperationException("The test sandbox couldn't be set up: " + _failed.Message, _failed);
         if (_done) return;
         _done = true;
+        try { Setup(); _set = true; }
+        catch (Exception e) { _failed = e; throw; }
+    }
+
+    static void Setup()
+    {
         Repo = FindRepo();
         Root = Path.Combine(Repo, ".shots", "integration");
         Directory.CreateDirectory(Root);
@@ -36,6 +48,10 @@ public static class Sandbox
         ClearInherited();
         var appHome = Directory.CreateDirectory(Path.Combine(RunFolder, "_app")).FullName;
         Environment.SetEnvironmentVariable("DARG_HOME", appHome);
+        // the app's stalls.log and perf.log, set here rather than left to App to work out from DARG_HOME: test stalls
+        // (LeakTests, DargApp.Settle, TwoMachines.Git) landed in the real instance's stalls.log and skewed analyze.ps1 (WOR-0341)
+        StallWatch.Shared.LogFile = Path.Combine(appHome, "stalls.log");
+        PerfLog.Shared.LogFile = Path.Combine(appHome, "perf.log");
 
         // the person's own ~/.claude stays out of it: no real timings in the header, settings or CLAUDE.md read
         UserHome.Folder = Directory.CreateDirectory(Path.Combine(RunFolder, "_user")).FullName;
@@ -160,13 +176,22 @@ public static class Sandbox
         catch (IOException) { return "unknown"; }
     }
 
-    /// <summary>Throws unless the app's instance folder is inside the sandbox: a test must never reach the real one.</summary>
+    /// <summary>Throws unless the sandbox was set up whole and the app's instance folder, stalls.log and perf.log are inside
+    /// it: a test must never reach the real instance.</summary>
     public static void Check()
     {
+        if (!_set) throw new InvalidOperationException("The test sandbox wasn't set up" + (_failed is null ? "." : ": " + _failed.Message) + " Refusing to run.");
         var folder = Path.GetFullPath(InstanceConfig.Folder());
         if (!folder.StartsWith(Path.GetFullPath(Root), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The instance folder is {folder}, outside the test sandbox {Root}. Refusing to run.");
+        if ((Outside(StallWatch.Shared.LogFile) ?? Outside(PerfLog.Shared.LogFile)) is { } log)
+            throw new InvalidOperationException($"The app logs to {log}, outside the test sandbox's {RunFolder}. Refusing to run.");
     }
+
+    /// <summary>The log file if it is unset or outside <see cref="RunFolder"/>, else null.</summary>
+    public static string? Outside(string? log) =>
+        log is not null && Path.GetFullPath(log).StartsWith(Path.GetFullPath(RunFolder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? null : log ?? "(nowhere set)";
 
     static string FindRepo()
     {

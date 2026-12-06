@@ -45,6 +45,45 @@ public class SandboxTests
         Assert.False(next.Main.Usage.Visible, "the next test's header has no reading");
     }
 
+    // WOR-0341: the real instance's stalls.log held stalls whose stacks were LeakTests, DargApp.Settle and TwoMachines.Git
+    [AvaloniaFact]
+    public async Task The_apps_stalls_and_perf_logs_are_in_the_sandbox()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var run = Path.GetFullPath(Sandbox.RunFolder) + Path.DirectorySeparatorChar;
+        Assert.NotNull(StallWatch.Shared.LogFile);
+        Assert.NotNull(PerfLog.Shared.LogFile);
+        Assert.StartsWith(run, Path.GetFullPath(StallWatch.Shared.LogFile!), StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(run, Path.GetFullPath(PerfLog.Shared.LogFile!), StringComparison.OrdinalIgnoreCase);
+        // and a test changing DARG_HOME (each DargApp does) never moves them out of it
+        Assert.Equal(Path.Combine(Sandbox.RunFolder, "_app", "stalls.log"), StallWatch.Shared.LogFile);
+    }
+
+    // ...and an app whose logs point anywhere else (the real instance's, as a half set up sandbox left them) refuses to start
+    [AvaloniaFact]
+    public void A_log_outside_the_sandbox_refuses_the_test()
+    {
+        var stalls = StallWatch.Shared.LogFile;
+        var perf = PerfLog.Shared.LogFile;
+        var real = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Darg", "home");
+        try
+        {
+            StallWatch.Shared.LogFile = Path.Combine(real, "stalls.log");
+            Assert.Contains("stalls.log, outside", Assert.Throws<InvalidOperationException>(Sandbox.Check).Message);
+            StallWatch.Shared.LogFile = stalls;
+            PerfLog.Shared.LogFile = Path.Combine(real, "perf.log");
+            Assert.Contains("perf.log, outside", Assert.Throws<InvalidOperationException>(Sandbox.Check).Message);
+            PerfLog.Shared.LogFile = null;
+            Assert.Contains("(nowhere set)", Assert.Throws<InvalidOperationException>(Sandbox.Check).Message);
+            // a folder that only starts with the run folder's name is outside it too
+            PerfLog.Shared.LogFile = Sandbox.RunFolder.TrimEnd(Path.DirectorySeparatorChar) + "x" + Path.DirectorySeparatorChar + "perf.log";
+            Assert.Throws<InvalidOperationException>(Sandbox.Check);
+        }
+        finally { StallWatch.Shared.LogFile = stalls; PerfLog.Shared.LogFile = perf; }
+        Sandbox.Check();
+    }
+
     [AvaloniaFact]
     public void Every_inherited_darg_variable_is_cleared()
     {
