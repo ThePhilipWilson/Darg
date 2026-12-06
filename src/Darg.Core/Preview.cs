@@ -98,6 +98,8 @@ public sealed class DevServer : IDisposable
     public event Action<string>? UrlFound;
     public event Action<int>? Exited;
     public bool Running => !_process.HasExited;
+    /// <summary>The shell's process id, so a test can tell what it started from what other tests did.</summary>
+    internal int ProcessId => _process.Id;
     public string Log { get { lock (_log) return _log.ToString(); } }
 
     public DevServer(string command, string cwd)
