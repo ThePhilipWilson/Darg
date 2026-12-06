@@ -146,8 +146,10 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     {
         var at = DateTime.Now; // before the read: a save asked for after this may be missing from it
         var folders = _followFolders;
-        return (at, folders.ToDictionary(f => f, f => AgentStore.List(f), StringComparer.OrdinalIgnoreCase));
+        return (at, folders.ToDictionary(f => f, f => AgentStore.List(f, cache: _chatCache), StringComparer.OrdinalIgnoreCase));
     }
+    /// <summary>The chats last read (WOR-0320), so a chat's own saves read nothing back.</summary>
+    readonly StoreCache _chatCache = new();
 
     void Follow((DateTime At, Dictionary<string, List<AgentRecord>> ByFolder) read)
     {

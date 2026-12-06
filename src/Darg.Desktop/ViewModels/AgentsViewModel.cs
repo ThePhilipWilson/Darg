@@ -28,7 +28,7 @@ public partial class AgentsViewModel : ObservableObject
         MissingRepoText = MissingRepos.Say(MissingRepos.Of(project));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
-        foreach (var r in AgentStore.List(_store)) Add(new AgentViewModel(r, _store), select: false);
+        foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(r, _store), select: false);
         LoadWasRunning(); // WOR-0259: what was running when Darg last stopped, to restart
         // agents waiting to start when Darg last closed wait again, first asked first (WOR-0245)
         // once the agents cut off mid-turn have resumed (RefreshCards, as the boards are read), so they count; a project
@@ -58,8 +58,11 @@ public partial class AgentsViewModel : ObservableObject
     (DateTime, List<AgentRecord>) ReadStore()
     {
         var at = DateTime.Now; // before the read: a save asked for after this may be missing from it
-        return (at, AgentStore.List(_store));
+        return (at, AgentStore.List(_store, cache: _storeCache));
     }
+
+    /// <summary>The records last read (WOR-0320): a turn's saves read nothing back, and another machine's change reads that file alone.</summary>
+    readonly StoreCache _storeCache = new();
 
     void WatchStore()
     {

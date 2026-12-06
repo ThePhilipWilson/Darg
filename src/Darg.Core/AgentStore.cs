@@ -248,12 +248,34 @@ public static class AgentStore
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(tokens.Tokenise(r), Json));
+        // known before the move, so a read just after it never takes Darg's own save for another's; the stamp is of what
+        // this wrote, as the move keeps its size and time and a later write elsewhere changes them
+        var full = Path.GetFullPath(path);
+        if (FileStamp.Of(tmp) is { } stamp) Written[full] = (stamp, r.Clone());
+        else Written.TryRemove(full, out _);
         File.Move(tmp, path, overwrite: true); // never a half-written file
     }
+
+    // ---- Darg's own saves (WOR-0320): each agent saves its record several times a turn, and the store's watcher then
+    // read every record in the folder again. What Darg itself wrote is known by the file's size and time, as
+    // ProjectFile.TakeWritten knows its own writes by their text, so a StoreCache takes the record from here unread.
+
+    /// <summary>The records this process last wrote, by file, with the size and time each file was written with.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (FileStamp Stamp, AgentRecord Record)> Written =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The record Darg itself last wrote to <paramref name="file"/>, if the file still holds that write (a copy);
+    /// null when it wrote none there or the file has changed since. Taken once.</summary>
+    internal static AgentRecord? TakeWritten(string file, FileStamp stamp) =>
+        Written.TryRemove(Path.GetFullPath(file), out var mine) && mine.Stamp == stamp ? mine.Record.Clone() : null;
+
+    /// <summary>For tests: called with each record file actually read and parsed.</summary>
+    internal static Action<string>? OnRead;
 
     /// <summary>A saved record's file read with these roots; null if it won't read.</summary>
     public static AgentRecord? Read(string file, PathTokens tokens)
     {
+        OnRead?.Invoke(file);
         try { return JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(file), Json) is { Id.Length: > 0 } r ? tokens.Expand(r) : null; }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
@@ -261,7 +283,9 @@ public static class AgentStore
     /// <summary>The saved agents, newest first; a file that won't read is skipped, not fatal. Saves still waiting
     /// to be written (and the one being written) are listed as they will be, without waiting for the writer, which
     /// stays busy as long as agents keep saving (WOR-0232: waiting here froze the window for up to 10 s).</summary>
-    public static List<AgentRecord> List(string folder, PathTokens? tokens = null)
+    /// <param name="cache">Records already read from this folder (WOR-0320): a file whose size and time haven't changed since,
+    /// or that Darg itself last wrote, isn't read again. Null: every file is read.</param>
+    public static List<AgentRecord> List(string folder, PathTokens? tokens = null, StoreCache? cache = null)
     {
         // what's in the background first: a save written while the files are read is then in one or the other
         Dictionary<string, AgentRecord> pending = new(StringComparer.OrdinalIgnoreCase);
@@ -276,12 +300,15 @@ public static class AgentStore
         if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
         tokens ??= PathTokens.ForStore(folder);
         var name = FileName(folder);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var dir in Directory.GetDirectories(folder))
         {
             var full = Path.GetFullPath(Path.Combine(dir, name));
+            seen.Add(full);
             if (pending.ContainsKey(full) || deleted.Contains(full) || !File.Exists(full)) continue; // newer in hand, or going
-            if (Read(full, tokens) is { } r) list.Add(r);
+            if ((cache is null ? Read(full, tokens) : cache.Get(full, tokens)) is { } r) list.Add(r);
         }
+        cache?.KeepOnly(folder, seen);
         return list.OrderByDescending(r => r.Updated).ToList();
     }
 
@@ -334,6 +361,7 @@ public static class AgentStore
     static void DeleteFolder(string file)
     {
         var dir = Path.GetDirectoryName(file)!;
+        Written.TryRemove(Path.GetFullPath(file), out _);
         DargSync.Deleting(dir);
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -343,7 +371,7 @@ public static class AgentStore
     }
 
     /// <summary>The file is <c>folder/&lt;id&gt;/&lt;name&gt;</c>.</summary>
-    static bool In(string folder, string path) =>
+    internal static bool In(string folder, string path) =>
         string.Equals(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(path))), Key(folder), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A record handed out by <see cref="List"/> that is still waiting to be written: a copy, so a caller
@@ -422,5 +450,55 @@ public static class AgentStore
         Task writer;
         lock (Gate) writer = _writer;
         try { writer.Wait(timeout ?? TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
+    }
+}
+
+/// <summary>A file's size and last write time (UTC): what tells a record file changed without reading it.</summary>
+public readonly record struct FileStamp(long Length, DateTime WrittenUtc)
+{
+    public static FileStamp? Of(string path)
+    {
+        try
+        {
+            var f = new FileInfo(path);
+            return f.Exists ? new FileStamp(f.Length, f.LastWriteTimeUtc) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+}
+
+/// <summary>The records a follower of a store folder last read (WOR-0320), with each file's <see cref="FileStamp"/>, so
+/// <see cref="AgentStore.List"/> reads again only a file that changed and wasn't Darg's own save. One per follower (the
+/// Agents list, Fettle's chats); safe to use from the reading thread.</summary>
+public sealed class StoreCache
+{
+    readonly object _gate = new();
+    readonly Dictionary<string, (FileStamp Stamp, AgentRecord Record)> _files = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The record in <paramref name="file"/> (a copy the caller may change), read only if it changed since the last
+    /// time and isn't what Darg itself last wrote there; null if it won't read.</summary>
+    internal AgentRecord? Get(string file, PathTokens tokens)
+    {
+        if (FileStamp.Of(file) is not { } stamp)
+        {
+            lock (_gate) _files.Remove(file);
+            return null;
+        }
+        lock (_gate)
+            if (_files.TryGetValue(file, out var c) && c.Stamp == stamp) return c.Record.Clone();
+        var r = AgentStore.TakeWritten(file, stamp) ?? AgentStore.Read(file, tokens);
+        lock (_gate)
+        {
+            if (r is null) { _files.Remove(file); return null; }
+            _files[file] = (stamp, r);
+        }
+        return r.Clone();
+    }
+
+    /// <summary>Forget the files in <paramref name="folder"/> that weren't there this read.</summary>
+    internal void KeepOnly(string folder, HashSet<string> seen)
+    {
+        lock (_gate)
+            foreach (var f in _files.Keys.Where(f => AgentStore.In(folder, f) && !seen.Contains(f)).ToList()) _files.Remove(f);
     }
 }

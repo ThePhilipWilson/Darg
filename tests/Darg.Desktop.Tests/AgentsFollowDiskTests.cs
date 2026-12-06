@@ -78,6 +78,46 @@ public class AgentsFollowDiskTests
         Assert.Equal("", app.Crashes());
     }
 
+    /// <summary>WOR-0320: an agent's own saves through its turn read no other agent's record back (they read every one,
+    /// 111 files a time on Philip's machine), and another machine's change reads that file alone.</summary>
+    [AvaloniaFact]
+    public async Task A_turn_ending_reads_no_other_agents_file_and_a_change_from_elsewhere_reads_only_that_one()
+    {
+        using var app = DargApp.Make();
+        var store = AgentStore.Folder("proj", app.Home);
+        var then = DateTime.Now.AddHours(-1);
+        string[] others = ["other-1", "other-2", "other-3", "other-4"];
+        for (var i = 0; i < others.Length; i++) Arrive(store, AgentStore.AgentFile, others[i], "Other agent " + i, then.AddMinutes(-i), "Old reply.", app.Repo);
+        await app.Start();
+        var agents = app.Agents;
+        Assert.All(others, id => Assert.NotNull(agents.Find(id)));
+
+        var mine = Path.GetFullPath(store);
+        var reads = new List<string>();
+        void Count(string f) { if (f.StartsWith(mine, StringComparison.OrdinalIgnoreCase)) lock (reads) reads.Add(Path.GetFileName(Path.GetDirectoryName(f))!); }
+        AgentStore.OnRead += Count;
+        try
+        {
+            var follows = 0;
+            agents.StoreFollowed += _ => follows++;
+            var live = agents.Start("say hi", name: "Live agent", purpose: AgentPurposes.Chat);
+            await app.Until(() => live.State == AgentState.Idle, "the agent's turn to end");
+            AgentStore.Flush();
+            await Task.Delay(AgentsViewModel.FollowAfter * 3); // the watcher's read of its saves lands
+            await agents.FollowNow();
+            lock (reads) Assert.DoesNotContain(reads, id => others.Contains(id));
+            lock (reads) reads.Clear();
+
+            // another machine's change to one record is read, that file alone
+            Arrive(store, AgentStore.AgentFile, "other-2", "Other agent, carried on elsewhere", DateTime.Now, "New reply.", app.Repo);
+            await app.Until(() => agents.Find("other-2")?.Items.OfType<TextItem>().Any(t => t.Text == "New reply.") == true, "the changed record to be read again", 10);
+            await agents.FollowNow();
+            lock (reads) Assert.Equal(["other-2"], reads.Distinct());
+        }
+        finally { AgentStore.OnRead -= Count; }
+        Assert.Equal("", app.Crashes());
+    }
+
     [AvaloniaFact]
     public async Task Fettle_chats_follow_records_added_changed_and_deleted_on_disk()
     {
