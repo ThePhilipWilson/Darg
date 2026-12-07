@@ -145,6 +145,18 @@ public class RunningAgentsTests : IDisposable
     }
 
     [Fact]
+    public void A_burst_is_written_by_a_thread_of_its_own_not_a_pool_thread()
+    {
+        // WOR-0379: on the pool, a loaded machine (a full suite beside another) gave the loop a thread 10 s and more late
+        bool? onPool = null;
+        using var wrote = new ManualResetEventSlim();
+        var writer = new BurstWriter(() => { onPool = Thread.CurrentThread.IsThreadPoolThread; wrote.Set(); }, TimeSpan.FromMilliseconds(20));
+        writer.Ask();
+        Assert.True(wrote.Wait(TimeSpan.FromSeconds(30)), "never written");
+        Assert.False(onPool);
+    }
+
+    [Fact]
     public void A_write_another_program_holds_up_is_tried_again()
     {
         // WOR-0379: a failed write was dropped until something else changed

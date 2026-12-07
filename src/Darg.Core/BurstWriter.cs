@@ -1,7 +1,7 @@
 namespace Darg.Core;
 
 /// <summary>Writes a file once per burst of changes, from one thread at a time (WOR-0326): <see cref="Ask"/> says something
-/// changed, and the write runs on a pool thread <see cref="Quiet"/> after the first ask of a burst, taking in every ask made
+/// changed, and the write runs on a thread of its own <see cref="Quiet"/> after the first ask of a burst, taking in every ask made
 /// meanwhile; an ask made while it writes makes one more write after it. Never two writes at once, so the write itself
 /// needs no lock against another of its own. Ten agents ending their turns together used to rewrite running-agents.json
 /// five times each, and usage.json from each agent's reader thread at once.</summary>
@@ -14,8 +14,8 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
     /// <summary>Held for each write, so the loop's and a <see cref="Flush"/>'s never overlap. Taken before <see cref="_gate"/>.</summary>
     readonly object _writing = new();
     readonly object _gate = new();
-    bool _asked, _running;
-    TaskCompletionSource _now = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary><see cref="_flushed"/>: a Flush has been asked during this loop, so it waits out no more quiet time.</summary>
+    bool _asked, _running, _flushed;
     int _writes;
 
     public TimeSpan Quiet { get; } = quiet ?? DefaultQuiet;
@@ -48,8 +48,11 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
             _asked = true;
             if (_running) return;
             _running = true;
-            _now = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = Task.Run(Loop);
+            _flushed = false;
+            // WOR-0379: a thread of its own for the burst, not the pool. With a full suite beside another the pool gave the
+            // loop a thread 10 s and more late (the app's pool fills the same way, WOR-0331), so a burst, or a write tried
+            // again, landed long after it was asked for. One thread per burst, a few a minute, costs next to nothing.
+            new Thread(Loop) { IsBackground = true, Name = "BurstWriter" }.Start();
         }
     }
 
@@ -65,7 +68,8 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
         {
             lock (_gate)
             {
-                _now.TrySetResult(); // the loop needn't wait out its quiet time: it will find nothing asked and end
+                _flushed = true; // the loop needn't wait out its quiet time: it will find nothing asked and end
+                Monitor.PulseAll(_gate);
                 if (!_asked) return;
                 _asked = false;
             }
@@ -74,13 +78,16 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
         finally { Monitor.Exit(_writing); }
     }
 
-    async Task Loop()
+    void Loop()
     {
         while (true)
         {
-            Task now;
-            lock (_gate) now = _now.Task;
-            await Task.WhenAny(Task.Delay(Quiet), now).ConfigureAwait(false);
+            lock (_gate)
+            {
+                var until = Environment.TickCount64 + (long)Quiet.TotalMilliseconds;
+                while (!_flushed && until - Environment.TickCount64 is var left and > 0)
+                    Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
+            }
             lock (_writing)
             {
                 lock (_gate)
