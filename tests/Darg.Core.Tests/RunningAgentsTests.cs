@@ -112,8 +112,9 @@ public class RunningAgentsTests : IDisposable
             }
             run.Running(Entry(id, session: "s-last"));
         });
-        // written by itself once the burst is over, as in the app (waited for, not slept: a loaded pool runs it late)
-        Assert.True(SpinWait.SpinUntil(() => run.RunningWrites > 0, TimeSpan.FromSeconds(10)), "never written");
+        // written by itself once the burst is over, as in the app (waited for, not slept: a loaded pool runs it late; WOR-0379:
+        // a full suite beside another took over 10 s to give the writer's loop a pool thread)
+        Assert.True(SpinWait.SpinUntil(() => run.RunningWrites > 0, TimeSpan.FromSeconds(60)), "never written");
         Thread.Sleep(BurstWriter.DefaultQuiet * 2); // room for any write a burst would wrongly add
         Assert.InRange(run.RunningWrites, 1, 2);
         Assert.Equal(0, run.WasWrites); // nothing in it changed: not written again
