@@ -475,7 +475,8 @@ public class DecisionTests
         var card = app.Card("voice mode", BoardStore.AttentionName, Body(Decision()));
         await app.Start();
 
-        var held = new FileStream(FileOf(app, card), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        // held as a reader holds it (a board pass's ReadAllText): other readers go on, a write is refused
+        var held = new FileStream(FileOf(app, card), FileMode.Open, FileAccess.Read, FileShare.Read);
         var let = Task.Run(async () => { await Task.Delay(700); held.Dispose(); });
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Still fails", notes = "the box said no sound" });
         await let;

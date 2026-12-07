@@ -14,7 +14,8 @@ public class HeldFileTests : IDisposable
     [Fact]
     public void A_write_to_a_file_held_for_a_moment_lands_once_it_is_let_go()
     {
-        var held = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        // held as a board pass reading it holds it: reads go on, the write is refused
+        var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var let = Task.Run(async () => { await Task.Delay(400); held.Dispose(); });
 
         HeldFile.Retry(() => QaNotes.Add(FilePath, "still fails", new DateTime(2026, 12, 7, 10, 0, 0)), TimeSpan.FromSeconds(10));
