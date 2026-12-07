@@ -38,7 +38,22 @@ public sealed class RepoTests
     public void Branch_names(string head, string branch) => Assert.Equal(branch, Repo.ParseStatus(head + "\0").Branch);
 
     [Fact]
-    public void Status_of_this_repo_has_a_branch() => Assert.False(string.IsNullOrEmpty(Repo.Status(ThisRepo()).Branch));
+    public void Status_of_a_real_repo_has_its_branch()
+    {
+        // a repo of its own with one file (WOR-0395): `git status --untracked-files=all` over this whole worktree ran
+        // past Repo's 30 s on a disk busy with other suites, which is no answer about the parse
+        var dir = Directory.CreateTempSubdirectory("darg-repostatus-").FullName;
+        try
+        {
+            foreach (var args in new[] { new[] { "init", "-q", "-b", "trunk" }, ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"] })
+                Assert.True(GitRunner.Run(dir, args).Ok);
+            File.WriteAllText(Path.Combine(dir, "new.txt"), "x");
+            var s = Repo.Status(dir);
+            Assert.Equal("trunk", s.Branch);
+            Assert.Equal("??", s.Changed["new.txt"]);
+        }
+        finally { try { Directory.Delete(dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    }
 
     [Fact]
     public void Binary_and_big_files_are_refused_with_a_reason()

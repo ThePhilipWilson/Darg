@@ -140,7 +140,7 @@ public sealed class UpdaterTests : IDisposable
         {
             Thread.Sleep(pause);
             using var run = Process.Start(new ProcessStartInfo(pwsh, $"-NoProfile -NonInteractive -File \"{file}\"") { CreateNoWindow = true, UseShellExecute = false })!;
-            Assert.True(run.WaitForExit(90_000), "the helper ran past 90 s");
+            Assert.True(run.WaitForExit(180_000), "the helper ran past 3 minutes");
             if (!StartFailure.Is(run.ExitCode, "", "")) return;
         }
     }

@@ -50,13 +50,18 @@ static class FastGit
     {
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GIT_CONFIG_SYSTEM"))) return;
         var lines = new List<string>();
-        if (SystemFile() is { } system) lines.AddRange(["[include]", $"\tpath = {system.Replace('\\', '/')}"]);
+        var (answered, system) = SystemFile();
+        if (system is not null) lines.AddRange(["[include]", $"\tpath = {system.Replace('\\', '/')}"]);
         lines.AddRange(Settings);
         var text = string.Join("\n", lines) + "\n";
         var dir = Path.Combine(Path.GetTempPath(), "darg-tests-git");
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "gitconfig");
-        if (!File.Exists(file) || File.ReadAllText(file) != text)
+        // WOR-0395: a git that gave no answer (Windows couldn't start it, or it ran past its time on a loaded machine)
+        // says nothing about the system config, so the file every run on the machine shares isn't written without its
+        // include: it stays as an earlier run wrote it
+        var keep = !answered && File.Exists(file);
+        if (!keep && (!File.Exists(file) || File.ReadAllText(file) != text))
         {
             var temp = $"{file}.{Environment.ProcessId}.tmp";
             File.WriteAllText(temp, text);
@@ -67,19 +72,18 @@ static class FastGit
         Environment.SetEnvironmentVariable("GIT_CONFIG_SYSTEM", file);
     }
 
-    /// <summary>The system config git reads now (its first <c>--show-origin</c> line), null when there is none.</summary>
-    static string? SystemFile()
+    /// <summary>The system config git reads now (its first <c>--show-origin</c> line), null when there is none; and
+    /// whether git answered at all. Run through <see cref="GitRunner"/>, which runs again a git Windows couldn't start
+    /// (WOR-0395).</summary>
+    internal static (bool Answered, string? File) SystemFile()
     {
-        var psi = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var a in new[] { "config", "--system", "--list", "--show-origin" }) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEndAsync();
-        _ = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch (Exception) { } return null; }
-        var first = output.Result.Split('\n').FirstOrDefault() ?? "";
-        if (!first.StartsWith("file:", StringComparison.Ordinal)) return null;
+        var r = GitRunner.Run(Path.GetTempPath(), TimeSpan.FromSeconds(60), "config", "--system", "--list", "--show-origin");
+        // -1: ran past its time, or no git to start
+        if (r.Code == -1 || StartFailure.Is(r.Code, r.Output, r.Error)) return (false, null);
+        var first = r.Output.Split('\n').FirstOrDefault() ?? "";
+        if (!first.StartsWith("file:", StringComparison.Ordinal)) return (true, null);
         var tab = first.IndexOf('\t');
         var file = tab < 0 ? first[5..] : first[5..tab];
-        return File.Exists(file) ? file : null;
+        return (true, File.Exists(file) ? file : null);
     }
 }

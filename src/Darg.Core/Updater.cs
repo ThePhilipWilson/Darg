@@ -192,7 +192,8 @@ public static class Updater
         sb.AppendLine("  Start-Sleep -Seconds $pause");
         sb.AppendLine($"  try {{ $app = Start-Process -FilePath {Q(exe)}{argList} -WorkingDirectory {Q(Path.GetDirectoryName(exe) ?? install)}{window} -PassThru }} catch {{ continue }}");
         // its handle taken at once, or a process that has already ended has no exit code to read
-        sb.AppendLine("  try { $null = $app.Handle; $died = $app.WaitForExit(5000) -and ($app.ExitCode -lt 0 -or $app.ExitCode -gt 255) } catch { $died = $false }");
+        // 30 s: the helper is hidden and outlives Darg anyway, and a Store pwsh took over 5 s just to start on a loaded machine
+        sb.AppendLine("  try { $null = $app.Handle; $died = $app.WaitForExit(30000) -and ($app.ExitCode -lt 0 -or $app.ExitCode -gt 255) } catch { $died = $false }");
         sb.AppendLine("  if ($died) { continue }");
         sb.AppendLine("  break");
         sb.AppendLine("}");
