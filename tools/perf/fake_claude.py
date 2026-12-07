@@ -69,7 +69,7 @@ on 2.1.326): from the conversation file's last "cost-state" line, which is writt
 (its stdin closed), so a process killed (Darg closing, a crash) leaves none and the next resume carries on from an older
 one, or from nothing.
 """
-import json, os, re, subprocess, sys, threading, time
+import base64, json, os, re, subprocess, sys, threading, time
 
 args = sys.argv[1:]
 lock = threading.Lock()
@@ -492,7 +492,11 @@ for line in sys.stdin:
     elif m.get("type") == "user":
         content = m["message"]["content"]
         text = content if isinstance(content, str) else "".join(c.get("text", "") for c in content if isinstance(c, dict))
-        log("message", text=text)
+        # the pictures sent with it (WOR-0400), as the media type and size of each image block
+        images = [] if isinstance(content, str) else [
+            {"media_type": (c.get("source") or {}).get("media_type"), "bytes": len(base64.b64decode((c.get("source") or {}).get("data") or ""))}
+            for c in content if isinstance(c, dict) and c.get("type") == "image"]
+        log("message", text=text, images=images)
         remember("user", text)
         threading.Thread(target=work, args=(text,), daemon=True).start()
 

@@ -54,7 +54,11 @@ public partial class AgentsView : UserControl
         FindPrevious.Click += (_, _) => Find.Previous();
         FindClose.Click += (_, _) => CloseFind();
         Find.Changed += () => FindCount.Text = Find.Search.Text;
+        Pictures = new PictureInput(ComposeBox, SendArea, AttachPicture, () => _vm?.Shown);
     }
+
+    /// <summary>Pictures pasted, dropped or picked into the send box (WOR-0400).</summary>
+    public PictureInput Pictures { get; }
 
     /// <summary>Ctrl+F: opens the search bar over the chat (or takes focus back to it), its words selected.</summary>
     public void OpenFind()

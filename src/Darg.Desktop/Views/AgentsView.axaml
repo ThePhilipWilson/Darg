@@ -285,10 +285,30 @@
       </StackPanel>
       </Panel>
 
-      <Border Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">
+      <!-- pictures paste (Ctrl+V), drop or 📎 into the box and go with the next message (WOR-0400) -->
+      <Border x:Name="SendArea" Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10"
+              DragDrop.AllowDrop="True">
         <!-- greyed while it runs on the other machine (AGE-0006), saying why -->
         <DockPanel IsEnabled="{Binding CanCompose}">
+          <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}" Margin="0,0,0,8"
+                        AutomationProperties.Name="Attached pictures">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AttachedImage">
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Margin="0,0,8,0" Padding="4" ToolTip.Tip="{Binding Path}">
+                  <Panel>
+                    <Image Source="{Binding Thumbnail}" Height="64" MaxWidth="160" Stretch="Uniform"/>
+                    <Button Content="✕" Padding="5,0" MinHeight="0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Command="{Binding $parent[ItemsControl].((vm:AgentViewModel)DataContext).RemoveAttachmentCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="Remove picture" ToolTip.Tip="Don't send this picture"/>
+                  </Panel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <Button DockPanel.Dock="Right" Classes="primary" Content="Send" Command="{Binding SendCommand}" Margin="8,0,0,0" VerticalAlignment="Bottom"/>
+          <Button x:Name="AttachPicture" DockPanel.Dock="Right" Content="📎" Margin="8,0,0,0" VerticalAlignment="Bottom"
+                  AutomationProperties.Name="Attach a picture" ToolTip.Tip="Attach a picture to the message (or paste one with Ctrl+V, or drop it here)"/>
           <Button DockPanel.Dock="Right" Content="✗ Mistake" Command="{Binding MistakeCommand}" Margin="8,0,0,0" VerticalAlignment="Bottom"
                   IsVisible="{Binding MistakeLogFile, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="Log a mistake"
                   ToolTip.Tip="The agent's last reply was a mistake: it writes an entry in the project's mistake log (Mistakes in the rail). What you've typed says what was wrong; leave it empty and the agent works it out or asks."/>

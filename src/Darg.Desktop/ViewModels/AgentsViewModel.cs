@@ -187,6 +187,7 @@ public partial class AgentsViewModel : ObservableObject
     void Replace(AgentViewModel old, AgentRecord r)
     {
         var fresh = new AgentViewModel(r, _store) { Compose = old.Compose, Unseen = old.Unseen };
+        foreach (var a in old.Attachments) fresh.Attachments.Add(a); // pictures waiting in the box stay too (WOR-0400)
         fresh.ArrivedFromDisk();
         Wire(fresh);
         old.Gone = true; // the old copy never saves over the new one
@@ -1929,7 +1930,7 @@ public partial class AgentViewModel : ObservableObject
     /// they wait with it.</summary>
     void SendAfter(List<string> held)
     {
-        if (_session is { } session) foreach (var m in held) session.Send(m);
+        if (_session is { } session) foreach (var m in held) Deliver(session, m);
         else _bringingIn?.AddRange(held);
     }
 
@@ -1942,7 +1943,7 @@ public partial class AgentViewModel : ObservableObject
         if (effort != _runEffort) session.SetEffort(effort ?? AgentChoices.Default);
         (_runModel, _runEffort) = (model, effort);
         NoteTokenSaver(model, effort);
-        foreach (var m in messages) session.Send(m); // after the set_model and apply_flag_settings: stdin is written in order
+        foreach (var m in messages) Deliver(session, m); // after the set_model and apply_flag_settings: stdin is written in order
         TurnBegins("Starting…");
         State = AgentState.Starting;
     }
@@ -1984,7 +1985,7 @@ public partial class AgentViewModel : ObservableObject
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(sent); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(sent); return; } // its conversation is being copied in: goes after the resume
         if (_session is null) { Resume(sent); return; }
-        _session.Send(sent);
+        Deliver(_session, sent);
         TurnBegins("Thinking…");
         State = AgentState.Working;
     }
@@ -2238,7 +2239,7 @@ public partial class AgentViewModel : ObservableObject
             session.Event += inbox.Add;
             if (message is not null)
             {
-                session.Send(message); // queued: it never waits for claude to read (WOR-0076)
+                Deliver(session, message); // queued: it never waits for claude to read (WOR-0076)
                 TurnBegins("Starting…");
             }
             State = AgentState.Starting;
@@ -2727,12 +2728,83 @@ public partial class AgentViewModel : ObservableObject
 
     static string Last(string s) => string.Join(" ", s.Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(3));
 
+    /// <summary>Writes a message to the session with the pictures it names (WOR-0400, <see cref="MessageImages"/>), so
+    /// one held, resumed or carried on still brings its pictures.</summary>
+    static void Deliver(AgentSession session, string text) => session.Send(text, MessageImages.In(text));
+
+    /// <summary>Pictures pasted, picked or dropped into the send box (WOR-0400), sent with the next message.</summary>
+    public ObservableCollection<AttachedImage> Attachments { get; } = [];
+    public bool HasAttachments => Attachments.Count > 0;
+
+    /// <summary>A picture file picked or dropped: attached as it is, or as a PNG copy in the agent's folder when Claude
+    /// wouldn't take it as it is (another kind, or too big to send). False, and a note, when it isn't a picture.</summary>
+    public bool Attach(string path)
+    {
+        Bitmap? image = null;
+        try { image = new Bitmap(path); }
+        catch (Exception)
+        {
+            Items.Add(new NoteItem($"Not attached: {Path.GetFileName(path)} isn't a picture.", true));
+            return false;
+        }
+        using (image)
+        {
+            long size;
+            try { size = new FileInfo(path).Length; } catch (Exception) { size = long.MaxValue; }
+            var tooBig = size > AttachedImage.MaxBytes || Math.Max(image.PixelSize.Width, image.PixelSize.Height) > AttachedImage.MaxSide;
+            if (MessageImages.IsImage(path) && !tooBig) return Add(path.Replace('\\', '/'));
+            return AttachBitmap(image);
+        }
+    }
+
+    /// <summary>A picture from the clipboard (or a drop that carried no file): written as a PNG into the agent's own
+    /// previews/ folder, scaled down to what Claude reads whole, and attached.</summary>
+    public bool AttachBitmap(Bitmap image)
+    {
+        try
+        {
+            var path = MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now);
+            var (w, h) = (image.PixelSize.Width, image.PixelSize.Height);
+            var scale = Math.Min(1.0, AttachedImage.MaxSide / (double)Math.Max(1, Math.Max(w, h)));
+            if (scale < 1)
+            {
+                using var small = image.CreateScaledBitmap(new Avalonia.PixelSize(Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale))));
+                small.Save(path);
+            }
+            else image.Save(path);
+            return Add(path);
+        }
+        catch (Exception e)
+        {
+            Items.Add(new NoteItem($"Couldn't attach the picture: {e.Message}", true));
+            return false;
+        }
+    }
+
+    bool Add(string path)
+    {
+        if (Attachments.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase))) return true;
+        Attachments.Add(new AttachedImage(path, AttachedImage.Thumb(path)));
+        OnPropertyChanged(nameof(HasAttachments));
+        return true;
+    }
+
+    [RelayCommand]
+    void RemoveAttachment(AttachedImage? a)
+    {
+        if (a is null || !Attachments.Remove(a)) return;
+        OnPropertyChanged(nameof(HasAttachments));
+    }
+
     [RelayCommand]
     void Send()
     {
-        var text = Compose.Trim();
-        if (text.Length == 0) return;
+        var typed = Compose.Trim();
+        if (typed.Length == 0 && Attachments.Count == 0) return;
         if (RunningOn is { } busy) { Activity = busy; return; } // the box is greyed; what's typed stays (AGE-0006)
+        var text = MessageImages.With(typed.Length == 0 ? "What do you make of this picture?" : typed, Attachments.Select(a => a.Path));
+        Attachments.Clear();
+        OnPropertyChanged(nameof(HasAttachments));
         Compose = "";
         if (Wrap is not null) { Say(text, Wrap(text)); return; } // a Bench chat: it hears where Philip is
         _autoResumed = false; // the person's own turn: cut off, it is resumed again (WOR-0221)
@@ -2741,7 +2813,7 @@ public partial class AgentViewModel : ObservableObject
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(text); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(text); return; } // its conversation is being copied in: goes after the resume
         if (_session is null) { Resume(text); return; } // a saved agent (or one whose session ended): carry on
-        _session.Send(text);
+        Deliver(_session, text);
         TurnBegins("Thinking…");
         State = AgentState.Working;
     }
@@ -2937,7 +3009,33 @@ public sealed partial class CardDecisionItem : TranscriptItem
 public abstract class TranscriptItem : ObservableObject;
 public interface IPending { bool Pending { get; } }
 
-public sealed class UserItem(string text) : TranscriptItem { public string Text { get; } = text; }
+public sealed class UserItem(string text) : TranscriptItem
+{
+    public string Text { get; } = text;
+    /// <summary>What was typed, without the lines naming the pictures sent with it (WOR-0400).</summary>
+    public string Words => MessageImages.Words(Text);
+    public bool HasWords => Words.Length > 0;
+    /// <summary>The pictures sent with it that are here, as thumbnails; read once, when first drawn.</summary>
+    public IReadOnlyList<Bitmap> Pictures => _pictures ??= MessageImages.In(Text).Select(AttachedImage.Thumb).OfType<Bitmap>().ToList();
+    IReadOnlyList<Bitmap>? _pictures;
+}
+
+/// <summary>A picture waiting in the send box (WOR-0400): its file and a thumbnail.</summary>
+public sealed record AttachedImage(string Path, Bitmap? Thumbnail)
+{
+    /// <summary>Past these a picture is sent as a scaled PNG copy: Claude takes 5 MB of base64 at most, and reads 1568
+    /// pixels on the long side.</summary>
+    public const long MaxBytes = 3_500_000;
+    public const int MaxSide = 1568;
+
+    public string Name => System.IO.Path.GetFileName(Path);
+
+    public static Bitmap? Thumb(string path)
+    {
+        try { using var s = File.OpenRead(path); return Bitmap.DecodeToHeight(s, 120); }
+        catch (Exception) { return null; }
+    }
+}
 /// <summary>A reply of the agent's. While it is being written (WOR-0234) it is <see cref="Partial"/>: its text grows as
 /// it streams, and the whole message replaces it when that lands; a partial one is never saved.</summary>
 public sealed partial class TextItem(string text) : TranscriptItem
