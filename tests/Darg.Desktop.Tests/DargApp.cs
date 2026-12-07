@@ -384,10 +384,20 @@ public sealed class DargApp : IDisposable
     /// <summary>Delete the last run's folder; git keeps its objects read-only, which Directory.Delete refuses.</summary>
     static void Wipe(string folder)
     {
-        if (!Directory.Exists(folder)) return;
-        foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-            File.SetAttributes(f, FileAttributes.Normal);
-        Directory.Delete(folder, true);
+        // A theory's cases share a folder: the case before may still be letting go of files in it (its agents'
+        // processes ending), so a held file is waited out for a few seconds rather than failing the next case.
+        for (var tries = 0; ; tries++)
+        {
+            if (!Directory.Exists(folder)) return;
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(f, FileAttributes.Normal);
+                Directory.Delete(folder, true);
+                return;
+            }
+            catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && tries < 50) { Thread.Sleep(200); }
+        }
     }
 
     /// <summary>The project's repo as every test starts it (a README, one commit), made once a run and copied into each
