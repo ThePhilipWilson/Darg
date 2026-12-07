@@ -57,7 +57,7 @@ public class PluginsTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var folder = Plugin("echo", """{"name": "Echo", "command": "cmd /c run.cmd"}""");
         File.WriteAllText(Path.Combine(folder, "run.cmd"),
-            "@echo off\r\nif \"%1\"==\"wait\" (echo waiting & waitfor /t 30 dargneverfires >nul 2>&1 & exit /b 0)\r\necho first %1\r\necho second %2\r\necho oops 1>&2\r\nexit /b 3\r\n");
+            "@echo off\r\nif \"%1\"==\"wait\" (echo waiting & waitfor /t 30 %2 >nul 2>&1 & exit /b 0)\r\necho first %1\r\necho second %2\r\necho oops 1>&2\r\nexit /b 3\r\n");
         var runner = new PluginRunner();
         var plugin = PluginStore.Load(folder);
 
@@ -72,9 +72,12 @@ public class PluginsTests : IDisposable
         Assert.Contains("oops", errors);
         Assert.Equal(["second \"b c\""], job.Read(1).Lines);
 
-        var slow = runner.Start(plugin, ["wait"]);
+        // WOR-0380: a signal name of this run's own. waitfor on a name another process already waits on
+        // (this test in a second suite beside this one) fails at once, so the run ended before Stop.
+        var slow = runner.Start(plugin, ["wait", "darg" + Guid.NewGuid().ToString("N")]);
         await Until(() => slow.Read(0).Lines.Count > 0);
-        Assert.True(runner.Stop(slow.Id));
+        Assert.False(slow.Done, $"the waiting run ended by itself, exit {slow.Read(0).Exit}");
+        Assert.True(runner.Stop(slow.Id), "Stop found the waiting run still going");
         await Until(() => slow.Done);
         Assert.False(runner.Stop(slow.Id));
     }
