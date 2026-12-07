@@ -10,6 +10,10 @@ namespace Darg.Desktop.Tests;
 /// are in, as any agent stops.</summary>
 public class InstanceCapTests
 {
+    /// <summary>How long a fake agent may take to start: its Python process took 30 s to come up on a machine running three
+    /// other suites, so the 30 s default timed out before any cap was in play.</summary>
+    const int Slow = 90;
+
     [AvaloniaFact]
     public async Task A_third_agent_in_a_second_project_waits_on_the_instance_cap_and_starts_when_one_stops()
     {
@@ -18,6 +22,17 @@ public class InstanceCapTests
         {
             using var app = DargApp.Make();
             app.AddProject("other", "Other");
+            // a rule picks the chats' model, so no Haiku start (slow on a loaded machine) sits between Start and at work
+            File.WriteAllText(ModelProfiles.FilePath(app.Home), """
+                # Model profiles
+                Ask Haiku: no
+
+                ## Fast
+                Model: sonnet
+
+                ## Rules
+                - kind: chat -> Fast
+                """);
             await app.Start();
             AgentsViewModel Agents(string id) => app.Main.Projects.First(p => p.Config.Id == id).Agents!;
             var proj = Agents("proj");
@@ -33,10 +48,10 @@ public class InstanceCapTests
 
             using var one = app.HoldTurns(name: "one");
             var first = await Start("proj", "First chat.");
-            await app.Until(() => first.State == AgentState.Working, "the first agent to be at work");
+            await app.Until(() => first.State == AgentState.Working, "the first agent to be at work", Slow);
             using var two = app.HoldTurns(name: "two");
             var second = await Start("proj", "Second chat.");
-            await app.Until(() => second.State == AgentState.Working, "the second agent to be at work");
+            await app.Until(() => second.State == AgentState.Working, "the second agent to be at work", Slow);
             using var three = app.HoldTurns(name: "three");
 
             // the third, in the other project (which has no cap of its own), waits on the instance's cap
@@ -55,13 +70,13 @@ public class InstanceCapTests
 
             // one of the first two stops: the third starts, the fourth still waits
             one.Release();
-            await app.Until(() => third.State == AgentState.Working, "the other project's waiting agent to start once one stopped");
+            await app.Until(() => third.State == AgentState.Working, "the other project's waiting agent to start once one stopped", Slow);
             Assert.True(fourth.IsPending);
             Assert.Contains("instance's most at once is 2", fourth.Activity);
 
             // no limit: the fourth starts too
             Assert.Contains("no limit", await app.Api("max-agents", new { max = 0 }));
-            await app.Until(() => !fourth.IsPending, "the last waiting agent to start once the instance's cap was taken off");
+            await app.Until(() => !fourth.IsPending, "the last waiting agent to start once the instance's cap was taken off", Slow);
             Assert.Empty(proj.Pending);
             Assert.Equal("", app.Crashes());
         }
