@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -92,15 +91,21 @@ public sealed class ReportCacheTests : IDisposable
     }
 
     [Fact]
-    public void A_cards_blockers_reports_in_a_folder_of_400_take_well_under_200_ms()
+    public void A_cards_blockers_reports_in_a_folder_of_400_open_only_their_own_files_and_none_asked_again()
     {
+        // WOR-0376: bounded by files opened, not by the clock, which a loaded machine's other suites stretched past 200 ms
         Fill();
-        var watch = Stopwatch.StartNew();
+        var cards = new[] { "WOR-0003", "WOR-0004", "WOR-0005", "T-1" };
         // what a card agent's prompt asks for, one blocker at a time (BlockedStart.PromptLines' newestReport)
-        foreach (var card in new[] { "WOR-0003", "WOR-0004", "WOR-0005", "T-1" }) Assert.NotEmpty(CardIndex.ReportsFor(_reports, card));
-        watch.Stop();
-        Assert.True(watch.ElapsedMilliseconds < 200, $"took {watch.ElapsedMilliseconds} ms");
-        Assert.True(_opened.Count < 40, $"opened {_opened.Count} files");
+        foreach (var card in cards) Assert.NotEmpty(CardIndex.ReportsFor(_reports, card));
+        // each WOR card's five, T-1's four (not T-10's), and the two named by hand, each opened once: 21 of the 408
+        Assert.Equal(21, _opened.Count);
+        Assert.Equal(21, _opened.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        // asked again with nothing changed, as each blocker's newest report is for every agent's prompt: nothing opened
+        _opened.Clear();
+        foreach (var card in cards) Assert.NotEmpty(CardIndex.ReportsFor(_reports, card));
+        Assert.Empty(_opened);
     }
 
     [Fact]
