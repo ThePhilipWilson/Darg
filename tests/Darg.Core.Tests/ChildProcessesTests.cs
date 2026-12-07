@@ -312,32 +312,85 @@ public class ChildProcessesTests
     {
         if (!OperatingSystem.IsWindows() || !File.Exists(GitBash)) return;
         var dir = Directory.CreateTempSubdirectory("darg-stray-").FullName;
+        var looks = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        ChildProcesses.StrayLooked = s => looks.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {s}");
+        string Looks() => "\nlooks:\n" + string.Join("\n", looks);
         var (expiredSession, expiredGroup) = Session(dir, "expired");
         var (liveSession, liveGroup) = Session(dir, "live");
         Process? expiredTail = null, liveTail = null;
         try
         {
             (var expiredBash, expiredTail) = MonitorIn(expiredGroup, dir, "expired");
-            (_, liveTail) = MonitorIn(liveGroup, dir, "live");
+            (var liveBash, liveTail) = MonitorIn(liveGroup, dir, "live");
             Thread.Sleep(2500); // a look or two with both live: neither is a stray
-            Assert.False(expiredTail.HasExited);
-            Assert.False(liveTail.HasExited);
+            Assert.True(!expiredTail.HasExited, $"the expired Monitor's tail {expiredTail.Id} ended while its bash {expiredBash.Id} ran (bash exited: {expiredBash.HasExited}){Looks()}");
+            Assert.True(!liveTail.HasExited, $"the live Monitor's tail {liveTail.Id} ended while its bash {liveBash.Id} ran (bash exited: {liveBash.HasExited}){Looks()}");
 
             expiredBash.Kill(entireProcessTree: true); // as Claude Code ends an expired Monitor's Bash call
             expiredBash.WaitForExit(5000);
 
             // a look a second, but each look runs Git Bash's ps, which a loaded machine can hold up to its 10 s timeout
             // (WOR-0369); without the stray look it never ends at all
-            Assert.True(expiredTail.WaitForExit(30_000), "the expired Monitor's tail -f is still running");
-            Assert.False(expiredSession.HasExited); // the session runs on
+            Assert.True(expiredTail.WaitForExit(30_000), "the expired Monitor's tail -f is still running" + Looks());
+            Assert.True(!expiredSession.HasExited, "the expired Monitor's session ended" + Looks()); // the session runs on
             Thread.Sleep(2500); // more looks
-            Assert.False(liveTail.HasExited); // a stage whose bash is alive is never ended
+            Assert.True(!liveTail.HasExited, $"the live Monitor's tail {liveTail.Id} ended while its bash {liveBash.Id} ran (bash exited: {liveBash.HasExited}){Looks()}"); // a stage whose bash is alive is never ended
         }
         finally
         {
+            ChildProcesses.StrayLooked = null;
             expiredGroup.Dispose();
             liveGroup.Dispose();
             foreach (var p in new[] { expiredTail, liveTail, expiredSession, liveSession })
+                try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch (Exception) { }
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>ps's table without the line for Windows id <paramref name="win"/>.</summary>
+    static string Without(string table, int win) =>
+        string.Join('\n', table.Split('\n').Where(l =>
+        {
+            var f = l.TrimStart(' ', 'S', 'I', 'O', 'Z').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return !(f.Length >= 4 && int.TryParse(f[3], out var w) && w == win);
+        }));
+
+    /// <summary>WOR-0375: under memory load a stray look's reading can come back short (ps missing the live bash, or an
+    /// empty process snapshot), which read as the bash gone and ended a Monitor still running. One short reading is now
+    /// read again before anything is ended; a bash missing from every reading still has its stages ended.</summary>
+    [Fact]
+    public void A_live_Monitor_outlives_a_short_reading_and_a_gone_bash_still_ends_it()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(GitBash)) return;
+        var dir = Directory.CreateTempSubdirectory("darg-stray-").FullName;
+        var looks = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        ChildProcesses.StrayLooked = s => looks.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {s}");
+        string Looks() => "\nlooks:\n" + string.Join("\n", looks);
+        var (session, group) = Session(dir, "live");
+        Process? tail = null;
+        try
+        {
+            (var bash, tail) = MonitorIn(group, dir, "live");
+            var readings = 0;
+            // every other reading short: ps without the bash, or no processes at all
+            ChildProcesses.Reading = (table, running) => Interlocked.Increment(ref readings) % 2 == 1
+                ? (readings % 4 == 1 ? (Without(table, bash.Id), running) : (table, new HashSet<int>()))
+                : (table, running);
+            var until = DateTime.UtcNow.AddSeconds(60);
+            while (Volatile.Read(ref readings) < 6 && DateTime.UtcNow < until && !tail.HasExited) Thread.Sleep(200);
+            Assert.True(!tail.HasExited, $"the live Monitor's tail {tail.Id} was ended on a short reading (bash exited: {bash.HasExited}){Looks()}");
+            Assert.True(readings >= 6, $"only {readings} readings in 60 s{Looks()}");
+
+            // the check is no blindfold: a bash no reading lists has its tail ended
+            ChildProcesses.Reading = (table, running) => (Without(table, bash.Id), running);
+            Assert.True(tail.WaitForExit(30_000), $"the tail of a bash no reading lists is still running{Looks()}");
+        }
+        finally
+        {
+            ChildProcesses.Reading = null;
+            ChildProcesses.StrayLooked = null;
+            group.Dispose();
+            foreach (var p in new[] { tail, session })
                 try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch (Exception) { }
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }

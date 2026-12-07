@@ -331,15 +331,46 @@ public static class ChildProcesses
         foreach (var install in maybe.GroupBy(m => Path.GetDirectoryName(m.Exe) ?? "", StringComparer.OrdinalIgnoreCase))
         {
             var ps = Path.Combine(install.Key, "ps.exe");
-            if (!File.Exists(ps) || RunPs(ps) is not { } table) continue; // not Git Bash's, or ps failed: leave it
-            var running = Snapshot().Select(s => s.Id).ToHashSet(); // after ps, so a parent started meanwhile counts
-            foreach (var id in Orphans(table, install.Select(m => m.Id), running))
+            if (!File.Exists(ps)) continue; // not Git Bash's
+            var ids = install.Select(m => m.Id).ToList();
+            var orphans = ReadOrphans(ps, ids);
+            // WOR-0375: a reading that comes back short says a live stage's bash has gone, and ending it kills a Monitor
+            // that still runs; so a stray is ended only when a second reading, a moment later, says so too
+            if (orphans.Count > 0)
+            {
+                Thread.Sleep(ConfirmAfter);
+                var again = ReadOrphans(ps, ids);
+                orphans = [.. orphans.Where(again.Contains)];
+            }
+            foreach (var id in orphans)
             {
                 End(id, install.First(m => m.Id == id).Start);
                 ended.Add(id);
             }
         }
         return ended;
+    }
+
+    /// <summary>How long after a stray look finds orphans it reads again before ending any (WOR-0375).</summary>
+    internal static TimeSpan ConfirmAfter = TimeSpan.FromSeconds(1);
+
+    /// <summary>What each stray look read and decided (tests).</summary>
+    internal static Action<string>? StrayLooked;
+
+    /// <summary>Changes a stray look's reading (ps's table, the ids running) before it is judged: tests play a short one.</summary>
+    internal static Func<string, ISet<int>, (string Table, ISet<int> Running)>? Reading;
+
+    /// <summary>Of <paramref name="ids"/>, those one reading (ps, then a snapshot) calls orphans; none when either reading
+    /// failed (WOR-0375): ps failing, or a snapshot coming back empty, which as "nothing running" would make every
+    /// stage's bash gone.</summary>
+    static List<int> ReadOrphans(string ps, IReadOnlyList<int> ids)
+    {
+        if (RunPs(ps) is not { } table) return [];
+        ISet<int> running = Snapshot().Select(s => s.Id).ToHashSet(); // after ps, so a parent started meanwhile counts
+        if (Reading is { } spoil) (table, running) = spoil(table, running);
+        List<int> orphans = running.Count == 0 ? [] : Orphans(table, ids, running);
+        StrayLooked?.Invoke($"candidates {string.Join(",", ids)}; running {running.Count}; orphans {string.Join(",", orphans)}\n{table}");
+        return orphans;
     }
 
     /// <summary>Of the Windows ids given, those Git Bash's <c>ps -e</c> output lists with a cygwin parent that has gone:
