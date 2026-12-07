@@ -89,6 +89,12 @@ folder, so the real ones weren't touched):
   a place gained), so a run gives up only when the line is stuck. `slot-sim.ps1 -Runs 8 -Slots 2 -HoldSeconds 20
   -WaitMinutes 1 -MB 50 -CommitPct 100` on 2026-12-06: every run started in ticket order, none gave up, and the last
   two started at 61 and 68 s, past the 1 minute limit. Not done: a separate exit code for a limit.
+  Run again on 2026-12-07 with `-StaggerMs 0` (every run asking at once, 10 runs on 2 slots and 6 on 3) after two
+  fixes: a ticket file is now made while the counter is still held (made after, a run numbered next could look in
+  between, see nothing below it and take the slot), and the sim logs each run to a file of its own (runs appending to
+  one log overwrote each other's lines, so a run read as never started). In order and none gave up. Without
+  `-CommitPct 100` on a machine already over 85% committed, every run takes its slot in turn and then gives up at the
+  commit wait: the report says "can't tell" when too few start to judge the order.
 
 ## The options, ranked
 

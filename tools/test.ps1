@@ -63,9 +63,11 @@ function Get-Ticket {
                 $n = 1 + ($text -as [long])
                 $f.Position = 0; $f.SetLength(0)
                 $b = [Text.Encoding]::UTF8.GetBytes("$n"); $f.Write($b, 0, $b.Length); $f.Flush()
+                # The ticket file is made while the counter is still held, so no later number can exist without it:
+                # made after, a run numbered n+1 could look between the two, see nothing below it and take the slot.
+                $path = Join-Path $slotDir ('ticket-{0:D9}.lock' -f $n)
+                $t = New-Object IO.FileStream($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read, 4096, [IO.FileOptions]::DeleteOnClose)
             } finally { $f.Dispose() }
-            $path = Join-Path $slotDir ('ticket-{0:D9}.lock' -f $n)
-            $t = New-Object IO.FileStream($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read, 4096, [IO.FileOptions]::DeleteOnClose)
             $me = [Text.Encoding]::UTF8.GetBytes("$repo, pid $PID, waiting since $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
             $t.Write($me, 0, $me.Length); $t.Flush()
             $script:myNumber = $n

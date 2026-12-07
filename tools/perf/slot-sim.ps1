@@ -1,4 +1,4 @@
-# Do tools/test.ps1's machine-wide slots and commit wait hold up with many agents at once? (WOR-0299)
+﻿# Do tools/test.ps1's machine-wide slots and commit wait hold up with many agents at once? (WOR-0299)
 # Starts -Runs copies of the real tools/test.ps1 at once, each in a folder of its own (the per-folder lock is the
 # real one), with the build and test work swapped for a stand-in that commits -MB megabytes for -HoldSeconds. The
 # slots live in a private LOCALAPPDATA, so the real agents' slots are never touched. It reports, per run, how long
@@ -23,14 +23,18 @@ if (-not $src.Contains($marker)) { throw "test.ps1 no longer has the 'try { dotn
 $stub = "try {`n    & `$env:SIM_WORK; exit 0`n    dotnet build"
 $work = Join-Path $sim 'work.ps1'
 @'
+# Each run logs to a file of its own: appends from several runs to one file overwrote each other's lines unseen.
+function Log($text) { Add-Content -LiteralPath (Join-Path $env:SIM_LOG "$($env:SIM_ID).log") -Value $text }
 $t0 = Get-Date
-"$($env:SIM_ID) start $($t0.ToString('o')) ticket $($env:DARG_TEST_TICKET)" | Add-Content -LiteralPath $env:SIM_LOG
+Log "$($env:SIM_ID) start $($t0.ToString('o')) ticket $($env:DARG_TEST_TICKET)"
 $b = New-Object byte[] ([int]$env:SIM_MB * 1MB)
 for ($i = 0; $i -lt $b.Length; $i += 4096) { $b[$i] = 1 }
 Start-Sleep -Seconds ([int]$env:SIM_HOLD)
-"$($env:SIM_ID) end $((Get-Date).ToString('o'))" | Add-Content -LiteralPath $env:SIM_LOG
+Log "$($env:SIM_ID) end $((Get-Date).ToString('o'))"
 '@ | Set-Content -LiteralPath $work
-$log = Join-Path $sim 'events.log'
+$log = Join-Path $sim 'events'
+New-Item -ItemType Directory -Force $log | Out-Null
+function Read-Events { @(Get-ChildItem -LiteralPath $log -Filter *.log | ForEach-Object { Get-Content -LiteralPath $_.FullName -ErrorAction SilentlyContinue }) }
 $env:LOCALAPPDATA = Join-Path $sim 'localappdata'
 New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
 $env:DARG_TEST_SLOTS = "$Slots"; $env:DARG_TEST_COMMIT_PCT = "$CommitPct"
@@ -50,16 +54,13 @@ Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; pu
 $c0 = [C]::Now(); $peak = $c0; $maxActive = 0
 while (@($procs | Where-Object { -not $_.P.HasExited }).Count) {
     $now = [C]::Now(); if ($now -gt $peak) { $peak = $now }
-    $active = 0
-    if (Test-Path -LiteralPath $log) {
-        $ev = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)
-        $active = @($ev | Where-Object { $_ -match ' start ' }).Count - @($ev | Where-Object { $_ -match ' end ' }).Count
-    }
+    $ev = Read-Events
+    $active = @($ev | Where-Object { $_ -match ' start ' }).Count - @($ev | Where-Object { $_ -match ' end ' }).Count
     if ($active -gt $maxActive) { $maxActive = $active }
     Start-Sleep -Milliseconds 200
 }
 "runs $Runs, slots $Slots, stand-in $MB MB for ${HoldSeconds}s, commit gate ${CommitPct}%, wait limit $WaitMinutes min"
-$ev = @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue)
+$ev = Read-Events
 $starts = @()
 foreach ($p in $procs) {
     $line = $ev | Where-Object { $_ -match "^$($p.Id) start " } | Select-Object -First 1
@@ -70,9 +71,11 @@ foreach ($p in $procs) {
     "{0,-4} ticket {1,-4} waited {2}  exit {3}" -f $p.Id, $tk, $waited, $p.P.ExitCode
 }
 $byStart = @($starts | Sort-Object Start | ForEach-Object { $_.Ticket })
-$byTicket = @($byStart | Sort-Object)
+# Out of order: a run starting over a second before one holding a lower ticket. Two slots freed at once go to the next
+# two in line together, and the memory check after the slot (a CIM query) can then start them a few ms either way.
+$jumped = @(foreach ($a in $starts) { foreach ($b in $starts) { if ($a.Ticket -lt $b.Ticket -and ($a.Start - $b.Start).TotalSeconds -gt 1) { "ticket $($b.Ticket) before $($a.Ticket)" } } })
 $gaveUp = @($procs | Where-Object { $_.P.ExitCode -ne 0 }).Count
-"started in ticket order: $(if (($byStart -join ',') -eq ($byTicket -join ',')) { 'yes' } else { 'NO (' + ($byStart -join ', ') + ')' })"
+"started in ticket order: $(if ($byStart.Count -lt 2) { "can't tell, $($byStart.Count) of $Runs started (see r<n>.out)" } elseif (-not $jumped.Count) { "yes, $($byStart.Count) of $Runs started (by ticket: $($byStart -join ', '); a second apart counts as together)" } else { 'NO: ' + ($jumped -join '; ') })"
 "gave up or failed: $gaveUp of $Runs"
 "most stand-ins at once: $maxActive"
 "commit: start {0:N0} MB, peak {1:N0} MB, rise {2:N0} MB (the whole machine, so other agents count too)" -f ($c0 / 1MB), ($peak / 1MB), (($peak - $c0) / 1MB)
