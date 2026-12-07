@@ -35,6 +35,15 @@ public class LeavingCheckApiTests
         return bare;
     }
 
+    /// <summary>The project's Setup tick Sync .darg (instance.json's <c>sync</c>, about this machine).</summary>
+    static void SetSync(DargApp app, bool on)
+    {
+        var configFile = Path.Combine(app.Home, "instance.json");
+        var config = JsonNode.Parse(File.ReadAllText(configFile))!;
+        config["projects"]![0]!["sync"] = on;
+        File.WriteAllText(configFile, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     static void Commit(string repo, string file, string message)
     {
         File.WriteAllText(Path.Combine(repo, file), message);
@@ -140,6 +149,10 @@ public class LeavingCheckApiTests
         Commit(darg, "README.md", "Darg's working files");
         Git(darg, "push", "-q", "-u", "origin", "darg");
         File.AppendAllText(Path.Combine(app.Repo, ".git", "info", "exclude"), ".darg/\n"); // as Darg excludes the .darg it makes
+        // WOR-0345: Auto-sync off for the project, so .darg holds the state the test gives it. On, a round (at open, on focus,
+        // or 30 s after the change) committed and pushed note.md before the check read it, 3 runs in 4. The check reads
+        // .darg with git and never asks Auto-sync, so this changes nothing it reports.
+        SetSync(app, false);
         await app.Start();
 
         var clean = await Check(app, new { project = "proj" });
