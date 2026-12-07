@@ -169,15 +169,16 @@ public class AutoSyncCardTests
         await app.Until(() => s.Target.State?.Kind == SyncKind.Offline, "the round at open to find the remote gone",
             () => $"{s.Target.Rounds} rounds, running {s.Target.Running}, the last ended {s.Target.LastEnded:HH:mm:ss.fff}: {s.Target.State?.Text}", DargApp.GitWorkSeconds);
 
-        var clock = Stopwatch.StartNew();
+        // made at once: what a card waits on before it is made is already over, so no pull holds it. Asked directly rather than
+        // timed (WOR-0334): beside other suites the make itself once took 62 s, a write of the card file with the disk
+        // saturated. BeforeCard starts nothing when the last round found the remote gone, so asking it here changes nothing
+        Assert.True(app.Main.Sync.BeforeCard("proj").IsCompleted, "a card made offline waits for a pull");
         var reply = JsonNode.Parse(await app.Api("new-card", new
         {
             project = "proj", title = "count the coins",
             description = Described,
         }))!;
-        clock.Stop();
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"made in {clock.Elapsed.TotalSeconds:0.0} s");
         var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == (string)reply["id"]!);
         // the round after commits it, and it waits to go
         await app.Until(() => s.Machines.Pc.Git("log", "--format=%s", "-1").Contains("new card") && !s.Target.Running, "the new card committed here", DargApp.GitWorkSeconds);
@@ -196,7 +197,7 @@ public class AutoSyncCardTests
         var release = new ManualResetEventSlim();
         sync.Add(new AutoSync.Target("slow", s.Machines.Pc.Darg, DargRemote.Branch, () =>
         {
-            release.Wait(TimeSpan.FromSeconds(20));
+            release.Wait(TimeSpan.FromMinutes(15));
             return (SyncRound.Run(new SyncRequest(s.Machines.Pc.Darg, DargRemote.Branch) { On = false }), "");
         }));
         var making = new CardMaking { Before = () => sync.BeforeCard("slow"), After = () => sync.AfterCard("slow") };
@@ -205,11 +206,15 @@ public class AutoSyncCardTests
         var card = await making.Create(s.PcBoard, "count the coins");
         clock.Stop();
 
-        Assert.InRange(clock.Elapsed.TotalSeconds, 2.5, 4.5);
+        // waited for the pull, then made the card while the round is still held: the round can't end before release, so
+        // making it at all shows the card didn't wait for the round (were it to, the round would end at release's 15 minutes
+        // and "still going" fails). No upper bound on the time (WOR-0334): beside other suites the 3 s wait plus making the
+        // card took 13 s once, and 128 s another time, all but 3 of it one write of the card file with the disk at 100% busy
+        Assert.True(clock.Elapsed.TotalSeconds >= 2.5, $"made in {clock.Elapsed.TotalSeconds:0.0} s, before the 3 s wait");
         Assert.True(File.Exists(Path.Combine(s.PcBoard, "items", card.File)));
         Assert.True(sync["slow"]!.Running, "the round still going");
         release.Set();
-        await app.Until(() => !sync["slow"]!.Running, "the slow round and the one after the card to end");
+        await app.Until(() => !sync["slow"]!.Running, "the slow round and the one after the card to end", DargApp.GitWorkSeconds);
     }
 
     [AvaloniaFact]
