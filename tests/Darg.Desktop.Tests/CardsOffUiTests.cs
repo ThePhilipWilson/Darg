@@ -45,11 +45,11 @@ public class CardsOffUiTests
             var (boards, heldBoards) = await Held(app, "boards", new { project = "proj" });
             Assert.Contains(busy.Id, boards);
 
-            Assert.True(slow.OffUi > 0, "the boards were read, off the UI thread");
-            Assert.Equal(0, slow.OnUi);
             Assert.True(heldCards < 200, $"cards held the UI thread {heldCards} ms");
             Assert.True(heldCard < 200, $"card held the UI thread {heldCard} ms");
             Assert.True(heldBoards < 200, $"boards held the UI thread {heldBoards} ms");
+            Assert.Equal(0, slow.OnUi);
+            Assert.True(slow.OffUi > 0, "the boards were read, off the UI thread");
             Assert.Equal("", app.Crashes());
         }
         finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", null); }
