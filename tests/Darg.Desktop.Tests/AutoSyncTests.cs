@@ -181,9 +181,9 @@ public class AutoSyncTests
         var cards = new[] { s.Card }.Concat(Enumerable.Range(0, 2).Select(i => BoardStore.Create(s.PcBoard, $"coin {i}", ""))).ToList();
         await s.Opened();
         // whatever the app or those cards wrote at start goes first
-        await app.Until(() => !s.Target.Running && s.Machines.OnRemote($"tasks/Main/items/{cards[2].File}") is not null, "the cards made at start to be pushed", 20);
+        await app.Until(() => !s.Target.Running && s.Machines.OnRemote($"tasks/Main/items/{cards[2].File}") is not null, "the cards made at start to be pushed", DargApp.GitWorkSeconds);
         await DargApp.Settle(2000);
-        await app.Until(() => !s.Target.Running, "any round to end");
+        await app.Until(() => !s.Target.Running, "any round to end", DargApp.GitWorkSeconds);
         var before = Git(s.Machines.Remote, "rev-parse", "darg");
 
         foreach (var c in cards)
@@ -193,7 +193,7 @@ public class AutoSyncTests
         }
 
         await app.Until(() => cards.All(c => s.Machines.OnRemote($"tasks/Main/items/{c.File}")?.Contains("**Status:** In Progress") == true),
-            "the three moves on the remote", 20);
+            "the three moves on the remote", DargApp.GitWorkSeconds);
         var after = Git(s.Machines.Remote, "rev-parse", "darg");
         var commits = Git(s.Machines.Remote, "log", "--format=%s", $"{before}..{after}", "--", "tasks/Main/items").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Single(commits);
