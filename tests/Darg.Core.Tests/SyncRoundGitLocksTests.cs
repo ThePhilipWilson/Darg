@@ -79,7 +79,8 @@ public sealed class SyncRoundGitLocksTests : IDisposable
         var git = HangingGit(_dir);
 
         SyncResult r;
-        using (SyncRound.UseGit(git, wait: TimeSpan.FromSeconds(5))) r = Pc.Round();
+        // 20 s, not less: under a full suite the fake's Python took over 5 s to start and take the lock
+        using (SyncRound.UseGit(git, wait: TimeSpan.FromSeconds(20))) r = Pc.Round();
 
         Assert.Equal(SyncKind.CantPush, r.State.Kind);
         Assert.Contains("git took too long", r.State.Text);
@@ -107,7 +108,11 @@ public sealed class SyncRoundGitLocksTests : IDisposable
                 rest = rest[2:]
             hung = os.path.join(here, "hung")
             if rest[:1] == ["commit"] and not os.path.exists(hung):
-                git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True, text=True).stdout.strip()
+                # the worktree's git folder from its .git file, with no git started first: the lock is taken at once
+                with open(os.path.join(os.getcwd(), ".git")) as f:
+                    git_dir = f.read().split("gitdir:", 1)[1].strip()
+                if not os.path.isabs(git_dir):
+                    git_dir = os.path.join(os.getcwd(), git_dir)
                 open(os.path.join(git_dir, "index.lock"), "w").close()
                 open(hung, "w").close()
                 time.sleep(300)
