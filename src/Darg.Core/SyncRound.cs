@@ -104,6 +104,9 @@ public static class SyncRound
     static SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
     {
         var f = r.Folder;
+        // a git ended mid-write (Darg killed or the PC stopping while a round ran) leaves its lock files, and every round
+        // after refuses on them: holding the sync lock, any old enough are a dead git's (WOR-0334)
+        ClearGitLocks(f, olderThan: DateTime.UtcNow - StaleGitLock);
         // a merge a crash left half done: start it again from this machine's last commit
         if (Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0) Git(f, "merge", "--abort");
 
@@ -608,15 +611,51 @@ public static class SyncRound
         };
     }
 
-    sealed record GitStandIn(string Path);
+    // ----- git's lock files (WOR-0334) -----
+
+    /// <summary>How old a git lock file in a synced folder's own git folder must be, with the sync lock held, to be taken
+    /// for a dead git's and deleted. Every git in that folder is a round's (or the leaving check's, under the same lock), so
+    /// one older than this ended without letting go: killed for taking too long, or Darg or the PC stopping mid-write.
+    /// A person's git started there meanwhile has had two minutes.</summary>
+    public static readonly TimeSpan StaleGitLock = TimeSpan.FromMinutes(2);
+
+    /// <summary>How long one git of a round may run before it is ended (a fetch or push has <see cref="SyncRequest.NetworkWait"/>).</summary>
+    public static readonly TimeSpan GitWait = TimeSpan.FromSeconds(60);
+
+    /// <summary>Deletes git's lock files (<c>index.lock</c>, <c>HEAD.lock</c>, any <c>*.lock</c>) at the top of
+    /// <paramref name="folder"/>'s own git folder last written before <paramref name="olderThan"/>, never Darg's
+    /// <see cref="SyncLock.FileName"/>. A worktree's own git folder only: the main repo's, which its other checkouts share,
+    /// is left alone. With <paramref name="since"/>, only those made from then on (a git just ended's). Returns the names deleted.</summary>
+    public static List<string> ClearGitLocks(string folder, DateTime olderThan, DateTime? since = null)
+    {
+        var cleared = new List<string>();
+        if (SyncLock.FileFor(folder) is not { } mark || Path.GetDirectoryName(mark) is not { } gitDir || !Directory.Exists(gitDir)) return cleared;
+        foreach (var file in Directory.EnumerateFiles(gitDir, "*.lock"))
+        {
+            var name = Path.GetFileName(file);
+            if (string.Equals(name, SyncLock.FileName, StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                if (File.GetLastWriteTimeUtc(file) >= olderThan) continue;
+                if (since is { } from && File.GetCreationTimeUtc(file) < from) continue;
+                File.Delete(file);
+                cleared.Add(name);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still held: a live git's after all
+        }
+        return cleared;
+    }
+
+    sealed record GitStandIn(string? Path, TimeSpan? Wait);
     static readonly AsyncLocal<GitStandIn?> StandIn = new();
 
     /// <summary>For the tests: every git a round runs in this async flow is <paramref name="path"/> instead (a fake that
-    /// dies on cue), until disposed. The tests beside it don't see it.</summary>
-    public static IDisposable UseGit(string path)
+    /// dies on cue), and is ended after <paramref name="wait"/> rather than <see cref="GitWait"/>, until disposed. The tests
+    /// beside it don't see it.</summary>
+    public static IDisposable UseGit(string? path, TimeSpan? wait = null)
     {
         var before = StandIn.Value;
-        StandIn.Value = new GitStandIn(path);
+        StandIn.Value = new GitStandIn(path, wait);
         return new PutBack(() => StandIn.Value = before);
     }
 
@@ -653,13 +692,18 @@ public static class SyncRound
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
         try
         {
+            var started = DateTime.UtcNow.AddSeconds(-1); // file times are coarser than the clock
             using var p = Process.Start(psi)!;
             using var buffer = new MemoryStream();
             var copy = Pipes.CopyTo(p.StandardOutput.BaseStream, buffer, "git out"); // WOR-0331: on threads of their own, not the pool's
             var error = Pipes.ReadToEnd(p.StandardError, "git err");
-            if (!p.WaitForExit(TimeSpan.FromSeconds(60)))
+            if (!p.WaitForExit(StandIn.Value?.Wait ?? GitWait))
             {
                 try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                p.WaitForExit(TimeSpan.FromSeconds(10));
+                // it held the index (or HEAD) while it ran: its lock would refuse every round after (WOR-0334), so the
+                // locks made since it started, which only it can have made with the sync lock held, go with it
+                ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started);
                 return (-1, null, "git took too long");
             }
             p.WaitForExit();
