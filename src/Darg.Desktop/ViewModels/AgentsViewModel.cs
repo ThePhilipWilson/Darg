@@ -1651,6 +1651,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     /// <summary>How often an agent waiting for the reset looks at the clock (tests shorten it).</summary>
     public static TimeSpan ResetTick { get; set; } = TimeSpan.FromSeconds(20);
+    /// <summary>The clock that tick reads, set by a test to pass the reset when it has seen the wait (WOR-0398: a reset a
+    /// few seconds off in real time left a window a loaded machine could skip, the test never seeing the agent wait).</summary>
+    public static Func<DateTimeOffset> ResetClock { get; set; } = () => DateTimeOffset.Now;
     /// <summary>Whether it carries on by itself after a usage limit (set by the list that owns it): its project has
     /// auto-continue on (WOR-0271), or a queue started its card (WOR-0284: a queue runs unattended, as a flow does). Asked
     /// when a turn stops on the limit: true, it waits for the reset and carries on without Continue after reset being pressed.</summary>
@@ -1696,7 +1699,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     void CheckWait()
     {
-        if (ContinueAt is not { } at || DateTimeOffset.Now < at) return;
+        if (ContinueAt is not { } at || ResetClock() < at) return;
         if (OnOtherMachine) { _waitTimer?.Stop(); return; } // only the machine its record names carries it on (AGE-0006)
         StopWaiting();
         if (Working || NeedsYou) return; // it's been given something else to do meanwhile

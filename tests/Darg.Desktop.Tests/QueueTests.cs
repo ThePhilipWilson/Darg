@@ -572,16 +572,21 @@ public class QueueTests
 
     /// <summary>WOR-0284: a queue's agent stopped by the usage limit waits for the reset and carries on by itself, though the
     /// project's auto-continue is off: a queue runs unattended, as a flow does. Meanwhile the queue isn't paused and its lane
-    /// says what it waits for; once the card is done the next starts.</summary>
+    /// says what it waits for; once the card is done the next starts.
+    /// WOR-0398: the reset is 10 minutes off and the test moves the reset clock past it once it has seen the wait (a reset
+    /// a few seconds off in real time left a window a loaded run could miss), and the carry-on turn is held until the card
+    /// is in done (a 1 s turn ending with the card still in progress paused the queue before the test could move it).</summary>
     [AvaloniaFact]
     public async Task A_queue_cut_off_by_a_usage_limit_carries_on_by_itself_after_the_reset()
     {
         var tick = AgentViewModel.ResetTick;
+        var clock = AgentViewModel.ResetClock;
         try
         {
             AgentViewModel.ResetTick = TimeSpan.FromMilliseconds(200);
             using var app = DargApp.Make();
-            var first = app.Card("runs out FAKE_LIMIT -52", "Backlog"); // reset 52 s ago: with the minute's margin, carries on in about 8 s
+            using var turns = app.HoldTurns(); // the limit's turn ends at once; the carry-on turn goes on until released
+            var first = app.Card("runs out FAKE_LIMIT 600", "Backlog"); // resets in 10 minutes: the clock is moved past it below
             var second = app.Card("the next piece", "Backlog");
             await app.Start();
             Assert.NotEqual(true, app.Project.Config.AutoContinue);
@@ -591,18 +596,27 @@ public class QueueTests
             await app.Api("queue-run", new { project = "proj", queue = "Night" });
 
             await app.Until(() => app.Agents.ForCard(first.Id) is { WaitingForReset: true }, "the limit to set the queue's agent waiting for the reset");
+            var agent = app.Agents.ForCard(first.Id)!;
+            Assert.Equal(agent.LimitResets + UsageLimit.Margin, agent.ContinueAt); // the reported reset and the margin
             var lane = Lane(app);
             await app.Until(() => lane.Doing.Contains($"{first.Id} waits for the usage limit to reset"), "the lane to say it waits for the reset");
             Assert.False(Queue(app).Paused, $"paused on the limit: {Queue(app).Why}");
             Assert.Equal(QueueRun.OutOfUsage, lane.Cards.Single(c => c.Id == first.Id).State);
             Assert.Null(Live(app, second.Id));
+            Assert.DoesNotContain(app.Prompts(), p => p.Contains(AgentViewModel.CarryOnMessage)); // not before the reset
 
-            await app.Until(() => app.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed", 30);
-            Assert.False(Queue(app).Paused);
+            AgentViewModel.ResetClock = () => DateTimeOffset.Now.AddMinutes(15); // past the reset and its margin
+            await app.Until(() => app.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed",
+                () => $"{agent.State}, continue at {agent.ContinueAt}; queue {(Queue(app).Paused ? "paused: " + Queue(app).Why : "running")}");
+            Assert.False(Queue(app).Paused, $"paused: {Queue(app).Why}");
             BoardStore.MoveToDone(app.BoardFolder, first.Id);
-            await app.Until(() => Live(app, second.Id) is not null, "the next card to start once the first is done", 30);
+            // the move reaches the queue through a board pass read off the UI thread, and the next card's start through a
+            // model pick, each a process start: 22 s at 86% committed, so the bound is for a queue that never moves on
+            await app.Until(() => Live(app, second.Id) is not null, "the next card to start once the first is done",
+                () => $"queue {(Queue(app).Paused ? "paused: " + Queue(app).Why : "running")}; {Lane(app).Doing}", 120);
+            turns.Release();
             Assert.Equal("", app.Crashes());
         }
-        finally { AgentViewModel.ResetTick = tick; }
+        finally { AgentViewModel.ResetTick = tick; AgentViewModel.ResetClock = clock; }
     }
 }
