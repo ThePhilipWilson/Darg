@@ -71,15 +71,26 @@ public partial class MainViewModel
     /// the status line says which card and what it is now.</summary>
     void Renumbered(RenumberScope scope, CardRenumbered r)
     {
-        var darg = Path.TrimEndingDirectorySeparator(Path.GetFullPath(scope.Darg));
-        var p = Projects.FirstOrDefault(x => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(ProjectData.Root(x.Config.Id))), darg, StringComparison.OrdinalIgnoreCase));
-        if (p is null) return;
+        if (RenumberedProject(Projects, scope) is not { } p) return;
         var message = RenumberMessage(r);
         foreach (var a in (p.Agents?.Agents ?? []).Where(a => string.Equals(a.CardId, r.From, StringComparison.OrdinalIgnoreCase)).ToList())
             a.RenumberCard(r, message);
         PushRenumbered(p, r);
         _syncLines[p.Config.Id] = $"{DateTime.Now:HH:mm} {r.Text}.";
         OnPropertyChanged(nameof(SyncLine));
+    }
+
+    /// <summary>The project whose <c>.darg</c> a renumber was in (WOR-0390): the one with a repo of <paramref name="scope"/>'s,
+    /// told from the configs in memory. Not through <see cref="ProjectData.Root"/>, which reads instance.json (and DARG_HOME)
+    /// again whenever its write time moved: a read that failed (the file held a moment) made that the legacy folder, nothing
+    /// matched, and the agents on the card never took the new id.</summary>
+    public static ProjectViewModel? RenumberedProject(IEnumerable<ProjectViewModel> projects, RenumberScope scope)
+    {
+        static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var darg = Full(scope.Darg);
+        var repos = scope.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).Select(Full).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        repos.Add(Full(Path.GetDirectoryName(darg) ?? darg)); // .darg sits at the top of the project's repo
+        return projects.FirstOrDefault(x => x.Config.Repos.Any(r => !string.IsNullOrWhiteSpace(r) && repos.Contains(Full(r))));
     }
 
     /// <summary>What an agent on a renumbered card is told.</summary>

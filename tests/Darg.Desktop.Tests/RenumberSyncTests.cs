@@ -47,7 +47,13 @@ public class RenumberSyncTests
         machines.Mac.Write(TwoMachines.Side.Card("S-0002", "stack the coins"), "# S-0002: stack the coins\n\n- **Status:** Backlog\n");
         AutoSyncTests.MacSyncs(machines);
 
-        var line = await app.Api("sync-now", new { project = "proj" });
+        var project = app.Project;
+        var raised = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Action<RenumberScope, CardRenumbered> seen = (s, r) => raised.Enqueue($"{r.From}->{r.To} in {s.Darg}, root {ProjectData.Root("proj")}");
+        CardRenumber.Renumbered += seen;
+        string line;
+        try { line = await app.Api("sync-now", new { project = "proj" }); }
+        finally { CardRenumber.Renumbered -= seen; }
 
         Assert.Contains("S-0002 renumbered to S-0003: the other machine has a S-0002", line);
         Assert.Contains("S-0002 renumbered to S-0003", app.Main.SyncLine);
@@ -60,7 +66,10 @@ public class RenumberSyncTests
         Assert.NotNull(machines.OnRemote("tasks/Main/items/S-0003 - polish the coins.md"));
         Assert.NotNull(machines.OnRemote(TwoMachines.Side.Card("S-0002", "stack the coins")));
         // the agent at work on it is on S-0003 now, and is told (the plan's second Question)
-        await app.Until(() => agent.CardId == "S-0003", "the agent to take S-0003");
+        await app.Until(() => agent.CardId == "S-0003", "the agent to take S-0003", () =>
+            $"held agent {agent.Id} on {agent.CardId}, listed: {app.Agents.Agents.Contains(agent)}, gone: {agent.Gone}; " +
+            $"list: {string.Join(", ", app.Agents.Agents.Select(a => $"{a.Id} on {a.CardId}"))}; project {(ReferenceEquals(project, app.Project) ? "same" : "made again")}; " +
+            $"raised: {string.Join(" | ", raised)}");
         hold.Release();
         await app.Until(() => app.Prompts().Any(p => p.Contains("your card S-0002 is now S-0003")), "the agent to be told its card's new id");
         Assert.Equal("", app.Crashes());
