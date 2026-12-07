@@ -13,7 +13,7 @@
 param([string]$Board = "$(Split-Path (git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir))/.darg/tasks", # the main checkout's, from a worktree too
       [int]$Cards = 5, [int]$Wait = 40, [string]$Section = 'Board', [switch]$Real, [switch]$Keep,
       [double]$Rate = 5, [int]$Seconds = 30, [int]$Result = 4000, [switch]$Touch, [switch]$Switch, [switch]$Scroll, [int]$StallMs = 200, [int]$Rounds = 1,
-      [int]$Transcripts = 0, [switch]$Quiet, [int]$QuietWait = 30)
+      [int]$Transcripts = 0, [switch]$Quiet, [int]$QuietWait = 30, [int]$StartWait = 120)
 $ErrorActionPreference = 'Stop'
 # the machine's load, recorded with every run (WOR-0362): WOR-0318's runs swung 202 to 714 ms on one build with commit at 90%+
 # and D: 100% busy, so a stall number means nothing without it. Commit is committed over the limit; disk is the busiest
@@ -107,7 +107,8 @@ $env:FAKE_RATE = "$Rate"; $env:FAKE_SECONDS = "$Seconds"; $env:FAKE_RESULT = "$R
 $p = Start-Process -FilePath $exe -WindowStyle Normal -PassThru
 try {
     $token = $null; $port = $null
-    for ($i = 0; $i -lt 60 -and -not $port; $i++) {
+    # -StartWait seconds for its API: on a loaded machine (WOR-0318: commit 85%, D: 100% busy) it took over the old 30 s
+    for ($i = 0; $i -lt $StartWait * 2 -and -not $port; $i++) {
         Start-Sleep -Milliseconds 500
         $token = (Get-Content -Raw -ErrorAction SilentlyContinue "$home2/artifact-token")
         # HttpListener's socket belongs to http.sys: find the URL registered in this process's request queue
@@ -118,7 +119,7 @@ try {
             if ($mine -and $line -match 'LOCALHOST:(\d+)/') { $port = [int]$Matches[1]; break }
         }
     }
-    if (-not $port) { throw "no API port" }
+    if (-not $port) { throw "no API port in $StartWait s" }
     $token = $token.Trim()
     Start-Sleep -Seconds 4  # let it settle: startup stalls aren't what's measured
 

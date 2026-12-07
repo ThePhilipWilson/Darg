@@ -289,6 +289,13 @@ Ranked by what it costs at 10 agents.
    once they are. On a machine at 92% commit and 605% disk time the worst Work on stall was then 202 to 453 ms over six
    runs (four under 300 ms), and a 20 ms pause measured worse (227 to 714 ms) while the load rose: the setting is to be
    tuned again on a quiet machine.
+   On 2026-12-07 `load.ps1 -Quiet` waited 90 minutes (01:05 to 02:35) and the machine never went quiet: commit 84 to
+   95%, D: 98 to 100% busy, 23 to 30 claude processes. Three runs taken anyway (`-StartWait`, new, since Darg's API took
+   over the old 30 s to come up): the stalls with Darg's code in them never reached 300 ms (Work on 286, 210 and 156 ms;
+   turns ending and their next agents starting 103 to 120 ms), but two runs each had one stall with no Darg code in it:
+   4,546 ms with the UI thread in Avalonia's paint waiting on the compositor, and 9,160 ms with no stack at all, while D:
+   had a queue of 3 to 20 and 966 to 1,820 page reads a second. Work on took 26 s, 86 s and 139 s to answer. Those
+   two stalls are the machine paging, and no change in Darg will show under 300 ms there.
 2. **A Haiku `claude -p` per agent to pick its model.** 180 of 223 recent starts asked Haiku, a whole claude start
    (mean 7.8 to 8.4 s, ~4,300 tokens, a session's ~450 to 510 MB of commit while it runs). Real use: none a minute at 1
    agent, 0.21 at 4 to 6, 0.45 at 7 to 10 and 1.66 at 11+, which is 22 s of Haiku process a minute at 11+: on average
