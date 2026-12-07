@@ -21,6 +21,24 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
     /// <summary>How many times the write has run.</summary>
     public int Writes => Volatile.Read(ref _writes);
 
+    /// <summary>Waits until the write has run at least <paramref name="count"/> times; false if <paramref name="timeout"/>
+    /// passed first. Returns the moment the write lands (WOR-0377): the loop runs on the pool, and with other suites
+    /// beside the Core tests it waited 10 to 44 s for a pool thread to start, so a test waits on the write, not a guess.</summary>
+    public bool WaitForWrites(int count, TimeSpan timeout)
+    {
+        var until = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        lock (_gate)
+        {
+            while (_writes < count)
+            {
+                var left = until - Environment.TickCount64;
+                if (left <= 0) return false;
+                Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
+            }
+            return true;
+        }
+    }
+
     /// <summary>Something changed: write it with whatever else changes in the next <see cref="Quiet"/>.</summary>
     public void Ask()
     {
@@ -61,7 +79,11 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
             }
             try { _write(); }
             catch (Exception) { /* the writer says what it can't write; one failing must not stop every later write */ }
-            Interlocked.Increment(ref _writes);
+            lock (_gate)
+            {
+                Interlocked.Increment(ref _writes);
+                Monitor.PulseAll(_gate);
+            }
         }
     }
 }

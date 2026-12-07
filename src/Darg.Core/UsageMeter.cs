@@ -93,6 +93,9 @@ public sealed class UsageMeter
     /// <summary>How many times usage.json has been written.</summary>
     public int Writes => _writer.Writes;
 
+    /// <summary>Waits until usage.json has been written <paramref name="count"/> times (tests).</summary>
+    public bool WaitForWrites(int count, TimeSpan timeout) => _writer.WaitForWrites(count, timeout);
+
     /// <summary>WOR-0326: every agent's reader thread reports each rate_limit_event, and each used to write the file there and
     /// then, straight over it, so ten agents raced on it and a reader could find it torn. Now the one writer writes the latest
     /// reading once per burst, through a temp file moved over.</summary>

@@ -74,32 +74,62 @@ public sealed class UsageMeterTests : IDisposable
         var path = UsageMeter.FilePath(_dir);
         using var stop = new CancellationTokenSource();
         var torn = 0;
-        var reader = Task.Run(() =>
+        // A thread of its own, not the pool's: the writer needs a pool thread, and a loop spinning on one for the whole test
+        // was one fewer for it. Opened sharing delete, so the writer's move over the file never fails on the reader holding it.
+        var reader = new Thread(() =>
         {
             while (!stop.IsCancellationRequested)
             {
-                try { if (File.Exists(path)) System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)).Dispose(); }
+                try
+                {
+                    if (!File.Exists(path)) continue;
+                    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    System.Text.Json.JsonDocument.Parse(file).Dispose();
+                }
                 catch (System.Text.Json.JsonException) { Interlocked.Increment(ref torn); }
                 catch (IOException) { } // caught mid-rename: not a torn file
+                catch (UnauthorizedAccessException) { } // the same, as Windows says it for a file pending delete
             }
-        });
+        }) { IsBackground = true };
+        reader.Start();
         var e = Parse(Real);
+        var burst = System.Diagnostics.Stopwatch.StartNew();
         Parallel.For(0, 10, new ParallelOptions { MaxDegreeOfParallelism = 10 }, i =>
         {
             for (var n = 0; n < 20; n++) meter.Report(e, Now.AddSeconds(i * 20 + n));
         });
-        // the burst is written by itself, as in the app, no Flush needed (waited for: a loaded pool runs it late)
-        Assert.True(SpinWait.SpinUntil(() => meter.Writes > 0, TimeSpan.FromSeconds(10)), "never written");
-        Thread.Sleep(BurstWriter.DefaultQuiet * 2);
+        burst.Stop();
+        // The burst is written by itself, as in the app, no Flush needed. Waited on the write itself (WOR-0377): the writer's
+        // loop runs on the pool, and with other suites beside this one it waited 10 to 44 s for a thread to start.
+        Assert.True(meter.WaitForWrites(1, TimeSpan.FromMinutes(2)), "never written");
+        Thread.Sleep(BurstWriter.DefaultQuiet * 2); // the reader keeps reading while any further write lands
         Assert.True(File.Exists(path));
         stop.Cancel();
-        reader.Wait();
+        reader.Join();
+        meter.Flush(TimeSpan.FromMinutes(2)); // waits out the writer's loop, however late the pool runs it, so the count is final
 
-        Assert.InRange(meter.Writes, 1, 2);
+        // once per quiet time the asks spanned, plus one: 200 reports in well under 250 ms is one write, or two when the
+        // first lands mid-burst; a burst a loaded machine stretched out gets one more per quiet time it lasted
+        Assert.InRange(meter.Writes, 1, 2 + (int)(burst.Elapsed / BurstWriter.DefaultQuiet));
         Assert.Equal(0, torn);
         var next = new UsageMeter();
         next.Attach(_dir);
         Assert.Equal(meter.SeenAt, next.SeenAt); // the latest reading, whichever thread reported it last
+    }
+
+    [Fact]
+    public void Waiting_for_a_write_returns_when_it_lands_and_says_so_when_none_came()
+    {
+        var wrote = 0;
+        var writer = new BurstWriter(() => Interlocked.Increment(ref wrote), TimeSpan.FromMilliseconds(20));
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(writer.WaitForWrites(1, TimeSpan.FromMilliseconds(100))); // nothing asked: nothing written
+        Assert.True(waited.ElapsedMilliseconds >= 90);
+        writer.Ask();
+        Assert.True(writer.WaitForWrites(1, TimeSpan.FromMinutes(2)));
+        Assert.Equal(1, wrote);
+        Assert.True(writer.WaitForWrites(1, TimeSpan.Zero)); // already written: no wait
+        Assert.False(writer.WaitForWrites(2, TimeSpan.Zero));
     }
 
     [Fact]
