@@ -307,7 +307,13 @@ public sealed class AgentStoreTests : IDisposable
         Assert.True(File.Exists(AgentStore.PathOf(_dir, "a")));
     }
 
-    public void Dispose() => Directory.Delete(_dir, true);
+    public void Dispose()
+    {
+        // List hands back saves still waiting without writing them, so the writer can be mid-write here: the folder's
+        // delete then met its agent.json.tmp (WOR-0364)
+        AgentStore.Flush();
+        Directory.Delete(_dir, true);
+    }
 
     static void Eventually(Func<bool> condition, string what)
     {
