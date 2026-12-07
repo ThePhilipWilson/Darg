@@ -37,7 +37,7 @@ public class SyncApiTests
         await app.Start();
         // the round at open ends first, so nothing the test does races it (two minutes: a round is a dozen git and gh
         // processes, which ran past 30 s on a machine loaded with other suites, WOR-0338)
-        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: 120);
+        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: DargApp.GitWorkSeconds);
         return new Setup(machines, BoardStore.ReadCards(board).Single(c => c.Id == card.Id), board);
     }
 
@@ -47,7 +47,7 @@ public class SyncApiTests
         s.Machines.Mac.Round();
         s.Machines.Pc.Write(s.CardFile, "the PC's version");
         s.Machines.Mac.Write(s.CardFile, "the Mac's version");
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(s.Machines);
         var line = await app.Api("sync-now", new { project = "proj" });
         Assert.Contains("1 conflict", line);
     }
@@ -96,7 +96,7 @@ public class SyncApiTests
         Assert.Equal("synced", (string?)sync["state"]!["kind"]);
 
         // and the Mac takes it
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(s.Machines);
         Assert.Equal("the PC's version", s.Machines.Mac.Read(s.CardFile));
         Assert.Empty(SyncConflicts.List(s.Machines.Mac.Darg));
         Assert.Equal("", app.Crashes());

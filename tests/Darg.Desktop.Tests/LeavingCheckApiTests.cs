@@ -154,6 +154,9 @@ public class LeavingCheckApiTests
         // .darg with git and never asks Auto-sync, so this changes nothing it reports.
         SetSync(app, false);
         await app.Start();
+        // Auto-sync's round at open over first (WOR-0368): still running beside other suites, it committed the change below
+        // before the check could see it uncommitted
+        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", DargApp.GitWorkSeconds);
 
         var clean = await Check(app, new { project = "proj" });
         Assert.True((bool)clean["clean"]!, clean.ToJsonString());

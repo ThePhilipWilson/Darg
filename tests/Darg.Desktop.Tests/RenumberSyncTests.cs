@@ -34,7 +34,7 @@ public class RenumberSyncTests
         foreach (var (n, v) in env) Environment.SetEnvironmentVariable(n, v);
         try { await app.Start(); }
         finally { foreach (var (n, _) in env) Environment.SetEnvironmentVariable(n, null); }
-        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: 120);
+        await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: DargApp.GitWorkSeconds);
 
         // this machine makes S-0002 and starts work on it
         var mine = BoardStore.Create(board, "polish the coins", "");
@@ -45,7 +45,7 @@ public class RenumberSyncTests
         var agent = app.Agents.Agents.Single(a => a.CardId == "S-0002");
         // the other machine made its own S-0002 meanwhile, and pushed it first
         machines.Mac.Write(TwoMachines.Side.Card("S-0002", "stack the coins"), "# S-0002: stack the coins\n\n- **Status:** Backlog\n");
-        Assert.Equal(SyncKind.Synced, machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(machines);
 
         var line = await app.Api("sync-now", new { project = "proj" });
 

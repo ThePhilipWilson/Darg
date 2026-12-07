@@ -19,7 +19,7 @@ public class SyncRoundAppTests
         const string name = "reports/20261201-1300-T-0042.md";
         machines.Mac.Write(name, "---\ncard: T-0042\ntitle: Written on the Mac\nagent: 0000000000\ncommits: \n" +
                                  "date: 2026-12-01 13:00\nread: false\n---\n\n## Asked\n\nIt.\n\n## Done\n\nDone.\n\n## Left\n\nNone\n");
-        Assert.Equal(SyncKind.Synced, machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(machines);
 
         var round = await Task.Run(() => machines.Pc.Round());
 

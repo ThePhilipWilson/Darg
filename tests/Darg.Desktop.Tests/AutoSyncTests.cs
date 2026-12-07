@@ -36,15 +36,27 @@ public class AutoSyncTests
         public void MacMoves(string column)
         {
             BoardStore.Move(MacBoard, Card.Id, Column(column));
-            Assert.Equal(SyncKind.Synced, Machines.Mac.Round().State.Kind);
+            MacSyncs(Machines);
         }
 
         /// <summary>The round at open has ended. With a short timer (<paramref name="idle"/> false) the next round is under way
         /// by then whenever a round takes longer than the timer, as it does on a busy machine, so only the first round's end is
         /// waited for, not a moment with none running.</summary>
-        public Task Opened(bool idle = true) => App.Until(() => Target.Rounds >= 1 && (!idle || !Target.Running), "the round at open to end", seconds: 120);
+        public Task Opened(bool idle = true) => App.Until(() => Target.Rounds >= 1 && (!idle || !Target.Running), "the round at open to end", seconds: DargApp.GitWorkSeconds);
 
         public void Dispose() { Machines.Dispose(); App.Dispose(); }
+    }
+
+    /// <summary>The other machine (the Mac, a stand-in run by the test) syncs, and must end synced. Its round is run once more
+    /// after one that didn't (WOR-0368): on a machine short of memory its own git can fail partway (a local push's helper,
+    /// git failing to start), ending it CantPush, and the other machine would simply sync again; the app's rounds are what the
+    /// tests are about. A second failure fails the test, naming both.</summary>
+    internal static void MacSyncs(TwoMachines machines)
+    {
+        var first = machines.Mac.Round().State;
+        if (first.Kind == SyncKind.Synced) return;
+        var second = machines.Mac.Round().State;
+        Assert.True(second.Kind == SyncKind.Synced, $"the Mac's round ended {first.Kind} ({first.Text}), and again {second.Kind} ({second.Text})");
     }
 
     /// <summary>The app's project with its board in <c>.darg</c> on the <c>darg</c> branch, a card on it, both machines in step;
@@ -195,9 +207,10 @@ public class AutoSyncTests
         // WOR-0343: a turn's end rewrites the agent's session/ copy; a change round sends the agent's record, not a fresh
         // whole conversation, and the push as Darg closes sends it
         using var app = DargApp.Make();
-        using var s = await Make(app, [("DARG_SYNC_QUIET_MS", "500")]);
+        // closing may wait for its push as long as background git work may take (WOR-0368: 10 s ran out beside other suites)
+        using var s = await Make(app, [("DARG_SYNC_QUIET_MS", "500"), ("DARG_SYNC_CLOSE_MS", (DargApp.GitWorkSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture))]);
         await s.Opened();
-        await app.Until(() => !s.Target.Running, "the round at open to end");
+        await app.Until(() => !s.Target.Running, "the round at open to end", DargApp.GitWorkSeconds);
         const string conversation = "agents/a1/session/s1.jsonl";
 
         // a conversation alone starts no round
@@ -208,8 +221,8 @@ public class AutoSyncTests
 
         // the agent's record beside it does, and goes without it
         s.Machines.Pc.Write("agents/a1/agent.json", "{\"id\":\"a1\"}");
-        await app.Until(() => s.Machines.OnRemote("agents/a1/agent.json") is not null, "the agent's record on the remote", 30);
-        await app.Until(() => !s.Target.Running, "the round to end");
+        await app.Until(() => s.Machines.OnRemote("agents/a1/agent.json") is not null, "the agent's record on the remote", DargApp.GitWorkSeconds);
+        await app.Until(() => !s.Target.Running, "the round to end", DargApp.GitWorkSeconds);
         Assert.Null(s.Machines.OnRemote(conversation));
 
         Assert.True(await app.Main.Sync.PushBeforeClosing());

@@ -16,7 +16,10 @@ namespace Darg.Desktop.Tests;
 /// pointed by insteadOf at <see cref="Core.Tests.TwoMachines"/>' bare remote.</summary>
 public class SyncLineTests
 {
-    static readonly (string, string)[] FocusSyncs = [("DARG_SYNC_GAP_MS", "0")];
+    /// <summary>A focus always syncs, and no round of the app's own runs (quiet time, timer) but those asked for (WOR-0368, as
+    /// SyncPanelTests'): a quiet timer overdue after the Mac's round held the UI thread fires at once, its round in the
+    /// focus round's way.</summary>
+    static readonly (string, string)[] FocusSyncs = [("DARG_SYNC_GAP_MS", "0"), ("DARG_SYNC_QUIET_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600")];
 
     static void AddOther(JsonObject json) =>
         json["projects"]!.AsArray().Add(new JsonObject { ["id"] = "other", ["name"] = "Other", ["color"] = "#7ab8e0" });
@@ -166,7 +169,7 @@ public class SyncLineTests
         // both machines change the same card: the Mac's goes first
         var card = s.CardFile;
         s.Machines.Mac.Write(card, s.Machines.Mac.Read(card)! + "\nChanged on the Mac.\n");
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(s.Machines);
         s.Machines.Pc.Write(card, s.Machines.Pc.Read(card)! + "\nChanged on the PC.\n");
         await Focus(s);
 

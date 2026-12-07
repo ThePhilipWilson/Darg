@@ -14,17 +14,20 @@ namespace Darg.Desktop.Tests;
 /// <see cref="AutoSyncTests"/>' setup, with <see cref="Core.Tests.TwoMachines"/> playing the Mac.</summary>
 public class SyncPanelTests
 {
-    static readonly (string, string)[] FocusSyncs = [("DARG_SYNC_GAP_MS", "0")];
+    /// <summary>A focus always syncs, and no round of the app's own runs (quiet time, timer) but those asked for (WOR-0368):
+    /// the Mac's round runs on the test's thread, the app's UI thread, so a quiet timer from what the app wrote at start is
+    /// overdue when it ends and fires at once, and its round, not the test's, is the one running.</summary>
+    static readonly (string, string)[] FocusSyncs = [("DARG_SYNC_GAP_MS", "0"), ("DARG_SYNC_QUIET_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600")];
 
     /// <summary>Both machines change the setup's card, the Mac first; a focus round here meets the conflict.</summary>
     static async Task<(string Mac, string Pc)> Conflict(AutoSyncTests.Setup s)
     {
         await s.Opened();
-        await s.App.Until(() => !s.Target.Running, "any round to end", 90);
+        await s.App.Until(() => !s.Target.Running, "any round to end", DargApp.GitWorkSeconds);
         var card = s.CardFile;
         var mac = s.Machines.Mac.Read(card)! + "\nChanged on the Mac.\n";
         s.Machines.Mac.Write(card, mac);
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(s.Machines);
         var pc = s.Machines.Pc.Read(card)! + "\nChanged on the PC.\n";
         s.Machines.Pc.Write(card, pc);
 
@@ -32,7 +35,7 @@ public class SyncPanelTests
         // before the write above can end having found nothing to commit, so the focus round never came under load
         Assert.NotNull(s.Proj.SyncRoundNow);
         s.Proj.SyncRoundNow!();
-        await s.App.Until(() => s.Proj.LastSync?.Kind == SyncKind.Conflict && !s.Target.Running, "a round to meet the conflict", 90);
+        await s.App.Until(() => s.Proj.LastSync?.Kind == SyncKind.Conflict && !s.Target.Running, "a round to meet the conflict", DargApp.GitWorkSeconds);
         return (mac, pc);
     }
 
@@ -101,7 +104,7 @@ public class SyncPanelTests
         Assert.Equal("Keep the Mac's", keep.Content);
         var rounds = s.Target.Rounds;
         Click(app, keep);
-        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after settling to end synced", 90);
+        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after settling to end synced", DargApp.GitWorkSeconds);
         await DargApp.Settle();
         Assert.Equal("synced just now", SyncLineTests.Drawn(app));
         await app.Until(() => panel.Said.Contains("Pushed"), "the panel to say the settling was pushed");
@@ -109,7 +112,7 @@ public class SyncPanelTests
         Assert.Empty(panel.Conflicts);
         Assert.False(s.Proj.HasSyncConflict);
 
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(s.Machines);
         foreach (var side in new[] { s.Machines.Pc, s.Machines.Mac })
         {
             Assert.Equal(mac.Replace("\r\n", "\n"), side.Read(s.CardFile)!.Replace("\r\n", "\n"));
@@ -156,9 +159,9 @@ public class SyncPanelTests
 
         var rounds = s.Target.Rounds;
         Click(app, app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "✓ Done")));
-        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after Done to end synced", 90);
+        await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after Done to end synced", DargApp.GitWorkSeconds);
 
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        AutoSyncTests.MacSyncs(s.Machines);
         foreach (var side in new[] { s.Machines.Pc, s.Machines.Mac })
         {
             Assert.Equal(merged, side.Read(s.CardFile)!.Replace("\r\n", "\n"));

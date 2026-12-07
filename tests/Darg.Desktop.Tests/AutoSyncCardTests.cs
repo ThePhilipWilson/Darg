@@ -17,8 +17,8 @@ public class AutoSyncCardTests
     /// beside other suites a round took 45 s, so the card was made after 20 s without it, numbered beside the Mac's. And no
     /// round runs but the one at open and the card's: the quiet time, timer and gap are out of reach. The Mac's round runs on
     /// the test's thread, which is the app's UI thread, so the app's quiet timer (30 s after what it wrote at start) was
-    /// overdue by the time it ended and fired then, its round pushing beside the Mac's (the Mac's ended CantPush), or still
-    /// running when the card asked for its pull.</summary>
+    /// overdue by the time it ended and fired at once, its round the one running when the card asked for its pull. (The
+    /// Mac's own CantPush was its git failing under load: <see cref="AutoSyncTests.MacSyncs"/>.)</summary>
     static readonly (string, string)[] Patient =
     [
         ("DARG_SYNC_CARD_MS", (DargApp.GitWorkSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)),
@@ -42,9 +42,7 @@ public class AutoSyncCardTests
     static Card MacMakes(AutoSyncTests.Setup s, string title)
     {
         var card = BoardStore.Create(s.MacBoard, title, "");
-        var round = s.Machines.Mac.Round().State;
-        Assert.True(round.Kind == SyncKind.Synced,
-            $"the Mac's round ended {round.Kind}: {round.Text}; the PC's target running {s.Target.Running}, {s.Target.Rounds} rounds, the last ended {s.Target.LastEnded:HH:mm:ss.fff}");
+        AutoSyncTests.MacSyncs(s.Machines);
         return card;
     }
 

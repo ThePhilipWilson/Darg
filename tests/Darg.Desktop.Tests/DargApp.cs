@@ -323,9 +323,11 @@ public sealed class DargApp : IDisposable
     /// <summary>How long to wait for work that is a run of git processes the app starts in the background (a sync round, a
     /// plan's commit and push, a QA agent's worktrees removed) before calling it stuck (WOR-0368). Such work is 5 to 40 git
     /// processes; on a machine paging at 90% committed, beside other suites, a process start takes seconds, so a 30 s wait ran
-    /// out on work that was only slow (a test ran 8 minutes in one such run). Each git the app runs has its own limit, so this
-    /// bound catches work that never ends, not slow work; a wait on what the app does on the UI thread keeps the default.</summary>
-    public const int GitWorkSeconds = 120;
+    /// out on work that was only slow (a test ran 8 minutes in one such run; a sync round with a conflict outlasted 90 s at
+    /// 88% committed). Each git the app runs has its own limit, and a round may wait up to 3 minutes for the sync lock alone
+    /// (<see cref="SyncRequest.LockWait"/>), so this bound, past those, catches work that never ends, not slow work: on a
+    /// pass it costs nothing. A wait on what the app does on the UI thread keeps the default.</summary>
+    public const int GitWorkSeconds = 300;
 
     /// <summary>As Until, with <paramref name="state"/> read at the timeout and said first (WOR-0368: what the thing waited
     /// on was doing, a round's state or a commit's outcome, so a failure on a loaded machine says why without a rerun).</summary>
