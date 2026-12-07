@@ -11,7 +11,7 @@
 # the stand-ins started in ticket order and how many runs gave up. -Runs 8 -Slots 2 -HoldSeconds 20 -WaitMinutes 1 -MB 50
 # keeps the last runs waiting well past the minute while slots turn over, which none should give up on.
 # The disk wait (WOR-0388): -DiskBusySeconds n has every run read a made-up disk load (DARG_TEST_DISK_READING) of 99%
-# busy for n seconds, then 10%: no stand-in should start before then, each run's output saying it waited and started.
+# busy, queue 12, for n seconds, then 10%: no stand-in should start before then, each run's output saying it waited and started.
 # -Filtered runs them as -Filter runs, which take no slot but still wait on the disk.
 #   pwsh -NoProfile -File tools/perf/slot-sim.ps1 -Runs 3 -Filtered -DiskBusySeconds 15 -MB 50 -HoldSeconds 5
 # Findings: docs/agent-build-cost.md.
@@ -46,7 +46,7 @@ $env:DARG_TEST_SLOTS = "$Slots"; $env:DARG_TEST_COMMIT_PCT = "$CommitPct"
 $env:SIM_WORK = "& '$work'"; $env:SIM_MB = "$MB"; $env:SIM_HOLD = "$HoldSeconds"; $env:SIM_LOG = $log
 $env:SIM_WORK = $work
 $disk = Join-Path $sim 'disk-reading.txt'
-if ($DiskBusySeconds -gt 0) { '99 4' | Set-Content -LiteralPath $disk; $env:DARG_TEST_DISK_READING = $disk } else { Remove-Item Env:DARG_TEST_DISK_READING -ErrorAction SilentlyContinue }
+if ($DiskBusySeconds -gt 0) { '99 12' | Set-Content -LiteralPath $disk; $env:DARG_TEST_DISK_READING = $disk } else { Remove-Item Env:DARG_TEST_DISK_READING -ErrorAction SilentlyContinue }
 $diskFreed = $null
 $procs = @()
 $t0 = Get-Date
@@ -81,7 +81,7 @@ foreach ($p in $procs) {
 }
 if ($DiskBusySeconds -gt 0) {
     $early = @($starts | Where-Object { -not $diskFreed -or $_.Start -lt $diskFreed }).Count
-    "disk: 99% busy until {0:HH:mm:ss}; stand-ins started while it was busy: $early" -f $diskFreed
+    "disk: 99% busy, queue 12, until {0:HH:mm:ss}; stand-ins started while it was busy: $early" -f $diskFreed
     foreach ($p in $procs) { Get-Content -LiteralPath (Join-Path $sim "$($p.Id).out") -ErrorAction SilentlyContinue | Where-Object { $_ -match '^Drive ' } | ForEach-Object { "  $($p.Id): $_" } }
 }
 $byStart = @($starts | Sort-Object Start | ForEach-Object { $_.Ticket })

@@ -151,11 +151,14 @@ function Wait-Memory {
 # And while the drive the tests write to is saturated (WOR-0388). The tests' folders, builds and fake agents all write
 # to the repo's drive (D: here, a SATA hard disk): two whole suites are six test hosts, and a filtered run or two more
 # on top (they take no slot) turned one card-file write into a 125 s stall in AutoSyncCardTests. So every run, filtered
-# or not, waits at both gates while that drive has been busier than DARG_TEST_DISK_PCT percent (default 90; 0 for
-# never) over a few seconds, read as MachineLoad reads it (PhysicalDisk's % Idle Time and Current Disk Queue Length),
-# and starts once it drops. Slow is not unsafe, as memory is: after WaitMinutes it goes ahead anyway, saying so.
+# or not, waits at both gates while that drive is saturated over a few seconds, read as MachineLoad reads it
+# (PhysicalDisk's % Idle Time and Current Disk Queue Length): busier than DARG_TEST_DISK_PCT percent (default 90; 0 for
+# never) with DARG_TEST_DISK_QUEUE or more requests waiting on average (default 8), and starts once it drops. Busy alone
+# says nothing on a hard disk: one suite (4 test hosts) keeps D: at 99-100% busy with a queue of 1 to 12, averaging 5;
+# 14 test hosts made it 16.7. Slow is not unsafe, as memory is: after WaitMinutes it goes ahead anyway, saying so.
 # DARG_TEST_DISK_READING names a file holding "busy queue" (e.g. "97 3") to read instead, for tools/perf/slot-sim.ps1.
 $diskPct = if ($env:DARG_TEST_DISK_PCT -as [int]) { [int]$env:DARG_TEST_DISK_PCT } elseif ($env:DARG_TEST_DISK_PCT -eq '0') { 0 } else { 90 }
+$diskQueue = if ($env:DARG_TEST_DISK_QUEUE -as [double]) { [double]$env:DARG_TEST_DISK_QUEUE } else { 8 }
 $drive = ([IO.Path]::GetPathRoot($repo)).TrimEnd('\', '/').ToLowerInvariant()   # "d:"
 $diskUnread = $false
 function Read-Disk {
@@ -186,13 +189,13 @@ function Wait-Disk {
         $d = Read-Disk
         if (-not $d) { return }
         $now = "{0:N0}% busy, queue {1:N1}" -f $d.Busy, $d.Queue
-        if ($d.Busy -le $diskPct) {
+        if ($d.Busy -le $diskPct -or $d.Queue -lt $diskQueue) {
             if ($said) { Write-Host "Drive $name is down to $now; starting." -ForegroundColor Yellow }
             return
         }
-        if ((Get-Date) -gt $until) { Write-Host "Drive $name has been over $diskPct% busy for $WaitMinutes min ($now); going ahead anyway." -ForegroundColor Yellow; return }
+        if ((Get-Date) -gt $until) { Write-Host "Drive $name has been saturated (over $diskPct% busy, queue $diskQueue or more) for $WaitMinutes min ($now); going ahead anyway." -ForegroundColor Yellow; return }
         if (-not $said -or ((Get-Date) - $said).TotalSeconds -ge 60) {
-            Write-Host "Drive $name is $now (over $diskPct%: other test runs are saturating it); waiting for it to drop." -ForegroundColor Yellow
+            Write-Host "Drive $name is $now (over $diskPct% and $diskQueue waiting: other test runs are saturating it); waiting for it to drop." -ForegroundColor Yellow
             $said = Get-Date
         }
         if ($env:DARG_TEST_DISK_READING) { Start-Sleep -Seconds 1 } else { Start-Sleep -Seconds 2 }
