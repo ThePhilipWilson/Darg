@@ -20,6 +20,7 @@ public static class ProjectData
     public static string Root(string projectId, string? instanceFolder = null)
     {
         var instance = instanceFolder ?? InstanceConfig.Folder();
+        FileReads.Note("project root", instance); // instance.json's stamp, each repo's folder and .darg: keep it off the UI thread (WOR-0361)
         if (RepoOf(projectId, instance) is { } repo) return Ensure(repo);
         return LegacyRoot(projectId, instance);
     }

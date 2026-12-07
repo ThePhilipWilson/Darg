@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -22,9 +23,34 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
     public IReadOnlyList<ProjectConfig> Projects
     {
         get => _projects;
-        set { _projects = value; PlanSpare(); if (_watching) WatchChats(); } // the briefing lists them: a spare started before is stale
+        set { _projects = value; _stores = KeepStores(value); PlanSpare(); if (_watching) WatchChats(); } // the briefing lists them: a spare started before is stale
     }
     IReadOnlyList<ProjectConfig> _projects = projects;
+    /// <summary>Each project's chats folder (key "" for none), worked out once per project list (WOR-0361): <see cref="AgentStore.ChatsFolder"/>
+    /// reads instance.json's stamp and every repo's folder, which every chat's save asked for on the UI thread. Filled on the
+    /// pool as the list is set; a folder asked for before that is worked out there and then, once.</summary>
+    ChatStores _stores = KeepStores(projects);
+
+    sealed class ChatStores(string instance)
+    {
+        readonly ConcurrentDictionary<string, string> _byProject = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Chats of no project: a plain path under the instance, no file read.</summary>
+        public string None { get; } = AgentStore.ChatsFolder(null, instance);
+        public string Of(string project) => _byProject.GetOrAdd(project, p => AgentStore.ChatsFolder(p, instance));
+    }
+
+    static ChatStores KeepStores(IReadOnlyList<ProjectConfig> list)
+    {
+        var stores = new ChatStores(InstanceConfig.Folder()); // the instance as the list is set, not whichever a later call sees
+        var ids = list.Select(p => p.Id).ToList();
+        _ = Task.Run(() =>
+        {
+            foreach (var id in ids)
+                try { stores.Of(id); }
+                catch (Exception) { } // worked out again when first needed
+        });
+        return stores;
+    }
     /// <summary>Set by the app: a line saying what Philip is looking at right now.</summary>
     public Func<string>? Context { get; set; }
 
@@ -51,11 +77,18 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
 
     /// <summary>Where a chat of <paramref name="project"/> is saved (AGE-0003): that project's <c>.darg/chats</c>, or the
     /// instance's folder for a chat of no project (or of one this instance doesn't list, so it still lists somewhere).</summary>
-    string StoreOf(string? project) =>
-        AgentStore.ChatsFolder(project is not null && Projects.Any(p => string.Equals(p.Id, project, StringComparison.OrdinalIgnoreCase)) ? project : null);
+    string StoreOf(string? project)
+    {
+        var stores = _stores;
+        return project is not null && Projects.Any(p => string.Equals(p.Id, project, StringComparison.OrdinalIgnoreCase)) ? stores.Of(project) : stores.None;
+    }
 
     /// <summary>Every folder a chat can be saved in: each project's, and the one for none.</summary>
-    List<string> Folders() => AgentStore.ChatFolders(Projects.Select(p => p.Id));
+    List<string> Folders()
+    {
+        var stores = _stores;
+        return Projects.Select(p => stores.Of(p.Id)).Append(stores.None).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>The saved chats, newest first: every project's, or one project's and those of none.</summary>
     public List<AgentRecord> Saved(string? project = null) =>
