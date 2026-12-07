@@ -25,6 +25,10 @@ public static class DargRemote
     public sealed record Target(string? Remote, string Note)
     {
         public bool Pushes => Remote is not null;
+
+        /// <summary>The remote's URL as git uses it (insteadOf applied), from the one config read <see cref="For"/> made, so
+        /// the round needn't ask git again (WOR-0374); null when it wasn't read (a remote just added).</summary>
+        public string? Url { get; init; }
     }
 
     /// <summary>What a push did, as the status line says it.</summary>
@@ -48,11 +52,20 @@ public static class DargRemote
 
     static Target Decide(string repo, string? account, bool markedPrivate, DateTime? now, bool make)
     {
-        var remotes = CardTravel.Git(repo, "remote").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // WOR-0374: one git process for what took two (`git remote`, then origin's URL), and the round a third (its URL again)
+        var config = RemoteConfig.Read(repo);
+        var target = Choose(repo, account, markedPrivate, now, make, config);
+        return target.Remote is { } r && target.Url is null && config.Urls.TryGetValue(r, out var url) && url.Length > 0
+            ? target with { Url = config.Rewrite(url) } : target;
+    }
+
+    static Target Choose(string repo, string? account, bool markedPrivate, DateTime? now, bool make, RemoteConfig config)
+    {
+        var remotes = config.Remotes;
         if (remotes.Length == 0) return new(null, "The repo has no remote, so its darg branch is committed here only.");
         if (!remotes.Contains("origin")) return new(null, "The repo has no origin, so Darg can't tell where its darg branch may go and commits it here only.");
         // origin's URL as configured, not as insteadOf rewrites it: that names the GitHub repo and its form
-        var originUrl = ConfiguredUrl(repo, "origin");
+        var originUrl = config.Urls.GetValueOrDefault("origin", "");
         if (GitHub.ParseRemote(originUrl) is not { } gh)
             return markedPrivate ? new("origin", "")
                 : new(null, $"Darg can't tell whether {Host(originUrl)} keeps this repo private, so its darg branch is committed here only.");
@@ -63,7 +76,7 @@ public static class DargRemote
         return GitHub.Visibility(owner, name, account, now) switch
         {
             RepoVisibility.Private => new("origin", ""),
-            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, remotes, now, make),
+            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, config, now, make),
             _ when markedPrivate => new("origin", ""),
             _ => new(null, $"Darg couldn't read whether {owner}/{name} is private as {AccountName(account)}, so its darg branch is committed here only."),
         };
@@ -99,14 +112,14 @@ public static class DargRemote
     }
 
     /// <summary>A public repo: its private <c>-darg</c> repo, made and added the first time; never origin.</summary>
-    static Target Public(string repo, string? account, string originUrl, string owner, string name, string[] remotes, DateTime? now, bool make = true)
+    static Target Public(string repo, string? account, string originUrl, string owner, string name, RemoteConfig config, DateTime? now, bool make = true)
     {
         if (OnOrigin(repo, account))
             return new(null, $"{owner}/{name} is public now and its darg branch is on origin, so Darg has stopped pushing it: "
                 + $"move the branch to the private {owner}/{name}{Suffix} and delete origin's darg branch.");
-        if (remotes.Contains(Name))
+        if (config.Remotes.Contains(Name))
         {
-            var url = ConfiguredUrl(repo, Name);
+            var url = config.Urls.GetValueOrDefault(Name, "");
             if (GitHub.ParseRemote(url) is not { } d)
                 return new(null, $"{owner}/{name} is public and Darg can't tell whether its {Name} remote ({Host(url)}) is private, so its darg branch is committed here only.");
             return GitHub.Visibility(d.Owner, d.Name, account, now) switch
@@ -150,7 +163,45 @@ public static class DargRemote
         return CardTravel.Git(repo, "rev-parse", "--verify", "--quiet", $"refs/remotes/origin/{Branch}").Code == 0;
     }
 
-    static string ConfiguredUrl(string repo, string remote) => CardTravel.Git(repo, "config", "--get", $"remote.{remote}.url").Output.Trim();
+    /// <summary>The repo's remotes, each one's URL as configured, and the insteadOf rules, from one <c>git config</c>.</summary>
+    sealed record RemoteConfig(string[] Remotes, Dictionary<string, string> Urls, List<(string Base, string Prefix)> InsteadOf)
+    {
+        public static RemoteConfig Read(string repo)
+        {
+            var said = CardTravel.Git(repo, "config", "-z", "--get-regexp", @"^(remote|url)\.").Output;
+            var remotes = new List<string>();
+            var urls = new Dictionary<string, string>(StringComparer.Ordinal);
+            var insteadOf = new List<(string, string)>();
+            foreach (var entry in said.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+            {
+                // -z: each entry is the key, a newline, the value
+                var nl = entry.IndexOf('\n');
+                var key = (nl < 0 ? entry : entry[..nl]).Trim('\n', '\r');
+                var value = nl < 0 ? "" : entry[(nl + 1)..];
+                var dot = key.LastIndexOf('.');
+                if (dot <= 0) continue;
+                var variable = key[(dot + 1)..];
+                if (key.StartsWith("remote.", StringComparison.OrdinalIgnoreCase) && dot > "remote.".Length)
+                {
+                    var name = key["remote.".Length..dot];
+                    if (!remotes.Contains(name)) remotes.Add(name);
+                    if (variable.Equals("url", StringComparison.OrdinalIgnoreCase)) urls.TryAdd(name, value.Trim());
+                }
+                else if (key.StartsWith("url.", StringComparison.OrdinalIgnoreCase) && dot > "url.".Length
+                    && variable.Equals("insteadof", StringComparison.OrdinalIgnoreCase))
+                    insteadOf.Add((key["url.".Length..dot], value));
+            }
+            return new([.. remotes], urls, insteadOf);
+        }
+
+        /// <summary>A URL as git rewrites it: the longest insteadOf prefix it starts with swapped for that rule's base.</summary>
+        public string Rewrite(string url)
+        {
+            var best = InsteadOf.Where(r => r.Prefix.Length > 0 && url.StartsWith(r.Prefix, StringComparison.Ordinal))
+                .OrderByDescending(r => r.Prefix.Length).FirstOrDefault();
+            return best.Prefix is null ? url : best.Base + url[best.Prefix.Length..];
+        }
+    }
 
     /// <summary>The host a remote URL names, for saying where it is.</summary>
     static string Host(string url)

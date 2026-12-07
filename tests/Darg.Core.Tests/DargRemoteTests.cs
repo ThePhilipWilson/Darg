@@ -113,7 +113,9 @@ public sealed class DargRemoteTests : IDisposable
         foreach (var later in new[] { t0.AddMinutes(1), t0.AddMinutes(11) })
         {
             var again = DargRemote.For(_repo, _account, now: later);
-            Assert.Equal(new DargRemote.Target(DargRemote.Name, ""), again);
+            Assert.Equal((DargRemote.Name, ""), (again.Remote, again.Note));
+            // WOR-0374: its URL as git itself would use it, insteadOf applied, read with the remotes in one git call
+            Assert.Equal(Git(_repo, "remote", "get-url", DargRemote.Name).Trim(), again.Url);
         }
         Assert.Single(GhCalls(), c => c.Contains("\"create\""));
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"switch\""));

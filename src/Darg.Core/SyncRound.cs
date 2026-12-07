@@ -45,6 +45,10 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
     /// Sync now, closing, the leaving check) commits everything.</summary>
     public TimeSpan? HoldConversations { get; init; }
 
+    /// <summary>The <see cref="Remote"/>'s URL as git uses it (insteadOf applied), when the caller has read it already
+    /// (<see cref="DargRemote.Target.Url"/>); null: the round asks git (WOR-0374: one process fewer a round).</summary>
+    public string? RemoteUrl { get; init; }
+
     public CancellationToken Cancel { get; init; }
 }
 
@@ -107,8 +111,10 @@ public static class SyncRound
         // a git ended mid-write (Darg killed or the PC stopping while a round ran) leaves its lock files, and every round
         // after refuses on them: holding the sync lock, any old enough are a dead git's (WOR-0334)
         ClearGitLocks(f, olderThan: DateTime.UtcNow - StaleGitLock);
-        // a merge a crash left half done: start it again from this machine's last commit
-        if (Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0) Git(f, "merge", "--abort");
+        // a merge a crash left half done: start it again from this machine's last commit (MERGE_HEAD's file, read with no
+        // git process, WOR-0374; git asked only when the folder's git folder can't be found)
+        if (RefFiles.GitDir(f) is { } gitDir ? File.Exists(Path.Combine(gitDir, "MERGE_HEAD")) : Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0)
+            Git(f, "merge", "--abort");
 
         // DAR-0008: the code checkout around the folder is on a commit that tracks the folder's files, so git has written
         // that commit's copies over them: a commit now would send the old text out, so nothing happens until it moves off
@@ -118,7 +124,9 @@ public static class SyncRound
         if (commitError is not null) return Done(State(SyncKind.CantPush, r, $"couldn't commit: {commitError}"));
 
         // the remote's URL, read once for the fetch and the push (a remote git can't name a URL for isn't there: no remote)
-        var url = r.Remote is null ? null : Git(f, "remote", "get-url", r.Remote) is { Code: 0 } got ? got.Out.Trim() : null;
+        var url = r.Remote is null ? null
+            : r.RemoteUrl is { Length: > 0 } given ? given
+            : Git(f, "remote", "get-url", r.Remote) is { Code: 0 } got ? got.Out.Trim() : null;
         if (r.Remote is null || string.IsNullOrEmpty(url))
             return new(State(SyncKind.NoRemote, r), committed, [], [], false);
 
@@ -137,24 +145,34 @@ public static class SyncRound
             if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
                 return new(Failed(r, fetch, url), committed, pulled, met, false);
 
+            var theirs = $"refs/remotes/{r.Remote}/{r.Branch}";
             if (remoteHasIt)
             {
-                var merged = Merge(r, machine, restored, renumbered);
-                pulled.AddRange(merged.Changed.Where(p => !pulled.Contains(p)));
-                met.AddRange(merged.Kept);
-                if (merged.Error is not null) return new(State(SyncKind.CantPush, r, merged.Error), committed, pulled, met, false);
-                if (merged.Committed is not null) committed = committed is null ? merged.Committed : $"{committed}; {merged.Committed}";
+                // WOR-0374: the remote's branch already in HEAD (nothing new there, the usual round) has nothing to merge and
+                // no card to clash, so neither the clash finder's tree listings nor the merge and its diff run
+                if (UpToDate(f, theirs) is true) r.BeforeMerge?.Invoke(0);
+                else
+                {
+                    var merged = Merge(r, machine, restored, renumbered);
+                    pulled.AddRange(merged.Changed.Where(p => !pulled.Contains(p)));
+                    met.AddRange(merged.Kept);
+                    if (merged.Error is not null) return new(State(SyncKind.CantPush, r, merged.Error), committed, pulled, met, false);
+                    if (merged.Committed is not null) committed = committed is null ? merged.Committed : $"{committed}; {merged.Committed}";
+                }
+                // HEAD now holds the remote's branch, so it is ahead exactly when it isn't the same commit: read from the ref
+                // files, no rev-list (WOR-0374); counted when they can't be read (WOR-0360's one count)
+                var same = RefFiles.Same(f, "HEAD", theirs);
+                if ((same ?? Ahead(r) == 0)) return new(State(SyncKind.Synced, r, ahead: 0), committed, pulled, met, false);
             }
-
-            // counted once here and handed on: a round's every git process costs ~0.1 s idle and far more on a loaded machine (WOR-0360)
-            if (remoteHasIt && Ahead(r) == 0) return new(State(SyncKind.Synced, r, ahead: 0), committed, pulled, met, false);
             // as Repo.Push pushes, never forced, to the URL read above
             var push = Talk(f, url, r, "push", "--porcelain", r.Remote, $"refs/heads/{r.Branch}:refs/heads/{r.Branch}");
             var outcome = LeavingCheck.Outcome(push);
             if (outcome == LeavingCheck.PushOutcome.Pushed)
             {
-                // the remote-tracking ref follows the push, so the next round's ahead count starts from here
-                var followed = Git(f, "update-ref", $"refs/remotes/{r.Remote}/{r.Branch}", "HEAD").Code == 0;
+                // the remote-tracking ref follows the push, so the next round's ahead count starts from here (git's push moves
+                // it already when the remote's fetch refspec maps the branch, WOR-0374: then no update-ref)
+                var followed = RefFiles.Same(f, "HEAD", theirs) is true
+                    || Git(f, "update-ref", theirs, "HEAD").Code == 0;
                 return new(State(SyncKind.Synced, r, ahead: followed ? 0 : null), committed, pulled, met, true);
             }
             if (outcome == LeavingCheck.PushOutcome.Behind && attempt == 0) continue; // the other machine pushed meanwhile
@@ -228,11 +246,23 @@ public static class SyncRound
     {
         var add = Step(f, "git add", "add", "-A");
         if (add.Code != 0) return (null, Why("git add", add));
-        if (Guard(f, restored) is { } guardError) return (null, guardError);
-        if (hold is { } quiet && Hold(f, quiet) is { } holdError) return (null, holdError);
-        var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
-        if (listed.Code != 0) return (null, $"couldn't list what is staged: {Why("git diff", listed)}");
-        var staged = Changes(listed.Out);
+        // WOR-0374: the guard's own listing of the stage, its moves split back into a delete and an add, is what is staged
+        // unless it put files back; the hold and the message read it rather than each listing the stage again
+        var (guardError, guardListed) = Guard(f, restored);
+        if (guardError is not null) return (null, guardError);
+        var staged = guardListed;
+        if (staged is null)
+        {
+            var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
+            if (listed.Code != 0) return (null, $"couldn't list what is staged: {Why("git diff", listed)}");
+            staged = Changes(listed.Out);
+        }
+        if (hold is { } quiet)
+        {
+            var (holdError, held) = Hold(f, staged, quiet);
+            if (holdError is not null) return (null, holdError);
+            if (held.Count > 0) staged = staged.Where(c => !held.Contains(c.Path)).ToList();
+        }
         if (staged.Count == 0) return (null, null);
         var message = describe is null ? Message(staged) : describe(staged);
         if (Refuses(message) is { } refused) return (null, refused);
@@ -261,20 +291,19 @@ public static class SyncRound
 
     /// <summary>With everything staged: takes back out of the stage each conversation copy added or changed that was written
     /// less than <paramref name="quiet"/> ago, so it waits in the folder for a later round. A deleted one (its agent
-    /// forgotten) goes as usual. Answers why it couldn't, if so.</summary>
-    static string? Hold(string f, TimeSpan quiet)
+    /// forgotten) goes as usual. <paramref name="staged"/> is what the stage holds (git's status letter and path, no renames).
+    /// Answers why it couldn't, if so, and the paths it took out.</summary>
+    static (string? Error, HashSet<string> Held) Hold(string f, IReadOnlyList<(char Status, string Path)> staged, TimeSpan quiet)
     {
-        var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
-        if (listed.Code != 0) return $"couldn't list what is staged: {Why("git diff", listed)}";
         var since = DateTime.UtcNow - quiet;
-        var held = Changes(listed.Out)
+        var held = staged
             .Where(c => c.Status != 'D' && IsConversation(c.Path) && WrittenSince(Path.Combine(f, c.Path), since))
-            .Select(c => c.Path).ToList();
-        if (held.Count == 0) return null;
-        var hasHead = Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD").Code == 0;
+            .Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
+        if (held.Count == 0) return (null, held);
+        var hasHead = HasHead(f) ?? Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD").Code == 0;
         string[] unstage = hasHead ? ["--literal-pathspecs", "reset", "-q", "--"] : ["--literal-pathspecs", "rm", "--cached", "-q", "--"];
         var back = Step(f, "git reset", [.. unstage, .. held]);
-        return back.Code == 0 ? null : $"couldn't hold back {held.Count} conversation copies: {Why("git reset", back)}";
+        return back.Code == 0 ? (null, held) : ($"couldn't hold back {held.Count} conversation copies: {Why("git reset", back)}", []);
 
         static bool WrittenSince(string file, DateTime since)
         {
@@ -297,21 +326,29 @@ public static class SyncRound
     /// added to <paramref name="restored"/>; fewer go as usual, but for those a commit the code checkout around the folder
     /// had checked out tracks (<see cref="TakenByCheckout"/>: git took them on the way back off it), which are put back
     /// however few. Answers why it couldn't put them back, if so.</summary>
-    static string? Guard(string f, List<string> restored)
+    /// <remarks>Also answers what the stage holds as a no-renames listing would (each move a delete and an add), read from
+    /// its own listing (WOR-0374), or null when it has none to give (nothing committed yet, or it put files back).</remarks>
+    static (string? Error, List<(char Status, string Path)>? Staged) Guard(string f, List<string> restored)
     {
         // WOR-0338: a git that died is no answer. Read as "nothing committed yet" or "nothing deleted", it let the deletions
-        // through unguarded; now the round commits nothing and says why
-        var head = Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD");
-        if (Died(head)) return Why("git rev-parse", head);
-        if (head.Code != 0) return null; // nothing committed yet: nothing to lose
+        // through unguarded; now the round commits nothing and says why. Whether there is a HEAD is read from the ref files
+        // where they read (WOR-0374), so no process can die there
+        if (HasHead(f) is not { } hasHead)
+        {
+            var head = Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD");
+            if (Died(head)) return (Why("git rev-parse", head), null);
+            hasHead = head.Code == 0;
+        }
+        if (!hasHead) return (null, null); // nothing committed yet: nothing to lose
         var diff = Step(f, "git diff", "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD");
-        if (diff.Code != 0) return $"couldn't read what the stage deletes: {Why("git diff", diff)}";
+        if (diff.Code != 0) return ($"couldn't read what the stage deletes: {Why("git diff", diff)}", null);
+        var staged = Split(diff.Out);
         var deleted = Changes(diff.Out, renames: true)
             .Where(c => c.Status == 'D' && !DargSync.MadeByDarg(Path.Combine(f, c.Path)))
             .Select(c => c.Path).ToList();
-        if (deleted.Count == 0) return null;
+        if (deleted.Count == 0) return (null, staged);
         var lost = deleted.Count > MassDelete || AWholeBoard(f, deleted) ? deleted : TakenByCheckout(f, deleted);
-        if (lost.Count == 0) return null;
+        if (lost.Count == 0) return (null, staged);
 
         // a file of paths, as 200 of them on one command line would pass Windows' limit
         var list = Path.Combine(Path.GetTempPath(), $"darg-restore-{Guid.NewGuid():N}.txt");
@@ -320,11 +357,35 @@ public static class SyncRound
             File.WriteAllText(list, string.Concat(lost.Select(p => p + "\0")), new UTF8Encoding(false));
             var back = Git(f, "--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree",
                 $"--pathspec-from-file={list}", "--pathspec-file-nul");
-            if (back.Code != 0) return $"couldn't put back {Count(lost.Count, "deleted file")}: {FirstLine(back.Err + back.Out)}";
+            if (back.Code != 0) return ($"couldn't put back {Count(lost.Count, "deleted file")}: {FirstLine(back.Err + back.Out)}", null);
         }
         finally { try { File.Delete(list); } catch (IOException) { } }
         restored.AddRange(lost.Where(p => !restored.Contains(p)));
-        return null;
+        return (null, null);
+    }
+
+    /// <summary>The folder's branch has a commit: true or false read from the ref files, null when they can't say.</summary>
+    static bool? HasHead(string f) => RefFiles.Resolve(f, "HEAD") is { Sure: true } head ? head.Sha is not null : null;
+
+    /// <summary>git's <c>--name-status --find-renames -z</c> read back as <c>--no-renames</c> would have listed it: a rename
+    /// is its old path deleted and its new one added, a copy its new one added.</summary>
+    static List<(char Status, string Path)> Split(string nameStatusZ)
+    {
+        var parts = nameStatusZ.Split('\0');
+        var list = new List<(char, string)>();
+        for (var i = 0; i + 1 < parts.Length; i += 2)
+        {
+            if (parts[i].Length == 0) continue;
+            var status = parts[i][0];
+            if (status is 'R' or 'C' && i + 2 < parts.Length)
+            {
+                if (status == 'R') list.Add(('D', parts[i + 1]));
+                list.Add(('A', parts[i + 2]));
+                i++;
+            }
+            else list.Add((status, parts[i + 1]));
+        }
+        return list;
     }
 
     /// <summary>The deleted files hold every file some board folder (<c>tasks/&lt;board&gt;/</c>) had in the last commit.</summary>
@@ -366,13 +427,26 @@ public static class SyncRound
     static string? CheckoutTracking(string f)
     {
         if (InCodeCheckout(f) is not { } rel) return null;
+        // WOR-0374: a commit's tree never changes, so the answer for the commit the code checkout is on is kept, and while
+        // it stays there (every round but the first after a checkout) the ref files say so with no git process
+        var at = RefFiles.Resolve(f, "main-worktree/HEAD") is { Sha: { } sha } ? $"{Path.GetFullPath(f)}|{sha}" : null;
+        if (at is not null && Tracking.TryGetValue(at, out var kept)) return kept;
         var tracked = Git(f, "ls-tree", "-r", "--name-only", "-z", "main-worktree/HEAD", "--", rel + "/");
         if (tracked.Code != 0) return null; // nothing checked out there yet
         var n = Paths(tracked.Out).Count;
-        return n == 0 ? null
+        var why = n == 0 ? null
             : $"the code checkout is on a commit that tracks {Count(n, "file")} in {rel} (a checkout, or a pull or rebase stopped part way), " +
               "so nothing is synced until it moves off it";
+        // kept only when the checkout didn't move while git listed it
+        if (at is not null && RefFiles.Resolve(f, "main-worktree/HEAD") is { Sha: { } still } && at.EndsWith("|" + still, StringComparison.Ordinal))
+        {
+            if (Tracking.Count > 200) Tracking.Clear();
+            Tracking[at] = why;
+        }
+        return why;
     }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> Tracking = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Of <paramref name="deleted"/> (relative to the folder), those a commit the code checkout around the folder had
     /// checked out within <see cref="DargSync.MarkKept"/> tracks: git wrote them from that commit and took them away again on
@@ -406,6 +480,14 @@ public static class SyncRound
         }
     }
 
+    /// <summary>The fetched branch <paramref name="theirs"/> is already in HEAD: true when it is HEAD or an ancestor of it,
+    /// false when it isn't, null when git couldn't say (then the round merges as before).</summary>
+    static bool? UpToDate(string f, string theirs)
+    {
+        if (RefFiles.Same(f, "HEAD", theirs) is true) return true;
+        return Git(f, "merge-base", "--is-ancestor", theirs, "HEAD").Code switch { 0 => true, 1 => false, _ => null };
+    }
+
     sealed record MergeOutcome(IReadOnlyList<string> Changed, IReadOnlyList<SyncConflict> Kept, string? Committed, string? Error);
 
     static MergeOutcome Merge(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
@@ -421,7 +503,7 @@ public static class SyncRound
                 return new([], [], null, $"couldn't renumber the cards both machines numbered: {e.Message}");
             }
         }
-        var before = Git(f, "rev-parse", "HEAD").Out.Trim();
+        var before = RefFiles.Resolve(f, "HEAD") is { Sha: { } sha } ? sha : Git(f, "rev-parse", "HEAD").Out.Trim();
         string? committed = null;
         (int Code, string Out, string Err) merge = default;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -458,7 +540,9 @@ public static class SyncRound
                 return new([], [], committed, $"couldn't finish the merge: {FirstLine(done.Err + done.Out)}");
             }
         }
-        var changed = Paths(Git(f, "diff", "--name-only", "--no-renames", "-z", before, "HEAD").Out);
+        // HEAD where it was (the merge brought nothing): no diff to run (WOR-0374)
+        var changed = RefFiles.Resolve(f, "HEAD") is { Sha: { } after } && after == before ? []
+            : Paths(Git(f, "diff", "--name-only", "--no-renames", "-z", before, "HEAD").Out);
         return new(changed, kept, committed, null);
     }
 
@@ -722,6 +806,7 @@ public static class SyncRound
 
     static (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
     {
+        GitRunner.Note(args); // a test counts what a round starts (WOR-0374)
         var psi = new ProcessStartInfo(StandIn.Value?.Path ?? "git")
         {
             WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
@@ -752,4 +837,83 @@ public static class SyncRound
         }
         catch (System.ComponentModel.Win32Exception) { return (-1, null, "git isn't installed or isn't on PATH"); }
     }
+}
+
+/// <summary>Refs read from git's own files with no git process (WOR-0374: a sync round's every git process costs ~0.1 s
+/// idle and far more on a loaded machine). Answers only what the files plainly say: loose refs, <c>packed-refs</c>, a
+/// worktree's own <c>HEAD</c> and the main checkout's (<c>main-worktree/HEAD</c>); anything else (reftable, a file it
+/// can't read, a ref that loops) is <c>Sure: false</c>, and the caller asks git as before.</summary>
+static class RefFiles
+{
+    /// <summary>What a ref names: <see cref="Sure"/> false when the files can't say; else <see cref="Sha"/>, null for a
+    /// ref that isn't there (a branch with no commit yet).</summary>
+    public readonly record struct Answer(bool Sure, string? Sha);
+
+    /// <summary>The folder's own git folder (a worktree's <c>.git/worktrees/&lt;name&gt;</c>, a repo's <c>.git</c>), or null.</summary>
+    public static string? GitDir(string folder)
+    {
+        try { return SyncLock.FileFor(folder) is { } mark ? Path.GetDirectoryName(mark) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>What <paramref name="name"/> (<c>HEAD</c>, <c>refs/…</c> or <c>main-worktree/HEAD</c>) points at in
+    /// <paramref name="folder"/>'s repo.</summary>
+    public static Answer Resolve(string folder, string name)
+    {
+        try
+        {
+            if (GitDir(folder) is not { } gitDir || !Directory.Exists(gitDir)) return default;
+            var common = gitDir;
+            var commondir = Path.Combine(gitDir, "commondir");
+            if (File.Exists(commondir))
+            {
+                var c = File.ReadAllText(commondir).Trim();
+                common = Path.GetFullPath(Path.IsPathRooted(c) ? c : Path.Combine(gitDir, c));
+            }
+            if (Directory.Exists(Path.Combine(common, "reftable"))) return default;
+            var dir = gitDir;
+            if (name.StartsWith("main-worktree/", StringComparison.Ordinal)) { dir = common; name = name["main-worktree/".Length..]; }
+            for (var depth = 0; depth < 5; depth++)
+            {
+                var shared = name.StartsWith("refs/", StringComparison.Ordinal)
+                    && !name.StartsWith("refs/bisect/", StringComparison.Ordinal)
+                    && !name.StartsWith("refs/worktree/", StringComparison.Ordinal)
+                    && !name.StartsWith("refs/rewritten/", StringComparison.Ordinal);
+                var file = Path.Combine(shared ? common : dir, name.Replace('/', Path.DirectorySeparatorChar));
+                string? text = File.Exists(file) ? File.ReadAllText(file).Trim() : null;
+                if (text is null)
+                {
+                    if (!shared) return default; // HEAD itself missing: not a layout this reads
+                    return Packed(common, name) is { } packed ? new(true, packed) : new(true, null);
+                }
+                if (text.StartsWith("ref: ", StringComparison.Ordinal)) { name = text[5..].Trim(); continue; }
+                return IsSha(text) ? new(true, text.ToLowerInvariant()) : default;
+            }
+            return default;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>Both refs name the same commit: null when the files can't say for either, or either isn't there.</summary>
+    public static bool? Same(string folder, string a, string b) =>
+        Resolve(folder, a) is { Sure: true, Sha: { } x } && Resolve(folder, b) is { Sure: true, Sha: { } y } ? x == y : null;
+
+    static string? Packed(string common, string name)
+    {
+        var file = Path.Combine(common, "packed-refs");
+        if (!File.Exists(file)) return null;
+        foreach (var line in File.ReadLines(file))
+        {
+            if (line.Length == 0 || line[0] is '#' or '^') continue;
+            var space = line.IndexOf(' ');
+            if (space > 0 && string.Equals(line[(space + 1)..].TrimEnd(), name, StringComparison.Ordinal) && IsSha(line[..space]))
+                return line[..space].ToLowerInvariant();
+        }
+        return null;
+    }
+
+    static bool IsSha(string s) => s.Length is 40 or 64 && s.All(char.IsAsciiHexDigit);
 }

@@ -38,6 +38,7 @@ public static class DargSync
             // MER-0007: between fetch and merge, cards both machines numbered are renumbered here, references and all
             Clashes = theirs => BoardSync.BeforeMerge(folder, theirs, RenumberScope.ForRepo(repo), machine ?? Machines.This()),
             HoldConversations = holdConversations ? SyncRound.ConversationQuiet : null,
+            RemoteUrl = target.Url, // read with the remotes, so the round doesn't ask git again (WOR-0374)
         };
         var result = SyncRound.Run(with is null ? request : with(request));
         return new DargSyncResult(result, target.Note);
