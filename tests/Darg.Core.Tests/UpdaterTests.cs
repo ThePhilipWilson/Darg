@@ -105,9 +105,7 @@ public sealed class UpdaterTests : IDisposable
         Assert.Equal("repo", File.ReadAllText(Path.Combine(install, Updater.SourceFile)));
         Assert.False(Directory.Exists(staging));
         Assert.False(File.Exists(failed));
-        // a Store pwsh took over 20 s to start with two integration suites running (WOR-0348, WOR-0395)
-        for (var i = 0; i < 600 && !File.Exists(marker); i++) Thread.Sleep(100);
-        Assert.True(File.Exists(marker), "the app wasn't started again");
+        Assert.True(Appears(marker, out var took), $"the app wasn't started again ({took.TotalSeconds:0} s)");
     }
 
     /// <summary>WOR-0395: an app Windows couldn't start for want of memory (it ends at once with an NTSTATUS code, here
@@ -125,8 +123,7 @@ public sealed class UpdaterTests : IDisposable
         var app = $"Add-Content -LiteralPath '{tries}' -Value x; if (@(Get-Content -LiteralPath '{tries}').Count -lt 2) {{ exit -1073741523 }}; Set-Content -LiteralPath '{marker}' -Value ok";
         RunHelper(pwsh, Updater.HelperScript(gone.Id, pwsh, ["-NoProfile", "-Command", app], null, install, Path.Combine(_dir, "failed.txt")));
 
-        for (var i = 0; i < 600 && !File.Exists(marker); i++) Thread.Sleep(100);
-        Assert.True(File.Exists(marker), "the app wasn't started again after Windows couldn't start it");
+        Assert.True(Appears(marker, out var took), $"the app wasn't started again after Windows couldn't start it ({took.TotalSeconds:0} s)");
         Assert.Equal(2, File.ReadAllLines(tries).Length);
     }
 
@@ -144,6 +141,22 @@ public sealed class UpdaterTests : IDisposable
             if (!StartFailure.Is(run.ExitCode, "", "")) return;
         }
     }
+
+    /// <summary>Wait for the restarted app's marker. The helper's Start-Process returns once the restarted pwsh is
+    /// made and waits at most 30 s on it, so a pwsh still loading cold in a console of its own on a loaded machine
+    /// writes the marker after the helper has ended: a Store pwsh took over 20 s with two integration suites
+    /// running (WOR-0348, WOR-0395), and the 10 s this once waited failed in the whole unit suite at 86% commit
+    /// (WOR-0386). Nothing else writes the marker, so the long bound costs time only when the helper is broken.</summary>
+    static bool Appears(string marker, out TimeSpan took)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!File.Exists(marker) && waited.Elapsed < Loaded) Thread.Sleep(100);
+        took = waited.Elapsed;
+        return File.Exists(marker);
+    }
+
+    /// <summary>How long a pwsh start may take on a machine under other agents' builds and suites.</summary>
+    static readonly TimeSpan Loaded = TimeSpan.FromMinutes(2);
 
     static string FindOnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
