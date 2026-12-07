@@ -44,7 +44,7 @@ while (-not $lock) {
 # and the PC bluescreened. A run takes one of DARG_TEST_SLOTS slots (default 2), waiting for one, and then waits while
 # the machine's committed memory is above DARG_TEST_COMMIT_PCT (default 85) percent of what it can commit, as it does
 # again before the integration tests. A -Filter run takes no slot (WOR-0356): it is one process of a few tests, and QA
-# agents checking one test sat up to 20 minutes behind two whole suites; it still waits on the memory.
+# agents checking one test sat up to 20 minutes behind two whole suites; it still waits on the memory and the disk.
 # Slots go first come, first served (WOR-0329): a freed slot used to go to whichever waiter polled first, and one run
 # gave up three times in a row after 20 minutes while slots kept changing hands. Each run takes a numbered ticket first
 # (ticket-<n>.lock in the slots folder, n from ticket-counter), held open and deleted on close, so a killed run's ticket
@@ -148,8 +148,60 @@ function Wait-Memory {
         Start-Sleep -Seconds 5
     }
 }
+# And while the drive the tests write to is saturated (WOR-0388). The tests' folders, builds and fake agents all write
+# to the repo's drive (D: here, a SATA hard disk): two whole suites are six test hosts, and a filtered run or two more
+# on top (they take no slot) turned one card-file write into a 125 s stall in AutoSyncCardTests. So every run, filtered
+# or not, waits at both gates while that drive has been busier than DARG_TEST_DISK_PCT percent (default 90; 0 for
+# never) over a few seconds, read as MachineLoad reads it (PhysicalDisk's % Idle Time and Current Disk Queue Length),
+# and starts once it drops. Slow is not unsafe, as memory is: after WaitMinutes it goes ahead anyway, saying so.
+# DARG_TEST_DISK_READING names a file holding "busy queue" (e.g. "97 3") to read instead, for tools/perf/slot-sim.ps1.
+$diskPct = if ($env:DARG_TEST_DISK_PCT -as [int]) { [int]$env:DARG_TEST_DISK_PCT } elseif ($env:DARG_TEST_DISK_PCT -eq '0') { 0 } else { 90 }
+$drive = ([IO.Path]::GetPathRoot($repo)).TrimEnd('\', '/').ToLowerInvariant()   # "d:"
+$diskUnread = $false
+function Read-Disk {
+    if ($env:DARG_TEST_DISK_READING) {
+        $parts = "$(try { Get-Content -LiteralPath $env:DARG_TEST_DISK_READING -Raw } catch { '' })".Trim() -split '\s+'
+        if ($null -eq ($parts[0] -as [double])) { return $null }
+        return [pscustomobject]@{ Busy = [double]$parts[0]; Queue = [double]($parts[1] -as [double]) }
+    }
+    if ($script:diskUnread -or -not $IsWindows) { return $null }
+    try {
+        $sets = Get-Counter -Counter '\PhysicalDisk(*)\% Idle Time', '\PhysicalDisk(*)\Current Disk Queue Length' -SampleInterval 1 -MaxSamples 3 -ErrorAction Stop
+        # the physical disk holding the drive: instance "0 d:", or "2 e: f:" for a disk with two
+        $mine = @($sets | ForEach-Object { $_.CounterSamples } | Where-Object { ($_.InstanceName -split ' ') -contains $drive })
+        $idle = @($mine | Where-Object { $_.Path -like '*idle time' } | ForEach-Object CookedValue)
+        $queue = @($mine | Where-Object { $_.Path -like '*queue length' } | ForEach-Object CookedValue)
+        if (-not $idle.Count) { throw "no disk counter for $drive" }
+        [pscustomobject]@{ Busy = [math]::Clamp(100 - ($idle | Measure-Object -Average).Average, 0, 100); Queue = ($queue | Measure-Object -Average).Average }
+    } catch {
+        $script:diskUnread = $true
+        Write-Host "Couldn't read drive $($drive.ToUpperInvariant())'s load ($($_.Exception.Message)); not waiting on it." -ForegroundColor Yellow
+        $null
+    }
+}
+function Wait-Disk {
+    if ($diskPct -le 0) { return }
+    $said = $null; $until = (Get-Date).AddMinutes($WaitMinutes); $name = $drive.ToUpperInvariant()
+    while ($true) {
+        $d = Read-Disk
+        if (-not $d) { return }
+        $now = "{0:N0}% busy, queue {1:N1}" -f $d.Busy, $d.Queue
+        if ($d.Busy -le $diskPct) {
+            if ($said) { Write-Host "Drive $name is down to $now; starting." -ForegroundColor Yellow }
+            return
+        }
+        if ((Get-Date) -gt $until) { Write-Host "Drive $name has been over $diskPct% busy for $WaitMinutes min ($now); going ahead anyway." -ForegroundColor Yellow; return }
+        if (-not $said -or ((Get-Date) - $said).TotalSeconds -ge 60) {
+            Write-Host "Drive $name is $now (over $diskPct%: other test runs are saturating it); waiting for it to drop." -ForegroundColor Yellow
+            $said = Get-Date
+        }
+        if ($env:DARG_TEST_DISK_READING) { Start-Sleep -Seconds 1 } else { Start-Sleep -Seconds 2 }
+    }
+}
+function Wait-Load { Wait-Memory; Wait-Disk }
 Wait-Memory
 if ($env:DARG_TEST_STOP_AFTER_MEMORY) { Write-Host 'Memory wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
+Wait-Disk
 
 try {
     dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false   # WOR-0210: no MSBuild workers left behind
@@ -242,7 +294,7 @@ try {
 
     if ($both -or $Unit) { Invoke-Suite 'unit' 'Darg.Core.Tests' }
     if ($both -or $Integration) {
-        Wait-Memory   # the build and unit tests took minutes, in which other runs started
+        Wait-Load   # the build and unit tests took minutes, in which other runs started
         $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } else { 3 }
         if ($Filter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
         Write-Host "Integration folders and pictures: $repo/.shots/integration"
