@@ -2,6 +2,15 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
+/// <summary>WOR-0372: the test classes that set AgentStore's static hooks (BeforeDelete, BeforeWrite, OnTokens) take turns, since
+/// one class's finally nulling a hook took it away from the other mid-test.</summary>
+[CollectionDefinition(Name)]
+public sealed class AgentStoreHooks
+{
+    public const string Name = "AgentStore hooks";
+}
+
+[Collection(AgentStoreHooks.Name)]
 public sealed class AgentStoreTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-agents-").FullName;

@@ -208,13 +208,15 @@ public static class AgentStore
 
     /// <summary>A saved agent moving to another store (a Fettle chat joining a project): its pictures go with it, its
     /// record's paths to them follow, it is saved there and its old folder goes.</summary>
-    public static void Move(string from, string to, AgentRecord r)
+    /// <param name="now">Delete the old folder on this thread, waiting for it (<see cref="DeleteNow"/>): for a caller that is
+    /// never the UI thread or that waits anyway, such as the start-up migration.</param>
+    public static void Move(string from, string to, AgentRecord r, bool now = false)
     {
-        var (was, now) = (AgentFolder(from, r.Id), AgentFolder(to, r.Id));
-        AgentPictures.Move(was, now);
-        AgentPictures.Rebase(r, was, now);
+        var (was, there) = (AgentFolder(from, r.Id), AgentFolder(to, r.Id));
+        AgentPictures.Move(was, there);
+        AgentPictures.Rebase(r, was, there);
         Save(to, r);
-        Delete(from, r.Id);
+        if (now) DeleteNow(from, r.Id); else Delete(from, r.Id);
     }
 
     /// <summary>The agent's saved file in a store.</summary>
@@ -336,6 +338,21 @@ public static class AgentStore
         // close could end Darg before the delete landed, and on a loaded machine a test's Flush came back with it undone)
         var delete = Track(Task.Run(() => DeleteFolder(path)));
         try { delete.Wait(UiIo.Wait); } catch (AggregateException e) { throw e.InnerExceptions[0]; } // as UiIo.Within
+    }
+
+    /// <summary><see cref="Delete"/> done on the calling thread, returning once the folder is gone (or its tries are spent).
+    /// Never from the UI thread. WOR-0372: the start-up migration's chat moves used Delete, whose folder delete waits for a
+    /// pool thread; with the pool starved (a loaded machine, a full test run) none came within FlushDeletes' 10 s, and
+    /// <c>~bench</c> was left behind still holding the old chat folders.</summary>
+    public static void DeleteNow(string folder, string id)
+    {
+        var path = PathOf(folder, id);
+        lock (Gate)
+        {
+            Waiting.Remove(path);
+            if (_inHand == path) Deleted.Add(path); // the writer deletes it again once written
+        }
+        DeleteFolder(path);
     }
 
     /// <summary>Deletes started by <see cref="Delete"/> and not yet finished, for <see cref="Flush"/>.</summary>

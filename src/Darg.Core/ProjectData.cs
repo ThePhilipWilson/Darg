@@ -463,15 +463,15 @@ public static class ProjectData
             try
             {
                 if (File.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None) is { } kept && kept.Updated >= r.Updated)
-                    AgentStore.Delete(old, r.Id);
-                else AgentStore.Move(old, target, r);
+                    AgentStore.DeleteNow(old, r.Id);
+                else AgentStore.Move(old, target, r, now: true);
                 n++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // held open: the next start tries again
         }
-        // the old folders are deleted in the background past a short wait, which a loaded machine outlasts, and the empty
-        // legacy folder is removed only once they are gone (WOR-0328); a one-off as Darg starts, so it can wait
-        AgentStore.FlushDeletes();
+        // the old folders are deleted here, not in the background: a one-off as Darg starts, so it can wait, and the legacy
+        // folder is removed only once they are gone (WOR-0328). In the background they waited for a pool thread, which a
+        // loaded machine didn't give within FlushDeletes' wait, and ~bench stayed (WOR-0372)
         return n;
     }
 

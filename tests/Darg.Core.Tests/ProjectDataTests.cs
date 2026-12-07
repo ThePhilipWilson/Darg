@@ -3,6 +3,7 @@ using Darg.Core;
 namespace Darg.Core.Tests;
 
 /// <summary>WOR-0144: a project's working files go in .darg in its first repo, ignored by git, and the old data folder is moved in.</summary>
+[Collection(AgentStoreHooks.Name)] // sets AgentStore.BeforeDelete (WOR-0372)
 public sealed class ProjectDataTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-pdata-").FullName;
@@ -184,8 +185,8 @@ public sealed class ProjectDataTests : IDisposable
             new { id, name = id, cwd, project, args, updated = DateTime.Now }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
     }
 
-    [Fact] // WOR-0364: each chat's move deletes its old folder in the background once it outlasts Delete's wait (a busy
-    // drive); ~bench is removed only once those deletes are done (WOR-0328's FlushDeletes), so it doesn't stay behind empty
+    [Fact] // WOR-0364: a chat's old folder slow to delete (a busy drive); ~bench is removed only once those deletes are done
+    // (WOR-0328), so it doesn't stay behind empty
     public void Migrate_removes_bench_even_when_the_chat_folders_are_slow_to_delete()
     {
         var (instance, _) = Setup();
@@ -199,6 +200,26 @@ public sealed class ProjectDataTests : IDisposable
         finally { AgentStore.BeforeDelete = null; }
 
         Assert.Equal(["s1", "s2"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id).Order());
+        Assert.False(Directory.Exists(bench));
+    }
+
+    [Fact] // WOR-0372: the chat moves deleted their old folders on the pool, which a loaded machine (a full test run beside
+    // other suites, 95% commit) didn't give a thread within FlushDeletes' 10 s, so ~bench stayed. Now on Migrate's own thread.
+    public void Migrate_deletes_the_old_chat_folders_on_its_own_thread_not_the_pool()
+    {
+        var (instance, _) = Setup();
+        var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
+        AgentStore.Save(bench, new AgentRecord { Id = "m1", Cwd = instance }); // moved
+        AgentStore.Save(bench, new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now.AddDays(-1) }); // already there, newer
+        AgentStore.Save(AgentStore.ChatsFolder(null, instance), new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now });
+        AgentStore.Flush();
+        var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
+        AgentStore.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) threads.Add(Environment.CurrentManagedThreadId); };
+        try { ProjectData.Migrate(instance); }
+        finally { AgentStore.BeforeDelete = null; }
+
+        Assert.Equal(2, threads.Count);
+        Assert.All(threads, t => Assert.Equal(Environment.CurrentManagedThreadId, t));
         Assert.False(Directory.Exists(bench));
     }
 
