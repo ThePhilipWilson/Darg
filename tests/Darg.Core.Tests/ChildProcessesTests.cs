@@ -143,24 +143,16 @@ public class ChildProcessesTests
         var log = Path.Combine(dir, "x.log").Replace('\\', '/');
         File.WriteAllText(log, "start\n");
         var pidFile = Path.Combine(dir, "winpid").Replace('\\', '/');
-        var psi = new ProcessStartInfo(GitBash) { UseShellExecute = false, CreateNoWindow = true };
-        psi.ArgumentList.Add("-c");
-        // a Monitor's shape; tail as a background job of the pipeline's first stage, which bash runs the same way (fork,
-        // then exec), only so its Windows id can be read: other agents' tails run beside the test
-        psi.ArgumentList.Add($"export PATH=/usr/bin:$PATH; {{ tail -n +1 -f '{log}' & cat /proc/$!/winpid > '{pidFile}'; wait; }} | grep --line-buffered wor0312-never");
-        using var shell = Process.Start(psi)!;
-        using var group = ChildProcesses.Leftovers(shell, AgentSession.LeftBehind);
+        var errFile = Path.Combine(dir, "bash.err").Replace('\\', '/');
+        Process shell = null!;
+        ChildProcesses.ProcessGroup group = null!;
         Process? tail = null;
         try
         {
-            var until = DateTime.UtcNow.AddSeconds(15);
-            while (tail is null && DateTime.UtcNow < until)
-            {
-                try { if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out var id)) tail = Process.GetProcessById(id); }
-                catch (Exception e) when (e is IOException or ArgumentException) { }
-                if (tail is null) Thread.Sleep(100);
-            }
-            Assert.NotNull(tail);
+            // a Monitor's shape; tail as a background job of the pipeline's first stage, which bash runs the same way
+            // (fork, then exec), only so its Windows id can be read: other agents' tails run beside the test
+            var script = $"exec 2>>'{errFile}'; export PATH=/usr/bin:$PATH; {{ tail -n +1 -f '{log}' & cat /proc/$!/winpid > '{pidFile}'; wait; }} | grep --line-buffered wor0312-never";
+            (shell, group, tail) = StartedPipeline(script, pidFile, errFile);
             Assert.Equal("tail", tail.ProcessName);
             Thread.Sleep(500);
 
@@ -170,13 +162,69 @@ public class ChildProcessesTests
             Assert.False(tail.HasExited); // the leak: the tree kill missed it
 
             group.Dispose();
+            group = null!;
 
             Assert.True(tail.WaitForExit(5000), "the orphaned tail -f is still running after its session ended");
         }
         finally
         {
+            group?.Dispose();
             try { if (tail is { HasExited: false }) tail.Kill(); } catch (Exception) { } // its grep then reads the end and goes
+            try { if (shell is { HasExited: false }) shell.Kill(entireProcessTree: true); } catch (Exception) { }
+            shell?.Dispose();
             try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>How long Git Bash may take to get a pipeline running (WOR-0369). Under load (commit over 85%, a score of
+    /// other bash running) one took over 15 s, then ran in 1 to 2 s a moment later. Each stage is a Cygwin fork, and a fork
+    /// that can't get its memory fails with EAGAIN, which bash retries after 1, 2, 4 and 8 s ("fork: retry" on its
+    /// stderr): 15 s for one fork that gets through on its last try, and the pipelines here fork three or four times. So
+    /// the wait is long, ends early once bash has given up and exited, and says what bash wrote to stderr when it fails;
+    /// a run that never gets slow is no slower for it.</summary>
+    static readonly TimeSpan BashStarts = TimeSpan.FromMinutes(2);
+
+    /// <summary>What bash said on stderr (its fork retries, say), for a failure's message.</summary>
+    static string BashSaid(string errFile)
+    {
+        try { var s = File.Exists(errFile) ? File.ReadAllText(errFile).Trim() : ""; return s.Length == 0 ? "nothing on stderr" : "stderr: " + s; }
+        catch (IOException e) { return "stderr unreadable: " + e.Message; }
+    }
+
+    /// <summary>Starts Git Bash on <paramref name="script"/> in a group of its own and waits, up to <see cref="BashStarts"/>,
+    /// for the tail whose Windows id it writes to <paramref name="pidFile"/>. A bash that exits first (it gave up forking:
+    /// the machine was out of memory, which says nothing about the leak) is started again while time is left.</summary>
+    static (Process Shell, ChildProcesses.ProcessGroup Group, Process Tail) StartedPipeline(string script, string pidFile, string errFile)
+    {
+        var until = DateTime.UtcNow + BashStarts;
+        var tries = 0;
+        while (true)
+        {
+            tries++;
+            try { File.Delete(pidFile); } catch (IOException) { }
+            var psi = new ProcessStartInfo(GitBash) { UseShellExecute = false, CreateNoWindow = true };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(script);
+            var shell = Process.Start(psi)!;
+            var group = ChildProcesses.Leftovers(shell, AgentSession.LeftBehind);
+            while (true)
+            {
+                var done = shell.HasExited; // taken before the read, so an id written as bash ends is still read
+                try
+                {
+                    if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out var id))
+                        return (shell, group, Process.GetProcessById(id));
+                }
+                catch (Exception e) when (e is IOException or ArgumentException) { }
+                if (done || DateTime.UtcNow >= until) break; // bash gave up before writing the tail's id, or time is up
+                Thread.Sleep(100);
+            }
+            var exited = shell.HasExited ? $"exited {shell.ExitCode}" : "still running";
+            group.Dispose();
+            try { if (!shell.HasExited) shell.Kill(entireProcessTree: true); } catch (Exception) { }
+            shell.Dispose();
+            if (DateTime.UtcNow >= until)
+                Assert.Fail($"Git Bash didn't start the pipeline's tail in {BashStarts.TotalSeconds:0} s ({tries} tries; the last {exited}, {BashSaid(errFile)})");
         }
     }
 
@@ -191,7 +239,7 @@ public class ChildProcessesTests
         var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
         // the script goes in through the environment, so PowerShell's quoting never touches it
         psi.Environment["WOR0330_SCRIPT"] =
-            $"export PATH=/usr/bin:$PATH; cat /proc/$$/winpid > \"{pidFile}\"; tail -n +1 -f \"{log}\" | grep --line-buffered wor0330-never";
+            $"exec 2>>\"{pidFile}.err\"; export PATH=/usr/bin:$PATH; cat /proc/$$/winpid > \"{pidFile}\"; tail -n +1 -f \"{log}\" | grep --line-buffered wor0330-never";
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", $"& '{GitBash}' -c $env:WOR0330_SCRIPT; Start-Sleep 600" })
             psi.ArgumentList.Add(a);
         var session = Process.Start(psi)!;
@@ -205,7 +253,7 @@ public class ChildProcessesTests
     static (Process Bash, Process Tail) MonitorIn(ChildProcesses.ProcessGroup group, string dir, string name)
     {
         var pidFile = Path.Combine(dir, name + ".pid");
-        var until = DateTime.UtcNow.AddSeconds(20);
+        var until = DateTime.UtcNow + BashStarts; // WOR-0369: a loaded machine's forks retry for 15 s each
         Process? bash = null, tail = null;
         while ((bash is null || tail is null) && DateTime.UtcNow < until)
         {
@@ -216,9 +264,9 @@ public class ChildProcessesTests
             if (t != 0 && tail is null) try { tail = Process.GetProcessById(t); } catch (ArgumentException) { }
             if (bash is null || tail is null) Thread.Sleep(100);
         }
-        Assert.NotNull(bash);
-        Assert.NotNull(tail);
-        return (bash, tail);
+        Assert.True(bash is not null && tail is not null,
+            $"Git Bash didn't start the {name} Monitor in {BashStarts.TotalSeconds:0} s (bash {(bash is null ? "not found" : "found")}, tail {(tail is null ? "not found" : "found")}; {BashSaid(pidFile + ".err")})");
+        return (bash!, tail!);
     }
 
     /// <summary>WOR-0330: when a Monitor expires or is stopped, Claude Code kills its bash, but the exec'd tail and grep
@@ -243,7 +291,9 @@ public class ChildProcessesTests
             expiredBash.Kill(entireProcessTree: true); // as Claude Code ends an expired Monitor's Bash call
             expiredBash.WaitForExit(5000);
 
-            Assert.True(expiredTail.WaitForExit(6000), "the expired Monitor's tail -f is still running");
+            // a look a second, but each look runs Git Bash's ps, which a loaded machine can hold up to its 10 s timeout
+            // (WOR-0369); without the stray look it never ends at all
+            Assert.True(expiredTail.WaitForExit(30_000), "the expired Monitor's tail -f is still running");
             Assert.False(expiredSession.HasExited); // the session runs on
             Thread.Sleep(2500); // more looks
             Assert.False(liveTail.HasExited); // a stage whose bash is alive is never ended
