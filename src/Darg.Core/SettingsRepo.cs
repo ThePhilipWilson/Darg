@@ -158,9 +158,10 @@ public static class SettingsRepo
     internal static bool Died((int Code, string Output) r) => (r.Code < 0 || r.Code > 255) && r.Output.Trim().Length == 0;
 
     /// <summary>git in <paramref name="folder"/>, run once more <see cref="SyncRound.DiedRetry"/> later when the first
-    /// <see cref="Died"/>: one that never started changed nothing, so every step here can be run again.</summary>
+    /// <see cref="Died"/>: one that never started changed nothing, so every step here can be run again. Given
+    /// <see cref="SyncRound.GitWait"/>, as a round's git is: at 96% committed a <c>git commit</c> here outran CardTravel's 30 s.</summary>
     static (int Code, string Output) Git(string folder, params string[] args) =>
-        Twice(folder, args, () => CardTravel.Git(folder, args));
+        Twice(folder, args, () => CardTravel.Git(folder, SyncRound.GitWait, args));
 
     /// <summary><see cref="Git"/> talking to the remote as <paramref name="account"/>.</summary>
     static (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
