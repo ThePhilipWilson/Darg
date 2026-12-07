@@ -8,11 +8,43 @@
 # between (WOR-0230: pwsh -File tools/perf/load.ps1 -Cards 4 -Transcripts 500 -Switch -Rounds 3 -Section Agents -Wait 0).
 # Toasts show for real when the fake turns end. Build first: dotnet build.
 #   pwsh -File tools/perf/load.ps1 -Cards 5 -Section Board -Touch -StallMs 100
+# It prints the machine's load before and after (commit, busiest disk, claude processes); -Quiet waits up to -QuietWait
+# minutes for commit under 80% and no disk over 50% busy first (WOR-0362: tune SpreadPerFrame / FramePause only from those).
 param([string]$Board = "$(Split-Path (git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir))/.darg/tasks", # the main checkout's, from a worktree too
       [int]$Cards = 5, [int]$Wait = 40, [string]$Section = 'Board', [switch]$Real, [switch]$Keep,
       [double]$Rate = 5, [int]$Seconds = 30, [int]$Result = 4000, [switch]$Touch, [switch]$Switch, [switch]$Scroll, [int]$StallMs = 200, [int]$Rounds = 1,
-      [int]$Transcripts = 0)
+      [int]$Transcripts = 0, [switch]$Quiet, [int]$QuietWait = 30)
 $ErrorActionPreference = 'Stop'
+# the machine's load, recorded with every run (WOR-0362): WOR-0318's runs swung 202 to 714 ms on one build with commit at 90%+
+# and D: 100% busy, so a stall number means nothing without it. Commit is committed over the limit; disk is the busiest
+# physical disk's busy time (100 - idle), averaged over three one-second samples.
+function MachineLoad {
+    $commit = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory).PercentCommittedBytesInUse
+    $busy = @{}
+    for ($s = 0; $s -lt 3; $s++) {
+        foreach ($d in Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name <> '_Total'") {
+            $busy[$d.Name] = [double]$busy[$d.Name] + (100 - [double]$d.PercentIdleTime) / 3
+        }
+        if ($s -lt 2) { Start-Sleep -Seconds 1 }
+    }
+    $top = $busy.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1
+    $claudes = @(Get-Process claude -ErrorAction SilentlyContinue).Count
+    [pscustomobject]@{ Commit = [int]$commit; Disk = [int][math]::Round($top.Value); DiskName = $top.Name; Claudes = $claudes
+        Quiet = ($commit -lt 80 -and $top.Value -lt 50)
+        Text = "commit $commit%, disk $([math]::Round($top.Value))% busy ($($top.Name)), $claudes claude processes" }
+}
+# -Quiet: wait up to -QuietWait minutes for a quiet machine (commit under 80%, no disk over 50% busy), else stop
+$load = MachineLoad
+if ($Quiet -and -not $load.Quiet) {
+    $until = (Get-Date).AddMinutes($QuietWait)
+    while (-not $load.Quiet -and (Get-Date) -lt $until) {
+        "$(Get-Date -Format HH:mm:ss) waiting for a quiet machine: $($load.Text)"
+        Start-Sleep -Seconds 30
+        $load = MachineLoad
+    }
+    if (-not $load.Quiet) { throw "the machine didn't go quiet in $QuietWait minutes: $($load.Text)" }
+}
+"machine before: $($load.Text)$(if ($load.Quiet) { ' (quiet)' } else { ' (NOT quiet)' })"
 $here = $PSScriptRoot
 $wt = (Resolve-Path "$here/../..").Path
 $exe = "$wt/src/Darg.Desktop/bin/Debug/net10.0-windows10.0.19041.0/Darg.Desktop.exe"
@@ -136,6 +168,8 @@ try {
 finally {
     if (-not $Keep) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 }
+$after = MachineLoad
+"machine after: $($after.Text)$(if ($after.Quiet) { ' (quiet)' } else { ' (NOT quiet)' })"
 "--- stalls.log"
 Get-Content -ErrorAction SilentlyContinue "$home2/stalls.log"
 if (Test-Path "$home2/crash.log") { "--- crash.log"; Get-Content "$home2/crash.log" | Select-Object -First 30 }
