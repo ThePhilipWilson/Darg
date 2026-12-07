@@ -12,6 +12,12 @@ public sealed record GitResult(int Code, string Output, string Error, bool Timed
 
     /// <summary>Output and error together, as a person reads a failure.</summary>
     public string Text => (Output + Error).Trim();
+
+    /// <summary>Git never answered (WOR-0383): it ran past its time, or ended with an exit code outside git's own (0 to 255)
+    /// having said nothing. On a machine short of memory Windows fails to start git (0xC0000142, its DLLs failing to load)
+    /// and shows "The application was unable to start correctly" as a hard-error box, which no error mode suppresses and
+    /// which holds the process until it is killed at its time limit; or the process just dies with that code.</summary>
+    public bool DidNotRun => TimedOut || ((Code < 0 || Code > 255) && Output.Length == 0 && Error.Trim().Length == 0);
 }
 
 /// <summary>Runs git once and waits, at most <c>timeout</c> (DAR-0002): what Repo (its reads and its push) and LiveCopy
@@ -44,10 +50,44 @@ public static class GitRunner
     /// <see cref="RunWith"/> adds its id and start time, so a test can see whether one is still running.</summary>
     [ThreadStatic] internal static List<(int Pid, DateTime Start, string[] Args)>? Processes;
 
+    /// <summary>How long after a git that <see cref="GitResult.DidNotRun"/> a <see cref="Read"/> runs it once more.</summary>
+    public static readonly TimeSpan ReadRetry = TimeSpan.FromSeconds(1);
+
+    /// <summary>A git call that only reads (log, status, rev-parse…), run once more <see cref="ReadRetry"/> later when the
+    /// first <see cref="GitResult.DidNotRun"/> (WOR-0383): a git held by Windows' "unable to start correctly" box answered
+    /// nothing, so Home showed no commits and a status no branch. Never for a call that changes anything.</summary>
+    public static GitResult Read(string dir, TimeSpan timeout, params string[] args)
+    {
+        var r = Run(dir, Wait(timeout), args);
+        if (!r.DidNotRun) return r;
+        Thread.Sleep(ReadRetry);
+        return Run(dir, Wait(timeout), args);
+    }
+
+    sealed record GitStandIn(string Path, TimeSpan? Wait);
+    static readonly AsyncLocal<GitStandIn?> StandIn = new();
+
+    /// <summary>For the tests: every git started through here in this async flow is <paramref name="path"/> instead (a fake
+    /// that hangs or dies on cue), ended after <paramref name="wait"/> when given, until disposed. Tests beside it don't
+    /// see it.</summary>
+    public static IDisposable UseGit(string path, TimeSpan? wait = null)
+    {
+        var before = StandIn.Value;
+        StandIn.Value = new GitStandIn(path, wait);
+        return new PutBack(() => StandIn.Value = before);
+    }
+
+    sealed class PutBack(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    static TimeSpan Wait(TimeSpan timeout) => StandIn.Value?.Wait ?? timeout;
+
     public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
     {
         Note(args);
-        var psi = new ProcessStartInfo("git")
+        var psi = new ProcessStartInfo(StandIn.Value?.Path ?? "git")
         {
             WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
             UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,

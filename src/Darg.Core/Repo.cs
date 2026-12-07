@@ -259,9 +259,10 @@ public static class Repo
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>Every call through here only reads, so one git that never answered is run once more (WOR-0383).</summary>
     static (int Code, string Output) Git(string root, params string[] args)
     {
-        var r = GitRunner.Run(root, TimeSpan.FromSeconds(30), args);
+        var r = GitRunner.Read(root, TimeSpan.FromSeconds(30), args);
         return (r.Code, r.Output);
     }
 }
