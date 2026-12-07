@@ -47,7 +47,10 @@ public sealed class UsageMeterTests : IDisposable
         meter.Report(Parse(Real), Now);
         Assert.Equal(1, changed);
         Assert.Equal(Now, meter.SeenAt);
-        meter.Flush(); // written by the meter's one writer, once per burst (WOR-0326)
+        // written by the meter's one writer, once per burst (WOR-0326); Flush's own 5 s ran out under a loaded suite while
+        // the writer's loop still waited for a pool thread (WOR-0377), so wait on the write
+        meter.Flush(TimeSpan.FromMinutes(2));
+        Assert.True(meter.WaitForWrites(1, TimeSpan.Zero), "never written");
 
         var next = new UsageMeter();
         next.Attach(_dir);
@@ -60,7 +63,7 @@ public sealed class UsageMeterTests : IDisposable
     {
         var meter = new UsageMeter();
         meter.Report(Parse(Real), Now);
-        meter.Flush();
+        meter.Flush(TimeSpan.FromMinutes(2)); // as long as a loaded pool needs, or a write that came late would pass unseen
         Assert.False(File.Exists(UsageMeter.FilePath(_dir)));
     }
 
