@@ -182,3 +182,45 @@ leaves alone.
 Git is the integration suite's cost. Cutting more means fewer git processes per round in the app (it still runs about
 21: `DargRemote` reads `git remote` and origin's URL again, the checkout guard and the clash finder each list trees) or
 fixtures that copy a made state instead of building it with git, as `TwoMachines()` without a PC repo already does.
+
+## A sync round's git, cut again (WOR-0374)
+
+A round that pushed one change started 14 git processes in `SyncRound` (plus `DargRemote`'s two), and one with nothing
+to do 11. Most asked for an answer the round already had. Now:
+
+- **Refs are read from git's own files** (`RefFiles` in `SyncRound.cs`: loose refs, `packed-refs`, a worktree's `HEAD`,
+  `main-worktree/HEAD`; anything else, such as reftable, asks git as before). So no process for "is a merge half done"
+  (`MERGE_HEAD`), "is there a commit yet" (the guard's and the hold's `rev-parse HEAD`), HEAD before and after the merge,
+  how far ahead it is (HEAD and the fetched branch are the same commit, or not), or the `update-ref` after a push that
+  git's own push already moved the tracking ref for.
+- **The stage is listed once.** The mass-delete guard's `diff --cached --find-renames` is split back into deletes and adds
+  and is what the conversation hold and the commit message read; it was listed three times.
+- **No merge when the remote has nothing new**, the usual round: `merge-base --is-ancestor` (one process) instead of the
+  clash finder's merge-base and two tree listings, a `rev-parse`, the merge and its diff.
+- **The checkout guard's tree listing is kept per commit** the code checkout is on, so it runs once per checkout, not
+  every round.
+- **`DargRemote` reads the remotes and their URLs in one `git config --get-regexp`** (was `git remote` and a `config
+  --get`) and hands the round the URL with insteadOf applied, so the round's `remote get-url` goes too.
+
+The clash finder itself (`BoardSync.FindClashes`) is unchanged: it now runs only when the other machine has pushed
+something, and then needs its listings.
+
+`SyncRoundGitCountTests` pins it: a round pushing a change starts at most 7 (add, the guard's listing, commit, fetch,
+is-ancestor, push and at most one more), one with nothing to do 3 (add, listing, fetch); forcing the old merge path fails it.
+
+### Measured
+
+`AutoSyncCardTests` under `DARG_TEST_PROFILE=1`, `python tools/perf/test-profile.py --waits` over the same 9 traced tests,
+each run beside other agents' suites (so the seconds move with the load; the counts don't):
+
+| | before (1bed961) | after |
+|---|---|---|
+| git processes, 9 tests | 814 | 481 |
+| a pull-first test (5 of them) | 118 to 122 | 66 to 72 |
+| `rev-parse` / `diff` / `ls-tree` / `remote` | 92 / 98 / 65 / 67 | 14 / 37 / 24 / 23 |
+| `rev-list` / `update-ref` / `merge` | 27 / 19 / 24 | 3 / 0 / 10 |
+| git's own run time | 1246 s | 561 s |
+| from Make to Dispose | 2012 s | 649 s |
+
+What is left per test is mostly the fixture (`TwoMachines`, clones and worktrees) and the network steps a round can't
+skip (fetch, push, each several processes on the bare remote's side).
