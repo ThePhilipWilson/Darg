@@ -11,15 +11,16 @@ namespace Darg.Desktop.Views;
 
 /// <summary>Pictures into an agent's send box (WOR-0400): Ctrl+V of a picture (or of picture files copied in Explorer)
 /// attaches it rather than pasting nothing, a picture file dropped on the send area attaches it, and 📎 picks files.
-/// Each lands in the agent's <see cref="AgentViewModel.Attachments"/>, shown as thumbnails and sent with the next message.
+/// Each lands in the agent's <see cref="AgentViewModel.Attachments"/> (or Fettle's, WOR-0401: any <see cref="IPictureTarget"/>),
+/// shown as thumbnails and sent with the next message.
 /// A paste with no picture on the clipboard pastes its text as before.</summary>
 public sealed class PictureInput
 {
     readonly TextBox _box;
-    readonly Func<AgentViewModel?> _agent;
+    readonly Func<IPictureTarget?> _agent;
     bool _passThrough;
 
-    public PictureInput(TextBox box, Control dropArea, Button? pick, Func<AgentViewModel?> agent)
+    public PictureInput(TextBox box, Control dropArea, Button? pick, Func<IPictureTarget?> agent)
     {
         _box = box;
         _agent = agent;
@@ -79,7 +80,7 @@ public sealed class PictureInput
     }
 
     /// <summary>Attach the picture files among <paramref name="files"/>, else <paramref name="bitmap"/>; how many.</summary>
-    static int Take(AgentViewModel agent, IStorageItem[]? files, Bitmap? bitmap)
+    static int Take(IPictureTarget agent, IStorageItem[]? files, Bitmap? bitmap)
     {
         var taken = 0;
         foreach (var f in files ?? [])

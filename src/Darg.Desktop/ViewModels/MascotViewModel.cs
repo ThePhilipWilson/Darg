@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.RegularExpressions;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,7 +17,7 @@ namespace Darg.Desktop.ViewModels;
 /// chat starts another, and the list switches back to an old one (resuming its session). Each chat
 /// belongs to the project it was started in and lists only there, like a project's own agents;
 /// switching project tabs switches Bench to that project's chat, leaving the other one running.</summary>
-public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : ObservableObject
+public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : ObservableObject, IPictureTarget
 {
     static readonly ObservableCollection<TranscriptItem> Nothing = [];
     /// <summary>The instance's projects (updated when Setup saves; a session already running keeps what it was given).</summary>
@@ -447,11 +448,39 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         catch (Exception) { return null; } // a window that won't render: no attachment, the box left as it was
     }
 
+    /// <summary>Pictures pasted (Ctrl+V), dropped or picked (📎) into the box (WOR-0401, as an agent's box takes them,
+    /// WOR-0400), sent with the next message. Kept here, not on the chat: the box sends before a chat exists.</summary>
+    public ObservableCollection<AttachedImage> Attachments => SendPictures.Items;
+    public bool HasAttachments => Attachments.Count > 0;
+    /// <summary>Why the last picture wasn't attached, shown under the box; cleared by the next one attached or a send.</summary>
+    [ObservableProperty] public partial string? AttachNote { get; set; }
+
+    PictureAttachments SendPictures => _sendPictures ??= MakePictures();
+    PictureAttachments? _sendPictures;
+
+    PictureAttachments MakePictures()
+    {
+        // a pasted picture goes with the chat open (AGE-0004), else into the instance's shots folder, where Fettle works
+        var p = new PictureAttachments(() => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now),
+            why => AttachNote = why);
+        p.Changed += () => { AttachNote = null; OnPropertyChanged(nameof(HasAttachments)); };
+        return p;
+    }
+
+    public bool Attach(string path) => SendPictures.Attach(path);
+    public bool AttachBitmap(Bitmap image) => SendPictures.AttachBitmap(image);
+
+    [RelayCommand]
+    void RemoveAttachment(AttachedImage? a) => SendPictures.Remove(a);
+
     [RelayCommand]
     void Send()
     {
-        var text = Compose.Trim();
-        if (text.Length == 0) return;
+        var typed = Compose.Trim();
+        if (typed.Length == 0 && Attachments.Count == 0) return;
+        var words = typed.Length == 0 ? "What do you make of this picture?" : typed;
+        var text = MessageImages.With(words, SendPictures.Take());
+        AttachNote = null;
         Compose = "";
         var sent = WithContext(text);
         // no session to carry on (never began, or saved without one): a new chat, not a message into the void (WOR-0133)
@@ -460,10 +489,10 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
             // a quick title from the words now, a better one from Haiku a few seconds later
-            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
             ListChats();
-            _ = Retitle(Agent.Id, text);
+            _ = Retitle(Agent.Id, words); // titled by its words, not its pictures' paths
             return;
         }
         Agent.Project ??= ProjectId; // as in Wire: an untagged chat joins the project it carries on in

@@ -261,7 +261,28 @@
               </Border>
             </StackPanel>
           </Border>
-          <DockPanel DockPanel.Dock="Bottom" IsVisible="{Binding !ShowNotifications}">
+          <!-- pictures paste (Ctrl+V), drop or 📎 into Fettle's box and go with the next message (WOR-0401, as an agent's, WOR-0400) -->
+          <Border x:Name="FettleSendArea" DockPanel.Dock="Bottom" IsVisible="{Binding !ShowNotifications}" Background="Transparent"
+                  DragDrop.AllowDrop="True" CornerRadius="0,0,14,14">
+          <DockPanel>
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Mascot.Attachments}" IsVisible="{Binding Mascot.HasAttachments}" Margin="12,8,12,0"
+                          AutomationProperties.Name="Pictures for Fettle">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AttachedImage">
+                  <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Margin="0,0,6,6" Padding="3" ToolTip.Tip="{Binding Path}">
+                    <Panel>
+                      <Image Source="{Binding Thumbnail}" Height="48" MaxWidth="120" Stretch="Uniform"/>
+                      <Button Content="✕" Padding="4,0" MinHeight="0" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Top"
+                              Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).Mascot.RemoveAttachmentCommand}" CommandParameter="{Binding}"
+                              AutomationProperties.Name="Remove picture from Fettle" ToolTip.Tip="Don't send this picture"/>
+                    </Panel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock DockPanel.Dock="Top" Classes="dim small" Margin="12,6,12,0" TextWrapping="Wrap" Text="{Binding Mascot.AttachNote}"
+                       IsVisible="{Binding Mascot.AttachNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
             <Button DockPanel.Dock="Right" Content="➤" Command="{Binding Mascot.SendCommand}" Background="Transparent"
                     AutomationProperties.Name="Send to Fettle" VerticalAlignment="Bottom" Margin="0,0,6,6"/>
             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding Mascot.ClearComposeCommand}" Click="ClearFettleBoxClicked" Background="Transparent"
@@ -281,12 +302,16 @@
             <Button DockPanel.Dock="Right" Content="📷" Click="FettleShotClicked" Background="Transparent"
                     AutomationProperties.Name="Attach screenshot to Fettle" ToolTip.Tip="Take a screenshot of Darg and attach it to the message"
                     VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+            <Button x:Name="FettleAttach" DockPanel.Dock="Right" Content="📎" Background="Transparent"
+                    AutomationProperties.Name="Attach a picture for Fettle" ToolTip.Tip="Attach a picture to the message (or paste one with Ctrl+V, or drop it here)"
+                    VerticalAlignment="Bottom" Margin="0,0,0,6"/>
             <Button DockPanel.Dock="Right" Content="🎙" views:Dictation.Target="{Binding #MascotBox}" Background="Transparent"
                     AutomationProperties.Name="Dictate to Fettle" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
             <TextBox x:Name="MascotBox" Text="{Binding Mascot.Compose}" BorderThickness="0,1,0,0" CornerRadius="0,0,0,14"
                      PlaceholderText="What needs fettling?" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" Padding="12,9"
                      views:EnterSends.Command="{Binding Mascot.SendCommand}"/>
           </DockPanel>
+          </Border>
           <!-- every notification agents have raised; click one to open that agent -->
           <Border DockPanel.Dock="Top" IsVisible="{Binding ShowNotifications}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <StackPanel>

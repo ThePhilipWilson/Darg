@@ -140,9 +140,13 @@ public partial class MainWindow : Window
     // WOR-0190: the ✕ beside Fettle's box clears it (the command) and puts the cursor back in it
     void ClearFettleBoxClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => MascotBox.Focus();
 
+    /// <summary>Pictures into Fettle's box (WOR-0401): Ctrl+V, a drop on its send area, 📎.</summary>
+    public Views.PictureInput? FettlePictures { get; private set; }
+
     void InitializeComponentState()
     {
         var vm = _vm;
+        FettlePictures = new Views.PictureInput(MascotBox, FettleSendArea, FettleAttach, () => vm.Mascot);
         Views.TabDrag.Attach(ProjectTabs, vm.MoveProject);
         // WOR-0267: the wheel scrolls the tab strip sideways (it has no scrollbar), and the picked tab is kept in view
         ProjectTabs.PointerWheelChanged += (_, e) =>

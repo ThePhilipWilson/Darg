@@ -187,7 +187,7 @@ public partial class AgentsViewModel : ObservableObject
     void Replace(AgentViewModel old, AgentRecord r)
     {
         var fresh = new AgentViewModel(r, _store) { Compose = old.Compose, Unseen = old.Unseen };
-        foreach (var a in old.Attachments) fresh.Attachments.Add(a); // pictures waiting in the box stay too (WOR-0400)
+        fresh.KeepAttachments(old); // pictures waiting in the box stay too (WOR-0400)
         fresh.ArrivedFromDisk();
         Wire(fresh);
         old.Gone = true; // the old copy never saves over the new one
@@ -1258,7 +1258,7 @@ public enum AgentState { Starting, Working, NeedsYou, Idle, Exited, Saved, Pendi
 
 /// <summary>One agent and its transcript. Session events arrive on a reader thread and are applied on
 /// the UI thread.</summary>
-public partial class AgentViewModel : ObservableObject
+public partial class AgentViewModel : ObservableObject, IPictureTarget
 {
     static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
     readonly Dictionary<string, ToolItem> _tools = [];
@@ -2733,68 +2733,37 @@ public partial class AgentViewModel : ObservableObject
     static void Deliver(AgentSession session, string text) => session.Send(text, MessageImages.In(text));
 
     /// <summary>Pictures pasted, picked or dropped into the send box (WOR-0400), sent with the next message.</summary>
-    public ObservableCollection<AttachedImage> Attachments { get; } = [];
+    public ObservableCollection<AttachedImage> Attachments => SendPictures.Items;
     public bool HasAttachments => Attachments.Count > 0;
+
+    /// <summary>The send box's pictures; a pasted one is written into the agent's own previews/ folder, so it goes with it.</summary>
+    PictureAttachments SendPictures => _sendPictures ??= MakePictures();
+    PictureAttachments? _sendPictures;
+
+    PictureAttachments MakePictures()
+    {
+        var p = new PictureAttachments(() => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now),
+            why => Items.Add(new NoteItem(why, true)));
+        p.Changed += () => OnPropertyChanged(nameof(HasAttachments));
+        return p;
+    }
 
     /// <summary>A picture file picked or dropped: attached as it is, or as a PNG copy in the agent's folder when Claude
     /// wouldn't take it as it is (another kind, or too big to send). False, and a note, when it isn't a picture.</summary>
-    public bool Attach(string path)
-    {
-        Bitmap? image = null;
-        try { image = new Bitmap(path); }
-        catch (Exception)
-        {
-            Items.Add(new NoteItem($"Not attached: {Path.GetFileName(path)} isn't a picture.", true));
-            return false;
-        }
-        using (image)
-        {
-            long size;
-            try { size = new FileInfo(path).Length; } catch (Exception) { size = long.MaxValue; }
-            var tooBig = size > AttachedImage.MaxBytes || Math.Max(image.PixelSize.Width, image.PixelSize.Height) > AttachedImage.MaxSide;
-            if (MessageImages.IsImage(path) && !tooBig) return Add(path.Replace('\\', '/'));
-            return AttachBitmap(image);
-        }
-    }
+    public bool Attach(string path) => SendPictures.Attach(path);
 
     /// <summary>A picture from the clipboard (or a drop that carried no file): written as a PNG into the agent's own
     /// previews/ folder, scaled down to what Claude reads whole, and attached.</summary>
-    public bool AttachBitmap(Bitmap image)
-    {
-        try
-        {
-            var path = MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now);
-            var (w, h) = (image.PixelSize.Width, image.PixelSize.Height);
-            var scale = Math.Min(1.0, AttachedImage.MaxSide / (double)Math.Max(1, Math.Max(w, h)));
-            if (scale < 1)
-            {
-                using var small = image.CreateScaledBitmap(new Avalonia.PixelSize(Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale))));
-                small.Save(path);
-            }
-            else image.Save(path);
-            return Add(path);
-        }
-        catch (Exception e)
-        {
-            Items.Add(new NoteItem($"Couldn't attach the picture: {e.Message}", true));
-            return false;
-        }
-    }
+    public bool AttachBitmap(Bitmap image) => SendPictures.AttachBitmap(image);
 
-    bool Add(string path)
+    /// <summary>The pictures waiting in another copy's box (a chat swapped for the one read from disk), kept in this one.</summary>
+    public void KeepAttachments(AgentViewModel from)
     {
-        if (Attachments.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase))) return true;
-        Attachments.Add(new AttachedImage(path, AttachedImage.Thumb(path)));
-        OnPropertyChanged(nameof(HasAttachments));
-        return true;
+        foreach (var a in from.Attachments) Attach(a.Path);
     }
 
     [RelayCommand]
-    void RemoveAttachment(AttachedImage? a)
-    {
-        if (a is null || !Attachments.Remove(a)) return;
-        OnPropertyChanged(nameof(HasAttachments));
-    }
+    void RemoveAttachment(AttachedImage? a) => SendPictures.Remove(a);
 
     [RelayCommand]
     void Send()
@@ -2802,9 +2771,7 @@ public partial class AgentViewModel : ObservableObject
         var typed = Compose.Trim();
         if (typed.Length == 0 && Attachments.Count == 0) return;
         if (RunningOn is { } busy) { Activity = busy; return; } // the box is greyed; what's typed stays (AGE-0006)
-        var text = MessageImages.With(typed.Length == 0 ? "What do you make of this picture?" : typed, Attachments.Select(a => a.Path));
-        Attachments.Clear();
-        OnPropertyChanged(nameof(HasAttachments));
+        var text = MessageImages.With(typed.Length == 0 ? "What do you make of this picture?" : typed, SendPictures.Take());
         Compose = "";
         if (Wrap is not null) { Say(text, Wrap(text)); return; } // a Bench chat: it hears where Philip is
         _autoResumed = false; // the person's own turn: cut off, it is resumed again (WOR-0221)
