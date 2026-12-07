@@ -19,7 +19,8 @@ public class ChildProcessesTests
             psi.ArgumentList.Add(a);
         using var shell = Process.Start(psi)!;
         group = watch(shell);
-        var until = DateTime.UtcNow.AddSeconds(20);
+        // a Store pwsh starting with three suites on the machine took over 20 s (WOR-0227's QA); the wait costs only a failure
+        var until = DateTime.UtcNow.AddSeconds(90);
         string? ids = null;
         while (ids is null && DateTime.UtcNow < until)
         {
@@ -28,7 +29,15 @@ public class ChildProcessesTests
             catch (IOException) { }
             if (ids is null) Thread.Sleep(100);
         }
+        Assert.True(ids is not null, $"pwsh never wrote what it started (exited: {shell.HasExited})");
         var left = ids!.Split(',').Select(id => Process.GetProcessById(int.Parse(id))).ToList();
+        // WOR-0348: the periodic looks learn what the shell started while it still runs (WOR-0333's quiet skip must not
+        // hide a process starting), so Dispose's last look isn't the only chance. Checked before the kill, since the
+        // shell's exit makes the next look happen whatever; given long, as the timer's thread can wait under load.
+        var watched = (ChildProcesses.ProcessGroup)group;
+        var learnt = DateTime.UtcNow.AddSeconds(30);
+        while (!left.All(p => watched.Knows(p.Id)) && DateTime.UtcNow < learnt) Thread.Sleep(50);
+        Assert.True(left.All(p => watched.Knows(p.Id)), "the watching never learnt what the shell started while it ran");
         shell.Kill(); // the shell goes first, as an agent's does once its command returns
         shell.WaitForExit(5000);
         return left;
@@ -72,10 +81,10 @@ public class ChildProcessesTests
             var (sleeper, waiter) = (left[0], left[1]);
             Assert.False(sleeper.HasExited);
             Assert.False(waiter.HasExited);
-
             group.Dispose();
 
-            Assert.True(sleeper.WaitForExit(5000), "the leftover it was told to end is still running");
+            // a process being ended can take seconds to go on a machine short of memory; the wait costs only a failure
+            Assert.True(sleeper.WaitForExit(30_000), "the leftover it was told to end is still running");
             Thread.Sleep(500);
             Assert.False(waiter.HasExited); // a daemon an agent's tools started for everyone stays
         }
@@ -121,6 +130,32 @@ public class ChildProcessesTests
             group.Dispose();
             try { child?.Kill(); } catch (Exception) { }
             try { shell.Kill(entireProcessTree: true); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>WOR-0348: a snapshot that failed comes back empty. Learn read that as every process gone, so after
+    /// ForgetAfter (20) such looks it had forgotten what the session started, and Dispose then left it running.</summary>
+    [Fact]
+    public void A_failed_snapshot_forgets_nothing()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var psi = new ProcessStartInfo("cmd.exe", "/q /k") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
+        using var root = Process.Start(psi)!;
+        using var child = Process.Start(psi)!; // started after root, so it can pass for root's child
+        var group = ChildProcesses.Leftovers(root, _ => false);
+        try
+        {
+            group.Learn([(root.Id, 0, "cmd.exe"), (child.Id, root.Id, "cmd.exe")]);
+            Assert.True(group.Knows(child.Id));
+
+            for (var i = 0; i < 25; i++) group.Learn([]);
+
+            Assert.True(group.Knows(child.Id), "empty snapshots made the group forget a running child");
+        }
+        finally
+        {
+            group.Dispose();
+            foreach (var p in new[] { child, root }) try { p.Kill(); } catch (Exception) { }
         }
     }
 

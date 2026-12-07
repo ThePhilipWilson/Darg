@@ -118,6 +118,8 @@ public static class ChildProcesses
         }
 
         internal int Root => _root;
+        /// <summary>Whether the watching has learnt this process belongs (tests).</summary>
+        internal bool Knows(int id) { lock (_seen) return _seen.ContainsKey(id); }
         internal bool Ends(string name) => _ends is not null && _ends(name);
         internal bool LooksForStrays => _ends is not null && Members != IntPtr.Zero;
 
@@ -182,7 +184,9 @@ public static class ChildProcesses
         {
             lock (_seen)
             {
-                if (_disposed || _seen.Count == 0) return;
+                // an empty snapshot is one that failed (WOR-0348): read as "nothing running" it would count every seen
+                // process missing, and after ForgetAfter of them forget what the session started
+                if (_disposed || _seen.Count == 0 || snapshot.Count == 0) return;
                 for (var grew = true; grew;)
                 {
                     grew = false;
@@ -388,7 +392,21 @@ public static class ChildProcesses
     static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, System.Text.StringBuilder name, ref int size);
 
     /// <summary>Every process running now: its id, its parent's id and its exe's name. Windows only (empty elsewhere).</summary>
+    /// <remarks>WOR-0348: CreateToolhelp32Snapshot can fail (short of memory, as the machine was when git died with
+    /// 0xC0000142 in WOR-0338), and its failure came back as an empty list, so Dispose's last look, which is what links
+    /// a leftover the periodic looks hadn't yet, learnt nothing and ended nothing. It is tried a few more times; a real
+    /// snapshot is never empty.</remarks>
     internal static IReadOnlyList<(int Id, int Parent, string Name)> Snapshot()
+    {
+        for (var i = 0; ; i++)
+        {
+            var list = TrySnapshot();
+            if (list.Count > 0 || i >= 4 || !OperatingSystem.IsWindows()) return list;
+            Thread.Sleep(10 << i); // 10 to 80 ms
+        }
+    }
+
+    static List<(int Id, int Parent, string Name)> TrySnapshot()
     {
         var list = new List<(int, int, string)>();
         if (!OperatingSystem.IsWindows()) return list;
