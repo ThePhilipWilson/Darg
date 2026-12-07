@@ -567,18 +567,11 @@ public static class BoardStore
     /// reader or writer, up to <paramref name="within"/> (WOR-0253: a flow passing sets off a read of every board, which the
     /// move then met, leaving a card that passed its QA short of done). A move is safe to repeat. Blocks: call it off the UI
     /// thread. A file still held after that, or any other failure, is thrown.</summary>
-    public static string MoveToDoneWhenFree(string folder, string cardId, TimeSpan within, TimeSpan? every = null)
-    {
-        var until = DateTime.UtcNow + within;
-        while (true)
-        {
-            try { return MoveToDone(folder, cardId); }
-            catch (IOException e) when (Busy(e) && DateTime.UtcNow < until) { Thread.Sleep(every ?? TimeSpan.FromMilliseconds(100)); }
-        }
-    }
+    public static string MoveToDoneWhenFree(string folder, string cardId, TimeSpan within, TimeSpan? every = null) =>
+        HeldFile.Retry(() => MoveToDone(folder, cardId), within, every);
 
     /// <summary>An IOException that a moment's wait may clear: a file in use, not one missing.</summary>
-    internal static bool Busy(IOException e) => e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException or EndOfStreamException);
+    internal static bool Busy(IOException e) => HeldFile.Busy(e);
 
     /// <summary>Move a card to a list (backlog, a column id or completed), before another card or at the
     /// end: sets its Status line (and Done date, going to or from completed) and a Rank between its new neighbours

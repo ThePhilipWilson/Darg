@@ -466,6 +466,29 @@ public class DecisionTests
         Assert.Equal("", app.Crashes());
     }
 
+    /// <summary>WOR-0392: a pick of a back option failed with "Couldn't write the notes into the card: … being used by another
+    /// process" when something (a board pass, a sync) held the card file just then. The writes wait it out now.</summary>
+    [AvaloniaFact]
+    public async Task A_send_back_pick_waits_out_a_card_file_held_for_a_moment()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("voice mode", BoardStore.AttentionName, Body(Decision()));
+        await app.Start();
+
+        var held = new FileStream(FileOf(app, card), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var let = Task.Run(async () => { await Task.Delay(700); held.Dispose(); });
+        await app.Api("decide", new { project = "proj", card = card.Id, answer = "Still fails", notes = "the box said no sound" });
+        await let;
+
+        Assert.Equal("In Progress", app.Read(card.Id).Status);
+        var text = File.ReadAllText(FileOf(app, card));
+        Assert.Contains("**Answer:** Still fails", text);
+        Assert.Contains("Does dictation work for you? I picked: Still fails. the box said no sound", text);
+        var rework = Assert.Single(app.Agents.Agents, a => a.Purpose == AgentPurposes.Rework);
+        Assert.Equal(card.Id, rework.CardId);
+        Assert.Equal("", app.Crashes());
+    }
+
     [AvaloniaFact]
     public async Task Approving_on_the_card_settles_the_askers_own_question()
     {

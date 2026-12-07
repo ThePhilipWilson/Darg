@@ -1441,7 +1441,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if ((action == DecisionAction.Back && Rework is null) || (action == DecisionAction.Agent && DecisionToAgent is null)) return "This board can't start agents.";
         if (action == DecisionAction.Agent && DecisionRefusal?.Invoke(card, decision) is { } refused) return refused;
         // a decision shown but not answered in the file would stay open and come back with the card (WOR-0124 QA)
-        try { if (recorded is not null && CardDecision.Answer(file, label, notes, DateTime.Now) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
+        var answeredAt = DateTime.Now;
+        try { if (recorded is not null && HeldFile.Retry(() => CardDecision.Answer(file, label, notes, answeredAt), HeldFile.ClickWait) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't write the answer into the card: {e.Message}"; }
         var done = action switch
         {
@@ -1514,12 +1515,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (notes.Trim().Length == 0) return "Say what's wrong first: the agent works from your notes.";
         if (HolderOf(card.Id, besides ?? []) is not null) return $"{card.Id} already has an agent.";
         var file = Path.GetFullPath(Path.Combine(Folder, "items", card.File));
-        try { QaNotes.Add(file, notes, DateTime.Now); }
+        // WOR-0392: a board pass or a sync holding the file a moment failed the pick; wait that out, as the move to done does
+        var now = DateTime.Now;
+        try { HeldFile.Retry(() => QaNotes.Add(file, notes, now), HeldFile.ClickWait); }
         catch (Exception e) { return $"Couldn't write the notes into the card: {e.Message}"; }
         Rework(card, file, notes);
         _notice = $"Sent {card.Id} back with your notes";
         var working = _board.Columns.FirstOrDefault(c => c.Name.Equals("In Progress", StringComparison.OrdinalIgnoreCase)) ?? _board.Columns.FirstOrDefault();
-        if (working is not null && BoardStore.PlaceOf(card.Status, _board.Columns) != working.Id) Move(card.Id, working.Id);
+        if (working is not null && BoardStore.PlaceOf(card.Status, _board.Columns) != working.Id) Move(card.Id, working.Id, wait: HeldFile.ClickWait);
         else Reload();
         return null;
     }
@@ -1737,10 +1740,15 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         _notice = null;
     }
 
-    void Move(string id, string toList, string? beforeId = null, bool reload = true)
+    /// <param name="wait">How long a card file another reader holds is waited out (WOR-0392); none by default.</param>
+    void Move(string id, string toList, string? beforeId = null, bool reload = true, TimeSpan wait = default)
     {
         if (Folder is null) return;
-        try { using var timing = StallWatch.Shared.Section("BoardStore.Move"); BoardStore.Move(Folder, id, toList, beforeId); }
+        try
+        {
+            using var timing = StallWatch.Shared.Section("BoardStore.Move");
+            HeldFile.Retry(() => BoardStore.Move(Folder, id, toList, beforeId), wait);
+        }
         catch (Exception e) { Status = $"Couldn't move {id}: {e.Message}"; return; }
         if (reload) Reload();
     }
