@@ -28,6 +28,8 @@ FAKE_PICK_SECONDS  a model pick's question (WOR-0233) waits this long before it 
 FAKE_PICK_HOLD  a file: a model pick's question waits while it exists (up to 5 minutes), then logs "answer", so a test
               holds the pick until it has seen what it needs (WOR-0411: on a loaded machine a 2 s hold ran out before
               the claude started meanwhile had even logged its start)
+FAKE_START_SECONDS  a session waits this long before it logs "start" or reads anything, as python starting on a paging
+              machine did (WOR-0387: over 30 s), so a test can check its waits allow for it
 
 A message can steer the turn (AND-0007), for tests of what Fettle does:
 FAKE_ASK      asks an AskUserQuestion ("Which board?": Main or Elsewhere) before the work, waits for the answer and
@@ -243,6 +245,8 @@ if "--resume" in args and conversation and os.path.exists(conversation):
     except (OSError, ValueError):
         pass
 
+if float(os.environ.get("FAKE_START_SECONDS") or 0) > 0:
+    time.sleep(float(os.environ["FAKE_START_SECONDS"]))
 log("start", args=args, cwd=os.getcwd(), darg_api=os.environ.get("DARG_API"),
     powershell_tool=os.environ.get("CLAUDE_CODE_USE_POWERSHELL_TOOL"),  # WOR-0313
     conversation=os.path.getsize(conversation) if conversation and os.path.exists(conversation) else None)

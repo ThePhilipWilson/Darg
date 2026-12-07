@@ -316,8 +316,57 @@ public sealed class DargApp : IDisposable
     /// <summary>As Wait, but a timeout says what the app was doing: so a failure can be read, not rerun.</summary>
     public async Task Until(Func<bool> condition, string what, int seconds = 30)
     {
-        try { await Wait(condition, what, seconds); }
+        try { await WaitPastFakeStarts(condition, what, seconds); }
         catch (TimeoutException e) { throw new TimeoutException(e.Message + Environment.NewLine + Diagnose(), e); }
+    }
+
+    /// <summary>How much longer a wait goes on, past its own limit, while a fake claude Darg has started hasn't yet said so
+    /// (<see cref="FakesComingUp"/>). WOR-0387: at 87% committed, beside other suites, Darg's spawn of a fake took 5 s and
+    /// the fake then wrote nothing for over 30 s (python starting on a paging machine), so a 30 s wait for its first prompt
+    /// failed with Darg having done all it does; it failed QueueSweepTests and AgentCapTests 2 runs in 20. A wait on
+    /// something before the process start (a pick, a cap, a hang in Darg) still fails at its own limit.</summary>
+    public const int FakeStartSeconds = 120;
+
+    async Task WaitPastFakeStarts(Func<bool> condition, string what, int seconds)
+    {
+        var started = DateTime.UtcNow;
+        try { await Wait(condition, what, seconds); }
+        catch (TimeoutException) when (FakesComingUp())
+        {
+            // waited on processes still starting: wait on while one is, up to FakeStartSeconds more, then give what was
+            // waited for its own limit again from there, as if the fakes had started at once
+            var hard = DateTime.UtcNow.AddSeconds(FakeStartSeconds);
+            while (FakesComingUp() && DateTime.UtcNow < hard)
+            {
+                if (Holds()) return;
+                await Settle(100);
+            }
+            try { await Wait(condition, what, seconds); }
+            catch (TimeoutException)
+            {
+                throw new TimeoutException($"Waited {(int)(DateTime.UtcNow - started).TotalSeconds} s for: {what} " +
+                    $"({seconds} s, plus the time a fake claude Darg had started took to log its start)");
+            }
+        }
+
+        bool Holds()
+        {
+            try { return condition(); } catch (IOException) { return false; }
+        }
+    }
+
+    /// <summary>Whether Darg has started more claude processes (agents.log's "process start" lines) than fake claude has
+    /// logged starts: one is still coming up.</summary>
+    bool FakesComingUp()
+    {
+        try
+        {
+            var log = Path.Combine(Home, "agents.log");
+            if (!File.Exists(log)) return false;
+            var spawned = File.ReadLines(log).Count(l => l.Contains(" · process start (", StringComparison.Ordinal));
+            return spawned > ClaudeCalls().Count(c => (string?)c["kind"] == "start");
+        }
+        catch (IOException) { return false; }
     }
 
     /// <summary>How long to wait for work that is a run of git processes the app starts in the background (a sync round, a
@@ -340,7 +389,7 @@ public sealed class DargApp : IDisposable
     /// on was doing, a round's state or a commit's outcome, so a failure on a loaded machine says why without a rerun).</summary>
     public async Task Until(Func<bool> condition, string what, Func<string> state, int seconds = 30)
     {
-        try { await Wait(condition, what, seconds); }
+        try { await WaitPastFakeStarts(condition, what, seconds); }
         catch (TimeoutException e)
         {
             string now;
@@ -379,6 +428,20 @@ public sealed class DargApp : IDisposable
         s.AppendLine("fake claude log:");
         foreach (var c in ClaudeCalls()) s.AppendLine($"  {c["kind"]} pid {c["pid"]}: {Clip((string?)c["text"] ?? "", 120)}");
         if (Crashes() is { Length: > 0 } crash) s.AppendLine("crash.log:" + Environment.NewLine + crash);
+        // WOR-0387: how far each agent's start got (pick, process start, init), and whether the pool was starved: a chat
+        // stuck "Starting" with no fake claude logged could have been either, and the run's folder was gone by the time it was read
+        try
+        {
+            var log = Path.Combine(Home, "agents.log");
+            if (File.Exists(log))
+            {
+                s.AppendLine("agents.log:");
+                foreach (var line in File.ReadLines(log).TakeLast(40)) s.AppendLine("  " + line);
+            }
+        }
+        catch (IOException) { }
+        ThreadPool.GetMinThreads(out var minWorkers, out _);
+        s.AppendLine($"pool: {ThreadPool.ThreadCount} threads (min {minWorkers}), {ThreadPool.PendingWorkItemCount} work items waiting");
         return s.ToString();
     }
 
