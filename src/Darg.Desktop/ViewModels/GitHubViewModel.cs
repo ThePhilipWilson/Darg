@@ -20,6 +20,21 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
     bool _loaded;
     int _picking;
     readonly Dictionary<string, HubDetail> _details = [];
+    readonly CancellationTokenSource _closed = new();
+
+    /// <summary>The project or window is going (WOR-0365): a read still asking GitHub is let go, so nothing on the
+    /// thread running it (its closure, its task's continuation) holds this view model, and through it the window.</summary>
+    public void Close() => _closed.Cancel();
+
+    /// <summary>Work for a pool thread, given only what it needs (never this), awaited until the read ends or
+    /// <see cref="Close"/>; null once closed. The wait comes off the running task as the close fires, so a gh call
+    /// that runs on keeps nothing of this alive.</summary>
+    async Task<T?> Off<T>(Func<T> work) where T : class
+    {
+        if (_closed.IsCancellationRequested) return null;
+        try { return await Task.Run(work).WaitAsync(_closed.Token); }
+        catch (OperationCanceledException) when (_closed.IsCancellationRequested) { return null; }
+    }
 
     /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after.</summary>
     public CardMaking CardMaking { get; set; } = new();
@@ -52,7 +67,9 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         _loaded = true;
         Status = "Asking GitHub…";
         var repos = project.Repos.Where(Directory.Exists).ToList();
-        var found = await Task.Run(() => repos.Select(r => GitHub.Load(r, project.GitHub)).ToList());
+        var account = project.GitHub;
+        var found = await Off(() => repos.Select(r => GitHub.Load(r, account)).ToList());
+        if (found is null) return; // closed meanwhile
         var was = Repo?.Name;
         var tab = TabIndex;
         _details.Clear();
@@ -87,7 +104,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (MainFailed is not { } row || repo is null) return;
         MainWhy = "Reading why…";
         var detail = await DetailFor(row, repo);
-        if (Repo != repo) return;
+        if (detail is null || Repo != repo) return;
         MainWhy = detail.Error.Length > 0 ? detail.Error : detail.Excerpt.Length > 0 ? detail.Excerpt : "GitHub says no more than that it failed.";
     }
 
@@ -172,18 +189,20 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         }
         DetailStatus = "Asking GitHub…";
         var detail = await DetailFor(target, repo);
-        if (picking != _picking) return; // another row was picked meanwhile
+        if (detail is null || picking != _picking) return; // another row was picked meanwhile
         DetailStatus = detail.Error;
         Detail = new HubDetailView(detail);
     }
 
-    /// <summary>A row's detail, read from GitHub once and kept until Refresh.</summary>
-    async Task<HubDetail> DetailFor(HubRow target, HubRepoView repo)
+    /// <summary>A row's detail, read from GitHub once and kept until Refresh; null once closed.</summary>
+    async Task<HubDetail?> DetailFor(HubRow target, HubRepoView repo)
     {
         var key = $"{repo.Name}|{target.Key}";
-        if (_details.TryGetValue(key, out var detail)) return detail;
+        if (_details.TryGetValue(key, out var kept)) return kept;
         var account = project.GitHub;
-        detail = await Task.Run(() => Read(repo.Repo, account, target));
+        var hub = repo.Repo;
+        var detail = await Off(() => Read(hub, account, target));
+        if (detail is null) return null;
         if (detail.Error.Length == 0) _details[key] = detail;
         return detail;
     }
@@ -254,8 +273,10 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
     {
         if (Selected is not { Kind: HubKind.Notice, Item: HubNotice n } row || Repo is null) return;
         var account = project.GitHub;
-        var error = await Task.Run(() => GitHub.MarkRead(account, n.Id));
-        if (error is not null) { Status = error; return; }
+        var id = n.Id;
+        var answer = await Off(() => new[] { GitHub.MarkRead(account, id) });
+        if (answer is null) return; // closed meanwhile
+        if (answer[0] is { } error) { Status = error; return; }
         Repo.MarkRead(n.Id);
         row.Unread = false;
         OnPropertyChanged(nameof(CanMarkRead));

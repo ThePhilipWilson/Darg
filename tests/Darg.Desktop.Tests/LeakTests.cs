@@ -29,6 +29,60 @@ public class LeakTests
                 + Environment.NewLine + LeakRoots.Paths("Darg.Desktop.MainWindow", "Darg.Desktop.ViewModels.MainViewModel", "Darg.Desktop.ViewModels.ProjectViewModel"));
     }
 
+    /// <summary>WOR-0365: in a loaded full run the GitHub page's read was still running as the window closed, and its
+    /// closure and task, on the pool thread running it, held the page and through it the window. Here gh is held until
+    /// after the window has closed, so the read is certainly running then.</summary>
+    [AvaloniaFact]
+    public async Task A_GitHub_read_still_running_doesnt_hold_a_closed_window()
+    {
+        var hold = Path.Combine(Path.GetTempPath(), $"darg-gh-hold-{Guid.NewGuid():N}");
+        File.WriteAllText(hold, "");
+        Environment.SetEnvironmentVariable("FAKE_GH_HOLD", hold);
+        try
+        {
+            var (window, main, project, hub) = await OpenWhileGhHeld();
+            for (var i = 0; i < 3 && (window.IsAlive || main.IsAlive || project.IsAlive || hub.IsAlive); i++)
+            {
+                await DargApp.Settle(200);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+            if (window.IsAlive || main.IsAlive || project.IsAlive || hub.IsAlive)
+                Assert.Fail($"Still alive with a GitHub read running: window {window.IsAlive}, main view model {main.IsAlive}, project {project.IsAlive}, GitHub page {hub.IsAlive}. What holds them:"
+                    + Environment.NewLine + LeakRoots.Paths("Darg.Desktop.MainWindow", "Darg.Desktop.ViewModels.MainViewModel", "Darg.Desktop.ViewModels.ProjectViewModel", "Darg.Desktop.ViewModels.GitHubViewModel"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FAKE_GH_HOLD", null);
+            File.Delete(hold); // the held gh answers and ends
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static async Task<(WeakReference, WeakReference, WeakReference, WeakReference)> OpenWhileGhHeld()
+    {
+        using var app = DargApp.Make(nameof(A_GitHub_read_still_running_doesnt_hold_a_closed_window));
+        var log = Path.Combine(app.Folder, "fake-gh.jsonl");
+        Environment.SetEnvironmentVariable("FAKE_GH_LOG", log);
+        var git = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = app.Repo, RedirectStandardError = true };
+        foreach (var a in new[] { "remote", "add", "origin", "https://github.com/example-studio/proj.git" }) git.ArgumentList.Add(a);
+        using (var p = System.Diagnostics.Process.Start(git)!) p.WaitForExit();
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "GitHub" });
+        var hub = app.Project.Hub!;
+        // gh is past auth token and held on the repo query: the read is running
+        await app.Until(() => File.Exists(log) && Read(log).Contains("graphql"), "the GitHub page's repo query reaching the held fake gh");
+        Assert.Null(hub.Repo);
+        return (new WeakReference(app.Window), new WeakReference(app.Main), new WeakReference(app.Project), new WeakReference(hub));
+    }
+
+    static string Read(string file)
+    {
+        using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return new StreamReader(f).ReadToEnd();
+    }
+
     // kept out of the test's own frame, so nothing on its stack holds what it made
     [MethodImpl(MethodImplOptions.NoInlining)]
     static async Task<(WeakReference, WeakReference, WeakReference)> OpenAndClose()

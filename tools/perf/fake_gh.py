@@ -15,8 +15,10 @@ FAKE_GH_CLONES   a JSON file of what `gh repo clone owner/name target` clones (P
                 wrong account: a private repo seen so answers 404), is GitHub's "Could not resolve to a Repository". Each call
                 (repo, GH_TOKEN, cwd, target) is appended as a JSON line to FAKE_GH_CLONES + ".calls"
 FAKE_GH_NO_LOGIN   when set, `gh auth token` finds no login (gh not signed in to the account)
+FAKE_GH_HOLD   a file: while it exists, every call other than `auth token` waits (up to 60 s) before answering, as a gh
+                slow on a loaded machine (WOR-0365: a read still running as the window closes)
 """
-import json, os, re, sys
+import json, os, re, sys, time
 
 args = sys.argv[1:]
 log_file = os.environ.get("FAKE_GH_LOG")
@@ -38,6 +40,12 @@ if args[:2] == ["auth", "token"]:
     # a token per account, so a test can tell which one a call was made as
     user = args[args.index("--user") + 1] if "--user" in args and (os.environ.get("FAKE_GH_REPOS") or os.environ.get("FAKE_GH_CLONES")) else None
     out(f"fake-token-{user}" if user else "fake-token")
+
+hold_file = os.environ.get("FAKE_GH_HOLD")
+if hold_file:
+    held_until = time.time() + 60
+    while os.path.exists(hold_file) and time.time() < held_until:
+        time.sleep(0.05)
 if args[:2] == ["auth", "status"]:
     out("")
 # a clone (PER-0004): from the folder the test names, only for the token it names
