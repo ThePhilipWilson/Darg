@@ -1,5 +1,13 @@
 using System.Runtime.CompilerServices;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using Darg.Core;
+using Darg.Desktop.Views;
 using Darg.Desktop.ViewModels;
 using Microsoft.Diagnostics.Runtime;
 
@@ -14,12 +22,21 @@ public class LeakTests
         Section.Reports, Section.Mistakes, Section.Context, Section.Code, Section.GitHub, Section.Home];
 
     [AvaloniaFact]
-    public async Task A_closed_window_and_its_view_models_are_let_go()
+    public Task A_closed_window_and_its_view_models_are_let_go() => LetGo(midScroll: false);
+
+    /// <summary>WOR-0335: a window closed while a chat's middle-click autoscroll runs. Its running timer is rooted by
+    /// the dispatcher and its Tick held the MiddleScroll, the chat's ScrollViewer and so the whole window.</summary>
+    [AvaloniaFact]
+    public Task A_window_closed_mid_autoscroll_is_let_go() => LetGo(midScroll: true);
+
+    static async Task LetGo(bool midScroll)
     {
-        var (window, main, project) = await OpenAndClose();
-        for (var i = 0; i < 3 && (window.IsAlive || main.IsAlive || project.IsAlive); i++)
+        var (window, main, project) = await OpenAndClose(midScroll);
+        // up to 10 s: work still in flight as the window closed (a section's git read, say) holds it until it lands,
+        // which isn't a leak; under a loaded machine 3 tries of 200 ms ran out with CodeViewModel.Load still awaiting
+        for (var i = 0; i < 20 && (window.IsAlive || main.IsAlive || project.IsAlive); i++)
         {
-            await DargApp.Settle(200);
+            await DargApp.Settle(500);
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -85,13 +102,42 @@ public class LeakTests
 
     // kept out of the test's own frame, so nothing on its stack holds what it made
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static async Task<(WeakReference, WeakReference, WeakReference)> OpenAndClose()
+    static async Task<(WeakReference, WeakReference, WeakReference)> OpenAndClose(bool midScroll)
     {
-        using var app = DargApp.Make(nameof(A_closed_window_and_its_view_models_are_let_go));
+        using var app = DargApp.Make(midScroll ? nameof(A_window_closed_mid_autoscroll_is_let_go) : nameof(A_closed_window_and_its_view_models_are_let_go));
         app.Card("a card in progress", "In Progress", "Some words about it.");
+        if (midScroll)
+            AgentStore.Save(AgentStore.Folder("proj", app.Home), new AgentRecord
+            {
+                Id = "longchat", Name = "Long chat", Cwd = app.Repo, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = "session-longchat",
+                Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30),
+                Items = Enumerable.Range(0, 300).Select(i => new ItemRecord { Kind = i % 2 == 0 ? "user" : "note", Text = $"line {i}" }).ToList(),
+            });
         await app.Start();
         foreach (var s in Sections) await app.Api("show", new { project = "proj", section = s.ToString() });
+        if (midScroll) await StartAutoscroll(app);
         return (new WeakReference(app.Window), new WeakReference(app.Main), new WeakReference(app.Project));
+    }
+
+    /// <summary>Opens the long chat and middle-clicks in it, leaving its autoscroll running as the window closes.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static async Task StartAutoscroll(DargApp app)
+    {
+        await app.Api("show", new { project = "proj", section = "Agents" });
+        await app.Api("show", new { project = "proj", agent = "longchat" });
+        await DargApp.Settle(200);
+        var list = app.Window.GetVisualDescendants().OfType<ItemsControl>().First(c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == "Transcript");
+        var sv = list.GetVisualAncestors().OfType<ScrollViewer>().First();
+        await app.Until(() => sv.Extent.Height > sv.Viewport.Height + 1, "the long chat to overflow its view");
+        var top = (TopLevel)app.Window;
+        var at = sv.TranslatePoint(new Point(sv.Bounds.Width / 2, sv.Bounds.Height / 2), top)!.Value;
+        top.MouseMove(at);
+        top.MouseDown(at, MouseButton.Middle);
+        top.MouseUp(at, MouseButton.Middle);
+        await DargApp.Settle(100);
+        top.MouseMove(new Point(at.X, at.Y - 80)); // scrolling up, so its timer is doing something as the window goes
+        await DargApp.Settle(100);
+        Assert.True(MiddleScroll.Of(sv)?.Ticking, "the autoscroll runs as the window closes");
     }
 }
 

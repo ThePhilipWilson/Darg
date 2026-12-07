@@ -48,7 +48,7 @@ public sealed class MiddleScroll
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
         _timer.Tick += (_, _) => Tick();
         sv.AddHandler(InputElement.PointerPressedEvent, Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        sv.DetachedFromVisualTree += (_, _) => Stop();
+        sv.DetachedFromVisualTree += (_, _) => Stop(); // WOR-0335: the viewer leaving the window (or the window closing) ends it, timer and all // WOR-0335: the viewer leaving the window (or the window closing) ends it, timer and all
     }
 
     /// <summary>Whether it is scrolling (or waiting at the point for the pointer to move).</summary>
@@ -97,6 +97,7 @@ public sealed class MiddleScroll
         top.AddHandler(InputElement.PointerWheelChangedEvent, Wheel, RoutingStrategies.Tunnel, handledEventsToo: true);
         top.AddHandler(InputElement.KeyDownEvent, Key, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (top is WindowBase w) w.Deactivated += Deactivated;
+        top.Closed += TopClosed; // WOR-0335: a running timer is rooted by the dispatcher, and its Tick holds this, the viewer and the window
         _oldCursor = _sv.Cursor;
         _sv.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
         ShowMarker(true);
@@ -116,6 +117,7 @@ public sealed class MiddleScroll
         top.RemoveHandler(InputElement.PointerWheelChangedEvent, Wheel);
         top.RemoveHandler(InputElement.KeyDownEvent, Key);
         if (top is WindowBase w) w.Deactivated -= Deactivated;
+        top.Closed -= TopClosed;
         _sv.Cursor = _oldCursor;
         _oldCursor = null;
         ShowMarker(false);
@@ -146,6 +148,8 @@ public sealed class MiddleScroll
     }
 
     void Deactivated(object? sender, EventArgs e) => Stop();
+
+    void TopClosed(object? sender, EventArgs e) => Stop();
 
     void Tick()
     {
