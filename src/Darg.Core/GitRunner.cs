@@ -40,6 +40,10 @@ public static class GitRunner
 
     internal static void Note(IEnumerable<string> args) => Started?.Add([.. args]);
 
+    /// <summary>For the tests (WOR-0371): while set, every git process started on this thread through
+    /// <see cref="RunWith"/> adds its id and start time, so a test can see whether one is still running.</summary>
+    [ThreadStatic] internal static List<(int Pid, DateTime Start, string[] Args)>? Processes;
+
     public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
     {
         Note(args);
@@ -55,6 +59,7 @@ public static class GitRunner
         try
         {
             using var p = Process.Start(psi)!;
+            Processes?.Add((p.Id, p.StartTime, args));
             var (output, error) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
             try
             {

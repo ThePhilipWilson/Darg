@@ -100,24 +100,39 @@ public sealed class LeavingPushTests : IDisposable
     [Fact]
     public void A_remote_that_does_not_answer_in_time_is_offline()
     {
-        // the remote's hook holds the push far past the wait (its msys sleep outlives the kill, so keep it short)
+        // the remote's hook holds the push past the wait, then lets it through: a push that isn't ended lands on the remote
+        // (its msys sleep outlives the kill, so keep it short)
         var hook = Path.Combine(_remote, "hooks", "pre-receive");
         File.WriteAllText(hook, "#!/bin/sh\nsleep 15\n");
         CardBranch("lea-0002");
         Commit(_pc, "b.txt");
         var before = RemoteHas("main");
+        var state = State(CommitRule.Push, "lea-0002");
 
-        var clock = Stopwatch.StartNew();
-        var result = LeavingCheck.PushAsync(State(CommitRule.Push, "lea-0002"), account: null, TimeSpan.FromSeconds(3), RepoVisibility.Private).Result;
-        clock.Stop();
+        // WOR-0371: no bound on the whole call's time. Under a loaded suite (commit at 87%) every git start takes seconds,
+        // and the dozen around the push (and, timed before, reading the state) took 28.9 s with the push itself ended at
+        // its wait. What's meant is checked instead: one push, ended, and none to the remote that didn't answer.
+        GitRunner.Started = [];
+        GitRunner.Processes = [];
+        LeavingPushResult result;
+        List<string[]> started;
+        List<(int Pid, DateTime Start, string[] Args)> processes;
+        try
+        {
+            result = LeavingCheck.Push(state, account: null, TimeSpan.FromSeconds(2), RepoVisibility.Private);
+            (started, processes) = (GitRunner.Started, GitRunner.Processes);
+        }
+        finally { GitRunner.Started = null; GitRunner.Processes = null; }
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}"); // the card branch isn't tried once origin is offline
+        Assert.Single(started, a => a.Contains("push")); // the card branch isn't tried once origin is offline
+        var push = Assert.Single(processes, p => p.Args.Contains("push"));
+        Assert.True(Ended(push.Pid, push.Start, TimeSpan.FromSeconds(10)), "the push that didn't answer is still running");
         Assert.Empty(result.Pushed);
-        Assert.Equal(before, RemoteHas("main"));
         Assert.Equal([LeavingKind.Offline, LeavingKind.Offline], result.Findings.Select(f => f.Kind));
         Assert.Equal(["main", "lea-0002"], result.Findings.Select(f => f.Branch));
         Assert.All(result.Findings, f => Assert.True(f.FixableByPush)); // pushing again later may work
-        Assert.Equal("Site: offline: origin/main didn't answer in 3 seconds, so main's 1 commit is still only here.", result.Findings[0].Sentence);
+        Assert.Equal("Site: offline: origin/main didn't answer in 2 seconds, so main's 1 commit is still only here.", result.Findings[0].Sentence);
+        Assert.Equal(before, RemoteHas("main"));
         Assert.Equal("Site: offline: origin/lea-0002 had already failed to answer, so lea-0002's 1 commit is still only here.", result.Findings[1].Sentence);
     }
 
@@ -210,6 +225,25 @@ public sealed class LeavingPushTests : IDisposable
         if (p.ExitCode != 0 && !(args.Length > 0 && args[0] == "rev-parse" && args.Contains("--quiet")))
             throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
         return output.Result;
+    }
+
+    /// <summary>Process <paramref name="pid"/>, started at <paramref name="start"/>, has ended within <paramref name="within"/>
+    /// (a kill takes a moment to land). Another process given the id since doesn't count as it.</summary>
+    static bool Ended(int pid, DateTime start, TimeSpan within)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                if (p.HasExited || p.StartTime != start) return true;
+            }
+            catch (ArgumentException) { return true; } // no such process now
+            catch (InvalidOperationException) { return true; }
+            if (clock.Elapsed > within) return false;
+            Thread.Sleep(100);
+        }
     }
 
     public void Dispose()
