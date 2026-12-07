@@ -61,15 +61,15 @@ public sealed class RepoGitHeldTests : IDisposable
     }
 
     [Fact]
-    public void A_git_that_keeps_dying_is_tried_twice_and_answers_nothing()
+    public void A_git_that_keeps_dying_is_tried_after_each_pause_and_answers_nothing()
     {
-        Rule("log", "die", 5);
+        Rule("log", "die", 9);
 
         List<Commit> log;
         using (GitRunner.UseGit(_git)) log = Repo.Log(ThisRepo(), 3);
 
         Assert.Empty(log);
-        Assert.Equal(2, Calls("log"));
+        Assert.Equal(1 + StartFailure.Pauses.Length, Calls("log")); // WOR-0395: a commit spike can outlast one second
     }
 
     [Fact]
@@ -88,6 +88,8 @@ public sealed class RepoGitHeldTests : IDisposable
     [InlineData(-1073741502, "", "", false, true)] // 0xC0000142
     [InlineData(-1, "", "", true, true)]
     [InlineData(-1, "", "The system cannot find the file specified.", false, false)] // no git: running again won't help
+    [InlineData(1, "", "error launching git: The paging file is too small for this operation to complete.\n", false, true)] // WOR-0395
+    [InlineData(-1073741523, "", "", false, true)] // 0xC000012D, the commit limit
     public void Did_not_run_is_a_time_out_or_a_death_with_nothing_said(int code, string output, string error, bool timedOut, bool didNotRun) =>
         Assert.Equal(didNotRun, new GitResult(code, output, error, timedOut).DidNotRun);
 

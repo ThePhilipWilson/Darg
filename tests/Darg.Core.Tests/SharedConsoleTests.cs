@@ -32,8 +32,18 @@ public class SharedConsoleTests
         {
             var result = Path.Combine(dir, "result.json");
             var dll = typeof(Program).Assembly.Location;
-            RunDetached(Dotnet(), $"exec \"{dll}\" shared-console \"{result}\"", TimeSpan.FromSeconds(60));
-            Assert.True(File.Exists(result), "the check wrote no result");
+            // WOR-0395: on a machine at its commit limit Windows can fail to start dotnet, or one of its children
+            // (StartFailure), which says nothing about the console: run it again after each pause, as GitRunner does
+            var code = 0;
+            foreach (var pause in StartFailure.Pauses.Prepend(TimeSpan.Zero))
+            {
+                Thread.Sleep(pause);
+                File.Delete(result);
+                code = RunDetached(Dotnet(), $"exec \"{dll}\" shared-console \"{result}\"", TimeSpan.FromSeconds(120));
+                var startFailed = File.Exists(result) ? File.ReadAllText(result).Contains("\"startFailed\":true") : StartFailure.Is(code, "", "");
+                if (!startFailed) break;
+            }
+            Assert.True(File.Exists(result), $"the check wrote no result (dotnet exited {SyncRound.ExitText(code)})");
             using var json = JsonDocument.Parse(File.ReadAllText(result));
             var r = json.RootElement;
             if (r.TryGetProperty("error", out var err)) Assert.Fail(err.GetString());
@@ -56,15 +66,23 @@ public class SharedConsoleTests
     }
 
     /// <summary>Start a process with no console at all (DETACHED_PROCESS), as a GUI program is, and wait for it.</summary>
-    static void RunDetached(string exe, string args, TimeSpan wait)
+    /// Its exit code, or 259 (STILL_ACTIVE) when it ran past <paramref name="wait"/>.
+    static int RunDetached(string exe, string args, TimeSpan wait)
     {
         var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
         var cmd = new System.Text.StringBuilder($"\"{exe}\" {args}");
         if (!CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, DETACHED_PROCESS, IntPtr.Zero, null, ref si, out var pi))
             throw new System.ComponentModel.Win32Exception();
-        try { WaitForSingleObject(pi.hProcess, (uint)wait.TotalMilliseconds); }
+        try
+        {
+            WaitForSingleObject(pi.hProcess, (uint)wait.TotalMilliseconds);
+            return GetExitCodeProcess(pi.hProcess, out var code) ? unchecked((int)code) : 0;
+        }
         finally { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
     }
+
+    [DllImport("kernel32.dll")]
+    static extern bool GetExitCodeProcess(IntPtr handle, out uint code);
 
     const uint DETACHED_PROCESS = 0x8;
 

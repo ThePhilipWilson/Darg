@@ -17,7 +17,9 @@ public sealed record GitResult(int Code, string Output, string Error, bool Timed
     /// having said nothing. On a machine short of memory Windows fails to start git (0xC0000142, its DLLs failing to load)
     /// and shows "The application was unable to start correctly" as a hard-error box, which no error mode suppresses and
     /// which holds the process until it is killed at its time limit; or the process just dies with that code.</summary>
-    public bool DidNotRun => TimedOut || ((Code < 0 || Code > 255) && Output.Length == 0 && Error.Trim().Length == 0);
+    /// Git for Windows' launcher failing to start the real git for want of memory (exit 1, "error launching git: The
+    /// paging file is too small…") counts too: <see cref="StartFailure"/> (WOR-0395).
+    public bool DidNotRun => TimedOut || StartFailure.Is(Code, Output, Error);
 }
 
 /// <summary>Runs git once and waits, at most <c>timeout</c> (DAR-0002): what Repo (its reads and its push) and LiveCopy
@@ -56,12 +58,25 @@ public static class GitRunner
     /// <summary>A git call that only reads (log, status, rev-parse…), run once more <see cref="ReadRetry"/> later when the
     /// first <see cref="GitResult.DidNotRun"/> (WOR-0383): a git held by Windows' "unable to start correctly" box answered
     /// nothing, so Home showed no commits and a status no branch. Never for a call that changes anything.</summary>
+    /// <remarks>A start Windows refused for want of memory (<see cref="StartFailure"/>, WOR-0395: at 95% commit 13 of 250
+    /// git starts at once were) is tried again after each of <see cref="StartFailure.Pauses"/> too, since a commit spike
+    /// can outlast one second; a git that ran past its time is tried once, as before.</remarks>
     public static GitResult Read(string dir, TimeSpan timeout, params string[] args)
     {
         var r = Run(dir, Wait(timeout), args);
         if (!r.DidNotRun) return r;
-        Thread.Sleep(ReadRetry);
-        return Run(dir, Wait(timeout), args);
+        if (r.TimedOut)
+        {
+            Thread.Sleep(ReadRetry);
+            return Run(dir, Wait(timeout), args);
+        }
+        foreach (var pause in StartFailure.Pauses)
+        {
+            Thread.Sleep(pause);
+            r = Run(dir, Wait(timeout), args);
+            if (!r.DidNotRun) break;
+        }
+        return r;
     }
 
     sealed record GitStandIn(string Path, TimeSpan? Wait);

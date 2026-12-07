@@ -98,18 +98,51 @@ public sealed class UpdaterTests : IDisposable
         var pwsh = FindOnPath("pwsh.exe");
         var script = Updater.HelperScript(gone.Id, pwsh,
             ["-NoProfile", "-Command", $"Set-Content -LiteralPath '{marker}' -Value ok"], staging, install, failed);
-        var file = Path.Combine(_dir, "restart.ps1");
-        File.WriteAllText(file, script);
-        using (var run = Process.Start(new ProcessStartInfo(pwsh, $"-NoProfile -NonInteractive -File \"{file}\"") { CreateNoWindow = true, UseShellExecute = false })!)
-            Assert.True(run.WaitForExit(30_000));
+        RunHelper(pwsh, script);
 
         Assert.Equal("new", File.ReadAllText(Path.Combine(install, "app.dll")));
         Assert.Equal("new", File.ReadAllText(Path.Combine(install, "runtimes", "x.dll")));
         Assert.Equal("repo", File.ReadAllText(Path.Combine(install, Updater.SourceFile)));
         Assert.False(Directory.Exists(staging));
         Assert.False(File.Exists(failed));
-        for (var i = 0; i < 100 && !File.Exists(marker); i++) Thread.Sleep(100);
+        // a Store pwsh took over 20 s to start with two integration suites running (WOR-0348, WOR-0395)
+        for (var i = 0; i < 600 && !File.Exists(marker); i++) Thread.Sleep(100);
         Assert.True(File.Exists(marker), "the app wasn't started again");
+    }
+
+    /// <summary>WOR-0395: an app Windows couldn't start for want of memory (it ends at once with an NTSTATUS code, here
+    /// 0xC000012D, the commit limit) is started again, so the update doesn't leave Darg closed.</summary>
+    [Fact]
+    public void The_helper_starts_the_app_again_when_Windows_could_not_start_it()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var install = Directory.CreateDirectory(Path.Combine(_dir, "install")).FullName;
+        var tries = Path.Combine(_dir, "tries.txt");
+        var marker = Path.Combine(_dir, "started.txt");
+        using var gone = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true, UseShellExecute = false })!;
+        gone.WaitForExit();
+        var pwsh = FindOnPath("pwsh.exe");
+        var app = $"Add-Content -LiteralPath '{tries}' -Value x; if (@(Get-Content -LiteralPath '{tries}').Count -lt 2) {{ exit -1073741523 }}; Set-Content -LiteralPath '{marker}' -Value ok";
+        RunHelper(pwsh, Updater.HelperScript(gone.Id, pwsh, ["-NoProfile", "-Command", app], null, install, Path.Combine(_dir, "failed.txt")));
+
+        for (var i = 0; i < 600 && !File.Exists(marker); i++) Thread.Sleep(100);
+        Assert.True(File.Exists(marker), "the app wasn't started again after Windows couldn't start it");
+        Assert.Equal(2, File.ReadAllLines(tries).Length);
+    }
+
+    /// <summary>Run the helper script in pwsh and wait for it, running it again when Windows couldn't start pwsh itself
+    /// (<see cref="StartFailure"/>), which a loaded machine does (WOR-0395).</summary>
+    void RunHelper(string pwsh, string script)
+    {
+        var file = Path.Combine(_dir, "restart.ps1");
+        File.WriteAllText(file, script);
+        foreach (var pause in StartFailure.Pauses.Prepend(TimeSpan.Zero))
+        {
+            Thread.Sleep(pause);
+            using var run = Process.Start(new ProcessStartInfo(pwsh, $"-NoProfile -NonInteractive -File \"{file}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+            Assert.True(run.WaitForExit(90_000), "the helper ran past 90 s");
+            if (!StartFailure.Is(run.ExitCode, "", "")) return;
+        }
     }
 
     static string FindOnPath(string exe) =>

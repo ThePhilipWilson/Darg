@@ -570,8 +570,8 @@ public static class SyncRound
     /// <summary>A git that ended with an exit code outside git's own (0 to 255) having said nothing: Windows couldn't start
     /// or keep it (0xC0000142, its DLLs failing to load; 0xC0000017 or 0xC000012D, out of memory), as happens on a machine
     /// short of memory. Git never ran, so nothing it would have answered can be read from it.</summary>
-    static bool Died((int Code, string Out, string Err) r) =>
-        (r.Code < 0 || r.Code > 255) && r.Out.Length == 0 && r.Err.Trim().Length == 0;
+    /// Git for Windows' launcher failing to start the real git for the same reason counts too (WOR-0395).
+    static bool Died((int Code, string Out, string Err) r) => StartFailure.Is(r.Code, r.Out, r.Err);
 
     /// <summary>How long after a git that <see cref="Died"/> it is run once more.</summary>
     public static readonly TimeSpan DiedRetry = TimeSpan.FromSeconds(1);

@@ -40,6 +40,8 @@ public static class Program
             // a console's conhost is started by the process the console was made for
             report["conhosts"] = ChildProcesses.Snapshot().Count(p => p.Name.Equals("conhost.exe", StringComparison.OrdinalIgnoreCase) && ids.Contains(p.Parent));
             report["on"] = SharedConsole.ConsoleProcesses();
+            // WOR-0395: a child Windows couldn't start for want of memory isn't on the console; the test runs it again
+            report["startFailed"] = kids.Any(k => k.HasExited && StartFailure.Is(k.ExitCode, "", ""));
             foreach (var k in kids) k.WaitForExit(10_000);
         }
         catch (Exception e) { report["error"] = e.ToString(); }

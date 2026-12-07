@@ -184,7 +184,18 @@ public static class Updater
         }
         var argList = args.Count == 0 ? "" : " -ArgumentList @(" + string.Join(", ", args.Select(a => Q(a.Contains(' ') ? $"\"{a}\"" : a))) + ")";
         var window = OperatingSystem.IsWindows() ? " -WindowStyle Normal" : "";
-        sb.AppendLine($"Start-Process -FilePath {Q(exe)}{argList} -WorkingDirectory {Q(Path.GetDirectoryName(exe) ?? install)}{window}");
+        // WOR-0395: on a machine at its commit limit Windows can refuse the start (Start-Process throws) or the app can
+        // die before it runs (an NTSTATUS exit code such as 0xC000012D within moments; see StartFailure): try again
+        // after each pause, so the app isn't left closed. An app that ends by itself with its own code is left be.
+        var pauses = string.Join(", ", StartFailure.Pauses.Select(p => ((int)p.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        sb.AppendLine($"foreach ($pause in @(0, {pauses})) {{");
+        sb.AppendLine("  Start-Sleep -Seconds $pause");
+        sb.AppendLine($"  try {{ $app = Start-Process -FilePath {Q(exe)}{argList} -WorkingDirectory {Q(Path.GetDirectoryName(exe) ?? install)}{window} -PassThru }} catch {{ continue }}");
+        // its handle taken at once, or a process that has already ended has no exit code to read
+        sb.AppendLine("  try { $null = $app.Handle; $died = $app.WaitForExit(5000) -and ($app.ExitCode -lt 0 -or $app.ExitCode -gt 255) } catch { $died = $false }");
+        sb.AppendLine("  if ($died) { continue }");
+        sb.AppendLine("  break");
+        sb.AppendLine("}");
         return sb.ToString();
     }
 
