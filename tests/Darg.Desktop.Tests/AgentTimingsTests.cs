@@ -22,15 +22,21 @@ public class AgentTimingsTests
         var log = Path.Combine(app.Home, "agents.log");
         Assert.True(File.Exists(log), "agents.log beside perf.log");
         var lines = File.ReadAllLines(log).Where(l => l.Contains($" {agent.Id} +")).ToList();
-        // claude starts while Haiku picks its model, and its message goes once the pick is in (WOR-0233); fake claude's
-        // initialize may land either side of the pick's end, so it is checked apart
+        // claude starts while Haiku picks its model, and its message goes once the pick is in (WOR-0233). The process is
+        // started on a pool thread (WOR-0307) and "process start" logged once Process.Start returns, while the message only
+        // queues in the outbox, so on a loaded machine the pick's end and the message sent are logged before it (WOR-0367),
+        // and a pick ending before its wait is known starts no early claude at all. What holds: it comes after the pick
+        // starts and before anything claude prints (initialized, its hooks, init), so it is checked apart
         string[] order =
         [
-            "model pick start", "process start", "model pick end", "message sent", "hook start SessionStart",
+            "model pick start", "model pick end", "message sent", "hook start SessionStart",
             "hook end SessionStart", "init · 2 mcp · failed: down-mcp", "first reply", "first tool call Read", "first tool result", "turn end",
         ];
-        Assert.True(lines.FindIndex(l => l.Contains(" · initialized (control)")) > lines.FindIndex(l => l.Contains(" · process start")),
-            string.Join("\n", lines));
+        var all = string.Join("\n", lines);
+        var started = lines.FindIndex(l => l.Contains(" · process start"));
+        Assert.True(started > lines.FindIndex(l => l.Contains(" · model pick start")), all);
+        Assert.True(lines.FindIndex(l => l.Contains(" · initialized (control)")) > started, all);
+        Assert.True(lines.FindIndex(l => l.Contains(" · hook start SessionStart")) > started, all);
         var at = -1;
         foreach (var step in order)
         {
