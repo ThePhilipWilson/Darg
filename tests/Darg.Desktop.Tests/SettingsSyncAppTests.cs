@@ -40,7 +40,7 @@ public class SettingsSyncAppTests
             ["DARG_SYNC_SECONDS"] = "3600", ["DARG_SYNC_GAP_MS"] = "0", ["DARG_SYNC_QUIET_MS"] = "300",
         };
         foreach (var (k, v) in env) Environment.SetEnvironmentVariable(k, v);
-        string Subjects() => Git(bare, "log", "--format=%s", "main");
+        string Subjects() { try { return Git(bare, "log", "--format=%s", "main"); } catch (InvalidOperationException) { return ""; } } // no main until pushed
         try
         {
             // A: connected from Settings, then kept synced: what starting wrote (the starter flows) goes up by itself
@@ -52,7 +52,9 @@ public class SettingsSyncAppTests
             settings.SyncRepo = name;
             await settings.ConnectSyncCommand.ExecuteAsync(null);
             Assert.True(SettingsRepo.IsConnected(a.Home), settings.SyncState);
-            await a.Until(() => a.Main.SettingsSyncState?.Kind == SyncKind.Synced && !a.Main.SettingsSyncRunning, "A's first settings round");
+            // WOR-0394: each wait on a round is git work, given DargApp.GitWorkSeconds and saying the round's state at a timeout
+            string AState() => $"A: {a.Main.SettingsSyncState?.Kind} ({a.Main.SettingsSyncState?.Text}), running {a.Main.SettingsSyncRunning}; Settings: {settings.SyncState}";
+            await a.Until(() => a.Main.SettingsSyncState?.Kind == SyncKind.Synced && !a.Main.SettingsSyncRunning, "A's first settings round", AState, DargApp.GitWorkSeconds);
             Assert.Contains($"Connected to {Account}/{name}. Synced", settings.SyncState);
 
             // B: connected before it opens, so opening pulls first
@@ -62,13 +64,14 @@ public class SettingsSyncAppTests
             Assert.Empty(connected.Conflicts);
             await b.Start();
             b.Be();
-            await b.Until(() => b.Main.SettingsSyncState is not null && !b.Main.SettingsSyncRunning, "B's pull on open");
+            await b.Until(() => b.Main.SettingsSyncState is not null && !b.Main.SettingsSyncRunning, "B's pull on open",
+                () => $"B: {b.Main.SettingsSyncState?.Kind} ({b.Main.SettingsSyncState?.Text}), running {b.Main.SettingsSyncRunning}", DargApp.GitWorkSeconds);
             Assert.NotEqual(SyncKind.Conflict, b.Main.SettingsSyncState!.Kind);
 
             // A picks a theme: committed with a message saying so, and pushed, with nobody asking
             a.Be();
             Assert.Null(a.Main.SetTheme(Themes.Girlypop));
-            await a.Until(() => Subjects().Contains("Darg settings: theme"), "A's theme committed and pushed");
+            await a.Until(() => Subjects().Contains("Darg settings: theme"), "A's theme committed and pushed", AState, DargApp.GitWorkSeconds);
             Assert.Contains("girlypop", Git(bare, "show", "main:settings.json"));
             var aSynced = SyncedFolder.Path(a.Home);
             Assert.Contains("Machine: ", Git(aSynced, "log", "-1", "--format=%B", "--", "settings.json"));
@@ -80,30 +83,31 @@ public class SettingsSyncAppTests
             Assert.DoesNotContain("girlypop", ReadOr(Path.Combine(bSynced, "settings.json"))); // none yet if B never set one
             b.Main.WindowActive = false;
             b.Main.WindowActive = true;
-            await b.Until(() => ThemeManager.Current == Themes.Girlypop, "A's theme on B after B's next pull");
+            await b.Until(() => ThemeManager.Current == Themes.Girlypop, "A's theme on B after B's next pull",
+                () => $"B: {b.Main.SettingsSyncState?.Kind} ({b.Main.SettingsSyncState?.Text}), running {b.Main.SettingsSyncRunning}", DargApp.GitWorkSeconds);
             Assert.Contains("theme Girlypop", b.Main.SyncedApplied);
             Assert.Contains("girlypop", File.ReadAllText(Path.Combine(bSynced, "settings.json")));
             b.Shot("b-after-pull");
 
             // A offline: the repo's URL goes nowhere. A change is committed here, and Settings says it waits to go
             a.Be();
-            await a.Until(() => !a.Main.SettingsSyncRunning, "A's rounds done");
+            await a.Until(() => !a.Main.SettingsSyncRunning, "A's rounds done", AState, DargApp.GitWorkSeconds);
             Git(aSynced, "remote", "set-url", "origin", Path.Combine(shared, "gone", "settings.git"));
             ThemeManager.Apply(Themes.Girlypop);
             Assert.Null(a.Main.SetTheme(Themes.Light));
-            await a.Until(() => a.Main.SettingsSyncState is { Kind: SyncKind.Offline, Ahead: > 0 } && !a.Main.SettingsSyncRunning, "A's change committed while offline");
+            await a.Until(() => a.Main.SettingsSyncState is { Kind: SyncKind.Offline, Ahead: > 0 } && !a.Main.SettingsSyncRunning, "A's change committed while offline", AState, DargApp.GitWorkSeconds);
             Assert.DoesNotContain("light", Git(bare, "show", "main:settings.json"));
             Assert.StartsWith("Darg settings: theme", Git(aSynced, "log", "-1", "--format=%s"));
-            await a.Until(() => settings.SyncState.Contains("Offline · ") && settings.SyncState.Contains("to push: "), "Settings saying the change waits");
+            await a.Until(() => settings.SyncState.Contains("Offline · ") && settings.SyncState.Contains("to push: "), "Settings saying the change waits", AState, DargApp.GitWorkSeconds);
             a.Shot("a-offline");
 
             // the repo answers again: the next round (a focus) pushes it
             Git(aSynced, "remote", "set-url", "origin", url);
             a.Main.WindowActive = false;
             a.Main.WindowActive = true;
-            await a.Until(() => Git(bare, "show", "main:settings.json").Contains("light"), "A's offline change pushed once the repo is back");
-            await a.Until(() => a.Main.SettingsSyncState?.Kind == SyncKind.Synced && !a.Main.SettingsSyncRunning, "A synced again");
-            await a.Until(() => settings.SyncState.Contains("Synced"), "Settings saying synced");
+            await a.Until(() => Git(bare, "show", "main:settings.json").Contains("light"), "A's offline change pushed once the repo is back", AState, DargApp.GitWorkSeconds);
+            await a.Until(() => a.Main.SettingsSyncState?.Kind == SyncKind.Synced && !a.Main.SettingsSyncRunning, "A synced again", AState, DargApp.GitWorkSeconds);
+            await a.Until(() => settings.SyncState.Contains("Synced"), "Settings saying synced", AState, DargApp.GitWorkSeconds);
             Assert.Equal(Git(aSynced, "rev-parse", "HEAD"), Git(bare, "rev-parse", "main"));
             foreach (var s in Subjects().Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 Assert.Null(SyncRound.Refuses(s));
