@@ -17,10 +17,34 @@ FAKE_GH_CLONES   a JSON file of what `gh repo clone owner/name target` clones (P
 FAKE_GH_NO_LOGIN   when set, `gh auth token` finds no login (gh not signed in to the account)
 FAKE_GH_HOLD   a file: while it exists, every call other than `auth token` waits (up to 60 s) before answering, as a gh
                 slow on a loaded machine (WOR-0365: a read still running as the window closes)
+FAKE_GH_DIES   a file holding a number n: the next n calls other than `auth token` die before they run, as Windows' 0xC0000142
+                on a machine short of memory (WOR-0382), logging nothing and counting it down
+FAKE_GH_DIES_TOKEN   the same for `auth token` calls
 """
 import json, os, re, sys, time
 
 args = sys.argv[1:]
+
+def dies(env):
+    count_file = os.environ.get(env)
+    if not count_file or not os.path.exists(count_file):
+        return
+    with open(count_file, encoding="utf-8") as f:
+        left = int(f.read().strip() or "0")
+    if left > 0:
+        with open(count_file, "w", encoding="utf-8") as f:
+            f.write(str(left - 1))
+        os._exit(-1073741502)  # 0xC0000142, said nothing
+
+dies("FAKE_GH_DIES_TOKEN" if sys.argv[1:3] == ["auth", "token"] else "FAKE_GH_DIES")
+
+def write_repos(path, repos):
+    # through a temp file and a rename, so a call killed mid-write (WOR-0382) leaves the old file, never an empty one
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(repos, f)
+    os.replace(tmp, path)
+
 log_file = os.environ.get("FAKE_GH_LOG")
 if log_file:
     with open(log_file, "a", encoding="utf-8") as f:
@@ -77,16 +101,14 @@ if repos_file and args[:2] in (["repo", "view"], ["repo", "create"]):
             fail("HTTP 502: Bad Gateway (https://api.github.com/graphql)")
         if repos[name]["visibility"] == "ERROR_ONCE":
             repos[name]["visibility"] = "PRIVATE"
-            with open(repos_file, "w", encoding="utf-8") as f:
-                json.dump(repos, f)
+            write_repos(repos_file, repos)
             fail("HTTP 502: Bad Gateway (https://api.github.com/graphql)")
         out(repos[name]["visibility"])
     if name in repos:
         fail("GraphQL: Name already exists on this account (createRepository)")
     visibility = "PRIVATE" if "--private" in args else "INTERNAL" if "--internal" in args else "PUBLIC"
     repos[name] = {"visibility": visibility, "token": os.environ.get("GH_TOKEN", "")}
-    with open(repos_file, "w", encoding="utf-8") as f:
-        json.dump(repos, f)
+    write_repos(repos_file, repos)
     out(f"https://github.com/{name}\n")
 # a repo's visibility (AGE-0008's card branch push): FAKE_GH_VISIBILITY, else private
 if args[:2] == ["repo", "view"] and "visibility" in args:

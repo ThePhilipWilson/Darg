@@ -53,10 +53,12 @@ public sealed class DargRemoteTests : IDisposable
 
     JsonObject GitHubNow() => JsonNode.Parse(File.ReadAllText(_repos))!.AsObject();
 
-    IDisposable Gh(bool noLogin = false)
+    IDisposable Gh(bool noLogin = false, int dies = 0, int tokenDies = 0)
     {
         var env = new Dictionary<string, string> { ["FAKE_GH_REPOS"] = _repos, ["FAKE_GH_LOG"] = _log };
         if (noLogin) env["FAKE_GH_NO_LOGIN"] = "1";
+        if (dies > 0) File.WriteAllText(env["FAKE_GH_DIES"] = Path.Combine(_dir, "dies"), dies.ToString());
+        if (tokenDies > 0) File.WriteAllText(env["FAKE_GH_DIES_TOKEN"] = Path.Combine(_dir, "token-dies"), tokenDies.ToString());
         return GitHub.UseGh(_gh, env);
     }
 
@@ -206,9 +208,48 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "ERROR_ONCE"));
 
-        Assert.Equal("origin", DargRemote.For(_repo, _account).Remote);
+        var target = DargRemote.For(_repo, _account);
+        Assert.True(target.Remote == "origin", target.Note); // the note says why when it isn't
         Assert.Equal(2, GhCalls().Count(c => c.Contains("\"view\"") && c.Contains($"{Owner}/{_name}\"")));
     }
+
+    /// <summary>WOR-0382: a gh that died before it ran (0xC0000142 on a loaded machine) is no answer, so it is run again
+    /// and doesn't use up the tries a failing gh gets: three deaths, then the scripted failure, still reach origin.</summary>
+    [Fact]
+    public void A_gh_that_dies_before_it_runs_is_run_again_without_using_a_try()
+    {
+        using var gh = Gh(dies: 3);
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "ERROR_ONCE"));
+
+        var target = DargRemote.For(_repo, _account);
+        Assert.True(target.Remote == "origin", target.Note);
+        Assert.Equal("0", File.ReadAllText(Path.Combine(_dir, "dies")));
+    }
+
+    /// <summary>WOR-0382: a <c>gh auth token</c> that died before it ran isn't read as no login.</summary>
+    [Fact]
+    public void A_token_read_whose_gh_died_is_run_again()
+    {
+        using var gh = Gh(tokenDies: 2);
+        SetOrigin(Origin(ssh: true));
+        GitHubHas((_name, "PRIVATE"));
+
+        var target = DargRemote.For(_repo, _account);
+        Assert.True(target.Remote == "origin", target.Note);
+        Assert.Equal("0", File.ReadAllText(Path.Combine(_dir, "token-dies")));
+    }
+
+    /// <summary>WOR-0382: which gh results are no answer at all.</summary>
+    [Theory]
+    [InlineData(-1073741502, "", true)]   // 0xC0000142, said nothing
+    [InlineData(-1, "timed out", true)]
+    [InlineData(1, "", false)]            // gh's own failure
+    [InlineData(1, "HTTP 502: Bad Gateway", false)]
+    [InlineData(-1073741502, "HTTP 502", false)]
+    [InlineData(0, "PRIVATE", false)]
+    public void What_counts_as_gh_never_answering(int code, string output, bool never) =>
+        Assert.Equal(never, GitHub.NeverAnswered((code, output)));
 
     /// <summary>WOR-0338: a visibility gh couldn't read isn't kept for the 10 minutes a read is, so the next round reads
     /// it again rather than committing here only until they are up.</summary>

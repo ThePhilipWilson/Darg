@@ -229,9 +229,38 @@ public static class GitHub
 
     static string? TokenFor(string account)
     {
-        var (code, output) = Run(null, null, "gh", "auth", "token", "--user", account);
+        var (code, output) = RunTillItRuns(null, null, "gh", "auth", "token", "--user", account);
         return code == 0 && output.Trim().Length > 0 ? output.Trim() : null;
     }
+
+    /// <summary>A gh that never answered (WOR-0382): ended with an exit code outside 0 to 255 having said nothing, as Windows'
+    /// 0xC0000142 when it can't start a process on a machine short of memory, or killed at <see cref="Run"/>'s 30 s. Its
+    /// "failure" says nothing about the repo or the login.</summary>
+    internal static bool NeverAnswered((int Code, string Output) r) =>
+        (r.Code == -1 && r.Output == TimedOut) || ((r.Code < 0 || r.Code > 255) && r.Output.Trim().Length == 0);
+
+    /// <summary>How many more times a read gh <see cref="NeverAnswered"/> is run, <see cref="NeverAnsweredPause"/> apart, and
+    /// within <see cref="NeverAnsweredFor"/> of the first start.</summary>
+    public const int NeverAnsweredTries = 4;
+    public static readonly TimeSpan NeverAnsweredPause = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan NeverAnsweredFor = TimeSpan.FromSeconds(45);
+
+    /// <summary><see cref="Run"/> for a read, run again while gh <see cref="NeverAnswered"/>: a read is safe to run twice, and
+    /// a gh that died before running, or hung on a loaded machine, was taken for gh's answer (WOR-0382: the visibility retry
+    /// test got no remote once in ten loaded runs, its one scripted failure followed by gh calls that never ran).</summary>
+    internal static (int Code, string Output) RunTillItRuns(string? cwd, string? token, string exe, params string[] args)
+    {
+        var started = DateTime.UtcNow;
+        var r = Run(cwd, token, exe, args);
+        for (var i = 0; i < NeverAnsweredTries && NeverAnswered(r) && DateTime.UtcNow - started < NeverAnsweredFor; i++)
+        {
+            Thread.Sleep(NeverAnsweredPause);
+            r = Run(cwd, token, exe, args);
+        }
+        return r;
+    }
+
+    const string TimedOut = "timed out";
 
     /// <summary>Clones <paramref name="url"/> into <paramref name="target"/> with <c>gh repo clone</c> (PER-0004), signed in as
     /// <paramref name="account"/>: its token (<c>gh auth token --user</c>) goes in <c>GH_TOKEN</c> for this call only, so gh's
@@ -365,7 +394,7 @@ public static class GitHub
     {
         var token = Token(account);
         if (account is { Length: > 0 } && token is null) return RepoVisibility.Unknown;
-        var (code, output) = Run(null, token, "gh", "repo", "view", $"{owner}/{name}", "--json", "visibility", "--jq", ".visibility");
+        var (code, output) = RunTillItRuns(null, token, "gh", "repo", "view", $"{owner}/{name}", "--json", "visibility", "--jq", ".visibility");
         if (code != 0)
             return output.Contains("Could not resolve to a Repository", StringComparison.OrdinalIgnoreCase) ? RepoVisibility.Missing : RepoVisibility.Unknown;
         return output.Trim().ToUpperInvariant() switch
@@ -417,7 +446,7 @@ public static class GitHub
         {
             using var p = Process.Start(psi)!;
             var (output, err) = Pipes.ReadBoth(p, "gh"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(wait)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, "timed out"); }
+            if (!p.WaitForExit(wait)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, TimedOut); }
             return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
         }
         catch (System.ComponentModel.Win32Exception) { return (-1, $"{exe} isn't installed or isn't on PATH."); }
