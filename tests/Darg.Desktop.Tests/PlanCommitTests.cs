@@ -131,7 +131,8 @@ public class PlanCommitTests
                 $"asked at {asked:HH:mm:ss.fff}, {Count(app.Docs) - commits} new commits; the last commit task {d.LastCommit.Status}" +
                 (d.LastCommit.IsCompletedSuccessfully ? $": {d.LastCommit.Result.Outcome} {d.LastCommit.Result.Detail}" : "") + $"; the page says \"{d.Status}\"; " +
                 $"git log: {Git(app.Docs, "log", "-3", "--format=%s").ReplaceLineEndings(" | ")}", DargApp.GitWorkSeconds);
-            await d.LastCommit;
+            var done = await d.LastCommit;
+            Assert.True(done.Outcome == PlanCommits.Outcome.Pushed, $"the commit for {what} ended {done.Outcome}: {done.Detail}");
             commits++;
             Assert.Equal(file, Git(app.Docs, "show", "--name-only", "--format=", "HEAD").Trim());
             Assert.StartsWith("Design: ", Git(app.Docs, "log", "-1", "--format=%s").Trim());

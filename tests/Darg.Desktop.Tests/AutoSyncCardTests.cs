@@ -25,6 +25,15 @@ public class AutoSyncCardTests
         ("DARG_SYNC_QUIET_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600"), ("DARG_SYNC_GAP_MS", "3600000"),
     ];
 
+    /// <summary>For the tests of pushing on close (WOR-0368, WOR-0334's): closing waits for the round as long as background
+    /// git work may take, not 10 s (the default), which a round beside other suites outlasted, so Darg closed with the push
+    /// unmade; and, as with <see cref="Patient"/>, no other round runs.</summary>
+    static readonly (string, string)[] PatientClose =
+    [
+        ("DARG_SYNC_CLOSE_MS", (DargApp.GitWorkSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        ("DARG_SYNC_QUIET_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600"), ("DARG_SYNC_GAP_MS", "3600000"),
+    ];
+
     /// <summary>A description new-card takes (amber or better).</summary>
     const string Described = "**What is wanted:** count every coin in the jar and write the total on the label, so we know how much there is " +
                              "before the bank trip.\n**Where:** `src/Coins.cs`\n**Done when:** the total matches the bank's count.";
@@ -159,7 +168,8 @@ public class AutoSyncCardTests
     {
         using var app = DargApp.Make();
         using var s = await AutoSyncTests.Make(app, Never, beforeStart: s => Offline(app, s));
-        await app.Until(() => s.Target.State?.Kind == SyncKind.Offline, "the round at open to find the remote gone");
+        await app.Until(() => s.Target.State?.Kind == SyncKind.Offline, "the round at open to find the remote gone",
+            () => $"{s.Target.Rounds} rounds, running {s.Target.Running}, the last ended {s.Target.LastEnded:HH:mm:ss.fff}: {s.Target.State?.Text}", DargApp.GitWorkSeconds);
 
         var clock = Stopwatch.StartNew();
         var reply = JsonNode.Parse(await app.Api("new-card", new
@@ -172,7 +182,7 @@ public class AutoSyncCardTests
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"made in {clock.Elapsed.TotalSeconds:0.0} s");
         var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == (string)reply["id"]!);
         // the round after commits it, and it waits to go
-        await app.Until(() => s.Machines.Pc.Git("log", "--format=%s", "-1").Contains("new card") && !s.Target.Running, "the new card committed here");
+        await app.Until(() => s.Machines.Pc.Git("log", "--format=%s", "-1").Contains("new card") && !s.Target.Running, "the new card committed here", DargApp.GitWorkSeconds);
         Assert.Equal(SyncKind.Offline, s.Target.State!.Kind);
         Assert.Null(s.Machines.OnRemote($"tasks/Main/items/{made.File}"));
     }
@@ -208,7 +218,7 @@ public class AutoSyncCardTests
     public async Task Closing_with_a_change_pushes_it_before_the_window_goes()
     {
         using var app = DargApp.Make();
-        using var s = await AutoSyncTests.Make(app, Never);
+        using var s = await AutoSyncTests.Make(app, PatientClose);
         await s.Opened();
         BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
         var window = app.Window;
@@ -219,7 +229,8 @@ public class AutoSyncCardTests
 
         Assert.False(closed, "the window went before the push");
         Assert.StartsWith("Pushing…", app.Main.Pushing);
-        await DargApp.Wait(() => closed, "the window to close once pushed", 15);
+        Assert.Equal(TimeSpan.FromSeconds(DargApp.GitWorkSeconds), app.Main.Sync.Times.CloseWait); // DARG_SYNC_CLOSE_MS read
+        await DargApp.Wait(() => closed, "the window to close once pushed", DargApp.GitWorkSeconds + 15);
         Assert.Contains("**Status:** In Progress", s.Machines.OnRemote(s.CardFile));
     }
 
@@ -227,7 +238,7 @@ public class AutoSyncCardTests
     public async Task Closing_offline_commits_the_change_and_closes_anyway()
     {
         using var app = DargApp.Make();
-        using var s = await AutoSyncTests.Make(app, Never);
+        using var s = await AutoSyncTests.Make(app, PatientClose);
         await s.Opened();
         Offline(app, s);
         BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
@@ -237,7 +248,7 @@ public class AutoSyncCardTests
 
         window.Close();
 
-        await DargApp.Wait(() => closed, "the window to close with the remote gone", 15);
+        await DargApp.Wait(() => closed, "the window to close with the remote gone", DargApp.GitWorkSeconds + 15);
         // committed here, counted to push when this machine next opens
         Assert.Contains("1 card changed", s.Machines.Pc.LastMessage());
         Assert.Equal("", s.Machines.Pc.Git("status", "--porcelain", "--", "tasks"));

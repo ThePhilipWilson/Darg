@@ -122,6 +122,30 @@ public sealed class PlanCommitsTests : IDisposable
     }
 
     [Fact]
+    public void A_push_that_fails_partway_is_tried_once_more()
+    {
+        // WOR-0368: a loaded machine failed a local push's own helper (unpack-objects); the same push a moment later goes
+        var (repo, file) = MakeRepo();
+        var remote = Path.Combine(_dir, "remote.git");
+        Git(_dir, "init", "-q", "--bare", "-b", "main", remote);
+        Git(repo, "remote", "add", "origin", remote);
+        Git(repo, "push", "-q", "-u", "origin", "main");
+        var pushes = 0;
+        PlanCommits.StandIn.Value = (_, args) =>
+            args[0] == "push" && ++pushes == 1 ? (1, "error: unpack-objects abnormal exit\nerror: failed to push some refs") : null;
+        try
+        {
+            PlanStore.SetProperty(file, "status", "agreed");
+            var r = PlanCommits.Commit(file, "agreed", CommitRule.Push);
+
+            Assert.Equal(PlanCommits.Outcome.Pushed, r.Outcome);
+            Assert.Equal(2, pushes);
+            Assert.Equal(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
+        }
+        finally { PlanCommits.StandIn.Value = null; }
+    }
+
+    [Fact]
     public void Never_and_no_repo_commit_nothing()
     {
         var (repo, file) = MakeRepo();

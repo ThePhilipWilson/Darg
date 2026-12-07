@@ -60,6 +60,9 @@ public static class PlanCommits
         if (code != 0) return new(Outcome.Failed, Last(output));
         if (rule != CommitRule.Push) return new(Outcome.Committed);
         (code, output) = Git(repo, "push", "-q");
+        // once more a moment later (WOR-0368): on a machine short of memory git's own helpers can fail partway (a local push's
+        // unpack-objects did), and pushing the same commit again is harmless; a refusal just says so twice
+        if (code != 0) { Thread.Sleep(PushRetry); (code, output) = Git(repo, "push", "-q"); }
         return code == 0 ? new(Outcome.Pushed) : new(Outcome.PushFailed, Last(output));
     }
 
@@ -92,6 +95,9 @@ public static class PlanCommits
 
     /// <summary>An exit code outside git's own (0 to 255) with nothing said: Windows couldn't start or keep it (0xC0000142 on a
     /// machine short of memory), so git never ran and running it again is safe.</summary>
+    /// <summary>How long after a failed push it is tried again.</summary>
+    internal static readonly TimeSpan PushRetry = TimeSpan.FromSeconds(2);
+
     static bool Died(int code, string output) => (code < 0 || code > 255) && output.Trim().Length == 0;
 
     /// <summary>For the tests: asked before each git (repo, arguments) in this async flow only, answering an exit code and

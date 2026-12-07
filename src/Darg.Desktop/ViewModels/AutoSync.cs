@@ -33,6 +33,8 @@ public sealed class AutoSync : IDisposable
         {
             // tests of "pulled first" lengthen it, so a machine busy with other suites can't make the round miss 3 s
             CardWait = Read("DARG_SYNC_CARD_MS", 1) ?? Default.CardWait,
+            // and so do the tests of pushing on close, for the 10 s (WOR-0334's, WOR-0368)
+            CloseWait = Read("DARG_SYNC_CLOSE_MS", 1) ?? Default.CloseWait,
         };
 
         static TimeSpan? Read(string name, double msPer) =>

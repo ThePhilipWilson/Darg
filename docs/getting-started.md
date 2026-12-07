@@ -44,6 +44,7 @@ Instances cannot see each other, by design: the work PC and home PC each run the
 | `DARG_SYNC_GAP_MS` | How soon after a sync round a switch or focus starts another (default 60 000 ms). For tests. |
 | `DARG_SYNC_QUIET_MS` | How long after the last change in `.darg` a sync round starts (default 30 000 ms). For tests. |
 | `DARG_SYNC_CARD_MS` | How long making a card waits for the pull before it (default 3 000 ms). For tests. |
+| `DARG_SYNC_CLOSE_MS` | How long closing waits for the push before Darg closes anyway (default 10 000 ms). For tests. |
 | `DARG_PERF_SECONDS` | Seconds between `perf.log` lines (default 60), see [performance.md](performance.md). |
 | `DARG_STACK_MS` | How long the UI thread must be held before its stack is logged (default 1000, minimum 100). |
 | `DARG_STACKS` | `0` turns the stack sampling off. |
