@@ -62,18 +62,21 @@ public sealed class BoardTests : IDisposable
 
     /// <summary>WOR-0253 (third QA pass, finding 5): a flow passing sets off a read of every board, and the move to done met
     /// it. With the card file or board.json held a moment by a reader, the move waits it out and lands whole: Status, Done
-    /// date and board.json's order all say done.</summary>
+    /// date and board.json's order all say done. WOR-0378: the reader lets go on a thread of its own, not the pool: in a full
+    /// suite beside another the pool was starved, its Task.Delay never came back inside the move's 10 s, and the test failed
+    /// though the move was right.</summary>
     [Theory]
     [InlineData("card")]
     [InlineData("board")]
-    public async Task Move_to_done_waits_out_a_reader_holding_a_file_it_writes(string held)
+    public void Move_to_done_waits_out_a_reader_holding_a_file_it_writes(string held)
     {
         var path = held == "card" ? Path.Combine(_dir, "items", "T-0003 - Third.md") : Path.Combine(_dir, "board.json");
         var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); // as File.ReadAllText opens it
         Assert.ThrowsAny<IOException>(() => BoardStore.MoveToDone(_dir, "T-0003")); // the move alone fails, as it did
-        var release = Task.Run(async () => { await Task.Delay(400); reader.Dispose(); });
+        var release = new Thread(() => { Thread.Sleep(400); reader.Dispose(); }) { IsBackground = true };
+        release.Start();
         Assert.Equal("c3", BoardStore.MoveToDoneWhenFree(_dir, "T-0003", TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20)));
-        await release;
+        release.Join();
         Assert.Equal(["T-0003"], BoardStore.Load(_dir).Lists["c3"].Select(c => c.Id));
         Assert.Empty(BoardStore.Load(_dir).Lists["c1"]);
         var text = File.ReadAllText(Path.Combine(_dir, "items", "T-0003 - Third.md"));
