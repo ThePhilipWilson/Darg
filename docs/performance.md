@@ -129,3 +129,21 @@ The board's reloads that anything but the person's own click asks for (the board
 `Board.BlockIndex` no longer reads anything. The blocker lookup is kept per board and built from boards already in memory (`CardIndex.Cards`): when a reload pass lands it takes every board the pass read off the UI thread, and when a click reads one row's board it takes that board, leaving the others as they were. A `board.json` changing on a board no row shows asks for a pass (500 ms after the changes settle), so a blocker moving there still updates the tile. Starting work (Work on, Work All, the API's `work-on`, the card panel's Blocks list) still checks blockers as they are now, but reads again only a board whose `board.json` write time or length differs from the one the pass recorded before reading it, which in the usual case is none.
 
 `pwsh -File tools/perf/load.ps1 -Cards 6 -StallMs 100` on a copy of this repo's boards (10 boards), after WOR-0227: one stall, 723 ms in `Agents.Start` (not this), and no `Board.BlockIndex` or `Board.BlockersFresh` in it. At `-StallMs 20`: 708 stalls, none with either in it. `BlockedByTests.Reloading_one_board_leaves_the_other_boards_card_files_alone` fails if a reload reads another board's card files on the UI thread.
+
+### Starting an agent on a busy D: (WOR-0342, 7 Dec)
+
+stalls.log on 6 Dec held the window 27.8 s at 08:54 and 13.4 s at 08:57 as a flow's first stage and a resume started. The
+UI thread's stack was in `McpServers.ReadObject` reading the plugin manifests for `PluginServers`, blocked in `CloseHandle`,
+called from `Agent.Begin`: the flags worked out on the pool as the agent was made (WOR-0318) weren't in yet, so Begin
+worked them out again inline. Now everything a session's start needs from the disk (its MCP flags, a resume's fresh args,
+a Fettle chat's `InstanceConfig.Load` and briefing, a spare's key files, whether its folder is here, the folder's default
+model) is a `Launch` made on the pool (`AgentViewModel.PrepareLaunch`), and Begin waits for it showing "Starting…",
+holding what is sent meanwhile; `LaunchOffUiTests` holds the probe 1.5 s and fails if a start waits for it.
+
+What saturated D: D: is disk 0, a 2 TB 7200 rpm SATA hard drive (ST2000DM008); C: is the NVMe. At both stalls it was
+96 to 100% busy with 900 to 1350 hard page faults a second and 22 GB of RAM free, while Darg ran no other agent (the 08:54
+agent was the first since the night), so the load wasn't Darg's: it is what reads big files mapped into memory look like
+(a model loaded from `D:\SD-Models` does). Once agents run, their own worktrees, builds, NuGet reads (`D:\nuget`) and test
+suites land on the same drive, so a seek-bound disk is the normal state with several agents at work, and the rule stands:
+nothing on the UI thread touches D:. What is left in `Agents.Start` on a busy drive is `ForgetReplacedBy` (each Forget's
+`AgentStore.Delete` waits up to `UiIo.Wait`, 150 ms), now its own section, `Agents.ForgetReplaced`.
