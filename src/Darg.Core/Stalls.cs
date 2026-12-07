@@ -245,6 +245,10 @@ public sealed class StallWatch
     // showed as the next stall, in no section
     readonly Queue<(string? Text, Stall? Stall)> _writes = new();
     Task _writer = Task.CompletedTask;
+    // set while a writer is draining, cleared under the lock in the same step that finds the queue empty (WOR-0370):
+    // a write landing after that look but before the writer's task completed saw it still running and started none,
+    // so its line sat in the queue until the next write (a late stack, say, never logged)
+    bool _draining;
 
     void Write(string? text, Stall? stall = null)
     {
@@ -252,7 +256,9 @@ public sealed class StallWatch
         lock (_writes)
         {
             _writes.Enqueue((text, stall));
-            if (_writer.IsCompleted) _writer = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            if (_draining) return;
+            _draining = true;
+            _writer = Task.Factory.StartNew(Drain, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
     }
 
@@ -261,7 +267,7 @@ public sealed class StallWatch
         while (true)
         {
             (string? Text, Stall? Stall) next;
-            lock (_writes) { if (!_writes.TryDequeue(out next)) return; }
+            lock (_writes) { if (!_writes.TryDequeue(out next)) { _draining = false; break; } }
             var text = next.Text;
             if (next.Stall is { } stall)
             {
@@ -275,25 +281,36 @@ public sealed class StallWatch
                 {
                     try { stall = stall with { Machine = machine(), MachineAtEnd = true }; } catch (Exception) { }
                 }
-                text = stall.Line() + Environment.NewLine + stall.Detail();
+                next = (null, stall);
             }
             try
             {
+                // a throw here would end the writer with _draining still set, and nothing would be logged again
+                if (next.Stall is { } done) text = done.Line() + Environment.NewLine + done.Detail();
                 if (LogFile is not { } file) continue;
                 var f = new FileInfo(file);
                 if (f.Exists && f.Length > 1_000_000) File.Move(file, Path.ChangeExtension(file, ".old.log"), overwrite: true);
                 File.AppendAllText(file, text);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            catch (Exception) { }
         }
+        WriterDone?.Invoke(); // the tests' way into the gap between the writer's last look and its task ending
     }
 
-    /// <summary>Waits until everything queued for stalls.log is written (tests, and closing).</summary>
-    public void Flush()
+    /// <summary>Called on the writer's thread after it found nothing left to write, before its task ends (tests).</summary>
+    internal Action? WriterDone { get; set; }
+
+    /// <summary>Waits until everything queued for stalls.log is written (tests, and closing), up to <paramref name="limit"/> (10 s).</summary>
+    public void Flush(TimeSpan? limit = null)
     {
-        Task writer;
-        lock (_writes) writer = _writer;
-        writer.Wait(TimeSpan.FromSeconds(10));
+        var until = DateTime.UtcNow + (limit ?? TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            Task writer;
+            lock (_writes) { if (!_draining) return; writer = _writer; }
+            var left = until - DateTime.UtcNow;
+            if (left <= TimeSpan.Zero || !writer.Wait(left)) return;
+        }
     }
 
     static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;

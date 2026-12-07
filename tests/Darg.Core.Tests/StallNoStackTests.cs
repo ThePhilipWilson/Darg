@@ -17,6 +17,16 @@ public sealed class StallNoStackTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
+    // WOR-0370: how long a wait on another thread may take before the test gives up. Every clock the watch reads is
+    // the test's own, so this only bounds a machine too loaded to schedule a thread; 10 s failed once in a full run
+    // beside other agents' suites with commit at 87%.
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+    /// <summary>The watchdog's step on a thread of its own, as the app's watchdog thread runs it (UiStacks), never a
+    /// pool thread: a unit run's other tests can hold the pool long enough that Task.Run's step hadn't started in 10 s.</summary>
+    static Task OnOwnThread(Action step) =>
+        Task.Factory.StartNew(step, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     [Fact]
     public void A_snapshot_still_out_when_the_stall_ends_is_named_and_its_stack_logged_after_it()
     {
@@ -30,8 +40,8 @@ public sealed class StallNoStackTests : IDisposable
         };
         watch.Beat();
         Interlocked.Exchange(ref now, 1100 * Tick);
-        var watchdog = Task.Run(watch.Watch);
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        var watchdog = OnOwnThread(watch.Watch);
+        Assert.True(entered.Wait(Patience), "the watchdog never asked for the snapshot");
         Interlocked.Exchange(ref now, 64_000 * Tick);
         var stall = watch.Beat()!;
 
@@ -39,15 +49,45 @@ public sealed class StallNoStackTests : IDisposable
         Assert.Equal("the snapshot asked for at 1.1 s hadn't come back 62.9 s later (logged below as a late stack if it does)", stall.NoStack);
 
         release.Set();
-        Assert.True(watchdog.Wait(TimeSpan.FromSeconds(10)));
-        watch.Flush();
+        Assert.True(watchdog.Wait(Patience), "the watchdog's step didn't end once the snapshot came back");
+        watch.Flush(Patience);
         var lines = File.ReadAllLines(Log);
+        Assert.True(lines.Length >= 5, "the late stack wasn't logged after the stall:\n" + string.Join("\n", lines));
         Assert.Contains("stall 64000 ms", lines[0]);
         Assert.Equal("    no stack: " + stall.NoStack, lines[1]);
         Assert.StartsWith($"    late stack for the stall logged at {stall.At:yyyy-MM-dd HH:mm:ss.fff}:", lines[2]);
         Assert.EndsWith(": UI thread at 1.1 s, the snapshot took 62.9 s:", lines[2]);
         Assert.Equal("      System.IO.FileSystem.CreateDirectory", lines[3]);
         Assert.Equal("      Darg.Core.Slow.Thing", lines[4]);
+    }
+
+    /// <summary>WOR-0370: a line written just as the writer found the queue empty, before its task had ended, saw a
+    /// writer still running and started none, so it sat unwritten (a late stack written then was never logged).</summary>
+    [Fact]
+    public void Every_line_written_while_the_writer_is_finishing_still_reaches_the_log()
+    {
+        long now = 0;
+        var watch = new StallWatch { Now = () => Interlocked.Read(ref now), LogFile = Log };
+        using var second = new ManualResetEventSlim();
+        var once = 0;
+        // the second stall is logged from inside the first writer's last moment, on another thread, as the watchdog's
+        // late stack is: the writer is still running then, its queue already looked at and found empty
+        watch.WriterDone = () =>
+        {
+            if (Interlocked.Exchange(ref once, 1) != 0) return;
+            var t = new Thread(() => { Interlocked.Exchange(ref now, 1000 * Tick); watch.Beat(); second.Set(); });
+            t.Start();
+            Assert.True(t.Join(Patience));
+        };
+        watch.Beat();
+        Interlocked.Exchange(ref now, 400 * Tick);
+        watch.Beat();
+        Assert.True(second.Wait(Patience), "the writer never finished the first stall");
+        watch.Flush(Patience);
+
+        var text = File.ReadAllText(Log);
+        Assert.Contains(" stall 400 ms", text);
+        Assert.Contains(" stall 600 ms", text);
     }
 
     [Fact]
@@ -77,14 +117,14 @@ public sealed class StallNoStackTests : IDisposable
         var watch = new StallWatch { Now = () => Interlocked.Read(ref now), Sampler = () => { entered.Set(); release.Wait(); return "x\n"; } };
         watch.Beat();
         Interlocked.Exchange(ref now, 1000 * Tick);
-        var watchdog = Task.Run(watch.Watch);
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        var watchdog = OnOwnThread(watch.Watch);
+        Assert.True(entered.Wait(Patience));
         Interlocked.Exchange(ref now, 2000 * Tick);
         watch.Beat(); // the first stall ends, its snapshot still out
         Interlocked.Exchange(ref now, 30_000 * Tick);
         var second = watch.Beat()!;
         release.Set();
-        watchdog.Wait(TimeSpan.FromSeconds(10));
+        watchdog.Wait(Patience);
 
         Assert.Equal("the watchdog was still taking the stack of an earlier stall, asked for 29.0 s before this one ended", second.NoStack);
     }
@@ -131,9 +171,9 @@ public sealed class StallNoStackTests : IDisposable
         };
         watch.Beat();
         Interlocked.Exchange(ref now, 1100 * Tick);
-        var watchdog = Task.Run(watch.Watch);
-        Assert.True(watchdog.Wait(TimeSpan.FromSeconds(10)), "the watchdog waited on the machine read");
-        Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
+        var watchdog = OnOwnThread(watch.Watch);
+        Assert.True(watchdog.Wait(Patience), "the watchdog waited on the machine read");
+        Assert.True(reading.Wait(Patience));
         Assert.Equal(1, asked); // the stack was taken while the machine was still being read
         Interlocked.Exchange(ref now, 2100 * Tick);
         var stall = watch.Beat()!; // the stall ends with the machine read still out
@@ -161,12 +201,12 @@ public sealed class StallNoStackTests : IDisposable
         };
         watch.Beat();
         Interlocked.Exchange(ref now, 1100 * Tick);
-        var watchdog = Task.Run(watch.Watch);
-        Assert.True(inSampler.Wait(TimeSpan.FromSeconds(10)));
+        var watchdog = OnOwnThread(watch.Watch);
+        Assert.True(inSampler.Wait(Patience));
         Interlocked.Exchange(ref now, 1700 * Tick);
         var stall = watch.Beat()!;
         release.Set();
-        watchdog.Wait(TimeSpan.FromSeconds(10));
+        watchdog.Wait(Patience);
         watch.Flush();
 
         Assert.Equal("the snapshot asked for at 1.1 s hadn't come back 0.6 s later (logged below as a late stack if it does)", stall.NoStack);
