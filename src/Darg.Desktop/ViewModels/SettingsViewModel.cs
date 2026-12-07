@@ -84,6 +84,30 @@ public partial class SettingsViewModel : ObservableObject
     {
         MemoryPercent = MemoryCharge.HoldAbovePercent.ToString(System.Globalization.CultureInfo.InvariantCulture);
         MemoryState = MemoryCharge.Words(MemoryCharge.HoldAbovePercent);
+        CapFromDisk();
+    }
+
+    /// <summary>The Agents at once part (WOR-0332): the most agents at work across every project (0: no limit).</summary>
+    [ObservableProperty] public partial string InstanceMax { get; set; } = "";
+    [ObservableProperty] public partial string InstanceMaxState { get; set; } = "";
+
+    [RelayCommand] void SaveInstanceMax()
+    {
+        if (!int.TryParse(InstanceMax?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var max))
+        {
+            InstanceMaxState = $"'{InstanceMax}' isn't a whole number of agents (0: no limit).";
+            return;
+        }
+        var why = _main.SetInstanceMax(max);
+        CapFromDisk();
+        if (why is not null) InstanceMaxState += $" Couldn't save it: {why}";
+    }
+
+    /// <summary>The instance's cap changed in <c>synced/settings.json</c> or through the API: show it.</summary>
+    public void CapFromDisk()
+    {
+        InstanceMax = AgentCap.InstanceMax.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        InstanceMaxState = AgentCap.InstanceWords(AgentCap.InstanceMax);
     }
 
     /// <summary>The Sync part (PER-0008): the gh account and repo name the settings repo is under, and Connect.</summary>

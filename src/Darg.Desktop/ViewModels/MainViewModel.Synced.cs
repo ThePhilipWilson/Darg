@@ -81,6 +81,14 @@ public partial class MainViewModel
                 SettingsPage?.MemoryFromDisk();
                 did.Add($"memory hold {MemoryCharge.HoldAbovePercent}%");
             }
+            var capWas = AgentCap.InstanceMax;
+            AgentCap.LoadInstance(settings);
+            if (AgentCap.InstanceMax != capWas)
+            {
+                MemoryHoldChanged();
+                SettingsPage?.CapFromDisk();
+                did.Add($"most agents at once {(AgentCap.InstanceMax > 0 ? AgentCap.InstanceMax : "no limit")}");
+            }
             if (settings.OptimiseTokens != TokenSaver.On || Usage.OptimiseTokens != settings.OptimiseTokens)
             {
                 TokenSaver.Load(settings);

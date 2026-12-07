@@ -123,7 +123,8 @@ public partial class MainViewModel
                           "{minutes} sets it (0: never). A closed agent stays listed and carries on with its conversation when sent a message; " +
                           "one mid-turn, asking Philip something or waiting on a background task is never closed. Only when Philip asks.", IdleCloseApi);
         Add("max-agents","a project's most agents at work at once (WOR-0245; Setup's box): {project} says it and how many are at work and waiting; " +
-                          "{project, max} sets it (0 or none: no limit). Past it, a new agent waits to start, then starts by itself as one stops. Only when Philip asks.", MaxAgentsApi);
+                          "{project, max} sets it (0 or none: no limit). Past it, a new agent waits to start, then starts by itself as one stops. " +
+                          "With no project, the instance's cap over every project's agents together (WOR-0332, Settings; default 15): {} says it, {max} sets it. Only when Philip asks.", MaxAgentsApi);
         Add("push", "phone notifications through ntfy (AND-0006): {} says how they stand; {topic: new} turns them on with a fresh secret topic " +
                     "(or {topic, server?, token?} for a given one), {off: true} turns them off. Philip subscribes to the topic in the ntfy app; a card waiting on a decision " +
                     "shows its options as buttons there. Only when Philip asks.", PushApi);
@@ -186,6 +187,7 @@ public partial class MainViewModel
 
     string MaxAgentsApi(ApiArgs a)
     {
+        if (string.IsNullOrWhiteSpace(a.Get("project"))) return InstanceMaxApi(a);
         var p = FindProject(a);
         if (a.Get("max") is { } text)
         {
@@ -198,7 +200,31 @@ public partial class MainViewModel
         var cap = AgentCap.Of(p.Config.MaxAgents);
         var running = p.Agents?.RunningCount ?? 0;
         var waiting = p.Agents?.Pending.Count ?? 0;
-        return $"{p.Name}: {(cap is { } c ? $"at most {c} {(c == 1 ? "agent" : "agents")} at once" : "no limit on agents at once")}; {running} at work, {waiting} waiting to start.";
+        return $"{p.Name}: {(cap is { } c ? $"at most {c} {(c == 1 ? "agent" : "agents")} at once" : "no limit on agents at once")}; {running} at work, {waiting} waiting to start. " +
+               InstanceMaxLine();
+    }
+
+    /// <summary>max-agents with no project (WOR-0332): the instance's cap over every project, read or set.</summary>
+    string InstanceMaxApi(ApiArgs a)
+    {
+        if (a.Get("max") is { } text)
+        {
+            var t = text.Trim();
+            int max;
+            if (t is "" || t.Equals("none", StringComparison.OrdinalIgnoreCase)) max = 0;
+            else if (!int.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out max))
+                throw new ApiError($"max takes a whole number (0 or none for no limit), not \"{text}\".");
+            if (SetInstanceMax(max) is { } why) return $"{InstanceMaxLine()} Couldn't save it: {why}";
+        }
+        return InstanceMaxLine();
+    }
+
+    string InstanceMaxLine()
+    {
+        var max = AgentCap.InstanceMax;
+        var waiting = Projects.Sum(p => p.Agents?.Pending.Count ?? 0);
+        return $"Every project: {(max > 0 ? $"at most {max} {(max == 1 ? "agent" : "agents")} at once" : "no limit on agents at once")}; " +
+               $"{AgentsViewModel.RunningEverywhere()} at work, {waiting} waiting to start.";
     }
 
     ProjectViewModel FindProject(ApiArgs a)

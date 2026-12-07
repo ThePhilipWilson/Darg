@@ -174,6 +174,16 @@ public partial class MainViewModel : ObservableObject
         return why;
     }
 
+    /// <summary>The most agents at work at once across every project (WOR-0332, set in Settings or the API's max-agents with no
+    /// project): saved, and every project's waiting agents are looked at again now. Null when saved, else why it wasn't.</summary>
+    public string? SetInstanceMax(int max)
+    {
+        var why = AgentCap.SetInstance(max);
+        MemoryHoldChanged();
+        return why;
+    }
+
+    /// <summary>A hold on new agents changed (memory, the instance's cap): every project's line is looked at again.</summary>
     void MemoryHoldChanged()
     {
         foreach (var p in Projects.ToList()) p.Agents?.CapChanged();

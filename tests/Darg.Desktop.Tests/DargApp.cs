@@ -107,6 +107,22 @@ public sealed class DargApp : IDisposable
         File.WriteAllText(path, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
+    /// <summary>A second project in instance.json before Start (WOR-0332): its own copy of the template repo and no board.
+    /// With it <see cref="Project"/> and <see cref="Agents"/> (which expect one project) don't answer: find projects by id.</summary>
+    public string AddProject(string id, string name)
+    {
+        var repo = Path.GetFullPath(Path.Combine(Folder, id, "repo"));
+        Copy(TemplateRepo.Value, repo);
+        var path = Path.Combine(Home, "instance.json");
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        config["projects"]!.AsArray().Add(new JsonObject
+        {
+            ["id"] = id, ["name"] = name, ["color"] = "#7ab8e0", ["repos"] = new JsonArray(repo), ["defaultFlow"] = FlowStore.NoFlow,
+        });
+        File.WriteAllText(path, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        return repo;
+    }
+
     /// <summary>Another machine's repo arriving here at <see cref="Repo"/>: its files, git folder and <c>.darg</c> copied
     /// as they stand, as a clone and a sync of its <c>.darg</c> would bring them. Close the other app first, so what it
     /// saved is all there.</summary>

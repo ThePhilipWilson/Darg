@@ -134,3 +134,33 @@ public class MemoryChargeTests
         finally { MemoryCharge.HoldAbovePercent = was; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 }
+
+
+/// <summary>WOR-0332: the instance's cap over every project's agents, in synced/settings.json.</summary>
+public class InstanceCapTests
+{
+    [Fact]
+    public void The_setting_defaults_to_15_saves_loads_and_0_is_no_limit()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cap-" + Guid.NewGuid().ToString("N"));
+        var was = AgentCap.InstanceMax;
+        try
+        {
+            Assert.Equal(15, new AppSettings().MaxAgentsAtWork);
+            Assert.Null(AgentCap.SetInstance(2, dir));
+            Assert.Equal(2, AppSettings.Load(dir).MaxAgentsAtWork);
+            Assert.Equal(2, AgentCap.InstanceMax);
+            Assert.False(AgentCap.InstanceFull(1));
+            Assert.True(AgentCap.InstanceFull(2));
+            Assert.Contains("instance's most at once is 2", AgentCap.WhyInstance(2));
+            AgentCap.InstanceMax = 15;
+            AgentCap.LoadInstance(dir);
+            Assert.Equal(2, AgentCap.InstanceMax);
+            Assert.Null(AgentCap.SetInstance(-3, dir)); // brought to 0: no limit
+            Assert.Equal(0, AgentCap.InstanceMax);
+            Assert.False(AgentCap.InstanceFull(500));
+            Assert.StartsWith("No limit", AgentCap.InstanceWords(0));
+        }
+        finally { AgentCap.InstanceMax = was; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+}

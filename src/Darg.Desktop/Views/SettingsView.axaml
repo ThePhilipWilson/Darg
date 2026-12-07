@@ -99,6 +99,17 @@
         </StackPanel>
         <TextBlock Classes="dim small" Text="{Binding MemoryState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
 
+        <!-- WOR-0332: most agents at work across every project (maxAgentsAtWork in synced/settings.json) -->
+        <TextBlock Text="Agents at once" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,0"/>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="At most" VerticalAlignment="Center"/>
+          <TextBox Text="{Binding InstanceMax}" Width="70" Watermark="15" AutomationProperties.Name="Most agents at once"
+                   views:EnterSends.Command="{Binding SaveInstanceMaxCommand}"/>
+          <TextBlock Text="agents at work across every project (0: no limit)" VerticalAlignment="Center"/>
+          <Button Content="Save" Command="{Binding SaveInstanceMaxCommand}" AutomationProperties.Name="Save most agents at once"/>
+        </StackPanel>
+        <TextBlock Classes="dim small" Text="{Binding InstanceMaxState}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"/>
+
         <TextBlock Text="Phone notifications" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,0"/>
         <TextBlock Classes="dim small" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
                    Text="What makes a desktop notification also goes to your phone through ntfy, even with the phone locked. A card waiting on your decision shows its options as buttons: tap one and Darg answers the card. Install the ntfy app, subscribe to the topic below on the server below, and keep the topic secret: anyone who knows it can read it."/>

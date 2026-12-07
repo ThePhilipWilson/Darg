@@ -37,6 +37,7 @@ public partial class AgentsViewModel : ObservableObject
         MissingRepoText = MissingRepos.Say(MissingRepos.Of(project));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
+        lock (Open) Open.Add(new(this)); // the instance's cap counts every project's agents (WOR-0332)
         foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(r, _store), select: false);
         LoadWasRunning(); // WOR-0259: what was running when Darg last stopped, to restart
         // agents waiting to start when Darg last closed wait again, first asked first (WOR-0245)
@@ -213,6 +214,8 @@ public partial class AgentsViewModel : ObservableObject
     public void Close()
     {
         _closed = true;
+        // its agents at work stop counting against the instance's cap: another project's waiting ones may start (WOR-0332)
+        if (OpenViews().FirstOrDefault() is { } other) Dispatcher.UIThread.Post(() => other.Fill());
         _watch?.Dispose();
         _followTimer?.Stop();
         _diskTimer?.Stop();
@@ -733,42 +736,83 @@ public partial class AgentsViewModel : ObservableObject
     int Running() => Agents.Count(a => a.Working);
 
     // ---- The project's cap (WOR-0245, AgentCap): agents asked for past it wait here, first asked first started.
+    // The instance's cap (WOR-0332, AgentCap.InstanceMax) is over every project's: Fill fills every open project's line together.
     readonly List<AgentViewModel> _pending = [];
-    bool _filling;
+    static bool _filling;
+    /// <summary>Every project's agents view not yet closed (weakly held: a closed window must be collectable, LeakTests).</summary>
+    static readonly List<WeakReference<AgentsViewModel>> Open = [];
+
+    static List<AgentsViewModel> OpenViews()
+    {
+        lock (Open)
+        {
+            Open.RemoveAll(w => !w.TryGetTarget(out var v) || v._closed);
+            return [.. Open.Select(w => w.TryGetTarget(out var v) ? v : null).OfType<AgentsViewModel>()];
+        }
+    }
+
+    /// <summary>Agents at work across every open project: what the instance's cap counts.</summary>
+    public static int RunningEverywhere() => OpenViews().Sum(v => v.Running());
 
     /// <summary>The agents waiting to start, in the order they will.</summary>
     public IReadOnlyList<AgentViewModel> Pending => _pending.Where(a => a.IsPending).ToList();
 
-    /// <summary>Start pending agents while the project has room under its cap (all of them with no cap), and tell the rest
-    /// their place in line. Run whenever an agent's state changes (<see cref="FillLater"/>), one is forgotten, or the cap
-    /// changes. The drive's free space is the last reading (WOR-0322: reading it held the UI thread up to 150 ms on every
-    /// agent's state change), read afresh only by the timer (<paramref name="readDisk"/>), on starting an agent, or here
-    /// when nothing has read it yet; the memory charge is one cheap call, read every time.</summary>
+    /// <summary>Whether one of this project's waiting agents waits on the instance's cap alone (its own cap and the drive and
+    /// memory would let it start): then a new agent of another project queues behind it, first asked first.</summary>
+    bool HeldByInstance() => !_diskHold && !_memHold && _pending.Any(a => a.IsPending)
+        && AgentCap.Free(project.MaxAgents, Running()) > 0;
+
+    /// <summary>Start pending agents while there is room under their project's cap and the instance's (all of them with
+    /// neither), first asked first across every project, and tell the rest their place in line and what holds them. Run
+    /// whenever an agent's state changes (<see cref="FillLater"/>), one is forgotten, a project closes, or a cap changes. The
+    /// drive's free space is the last reading (WOR-0322: reading it held the UI thread up to 150 ms on every agent's state
+    /// change), read afresh only by the timer (<paramref name="readDisk"/>), on starting an agent, or here when nothing has
+    /// read it yet; the memory charge is one cheap call, read every time.</summary>
     void Fill(bool readDisk = false)
     {
         if (_filling || _closed) return;
         _filling = true;
         try
         {
-            _pending.RemoveAll(a => !a.IsPending || !Agents.Contains(a));
-            if (readDisk || !_diskRead) CheckDisk();
-            CheckMemory();
-            for (var free = _diskHold || _memHold ? 0 : AgentCap.Free(project.MaxAgents, Running()); free > 0 && _pending.Count > 0; free--)
+            var views = OpenViews();
+            if (!views.Contains(this)) views.Add(this);
+            foreach (var v in views)
             {
-                var next = _pending[0];
-                _pending.RemoveAt(0);
+                v._pending.RemoveAll(a => !a.IsPending || !v.Agents.Contains(a));
+                if ((v == this && readDisk) || !v._diskRead) v.CheckDisk();
+                v.CheckMemory();
+            }
+            // each project's line as far as its own cap and holds let it go, merged first asked first, as far as the instance's lets it
+            var room = views.SelectMany(v => v._pending.Take(v._diskHold || v._memHold ? 0 : AgentCap.Free(v.project.MaxAgents, v.Running()))
+                    .Select((a, i) => (View: v, Agent: a, Place: i)))
+                .OrderBy(x => x.Agent.Created).ThenBy(x => x.Place)
+                .Take(AgentCap.Free(AgentCap.InstanceMax, views.Sum(v => v.Running())))
+                .ToList();
+            foreach (var (view, next, _) in room)
+            {
+                view._pending.Remove(next);
                 next.Go(); // starting from here, so it counts as at work at once
             }
-            var running = Running();
-            for (var i = 0; i < _pending.Count; i++)
-            {
-                _pending[i].PendingPlace = i + 1;
-                _pending[i].Activity = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free)
-                    : _memHold && _mem is { } m ? MemoryCharge.Why(m)
-                    : AgentCap.Why(project.MaxAgents, running);
-            }
+            var everywhere = views.Sum(v => v.Running());
+            foreach (var v in views) v.TellPlaces(everywhere);
         }
         finally { _filling = false; }
+    }
+
+    /// <summary>Each waiting agent's place in its project's line and its activity line: what holds it (the drive, memory, the
+    /// project's cap, else the instance's).</summary>
+    void TellPlaces(int everywhere)
+    {
+        var running = Running();
+        var free = AgentCap.Free(project.MaxAgents, running);
+        for (var i = 0; i < _pending.Count; i++)
+        {
+            _pending[i].PendingPlace = i + 1;
+            _pending[i].Activity = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free)
+                : _memHold && _mem is { } m ? MemoryCharge.Why(m)
+                : i >= free || AgentCap.Of(AgentCap.InstanceMax) is null ? AgentCap.Why(project.MaxAgents, running)
+                : AgentCap.WhyInstance(everywhere);
+        }
     }
 
     bool _fillPosted;
@@ -1077,7 +1121,8 @@ public partial class AgentsViewModel : ObservableObject
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)
         using (StallWatch.Shared.Section("Agents.Checks")) { CheckDisk(); CheckMemory(); }
-        var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending));
+        var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending))
+            || AgentCap.InstanceFull(RunningEverywhere()) || OpenViews().Any(v => v != this && v.HeldByInstance()); // WOR-0332
         List<string> args;
         Task<IReadOnlyList<string>?> prepared;
         using (StallWatch.Shared.Section("Agents.Args"))

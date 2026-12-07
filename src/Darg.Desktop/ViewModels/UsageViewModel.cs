@@ -32,6 +32,7 @@ public partial class UsageViewModel : ObservableObject
         ReadWork();
         TokenSaver.Load();
         IdleClose.Load();
+        AgentCap.LoadInstance(); // the instance's most agents at work (WOR-0332)
         OptimiseTokens = TokenSaver.On; // before anyone listens: nothing to switch yet
     }
 

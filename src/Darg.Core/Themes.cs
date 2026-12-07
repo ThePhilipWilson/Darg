@@ -142,6 +142,10 @@ public sealed class AppSettings
     /// 0 never holds one.</summary>
     [JsonPropertyName("memoryHoldPercent")] public int MemoryHoldPercent { get; set; } = MemoryCharge.DefaultPercent;
 
+    /// <summary>The most agents at work at once across every project of the instance (WOR-0332, <see cref="AgentCap.InstanceMax"/>).
+    /// 0 is no limit.</summary>
+    [JsonPropertyName("maxAgentsAtWork")] public int MaxAgentsAtWork { get; set; } = AgentCap.InstanceDefault;
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001), so it travels with the person.</summary>
