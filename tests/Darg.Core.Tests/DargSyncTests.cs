@@ -175,6 +175,7 @@ public sealed class DargSyncTests : SyncTestBase
         Assert.True(RemoteFiles("agents").Count >= 12);
 
         for (var i = 0; i < 12; i++) AgentStore.Delete(store, $"a{i:00}");
+        AgentStore.Flush(); // each delete may outlast Delete's wait on a loaded machine, and the round must see it gone (WOR-0364)
         var r = Round(Pc);
 
         Assert.Empty(r.Round.Restored);

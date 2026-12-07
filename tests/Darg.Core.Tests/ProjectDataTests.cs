@@ -184,6 +184,24 @@ public sealed class ProjectDataTests : IDisposable
             new { id, name = id, cwd, project, args, updated = DateTime.Now }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
     }
 
+    [Fact] // WOR-0364: each chat's move deletes its old folder in the background once it outlasts Delete's wait (a busy
+    // drive); ~bench is removed only once those deletes are done (WOR-0328's FlushDeletes), so it doesn't stay behind empty
+    public void Migrate_removes_bench_even_when_the_chat_folders_are_slow_to_delete()
+    {
+        var (instance, _) = Setup();
+        var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
+        AgentStore.Save(bench, new AgentRecord { Id = "s1", Cwd = instance });
+        AgentStore.Save(bench, new AgentRecord { Id = "s2", Cwd = instance });
+        AgentStore.Flush();
+        var slow = UiIo.Wait * 4;
+        AgentStore.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) Thread.Sleep(slow); };
+        try { ProjectData.Migrate(instance); }
+        finally { AgentStore.BeforeDelete = null; }
+
+        Assert.Equal(["s1", "s2"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id).Order());
+        Assert.False(Directory.Exists(bench));
+    }
+
     [Fact]
     public void Migrate_moves_chat_folders_of_no_project_out_of_bench_with_their_pictures_and_leaves_project_chats_in_their_project()
     {
