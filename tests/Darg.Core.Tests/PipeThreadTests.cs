@@ -97,10 +97,16 @@ public sealed class PipeThreadTests
         var failed = 0;
         void Count(string name, Exception e) { if (name == "throwing") Interlocked.Increment(ref failed); }
         Pipes.Failed += Count;
+        // the bound only turns a hang into a failure. It was 5 s, and a full suite beside other agents' suites ran past it
+        // (WOR-0381). This read can't hang: StringReader never blocks and ReadLines ends its task in a finally. The one
+        // thing it does that the two unbounded reads above don't is Pipes.Fail: Trace.WriteLine(e.ToString()) builds the
+        // exception's text with file and line (the stack-trace and metadata assemblies, the PDB read from disk) and writes
+        // it out with OutputDebugString. That took ~40 ms cold and ~8 ms warm on an idle machine; on one short of memory,
+        // whose disk other suites keep busy, it can take seconds.
         try
         {
             await Pipes.ReadLines(new StringReader("bad\ngood"), l => { if (l == "bad") throw new InvalidDataException(); after.Add(l); }, "throwing")
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
         }
         finally { Pipes.Failed -= Count; }
         Assert.Equal(["good"], after);
