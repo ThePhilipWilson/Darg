@@ -136,7 +136,8 @@ public class SettingsRepoTests
             Assert.Contains("git init exited 0xC0000142", refused.Message);
             Assert.False(SettingsRepo.IsConnected(b.Home));
 
-            // A: init dies once, then runs: connected as if nothing happened
+            // A: init dies once, then runs: connected as if nothing happened (with a file to push, as a started Darg has)
+            File.WriteAllText(SyncedFolder.File("settings.json", a.Home), $"{{\"theme\":\"{Themes.Girlypop.Id}\"}}");
             inits = 0;
             SettingsRepo.StandIn.Value = (_, args) => args[0] == "init" && ++inits == 1 ? (died, "") : null;
             var connected = SettingsRepo.Connect(a.Home, Account, name);
