@@ -294,7 +294,21 @@ public class AutoSyncTests
         Assert.Equal(counts, AutoSync.Counts(folder, Path.Combine(folder, rel)));
     }
 
+    /// <summary>A test's own git: run once more a second later when it dies before it runs (an exit code outside 0 to 255
+    /// and nothing said, as 0xC0000142 on a loaded machine, WOR-0394), and a failure names the step and exit code.</summary>
     internal static string Git(string cwd, params string[] args)
+    {
+        var (code, output, error) = GitOnce(cwd, args);
+        if ((code < 0 || code > 255) && output.Length == 0 && error.Trim().Length == 0)
+        {
+            Thread.Sleep(SyncRound.DiedRetry);
+            (code, output, error) = GitOnce(cwd, args);
+        }
+        if (code != 0) throw new InvalidOperationException($"git {string.Join(' ', args)} exited {SyncRound.ExitText(code)}: {error}");
+        return output;
+    }
+
+    static (int Code, string Output, string Error) GitOnce(string cwd, string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" }.Concat(args)) psi.ArgumentList.Add(a);
@@ -302,7 +316,6 @@ public class AutoSyncTests
         var output = p.StandardOutput.ReadToEndAsync();
         var error = p.StandardError.ReadToEnd();
         p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
-        return output.Result.Trim();
+        return (p.ExitCode, output.Result.Trim(), error);
     }
 }

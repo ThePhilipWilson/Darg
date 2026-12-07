@@ -91,27 +91,27 @@ public static class SettingsRepo
         {
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
-            if (CardTravel.Git(temp, "init", "-q").Code != 0) return Refused("git couldn't start a repo here.");
+            if (Git(temp, "init", "-q") is { Code: not 0 } init) return Refused($"git couldn't start a repo here: {Why("git init", init)}.");
             // files travel as they are: a checkout rewriting line endings would make every file differ from the other machine's
-            CardTravel.Git(temp, "config", "core.autocrlf", "false");
-            if (CardTravel.Git(temp, "remote", "add", "origin", UrlFor(account, name)).Code != 0) return Refused("git couldn't add the remote.");
+            Git(temp, "config", "core.autocrlf", "false");
+            if (Git(temp, "remote", "add", "origin", UrlFor(account, name)) is { Code: not 0 } added) return Refused($"git couldn't add the remote: {Why("git remote add", added)}.");
 
             string branch = "main";
             if (!make)
             {
-                var fetch = CardTravel.GitAs(temp, "origin", account, "fetch", "-q", "origin");
-                if (fetch.Code != 0) return Refused($"Couldn't clone {account}/{name}: {CardTravel.FirstLine(fetch.Output)}");
-                var remote = CardTravel.Git(temp, "for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin").Output
+                var fetch = GitAs(temp, "origin", account, "fetch", "-q", "origin");
+                if (fetch.Code != 0) return Refused($"Couldn't clone {account}/{name}: {Why("git fetch", fetch)}");
+                var remote = Git(temp, "for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin").Output
                     .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(b => b != "HEAD").ToList();
                 if (remote.Count > 0)
                 {
                     branch = remote.Contains("main") ? "main" : remote.Contains("master") ? "master" : remote[0];
-                    var checkout = CardTravel.Git(temp, "checkout", "-q", "-B", branch, $"origin/{branch}");
-                    if (checkout.Code != 0) return Refused($"Couldn't check out {account}/{name}: {CardTravel.FirstLine(checkout.Output)}");
+                    var checkout = Git(temp, "checkout", "-q", "-B", branch, $"origin/{branch}");
+                    if (checkout.Code != 0) return Refused($"Couldn't check out {account}/{name}: {Why("git checkout", checkout)}");
                 }
             }
-            if (CardTravel.Git(temp, "symbolic-ref", "--short", "HEAD").Output.Trim() != branch)
-                CardTravel.Git(temp, "symbolic-ref", "HEAD", $"refs/heads/{branch}");
+            if (Git(temp, "symbolic-ref", "--short", "HEAD").Output.Trim() != branch)
+                Git(temp, "symbolic-ref", "HEAD", $"refs/heads/{branch}");
 
             // their side: what the repo has; mine: what is in synced/ now
             var machine = Machines.This(instance);
@@ -147,29 +147,63 @@ public static class SettingsRepo
 
     static Result Refused(string why) => new(false, why, []);
 
+    // ----- git that dies before it runs (WOR-0394, as WOR-0338 did for sync rounds) -----
+
+    /// <summary>For the tests: asked before each git (folder, arguments) in this async flow only, answering an exit code and
+    /// output in its place, or null to run git.</summary>
+    internal static readonly AsyncLocal<Func<string, string[], (int Code, string Output)?>?> StandIn = new();
+
+    /// <summary>A git that never ran: an exit code outside 0 to 255 and nothing said, as Windows' 0xC0000142 on a machine
+    /// short of memory. A timeout says so, so it isn't one.</summary>
+    internal static bool Died((int Code, string Output) r) => (r.Code < 0 || r.Code > 255) && r.Output.Trim().Length == 0;
+
+    /// <summary>git in <paramref name="folder"/>, run once more <see cref="SyncRound.DiedRetry"/> later when the first
+    /// <see cref="Died"/>: one that never started changed nothing, so every step here can be run again.</summary>
+    static (int Code, string Output) Git(string folder, params string[] args) =>
+        Twice(folder, args, () => CardTravel.Git(folder, args));
+
+    /// <summary><see cref="Git"/> talking to the remote as <paramref name="account"/>.</summary>
+    static (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
+        Twice(folder, args, () => CardTravel.GitAs(folder, remote, account, args));
+
+    static (int Code, string Output) Twice(string folder, string[] args, Func<(int Code, string Output)> run)
+    {
+        (int Code, string Output) Once() => StandIn.Value?.Invoke(folder, args) ?? run();
+        var r = Once();
+        if (!Died(r)) return r;
+        Thread.Sleep(SyncRound.DiedRetry);
+        return Once();
+    }
+
+    /// <summary>Why <paramref name="step"/> failed: its exit code (<see cref="SyncRound.ExitText"/>) and git's first line, or
+    /// that it said nothing, so a failure always names the step and code.</summary>
+    internal static string Why(string step, (int Code, string Output) r) => r.Output.Trim().Length > 0
+        ? $"{step} exited {SyncRound.ExitText(r.Code)}: {CardTravel.FirstLine(r.Output)}"
+        : $"{step} exited {SyncRound.ExitText(r.Code)} and said nothing";
+
     static bool InGit(string root, string file) =>
         Path.GetRelativePath(root, file).Split('\\', '/').FirstOrDefault() == ".git";
 
     /// <summary>Commit what the merge changed (counts only: no file or setting names go into a commit) and push the branch.</summary>
     static (bool Pushed, string Text) Finish(string synced, string account, MachineMark machine, string branch, int came, int kept)
     {
-        string[] who = CardTravel.Git(synced, "config", "user.email").Output.Trim().Length > 0 ? [] : ["-c", "user.name=Darg", "-c", "user.email=darg@localhost"];
-        CardTravel.Git(synced, "add", "-A");
-        var staged = CardTravel.Git(synced, "diff", "--cached", "--name-only", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Length;
+        string[] who = Git(synced, "config", "user.email").Output.Trim().Length > 0 ? [] : ["-c", "user.name=Darg", "-c", "user.email=darg@localhost"];
+        Git(synced, "add", "-A");
+        var staged = Git(synced, "diff", "--cached", "--name-only", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Length;
         if (staged > 0)
         {
             var message = $"Darg settings: connected, {staged} file{(staged == 1 ? "" : "s")}";
             if (SyncRound.Refuses(message) is { } refused) return (false, $"Couldn't commit: {refused}.");
-            var commit = CardTravel.Git(synced, [.. who, "commit", "-q", "-m", message, "-m", SyncRound.Trailer(machine)]);
-            if (commit.Code != 0) return (false, $"Couldn't commit: {CardTravel.FirstLine(commit.Output)}.");
+            var commit = Git(synced, [.. who, "commit", "-q", "-m", message, "-m", SyncRound.Trailer(machine)]);
+            if (commit.Code != 0) return (false, $"Couldn't commit: {Why("git commit", commit)}.");
         }
-        var ahead = CardTravel.Git(synced, "rev-list", "--count", $"origin/{branch}..HEAD");
+        var ahead = Git(synced, "rev-list", "--count", $"origin/{branch}..HEAD");
         if (ahead.Code == 0 && ahead.Output.Trim() == "0")
             return (true, Summary(came, kept, "nothing to push."));
-        var push = CardTravel.GitAs(synced, "origin", account, "push", "--porcelain", "-u", "origin", $"HEAD:refs/heads/{branch}");
+        var push = GitAs(synced, "origin", account, "push", "--porcelain", "-u", "origin", $"HEAD:refs/heads/{branch}");
         return push.Code == 0
             ? (true, Summary(came, kept, "pushed."))
-            : (false, $"{Summary(came, kept, "")}Couldn't push: {CardTravel.FirstLine(push.Output)}.");
+            : (false, $"{Summary(came, kept, "")}Couldn't push: {Why("git push", push)}.");
     }
 
     static string Summary(int came, int kept, string end)

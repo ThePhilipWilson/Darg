@@ -102,4 +102,58 @@ public class SettingsRepoTests
             a.Dispose();
         }
     }
+
+    /// <summary>WOR-0394: a git that dies before it runs (0xC0000142, nothing said, as on a machine short of memory) is run
+    /// once more, so connecting still works; one that dies twice is refused with the step and exit code named.</summary>
+    [AvaloniaFact]
+    public void A_git_that_dies_before_it_runs_is_tried_once_more_and_a_second_death_names_the_step_and_code()
+    {
+        var a = DargApp.Make("settings-repo-dies-a");
+        var b = DargApp.Make("settings-repo-dies-b");
+        var shared = Path.Combine(Sandbox.Root, "settings-repo-dies-" + Guid.NewGuid().ToString("N")[..8]);
+        var bare = Path.Combine(shared, "settings.git");
+        Directory.CreateDirectory(bare);
+        Git(bare, "init", "--bare", "-q", "-b", "main");
+        var repos = Path.Combine(shared, "repos.json");
+        File.WriteAllText(repos, "{}");
+        var name = "darg-settings-dies-" + Guid.NewGuid().ToString("N")[..8]; // GitHub.Visibility's kept reads are per name
+        var env = new Dictionary<string, string?>
+        {
+            ["FAKE_GH_REPOS"] = repos, ["GIT_CONFIG_COUNT"] = "1",
+            ["GIT_CONFIG_KEY_0"] = $"url.{bare.Replace(Path.DirectorySeparatorChar, '/')}.insteadOf",
+            ["GIT_CONFIG_VALUE_0"] = $"https://github.com/{Account}/{name}.git",
+        };
+        foreach (var (k, v) in env) Environment.SetEnvironmentVariable(k, v);
+        const int died = unchecked((int)0xC0000142);
+        try
+        {
+            // B: init dies every time: refused, saying which step and how it ended
+            var inits = 0;
+            SettingsRepo.StandIn.Value = (_, args) => args[0] == "init" && ++inits > 0 ? (died, "") : null;
+            var refused = SettingsRepo.Connect(b.Home, Account, name);
+            Assert.False(refused.Connected);
+            Assert.Equal(2, inits); // tried once more, no more
+            Assert.Contains("git init exited 0xC0000142", refused.Message);
+            Assert.False(SettingsRepo.IsConnected(b.Home));
+
+            // A: init dies once, then runs: connected as if nothing happened
+            inits = 0;
+            SettingsRepo.StandIn.Value = (_, args) => args[0] == "init" && ++inits == 1 ? (died, "") : null;
+            var connected = SettingsRepo.Connect(a.Home, Account, name);
+            Assert.True(connected.Connected, connected.Message);
+            Assert.Equal(2, inits);
+            Assert.True(SettingsRepo.IsConnected(a.Home));
+
+            // a failure git explains still names the step and code, and isn't run again
+            Assert.False(SettingsRepo.Died((128, "fatal: nope")));
+            Assert.Equal("git push exited 1: rejected", SettingsRepo.Why("git push", (1, "hint: x\nrejected\n")));
+        }
+        finally
+        {
+            SettingsRepo.StandIn.Value = null;
+            foreach (var k in env.Keys) Environment.SetEnvironmentVariable(k, null);
+            b.Dispose();
+            a.Dispose();
+        }
+    }
 }
