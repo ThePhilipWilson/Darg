@@ -6,8 +6,8 @@ namespace Darg.Desktop.ViewModels;
 
 /// <summary>The app's commands in the Darg API (WOR-0032): what Fettle does that isn't editing a file.
 /// Files (cards, notes, docs) it changes directly, and Darg picks them up; through these it moves the
-/// app itself: shows things, starts and talks to agents, runs flows and saved commands. Every command runs
-/// on the UI thread. A new one goes here, with a usage line that says what it takes: Fettle reads the list.</summary>
+/// app itself: shows things, starts and talks to agents, runs flows and saved commands. A command starts on the UI
+/// thread; one that reads many files (cards, card, boards, the phone's reads) does that on a pool thread. A new one goes here, with a usage line that says what it takes: Fettle reads the list.</summary>
 public partial class MainViewModel
 {
     void RegisterApi(DargApi api)
@@ -46,8 +46,9 @@ public partial class MainViewModel
                     "agent an agent id, artifact a file path. With only project, switches to its tab.", Show);
         Add("agents", "a project's agents: {project}, or {} for every project's (only when Philip asks about all of them). Each: project, id, name, state, " +
                       "what it's doing, open (session running), card, flow, model, effort and profile (the model profile it was started on; default is Philip's own setting), runningOn (machine, since, text: set while a turn of it runs on another machine, which refuses say).", a => ListAgents(a.Get("project") is null ? null : FindProject(a)));
-        Add("cards", CardsUsage, Cards);
-        Add("card", CardUsage, OneCard);
+        // WOR-0340: only the project and its agents are read on the UI thread; the boards on a pool thread
+        api.Add("cards", CardsUsage, a => OffUi(a, Cards));
+        api.Add("card", CardUsage, a => OffUi(a, OneCard));
         Add("agent", "one agent: {id, last?, since?}. Its details and transcript: the last n entries (default 20), or with since every entry from that index on " +
                      $"(at most {AgentPage}; next says where to carry on, total how many there are), each with its index i, so a reader can poll for what's new.", OneAgent);
         Add("start-agent", "start an agent in a project with a prompt: {project, prompt, cwd?, name?}. Returns its id. It costs a session: only when Philip asks.", StartAgent);
@@ -91,10 +92,10 @@ public partial class MainViewModel
                              "{project, plan, only?, confirm?}. plan is the project plan's file name or title; only is a list of feature titles (or titles separated by new lines), " +
                              "else every feature without a plan. A planner starts on each with parent: set to the project plan, and each feature's title is linked to the file " +
                              "named for its plan. Questions still open in the project plan stop it until confirm: true. Returns the planners' ids and files. Only when Philip asks.", PlanFeatures);
-        Add("boards", "a project's boards column by column, empty columns too, as the phone draws them: {project}. Each board: name, inbox (where new-card puts a card), " +
+        api.Add("boards", "a project's boards column by column, empty columns too, as the phone draws them: {project}. Each board: name, inbox (where new-card puts a card), " +
                       "lists in order, each with id, name, kind (" + string.Join(", ", BoardLayouts.Kinds) + ", or empty for a plain column) and its cards " +
                       "(id, title, type, labels, priority, quality 0-3, agent: the live one's id and state, or null, " +
-                      "blockedBy: the cards it waits on with found, cleared and cycle, blocked: any still open, blocks: the cards waiting on it).", BoardsLayout);
+                      "blockedBy: the cards it waits on with found, cleared and cycle, blocked: any still open, blocks: the cards waiting on it).", a => OffUi(a, BoardsLayout));
         Add("move-card", "move a card to another column of its board, as dragging it on the board does: {project, card, column, before?}. column is a column's name, " +
                          "or backlog, qa, attention, rework, done or completed; before a card in that column to land above (else the end). Only when Philip asks.", MoveCard);
         Add("say","send a message to a project's agent, as if Philip typed it: {id, text, queue?}. A saved agent resumes its session. Refused mid-turn " +
@@ -664,14 +665,13 @@ public partial class MainViewModel
 
     /// <summary>The project's boards column by column for the phone (AND-0004): <c>cards</c> leaves out empty columns and
     /// the order of the lists, which a board drawn on a phone needs.</summary>
-    string BoardsLayout(ApiArgs a)
+    /// <summary>Read on a pool thread (WOR-0340), as cards is.</summary>
+    static string BoardsLayout(ApiArgs a, CardsContext p)
     {
-        var p = FindProject(a);
-        if (p.Config.Boards is null) throw new ApiError($"{p.Name} has no boards.");
         var boards = new JsonArray();
-        var all = CardIndex.Read(p.Config.Boards);
+        var all = CardIndex.Read(p.Boards);
         var index = Blockers.Index(all);
-        foreach (var b in BoardLayouts.Read(p.Config.Boards, DefaultBoard.Load(p.Config.Id)))
+        foreach (var b in BoardLayouts.Read(p.Boards, DefaultBoard.Load(p.Id)))
             boards.Add(new JsonObject
             {
                 ["name"] = b.Name, ["inbox"] = b.Inbox,
@@ -680,12 +680,12 @@ public partial class MainViewModel
                     ["id"] = l.Id, ["name"] = l.Name, ["kind"] = l.Kind,
                     ["cards"] = new JsonArray(l.Cards.Select(c =>
                     {
-                        var live = AgentsOn(p, c.Id).FirstOrDefault(x => x.IsLiveOnCard);
+                        var live = p.On(c.Id).FirstOrDefault(x => x.Live);
                         var row = new JsonObject
                         {
                             ["id"] = c.Id, ["title"] = c.Title, ["type"] = c.Kind, ["priority"] = c.Priority,
                             ["labels"] = new JsonArray(c.Labels.Select(x => (JsonNode?)x).ToArray()), ["quality"] = c.Quality.Stars,
-                            ["agent"] = live is null ? null : new JsonObject { ["id"] = live.Id, ["state"] = live.StateText },
+                            ["agent"] = live is null ? null : new JsonObject { ["id"] = live.Id, ["state"] = live.State },
                         };
                         AddBlockers(row, c, index, all);
                         return (JsonNode?)row;

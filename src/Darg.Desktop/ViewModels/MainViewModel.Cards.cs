@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Avalonia.Threading;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -65,15 +66,45 @@ public partial class MainViewModel
         return _cardPrefixes.Contains(prefix);
     }
 
-    string Cards(ApiArgs a)
+    /// <summary>An agent on a card as the card commands give it, taken on the UI thread so the boards can be read off it.</summary>
+    sealed record CardAgent(string Id, string? CardId, string State, string? Purpose, bool Live, string Name, string? Doing, bool Open, string? Flow)
+    {
+        public JsonObject Short() => new() { ["id"] = Id, ["state"] = State, ["purpose"] = Purpose, ["live"] = Live };
+        public JsonObject Brief() => new() { ["id"] = Id, ["state"] = State, ["purpose"] = Purpose };
+    }
+
+    /// <summary>What the card commands need from the app, taken on the UI thread: the project, its boards folder and the
+    /// agents on its cards. What they read from disk (every board's card files, the card's text, its reports) is read on a
+    /// pool thread (WOR-0340: cards, called 54 times in one log, read every board on the UI thread, which held it 86 s
+    /// while the disk was busy).</summary>
+    sealed record CardsContext(string Id, string Name, string Boards, IReadOnlyList<CardAgent> Agents)
+    {
+        public List<CardAgent> On(string cardId) => Agents.Where(x => string.Equals(x.CardId, cardId, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    CardsContext CardContext(ApiArgs a)
     {
         var p = FindProject(a);
         if (p.Config.Boards is null) throw new ApiError($"{p.Name} has no boards.");
+        var agents = (p.Agents?.Agents ?? []).Where(x => !string.IsNullOrEmpty(x.CardId))
+            .Select(x => new CardAgent(x.Id, x.CardId, x.StateText, x.Purpose, x.IsLiveOnCard, x.Name, x.Activity, x.Open, x.Flow?.Status)).ToList();
+        return new CardsContext(p.Config.Id, p.Name, p.Config.Boards, agents);
+    }
+
+    /// <summary>A card command: its context on the UI thread, then <paramref name="run"/> on a pool thread.</summary>
+    async Task<string> OffUi(ApiArgs a, Func<ApiArgs, CardsContext, string> run)
+    {
+        var context = await Dispatcher.UIThread.InvokeAsync(() => CardContext(a));
+        return await Task.Run(() => run(a, context));
+    }
+
+    static string Cards(ApiArgs a, CardsContext p)
+    {
         var agentFilter = a.Get("agent")?.Trim().ToLowerInvariant();
         if (agentFilter is not (null or "" or "none" or "live" or "any"))
             throw new ApiError($"agent is none, live or any, not \"{a.Get("agent")}\".");
         var column = a.Get("column");
-        var all = CardIndex.Read(p.Config.Boards);
+        var all = CardIndex.Read(p.Boards);
         var index = Blockers.Index(all);
         var same = SameIdFiles(all);
         var cards = CardIndex.Filter(all, column, a.Get("label"), a.Get("text")).ToList();
@@ -85,30 +116,28 @@ public partial class MainViewModel
         var list = new JsonArray();
         foreach (var c in cards)
         {
-            var on = AgentsOn(p, c.Card.Id);
-            var live = on.FirstOrDefault(x => x.IsLiveOnCard);
+            var on = p.On(c.Card.Id);
+            var live = on.FirstOrDefault(x => x.Live);
             var keep = agentFilter switch { "none" => live is null, "live" => live is not null, "any" => on.Count > 0, _ => true };
             if (!keep) continue;
             var row = CardJson(c, index, all, same);
-            row["agent"] = live is null ? null : new JsonObject { ["id"] = live.Id, ["state"] = live.StateText, ["purpose"] = live.Purpose };
-            row["agents"] = new JsonArray(on.Select(x => (JsonNode?)ShortAgent(x)).ToArray());
+            row["agent"] = live?.Brief();
+            row["agents"] = new JsonArray(on.Select(x => (JsonNode?)x.Short()).ToArray());
             list.Add(row);
         }
         return Json(list);
     }
 
-    string OneCard(ApiArgs a)
+    static string OneCard(ApiArgs a, CardsContext p)
     {
-        var p = FindProject(a);
-        if (p.Config.Boards is null) throw new ApiError($"{p.Name} has no boards.");
         var id = a.Need("id");
-        var all = CardIndex.Read(p.Config.Boards);
+        var all = CardIndex.Read(p.Boards);
         if (all.FirstOrDefault(x => x.Card.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } c) throw new ApiError($"No card {id} on {p.Name}'s boards.");
         string text;
         try { text = File.ReadAllText(c.File); }
         catch (IOException e) { throw new ApiError($"Couldn't read {c.File}: {e.Message}"); }
-        var on = AgentsOn(p, c.Card.Id);
-        var live = on.FirstOrDefault(x => x.IsLiveOnCard);
+        var on = p.On(c.Card.Id);
+        var live = on.FirstOrDefault(x => x.Live);
         var same = SameIdFiles(all);
         var row = CardJson(c, Blockers.Index(all), all, same);
         if (same.GetValueOrDefault(c.File) is { } dup)
@@ -121,11 +150,11 @@ public partial class MainViewModel
         }
         row["status"] = c.Card.Status;
         row["priority"] = c.Card.Priority;
-        row["agent"] = live is null ? null : new JsonObject { ["id"] = live.Id, ["state"] = live.StateText, ["purpose"] = live.Purpose };
+        row["agent"] = live?.Brief();
         row["agents"] = new JsonArray(on.Select(x =>
         {
-            var j = ShortAgent(x);
-            j["name"] = x.Name; j["doing"] = x.Activity; j["open"] = x.Open; j["flow"] = x.Flow?.Status;
+            var j = x.Short();
+            j["name"] = x.Name; j["doing"] = x.Doing; j["open"] = x.Open; j["flow"] = x.Flow;
             return (JsonNode?)j;
         }).ToArray());
         row["decision"] = CardDecision.Read(text) is { Valid: true } d ? new JsonObject
@@ -137,7 +166,7 @@ public partial class MainViewModel
             }).ToArray()),
         } : null;
         row["qaNotes"] = CardIndex.QaNotesOf(text);
-        row["reports"] = new JsonArray(CardIndex.ReportsFor(ReportStore.FolderFor(p.Config.Id), c.Card.Id).Select(r => (JsonNode?)new JsonObject
+        row["reports"] = new JsonArray(CardIndex.ReportsFor(ReportStore.FolderFor(p.Id), c.Card.Id).Select(r => (JsonNode?)new JsonObject
         {
             ["file"] = r.File, ["title"] = r.Title, ["date"] = r.Date, ["kind"] = r.Kind.ToString().ToLowerInvariant(),
             ["decision"] = r.Decision.Length > 0 ? r.Decision : null, ["agent"] = r.Agent.Length > 0 ? r.Agent : null,
@@ -146,12 +175,6 @@ public partial class MainViewModel
         row["text"] = text;
         return Json(row);
     }
-
-    static List<AgentViewModel> AgentsOn(ProjectViewModel p, string cardId) =>
-        (p.Agents?.Agents ?? []).Where(x => string.Equals(x.CardId, cardId, StringComparison.OrdinalIgnoreCase)).ToList();
-
-    static JsonObject ShortAgent(AgentViewModel x) =>
-        new() { ["id"] = x.Id, ["state"] = x.StateText, ["purpose"] = x.Purpose, ["live"] = x.IsLiveOnCard };
 
     /// <summary>MER-0008: the project's cards that share an id with another card file, by file.</summary>
     static Dictionary<string, SameId> SameIdFiles(IReadOnlyList<BoardCard> all) =>
