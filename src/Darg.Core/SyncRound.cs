@@ -637,7 +637,9 @@ public static class SyncRound
             try
             {
                 if (File.GetLastWriteTimeUtc(file) >= olderThan) continue;
-                if (since is { } from && File.GetCreationTimeUtc(file) < from) continue;
+                // its write time, not its creation time: a lock made under a name deleted moments before (git add's
+                // index.lock, then git commit's) takes the old file's creation time on Windows (file name tunnelling)
+                if (since is { } from && File.GetLastWriteTimeUtc(file) < from) continue;
                 File.Delete(file);
                 cleared.Add(name);
             }

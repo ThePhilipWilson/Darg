@@ -77,6 +77,10 @@ public sealed class SyncRoundGitLocksTests : IDisposable
     {
         Pc.Write(Card, "a card");
         var git = HangingGit(_dir);
+        // an old lock the round clears first: Windows then gives every index.lock made in the next 15 s its creation time
+        // (file name tunnelling), as git add's lock already does git commit's, so a lock is told the ended git's by its
+        // write time; read by creation time, the hung commit's lock was kept
+        Lock("index.lock", TimeSpan.FromMinutes(10));
 
         SyncResult r;
         // 20 s, not less: under a full suite the fake's Python took over 5 s to start and take the lock
