@@ -39,12 +39,34 @@ public sealed class InstanceConfig
         var home = Env("DARG_HOME");
         if (home is not null) return home;
         var name = Env("DARG_INSTANCE") ?? "home";
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        MigrateFromWorkbench(appData);
+        return FolderIn(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
+    }
+
+    static readonly object FolderGate = new();
+    static readonly HashSet<string> Migrated = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, string> Found = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary><see cref="Folder"/> under <paramref name="appData"/>. The Workbench move is tried once per process for each
+    /// app data folder, and the answer is kept once Darg's own folder is there (WOR-0339: Folder is asked for on every path,
+    /// and its <see cref="MigrateFromWorkbench"/> listing plus two folder checks held the UI thread 416 s on a busy drive).
+    /// A move an old copy held open is tried again at the next start; until then the old folder is used, looked for each time.</summary>
+    internal static string FolderIn(string appData, string name)
+    {
+        var key = Path.Combine(appData, name);
+        lock (FolderGate)
+            if (Found.TryGetValue(key, out var known)) return known;
+        bool first;
+        lock (FolderGate) first = Migrated.Add(appData);
+        if (first) MigrateFromWorkbench(appData);
         var folder = Path.Combine(appData, "Darg", name);
+        if (Directory.Exists(folder))
+        {
+            lock (FolderGate) Found[key] = folder; // Darg's folder never goes back to the old name
+            return folder;
+        }
         // the move can fail while an old copy still has the folder open: carry on from where the data is
         var old = Path.Combine(appData, "Workbench", name);
-        return !Directory.Exists(folder) && Directory.Exists(old) ? old : folder;
+        return Directory.Exists(old) ? old : folder;
     }
 
     /// <summary>A setting by its Darg name, else its old Workbench name (the app was renamed, WOR-0055).</summary>

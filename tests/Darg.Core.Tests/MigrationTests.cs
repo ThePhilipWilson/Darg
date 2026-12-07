@@ -23,6 +23,35 @@ public class MigrationTests
         finally { try { Directory.Delete(Path.Combine(appData, "Workbench")); } catch (Exception) { } Directory.Delete(appData, true); }
     }
 
+    /// <summary>WOR-0339: the instance folder is asked for on every path, so the Workbench move is tried once per process, not
+    /// on every call, and the answer is kept once Darg's folder is there.</summary>
+    [Fact]
+    public void The_instance_folder_tries_the_Workbench_move_once_per_process()
+    {
+        var appData = Path.Combine(Path.GetTempPath(), "darg-mig-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(appData, "Workbench", "home"));
+        try
+        {
+            var darg = Path.Combine(appData, "Darg", "home");
+            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home"));
+            Assert.True(Directory.Exists(darg));
+
+            // a Workbench instance turning up later isn't moved by the next call: no listing on every path
+            var later = Path.Combine(appData, "Workbench", "later");
+            if (Directory.Exists(Path.Combine(appData, "Workbench")) && new DirectoryInfo(Path.Combine(appData, "Workbench")).LinkTarget is null)
+            {
+                Directory.CreateDirectory(later);
+                InstanceConfig.FolderIn(appData, "home");
+                Assert.False(Directory.Exists(Path.Combine(appData, "Darg", "later")));
+            }
+
+            // the kept answer stands without asking the disk
+            Directory.Delete(darg, true);
+            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home"));
+        }
+        finally { try { Directory.Delete(Path.Combine(appData, "Workbench")); } catch (Exception) { } Directory.Delete(appData, true); }
+    }
+
     /// <summary>PRO-0004: on the first start each project's own settings leave instance.json for its .darg/project.json, a
     /// backup is kept, the footer says what moved, a project with no repo here is left and named, ids (Darg's own
     /// <c>workbench</c> too) stay as they were, and a second run touches nothing.</summary>

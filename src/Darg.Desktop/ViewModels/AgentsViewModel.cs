@@ -856,12 +856,16 @@ public partial class AgentsViewModel : ObservableObject
         DiskChecks++;
         _diskRead = true;
         // the folders are found on the pool too: WorkingFolder and ProjectData.Root each ask the disk whether a folder exists,
-        // which held the UI thread for most of a second with ten turns ending at once on a busy drive (WOR-0318)
-        string[] Paths() => [project.WorkingFolder(), ProjectData.Root(project.Id)];
-        if (_disk is null) _disk = UiIo.Within(() => DiskSpace.Lowest(Paths()), _disk);
-        else ReadDiskLater(Paths); // WOR-0318: the UI waited up to 150 ms on every start and state change; the last reading answers now
+        // which held the UI thread for most of a second with ten turns ending at once on a busy drive (WOR-0318), and the
+        // first reading waits on the pool as every later one does: its UiIo.Within still held the UI 150 ms a time, 34 times
+        // over on a drive at 100% (WOR-0339). Until it lands nothing is held; WatchDisk asks for it as the project opens.
+        ReadDiskLater(() => DiskPaths(project));
         ShowDisk();
     }
+
+    /// <summary>The folders whose drives are looked at, worked out on the pool (<see cref="ReadDiskLater"/>), never the UI
+    /// thread. Tests replace it with a slow one (WOR-0339).</summary>
+    public static Func<ProjectConfig, string[]> DiskPaths { get; set; } = p => [p.WorkingFolder(), ProjectData.Root(p.Id)];
 
     void ShowDisk()
     {

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
 
@@ -198,6 +199,50 @@ public class DiskHoldTests
             Assert.Equal("", app.Agents.DiskLine);
         }
         finally { (DiskSpace.Reader, DiskSpace.Every) = was; }
+    }
+
+    /// <summary>WOR-0339: the folders whose drives are read (ProjectData.Root, WorkingFolder: each asks the disk whether a folder
+    /// exists) were worked out on the UI thread, and the first reading waited there, holding it 416 s on a drive at 100%. With a
+    /// folder read that doesn't come back, an agent still starts at once, nothing reads a folder on the UI thread, and the reading
+    /// is taken in once it lands.</summary>
+    [AvaloniaFact]
+    public async Task A_slow_folder_read_never_holds_starting_an_agent()
+    {
+        var was = (DiskSpace.Reader, DiskSpace.Every, AgentsViewModel.DiskPaths);
+        using var gate = new ManualResetEventSlim(false);
+        var onUi = 0;
+        var asked = 0;
+        DiskSpace.Reader = _ => 2 * DiskSpace.Gb;
+        DiskSpace.Every = TimeSpan.FromHours(1); // only the open and the start look
+        AgentsViewModel.DiskPaths = p =>
+        {
+            Interlocked.Increment(ref asked);
+            if (Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref onUi);
+            gate.Wait(TimeSpan.FromSeconds(60)); // a drive that doesn't answer
+            return [p.WorkingFolder()];
+        };
+        try
+        {
+            using var app = DargApp.Make();
+            var card = app.Card("slow folder card", "To Do");
+            await app.Start();
+            await app.Until(() => asked > 0, "the open to ask for the folders");
+            await app.Api("work-on", new { project = "proj", card = card.Id });
+            var agent = app.Agents.Agents.First(a => a.CardId == card.Id);
+            Assert.False(agent.IsPending); // no reading yet: nothing waits on it
+            Assert.False(gate.IsSet);
+            Assert.Equal(0, onUi);
+            // one read at a time, never waited on: the UI's 150 ms wait gave up and asked again on every Fill until one landed
+            Assert.Equal(1, asked);
+
+            gate.Set(); // the drive answers: 2 GB, so the next one waits
+            await app.Until(() => app.Agents.DiskLine.Contains("new agents wait"), "the late reading to be taken in");
+            var card2 = app.Card("slow folder card 2", "To Do");
+            await app.Api("work-on", new { project = "proj", card = card2.Id });
+            Assert.True(app.Agents.Agents.First(a => a.CardId == card2.Id).IsPending);
+            Assert.Equal(0, onUi);
+        }
+        finally { gate.Set(); (DiskSpace.Reader, DiskSpace.Every, AgentsViewModel.DiskPaths) = was; }
     }
 }
 
