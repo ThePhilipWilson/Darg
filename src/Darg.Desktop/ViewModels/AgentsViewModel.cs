@@ -1142,7 +1142,7 @@ public partial class AgentsViewModel : ObservableObject
         using (StallWatch.Shared.Section("Agents.Add")) Add(agent, select: true);
         if (wait) { _pending.Add(agent); Fill(); }
         // named, so its time shows in stalls.log (WOR-0342: up to 300 ms of Agents.Start was in none, each Forget's
-        // AgentStore.Delete waiting up to UiIo.Wait for its folder on a busy drive)
+        // AgentStore.Delete waiting up to UiIo.Wait for its folder on a busy drive, which it no longer does: WOR-0373)
         if (cardId is not null && purpose is AgentPurposes.Work or AgentPurposes.Rework or AgentPurposes.Qa)
             using (StallWatch.Shared.Section("Agents.ForgetReplaced")) ForgetReplacedBy(agent);
         agent.Save();

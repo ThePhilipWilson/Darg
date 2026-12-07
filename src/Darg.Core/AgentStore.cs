@@ -247,6 +247,10 @@ public static class AgentStore
 
     static void Write(string path, AgentRecord r, PathTokens tokens)
     {
+        // saved again just after a delete (a forgotten agent written back): the delete still going would take this save too
+        Task? going;
+        lock (Gate) going = Going.GetValueOrDefault(Path.GetFullPath(path));
+        try { going?.Wait(); } catch (AggregateException) { }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(tokens.Tokenise(r), Json));
@@ -305,6 +309,7 @@ public static class AgentStore
             foreach (var (path, w) in Waiting) if (In(folder, path)) pending[Path.GetFullPath(path)] = w.Record;
             if (_inHand is { } p && _inHandRecord is { } h && In(folder, p) && !Deleted.Contains(p)) pending.TryAdd(Path.GetFullPath(p), h);
             foreach (var d in Deleted) if (In(folder, d)) deleted.Add(Path.GetFullPath(d));
+            foreach (var d in Going.Keys) if (In(folder, d)) deleted.Add(d); // its folder delete hasn't landed yet (WOR-0373)
         }
         var list = pending.Values.Select(Copy).ToList();
         if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
@@ -323,21 +328,26 @@ public static class AgentStore
     }
 
     /// <summary>Remove a saved agent, its whole folder: a save of it waiting is dropped, and one being written now is
-    /// deleted once it lands, so it can't bring the agent back. Never waits for the writer (WOR-0232).</summary>
+    /// deleted once it lands, so it can't bring the agent back. Returns at once: it waits for neither the writer
+    /// (WOR-0232) nor the folder delete (WOR-0373: waiting up to <see cref="UiIo.Wait"/> for it held the UI thread about
+    /// 300 ms a card start on a busy drive, as starting a card forgets the agents it replaces). Until the delete lands,
+    /// <see cref="List"/> leaves the agent out, so a store follower never lists it again; <see cref="Flush"/> waits for it.</summary>
     public static void Delete(string folder, string id)
     {
         var path = PathOf(folder, id);
+        var full = Path.GetFullPath(path);
         lock (Gate)
         {
             Waiting.Remove(path);
             if (_inHand == path) Deleted.Add(path); // the writer deletes it once written
+            // outside the gate and off the UI thread (WOR-0279: a folder delete held it 19 s over 4 stalls); the app is
+            // never told to save it again, and a save of it still in hand is deleted by the writer. Started under the gate,
+            // so a List after this always has it as going.
+            var delete = Track(Task.Run(() => DeleteFolder(path)));
+            Going[full] = delete;
+            delete.ContinueWith(t => { lock (Gate) if (Going.TryGetValue(full, out var g) && g == t) Going.Remove(full); },
+                TaskContinuationOptions.ExecuteSynchronously);
         }
-        // outside the gate and off the UI thread (WOR-0279: a folder delete held it 19 s over 4 stalls); the app is
-        // never told to save it again, and a save of it still in hand is deleted by the writer. A delete that outlasts
-        // UiIo.Wait goes on in the background, and Flush waits for it as it does for the writer (WOR-0328: it didn't, so a
-        // close could end Darg before the delete landed, and on a loaded machine a test's Flush came back with it undone)
-        var delete = Track(Task.Run(() => DeleteFolder(path)));
-        try { delete.Wait(UiIo.Wait); } catch (AggregateException e) { throw e.InnerExceptions[0]; } // as UiIo.Within
     }
 
     /// <summary><see cref="Delete"/> done on the calling thread, returning once the folder is gone (or its tries are spent).
@@ -357,6 +367,16 @@ public static class AgentStore
 
     /// <summary>Deletes started by <see cref="Delete"/> and not yet finished, for <see cref="Flush"/>.</summary>
     static readonly HashSet<Task> Deleting = [];
+
+    /// <summary>Under <see cref="Gate"/>: the record files whose folder <see cref="Delete"/> is deleting now, by full path.
+    /// <see cref="List"/> leaves them out; a save of one waits for its delete before writing (<see cref="Write"/>).</summary>
+    static readonly Dictionary<string, Task> Going = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>For tests: whether a delete of this record's folder is under way.</summary>
+    internal static bool IsGoing(string folder, string id)
+    {
+        lock (Gate) return Going.ContainsKey(Path.GetFullPath(PathOf(folder, id)));
+    }
 
     static Task Track(Task task)
     {
@@ -491,8 +511,11 @@ public static class AgentStore
                 _inHandRecord = r;
             }
             BeforeWrite?.Invoke(path);
-            try { Write(path, r, tokens ?? Tokens(folder)); }
-            catch (Exception) { /* a failed save must never take the agent down */ }
+            bool dropped;
+            lock (Gate) dropped = Deleted.Contains(path); // deleted meanwhile: nothing to write, only the delete below
+            if (!dropped)
+                try { Write(path, r, tokens ?? Tokens(folder)); }
+                catch (Exception) { /* a failed save must never take the agent down */ }
             // a delete asked for while it was written is done outside the gate (WOR-0318): SaveLater takes the gate on the UI
             // thread, and a folder delete on a busy drive held it as long as the delete took. Still in hand meanwhile, so a
             // Delete asked for during it is done once more before it is let go.

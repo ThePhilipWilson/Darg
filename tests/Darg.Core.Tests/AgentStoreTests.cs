@@ -184,6 +184,58 @@ public sealed class AgentStoreTests : IDisposable
         Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "gone");
     }
 
+    [Fact] // WOR-0373: Delete waited up to UiIo.Wait for the folder, about 300 ms of the UI thread a card start on a busy drive
+    public void Delete_never_waits_on_the_folder_and_List_leaves_the_agent_out_until_it_goes()
+    {
+        AgentStore.Save(_dir, new AgentRecord { Id = "warm" });
+        AgentStore.Delete(_dir, "warm"); // compiled, so the clock times the wait, not the JIT
+        AgentStore.Flush();
+        using var release = new ManualResetEventSlim();
+        var gone = AgentStore.PathOf(_dir, "slow");
+        AgentStore.Save(_dir, new AgentRecord { Id = "slow" });
+        AgentStore.Save(_dir, new AgentRecord { Id = "stays" });
+        // a folder delete on a busy drive, held until the test lets it go
+        AgentStore.BeforeDelete = p => { if (p == gone) release.Wait(TimeSpan.FromSeconds(30)); };
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            AgentStore.Delete(_dir, "slow");
+            clock.Stop();
+            // the old Delete waited UiIo.Wait (150 ms) for the held delete
+            Assert.True(clock.ElapsedMilliseconds < 100, $"Delete took {clock.ElapsedMilliseconds} ms");
+            Assert.True(File.Exists(gone), "the delete is still held");
+            Assert.True(AgentStore.IsGoing(_dir, "slow"));
+            Assert.Equal("stays", Assert.Single(AgentStore.List(_dir)).Id);
+            Assert.Equal("stays", Assert.Single(AgentStore.List(_dir, cache: new StoreCache())).Id);
+        }
+        finally { release.Set(); AgentStore.BeforeDelete = null; }
+        AgentStore.Flush();
+        Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder went");
+        Assert.False(AgentStore.IsGoing(_dir, "slow"));
+        Assert.Equal("stays", Assert.Single(AgentStore.List(_dir)).Id);
+    }
+
+    [Fact] // WOR-0373: saved again while its delete is still going, the save waits for it rather than being deleted by it
+    public void A_save_after_a_delete_still_going_stands()
+    {
+        using var release = new ManualResetEventSlim();
+        var path = AgentStore.PathOf(_dir, "back");
+        AgentStore.Save(_dir, new AgentRecord { Id = "back", Name = "first" });
+        AgentStore.BeforeDelete = p => { if (p == path) release.Wait(TimeSpan.FromSeconds(30)); };
+        try
+        {
+            AgentStore.Delete(_dir, "back");
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "back", Name = "again" });
+            Assert.Equal("again", Assert.Single(AgentStore.List(_dir)).Name); // the save waiting is listed
+            // time for a writer that didn't wait for the delete to land its save first, which the delete then took
+            Thread.Sleep(500);
+        }
+        finally { release.Set(); AgentStore.BeforeDelete = null; }
+        AgentStore.Flush();
+        Assert.True(File.Exists(path), "the delete took the later save");
+        Assert.Equal("again", Assert.Single(AgentStore.List(_dir)).Name);
+    }
+
     [Fact] // WOR-0328: Delete goes on without a slow folder delete, and Flush (the app closing, a test) came back before it landed
     public void Flush_waits_for_a_delete_that_outlasted_its_wait()
     {

@@ -148,4 +148,34 @@ public class AgentsFollowDiskTests
         await app.Until(() => fettle.Agent is null && fettle.Chats.Count == 0, "the open chat, not live, to be let go", 10);
         Assert.Equal("", app.Crashes());
     }
+
+    [AvaloniaFact] // WOR-0373: Forget no longer waits on the folder delete, and a read of the store meanwhile never brings it back
+    public async Task A_forgotten_agent_whose_folder_delete_is_slow_is_never_listed_again()
+    {
+        using var app = DargApp.Make();
+        var store = AgentStore.Folder("proj", app.Home);
+        Arrive(store, AgentStore.AgentFile, "slowgone", "Slow to go", DateTime.Now.AddHours(-1), "Done.", app.Repo);
+        await app.Start();
+        var agents = app.Agents;
+        var doomed = agents.Find("slowgone");
+        Assert.NotNull(doomed);
+        var file = AgentStore.PathOf(store, "slowgone");
+        using var release = new ManualResetEventSlim();
+        AgentStore.BeforeDelete = p => { if (string.Equals(p, file, StringComparison.OrdinalIgnoreCase)) release.Wait(TimeSpan.FromSeconds(30)); };
+        try
+        {
+            agents.ForgetCommand.Execute(doomed); // returns with the delete held (AgentStoreTests times it)
+            Assert.Null(agents.Find("slowgone"));
+            Assert.True(File.Exists(file), "the delete is still held");
+            await Task.Delay(AgentsViewModel.FollowAfter * 3); // the watcher's reads land, begun after the forget
+            await agents.FollowNow();
+            Assert.Null(agents.Find("slowgone"));
+            Assert.DoesNotContain(agents.Listed, a => a.Id == "slowgone");
+        }
+        finally { release.Set(); AgentStore.BeforeDelete = null; }
+        await app.Until(() => !Directory.Exists(AgentStore.AgentFolder(store, "slowgone")), "the folder to go", 10);
+        await agents.FollowNow();
+        Assert.Null(agents.Find("slowgone"));
+        Assert.Equal("", app.Crashes());
+    }
 }
