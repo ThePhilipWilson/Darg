@@ -2,9 +2,13 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0279: disk work the UI thread starts doesn't hold it when the drive is slow.</summary>
+/// <summary>WOR-0279: disk work the UI thread starts doesn't hold it when the drive is slow. Run alone (WOR-0316): one
+/// test fills the thread pool, which would starve the timing tests of other classes running beside it.</summary>
+[Collection(Alone)]
 public sealed class UiIoTests : IDisposable
 {
+    public const string Alone = "UiIoTests alone";
+
     readonly string _root = Directory.CreateTempSubdirectory("wb-uiio-").FullName;
     readonly TimeSpan _wait = UiIo.Wait;
     public void Dispose() { UiIo.Wait = _wait; try { Directory.Delete(_root, true); } catch (IOException) { } }
@@ -51,17 +55,19 @@ public sealed class UiIoTests : IDisposable
     [Fact] // WOR-0316: an error (and a quick answer) still comes out with every pool thread held
     public void An_error_inside_the_wait_comes_out_with_the_pool_full()
     {
-        using var gate = new ManualResetEventSlim();
+        // Never disposed: the items queued behind the running ones reach the gate after the test has returned, and a
+        // disposed ManualResetEventSlim threw on a bare pool thread there, which crashed the whole test run.
+        var gate = new TaskCompletionSource();
         ThreadPool.GetMinThreads(out var workers, out _);
         try
         {
             // More blocked items than threads: whatever isn't running yet sits ahead of anything queued after it
             for (var i = 0; i < workers + 16; i++)
-                ThreadPool.UnsafeQueueUserWorkItem(_ => gate.Wait(), null);
+                ThreadPool.UnsafeQueueUserWorkItem(_ => gate.Task.Wait(), null);
             Assert.Throws<IOException>(() => UiIo.Within(() => throw new IOException("busy")));
             Assert.Equal(7, UiIo.Within(() => 7, -1));
         }
-        finally { gate.Set(); }
+        finally { gate.SetResult(); }
     }
 
     [Fact]
@@ -87,3 +93,6 @@ public sealed class UiIoTests : IDisposable
         Assert.True(Directory.Exists(path));
     }
 }
+
+[CollectionDefinition(UiIoTests.Alone, DisableParallelization = true)]
+public sealed class UiIoAlone;
