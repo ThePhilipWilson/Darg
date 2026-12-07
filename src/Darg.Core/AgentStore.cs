@@ -504,10 +504,19 @@ public static class AgentStore
         Task writer;
         lock (Gate) writer = _writer;
         try { writer.Wait(limit); } catch (AggregateException) { }
-        Task[] deletes;
-        lock (Gate) deletes = [.. Deleting]; // after the writer: a delete it was asked for during a write is its own, done by then
+        // after the writer: a delete it was asked for during a write is its own, done by then
         var left = limit - clock.Elapsed;
-        try { if (deletes.Length > 0 && left > TimeSpan.Zero) Task.WaitAll(deletes, left); } catch (AggregateException) { }
+        if (left > TimeSpan.Zero) FlushDeletes(left);
+    }
+
+    /// <summary>Wait for the agent folders <see cref="Delete"/> left deleting in the background (WOR-0328), up to
+    /// <paramref name="timeout"/>; true when none is left. Never on the UI thread: a delete on a busy drive took 19 s.</summary>
+    public static bool FlushDeletes(TimeSpan? timeout = null)
+    {
+        Task[] deletes;
+        lock (Gate) deletes = [.. Deleting];
+        try { return deletes.Length == 0 || Task.WaitAll(deletes, timeout ?? TimeSpan.FromSeconds(10)); }
+        catch (AggregateException) { return true; }
     }
 }
 

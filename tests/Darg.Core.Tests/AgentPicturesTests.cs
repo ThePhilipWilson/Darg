@@ -134,6 +134,7 @@ public sealed class AgentPicturesTests : IDisposable
         AgentStore.Save(from, r);
 
         AgentStore.Move(from, to, r);
+        AgentStore.FlushDeletes(); // the old folder's delete may outlast Delete's wait on a loaded machine (WOR-0328)
 
         Assert.False(Directory.Exists(AgentStore.AgentFolder(from, "c1")));
         var moved = Assert.Single(AgentStore.List(to)).Items.Single();

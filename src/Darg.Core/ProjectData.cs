@@ -468,6 +468,9 @@ public static class ProjectData
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // held open: the next start tries again
         }
+        // the old folders are deleted in the background past a short wait, which a loaded machine outlasts, and the empty
+        // legacy folder is removed only once they are gone (WOR-0328); a one-off as Darg starts, so it can wait
+        AgentStore.FlushDeletes();
         return n;
     }
 

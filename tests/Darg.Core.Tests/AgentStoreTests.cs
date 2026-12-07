@@ -202,14 +202,14 @@ public sealed class AgentStoreTests : IDisposable
         var other = Path.Combine(Path.GetDirectoryName(gone)!, "preview.png");
         File.WriteAllText(other, "x");
         var holder = new FileStream(other, FileMode.Open, FileAccess.Read, FileShare.Read); // no delete sharing: the delete fails while open
-        var let = Task.Run(async () => { await Task.Delay(120); holder.Dispose(); });
         try
         {
-            AgentStore.Delete(_dir, "held");
+            AgentStore.Delete(_dir, "held"); // comes back after its short wait, the delete having failed on the held file
+            holder.Dispose(); // let go, as a scan finishes: a later try takes the folder
             AgentStore.Flush();
             Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder stayed after the file was let go");
         }
-        finally { let.Wait(); holder.Dispose(); }
+        finally { holder.Dispose(); }
     }
 
     [Fact]
