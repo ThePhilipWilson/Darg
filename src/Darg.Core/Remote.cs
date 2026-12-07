@@ -329,8 +329,37 @@ public sealed class RemoteServer : IDisposable
             }, cts.Token);
             var (status, type, body) = await ReadAndHandle(ssl, cts.Token);
             await Respond(ssl, status, type, body, cts.Token);
+            await CloseGently(ssl, client.Client);
         }
         catch (Exception) { } // a bad handshake, a timeout or a dropped connection: nothing to answer
+    }
+
+    static readonly TimeSpan LingerFor = TimeSpan.FromSeconds(5);
+    const int LingerBytes = 4 << 20;
+
+    /// <summary>WOR-0399: closing a socket that still has bytes it hasn't read sends a reset, not a close, and a reset
+    /// reaching the client before it has read the answer throws the answer away (HttpRequestException, "An error occurred
+    /// while sending the request"). A refused request (431, 413, 411) leaves the rest of its head or body unread, and on a
+    /// loaded machine more of it arrives after the answer, so the server says it's done sending (TLS close_notify, then a
+    /// FIN) and reads what is left until the client closes, for at most <see cref="LingerFor"/> and
+    /// <see cref="LingerBytes"/>, before closing.</summary>
+    static async Task CloseGently(SslStream ssl, Socket socket)
+    {
+        try { await ssl.ShutdownAsync(); } catch (Exception) { }
+        try { socket.Shutdown(SocketShutdown.Send); } catch (Exception) { return; }
+        using var linger = new CancellationTokenSource(LingerFor);
+        var buf = new byte[16 * 1024];
+        long total = 0;
+        try
+        {
+            while (total < LingerBytes)
+            {
+                var r = await socket.ReceiveAsync(buf, SocketFlags.None, linger.Token);
+                if (r == 0) return;
+                total += r;
+            }
+        }
+        catch (Exception) { }
     }
 
     async Task<(int, string, string)> ReadAndHandle(Stream s, CancellationToken ct)

@@ -164,6 +164,22 @@ public sealed class RemoteTests : IDisposable
         Assert.Equal((HttpStatusCode)431, (await http.SendAsync(big)).StatusCode);
     }
 
+    /// <summary>WOR-0399: the server answers a refused head after reading 16 KB of it. A head far bigger than the socket
+    /// buffers is still being sent when the answer goes, which is what a loaded machine made of the 20 KB one: closing
+    /// with it unread sent a reset and the client got a send error, not the 431.</summary>
+    [Fact]
+    public async Task A_head_still_arriving_when_it_is_refused_still_gets_its_431()
+    {
+        using var server = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true);
+        using var http = Client(server.Fingerprint);
+        for (var i = 0; i < 3; i++)
+        {
+            var big = new HttpRequestMessage(HttpMethod.Get, $"https://127.0.0.1:{server.Port}/hello");
+            big.Headers.Add("X-Big", new string('a', 1 << 20));
+            Assert.Equal((HttpStatusCode)431, (await http.SendAsync(big)).StatusCode);
+        }
+    }
+
     [Fact]
     public void Loopback_only_binds_127_0_0_1_and_the_default_binds_every_address()
     {
