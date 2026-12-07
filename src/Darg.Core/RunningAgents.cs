@@ -196,8 +196,21 @@ public sealed class RunningAgents
             if (now != _runningText) { WriteFile(RunningFile, now); _runningText = now; Interlocked.Increment(ref _runningWrites); }
             if (was != _wasText) { WriteFile(WasFile, was); _wasText = was; Interlocked.Increment(ref _wasWrites); }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next write tries again */ }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // WOR-0379: "the next write tries again" was only so if something else changed, so a write that failed (a
+            // scanner or indexer holding the new file a moment) left the file without the change for good. Ask again,
+            // a few times in a row at most, so a folder that can't be written isn't tried for ever.
+            if (++_failedInARow <= RetryWrites) _writer.Ask();
+            return;
+        }
+        _failedInARow = 0;
     }
+
+    /// <summary>How many writes in a row that fail are asked for again.</summary>
+    const int RetryWrites = 8;
+    /// <summary>Touched only by the writer.</summary>
+    int _failedInARow;
 
     /// <summary>A file's text for these entries; null for none, which deletes the file.</summary>
     static string? Text(IEnumerable<RunningEntry> entries) =>
@@ -207,8 +220,19 @@ public sealed class RunningAgents
     {
         if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, overwrite: true); // never a half-written file
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(tmp, text);
+                File.Move(tmp, path, overwrite: true); // never a half-written file
+                return;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(25 * attempt); // WOR-0379: a file another program opens a moment (a scanner, an indexer) is let go soon
+            }
+        }
     }
 
     /// <summary>The entries in a file; none when it's missing or won't read (a half-written one never replaces a whole one).</summary>

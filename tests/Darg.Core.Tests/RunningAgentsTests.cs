@@ -129,6 +129,37 @@ public class RunningAgentsTests : IDisposable
     }
 
     [Fact]
+    public void Flush_writes_on_the_callers_thread_without_waiting_for_the_pool()
+    {
+        // WOR-0379: Flush woke the pool loop and gave it 5 s, and a loaded pool ran it later than that, so a full unit run
+        // beside another suite read an empty file. Asked with a quiet time no test outlasts, only Flush itself can write.
+        int? wroteOn = null;
+        var writer = new BurstWriter(() => wroteOn = Environment.CurrentManagedThreadId, TimeSpan.FromHours(1));
+        writer.Ask();
+        writer.Flush();
+        Assert.Equal(Environment.CurrentManagedThreadId, wroteOn);
+        Assert.Equal(1, writer.Writes);
+        writer.Flush(); // nothing asked since: nothing written
+        Assert.Equal(1, writer.Writes);
+    }
+
+    [Fact]
+    public void A_write_another_program_holds_up_is_tried_again()
+    {
+        // WOR-0379: a failed write was dropped until something else changed
+        var run = RunningAgents.Start(_home);
+        var held = new FileStream(run.RunningFile + ".tmp", FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            run.Running(Entry("a"));
+            run.Flush(); // its own few tries all meet the held file
+            Assert.False(File.Exists(run.RunningFile));
+        }
+        finally { held.Dispose(); }
+        Assert.True(SpinWait.SpinUntil(() => RunningAgents.Read(run.RunningFile).Count == 1, TimeSpan.FromSeconds(10)), "never written once let go");
+    }
+
+    [Fact]
     public void A_burst_that_ends_as_it_began_writes_nothing()
     {
         var since = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
