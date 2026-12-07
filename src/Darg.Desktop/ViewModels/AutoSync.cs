@@ -77,6 +77,10 @@ public sealed class AutoSync : IDisposable
         /// <summary>Rounds run (not those skipped for want of changes or a branch).</summary>
         public int Rounds { get; internal set; }
         public bool Running { get; internal set; }
+        /// <summary>The round running is a change round (<see cref="Trigger.Changes"/>), which ends without fetching when the
+        /// folder has nothing uncommitted (WOR-0368): a focus, switch or card made meanwhile can't count on it to pull, so it
+        /// queues one more round rather than giving way to it.</summary>
+        internal bool MaySkip;
         /// <summary>A round is under way, as the footer says "syncing…": set once it has got past the check for changes (a
         /// change trigger with nothing uncommitted never shows), cleared as it ends.</summary>
         public bool Syncing { get; internal set; }
@@ -112,6 +116,11 @@ public sealed class AutoSync : IDisposable
     bool _disposed;
 
     public Timings Times { get; }
+
+    /// <summary>Whether a folder has anything uncommitted, asked off the UI thread by a change round before it syncs and by
+    /// closing (folder, whether conversation copies count): git's status. A test replaces it to hold a change round at that
+    /// check (WOR-0368).</summary>
+    public Func<string, bool, bool> ChangesIn { get; init; } = HasChanges;
 
     /// <summary>A round ended (on the UI thread): its target and how it went. The footer's sync line hangs on this.</summary>
     public event Action<Target, SyncResult>? Ended;
@@ -185,8 +194,11 @@ public sealed class AutoSync : IDisposable
     Task<SyncResult?>? Run(Target t, Trigger why)
     {
         if (_disposed || t.Gone) return null;
-        if (why is Trigger.Switch or Trigger.Focus && (t.Running || DateTimeOffset.Now - t.LastEnded < Times.Gap)) return null;
-        if (why == Trigger.Open && t.Running) return null; // a focus at start got there first
+        // a round running gives way only if it will pull: a change round may end at its check for changes, having fetched
+        // nothing (WOR-0368), so a trigger that wants a pull queues one more after it
+        var pulling = t.Running && !t.MaySkip;
+        if (why is Trigger.Switch or Trigger.Focus && (pulling || (!t.Running && DateTimeOffset.Now - t.LastEnded < Times.Gap))) return null;
+        if (why == Trigger.Open && pulling) return null; // a focus at start got there first
         if (t.Watcher is null) Watch(t); // the folder may have been put on its branch (or connected) since
         if (t.Running)
         {
@@ -202,8 +214,10 @@ public sealed class AutoSync : IDisposable
         try { t.Before?.Invoke(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // the round goes on; what was typed stays typed
         var onlyIfChanged = why == Trigger.Changes;
+        t.MaySkip = onlyIfChanged;
         var whole = why == Trigger.Asked;
-        var round = Task.Run(() => Round(t, onlyIfChanged, whole, () => Dispatcher.UIThread.Post(() => Began(t))));
+        var changesIn = ChangesIn;
+        var round = Task.Run(() => Round(t, onlyIfChanged, whole, changesIn, () => Dispatcher.UIThread.Post(() => Began(t))));
         round.ContinueWith(done =>
             Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
         return round;
@@ -213,18 +227,27 @@ public sealed class AutoSync : IDisposable
 
     /// <summary>A card is about to be made in <paramref name="key"/>'s project: pull first, so the next id is worked out from
     /// the other machine's cards too (the project plan's answer on id clashes). Ends when the round running now, or one started
-    /// for this, has ended, or after <see cref="Timings.CardWait"/> (the round carries on). Finished at once when there is
+    /// for this, has ended, or after <see cref="Timings.CardWait"/> (the round carries on); a change round running, which
+    /// may end without fetching, is followed by one more, and that is the one waited for (WOR-0368). Finished at once when there is
     /// nothing to pull: no such target, not on its own branch, or its last round found the remote unreachable.</summary>
     public Task BeforeCard(string? key)
     {
         if (_disposed || key is null || !_targets.TryGetValue(key, out var t) || t.Gone) return Task.CompletedTask;
         if (t.State?.Kind == SyncKind.Offline) return Task.CompletedTask;
+        long wanted;
         if (!t.Running)
         {
             Run(t, Trigger.Card);
             if (!t.Running) return Task.CompletedTask; // not on its branch: nothing to pull
+            wanted = t.Started;
         }
-        var round = t.EndOf(t.Started);
+        else if (t.MaySkip)
+        {
+            Run(t, Trigger.Card); // queues a round that pulls, after the change round
+            wanted = t.Started + 1;
+        }
+        else wanted = t.Started;
+        var round = t.EndOf(wanted);
         return Task.WhenAny(round, Task.Delay(Times.CardWait));
     }
 
@@ -245,7 +268,7 @@ public sealed class AutoSync : IDisposable
         var targets = _targets.Values.Where(t => !t.Gone && ProjectData.IsSynced(t.Folder))
             .Select(t => (Target: t, Busy: t.Running || (t.State?.Ahead ?? 0) > 0)).ToList();
         if (_disposed || targets.Count == 0) return true;
-        var look = Task.Run(() => targets.Where(x => x.Busy || HasChanges(x.Target.Folder, conversations: true)).Select(x => x.Target).ToList());
+        var look = Task.Run(() => targets.Where(x => x.Busy || ChangesIn(x.Target.Folder, true)).Select(x => x.Target).ToList());
         if (await Task.WhenAny(look, by) != look) return false;
         var rounds = new List<Task>();
         foreach (var t in look.Result)
@@ -260,9 +283,9 @@ public sealed class AutoSync : IDisposable
     }
 
     /// <summary>Off the UI thread: the round, or null when it was skipped (a change trigger and nothing uncommitted).</summary>
-    static SyncResult? Round(Target t, bool onlyIfChanged, bool whole, Action began)
+    static SyncResult? Round(Target t, bool onlyIfChanged, bool whole, Func<string, bool, bool> changesIn, Action began)
     {
-        if (onlyIfChanged && !HasChanges(t.Folder, conversations: false)) return null;
+        if (onlyIfChanged && !changesIn(t.Folder, false)) return null;
         began();
         var (result, note) = t.Sync(whole);
         return WithNote(result, note);
@@ -280,12 +303,14 @@ public sealed class AutoSync : IDisposable
         // posted before Finished, so it always lands first; a target gone meanwhile says nothing
         if (t.Gone || _disposed || !t.Running) return;
         t.Syncing = true;
+        t.MaySkip = false; // past its check for changes: it fetches, so a trigger now can give way to it
         Started?.Invoke(t);
     }
 
     void Finished(Target t, SyncResult? result)
     {
         t.Running = false;
+        t.MaySkip = false;
         var wasSyncing = t.Syncing;
         t.Syncing = false;
         t.Ended();

@@ -75,19 +75,32 @@ public static class PlanCommits
     static string Last(string output) =>
         output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "git failed";
 
-    /// <summary>git with its output and errors together; another git at work in the repo (its index.lock) is waited out.</summary>
+    /// <summary>git with its output and errors together; another git at work in the repo (its index.lock) is waited out, and
+    /// a git that died before it ran is run once more (WOR-0368, as the sync round's steps are since WOR-0338).</summary>
     static (int Code, string Output) Git(string repo, params string[] args)
     {
+        var died = false;
         for (var attempt = 0; ; attempt++)
         {
             var (code, output) = Run(repo, args);
-            if (code == 0 || attempt >= 10 || !output.Contains("index.lock", StringComparison.Ordinal)) return (code, output);
+            if (Died(code, output) && !died) { died = true; Thread.Sleep(SyncRound.DiedRetry); continue; }
+            if (code == 0 || attempt >= 10 || !output.Contains("index.lock", StringComparison.Ordinal))
+                return (code, code != 0 && output.Trim().Length == 0 ? $"git exited {SyncRound.ExitText(code)} and said nothing" : output);
             Thread.Sleep(300);
         }
     }
 
+    /// <summary>An exit code outside git's own (0 to 255) with nothing said: Windows couldn't start or keep it (0xC0000142 on a
+    /// machine short of memory), so git never ran and running it again is safe.</summary>
+    static bool Died(int code, string output) => (code < 0 || code > 255) && output.Trim().Length == 0;
+
+    /// <summary>For the tests: asked before each git (repo, arguments) in this async flow only, answering an exit code and
+    /// output in its place, or null to run git.</summary>
+    internal static readonly AsyncLocal<Func<string, string[], (int Code, string Output)?>?> StandIn = new();
+
     static (int Code, string Output) Run(string repo, string[] args)
     {
+        if (StandIn.Value?.Invoke(repo, args) is { } fake) return fake;
         var psi = new ProcessStartInfo("git")
         {
             WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,

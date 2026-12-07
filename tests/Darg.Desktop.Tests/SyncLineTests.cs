@@ -35,13 +35,19 @@ public class SyncLineTests
         LineButton(app).GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsVisible).Foreground is Avalonia.Media.ISolidColorBrush b
         && b.Color == ((Avalonia.Media.ISolidColorBrush)app.Window.FindResource("Warn")!).Color;
 
-    /// <summary>A round for the project on screen, started as the window getting focus starts one, and waited for.</summary>
+    /// <summary>A round for the project on screen, started as the window getting focus starts one, and waited for as long as
+    /// git-bound work may take (WOR-0368: beside other suites a round took 45 s, and the 30 s wait ran out on it).</summary>
     static async Task Focus(AutoSyncTests.Setup s)
     {
         var rounds = s.Target.Rounds;
+        var wasRunning = s.Target.Running;
+        var at = DateTimeOffset.Now;
         s.App.Main.WindowActive = false;
         s.App.Main.WindowActive = true;
-        await s.App.Until(() => s.Target.Rounds > rounds && !s.Target.Running, "the focus round to end");
+        var started = !wasRunning && s.Target.Running;
+        await s.App.Until(() => s.Target.Rounds > rounds && !s.Target.Running, "the focus round to end", () =>
+            $"focused at {at:HH:mm:ss.fff} with a round {(wasRunning ? "already running" : "not running")}, the focus {(started ? "started one" : "started none")}; " +
+            $"now {s.Target.Rounds} rounds (was {rounds}), running {s.Target.Running}, the last ended {s.Target.LastEnded:HH:mm:ss.fff}: {s.Target.State?.Text}", DargApp.GitWorkSeconds);
         await DargApp.Settle();
     }
 
@@ -155,7 +161,7 @@ public class SyncLineTests
         using var s = await AutoSyncTests.Make(app, FocusSyncs, AddOther);
         app.Main.Selected = s.Proj;
         await s.Opened();
-        await app.Until(() => !s.Target.Running, "any round to end");
+        await app.Until(() => !s.Target.Running, "any round to end", DargApp.GitWorkSeconds);
 
         // both machines change the same card: the Mac's goes first
         var card = s.CardFile;

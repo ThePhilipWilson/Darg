@@ -50,6 +50,48 @@ public sealed class PlanCommitsTests : IDisposable
     }
 
     [Fact]
+    public void A_git_that_dies_before_it_runs_is_run_once_more()
+    {
+        // WOR-0368: on a machine short of memory Windows can fail to start git (0xC0000142, nothing said); each step of the
+        // commit and push is run again a second later rather than leaving the edit uncommitted
+        var (repo, file) = MakeRepo();
+        PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
+        var died = new List<string>();
+        PlanCommits.StandIn.Value = (_, args) =>
+        {
+            var step = string.Join(' ', args.Where(a => !a.StartsWith("core.", StringComparison.Ordinal) && a != "-c").Take(1));
+            if (died.Contains(step)) return null;
+            died.Add(step);
+            return (unchecked((int)0xC0000142), "");
+        };
+        try
+        {
+            var r = PlanCommits.Commit(file, "edited Goals", null);
+
+            Assert.Equal(PlanCommits.Outcome.Committed, r.Outcome);
+            Assert.Equal(["status", "add", "commit"], died);
+            Assert.Equal("Design: phone.md: edited Goals", Git(repo, "log", "-1", "--format=%s").Trim());
+        }
+        finally { PlanCommits.StandIn.Value = null; }
+    }
+
+    [Fact]
+    public void A_git_that_dies_twice_says_so_rather_than_nothing()
+    {
+        var (_, file) = MakeRepo();
+        PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
+        PlanCommits.StandIn.Value = (_, _) => (unchecked((int)0xC0000142), "");
+        try
+        {
+            var r = PlanCommits.Commit(file, "edited Goals", null);
+
+            Assert.Equal(PlanCommits.Outcome.Failed, r.Outcome);
+            Assert.Contains("0xC0000142", r.Detail);
+        }
+        finally { PlanCommits.StandIn.Value = null; }
+    }
+
+    [Fact]
     public void A_new_plan_file_is_added_and_committed()
     {
         var (repo, _) = MakeRepo();

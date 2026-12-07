@@ -122,10 +122,15 @@ public class PlanCommitTests
         await app.Until(() => d.Page?.File == phone, "the phone plan open");
         var commits = Count(app.Docs);
 
-        // one commit per action, touching only that plan, on the remote too, other work left as it was
+        // one commit per action, touching only that plan, on the remote too, other work left as it was (a commit and push is
+        // a handful of git processes in the background, waited for as git-bound work: WOR-0368)
         async Task Committed(string what, string file = "design/phone.md")
         {
-            await app.Until(() => Count(app.Docs) == commits + 1, $"a commit for {what}");
+            var asked = DateTimeOffset.Now;
+            await app.Until(() => Count(app.Docs) == commits + 1, $"a commit for {what}", () =>
+                $"asked at {asked:HH:mm:ss.fff}, {Count(app.Docs) - commits} new commits; the last commit task {d.LastCommit.Status}" +
+                (d.LastCommit.IsCompletedSuccessfully ? $": {d.LastCommit.Result.Outcome} {d.LastCommit.Result.Detail}" : "") + $"; the page says \"{d.Status}\"; " +
+                $"git log: {Git(app.Docs, "log", "-3", "--format=%s").ReplaceLineEndings(" | ")}", DargApp.GitWorkSeconds);
             await d.LastCommit;
             commits++;
             Assert.Equal(file, Git(app.Docs, "show", "--name-only", "--format=", "HEAD").Trim());

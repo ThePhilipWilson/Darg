@@ -12,9 +12,18 @@ namespace Darg.Desktop.Tests;
 public class AutoSyncCardTests
 {
     static readonly (string, string)[] Never = [];
-    /// <summary>For the tests of pulling first: the pull may take up to 20 s, not 3, so a machine busy with other suites
-    /// can't make the round miss its time (the 3 s itself is A_slow_pull_holds_the_card_back_no_more_than_3_seconds's).</summary>
-    static readonly (string, string)[] Patient = [("DARG_SYNC_CARD_MS", "20000")];
+    /// <summary>For the tests of pulling first (WOR-0368). The pull may take as long as git-bound work may
+    /// (<see cref="DargApp.GitWorkSeconds"/>), not 3 s (that is A_slow_pull_holds_the_card_back_no_more_than_3_seconds's):
+    /// beside other suites a round took 45 s, so the card was made after 20 s without it, numbered beside the Mac's. And no
+    /// round runs but the one at open and the card's: the quiet time, timer and gap are out of reach. The Mac's round runs on
+    /// the test's thread, which is the app's UI thread, so the app's quiet timer (30 s after what it wrote at start) was
+    /// overdue by the time it ended and fired then, its round pushing beside the Mac's (the Mac's ended CantPush), or still
+    /// running when the card asked for its pull.</summary>
+    static readonly (string, string)[] Patient =
+    [
+        ("DARG_SYNC_CARD_MS", (DargApp.GitWorkSeconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        ("DARG_SYNC_QUIET_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600"), ("DARG_SYNC_GAP_MS", "3600000"),
+    ];
 
     /// <summary>A description new-card takes (amber or better).</summary>
     const string Described = "**What is wanted:** count every coin in the jar and write the total on the label, so we know how much there is " +
@@ -24,21 +33,24 @@ public class AutoSyncCardTests
     static Card MacMakes(AutoSyncTests.Setup s, string title)
     {
         var card = BoardStore.Create(s.MacBoard, title, "");
-        Assert.Equal(SyncKind.Synced, s.Machines.Mac.Round().State.Kind);
+        var round = s.Machines.Mac.Round().State;
+        Assert.True(round.Kind == SyncKind.Synced,
+            $"the Mac's round ended {round.Kind}: {round.Text}; the PC's target running {s.Target.Running}, {s.Target.Rounds} rounds, the last ended {s.Target.LastEnded:HH:mm:ss.fff}");
         return card;
     }
 
     static string Number(string id) => id[(id.IndexOf('-') + 1)..];
 
     /// <summary>The card the PC made: numbered after the Mac's (so it pulled first), with the Mac's beside it here, and on the
-    /// remote within moments (so a round ran straight after, not after the 30 s quiet time).</summary>
+    /// remote (so a round ran straight after it: <see cref="Patient"/> keeps the quiet time and timer from running one).</summary>
     static async Task MadeAfterPull(DargApp app, AutoSyncTests.Setup s, Card mac, string id)
     {
         Assert.True(int.Parse(Number(mac.Id)) + 1 == int.Parse(Number(id)),
-            $"made {id} beside the Mac's {mac.Id}; the last round here ended {s.Target.State?.Text} at {s.Target.LastEnded:HH:mm:ss.fff}, {s.Target.Rounds} rounds");
+            $"made {id} beside the Mac's {mac.Id}; the last round here ended {s.Target.State?.Text} at {s.Target.LastEnded:HH:mm:ss.fff}, {s.Target.Rounds} rounds, running {s.Target.Running}");
         Assert.Contains(BoardStore.ReadCards(s.PcBoard), c => c.Id == mac.Id);
         var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == id);
-        await app.Until(() => s.Machines.OnRemote($"tasks/Main/items/{made.File}") is not null, $"{id} on the remote right after it was made", 15);
+        await app.Until(() => s.Machines.OnRemote($"tasks/Main/items/{made.File}") is not null, $"{id} on the remote right after it was made",
+            () => $"{s.Target.Rounds} rounds, running {s.Target.Running}, the last ended {s.Target.LastEnded:HH:mm:ss.fff}: {s.Target.State?.Text}", DargApp.GitWorkSeconds);
     }
 
     [AvaloniaFact]

@@ -65,7 +65,7 @@ public static partial class AgentWorktrees
     const string LiveName = "live";
 
     /// <summary>How long <c>git worktree remove</c> may take: a whole checkout with its build output.</summary>
-    static readonly TimeSpan RemoveWait = TimeSpan.FromMinutes(3);
+    internal static readonly TimeSpan RemoveWait = TimeSpan.FromMinutes(3);
 
     [GeneratedRegex(@"(?<![A-Za-z])(?<p>[A-Za-z]{1,5})-?(?<n>\d{4})(?!\d)")]
     private static partial Regex CardInName();

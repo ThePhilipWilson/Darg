@@ -33,7 +33,10 @@ public class QaWorktreeTests
         app.Agents.QaWorktreesCleared += _ => cleared.TrySetResult();
         turns.Release();
         await app.Until(() => !app.Agents.Agents.Contains(qa), "the QA agent to go once its turn ended");
-        await app.Until(() => cleared.Task.IsCompleted, "its worktrees to be looked at");
+        var gone = DateTimeOffset.Now;
+        await app.Until(() => cleared.Task.IsCompleted, "its worktrees to be looked at", () =>
+            $"the agent went at {gone:HH:mm:ss.fff}; clean there {Directory.Exists(clean)}, dirty there {Directory.Exists(dirty)}; " +
+            $"worktrees: {AutoSyncTests.Git(app.Repo, "worktree", "list").ReplaceLineEndings(" | ")}; status line \"{app.Project.StatusLine}\"", DargApp.GitWorkSeconds);
 
         Assert.False(Directory.Exists(clean), "the clean QA worktree stayed");
         Assert.True(Directory.Exists(dirty), "a worktree with uncommitted files was removed");
