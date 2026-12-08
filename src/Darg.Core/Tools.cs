@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 
 namespace Darg.Core;
@@ -35,8 +37,8 @@ public sealed record ToolStatus(bool Up, string Detail);
 /// a tool that isn't running is a status, not an error.</summary>
 public static class Tools
 {
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
-    static readonly HttpClient Slow = new() { Timeout = TimeSpan.FromMinutes(5) };
+    static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectCallback = FastRefusal.Connect }) { Timeout = TimeSpan.FromSeconds(3) };
+    static readonly HttpClient Slow = new(new SocketsHttpHandler { ConnectCallback = FastRefusal.Connect }) { Timeout = TimeSpan.FromMinutes(5) };
 
     static async Task<JsonNode?> Get(string url, HttpClient? client = null)
     {
@@ -148,5 +150,49 @@ public static class Tools
             return true;
         }
         catch (Exception) { return false; }
+    }
+}
+
+/// <summary>Connecting to a loopback port nothing listens on fails at once, as it does off Windows (WOR-0415).
+/// Windows answers a refused connect only after sending its SYN twice more (0.5 s, then 1 s: about 2 s each),
+/// so four tools that aren't running took 8 s to check, and past the 3 s timeout on a loaded machine.
+/// For a loopback address the socket is told to send no SYN again (SIO_TCP_INITIAL_RTO), which a lost
+/// packet can't need; any other address connects as usual.</summary>
+public static class FastRefusal
+{
+    const int SioTcpInitialRto = unchecked((int)0x98000011); // _WSAIOW(IOC_VENDOR, 17)
+    // TCP_INITIAL_RTO_PARAMETERS: USHORT Rtt (0xFFFF: unspecified), UCHAR MaxSynRetransmissions (0xFE: none).
+    static readonly byte[] NoSynRetransmits = [0xFF, 0xFF, 0xFE, 0x00];
+
+    public static async ValueTask<Stream> Connect(SocketsHttpConnectionContext context, CancellationToken token)
+    {
+        var host = context.DnsEndPoint.Host;
+        var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var ip) ? [ip] : await Dns.GetHostAddressesAsync(host, token);
+        Exception? last = null;
+        foreach (var address in addresses)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                if (IPAddress.IsLoopback(address)) NoRetries(socket);
+                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception e) when (e is SocketException)
+            {
+                socket.Dispose();
+                last = e;
+            }
+            catch { socket.Dispose(); throw; }
+        }
+        throw last ?? new SocketException((int)SocketError.HostNotFound);
+    }
+
+    /// <summary>Sends no SYN again after the first: a refused connect fails at once. Windows only; elsewhere it already does.</summary>
+    public static void NoRetries(Socket socket)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try { socket.IOControl(SioTcpInitialRto, NoSynRetransmits, null); }
+        catch (SocketException) { } // an older Windows without it: the usual 2 s
     }
 }

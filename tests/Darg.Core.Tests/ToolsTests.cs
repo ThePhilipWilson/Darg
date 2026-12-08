@@ -14,7 +14,19 @@ public sealed class ToolsTests
             var s = await Tools.Check(new ToolConfig { Kind = kind, Url = "http://127.0.0.1:9" }); // nothing listens on port 9
             Assert.Equal((false, "not running"), (s.Up, s.Detail));
         }
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15), $"took {sw.Elapsed.TotalSeconds:0.0} s");
+    }
+
+    /// <summary>WOR-0415: Windows reports a refused loopback connect only after two more SYNs (about 2 s), which made
+    /// the four checks above 8 s and over the 3 s timeout under load. With FastRefusal it is refused at once.</summary>
+    [Fact]
+    public async Task A_refused_loopback_connect_fails_at_once()
+    {
+        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+        FastRefusal.NoRetries(socket);
+        var sw = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<System.Net.Sockets.SocketException>(() => socket.ConnectAsync("127.0.0.1", 9));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"refused after {sw.Elapsed.TotalMilliseconds:0} ms");
     }
 
     [Theory]
