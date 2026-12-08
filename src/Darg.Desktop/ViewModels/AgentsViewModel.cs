@@ -2635,11 +2635,15 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             case SessionExited x:
                 _resuming = false;
                 // a session we closed ourselves (resume later) isn't news; one that died is
-                if (x.ExitCode != 0) Items.Add(new NoteItem($"Session ended ({x.ExitCode}) {Last(x.Stderr)}", true));
+                // WOR-0416: one Windows couldn't start even when tried again says so; its conversation is untouched
+                var ended = StartFailure.Is(x.ExitCode, null, x.Stderr)
+                    ? $"Session ended: Claude couldn't start ({SyncRound.ExitText(x.ExitCode)}). Send a message to try again."
+                    : $"Session ended ({x.ExitCode}) {Last(x.Stderr)}";
+                if (x.ExitCode != 0) Items.Add(new NoteItem(ended, true));
                 _session = null;
                 Background = []; // its tasks ended with it
                 SettleStreamed();
-                if (x.ExitCode != 0) Activity = OneLine($"Session ended ({x.ExitCode}) {Last(x.Stderr)}");
+                if (x.ExitCode != 0) Activity = OneLine(ended);
                 MarkTurnEnded();
                 State = SessionId is not null && x.ExitCode == 0 ? AgentState.Saved : AgentState.Exited;
                 Save();

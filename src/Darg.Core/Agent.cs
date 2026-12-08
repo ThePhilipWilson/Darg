@@ -324,7 +324,19 @@ public static class StreamParser
 /// AskUserQuestion available. The person's own hooks, skills, plugins and settings load as usual.</summary>
 public sealed class AgentSession : IAsyncDisposable
 {
-    readonly Process _proc;
+    // its process: replaced only when one dies before it starts (WOR-0416, see Relaunch), under _writeLock
+    Process _proc;
+    // WOR-0416: every line written while its process has said nothing, so one Windows couldn't start can be started
+    // again and sent them all; null once it has written a line (from then a death is the session's, and is said)
+    List<string>? _replay = [];
+    readonly Lock _replayLock = new();
+    // held while a line is written and while a new process replaces a dead one, so the replay goes before what follows
+    readonly Lock _writeLock = new();
+    // held while a process is started again and while closing is set, so no process is started after DisposeAsync
+    readonly Lock _launchLock = new();
+    bool _closing;
+    int _relaunches;
+    volatile bool _relaunching;
     // what the session's process starts, watched so the heavy things it leaves running end with the session (WOR-0170)
     ChildProcesses.ProcessGroup? _group;
 
@@ -387,7 +399,7 @@ public sealed class AgentSession : IAsyncDisposable
     public string Cwd { get; }
     public string? SessionId { get; private set; }
     /// <summary>Its process is running, or still being started (WOR-0307); false once it has ended or couldn't start.</summary>
-    public bool Running => !_starting.IsCompleted || _starting.Result && !_proc.HasExited;
+    public bool Running => !_starting.IsCompleted || _starting.Result && (_relaunching || !_proc.HasExited);
     /// <summary>The session's clock (WOR-0206): each step of its start and turns goes to agents.log; null: not timed.</summary>
     public AgentTimings? Timings { get; private set; }
     /// <summary>When its process was started.</summary>
@@ -480,11 +492,7 @@ public sealed class AgentSession : IAsyncDisposable
             }
             s.StartedAt = DateTime.UtcNow;
             timings?.ProcessStarted(spawn.Elapsed, psi.ArgumentList.Count, psi.ArgumentList.Contains("--resume"));
-            s._group = ChildProcesses.Leftovers(proc, LeftBehind);
-            proc.StandardInput.AutoFlush = true;
-            // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
-            Pipes.Start("agent out", s.ReadLoop);
-            Pipes.ReadLines(proc.StandardError, l => { lock (s._stderr) s._stderr.AppendLine(l); }, "agent err");
+            s.Attach(proc);
             Pipes.Start("agent in", s.WriteLoop);
             return true;
         });
@@ -498,17 +506,77 @@ public sealed class AgentSession : IAsyncDisposable
     internal Task<bool> Starting => _starting;
     internal int StartedOnThread { get; private set; }
 
+    /// <summary>A started process's group and stdout and stderr readers.</summary>
+    void Attach(Process proc)
+    {
+        _group = ChildProcesses.Leftovers(proc, LeftBehind);
+        proc.StandardInput.AutoFlush = true;
+        // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
+        Pipes.Start("agent out", () => ReadLoop(proc));
+        Pipes.ReadLines(proc.StandardError, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
+    }
+
     /// <summary>Its stdout, line by line, on a thread of its own (WOR-0331).</summary>
-    void ReadLoop()
+    void ReadLoop(Process proc)
     {
         string? line;
-        while ((line = ReadOut()) is not null)
+        var said = false;
+        while ((line = ReadOut(proc)) is not null)
+        {
+            if (!said) { said = true; lock (_replayLock) _replay = null; }
             try { ReadLine(line); }
             catch (Exception e) { Pipes.Fail("agent out", e); } // a handler's throw: reading goes on, as the pipe must
-        _proc.WaitForExit();
-        Timings?.Exited(_proc.ExitCode);
+        }
+        proc.WaitForExit();
         string err; lock (_stderr) err = _stderr.ToString();
-        Raise(new SessionExited(_proc.ExitCode, err));
+        // WOR-0416: a claude Windows couldn't start (0xC0000142 short of memory: a code outside 0 to 255, nothing said)
+        // never read the conversation, so it isn't a refused resume nor the session's end: start it again
+        if (!said && StartFailure.Is(proc.ExitCode, null, err) && Relaunch(proc)) return;
+        Timings?.Exited(proc.ExitCode);
+        Raise(new SessionExited(proc.ExitCode, err));
+    }
+
+    /// <summary>How many times a claude that <see cref="StartFailure"/> says never ran is started again (WOR-0416), each
+    /// after the pause <see cref="StartFailure.Pauses"/> gives.</summary>
+    static int Relaunches => StartFailure.Pauses.Length;
+
+    /// <summary>WOR-0416: start the same command again, <see cref="StartFailure.Pauses"/> later, in place of a process that
+    /// died before it ran, and send it every line the dead one was sent, before anything sent since. False (the death is
+    /// said as the session's end) when tries are used up, the session is closing or the start fails.</summary>
+    bool Relaunch(Process dead)
+    {
+        if (_relaunches >= Relaunches) return false;
+        _relaunching = true;
+        try
+        {
+            var code = dead.ExitCode;
+            Thread.Sleep(StartFailure.Pauses[_relaunches++]);
+            Timings?.Note($"claude died before it started ({SyncRound.ExitText(code)}); starting it again");
+            var proc = new Process { StartInfo = dead.StartInfo, EnableRaisingEvents = true };
+            lock (_writeLock)
+            {
+                // taken before its reader starts, which forgets the lines once it reads one
+                string[] again;
+                lock (_replayLock) again = _replay?.ToArray() ?? [];
+                lock (_launchLock)
+                {
+                    if (_closing) return false;
+                    try { proc.Start(); }
+                    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return false; }
+                    StartedAt = DateTime.UtcNow;
+                    var old = _group;
+                    lock (_stderr) _stderr.Clear();
+                    Attach(proc);
+                    old?.Dispose();
+                    _proc = proc;
+                }
+                try { foreach (var l in again) proc.StandardInput.WriteLine(l); }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // died again: its reader says
+            }
+            dead.Dispose();
+            return true;
+        }
+        finally { _relaunching = false; }
     }
 
     void ReadLine(string line)
@@ -531,9 +599,9 @@ public sealed class AgentSession : IAsyncDisposable
         catch (InvalidOperationException) { } // closing: nothing more is sent, as the channel's TryWrite refused it
     }
 
-    string? ReadOut()
+    static string? ReadOut(Process proc)
     {
-        try { return _proc.StandardOutput.ReadLine(); }
+        try { return proc.StandardOutput.ReadLine(); }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { return null; } // it has gone
     }
 
@@ -544,7 +612,14 @@ public sealed class AgentSession : IAsyncDisposable
         try
         {
             foreach (var line in _outbox.GetConsumingEnumerable())
-                _proc.StandardInput.WriteLine(line);
+                lock (_writeLock)
+                {
+                    bool kept;
+                    lock (_replayLock) { _replay?.Add(line); kept = _replay is not null; }
+                    try { _proc.StandardInput.WriteLine(line); }
+                    // it has gone. WOR-0416: one that never said a word may be started again and sent this line then
+                    catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { if (!kept) break; }
+                }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // it has gone
         finally { _written.TrySetResult(); }
@@ -627,6 +702,7 @@ public sealed class AgentSession : IAsyncDisposable
     {
         // what was sent goes first; a child that still hasn't read it after a while is stuck, and is ended
         _outbox.CompleteAdding();
+        lock (_launchLock) _closing = true; // WOR-0416: a process that died before it ran isn't started again now
         if (!await _starting) { _proc.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
         try { await _writer.WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) { try { _proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }

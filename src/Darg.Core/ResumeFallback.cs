@@ -14,7 +14,8 @@ namespace Darg.Core;
 /// <c>num_turns: 0</c>, no <c>result</c> text and <c>errors: ["No conversation found with session ID: &lt;id&gt;"]</c>, the
 /// same line on stderr and exit code 1, all before any message is read; an id that isn't a UUID gives the same shape with
 /// <c>"Error: --resume requires a valid session ID or session title when used with --print. …"</c>;</item>
-/// <item>Claude exits non-zero before a session starts with no result line at all (stderr only);</item>
+/// <item>Claude exits non-zero before a session starts with no result line at all (stderr only; not a process Windows
+/// couldn't start, WOR-0416, which is started again);</item>
 /// <item>the session starts (<c>init</c>) but its first turn ends in an error about the session or conversation (a
 /// conversation file it can't read).</item>
 /// </list>
@@ -38,9 +39,12 @@ public static class ResumeFallback
 
     /// <summary>Why a resumed session's process ending means the conversation won't carry on; null when it isn't that (a
     /// clean exit, or one after the session had started, which is a session dying rather than refusing).</summary>
+    /// <remarks>WOR-0416: a process Windows couldn't start (<see cref="StartFailure"/>: 0xC0000142 on a machine short of
+    /// memory, an exit code outside 0 to 255 with nothing said) never read the conversation, so it refused nothing:
+    /// <see cref="AgentSession"/> starts it again, and one that still dies ends the session, to be resumed again later.</remarks>
     public static string? RefusedExit(bool started, int exitCode, string stderr)
     {
-        if (started || exitCode == 0) return null;
+        if (started || exitCode == 0 || StartFailure.Is(exitCode, null, stderr)) return null;
         var line = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
         return line.Length > 0 ? OneLine(line) : $"Claude exited ({exitCode}) before the session started";
     }

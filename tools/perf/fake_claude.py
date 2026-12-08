@@ -20,6 +20,9 @@ FAKE_NO_SESSION  1 / result, exit or turn: refuse every --resume, as Claude Code
 FAKE_RESUME_NOTICE  1: a --resume first reports a background task left over from the process before as stopped, as
               Claude Code 2.1.326 did on 2026-12-01 (WOR-0259): an init line, then a result line with num_turns 0, no API
               time and origin {"kind": "task-notification"}, before it reads the message it was resumed with
+FAKE_DIE_ON_START <file>  while the file exists, a session start (not a one-shot question) deletes it and exits with
+              0xC0000142 having read and written nothing, as Windows ends a process whose DLLs failed to load on a machine
+              short of memory (WOR-0416), logging "died"; so the first start dies and the next runs
 FAKE_PICK_SECONDS  a model pick's question (WOR-0233) waits this long before it answers, then logs "answer", so a
               test can see what an agent did while its model was being picked
 FAKE_PICK_HOLD  a file: a model pick's question waits while it exists (up to 5 minutes), then logs "answer", so a test
@@ -185,6 +188,16 @@ if "--output-format" in args and args[args.index("--output-format") + 1] in ("te
     else:
         print(answer)
     sys.exit(0)
+
+# FAKE_DIE_ON_START (WOR-0416): die before running, as Windows' 0xC0000142 does, once per file
+_die = os.environ.get("FAKE_DIE_ON_START")
+if _die and os.path.exists(_die):
+    try:
+        os.remove(_die)
+    except OSError:
+        pass
+    log("died", args=args)
+    os._exit(0xC0000142 - (1 << 32))  # -1073741502: os._exit takes a C int
 
 # --resume <id> carries on that session, as the real CLI does (WOR-0209)
 sid = args[args.index("--resume") + 1] if "--resume" in args else "fake-%d" % os.getpid()

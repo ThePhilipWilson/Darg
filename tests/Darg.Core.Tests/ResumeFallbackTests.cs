@@ -77,6 +77,17 @@ public class ResumeFallbackTests
         Assert.Null(ResumeFallback.RefusedExit(true, 1, "No conversation found"));
     }
 
+    [Fact]
+    public void A_process_Windows_couldnt_start_is_not_a_refusal()
+    {
+        // WOR-0416: 0xC0000142 (DLLs failed to load) and 0xC000012D (commit limit), each having said nothing
+        Assert.Null(ResumeFallback.RefusedExit(false, unchecked((int)0xC0000142), ""));
+        Assert.Null(ResumeFallback.RefusedExit(false, unchecked((int)0xC000012D), "  \n"));
+        // a code Windows gives with something said, or claude's own code, is still Claude's answer
+        Assert.NotNull(ResumeFallback.RefusedExit(false, unchecked((int)0xC0000142), "No conversation found"));
+        Assert.NotNull(ResumeFallback.RefusedExit(false, 1, ""));
+    }
+
     static readonly List<ItemRecord> History =
     [
         new() { Kind = "user", Text = "one" }, new() { Kind = "text", Text = "reply one" },
