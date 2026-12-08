@@ -463,7 +463,7 @@ public static class AgentStore
     static bool _writing;
     static string? _inHand;
     static AgentRecord? _inHandRecord;
-    /// <summary>For tests: called on the writer's thread with each file's path just before it's written.</summary>
+    /// <summary>For tests: called on the writer's thread (never a pool thread, WOR-0409) with each file's path just before it's written.</summary>
     internal static Action<string>? BeforeWrite;
     /// <summary>For tests: called with a record's file just before its folder is deleted, on whichever thread deletes it.</summary>
     internal static Action<string>? BeforeDelete;
@@ -490,7 +490,8 @@ public static class AgentStore
         _writing = true;
         // a thread of its own, as Delete's folder delete has (WOR-0373), not the pool (WOR-0328): with the pool starved (a
         // machine 86 to 97% committed, a full test run beside other suites) a Task.Run writer got no thread within Flush's
-        // 10 s, so Flush came back with the save unwritten. It runs once per burst of saves, so a thread each costs little.
+        // 10 s, so Flush came back with the save unwritten (and WOR-0409's test waited over 10 s for the writer to begin).
+        // It runs once per burst of saves, so a thread each costs little.
         _writer = Task.Factory.StartNew(WriteWaiting, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 

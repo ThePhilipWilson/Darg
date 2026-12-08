@@ -328,9 +328,11 @@ public sealed class AgentStoreTests : IDisposable
         using var writerDeleting = new ManualResetEventSlim();
         var gone = AgentStore.PathOf(_dir, "gone");
         var writerThread = -1;
+        var onPool = false;
         AgentStore.BeforeWrite = p =>
         {
             if (p != gone) return;
+            onPool = Thread.CurrentThread.IsThreadPoolThread;
             Volatile.Write(ref writerThread, Environment.CurrentManagedThreadId);
             writing.Set();
             writeRelease.Wait(TimeSpan.FromSeconds(30));
@@ -345,7 +347,9 @@ public sealed class AgentStoreTests : IDisposable
         try
         {
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone" });
+            // WOR-0409: a writer on the pool waited over 10 s for a thread on a loaded machine before it began
             Assert.True(writing.Wait(TimeSpan.FromSeconds(10)), "the writer took it");
+            Assert.False(onPool, "the writer runs on a pool thread, which a loaded machine's starved pool keeps waiting");
             AgentStore.Delete(_dir, "gone"); // asked for while it is written: the writer deletes it once written
             writeRelease.Set(); // the write lands; the writer then deletes the folder, held
             Assert.True(writerDeleting.Wait(TimeSpan.FromSeconds(10)), "the writer is deleting the folder");
@@ -353,8 +357,8 @@ public sealed class AgentStoreTests : IDisposable
             var clock = System.Diagnostics.Stopwatch.StartNew();
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "other", Name = "saved meanwhile" });
             clock.Stop();
-            // under the gate, it would wait the 30 s the delete is held
-            Assert.True(clock.ElapsedMilliseconds < 1000, $"SaveLater took {clock.ElapsedMilliseconds} ms");
+            // under the gate, it would wait the 30 s the delete is held; 5 s leaves room for a paging machine (WOR-0409)
+            Assert.True(clock.ElapsedMilliseconds < 5000, $"SaveLater took {clock.ElapsedMilliseconds} ms");
         }
         finally
         {
