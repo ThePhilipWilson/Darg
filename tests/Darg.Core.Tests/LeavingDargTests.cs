@@ -10,6 +10,10 @@ public sealed class LeavingDargTests : IDisposable
     readonly string _dir = Directory.CreateTempSubdirectory("darg-leaving-").FullName;
     readonly string _remote, _repo, _darg;
 
+    /// <summary>WOR-0414: the wait for each push in tests that aren't about the wait. The product's 15 s (PushWait) is
+    /// a remote's time to answer; under a loaded suite a push to a local bare repo took past it and read as offline.</summary>
+    static readonly TimeSpan Patient = TimeSpan.FromMinutes(2);
+
     public LeavingDargTests()
     {
         _remote = Path.Combine(_dir, "remote.git");
@@ -68,7 +72,7 @@ public sealed class LeavingDargTests : IDisposable
         Assert.Equal([LeavingKind.DargUncommitted, LeavingKind.DargUnpushed], findings.Select(f => f.Kind));
         Assert.All(findings, f => Assert.True(f.FixableByPush));
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
 
         Assert.True(pushed.Done, pushed.Note);
         Assert.Equal("Pushed .darg to origin/darg.", pushed.Note);
@@ -88,13 +92,18 @@ public sealed class LeavingDargTests : IDisposable
         // an auto-sync round has the worktree: the push takes its turn after it, so neither commits under the other
         var round = SyncLock.Take(_darg, TimeSpan.FromSeconds(5));
         Assert.NotNull(round);
-        var push = Task.Run(() => LeavingDargStep.Push(_darg));
+        // WOR-0414: on a thread of its own, started before the look, and given minutes once let go: under a loaded suite
+        // a pool thread started late (so the look below proved nothing) and its commit and push took past 30 s
+        using var started = new ManualResetEventSlim();
+        var push = Task.Factory.StartNew(() => { started.Set(); return LeavingDargStep.Push(_darg, wait: Patient); },
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Assert.True(started.Wait(TimeSpan.FromMinutes(1)), "the push's thread never started");
         await Task.Delay(1500);
         Assert.False(push.IsCompleted, "the push went ahead while a round held .darg");
         Assert.Equal(before, RemoteDarg());
 
         round.Dispose();
-        var pushed = await push.WaitAsync(TimeSpan.FromSeconds(30));
+        var pushed = await push.WaitAsync(TimeSpan.FromMinutes(3));
         Assert.True(pushed.Done, pushed.Note);
         Assert.Equal(Git(_darg, "rev-parse", "HEAD").Trim(), RemoteDarg());
         Assert.Empty(Check(pushed.After));
@@ -109,7 +118,7 @@ public sealed class LeavingDargTests : IDisposable
         ChangeAndCommitOne();
         Assert.True(LeavingDarg.Read(_darg).HasRemote);
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
 
         Assert.True(pushed.Done, pushed.Note);
         Assert.Equal(Git(_darg, "rev-parse", "HEAD").Trim(), RemoteDarg());
@@ -130,7 +139,7 @@ public sealed class LeavingDargTests : IDisposable
         Assert.Equal(LeavingKind.DargNotSynced, f.Kind);
         Assert.Equal(".darg isn't synced yet, so its boards, notes and agents won't reach the Mac.", f.Sentence);
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
         Assert.False(pushed.Done);
         Assert.Contains("isn't synced yet", pushed.Note);
         // git in a plain .darg would have read, and committed, the code repo around it
@@ -145,7 +154,7 @@ public sealed class LeavingDargTests : IDisposable
         var darg = LeavingDarg.Read(Path.Combine(_dir, "nowhere", ".darg"));
         Assert.False(darg.Synced);
         Assert.Equal(LeavingKind.DargNotSynced, Assert.Single(Check(darg)).Kind);
-        Assert.False(LeavingDargStep.Push(darg.Path).Done);
+        Assert.False(LeavingDargStep.Push(darg.Path, wait: Patient).Done);
     }
 
     [Fact]
@@ -161,7 +170,7 @@ public sealed class LeavingDargTests : IDisposable
         Assert.All(findings, f => Assert.False(f.FixableByPush));
         Assert.Contains("its branch has no remote to push to", findings[1].Sentence);
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
 
         Assert.False(pushed.Done);
         Assert.Contains("never been pushed anywhere", pushed.Note);
@@ -177,7 +186,7 @@ public sealed class LeavingDargTests : IDisposable
         WriteCard("LEA-0009 - Secret Name of a game.md", "Secret Name of a game");
         WriteCard("LEA-0001 - First card.md", "changed");
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
 
         Assert.True(pushed.Done, pushed.Note);
         var message = Git(_darg, "log", "-1", "--format=%B").Trim();
@@ -223,7 +232,7 @@ public sealed class LeavingDargTests : IDisposable
         Git(mac, "push", "-q", "origin", "darg");
         ChangeAndCommitOne();
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
 
         Assert.False(pushed.Done);
         Assert.StartsWith("Couldn't push .darg to origin/darg:", pushed.Note);
@@ -239,7 +248,7 @@ public sealed class LeavingDargTests : IDisposable
         ChangeAndCommitOne();
         Git(_repo, "remote", "set-url", "origin", Path.Combine(_dir, "gone.git"));
 
-        var pushed = LeavingDargStep.Push(_darg);
+        var pushed = LeavingDargStep.Push(_darg, wait: Patient);
 
         Assert.False(pushed.Done);
         Assert.StartsWith("Couldn't push .darg to origin/darg:", pushed.Note);
@@ -255,7 +264,7 @@ public sealed class LeavingDargTests : IDisposable
         var state = new LeavingState("proj", [], null, LeavingDarg.Read(_darg), "the Mac");
         Assert.Equal([LeavingKind.DargUncommitted, LeavingKind.DargUnpushed], LeavingCheck.Check(state).Select(f => f.Kind));
 
-        var result = LeavingCheck.Push(state, account: null);
+        var result = LeavingCheck.Push(state, account: null, Patient);
 
         Assert.Empty(result.Findings);
         var p = Assert.Single(result.Pushed);
@@ -274,7 +283,7 @@ public sealed class LeavingDargTests : IDisposable
         Git(mac, "push", "-q", "origin", "darg");
         ChangeAndCommitOne();
 
-        var result = LeavingCheck.Push(new LeavingState("proj", [], null, LeavingDarg.Read(_darg), "the Mac"), account: null);
+        var result = LeavingCheck.Push(new LeavingState("proj", [], null, LeavingDarg.Read(_darg), "the Mac"), account: null, Patient);
 
         Assert.Empty(result.Pushed);
         var f = Assert.Single(result.Findings);
@@ -288,7 +297,7 @@ public sealed class LeavingDargTests : IDisposable
     {
         Directory.CreateDirectory(_darg);
         WriteCard("LEA-0001 - First card.md");
-        var plain = LeavingCheck.Push(new LeavingState("proj", [], null, LeavingDarg.Read(_darg)), account: null);
+        var plain = LeavingCheck.Push(new LeavingState("proj", [], null, LeavingDarg.Read(_darg)), account: null, Patient);
         Assert.Equal([LeavingKind.DargNotSynced], plain.Findings.Select(f => f.Kind));
         Assert.Empty(plain.Pushed);
     }

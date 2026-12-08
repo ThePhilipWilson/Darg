@@ -142,7 +142,7 @@ public sealed class AgentStoreTests : IDisposable
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var list = AgentStore.List(_dir);
             clock.Stop();
-            Assert.True(clock.ElapsedMilliseconds < 100, $"List took {clock.ElapsedMilliseconds} ms");
+            Assert.True(clock.ElapsedMilliseconds < 5000, $"List took {clock.ElapsedMilliseconds} ms"); // waiting, it took its 10 s timeout (WOR-0414: not 100 ms, which a loaded machine outran)
             Assert.Equal("newest", list.Single(r => r.Id == "fresh").Name);
             Assert.True(int.Parse(list.Single(r => r.Id == "busy").Name) >= before, "busy's newest save is listed");
             // the folder written another way lists each agent once all the same
@@ -332,7 +332,7 @@ public sealed class AgentStoreTests : IDisposable
             var clock = System.Diagnostics.Stopwatch.StartNew();
             AgentStore.Save(_dir, new AgentRecord { Id = "a", Name = "newer" });
             clock.Stop();
-            Assert.True(clock.ElapsedMilliseconds < 100, $"Save took {clock.ElapsedMilliseconds} ms");
+            Assert.True(clock.ElapsedMilliseconds < 5000, $"Save took {clock.ElapsedMilliseconds} ms"); // waiting, it would take the 30 s the write is held (WOR-0414)
             Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
         }
         finally { release.Set(); }
