@@ -329,6 +329,13 @@ public sealed class DargApp : IDisposable
     /// pass it costs nothing. A wait on what the app does on the UI thread keeps the default.</summary>
     public const int GitWorkSeconds = 300;
 
+    /// <summary>How long to wait for an agent's prompt when getting there takes several fake claude processes one after
+    /// another (WOR-0411): a Haiku pick's process, the claude started while it picks, and a second claude when the pick says
+    /// to start again without hooks, each after pool work that reads the disk. At 89% committed beside other suites the
+    /// default 30 s ran out with the agent still starting its second claude: slow, not stuck. Past that, it catches an
+    /// agent that is never sent its prompt; on a pass it costs nothing.</summary>
+    public const int AgentStartsSeconds = 120;
+
     /// <summary>As Until, with <paramref name="state"/> read at the timeout and said first (WOR-0368: what the thing waited
     /// on was doing, a round's state or a commit's outcome, so a failure on a loaded machine says why without a rerun).</summary>
     public async Task Until(Func<bool> condition, string what, Func<string> state, int seconds = 30)

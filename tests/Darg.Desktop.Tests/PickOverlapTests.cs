@@ -155,7 +155,11 @@ public class PickOverlapTests
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = Assert.Single(app.Agents.Agents);
-            await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt");
+            // three processes one after another (the pick, the claude started meanwhile, the one started again without
+            // hooks): on a loaded machine that outlasts the default wait (WOR-0411), so the timeout says how far it got
+            await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt",
+                () => $"{agent.State} ({agent.Activity}); fake claude so far: {string.Join(", ", app.ClaudeCalls().Select(Kind))}",
+                DargApp.AgentStartsSeconds);
 
             var calls = app.ClaudeCalls();
             var order = string.Join(", ", calls.Select(Kind));
@@ -168,7 +172,7 @@ public class PickOverlapTests
             Assert.Equal("sonnet", second[second.IndexOf("--model") + 1]);
             var message = Assert.Single(calls, c => Kind(c) == "message");
             Assert.Equal((int)starts[1]["pid"]!, (int)message["pid"]!);
-            await app.Until(() => Gone((int)starts[0]["pid"]!), "the first claude to end");
+            await app.Until(() => Gone((int)starts[0]["pid"]!), "the first claude to end", DargApp.AgentStartsSeconds);
             Assert.True(agent.NoHooks);
         }
         finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
