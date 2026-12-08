@@ -364,8 +364,14 @@ public static class AgentStore
             Waiting.Remove(path);
             if (_inHand == path) Deleted.Add(path); // the writer deletes it again once written
         }
-        DeleteFolder(path);
+        DeleteFolder(path, NowRetries);
     }
+
+    /// <summary><see cref="DeleteNow"/>'s tries: <see cref="DeleteRetries"/> and then a few seconds more (WOR-0405). Its caller
+    /// waits anyway and removes the folder around the record's only once this is gone, so a file held past Delete's ~0.75 s
+    /// (a virus scan or the indexer on a machine at full CPU) no longer leaves <c>~bench</c> behind.</summary>
+    static readonly TimeSpan?[] NowRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200),
+        TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), null];
 
     /// <summary>Deletes started by <see cref="Delete"/> and not yet finished, for <see cref="Flush"/>.</summary>
     static readonly HashSet<Task> Deleting = [];
@@ -418,7 +424,7 @@ public static class AgentStore
     }
 
     /// <summary>The folder holding a record's file, and all in it.</summary>
-    static void DeleteFolder(string file)
+    static void DeleteFolder(string file, TimeSpan?[]? retries = null)
     {
         var dir = Path.GetDirectoryName(file)!;
         BeforeDelete?.Invoke(file);
@@ -426,7 +432,7 @@ public static class AgentStore
         DargSync.Deleting(dir);
         // a file just written can be held a moment (a virus scan or the search indexer opening it, worst on a loaded
         // machine), and two deletes of one folder (Delete's and the writer's) can meet: then try again shortly (WOR-0328)
-        foreach (var pause in DeleteRetries)
+        foreach (var pause in retries ?? DeleteRetries)
         {
             try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); return; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -203,6 +203,31 @@ public sealed class ProjectDataTests : IDisposable
         Assert.False(Directory.Exists(bench));
     }
 
+    [Fact] // WOR-0405: a chat folder's file held open past Delete's ~0.75 s of tries (a virus scan or the indexer on a machine
+    // at full CPU): the migration's inline delete tries for a few seconds, so ~bench still goes
+    public void Migrate_removes_bench_when_a_chat_folders_file_is_held_a_moment()
+    {
+        var (instance, _) = Setup();
+        var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
+        AgentStore.Save(bench, new AgentRecord { Id = "h1", Cwd = instance });
+        AgentStore.Flush();
+        var held = Path.Combine(AgentStore.AgentFolder(bench, "h1"), "held.txt");
+        File.WriteAllText(held, "x");
+        Thread? releaser = null;
+        AgentStore.BeforeDelete = p =>
+        {
+            if (!p.StartsWith(bench, StringComparison.OrdinalIgnoreCase) || releaser is not null) return;
+            var stream = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
+            releaser = new Thread(() => { Thread.Sleep(TimeSpan.FromSeconds(1)); stream.Dispose(); }) { IsBackground = true };
+            releaser.Start();
+        };
+        try { ProjectData.Migrate(instance); }
+        finally { AgentStore.BeforeDelete = null; releaser?.Join(); }
+
+        Assert.Equal(["h1"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id));
+        Assert.False(Directory.Exists(bench));
+    }
+
     [Fact] // WOR-0372: the chat moves deleted their old folders on the pool, which a loaded machine (a full test run beside
     // other suites, 95% commit) didn't give a thread within FlushDeletes' 10 s, so ~bench stayed. Now on Migrate's own thread.
     public void Migrate_deletes_the_old_chat_folders_on_its_own_thread_not_the_pool()
