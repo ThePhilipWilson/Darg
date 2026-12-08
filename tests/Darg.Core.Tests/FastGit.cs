@@ -77,9 +77,9 @@ static class FastGit
     /// (WOR-0395).</summary>
     internal static (bool Answered, string? File) SystemFile()
     {
-        var r = GitRunner.Run(Path.GetTempPath(), TimeSpan.FromSeconds(60), "config", "--system", "--list", "--show-origin");
-        // -1: ran past its time, or no git to start
-        if (r.Code == -1 || StartFailure.Is(r.Code, r.Output, r.Error)) return (false, null);
+        var r = GitRunner.Read(Path.GetTempPath(), TimeSpan.FromSeconds(60), "config", "--system", "--list", "--show-origin");
+        // -1: no git to start (DidNotRun: ran past its time, or Windows couldn't start it)
+        if (r.DidNotRun || r.Code == -1) return (false, null);
         var first = r.Output.Split('\n').FirstOrDefault() ?? "";
         if (!first.StartsWith("file:", StringComparison.Ordinal)) return (true, null);
         var tab = first.IndexOf('\t');
