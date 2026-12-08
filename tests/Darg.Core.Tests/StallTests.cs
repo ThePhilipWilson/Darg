@@ -49,16 +49,21 @@ public sealed class StallTests
             caller = Environment.CurrentManagedThreadId;
             started = AgentSession.Run(psi);
             started.Send("hello");
-            started.Starting.Wait(TimeSpan.FromSeconds(30));
+            // the start is a pool work item: a suite holding the pool can keep it waiting for a thread, so these bounds
+            // are a hang's too (WOR-0418)
+            started.Starting.Wait(TimeSpan.FromSeconds(90));
         });
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(40)), "the start never finished");
+        Assert.True(thread.Join(TimeSpan.FromSeconds(100)), "the start never finished");
         await using var s = started!;
         Assert.True(await s.Starting);
         Assert.NotEqual(0, s.StartedOnThread);
         Assert.NotEqual(caller, s.StartedOnThread);
-        // the initialize request and the message, sent before the process was there, were both written to it in order
-        await DargWait(() => !s.Running, "the child to echo two lines and exit");
+        // the initialize request and the message, sent before the process was there, were both written to it in order.
+        // WOR-0418: the child is Windows PowerShell, whose start-up (loading .NET Framework and its modules) a machine
+        // running other suites stretched past the 10 s this once allowed: it failed once in five at 16 s. Nothing here
+        // is about how fast the child is, only that both lines reach it, so the bound is a hang's, not a speed's
+        await DargWait(() => !s.Running, "the child to echo two lines and exit", seconds: 90);
     }
 
     /// <summary>WOR-0307: the process is started off the caller's thread, so a start that fails comes after Run has
@@ -82,12 +87,12 @@ public sealed class StallTests
         Assert.True(s.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)), "dispose waited on a process that never ran");
     }
 
-    static async Task DargWait(Func<bool> condition, string what)
+    static async Task DargWait(Func<bool> condition, string what, int seconds = 10)
     {
-        var end = DateTime.UtcNow.AddSeconds(10);
+        var end = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition())
         {
-            if (DateTime.UtcNow > end) throw new TimeoutException($"Waited 10 s for: {what}");
+            if (DateTime.UtcNow > end) throw new TimeoutException($"Waited {seconds} s for: {what}");
             await Task.Delay(20);
         }
     }
