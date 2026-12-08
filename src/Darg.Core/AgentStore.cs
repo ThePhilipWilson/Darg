@@ -342,8 +342,10 @@ public static class AgentStore
             if (_inHand == path) Deleted.Add(path); // the writer deletes it once written
             // outside the gate and off the UI thread (WOR-0279: a folder delete held it 19 s over 4 stalls); the app is
             // never told to save it again, and a save of it still in hand is deleted by the writer. Started under the gate,
-            // so a List after this always has it as going.
-            var delete = Track(Task.Run(() => DeleteFolder(path)));
+            // so a List after this always has it as going. A thread of its own, as UiIo's work has (WOR-0316): a save of the
+            // agent waits for it, and on a busy pool queued work can wait seconds before it even starts.
+            var delete = Track(Task.Factory.StartNew(() => DeleteFolder(path), CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default));
             Going[full] = delete;
             delete.ContinueWith(t => { lock (Gate) if (Going.TryGetValue(full, out var g) && g == t) Going.Remove(full); },
                 TaskContinuationOptions.ExecuteSynchronously);
