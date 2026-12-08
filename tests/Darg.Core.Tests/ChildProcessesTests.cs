@@ -248,13 +248,22 @@ public class ChildProcessesTests
     /// that can't get its memory fails with EAGAIN, which bash retries after 1, 2, 4 and 8 s ("fork: retry" on its
     /// stderr): 15 s for one fork that gets through on its last try, and the pipelines here fork three or four times. So
     /// the wait is long, ends early once bash has given up and exited, and says what bash wrote to stderr when it fails;
-    /// a run that never gets slow is no slower for it.</summary>
-    static readonly TimeSpan BashStarts = TimeSpan.FromMinutes(2);
+    /// a run that never gets slow is no slower for it. Three minutes since WOR-0421, so a Monitor (<see cref="MonitorIn"/>)
+    /// gets at least three tries of a minute.</summary>
+    static readonly TimeSpan BashStarts = TimeSpan.FromMinutes(3);
 
-    /// <summary>What bash said on stderr (its fork retries, say), for a failure's message.</summary>
+    /// <summary>What bash said on stderr (its fork retries, say), for a failure's message. Read sharing write and delete
+    /// (WOR-0421): bash holds the file open for writing while it runs, and a plain read, which shares reading only, was
+    /// refused ("being used by another process") just when the message needed it.</summary>
     static string BashSaid(string errFile)
     {
-        try { var s = File.Exists(errFile) ? File.ReadAllText(errFile).Trim() : ""; return s.Length == 0 ? "nothing on stderr" : "stderr: " + s; }
+        try
+        {
+            if (!File.Exists(errFile)) return "nothing on stderr";
+            using var f = new FileStream(errFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var s = new StreamReader(f).ReadToEnd().Trim();
+            return s.Length == 0 ? "nothing on stderr" : "stderr: " + s;
+        }
         catch (IOException e) { return "stderr unreadable: " + e.Message; }
     }
 
@@ -317,25 +326,72 @@ public class ChildProcessesTests
         return (session, group);
     }
 
-    /// <summary>The session's bash (from the id it wrote) and the pipeline's tail, found among the group's members.</summary>
-    static (Process Bash, Process Tail) MonitorIn(ChildProcesses.ProcessGroup group, string dir, string name)
+    /// <summary>WOR-0421: a failure's message reads bash's stderr while bash still holds it open for writing.</summary>
+    [Fact]
+    public void Bashs_stderr_is_read_while_bash_holds_it()
     {
-        var pidFile = Path.Combine(dir, name + ".pid");
-        var until = DateTime.UtcNow + BashStarts; // WOR-0369: a loaded machine's forks retry for 15 s each
-        Process? bash = null, tail = null;
-        while ((bash is null || tail is null) && DateTime.UtcNow < until)
+        var file = Path.Combine(Directory.CreateTempSubdirectory("darg-err-").FullName, "x.err");
+        using (var w = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
         {
-            try { if (bash is null && File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out var id)) bash = Process.GetProcessById(id); }
-            catch (Exception e) when (e is IOException or ArgumentException) { }
-            var names = ChildProcesses.Snapshot().ToDictionary(s => s.Id, s => s.Name);
-            var t = group.MemberIds().FirstOrDefault(m => names.GetValueOrDefault(m) == "tail.exe");
-            if (t != 0 && tail is null) try { tail = Process.GetProcessById(t); } catch (ArgumentException) { }
-            if (bash is null || tail is null) Thread.Sleep(100);
+            w.Write("bash: fork: retry: Resource temporarily unavailable\n"u8);
+            w.Flush();
+            Assert.Equal("stderr: bash: fork: retry: Resource temporarily unavailable", BashSaid(file));
         }
-        Assert.True(bash is not null && tail is not null,
-            $"Git Bash didn't start the {name} Monitor in {BashStarts.TotalSeconds:0} s (bash {(bash is null ? "not found" : "found")}, tail {(tail is null ? "not found" : "found")}; {BashSaid(pidFile + ".err")})");
-        return (bash!, tail!);
+        Directory.Delete(Path.GetDirectoryName(file)!, true);
     }
+
+    /// <summary>How long one try at a Monitor may take before it is started again (WOR-0421): bash forks three times
+    /// (cat, then the pipeline's two stages), each retried for up to 15 s on a machine short of memory.</summary>
+    static readonly TimeSpan MonitorTry = TimeSpan.FromSeconds(60);
+
+    /// <summary>A <see cref="Session"/> running a Monitor, with its bash (from the id it wrote) and the pipeline's tail,
+    /// found among the group's members. WOR-0421: under load (two integration suites beside it) bash wrote its id, then
+    /// a fork for the pipeline failed and non-interactive bash gave up and exited, and the wait went on for a tail that
+    /// would never come. So a try whose bash (or session) has exited, or that has had <see cref="MonitorTry"/>, is ended and
+    /// started again while <see cref="BashStarts"/> lasts; a failure says what each try's bash wrote on stderr.</summary>
+    static (Process Session, ChildProcesses.ProcessGroup Group, Process Bash, Process Tail) MonitorIn(string dir, string name)
+    {
+        var until = DateTime.UtcNow + BashStarts;
+        var tries = new List<string>();
+        while (true)
+        {
+            var file = tries.Count == 0 ? name : $"{name}-{tries.Count + 1}"; // a try of its own files: an old bash may hold its stderr
+            var (session, group) = Session(dir, file);
+            var pidFile = Path.Combine(dir, file + ".pid");
+            var tryUntil = Min(until, DateTime.UtcNow + MonitorTry);
+            Process? bash = null, tail = null;
+            string why;
+            while (true)
+            {
+                var sessionDone = session.HasExited;
+                try { if (bash is null && File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out var id)) bash = Process.GetProcessById(id); }
+                catch (Exception e) when (e is IOException or ArgumentException) { }
+                var names = ChildProcesses.Snapshot().ToDictionary(s => s.Id, s => s.Name);
+                var t = group.MemberIds().FirstOrDefault(m => names.GetValueOrDefault(m) == "tail.exe");
+                if (t != 0 && tail is null) try { tail = Process.GetProcessById(t); } catch (ArgumentException) { }
+                if (bash is not null && tail is not null) return (session, group, bash, tail);
+                var bashDone = bash is { HasExited: true };
+                if (bashDone || sessionDone || DateTime.UtcNow >= tryUntil)
+                {
+                    var members = string.Join(", ", group.MemberIds().Select(m => names.GetValueOrDefault(m, "?") + " " + m));
+                    why = (bashDone ? $"bash exited {bash!.ExitCode}" : sessionDone ? $"session exited {session.ExitCode}"
+                            : $"bash {(bash is null ? "not found" : "found")}, tail not found in {MonitorTry.TotalSeconds:0} s")
+                        + $"; members: {(members.Length == 0 ? "none" : members)}; {BashSaid(pidFile + ".err")}";
+                    break;
+                }
+                Thread.Sleep(100);
+            }
+            tries.Add($"try {tries.Count + 1}: {why}");
+            group.Dispose();
+            try { if (!session.HasExited) session.Kill(entireProcessTree: true); } catch (Exception) { }
+            try { if (bash is { HasExited: false }) bash.Kill(entireProcessTree: true); } catch (Exception) { }
+            session.Dispose();
+            if (DateTime.UtcNow >= until)
+                Assert.Fail($"Git Bash didn't start the {name} Monitor in {BashStarts.TotalSeconds:0} s:\n{string.Join("\n", tries)}");
+        }
+    }
+
+    static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
 
     /// <summary>WOR-0330: when a Monitor expires or is stopped, Claude Code kills its bash, but the exec'd tail and grep
     /// have no Windows parent and lived on, a pair per Monitor, while the agent ran. The live session's group now ends
@@ -348,13 +404,12 @@ public class ChildProcessesTests
         var looks = new System.Collections.Concurrent.ConcurrentQueue<string>();
         ChildProcesses.StrayLooked = s => looks.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {s}");
         string Looks() => "\nlooks:\n" + string.Join("\n", looks);
-        var (expiredSession, expiredGroup) = Session(dir, "expired");
-        var (liveSession, liveGroup) = Session(dir, "live");
-        Process? expiredTail = null, liveTail = null;
+        Process? expiredSession = null, liveSession = null, expiredTail = null, liveTail = null;
+        ChildProcesses.ProcessGroup? expiredGroup = null, liveGroup = null;
         try
         {
-            (var expiredBash, expiredTail) = MonitorIn(expiredGroup, dir, "expired");
-            (var liveBash, liveTail) = MonitorIn(liveGroup, dir, "live");
+            (expiredSession, expiredGroup, var expiredBash, expiredTail) = MonitorIn(dir, "expired");
+            (liveSession, liveGroup, var liveBash, liveTail) = MonitorIn(dir, "live");
             Thread.Sleep(2500); // a look or two with both live: neither is a stray
             Assert.True(!expiredTail.HasExited, $"the expired Monitor's tail {expiredTail.Id} ended while its bash {expiredBash.Id} ran (bash exited: {expiredBash.HasExited}){Looks()}");
             Assert.True(!liveTail.HasExited, $"the live Monitor's tail {liveTail.Id} ended while its bash {liveBash.Id} ran (bash exited: {liveBash.HasExited}){Looks()}");
@@ -372,8 +427,8 @@ public class ChildProcessesTests
         finally
         {
             ChildProcesses.StrayLooked = null;
-            expiredGroup.Dispose();
-            liveGroup.Dispose();
+            expiredGroup?.Dispose();
+            liveGroup?.Dispose();
             foreach (var p in new[] { expiredTail, liveTail, expiredSession, liveSession })
                 try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch (Exception) { }
             try { Directory.Delete(dir, true); } catch (IOException) { }
@@ -399,11 +454,11 @@ public class ChildProcessesTests
         var looks = new System.Collections.Concurrent.ConcurrentQueue<string>();
         ChildProcesses.StrayLooked = s => looks.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {s}");
         string Looks() => "\nlooks:\n" + string.Join("\n", looks);
-        var (session, group) = Session(dir, "live");
-        Process? tail = null;
+        Process? session = null, tail = null;
+        ChildProcesses.ProcessGroup? group = null;
         try
         {
-            (var bash, tail) = MonitorIn(group, dir, "live");
+            (session, group, var bash, tail) = MonitorIn(dir, "live");
             var readings = 0;
             // every other reading short: ps without the bash, or no processes at all
             ChildProcesses.Reading = (table, running) => Interlocked.Increment(ref readings) % 2 == 1
@@ -422,7 +477,7 @@ public class ChildProcessesTests
         {
             ChildProcesses.Reading = null;
             ChildProcesses.StrayLooked = null;
-            group.Dispose();
+            group?.Dispose();
             foreach (var p in new[] { tail, session })
                 try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch (Exception) { }
             try { Directory.Delete(dir, true); } catch (IOException) { }
