@@ -48,7 +48,7 @@ public sealed class MiddleScroll
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
         _timer.Tick += (_, _) => Tick();
         sv.AddHandler(InputElement.PointerPressedEvent, Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        sv.DetachedFromVisualTree += (_, _) => Stop(); // WOR-0335: the viewer leaving the window (or the window closing) ends it, timer and all // WOR-0335: the viewer leaving the window (or the window closing) ends it, timer and all
+        sv.DetachedFromVisualTree += (_, _) => Stop(); // WOR-0335: the viewer leaving the window (or the window closing) ends it, timer and all
     }
 
     /// <summary>Whether it is scrolling (or waiting at the point for the pointer to move).</summary>
