@@ -44,18 +44,33 @@ public sealed class PipeThreadTests
     {
         var dir = Directory.CreateTempSubdirectory("darg-pipes-").FullName;
         var sessions = new List<AgentSession>();
-        // a trivial pool work item every 100 ms, timed from a thread of its own, from before the first start until a second
-        // after the last: with each read holding a pool thread these waited seconds once the pool was full, and the pool
-        // only grows to fit after that, so a probe taken once all had started would miss it
+        // Every 100 ms, from a thread of its own, from before the first start until a second after the last: how many pool
+        // threads are busy (ThreadPool.GetAvailableThreads is the most minus those processing work), and a trivial pool work
+        // item, timed. With each read holding a pool thread the busy count climbed past the pool's minimum and the work item
+        // waited seconds behind it. A probe taken once all had started would miss it, as the pool grows to fit after.
+        //
+        // The test judges by the busy count, not by the wait (WOR-0402): the pool makes a thread at once while fewer than
+        // its minimum are busy, so below that a work item can't queue behind blocked reads, and a slow one is the machine.
+        // Judged by the wait (under 200 ms), it failed in a full unit run beside another suite at 268 ms with 6 pool
+        // threads and nothing queued. The wait is kept for the message, and one the 30 s bound cut off fails outright.
+        ThreadPool.GetMinThreads(out var minWorkers, out _);
+        ThreadPool.GetMaxThreads(out var maxWorkers, out _);
         var worst = 0L;
+        var mostBusy = 0;
+        var cutOff = false;
         var probing = true;
         var probe = new Thread(() =>
         {
             while (Volatile.Read(ref probing))
             {
+                ThreadPool.GetAvailableThreads(out var free, out _);
+                var busy = maxWorkers - free;
                 var clock = Stopwatch.StartNew();
-                Task.Run(() => { }).Wait(TimeSpan.FromSeconds(30));
+                if (!Task.Run(() => { }).Wait(TimeSpan.FromSeconds(30))) Volatile.Write(ref cutOff, true);
+                ThreadPool.GetAvailableThreads(out free, out _);
+                busy = Math.Max(busy, maxWorkers - free);
                 Interlocked.Exchange(ref worst, Math.Max(Interlocked.Read(ref worst), clock.ElapsedMilliseconds));
+                Interlocked.Exchange(ref mostBusy, Math.Max(Volatile.Read(ref mostBusy), busy));
                 Thread.Sleep(100);
             }
         }) { IsBackground = true };
@@ -74,7 +89,12 @@ public sealed class PipeThreadTests
             Volatile.Write(ref probing, false);
             probe.Join(TimeSpan.FromSeconds(35));
 
-            Assert.True(worst < 200, $"a trivial pool work item waited {worst} ms while 30 sessions started ({ThreadPool.ThreadCount} pool threads, {ThreadPool.PendingWorkItemCount} queued)");
+            var seen = $"at most {mostBusy} pool threads busy of a minimum of {minWorkers}, a trivial pool work item waited up to {worst} ms ({ThreadPool.ThreadCount} pool threads, {ThreadPool.PendingWorkItemCount} queued at the end)";
+            Assert.False(cutOff, $"a trivial pool work item waited over 30 s while 30 sessions started: {seen}");
+            // fine, a few are busy: a start on the pool at a time (WOR-0307), the probe's item, whatever an earlier test left
+            // running. With reads held on the pool every thread up to the minimum is taken and the rest of the reads queue
+            // (with Pipes.Start put on the pool, 16 busy of 16 and 16 pipe bodies running), so reaching it is the failure
+            Assert.True(mostBusy < minWorkers, $"the pool filled while 30 sessions started: {seen}");
             Assert.True(Pipes.Running >= 90, $"expected a thread per pipe (3 a session), saw {Pipes.Running}");
         }
         finally
