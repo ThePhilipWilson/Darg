@@ -62,27 +62,55 @@ public class LastOpenTests : IDisposable
         Assert.Equal("here", LastProject.Newest(dir)?.Project); // a broken synced file is passed over
     }
 
+    /// <summary>Waits for the timer's write: generous, since a loaded machine can starve the pool thread it runs on for
+    /// seconds (WOR-0403), and it ends as soon as the write lands.</summary>
+    static bool Until(Func<bool> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (!done() && DateTime.UtcNow < deadline) Thread.Sleep(20);
+        return done();
+    }
+
     [Fact]
     public void Changes_write_at_once_then_at_most_once_a_period_and_on_flush()
     {
-        using var saver = new LastOpenSaver(new LastOpen("a", "Home", null, DateTime.UtcNow), dir, TimeSpan.FromMilliseconds(600));
+        var period = TimeSpan.FromSeconds(1);
+        using var saver = new LastOpenSaver(new LastOpen("a", "Home", null, DateTime.UtcNow), dir, period);
         saver.Note("a", "Home"); // where it started: not a change
         Assert.Equal(0, saver.Writes);
         Assert.False(File.Exists(LastProject.SyncedPath(dir)));
+        var burst = System.Diagnostics.Stopwatch.StartNew();
         for (var i = 0; i < 10; i++) saver.Note(i % 2 == 0 ? "b" : "c", "Board");
-        Assert.Equal(1, saver.Writes); // the first at once, the rest wait
-        Assert.Equal("b", LastProject.ReadSynced(dir)?.Project);
+        var took = burst.Elapsed;
+        var writes = saver.Writes;
+        // The first at once, then at most one a period: bound by how long the burst took, not by the clock being kind
+        // (WOR-0403: a loaded machine can take a period over ten small writes). A saver writing every change makes 10.
+        Assert.InRange(writes, 1, 1 + (int)(took / period));
+        if (writes == 1) Assert.Equal("b", LastProject.ReadSynced(dir)?.Project);
         Assert.Equal(Environment.MachineName, LastProject.ReadSynced(dir)?.Machine);
         Assert.Equal("c", LastProject.ReadHere(dir)?.Project); // this machine's file follows every change
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (saver.Writes < 2 && DateTime.UtcNow < deadline) Thread.Sleep(20);
-        Assert.Equal(2, saver.Writes); // the last of them, once the period came round
-        Assert.Equal("c", LastProject.ReadSynced(dir)?.Project);
+        Assert.True(Until(() => LastProject.ReadSynced(dir)?.Project == "c"), "the last change was never written"); // once the period came round
+        Assert.InRange(saver.Writes, writes, writes + 1);
+        writes = saver.Writes;
         saver.Note("d", "Reports");
-        saver.Flush(); // closing: what waits is written now
+        saver.Flush(); // closing: what waits is written now (or the note itself was, a period having passed)
         Assert.Equal(new[] { "d", "Reports" }, new[] { LastProject.ReadSynced(dir)?.Project, LastProject.ReadSynced(dir)?.Section });
-        Assert.Equal(3, saver.Writes);
+        Assert.Equal(writes + 1, saver.Writes);
         saver.Flush(); // nothing waits
-        Assert.Equal(3, saver.Writes);
+        Assert.Equal(writes + 1, saver.Writes);
+    }
+
+    [Fact]
+    public void A_write_the_file_refused_is_tried_again_a_period_on()
+    {
+        LastProject.WriteSynced(new LastOpen("a", "Home", null, DateTime.UtcNow), dir);
+        using var saver = new LastOpenSaver(new LastOpen("a", "Home", null, DateTime.UtcNow), dir, TimeSpan.FromMilliseconds(200));
+        using (new FileStream(LastProject.SyncedPath(dir), FileMode.Open, FileAccess.Read, FileShare.None)) // held, as a sync round or a scan holds it
+        {
+            saver.Note("b", "Board");
+            Assert.Equal(0, saver.Writes);
+        }
+        Assert.True(Until(() => LastProject.ReadSynced(dir)?.Project == "b"), "the refused write was never tried again");
+        Assert.Equal(1, saver.Writes);
     }
 }

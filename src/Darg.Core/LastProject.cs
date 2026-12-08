@@ -190,7 +190,13 @@ public sealed class LastOpenSaver : IDisposable
 
     void Write(LastOpen place)
     {
-        if (!LastProject.WriteSynced(place, _instance)) { _waiting = place; return; } // tried again at the next change or close
+        if (!LastProject.WriteSynced(place, _instance))
+        {
+            // Held (a sync round, a virus scan): tried again a period on, at the next change or on close, whichever first.
+            _waiting = place;
+            _timer.Change(Every, Timeout.InfiniteTimeSpan);
+            return;
+        }
         _written = place;
         _lastWrite = DateTime.UtcNow;
         Writes++;
