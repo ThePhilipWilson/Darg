@@ -129,7 +129,13 @@ $pct = if ($env:DARG_TEST_COMMIT_PCT -as [int]) { [int]$env:DARG_TEST_COMMIT_PCT
 function Wait-Memory {
     $said = $false; $until = (Get-Date).AddMinutes($WaitMinutes)
     while ($true) {
-        $os = Get-CimInstance Win32_OperatingSystem
+        # WOR-0411: on a loaded machine WMI can refuse a read ("Call was canceled by the message filter"), which ended the
+        # run before any test; it is no reading, so look again shortly (the give-up time still counts)
+        try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop }
+        catch {
+            if ((Get-Date) -gt $until) { if ($slot) { $slot.Dispose() }; $lock.Dispose(); Write-Host "Couldn't read the machine's memory for too long ($($_.Exception.Message)). Giving up." -ForegroundColor Red; exit 1 }
+            Start-Sleep -Seconds 5; continue
+        }
         $used = 100 * ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) / $os.TotalVirtualMemorySize
         if ($used -le $pct) { return }
         if ((Get-Date) -gt $until) { if ($slot) { $slot.Dispose() }; $lock.Dispose(); Write-Host ("The machine's memory has been {0:N0}% committed (over {1}%) for too long. Giving up: see what's using it (an emulator, other agents' builds)." -f $used, $pct) -ForegroundColor Red; exit 1 }
