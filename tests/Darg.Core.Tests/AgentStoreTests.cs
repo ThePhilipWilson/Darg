@@ -168,7 +168,7 @@ public sealed class AgentStoreTests : IDisposable
         {
             AgentStore.Save(_dir, new AgentRecord { Id = "gone", Name = "on disk" });
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone", Name = "being written" });
-            Assert.True(writing.Wait(TimeSpan.FromSeconds(10)), "the writer took it");
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(60)), "the writer took it");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             AgentStore.Delete(_dir, "gone");
             clock.Stop();
@@ -177,9 +177,8 @@ public sealed class AgentStoreTests : IDisposable
             Assert.True(clock.ElapsedMilliseconds < 5000, $"Delete took {clock.ElapsedMilliseconds} ms");
             Eventually(() => !AgentStore.List(_dir).Any(r => r.Id == "gone"), "the deleted agent to leave the list");
         }
-        finally { release.Set(); }
+        finally { release.Set(); AgentStore.BeforeWrite = null; } // WOR-0414: off before the events are disposed, or a late writer throws in it
         AgentStore.Flush(TimeSpan.FromSeconds(120)); // the default 10 s is shorter than a delete and a held write can take on a loaded machine (WOR-0328)
-        AgentStore.BeforeWrite = null;
         Assert.False(File.Exists(gone), "the save in hand wrote it back");
         Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "gone");
     }
@@ -335,9 +334,8 @@ public sealed class AgentStoreTests : IDisposable
             Assert.True(clock.ElapsedMilliseconds < 5000, $"Save took {clock.ElapsedMilliseconds} ms"); // waiting, it would take the 30 s the write is held (WOR-0414)
             Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
         }
-        finally { release.Set(); }
-        AgentStore.Flush(TimeSpan.FromSeconds(120));
-        AgentStore.BeforeWrite = null;
+        finally { release.Set(); AgentStore.BeforeWrite = null; } // WOR-0414: off before the events are disposed, or a late writer throws in it
+        AgentStore.Flush(TimeSpan.FromSeconds(120)); // the default 10 s is shorter than a delete and a held write can take on a loaded machine (WOR-0328)
         Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
     }
 
@@ -370,11 +368,11 @@ public sealed class AgentStoreTests : IDisposable
         {
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone" });
             // WOR-0409: a writer on the pool waited over 10 s for a thread on a loaded machine before it began
-            Assert.True(writing.Wait(TimeSpan.FromSeconds(10)), "the writer took it");
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(60)), "the writer took it");
             Assert.False(onPool, "the writer runs on a pool thread, which a loaded machine's starved pool keeps waiting");
             AgentStore.Delete(_dir, "gone"); // asked for while it is written: the writer deletes it once written
             writeRelease.Set(); // the write lands; the writer then deletes the folder, held
-            Assert.True(writerDeleting.Wait(TimeSpan.FromSeconds(10)), "the writer is deleting the folder");
+            Assert.True(writerDeleting.Wait(TimeSpan.FromSeconds(60)), "the writer is deleting the folder");
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "other", Name = "saved meanwhile" });
@@ -386,9 +384,9 @@ public sealed class AgentStoreTests : IDisposable
         {
             writeRelease.Set();
             deleteRelease.Set();
-            AgentStore.Flush();
             AgentStore.BeforeWrite = null;
             AgentStore.BeforeDelete = null;
+            AgentStore.Flush();
         }
         Assert.Equal("saved meanwhile", AgentStore.List(_dir).Single(r => r.Id == "other").Name);
         Assert.False(File.Exists(gone));
@@ -409,12 +407,30 @@ public sealed class AgentStoreTests : IDisposable
         try
         {
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "a" });
-            Assert.True(worked.Wait(TimeSpan.FromSeconds(10)), "the writer worked the tokens out");
+            Assert.True(worked.Wait(TimeSpan.FromSeconds(60)), "the writer worked the tokens out");
             AgentStore.Flush();
         }
         finally { AgentStore.OnTokens = null; }
         Assert.Equal(0, onCaller);
         Assert.True(File.Exists(AgentStore.PathOf(_dir, "a")));
+    }
+
+    [Fact] // WOR-0414: a writer that ended on an exception left its flag set, so no writer ran again and every later save was lost
+    public void A_writer_that_throws_hands_over_and_later_saves_are_still_written()
+    {
+        var boom = AgentStore.PathOf(_dir, "boom");
+        var thrown = 0;
+        AgentStore.BeforeWrite = p => { if (p == boom && Interlocked.Exchange(ref thrown, 1) == 0) throw new ObjectDisposedException("a test's event"); };
+        try
+        {
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "boom" });
+            AgentStore.Flush(TimeSpan.FromSeconds(60));
+            Assert.Equal(1, thrown);
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "after", Name = "written" });
+            AgentStore.Flush(TimeSpan.FromSeconds(60));
+        }
+        finally { AgentStore.BeforeWrite = null; }
+        Assert.True(File.Exists(AgentStore.PathOf(_dir, "after")), "a save after the writer threw was never written");
     }
 
     public void Dispose()

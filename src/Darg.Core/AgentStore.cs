@@ -501,6 +501,23 @@ public static class AgentStore
         _writer = Task.Factory.StartNew(WriteWaiting, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
+    /// <summary>The writer's loop, kept alive whatever throws in it (WOR-0414): one that ended on an exception left
+    /// <c>_writing</c> set, so no writer was ever started again and every later background save was lost.</summary>
+    static void WriteWaiting()
+    {
+        try { WriteAll(); }
+        catch (Exception)
+        {
+            lock (Gate)
+            {
+                _inHand = null; _inHandRecord = null;
+                // what's still waiting gets a writer of its own; with nothing waiting, the next save starts one
+                if (Waiting.Count == 0) _writing = false;
+                else _writer = Task.Factory.StartNew(WriteWaiting, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+        }
+    }
+
     static PathTokens Tokens(string folder)
     {
         OnTokens?.Invoke(folder);
@@ -530,7 +547,7 @@ public static class AgentStore
 
     static readonly TimeSpan?[] WriteRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), null];
 
-    static void WriteWaiting()
+    static void WriteAll()
     {
         while (true)
         {
@@ -574,9 +591,16 @@ public static class AgentStore
         SessionCarry.Flush(timeout); // the conversations copied into agents' folders too (AGE-0005)
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var limit = timeout ?? TimeSpan.FromSeconds(10);
-        Task writer;
-        lock (Gate) writer = _writer;
-        try { writer.Wait(limit); } catch (AggregateException) { }
+        // a writer that hit an exception hands over to a new one (WOR-0414), so wait for whichever is current
+        while (true)
+        {
+            Task writer;
+            lock (Gate) writer = _writer;
+            var wait = limit - clock.Elapsed;
+            if (wait <= TimeSpan.Zero) break;
+            try { if (!writer.Wait(wait)) break; } catch (AggregateException) { }
+            lock (Gate) if (ReferenceEquals(writer, _writer)) break;
+        }
         // after the writer: a delete it was asked for during a write is its own, done by then
         var left = limit - clock.Elapsed;
         if (left > TimeSpan.Zero) FlushDeletes(left);
