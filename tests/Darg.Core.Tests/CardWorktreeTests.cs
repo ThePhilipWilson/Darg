@@ -104,6 +104,53 @@ public sealed class CardWorktreeTests : IDisposable
         Assert.True(CardWorktree.Remove(_repo, "wor-0276").Removed);
     }
 
+    /// <summary>WOR-0419: on a loaded machine a git can die before it starts (0xC0000142). The status read dying was taken
+    /// as no changes, and the worktree was then removed with --force, uncommitted work and all.</summary>
+    [Fact]
+    public void A_status_git_couldnt_read_keeps_the_worktree()
+    {
+        var tree = Make(commit: true);
+        File.WriteAllText(Path.Combine(tree, "half.txt"), "not yet");
+        var git = Path.Combine(_dir, "fakegit");
+        Directory.CreateDirectory(git);
+        var fake = RepoGitHeldTests.MakeGit(git);
+        FakeRules(git, ("status", 9));
+
+        CardWorktree.Result r;
+        using (GitRunner.UseGit(fake)) r = CardWorktree.Remove(_repo, "wor-0276");
+
+        Assert.False(r.Removed);
+        Assert.Contains("couldn't read its changes", r.Why);
+        Assert.True(File.Exists(Path.Combine(tree, "half.txt")));
+    }
+
+    /// <summary>WOR-0419: a read that dies once is run again, so the held worktree is still told apart by what holds it.</summary>
+    [Fact]
+    public void Reads_that_die_once_are_run_again()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var tree = Make();
+        var git = Path.Combine(_dir, "fakegit");
+        Directory.CreateDirectory(git);
+        var fake = RepoGitHeldTests.MakeGit(git);
+        FakeRules(git, ("worktree", 1), ("status", 1), ("rev-parse", 1), ("for-each-ref", 1), ("rev-list", 1));
+
+        using (File.Open(Path.Combine(tree, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (GitRunner.UseGit(fake))
+        {
+            var r = CardWorktree.Remove(_repo, "wor-0276");
+            Assert.False(r.Removed);
+            Assert.Contains("a program has a file open in it", r.Why);
+        }
+        var calls = File.ReadAllLines(Path.Combine(git, "calls.log"));
+        foreach (var c in new[] { "worktree", "status", "rev-parse", "for-each-ref", "rev-list" })
+            Assert.Equal(2, calls.Count(l => l == c));
+    }
+
+    static void FakeRules(string dir, params (string Cmd, int Times)[] rules) =>
+        File.WriteAllText(Path.Combine(dir, "rules.json"),
+            System.Text.Json.JsonSerializer.Serialize(rules.Select(r => new { cmd = r.Cmd, what = "die", times = r.Times })));
+
     [Fact]
     public void No_worktree_is_nothing()
     {

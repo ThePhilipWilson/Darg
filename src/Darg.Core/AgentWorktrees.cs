@@ -157,7 +157,9 @@ public static partial class AgentWorktrees
         for (var i = 0; ; i++)
         {
             try { Directory.Move(probe, tree); return false; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 20) { Thread.Sleep(100); }
+            // WOR-0419: a scanner opening the folder the moment it was renamed can hold it for seconds on a loaded machine;
+            // giving up left the worktree under the probe's name, so it gets as long as a git call does before throwing
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && i < 150) { Thread.Sleep(200); }
         }
     }
 

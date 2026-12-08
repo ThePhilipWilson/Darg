@@ -22,23 +22,32 @@ public static class CardWorktree
         var tree = Path.GetFullPath(Path.Combine(repo, rel));
         if (!Directory.Exists(tree)) { Prune(repo, tree); return Result.Nothing; }
         if (!Repo.IsGit(tree)) return Result.Nothing; // not a worktree: not ours to delete
-        if (!Listed(repo, tree)) return new(false, $"{rel} isn't a worktree of this repo, so it stays.");
+        // WOR-0419: on a loaded machine a git can run past its time or die before it starts (WOR-0383, WOR-0395), so every
+        // read here goes through GitRunner.Read, which runs such a one again, and a read that still fails keeps the
+        // worktree: a failed status read as clean would have let --force delete uncommitted work
+        var list = Read(repo, "worktree", "list", "--porcelain");
+        if (!list.Ok) return new(false, $"{rel} stays: couldn't list the repo's worktrees ({Why(list)}).");
+        if (!Listed(list.Output, tree)) return new(false, $"{rel} isn't a worktree of this repo, so it stays.");
 
-        var changed = Repo.Status(tree).Changed.Count;
+        var status = Read(tree, "status", "--porcelain=v1", "-b", "-z", "--untracked-files=all");
+        if (!status.Ok) return new(false, $"{rel} stays: couldn't read its changes ({Why(status)}).");
+        var changed = Repo.ParseStatus(status.Output).Changed.Count;
         if (changed > 0)
             return new(false, $"{rel} stays: {changed} uncommitted {(changed == 1 ? "change" : "changes")}.");
 
-        var head = CardTravel.Git(tree, "rev-parse", "HEAD");
-        if (head.Code != 0) return new(false, $"{rel} stays: couldn't read its commit ({CardTravel.FirstLine(head.Output)}).");
+        var head = Read(tree, "rev-parse", "HEAD");
+        if (!head.Ok) return new(false, $"{rel} stays: couldn't read its commit ({Why(head)}).");
         // commits on no other branch and no remote are the only copy
-        var others = CardTravel.Git(repo, "for-each-ref", "--format=%(refname)", "refs/heads").Output
+        var refs = Read(repo, "for-each-ref", "--format=%(refname)", "refs/heads");
+        if (!refs.Ok) return new(false, $"{rel} stays: couldn't list the repo's branches ({Why(refs)}).");
+        var others = refs.Output
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(r => r != $"refs/heads/{branch}").ToList();
         var args = new List<string> { "rev-list", "--count", head.Output.Trim(), "--not", "--remotes" };
         args.AddRange(others);
-        var lone = CardTravel.Git(repo, [.. args]);
-        if (lone.Code != 0 || !int.TryParse(lone.Output.Trim(), out var n))
-            return new(false, $"{rel} stays: couldn't tell whether its commits are kept elsewhere ({CardTravel.FirstLine(lone.Output)}).");
+        var lone = Read(repo, [.. args]);
+        if (!lone.Ok || !int.TryParse(lone.Output.Trim(), out var n))
+            return new(false, $"{rel} stays: couldn't tell whether its commits are kept elsewhere ({Why(lone)}).");
         if (n > 0)
             return new(false, $"{rel} stays: {n} {(n == 1 ? "commit is" : "commits are")} on no other branch or remote.");
 
@@ -64,8 +73,15 @@ public static class CardWorktree
     /// <c>git worktree prune</c>, which would reach the project's <c>.darg</c> too.</summary>
     static void Prune(string repo, string tree) => AgentWorktrees.ForgetGone(repo, tree);
 
-    static bool Listed(string repo, string tree) =>
-        CardTravel.Git(repo, "worktree", "list", "--porcelain").Output.Split('\n')
+    /// <summary>How long one read may take before it counts as not run (and is run once more).</summary>
+    internal static readonly TimeSpan ReadWait = TimeSpan.FromSeconds(30);
+
+    static GitResult Read(string dir, params string[] args) => GitRunner.Read(dir, ReadWait, args);
+
+    static string Why(GitResult r) => r.TimedOut ? "git took too long" : CardTravel.FirstLine(r.Text) is { Length: > 0 } line ? line : $"git exit code {r.Code}";
+
+    static bool Listed(string porcelain, string tree) =>
+        porcelain.Split('\n')
             .Where(l => l.StartsWith("worktree ", StringComparison.Ordinal))
             .Any(l => SamePath(l[9..].Trim(), tree));
 

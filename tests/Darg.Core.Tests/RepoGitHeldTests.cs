@@ -95,7 +95,7 @@ public sealed class RepoGitHeldTests : IDisposable
 
     /// <summary>A git.cmd running a Python fake: logs each subcommand to calls.log, hangs or dies with 0xC0000142 as
     /// rules.json says (counting down its times), else runs the real git with the same arguments.</summary>
-    static string MakeGit(string dir)
+    internal static string MakeGit(string dir)
     {
         var python = Environment.GetEnvironmentVariable("DARG_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3");
         File.WriteAllText(Path.Combine(dir, "rules.json"), "[]");
