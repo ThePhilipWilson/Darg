@@ -159,6 +159,35 @@ public class ChildProcessesTests
         }
     }
 
+    /// <summary>WOR-0417: a member of the membership job that the watching never linked to the root (an orphaned pipeline
+    /// stage) was ended at Dispose only if a fresh snapshot listed it. Under load the snapshot can fail even after its
+    /// retries; then the member was dropped and lived on. It is judged by its own handle now.</summary>
+    [Fact]
+    public void A_member_is_ended_when_the_snapshot_fails()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var psi = new ProcessStartInfo("cmd.exe", "/q /k") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
+        using var root = Process.Start(psi)!;
+        // not root's child, so no look links it: only the job knows it belongs, as with a pipeline stage whose bash has gone
+        using var stray = Process.Start(new ProcessStartInfo("ping.exe", "-n 120 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        var group = ChildProcesses.Leftovers(root, name => name.Equals("ping.exe", StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            Assert.True(group.Adopt(stray), "couldn't put the stray in the group's job");
+            Assert.False(group.Knows(stray.Id));
+            group.Snap = () => []; // every snapshot failing, as on a machine short of commit
+
+            group.Dispose();
+
+            Assert.True(stray.WaitForExit(5000), "a job member the snapshot didn't list outlived Dispose");
+        }
+        finally
+        {
+            group.Dispose();
+            foreach (var p in new[] { stray, root }) try { p.Kill(); } catch (Exception) { }
+        }
+    }
+
     static int ParentOf(Process p) =>
         ChildProcesses.Snapshot().FirstOrDefault(s => s.Id == p.Id).Parent;
 
@@ -179,6 +208,7 @@ public class ChildProcessesTests
         File.WriteAllText(log, "start\n");
         var pidFile = Path.Combine(dir, "winpid").Replace('\\', '/');
         var errFile = Path.Combine(dir, "bash.err").Replace('\\', '/');
+        var goFile = Path.Combine(dir, "go").Replace('\\', '/');
         Process shell = null!;
         ChildProcesses.ProcessGroup group = null!;
         Process? tail = null;
@@ -186,9 +216,11 @@ public class ChildProcessesTests
         {
             // a Monitor's shape; tail as a background job of the pipeline's first stage, which bash runs the same way
             // (fork, then exec), only so its Windows id can be read: other agents' tails run beside the test
-            var script = $"exec 2>>'{errFile}'; export PATH=/usr/bin:$PATH; {{ tail -n +1 -f '{log}' & cat /proc/$!/winpid > '{pidFile}'; wait; }} | grep --line-buffered wor0312-never";
-            (shell, group, tail) = StartedPipeline(script, pidFile, errFile);
+            // WOR-0417: it waits for the go file, written once bash is in the group's job, so no stage can start outside it
+            var script = $"exec 2>>'{errFile}'; export PATH=/usr/bin:$PATH; until [ -e '{goFile}' ]; do sleep 0.1; done; {{ tail -n +1 -f '{log}' & cat /proc/$!/winpid > '{pidFile}'; wait; }} | grep --line-buffered wor0312-never";
+            (shell, group, tail) = StartedPipeline(script, pidFile, errFile, goFile);
             Assert.Equal("tail", tail.ProcessName);
+            Assert.Contains(tail.Id, group.MemberIds()); // else the job never had it, and Dispose can't find it
             Thread.Sleep(500);
 
             shell.Kill(entireProcessTree: true); // as Claude Code ends a Bash call, and as the session's exit ends the rest
@@ -229,19 +261,20 @@ public class ChildProcessesTests
     /// <summary>Starts Git Bash on <paramref name="script"/> in a group of its own and waits, up to <see cref="BashStarts"/>,
     /// for the tail whose Windows id it writes to <paramref name="pidFile"/>. A bash that exits first (it gave up forking:
     /// the machine was out of memory, which says nothing about the leak) is started again while time is left.</summary>
-    static (Process Shell, ChildProcesses.ProcessGroup Group, Process Tail) StartedPipeline(string script, string pidFile, string errFile)
+    static (Process Shell, ChildProcesses.ProcessGroup Group, Process Tail) StartedPipeline(string script, string pidFile, string errFile, string? goFile = null)
     {
         var until = DateTime.UtcNow + BashStarts;
         var tries = 0;
         while (true)
         {
             tries++;
-            try { File.Delete(pidFile); } catch (IOException) { }
+            try { File.Delete(pidFile); if (goFile is not null) File.Delete(goFile); } catch (IOException) { }
             var psi = new ProcessStartInfo(GitBash) { UseShellExecute = false, CreateNoWindow = true };
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(script);
             var shell = Process.Start(psi)!;
             var group = ChildProcesses.Leftovers(shell, AgentSession.LeftBehind);
+            if (goFile is not null) File.WriteAllText(goFile, "");
             while (true)
             {
                 var done = shell.HasExited; // taken before the read, so an id written as bash ends is still read

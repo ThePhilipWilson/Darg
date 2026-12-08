@@ -105,6 +105,10 @@ public static class ChildProcesses
         /// <summary>How often this group looks for strays (<see cref="ChildProcesses.StrayEvery"/>); tests shorten it.</summary>
         internal TimeSpan StrayEvery = ChildProcesses.StrayEvery;
         internal DateTime NextStrayLook = DateTime.UtcNow + ChildProcesses.StrayEvery;
+        /// <summary>The snapshot <see cref="Dispose"/> reads; a test plays one that failed (WOR-0417).</summary>
+        internal Func<IReadOnlyList<(int Id, int Parent, string Name)>> Snap = Snapshot;
+        /// <summary>Puts a process into the membership job (tests: one the watching never links to the root).</summary>
+        internal bool Adopt(System.Diagnostics.Process p) => Members != IntPtr.Zero && AssignProcessToJobObject(Members, p.Handle);
 
         internal ProcessGroup(System.Diagnostics.Process process, IntPtr job, Func<string, bool>? ends)
         {
@@ -216,7 +220,7 @@ public static class ChildProcesses
             if (OperatingSystem.IsWindows())
             {
                 Watch.Remove(this);
-                Learn(Snapshot()); // a last look, for what started since the last
+                Learn(Snap()); // a last look, for what started since the last
             }
             if (_job != IntPtr.Zero) { TerminateJobObject(_job, 1); CloseHandle(_job); _job = IntPtr.Zero; }
             if (Members != IntPtr.Zero)
@@ -231,11 +235,20 @@ public static class ChildProcesses
                 }
                 if (ids.Count > 0)
                 {
-                    var now = Snapshot().ToDictionary(s => s.Id);
+                    // WOR-0417: each member is judged by what its own handle says (start time, exe name), the snapshot
+                    // only giving its parent: on a machine short of commit the snapshot can come back empty even after
+                    // its retries, and a member it didn't list was dropped here, so an orphaned tail -f outlived its session
+                    var now = new Dictionary<int, (int Id, int Parent, string Name)>();
+                    foreach (var s in Snap()) now[s.Id] = s;
                     lock (_seen)
                         foreach (var id in ids)
-                            if (id != _root && !_seen.ContainsKey(id) && now.TryGetValue(id, out var s) && StartTime(id) is { } start)
-                                _seen[id] = (start, s.Parent, s.Name);
+                        {
+                            if (id == _root || _seen.ContainsKey(id)) continue;
+                            if (StartTime(id) is not { } start) continue; // not running any more
+                            var name = now.TryGetValue(id, out var s) ? s.Name : ImagePath(id) is { } exe ? Path.GetFileName(exe) : null;
+                            if (name is null) continue; // nothing says what it is, so nothing says to end it
+                            _seen[id] = (start, now.TryGetValue(id, out s) ? s.Parent : 0, name);
+                        }
                 }
             }
             if (_ends is null) try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch (Exception) { }
