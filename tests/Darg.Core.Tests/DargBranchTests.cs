@@ -479,11 +479,25 @@ public sealed class DargBranchTests : IDisposable
     [Fact]
     public void Git_runs_past_its_time_are_ended()
     {
-        var watch = Stopwatch.StartNew();
-        var r = GitRunner.Run(_dir, TimeSpan.FromSeconds(1), "-c", "alias.wait=!sleep 20", "wait");
+        // WOR-0408: no bound on the whole test's time. It timed seven process starts (git, and sh for each alias), and under
+        // a loaded suite (commit at 89%) those alone took 30 s; nor could a clock see a git left running, since the call
+        // returns at its time either way. What's meant is checked instead: the call gave up at its time, and the git it
+        // started is gone, which it wouldn't be for another 20 s had it not been killed. (The msys sleep under it can
+        // outlive the kill, so only git is looked at.)
+        GitRunner.Processes = [];
+        GitResult r;
+        List<(int Pid, DateTime Start, string[] Args)> processes;
+        try
+        {
+            r = GitRunner.Run(_dir, TimeSpan.FromSeconds(1), "-c", "alias.wait=!sleep 20", "wait");
+            processes = GitRunner.Processes;
+        }
+        finally { GitRunner.Processes = null; }
         Assert.Equal(-1, r.Code);
         Assert.Contains("took over", r.Error);
         Assert.True(r.TimedOut);
+        var git = Assert.Single(processes);
+        Assert.True(Ended(git.Pid, git.Start, TimeSpan.FromSeconds(10)), "the git past its time is still running");
 
         // what a push's credential helper reads is set for that call only
         var env = new Dictionary<string, string> { ["GITRUNNER_TEST_VALUE"] = "for this call" };
@@ -492,7 +506,6 @@ public sealed class DargBranchTests : IDisposable
         Assert.False(said.TimedOut);
         Assert.Equal("for this call", said.Output.Trim());
         Assert.Equal("", GitRunner.Run(_dir, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say").Output.Trim());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"took {watch.Elapsed}");
 
         var ok = GitRunner.Run(_dir, "--version");
         Assert.True(ok.Ok);
@@ -501,6 +514,25 @@ public sealed class DargBranchTests : IDisposable
     }
 
     static GitResult Run(string cwd, params string[] args) => GitRunner.Run(cwd, args);
+
+    /// <summary>Whether process <paramref name="pid"/>, started at <paramref name="start"/>, has ended (or ends within
+    /// <paramref name="within"/>): an id taken by a later process counts as ended.</summary>
+    static bool Ended(int pid, DateTime start, TimeSpan within)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                if (p.HasExited || p.StartTime != start) return true;
+            }
+            catch (ArgumentException) { return true; } // no such process now
+            catch (InvalidOperationException) { return true; }
+            if (clock.Elapsed > within) return false;
+            Thread.Sleep(100);
+        }
+    }
 
     static string Git(string cwd, params string[] args)
     {
