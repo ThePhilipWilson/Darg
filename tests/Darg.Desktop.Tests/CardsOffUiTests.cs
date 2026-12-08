@@ -52,7 +52,7 @@ public class CardsOffUiTests
             Assert.True(slow.OffUi > 0, "the boards were read, off the UI thread");
             Assert.Equal("", app.Crashes());
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", null); }
+        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", Sandbox.FakeSeconds); } // unset, fake claude turns run 60 s (WOR-0396)
     }
 
     /// <summary>Runs an API command and, while it runs, the UI thread's queued work a batch at a time: the answer, and the

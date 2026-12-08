@@ -21,6 +21,20 @@ public static class Sandbox
     /// <summary>Every notification the app raised since the current test began.</summary>
     public static List<Notifier.Notification> Notifications { get; } = [];
 
+    /// <summary>How long a fake claude turn streams by default (FAKE_SECONDS): set once for the process, so a test that
+    /// changes it puts this back. Unset, fake claude's turns run 60 s.</summary>
+    public const string FakeSeconds = "1";
+
+    /// <summary>The fake claude's turn length and hold as the sandbox sets them, put back after every test
+    /// (<see cref="ResetFakeTurnsAttribute"/>, WOR-0396): one test's <c>finally</c> left FAKE_SECONDS unset, and every later
+    /// test in its shard process got 60 s turns and timed out waiting 30 s for one to end, a different set of tests each
+    /// run as the shards' balance moved.</summary>
+    public static void ResetFakeTurns()
+    {
+        Environment.SetEnvironmentVariable("FAKE_SECONDS", FakeSeconds);
+        Environment.SetEnvironmentVariable("FAKE_HOLD", null);
+    }
+
     static bool _done;
     static bool _set;
     static Exception? _failed;
@@ -96,7 +110,7 @@ public static class Sandbox
             File.SetUnixFileMode(gh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         Environment.SetEnvironmentVariable("GH_PATH", gh);
-        Environment.SetEnvironmentVariable("FAKE_SECONDS", "1");
+        Environment.SetEnvironmentVariable("FAKE_SECONDS", FakeSeconds);
         Environment.SetEnvironmentVariable("FAKE_RATE", "4");
         Environment.SetEnvironmentVariable("FAKE_RESULT", "200");
         Environment.SetEnvironmentVariable("FAKE_TOUCH", "0");
