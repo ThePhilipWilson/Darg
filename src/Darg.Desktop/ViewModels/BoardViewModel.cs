@@ -1254,31 +1254,33 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (!force && card.Card.HasBlockers && !InQa(card.Card) && WorkRefusal(card.Id) is null
             && BlockersFresh([card.Card]) is { IsCompleted: false } reading)
             return StartWorkFresh(card, reading);
-        StartWorkNow(card, force);
-        return Task.CompletedTask;
+        return StartWorkNow(card, force);
     }
 
     async Task StartWorkFresh(CardViewModel card, Task reading)
     {
         await reading;
-        StartWorkNow(card, force: false); // asks again whether an agent started on it meanwhile
+        await StartWorkNow(card, force: false); // asks again whether an agent started on it meanwhile
     }
 
-    void StartWorkNow(CardViewModel card, bool force)
+    Task StartWorkNow(CardViewModel card, bool force)
     {
         // WOR-0283: never beside a live agent, a QA one above all (force is for blockers, not this); a tile built before the
         // agent started may still offer the button
-        if (WorkRefusal(card.Id) is { } busy) { _notice = busy; Apply(); return; }
+        if (WorkRefusal(card.Id) is { } busy) { _notice = busy; Apply(); return Task.CompletedTask; }
         // in QA, Work on only gets the result running to try: nothing new is built, so a blocker doesn't hold it
         if (!force && !InQa(card.Card) && OpenBlockers(card.Card) is { Count: > 0 } open)
         {
             _asking = (card.Id, BlockedStart.Question(open));
             card.BlockedAsk = _asking.Value.Text;
-            return;
+            return Task.CompletedTask;
         }
         if (_asking?.Id == card.Id) _asking = null;
         card.BlockedAsk = null;
-        StartWork(card.Card, [], show: false, reload: true, useDefaultFlow: true);
+        // as a batch of one (WOR-0391): the card moved on the pool, then its agent started, then the boards read in a pass off
+        // the UI thread. Moving it and reading its board here held the window 330 ms on a loaded drive, the thread's own work
+        // under 100 ms of it (the read waited on the disk)
+        return Batch(WorkOnAll([card.Card]));
     }
 
     /// <summary>The tile asking whether to start a blocked card (WOR-0173): its id and the question; kept here so a

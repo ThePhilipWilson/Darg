@@ -258,13 +258,15 @@ public sealed class DargApp : IDisposable
     /// <summary><see cref="Api"/>, also saying how long the command itself took (WOR-0307): a command runs on the UI thread,
     /// so for one that finishes in the call (no await on another thread) that is how long it held the window. The time leaves
     /// out the <see cref="Settle"/> after it (a 50 ms wait, every job queued meanwhile and a frame), which isn't the command's.</summary>
-    public async Task<(string Body, long Ms)> ApiTimed(string command, object? args = null)
+    /// <param name="stopped">Run as the clock stops, before the Settle (WOR-0391: to stop a reading taken over the same span).</param>
+    public async Task<(string Body, long Ms)> ApiTimed(string command, object? args = null, Action? stopped = null)
     {
         var server = ArtifactHost.Server ?? throw new InvalidOperationException("The artifact server (and with it the API) didn't start.");
         var parsed = ApiArgs.Parse(JsonSerializer.Serialize(args ?? new { }));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var (status, body) = await server.Api.Call(command, parsed);
         watch.Stop();
+        stopped?.Invoke();
         if (status != 200) throw new InvalidOperationException($"{command}: {status} {body}");
         await Settle();
         return (body, watch.ElapsedMilliseconds);

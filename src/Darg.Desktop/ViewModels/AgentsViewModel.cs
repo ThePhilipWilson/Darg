@@ -1743,19 +1743,25 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (id is not null) Id = id;
         // its first session's disk work starts on the pool now, so Begin finds it done (WOR-0318, WOR-0342)
         _args = args?.ToList() ?? [];
-        _prepared = PrepareLaunch(cwd, prepared, mcp, argsLater, [.. _args], spare is not null, noHooks: false);
+        // named in parts (WOR-0391: one Agents.New held the UI a second under load, Begin 5 ms of it, and nothing said where)
+        using (StallWatch.Shared.Section("Agent.Prepare"))
+            _prepared = PrepareLaunch(cwd, prepared, mcp, argsLater, [.. _args], spare is not null, noHooks: false);
         if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
         McpArgs = mcp;
         _takeSpare = spare;
         _firstClock = new AgentTimings(Id); // from now, so the model pick counts in its first turn (WOR-0206)
         Cwd = cwd;
         CardId = cardId;
-        NameDefaultModelSoon(cwd); // no settings file read here (WOR-0318, WOR-0342)
-        _mode = AgentChoices.NewAgentMode; // saved with it, so a resume stays in Auto too
-        ShowMode(_mode);
+        using (StallWatch.Shared.Section("Agent.Model"))
+        {
+            NameDefaultModelSoon(cwd); // no settings file read here (WOR-0318, WOR-0342)
+            _mode = AgentChoices.NewAgentMode; // saved with it, so a resume stays in Auto too
+            ShowMode(_mode);
+        }
         var visible = shown ?? prompt;
         Name = name ?? (visible.Length > 40 ? visible[..40].TrimEnd() + "…" : visible);
-        Items.Add(new UserItem(visible));
+        using (StallWatch.Shared.Section("Agent.FirstItem")) Items.Add(new UserItem(visible));
+        using var starting = StallWatch.Shared.Section("Agent.Starting");
         if (profile is null && _slot is null) Begin(prompt, resume: false);
         else StartOnProfile(profile ?? ProfilePicking.Of(Task.FromResult<ProfilePick?>(null)), prompt);
     }

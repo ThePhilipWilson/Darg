@@ -24,6 +24,64 @@ public class ReportReadingTests
         public void Dispose() => ReportCache.Opened -= Add;
     }
 
+    /// <summary>How long a command held the UI thread (WOR-0391): the longest wait, while it ran, for a probe posted to the
+    /// UI thread from another thread every few ms, which is how long a click or a frame would have waited. With it, each
+    /// section the UI thread ran and the thread's own CPU time, so a hold over the cap says whether Darg's code took it or
+    /// the thread was kept waiting (a file read on a loaded drive, the machine busy).</summary>
+    sealed class UiHold : IDisposable
+    {
+        readonly int _thread = Environment.CurrentManagedThreadId;
+        readonly ConcurrentQueue<(string Path, double Ms)> _sections = new();
+        readonly TimeSpan _cpuAt = ThreadCpu();
+        readonly CancellationTokenSource _stop = new();
+        TimeSpan _cpu;
+        long _longestTicks;
+        public double LongestMs => TimeSpan.FromTicks(Interlocked.Read(ref _longestTicks)).TotalMilliseconds;
+
+        public UiHold()
+        {
+            StallWatch.Shared.SectionTimed += Add;
+            new Thread(Probe) { IsBackground = true, Name = "UiHold probe" }.Start();
+        }
+
+        void Probe()
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                var posted = System.Diagnostics.Stopwatch.StartNew();
+                var ran = new ManualResetEventSlim();
+                Dispatcher.UIThread.Post(() => { Note(posted.Elapsed); ran.Set(); }, DispatcherPriority.Send);
+                // a probe the UI thread hasn't reached when the command ends still counts what it waited
+                while (!ran.Wait(5)) { Note(posted.Elapsed); if (_stop.IsCancellationRequested) return; }
+                Thread.Sleep(2);
+            }
+        }
+
+        void Note(TimeSpan waited)
+        {
+            if (_stop.IsCancellationRequested) return;
+            long was;
+            while (waited.Ticks > (was = Interlocked.Read(ref _longestTicks)) && Interlocked.CompareExchange(ref _longestTicks, waited.Ticks, was) != was) { }
+        }
+
+        void Add(string path, double ms) { if (Environment.CurrentManagedThreadId == _thread) _sections.Enqueue((path, ms)); }
+        public void Stop()
+        {
+            _cpu = ThreadCpu() - _cpuAt;
+            _stop.Cancel();
+            StallWatch.Shared.SectionTimed -= Add;
+        }
+        public void Dispose() { _stop.Cancel(); StallWatch.Shared.SectionTimed -= Add; }
+        public override string ToString() => $"longest hold {LongestMs:0} ms; UI thread CPU {_cpu.TotalMilliseconds:0} ms; sections: " +
+            string.Join("; ", _sections.Select(s => $"{s.Path} {s.Ms:0.#} ms"));
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
+        static TimeSpan ThreadCpu() => OperatingSystem.IsWindows() && GetThreadTimes(GetCurrentThread(), out _, out _, out var k, out var u)
+            ? TimeSpan.FromTicks(k + u) : TimeSpan.Zero;
+    }
+
     static void Write(string folder, string name, string card, DateTime at) =>
         File.WriteAllText(Path.Combine(folder, name), $"---\ncard: {card}\ntitle: {card} work\nagent: 0000000000\ncommits: \n" +
                                                      $"date: {at:yyyy-MM-dd HH:mm}\nread: true\n---\n\n## Asked\n\nIt.\n\n## Done\n\nDone.\n\n## Left\n\nNone\n");
@@ -64,20 +122,24 @@ public class ReportReadingTests
         // a cold cache, as when the app has just started
         foreach (var f in Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddSeconds(-30));
         opens.Clear();
-        var (_, heldMs) = await app.ApiTimed("work-on", new { project = "proj", card = phone.Id, force = true });
+        using var hold = new UiHold();
+        var (_, heldMs) = await app.ApiTimed("work-on", new { project = "proj", card = phone.Id, force = true }, hold.Stop);
         await app.Until(() => app.Prompts().Any(p => p.Contains(phone.Id)), "the card agent's prompt");
 
         var prompt = app.Prompts().First(p => p.Contains(phone.Id));
         Assert.Contains($"- {scaffold.Id}: the scaffold (QA Ready, cleared). Its newest report: {Path.GetFullPath(newest).Replace('\\', '/')}", prompt);
         Assert.Contains($"- {api.Id}: the API (QA Ready, cleared). It has no report yet.", prompt);
         var onUi = opens.Seen.Where(o => o.OnUi).Select(o => o.File).Distinct().Order(StringComparer.Ordinal).ToList();
-        // the blocker's two reports and nothing else: before WOR-0228 every report in the folder and its archive was read here
-        Assert.Equal([Path.GetFileName(newest), older], onUi.OrderByDescending(f => f.EndsWith("-qa.md")));
-        // the command runs on the UI thread (with force it never awaits), so its own time is how long it held the window.
-        // WOR-0307: this timed app.Api, whose Settle after it (a 50 ms wait, the board reload and agent events queued
-        // meanwhile, a frame) was 100 to 160 ms of the 203 to 396 ms it failed with; the rest was claude's Process.Start
-        // (40 to 130 ms), now started off the UI thread
-        Assert.True(heldMs < 200, $"work-on held the UI {heldMs} ms");
+        // the blocker's reports and nothing else: before WOR-0228 every report in the folder and its archive was read here.
+        // Not always both (WOR-0391): work-on awaits the card's move on the pool, and the Reports list's reload, set off by the
+        // write times changed above, may have read the older one into the cache off the UI thread meanwhile
+        Assert.Subset(new HashSet<string>([Path.GetFileName(newest), older]), onUi.ToHashSet());
+        // WOR-0391: work-on moves the card on the pool and the boards are read in a pass off the UI thread, awaited by the
+        // command, so its own time isn't how long it held the window: the probe's longest wait is. Before, the card's move and
+        // a read of its board ran here, and that read waited 330 ms on a loaded drive (459 and 496 ms held, the UI thread's
+        // own CPU under 100 ms of it). The Settle after the command isn't counted (WOR-0307); claude's Process.Start is off
+        // the UI thread
+        Assert.True(hold.LongestMs < 200, $"work-on held the UI {hold.LongestMs:0} ms (the command took {heldMs} ms). {hold}");
     }
 
     [AvaloniaFact]
