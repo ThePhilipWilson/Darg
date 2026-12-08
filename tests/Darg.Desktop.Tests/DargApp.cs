@@ -356,10 +356,33 @@ public sealed class DargApp : IDisposable
                     _ => item.GetType().Name + ": " + item.GetType().GetProperty("Text")?.GetValue(item),
                 }, 200));
         }
+        // WOR-0396: an agent "Starting…" past a 30 s wait under load is either waiting on pool work (its launch's disk work,
+        // its process start) or on a claude process slow to come up; agents.log's steps and the pool's delay tell them apart
+        try
+        {
+            var log = Path.Combine(Home, "agents.log");
+            if (File.Exists(log))
+            {
+                s.AppendLine("agents.log (last 12):");
+                foreach (var line in File.ReadLines(log).TakeLast(12)) s.AppendLine("  " + Clip(line, 160));
+            }
+        }
+        catch (IOException) { }
+        s.AppendLine(PoolText());
         s.AppendLine("fake claude log:");
         foreach (var c in ClaudeCalls()) s.AppendLine($"  {c["kind"]} pid {c["pid"]}: {Clip((string?)c["text"] ?? "", 120)}");
         if (Crashes() is { Length: > 0 } crash) s.AppendLine("crash.log:" + Environment.NewLine + crash);
         return s.ToString();
+    }
+
+    /// <summary>The thread pool as a timeout finds it (WOR-0396): its threads, the work waiting for one, and how long a new
+    /// work item waited to run (up to 5 s), so a wait that ran out on a starved pool says so.</summary>
+    internal static string PoolText()
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var ran = Task.Run(() => waited.Elapsed);
+        var delay = ran.Wait(TimeSpan.FromSeconds(5)) ? $"{ran.Result.TotalMilliseconds:0} ms" : "over 5 s";
+        return $"pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} items waiting, a new item ran after {delay}";
     }
 
     static string Clip(string text, int length)
