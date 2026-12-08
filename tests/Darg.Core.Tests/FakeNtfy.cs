@@ -48,6 +48,10 @@ public sealed class FakeNtfy : IDisposable
     public string[] DeletedSnapshot() { lock (Deleted) return [.. Deleted]; }
     public int StreamCount { get { lock (Streams) return Streams.Count; } }
 
+    readonly TaskCompletionSource<string> _streamOpened = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>The first stream's path and query, once its "open" line is written, so a reply sent after it reaches it.</summary>
+    public Task<string> StreamOpened => _streamOpened.Task;
+
     async Task Loop()
     {
         while (!_stop.IsCancellationRequested)
@@ -83,6 +87,7 @@ public sealed class FakeNtfy : IDisposable
                 lock (Streams) Streams.Add(req.Url.PathAndQuery);
                 ctx.Response.SendChunked = true;
                 await Write(ctx.Response, "{\"id\":\"open1\",\"event\":\"open\"}\n");
+                _streamOpened.TrySetResult(req.Url.PathAndQuery);
                 while (await _replies.Reader.WaitToReadAsync(_stop.Token))
                     while (_replies.Reader.TryRead(out var line)) await Write(ctx.Response, line + "\n");
             }

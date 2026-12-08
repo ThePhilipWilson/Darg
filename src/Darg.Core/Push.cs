@@ -265,6 +265,9 @@ public sealed class PushClient : IDisposable
     /// <summary>How long to wait before reconnecting a dropped stream (the tests shorten it).</summary>
     public TimeSpan Retry { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long a publish or delete may take (15 s; a test on a loaded machine lengthens it, WOR-0410).</summary>
+    public TimeSpan RequestTimeout { get => _http.Timeout; init => _http.Timeout = value; }
+
     public PushClient(PushConfig config, PushStore store) { _config = config; _store = store; }
 
     public PushStore Store => _store;

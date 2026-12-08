@@ -158,20 +158,21 @@ public class PushTests : IDisposable
     {
         using var ntfy = new FakeNtfy();
         var store = new PushStore(_dir);
-        using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, store) { Retry = TimeSpan.FromMilliseconds(100) };
-        var answers = new List<PushAnswer>();
-        client.Answered += a => { lock (answers) answers.Add(a); };
+        // WOR-0410: with the CPU at 100% from other suites this failed in 17 s, past the client's 15 s publish timeout
+        // and the old 5 s waits; each wait here is on the event it means, with a minute's room
+        using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, store)
+        { Retry = TimeSpan.FromMilliseconds(100), RequestTimeout = Loaded };
+        var answered = new TaskCompletionSource<PushAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Answered += a => answered.TrySetResult(a);
         client.Listen();
 
         Assert.Null(await client.SendDecision("proj", "Proj", "C-9", "Ship", Four));
         var sent = Assert.Single(ntfy.Snapshot());
         var yes = sent["actions"]![0]!["body"]!.ToString();
-        await Until(() => ntfy.StreamCount > 0);
-        Assert.StartsWith("/darg-t-reply/json", ntfy.Streams[0]);
+        Assert.StartsWith("/darg-t-reply/json", await Within(ntfy.StreamOpened, "the reply stream to open"));
 
         var id = ntfy.Reply(yes);
-        await Until(() => { lock (answers) return answers.Count > 0; });
-        Assert.Equal("Yes", answers.Single().Label);
+        Assert.Equal("Yes", (await Within(answered.Task, "the tap to be answered")).Label);
         Assert.Equal(id, new PushStore(_dir).Since); // a restart reads on from here
 
         // a second decision answered on the desktop: buttons dead, notification deleted
@@ -192,9 +193,12 @@ public class PushTests : IDisposable
         Assert.Equal(why, problem);
     }
 
-    static async Task Until(Func<bool> condition)
+    /// <summary>Room for a step on a machine whose CPU other test processes hold (WOR-0410).</summary>
+    static readonly TimeSpan Loaded = TimeSpan.FromSeconds(60);
+
+    static async Task<T> Within<T>(Task<T> task, string what)
     {
-        for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
-        Assert.True(condition());
+        try { return await task.WaitAsync(Loaded); }
+        catch (TimeoutException) { throw new Xunit.Sdk.XunitException($"Waited {Loaded.TotalSeconds:0} s for {what}"); }
     }
 }
