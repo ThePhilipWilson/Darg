@@ -45,8 +45,8 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal(("s1", "hi"), (list[1].SessionId, list[1].Items[0].Text));
         Assert.Equal(["--add-dir", "x"], list[0].Args);
         AgentStore.Delete(_dir, "a");
-        // Delete waits UiIo.Wait (150 ms) for the folder delete on the pool and goes on without it; on a machine loaded
-        // with other suites the pool can take longer to start it (WOR-0356), so what's asserted is that it goes
+        // Delete returns before its folder delete lands (WOR-0373), and on a machine loaded with other suites that can take
+        // a while (WOR-0356), so what's asserted is that it goes
         Eventually(() => AgentStore.List(_dir).Count == 1, "the deleted agent to leave the list");
         Assert.Single(AgentStore.List(_dir));
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp", SearchOption.AllDirectories));
@@ -271,6 +271,29 @@ public sealed class AgentStoreTests : IDisposable
             Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder stayed after the file was let go");
         }
         finally { holder.Dispose(); }
+    }
+
+    [Fact] // WOR-0328: on a starved pool a Task.Run writer or delete got no thread within Flush's 10 s (PathTokensTests saw no file)
+    public void The_writer_and_a_delete_run_on_threads_of_their_own_not_the_pool()
+    {
+        var gone = AgentStore.PathOf(_dir, "gone");
+        var saved = AgentStore.PathOf(_dir, "saved");
+        AgentStore.Save(_dir, new AgentRecord { Id = "gone" });
+        var onPool = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var ran = new System.Collections.Concurrent.ConcurrentBag<string>();
+        AgentStore.BeforeWrite = p => { if (p == saved) { ran.Add("write"); if (Thread.CurrentThread.IsThreadPoolThread) onPool.Add("write"); } };
+        AgentStore.BeforeDelete = p => { if (p == gone) { ran.Add("delete"); if (Thread.CurrentThread.IsThreadPoolThread) onPool.Add("delete"); } };
+        try
+        {
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "saved" });
+            AgentStore.Delete(_dir, "gone");
+            AgentStore.Flush();
+        }
+        finally { AgentStore.BeforeWrite = null; AgentStore.BeforeDelete = null; }
+        Assert.Equal(["delete", "write"], ran.Order());
+        Assert.Empty(onPool);
+        Assert.True(File.Exists(saved));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(gone)));
     }
 
     [Fact]

@@ -353,9 +353,9 @@ public static class AgentStore
     }
 
     /// <summary><see cref="Delete"/> done on the calling thread, returning once the folder is gone (or its tries are spent).
-    /// Never from the UI thread. WOR-0372: the start-up migration's chat moves used Delete, whose folder delete waits for a
-    /// pool thread; with the pool starved (a loaded machine, a full test run) none came within FlushDeletes' 10 s, and
-    /// <c>~bench</c> was left behind still holding the old chat folders.</summary>
+    /// Never from the UI thread. WOR-0372: the start-up migration's chat moves used Delete, whose folder delete then waited
+    /// for a pool thread; with the pool starved (a loaded machine, a full test run) none came within FlushDeletes' 10 s, and
+    /// <c>~bench</c> was left behind still holding the old chat folders. (Delete has its own thread since WOR-0373.)</summary>
     public static void DeleteNow(string folder, string id)
     {
         var path = PathOf(folder, id);
@@ -488,7 +488,10 @@ public static class AgentStore
         Waiting[path] = (r, tokens, folder);
         if (_writing) return;
         _writing = true;
-        _writer = Task.Run(WriteWaiting);
+        // a thread of its own, as Delete's folder delete has (WOR-0373), not the pool (WOR-0328): with the pool starved (a
+        // machine 86 to 97% committed, a full test run beside other suites) a Task.Run writer got no thread within Flush's
+        // 10 s, so Flush came back with the save unwritten. It runs once per burst of saves, so a thread each costs little.
+        _writer = Task.Factory.StartNew(WriteWaiting, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     static PathTokens Tokens(string folder)
