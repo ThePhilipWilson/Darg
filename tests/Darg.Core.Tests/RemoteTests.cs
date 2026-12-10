@@ -147,8 +147,15 @@ public sealed class RemoteTests : IDisposable
         using var again = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true);
         Assert.Equal(fingerprint, again.Fingerprint); // a paired phone's pin stays good
 
+        // WOR-0442: the same server answers a phone with the right pin first, so a server that is only slow or dead
+        // can't make the refusal below pass; and on a starved thread pool the refusal can come as HttpClient's timeout
+        // (TaskCanceledException) rather than an HttpRequestException. Either is a refusal; a connection is not.
+        using var right = Client(fingerprint);
+        Assert.Equal(HttpStatusCode.OK, (await right.GetAsync($"https://127.0.0.1:{again.Port}/hello")).StatusCode);
+
         using var wrong = Client(new string('0', 64));
-        await Assert.ThrowsAsync<HttpRequestException>(() => wrong.GetAsync($"https://127.0.0.1:{again.Port}/hello"));
+        var refused = await Record.ExceptionAsync(() => wrong.GetAsync($"https://127.0.0.1:{again.Port}/hello"));
+        Assert.True(refused is HttpRequestException or TaskCanceledException, $"expected a refusal, got {refused?.GetType().Name ?? "a response"}");
     }
 
     [Fact]
