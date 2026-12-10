@@ -5,6 +5,10 @@ namespace Darg.Core.Tests;
 /// <summary>LEA-0004: the leaving check's wait step, over a list of agents the test changes as it goes.</summary>
 public sealed class LeavingWaitTests
 {
+    /// <summary>A limit long enough that a wait ending well short of it can only have been ended by what the test
+    /// checks, however starved the pool is.</summary>
+    static readonly TimeSpan Long = TimeSpan.FromMinutes(5);
+
     static LeavingAgent Agent(LeavingAgentState state, string id = "a1") => new(id, "Engineer", state, "LEA-0004", "D:/code/Site");
 
     [Fact]
@@ -24,12 +28,12 @@ public sealed class LeavingWaitTests
         var reads = 0;
         var seen = new List<IReadOnlyList<LeavingAgent>>();
         IReadOnlyList<LeavingAgent> Agents() => ++reads < 3 ? [Agent(LeavingAgentState.Working)] : [];
-        var r = await LeavingWait.Run(Agents, TimeSpan.FromSeconds(30), changed: seen.Add);
+        var r = await LeavingWait.Run(Agents, Long, changed: seen.Add);
         Assert.True(r.TurnsEnded);
         Assert.Empty(r.Agents);
         Assert.Single(seen);
         Assert.Empty(seen[0]);
-        Assert.True(r.Waited < TimeSpan.FromSeconds(10));
+        Assert.True(r.Waited < Long / 4, $"waited {r.Waited}"); // WOR-0413: as the stop test's bound
     }
 
     [Fact]
@@ -39,7 +43,7 @@ public sealed class LeavingWaitTests
         Assert.True(r.GaveUp);
         Assert.False(r.TurnsEnded);
         Assert.True(r.Waited >= TimeSpan.FromMilliseconds(600));
-        Assert.True(r.Waited < TimeSpan.FromSeconds(5));
+        Assert.True(r.Waited < Long / 4, $"waited {r.Waited}"); // WOR-0413: a starved pool took this to 9 s
         Assert.Equal("a1", Assert.Single(r.StillWorking).Id);
         Assert.Equal($"Waited {LeavingWait.Say(r.Waited)} and Engineer on LEA-0004 in Site is still mid-turn; leaving anyway ends that turn unfinished.", r.Sentence);
     }
@@ -54,13 +58,16 @@ public sealed class LeavingWaitTests
     [Fact]
     public async Task Stopping_the_wait_returns_without_throwing()
     {
+        // WOR-0413: the stop's timer and the wait's own delays run on the pool, which a loaded suite starves for
+        // seconds at a time (this failed at 5 s beside six other pool-bound tests). What shows the stop ended it is
+        // Stopped and a wait far short of the limit, so the bound is a fraction of a limit no starvation reaches.
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var r = await LeavingWait.Run(() => [Agent(LeavingAgentState.Working), Agent(LeavingAgentState.Working, "a2")], TimeSpan.FromMinutes(5), stop.Token);
+        var r = await LeavingWait.Run(() => [Agent(LeavingAgentState.Working), Agent(LeavingAgentState.Working, "a2")], Long, stop.Token);
         Assert.True(r.Stopped);
         Assert.False(r.GaveUp);
         Assert.Null(r.Sentence);
         Assert.Equal(2, r.StillWorking.Count);
-        Assert.True(r.Waited < TimeSpan.FromSeconds(5));
+        Assert.True(r.Waited < Long / 4, $"waited {r.Waited}");
     }
 
     [Fact]
