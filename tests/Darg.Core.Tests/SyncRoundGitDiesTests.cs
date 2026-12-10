@@ -61,6 +61,26 @@ public sealed class SyncRoundGitDiesTests : IDisposable
         Assert.Null(_m.OnRemote(TwoMachines.Side.Card("SYN-0001", "Made here")));
     }
 
+    /// <summary>WOR-0449: a fetch or push whose git died at its start read as the end of the round (CantPush with a blank
+    /// reason, or Offline once a hung start was ended at its time limit); it is now run again after a pause.</summary>
+    [Theory]
+    [InlineData("fetch")]
+    [InlineData("push")]
+    public void A_fetch_or_push_that_dies_once_is_run_again_and_the_round_goes(string command)
+    {
+        Pc.Write(TwoMachines.Side.Card("SYN-0001", "Made here"), "a card");
+        Assert.Equal(SyncKind.Synced, Pc.Round().State.Kind); // the remote has the branch, so the next round fetches
+        Pc.Write(TwoMachines.Side.Card("SYN-0002", "And this"), "a card");
+        Die(command, 1);
+
+        SyncResult r;
+        using (GitRunner.UseGit(_git)) using (SyncRound.UseGit(_git)) r = Pc.Round();
+
+        Assert.Equal(SyncKind.Synced, r.State.Kind);
+        Assert.True(r.Pushed, r.State.Text);
+        Assert.NotNull(_m.OnRemote(TwoMachines.Side.Card("SYN-0002", "And this")));
+    }
+
     [Fact]
     public void A_mass_delete_is_never_committed_when_the_guards_git_diff_dies()
     {

@@ -126,7 +126,7 @@ public static class SyncRound
         var met = new List<SyncConflict>();
         for (var attempt = 0; ; attempt++)
         {
-            var fetch = Repo.TalkVia(f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
+            var fetch = Talk(f, url, r, "fetch", "--quiet", "--no-tags", r.Remote,
                 $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
             var remoteHasIt = fetch.Code == 0;
             if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
@@ -144,7 +144,7 @@ public static class SyncRound
             // counted once here and handed on: a round's every git process costs ~0.1 s idle and far more on a loaded machine (WOR-0360)
             if (remoteHasIt && Ahead(r) == 0) return new(State(SyncKind.Synced, r, ahead: 0), committed, pulled, met, false);
             // as Repo.Push pushes, never forced, to the URL read above
-            var push = Repo.TalkVia(f, url, r.Account, r.NetworkWait, "push", "--porcelain", r.Remote, $"refs/heads/{r.Branch}:refs/heads/{r.Branch}");
+            var push = Talk(f, url, r, "push", "--porcelain", r.Remote, $"refs/heads/{r.Branch}:refs/heads/{r.Branch}");
             var outcome = LeavingCheck.Outcome(push);
             if (outcome == LeavingCheck.PushOutcome.Pushed)
             {
@@ -155,6 +155,27 @@ public static class SyncRound
             if (outcome == LeavingCheck.PushOutcome.Behind && attempt == 0) continue; // the other machine pushed meanwhile
             return new(Failed(r, push), committed, pulled, met, false);
         }
+    }
+
+    /// <summary>A fetch or push, run again when git never answered (WOR-0449): a start Windows refused for want of memory is
+    /// tried after each of <see cref="StartFailure.Pauses"/>, a git held past <see cref="SyncRequest.NetworkWait"/> (the
+    /// hard-error box of WOR-0383, which made a loaded suite's round read Offline) once more after <see cref="DiedRetry"/>.
+    /// Both are safe to repeat: a fetch only reads, a push is never forced and a second one of what the first sent sends nothing.</summary>
+    static GitReply Talk(string f, string url, SyncRequest r, params string[] args)
+    {
+        var reply = Repo.TalkVia(f, url, r.Account, r.NetworkWait, args);
+        if (reply.TimedOut)
+        {
+            Thread.Sleep(DiedRetry);
+            return Repo.TalkVia(f, url, r.Account, r.NetworkWait, args);
+        }
+        foreach (var pause in StartFailure.Pauses)
+        {
+            if (!StartFailure.Is(reply.Code, reply.Output, reply.Error)) break;
+            Thread.Sleep(pause);
+            reply = Repo.TalkVia(f, url, r.Account, r.NetworkWait, args);
+        }
+        return reply;
     }
 
     /// <summary>The state after a fetch or push that failed: offline for a network failure, else can't push with git's reason.</summary>

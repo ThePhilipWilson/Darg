@@ -85,12 +85,16 @@ public sealed class RepoGitHeldTests : IDisposable
     public void A_git_that_keeps_dying_is_tried_after_each_pause_and_answers_nothing()
     {
         Rule("log", "die", 9);
-
+        List<string[]> started;
+        // WOR-0449: counted at the start in GitRunner, not in the fake's calls.log: under load the fake's own start (cmd, then
+        // python) fails too, before it writes its line, so calls.log held 2 where 4 runs were made
         List<Commit> log;
-        using (GitRunner.UseGit(_git)) log = Repo.Log(ThisRepo(), 3);
+        GitRunner.Started = [];
+        try { using (GitRunner.UseGit(_git)) log = Repo.Log(ThisRepo(), 3); }
+        finally { started = GitRunner.Started; GitRunner.Started = null; }
 
         Assert.Empty(log);
-        Assert.Equal(1 + StartFailure.Pauses.Length, Calls("log")); // WOR-0395: a commit spike can outlast one second
+        Assert.Equal(1 + StartFailure.Pauses.Length, started.Count(a => a.Contains("log"))); // WOR-0395: a commit spike can outlast one second
     }
 
     [Fact]
