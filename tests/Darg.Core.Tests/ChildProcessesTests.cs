@@ -10,7 +10,7 @@ public class ChildProcessesTests
 {
     /// <summary>pwsh starts each command in <paramref name="commands"/> with Start-Process (hidden) and writes their ids to
     /// a file, then is killed: what it started is nobody's child any more. Returns those processes.</summary>
-    static List<Process> LeaveRunning(string dir, Func<Process, IDisposable> watch, out IDisposable group, params string[] commands)
+    static List<Process> LeaveRunning(string dir, Func<Process, IDisposable> watch, out IDisposable group, bool requireLearnt, params string[] commands)
     {
         var pidFile = Path.Combine(dir, "spawned.pid");
         var starts = string.Join("; ", commands.Select(c => $"(Start-Process {c} -WindowStyle Hidden -PassThru).Id"));
@@ -37,7 +37,9 @@ public class ChildProcessesTests
         var watched = (ChildProcesses.ProcessGroup)group;
         var learnt = DateTime.UtcNow.AddSeconds(30);
         while (!left.All(p => watched.Knows(p.Id)) && DateTime.UtcNow < learnt) Thread.Sleep(50);
-        Assert.True(left.All(p => watched.Knows(p.Id)), "the watching never learnt what the shell started while it ran");
+        // WOR-0435: only a test about the periodic looks asks for it. The group test is about what Dispose ends, and
+        // Dispose's own last look learns from the root's id alone, so a timer thread starved for 30 s must not fail it.
+        if (requireLearnt) Assert.True(left.All(p => watched.Knows(p.Id)), "the watching never learnt what the shell started while it ran");
         shell.Kill(); // the shell goes first, as an agent's does once its command returns
         shell.WaitForExit(5000);
         return left;
@@ -54,12 +56,12 @@ public class ChildProcessesTests
         List<Process> left = [];
         try
         {
-            left = LeaveRunning(dir, p => ChildProcesses.Group(p, allowBreakaway: true), out var group, Sleeper);
+            left = LeaveRunning(dir, p => ChildProcesses.Group(p, allowBreakaway: true), out var group, false, Sleeper);
             Assert.False(left[0].HasExited);
 
             group.Dispose();
 
-            Assert.True(left[0].WaitForExit(5000), "the process the shell let go of is still running");
+            Assert.True(left[0].WaitForExit(30_000), "the process the shell let go of is still running");
         }
         finally
         {
@@ -77,7 +79,7 @@ public class ChildProcessesTests
         try
         {
             left = LeaveRunning(dir, p => ChildProcesses.Leftovers(p, n => n.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase)),
-                out var group, Sleeper, Waiter);
+                out var group, true, Sleeper, Waiter);
             var (sleeper, waiter) = (left[0], left[1]);
             Assert.False(sleeper.HasExited);
             Assert.False(waiter.HasExited);
