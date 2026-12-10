@@ -27,7 +27,9 @@ public class RunningOnTests
         return r;
     }
 
-    static string Clock(DateTimeOffset t) => t.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    // As Machines.RunningOn says it: the weekday too when the turn began before today (a test run just after midnight).
+    static string Clock(DateTimeOffset t) => t.ToLocalTime().ToString(
+        t.ToLocalTime().Date == DateTime.Today ? "HH:mm" : "ddd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     static int Resumes(DargApp app, string session) =>
         app.ClaudeCalls().Count(c => (string?)c["kind"] == "start" && c["args"]!.AsArray().Select(a => (string?)a).ToList() is var args
