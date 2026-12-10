@@ -41,8 +41,11 @@ public sealed class RepoGitHeldTests : IDisposable
     {
         Rule("log", "hang", 1);
 
+        // WOR-0441: a repo of three commits made here, not this checkout: the rerun gets the same 15 s as the held run,
+        // and `git log` on this checkout (worktrees nested in it) outran it under a loaded suite, answering 0 commits.
+        var repo = SmallRepo(3);
         List<Commit> log;
-        using (GitRunner.UseGit(_git, wait: TimeSpan.FromSeconds(15))) log = Repo.Log(ThisRepo(), 3);
+        using (GitRunner.UseGit(_git, wait: TimeSpan.FromSeconds(15))) log = Repo.Log(repo, 3);
 
         Assert.Equal(3, log.Count);
         Assert.Equal(2, Calls("log"));
@@ -50,11 +53,14 @@ public sealed class RepoGitHeldTests : IDisposable
 
     /// <summary>A repo of one commit made here (WOR-0429): <c>git status --untracked-files=all</c> on this whole checkout,
     /// worktrees nested in it and all, outran the 30 s limit on a loaded machine, so the count of runs was 3, not 2.</summary>
-    string SmallRepo()
+    string SmallRepo(int commits = 1)
     {
         var repo = Path.Combine(_dir, "small");
         Directory.CreateDirectory(repo);
-        foreach (var args in new[] { new[] { "init", "-q", "-b", "main" }, new[] { "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first" } })
+        var steps = new List<string[]> { new[] { "init", "-q", "-b", "main" } };
+        for (var i = 1; i <= commits; i++)
+            steps.Add(new[] { "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", $"commit {i}" });
+        foreach (var args in steps)
         {
             var r = GitRunner.Run(repo, TimeSpan.FromMinutes(2), args);
             Assert.Equal(0, r.Code);
