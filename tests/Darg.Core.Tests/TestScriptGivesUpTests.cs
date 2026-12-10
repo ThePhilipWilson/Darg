@@ -85,11 +85,8 @@ public sealed class TestScriptGivesUpTests : IDisposable
         psi.Environment["LOCALAPPDATA"] = Path.Combine(_dir, "localappdata");
         psi.Environment["DARG_TEST_SLOTS"] = "1";
         foreach (var (k, v) in env) psi.Environment[k] = v;
-        using var p = Process.Start(psi)!;
-        var err = p.StandardError.ReadToEndAsync();
-        var out_ = p.StandardOutput.ReadToEnd();
-        Assert.True(p.WaitForExit(60_000), "the script didn't give up");
-        return (p.ExitCode, out_ + err.Result);
+        var (out_, err, code) = BoundedGit.Run(psi, "the test script, which should have given up", TimeSpan.FromSeconds(60));
+        return (code, out_ + err);
     }
 
     static string RepoRoot()

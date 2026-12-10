@@ -60,10 +60,8 @@ public sealed class QrCodeTests(ITestOutputHelper output)
         var psi = new ProcessStartInfo(python) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.ArgumentList.Add("-I"); psi.ArgumentList.Add("-c"); psi.ArgumentList.Add(script);
         foreach (var f in files) psi.ArgumentList.Add(f);
-        using var p = Process.Start(psi)!;
-        var lines = p.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var err = p.StandardError.ReadToEnd();
-        p.WaitForExit();
+        var (stdout, err, _) = BoundedGit.Run(psi, "the QR decode script");
+        var lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.True(lines.Length == texts.Count, err);
         for (var i = 0; i < texts.Count; i++)
             Assert.Equal(texts[i], JsonSerializer.Deserialize<string>(lines[i]));

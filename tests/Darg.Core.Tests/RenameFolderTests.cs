@@ -86,23 +86,14 @@ public sealed class RenameFolderTests : IDisposable
         var psi = new ProcessStartInfo("pwsh") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _dir,
             RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-File", script }.Concat(args)) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var err = p.StandardError.ReadToEndAsync();
-        var out_ = p.StandardOutput.ReadToEnd();
-        Assert.True(p.WaitForExit(120_000), "the script didn't finish");
-        return (p.ExitCode, out_ + err.Result);
+        var (out_, err, code) = BoundedGit.Run(psi, "the rename script", TimeSpan.FromSeconds(120));
+        return (code, out_ + err);
     }
 
     static string Git(string dir, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        psi.ArgumentList.Add("-C"); psi.ArgumentList.Add(dir);
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var err = p.StandardError.ReadToEndAsync();
-        var out_ = p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        Assert.True(p.ExitCode == 0, $"git {string.Join(' ', args)} in {dir}: {err.Result}");
+        var (out_, err, code) = BoundedGit.Git(null, args, before: new[] { "-C", dir });
+        Assert.True(code == 0, $"git {string.Join(' ', args)} in {dir}: {err}");
         return out_;
     }
 

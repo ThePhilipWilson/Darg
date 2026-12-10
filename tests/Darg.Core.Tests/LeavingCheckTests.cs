@@ -251,12 +251,7 @@ public sealed class LeavingCheckTests
 
     static void Git(string cwd, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        p.StandardOutput.ReadToEnd();
-        var err = p.StandardError.ReadToEnd();
-        p.WaitForExit();
-        Assert.True(p.ExitCode == 0, $"git {string.Join(' ', args)}: {err}");
+        var (_, err, code) = BoundedGit.Git(cwd, args);
+        Assert.True(code == 0, $"git {string.Join(' ', args)}: {err}");
     }
 }

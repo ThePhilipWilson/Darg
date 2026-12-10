@@ -185,14 +185,9 @@ public sealed class PlanCommitsTests : IDisposable
 
     static string Git(string cwd, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEnd();
-        var error = p.StandardError.ReadToEnd();
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
-        return output;
+        var (o, e, code) = BoundedGit.Git(cwd, args, before: null);
+        if (code != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {e}");
+        return o;
     }
 
     public void Dispose()

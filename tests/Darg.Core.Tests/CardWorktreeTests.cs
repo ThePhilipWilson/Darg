@@ -187,11 +187,8 @@ public sealed class CardWorktreeTests : IDisposable
 
     static string Git(string cwd, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false" }.Concat(args)) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var o = p.StandardOutput.ReadToEnd(); var e = p.StandardError.ReadToEnd(); p.WaitForExit();
-        if (p.ExitCode != 0) throw new Exception($"git {string.Join(' ', args)}: {e}{o}");
+        var (o, e, code) = BoundedGit.Git(cwd, args, before: new[] { "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false" });
+        if (code != 0) throw new Exception($"git {string.Join(' ', args)}: {e}{o}");
         return o.Trim();
     }
 }

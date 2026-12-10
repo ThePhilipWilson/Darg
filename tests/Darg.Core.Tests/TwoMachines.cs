@@ -205,18 +205,8 @@ public sealed class TwoMachines : IDisposable
 
     public static (int Code, string Output) TryGit(string cwd, params string[] args)
     {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-        return (p.ExitCode, p.ExitCode == 0 ? output.Result : error.Result + output.Result);
+        var (output, error, code) = BoundedGit.Git(cwd, args, before: new[] { "-c", "core.quotepath=off" });
+        return (code, code == 0 ? output : error + output);
     }
 
     public void Dispose()

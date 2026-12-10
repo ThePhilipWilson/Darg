@@ -200,12 +200,7 @@ public sealed class CardWaitTests : IDisposable
         var repo = Directory.CreateDirectory(Path.Combine(_root, "repo")).FullName;
         string Git(params string[] args)
         {
-            var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEnd().Trim();
-            p.WaitForExit();
-            return output;
+            return BoundedGit.Git(repo, args).Output.Trim();
         }
         Git("init", "-q");
         Git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "one");

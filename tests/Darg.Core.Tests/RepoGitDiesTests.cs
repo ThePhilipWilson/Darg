@@ -84,12 +84,7 @@ public sealed class RepoGitDiesTests : IDisposable
 
     void Git(params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = _repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" }.Concat(args)) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var error = p.StandardError.ReadToEndAsync();
-        p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error.Result}");
+        var (_, e, code) = BoundedGit.Git(_repo, args, before: new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" });
+        if (code != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {e}");
     }
 }
