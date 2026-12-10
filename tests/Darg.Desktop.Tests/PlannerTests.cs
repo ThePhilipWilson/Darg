@@ -32,7 +32,7 @@ public class PlannerTests
         Assert.True(d.ShowChat);
         Assert.Equal("", d.Idea);
 
-        await app.Until(() => d.Page?.File == file, "the drafted plan open on the page");
+        await app.Until(() => d.Page?.File == file, "the drafted plan open on the page", DargApp.AgentStartsSeconds);
         Assert.False(d.IsDrafting);
         Assert.Same(planner, d.Planner);
         Assert.Equal("Fake plan", d.Page!.Title);
@@ -66,24 +66,24 @@ public class PlannerTests
         d.Idea = "Phone app: FAKE_PLAN";
         d.StartPlanCommand.Execute(null);
         var file = Path.Combine(app.Docs, "design", "phone-app.md");
-        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over");
+        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", DargApp.AgentStartsSeconds);
         Assert.Contains("FAKE_OLD goal", d.Page!.Goals.Markdown);
 
         // the fake planner, asked about Goals, rewrites FAKE_OLD everywhere: Design too
         d.ChangePart = "Goals";
         d.Ask = "Make the goal sharper FAKE_REWRITE";
         d.AskPlannerCommand.Execute(null);
-        await app.Until(() => app.Prompts().Any(p => p.Contains("sharper")), "the message at the planner");
+        await app.Until(() => app.Prompts().Any(p => p.Contains("sharper")), "the message at the planner", DargApp.AgentStartsSeconds);
         var asked = app.Prompts().Single(p => p.Contains("sharper"));
         Assert.Contains("Change only its Goals part", asked);
         Assert.Contains("Plan file: " + file, asked);
-        await app.Until(() => d.Status.Contains("too: put back"),"the planner's turn over and what it changed outside Goals put back");
+        await app.Until(() => d.Status.Contains("too: put back"),"the planner's turn over and what it changed outside Goals put back", DargApp.AgentStartsSeconds);
         var text = File.ReadAllText(file);
         Assert.Contains("FAKE_NEW goal", text);
         Assert.Contains("FAKE_OLD design", text);
         Assert.DoesNotContain("FAKE_NEW design", text);
         Assert.Contains("Design", d.Status);
-        await app.Until(() => d.Page!.Goals.Markdown.Contains("FAKE_NEW"), "the page read again");
+        await app.Until(() => d.Page!.Goals.Markdown.Contains("FAKE_NEW"), "the page read again", DargApp.AgentStartsSeconds);
         Assert.Contains("FAKE_OLD", d.Page!.Design.Markdown);
 
         // the whole plan picked: what it changes stands
@@ -91,9 +91,9 @@ public class PlannerTests
         File.WriteAllText(file, File.ReadAllText(file).Replace("FAKE_NEW", "FAKE_OLD"));
         d.Ask = "Tidy it all FAKE_REWRITE";
         d.AskPlannerCommand.Execute(null);
-        await app.Until(() => app.Prompts().Any(p => p.Contains("Tidy it all")), "the message at the planner");
+        await app.Until(() => app.Prompts().Any(p => p.Contains("Tidy it all")), "the message at the planner", DargApp.AgentStartsSeconds);
         Assert.DoesNotContain("Change only", app.Prompts().Single(p => p.Contains("Tidy it all")));
-        await app.Until(() => File.ReadAllText(file).Contains("FAKE_NEW design") && d.Planner is { Working: false }, "the whole plan rewritten");
+        await app.Until(() => File.ReadAllText(file).Contains("FAKE_NEW design") && d.Planner is { Working: false }, "the whole plan rewritten", DargApp.AgentStartsSeconds);
         Assert.Equal("", app.Crashes());
     }
 
@@ -110,7 +110,7 @@ public class PlannerTests
         d.Idea = "Phone app: FAKE_PLAN";
         d.StartPlanCommand.Execute(null);
         var file = Path.Combine(app.Docs, "design", "phone-app.md");
-        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", 60);
+        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", DargApp.AgentStartsSeconds);
 
         turns.Hold();
         d.ChangePart = "Goals";
@@ -126,14 +126,14 @@ public class PlannerTests
         Assert.True(d.Planner.Working);
 
         turns.Release();
-        await app.Until(() => d.Status.Contains("too: put back"), "the planner's turn over and its Design change put back", 60);
+        await app.Until(() => d.Status.Contains("too: put back"), "the planner's turn over and its Design change put back", DargApp.AgentStartsSeconds);
         var text = File.ReadAllText(file);
         Assert.Contains("FAKE_NEW goal", text);
         Assert.Contains("FAKE_OLD design", text);
         Assert.Contains("**Answer:** That way", text);
         Assert.Contains("Design", d.Status);
         Assert.DoesNotContain("Questions", d.Status);
-        await app.Until(() => d.Page!.Questions.Single().Answered, "the page read again with the answer");
+        await app.Until(() => d.Page!.Questions.Single().Answered, "the page read again with the answer", DargApp.AgentStartsSeconds);
         Assert.Equal("", app.Crashes());
     }
 
@@ -150,7 +150,7 @@ public class PlannerTests
         d.Idea = "Phone app: FAKE_PLAN";
         d.StartPlanCommand.Execute(null);
         var file = Path.Combine(app.Docs, "design", "phone-app.md");
-        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", 60);
+        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", DargApp.AgentStartsSeconds);
 
         turns.Hold();
         d.ChangePart = "Goals";
@@ -164,7 +164,7 @@ public class PlannerTests
         Assert.True(d.Planner.Working);
 
         turns.Release();
-        await app.Until(() => d.Status.Contains("too: put back"), "the planner's turn over and its other changes put back", 60);
+        await app.Until(() => d.Status.Contains("too: put back"), "the planner's turn over and its other changes put back", DargApp.AgentStartsSeconds);
         var text = File.ReadAllText(file);
         Assert.Contains("FAKE_NEW goal", text);
         Assert.Contains("**Answer:** That way", text);
