@@ -16,10 +16,13 @@ public class HeldFileTests : IDisposable
     {
         // held as a board pass reading it holds it: reads go on, the write is refused
         var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var let = Task.Run(async () => { await Task.Delay(400); held.Dispose(); });
+        // let go on a thread of its own, not the pool: a full run on a loaded machine starves the pool, so a Task.Run
+        // delay may not run inside the wait (WOR-0423); the wait is long because it only matters when the release is late
+        var let = new Thread(() => { Thread.Sleep(400); held.Dispose(); }) { IsBackground = true };
+        let.Start();
 
-        HeldFile.Retry(() => QaNotes.Add(FilePath, "still fails", new DateTime(2026, 12, 7, 10, 0, 0)), TimeSpan.FromSeconds(10));
-        let.Wait();
+        HeldFile.Retry(() => QaNotes.Add(FilePath, "still fails", new DateTime(2026, 12, 7, 10, 0, 0)), TimeSpan.FromSeconds(120));
+        let.Join();
 
         var text = File.ReadAllText(FilePath);
         Assert.Contains("## QA notes", text);
