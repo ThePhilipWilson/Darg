@@ -142,9 +142,12 @@ public sealed class CardWorktreeTests : IDisposable
             Assert.False(r.Removed);
             Assert.Contains("a program has a file open in it", r.Why);
         }
+        // at least twice, not exactly: on a loaded machine a real git (or the fake's python) can die or run past its time
+        // as well, and GitRunner.Read runs that one again too, which failed this once with three calls (WOR-0419)
         var calls = File.ReadAllLines(Path.Combine(git, "calls.log"));
         foreach (var c in new[] { "worktree", "status", "rev-parse", "for-each-ref", "rev-list" })
-            Assert.Equal(2, calls.Count(l => l == c));
+            Assert.True(calls.Count(l => l == c) >= 2, $"{c} ran {calls.Count(l => l == c)} times");
+        Assert.DoesNotContain("\"times\":1", File.ReadAllText(Path.Combine(git, "rules.json")).Replace(" ", ""));
     }
 
     static void FakeRules(string dir, params (string Cmd, int Times)[] rules) =>
