@@ -51,7 +51,8 @@ public class FavourSonnetTests
     [InlineData(true, "Standard")]
     public async Task A_flow_stage_under_the_starter_profiles_starts_on_standard_when_the_project_favours_it(bool favour, string expected)
     {
-        using var app = DargApp.Make();
+        // a folder per case: the second case deleting the first's while its processes still let go failed on a loaded machine
+        using var app = DargApp.Make($"Flow_stage_starts_on_standard_{(favour ? "favoured" : "not_favoured")}");
         File.WriteAllText(ModelProfiles.FilePath(app.Home), ModelProfiles.Starter);
         var card = app.Card("fix the logo aliasing", "To Do", "The logo's edges are jagged.");
         await app.Start();
