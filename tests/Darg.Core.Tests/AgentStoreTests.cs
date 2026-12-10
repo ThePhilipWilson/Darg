@@ -195,20 +195,25 @@ public sealed class AgentStoreTests : IDisposable
         AgentStore.Save(_dir, new AgentRecord { Id = "slow" });
         AgentStore.Save(_dir, new AgentRecord { Id = "stays" });
         // a folder delete on a busy drive, held until the test lets it go
-        AgentStore.BeforeDelete = p => { if (p == gone) release.Wait(TimeSpan.FromSeconds(30)); };
+        using var entered = new ManualResetEventSlim();
+        AgentStore.BeforeDelete = p => { if (p == gone) { entered.Set(); release.Wait(TimeSpan.FromSeconds(60)); } };
+        // No stopwatch (WOR-0438: a call that waits on nothing can still take over 100 ms under paging). A Delete that waited
+        // for the folder would wait UiIo.Wait, so make that long: it then can't return until the hold is let go, which this
+        // test does only after Delete has returned.
+        var oldWait = UiIo.Wait;
+        UiIo.Wait = TimeSpan.FromMinutes(5);
         try
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            AgentStore.Delete(_dir, "slow");
-            clock.Stop();
-            // the old Delete waited UiIo.Wait (150 ms) for the held delete
-            Assert.True(clock.ElapsedMilliseconds < 100, $"Delete took {clock.ElapsedMilliseconds} ms");
+            var delete = Task.Run(() => AgentStore.Delete(_dir, "slow"));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(60)), "the folder delete started");
+            Assert.True(delete.Wait(TimeSpan.FromSeconds(30)), "Delete returned while the folder delete was still held");
+            Assert.False(release.IsSet);
             Assert.True(File.Exists(gone), "the delete is still held");
             Assert.True(AgentStore.IsGoing(_dir, "slow"));
             Assert.Equal("stays", Assert.Single(AgentStore.List(_dir)).Id);
             Assert.Equal("stays", Assert.Single(AgentStore.List(_dir, cache: new StoreCache())).Id);
         }
-        finally { release.Set(); AgentStore.BeforeDelete = null; }
+        finally { release.Set(); AgentStore.BeforeDelete = null; UiIo.Wait = oldWait; }
         AgentStore.Flush();
         Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder went");
         Assert.False(AgentStore.IsGoing(_dir, "slow"));
