@@ -79,6 +79,34 @@ public class OptimiseTokensTests
     }
 
     [AvaloniaFact]
+    public async Task A_settings_read_made_before_a_save_cannot_put_the_toggle_back()
+    {
+        // WOR-0426: the watcher reads settings.json off the UI thread; under load the API saved again before that read was
+        // applied, and the stale value switched Optimise tokens back on after the API had turned it off.
+        using var app = DargApp.Make();
+        await app.Start();
+        try
+        {
+            const System.Reflection.BindingFlags priv = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var apply = typeof(MainViewModel).GetMethod("ApplySynced", priv)!;
+            var saves = typeof(MainViewModel).GetField("_optimiseSaves", priv)!;
+            var before = (int)saves.GetValue(app.Main)!; // a read begins here
+            var stale = new AppSettings { OptimiseTokens = true };
+            Assert.Contains("on", await app.Api("optimise-tokens", new { on = true }));
+            Assert.Contains("off", await app.Api("optimise-tokens", new { on = false }));
+            apply.Invoke(app.Main, new object?[] { stale, null, null, false, before });
+            await DargApp.Settle();
+            Assert.False(Toggle(app).IsChecked);
+            Assert.False(TokenSaver.On);
+            // a read begun after the last save is still applied (another machine's change)
+            apply.Invoke(app.Main, new object?[] { stale, null, null, false, saves.GetValue(app.Main) });
+            await DargApp.Settle();
+            Assert.True(Toggle(app).IsChecked);
+        }
+        finally { TokenSaver.Set(false, app.Home); }
+    }
+
+    [AvaloniaFact]
     public void A_hand_pick_survives_a_restart()
     {
         using var app = DargApp.Make();

@@ -150,6 +150,7 @@ public partial class MainViewModel : ObservableObject
     /// (from its next turn); null when saved, else why it wasn't.</summary>
     public string? SetOptimiseTokens(bool on)
     {
+        Interlocked.Increment(ref _optimiseSaves);
         var why = TokenSaver.Set(on);
         if (Usage.OptimiseTokens != on) Usage.OptimiseTokens = on; // comes back here, which does no harm
         SwitchAgentsToTokenSaver();

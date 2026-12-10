@@ -15,6 +15,7 @@ public partial class MainViewModel
 {
     SyncedWatch? _syncedWatch;
     bool _optimiseFromDisk;
+    int _optimiseSaves; // counts the toggle's own saves: a read of settings.json begun before one is stale for Optimise tokens (WOR-0426)
 
     /// <summary>Raised on the UI thread when <c>synced/projects.json</c> changed (PER-0003's list): Setup's "On your other
     /// machine" reads it again.</summary>
@@ -30,6 +31,7 @@ public partial class MainViewModel
     {
         try
         {
+            var savesBefore = Volatile.Read(ref _optimiseSaves);
             var settings = kinds.Contains(SyncedKind.Settings) ? AppSettings.Load() : null;
             var push = kinds.Contains(SyncedKind.Ntfy) ? new PushRead(NtfySettings.Load()) : null;
             Dictionary<AgentsViewModel, List<Flow>>? flows = null;
@@ -44,14 +46,14 @@ public partial class MainViewModel
             }
             var projects = kinds.Contains(SyncedKind.Projects);
             if (settings is null && push is null && flows is null && !projects) return;
-            Dispatcher.UIThread.Post(() => ApplySynced(settings, push, flows, projects));
+            Dispatcher.UIThread.Post(() => ApplySynced(settings, push, flows, projects, savesBefore));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or TaskCanceledException) { }
     }
 
     sealed record PushRead(PushConfig? Config);
 
-    void ApplySynced(AppSettings? settings, PushRead? push, Dictionary<AgentsViewModel, List<Flow>>? flows, bool projects)
+    void ApplySynced(AppSettings? settings, PushRead? push, Dictionary<AgentsViewModel, List<Flow>>? flows, bool projects, int savesBefore = -1)
     {
         if (_syncedWatch is null) return; // closed meanwhile
         var did = new List<string>();
@@ -89,7 +91,9 @@ public partial class MainViewModel
                 SettingsPage?.CapFromDisk();
                 did.Add($"most agents at once {(AgentCap.InstanceMax > 0 ? AgentCap.InstanceMax : "no limit")}");
             }
-            if (settings.OptimiseTokens != TokenSaver.On || Usage.OptimiseTokens != settings.OptimiseTokens)
+            // a file read before the toggle (or the API) last saved holds the old value and would put it back; that save's own watcher event brings the current one
+            if ((savesBefore < 0 || savesBefore == Volatile.Read(ref _optimiseSaves))
+                && (settings.OptimiseTokens != TokenSaver.On || Usage.OptimiseTokens != settings.OptimiseTokens))
             {
                 TokenSaver.Load(settings);
                 _optimiseFromDisk = true;
