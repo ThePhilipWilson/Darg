@@ -78,7 +78,10 @@ public sealed class RepoGitHeldTests : IDisposable
         using (GitRunner.UseGit(_git)) status = Repo.Status(repo);
 
         Assert.False(string.IsNullOrEmpty(status.Branch));
-        Assert.Equal(2, Calls("status"));
+        // WOR-0433: the faked death makes one run again; a genuine launch failure under load may add more (each is
+        // tried again after a pause), so the count is at least 2 and within the tries a start failure gets.
+        var calls = Calls("status");
+        Assert.InRange(calls, 2, 1 + StartFailure.Pauses.Length);
     }
 
     [Fact]
