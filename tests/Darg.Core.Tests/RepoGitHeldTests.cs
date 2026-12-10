@@ -48,13 +48,28 @@ public sealed class RepoGitHeldTests : IDisposable
         Assert.Equal(2, Calls("log"));
     }
 
+    /// <summary>A repo of one commit made here (WOR-0429): <c>git status --untracked-files=all</c> on this whole checkout,
+    /// worktrees nested in it and all, outran the 30 s limit on a loaded machine, so the count of runs was 3, not 2.</summary>
+    string SmallRepo()
+    {
+        var repo = Path.Combine(_dir, "small");
+        Directory.CreateDirectory(repo);
+        foreach (var args in new[] { new[] { "init", "-q", "-b", "main" }, new[] { "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first" } })
+        {
+            var r = GitRunner.Run(repo, TimeSpan.FromMinutes(2), args);
+            Assert.Equal(0, r.Code);
+        }
+        return repo;
+    }
+
     [Fact]
     public void A_git_status_that_dies_before_it_runs_is_run_again_and_has_a_branch()
     {
         Rule("status", "die", 1);
 
+        var repo = SmallRepo();
         RepoStatus status;
-        using (GitRunner.UseGit(_git)) status = Repo.Status(ThisRepo());
+        using (GitRunner.UseGit(_git)) status = Repo.Status(repo);
 
         Assert.False(string.IsNullOrEmpty(status.Branch));
         Assert.Equal(2, Calls("status"));

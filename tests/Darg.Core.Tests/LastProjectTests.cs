@@ -81,12 +81,14 @@ public class LastOpenTests : IDisposable
         Assert.False(File.Exists(LastProject.SyncedPath(dir)));
         var burst = System.Diagnostics.Stopwatch.StartNew();
         for (var i = 0; i < 10; i++) saver.Note(i % 2 == 0 ? "b" : "c", "Board");
-        var took = burst.Elapsed;
         var writes = saver.Writes;
+        var took = burst.Elapsed; // read after the writes: a stall between the two can only widen the bound (WOR-0429)
         // The first at once, then at most one a period: bound by how long the burst took, not by the clock being kind
         // (WOR-0403: a loaded machine can take a period over ten small writes). A saver writing every change makes 10.
         Assert.InRange(writes, 1, 1 + (int)(took / period));
-        if (writes == 1) Assert.Equal("b", LastProject.ReadSynced(dir)?.Project);
+        // Only when no write came meanwhile (the timer firing after a stall would make it "c"), seen by the count unchanged around the read.
+        var seen = LastProject.ReadSynced(dir)?.Project;
+        if (writes == 1 && saver.Writes == 1) Assert.Equal("b", seen);
         Assert.Equal(Environment.MachineName, LastProject.ReadSynced(dir)?.Machine);
         Assert.Equal("c", LastProject.ReadHere(dir)?.Project); // this machine's file follows every change
         Assert.True(Until(() => LastProject.ReadSynced(dir)?.Project == "c"), "the last change was never written"); // once the period came round
