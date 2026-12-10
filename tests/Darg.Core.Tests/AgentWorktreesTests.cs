@@ -291,18 +291,21 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.Equal("1.5 GB", AgentWorktrees.Bytes(3L << 29));
     }
 
+    /// <summary>git through <see cref="GitRunner"/>, run again after each of <see cref="StartFailure.Pauses"/> when Windows
+    /// couldn't start it for want of memory (WOR-0437: an empty failure from `git init` with commit near 90% under other
+    /// agents' suites). A git that never ran changed nothing, so running it again is safe.</summary>
     static string Git(string cwd, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("user.name=t");
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("user.email=t@example.com");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEnd();
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
-        return output.Result;
+        string[] all = ["-c", "user.name=t", "-c", "user.email=t@example.com", .. args];
+        var r = GitRunner.Run(cwd, all);
+        foreach (var pause in StartFailure.Pauses)
+        {
+            if (r.Ok || !r.DidNotRun || r.TimedOut) break;
+            Thread.Sleep(pause);
+            r = GitRunner.Run(cwd, all);
+        }
+        if (!r.Ok) throw new InvalidOperationException($"git {string.Join(' ', args)} (exit {r.Code}): {r.Error}");
+        return r.Output;
     }
 
     public void Dispose()
