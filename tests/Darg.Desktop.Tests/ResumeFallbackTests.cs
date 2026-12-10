@@ -162,7 +162,9 @@ public class ResumeFallbackTests
         await app.Start();
 
         await app.Api("forget-agents", new { ids = "forgotten" });
-        AgentStore.Flush();
+        // the folder delete and any save in hand finish in the background; on a loaded machine (a full suite beside others,
+        // memory over 80% committed) the default 10 s was shorter than they took (WOR-0328)
+        AgentStore.Flush(TimeSpan.FromSeconds(120));
 
         Assert.False(Directory.Exists(Path.GetDirectoryName(file)));
         Assert.False(File.Exists(AgentStore.PathOf(store, "forgotten")));

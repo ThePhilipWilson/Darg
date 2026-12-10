@@ -178,7 +178,7 @@ public sealed class AgentStoreTests : IDisposable
             Eventually(() => !AgentStore.List(_dir).Any(r => r.Id == "gone"), "the deleted agent to leave the list");
         }
         finally { release.Set(); }
-        AgentStore.Flush();
+        AgentStore.Flush(TimeSpan.FromSeconds(120)); // the default 10 s is shorter than a delete and a held write can take on a loaded machine (WOR-0328)
         AgentStore.BeforeWrite = null;
         Assert.False(File.Exists(gone), "the save in hand wrote it back");
         Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "gone");
