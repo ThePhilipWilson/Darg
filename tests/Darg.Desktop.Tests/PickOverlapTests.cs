@@ -7,11 +7,48 @@ using Darg.Desktop.ViewModels;
 namespace Darg.Desktop.Tests;
 
 /// <summary>WOR-0233: a new agent's claude starts while Haiku picks its model, on the person's own settings, and its
-/// first message waits for the pick: the picked model and effort go first. Fake claude's FAKE_PICK_SECONDS holds the
-/// pick's answer back and logs "answer" when it gives it, and it logs every control request but initialize.</summary>
+/// first message waits for the pick: the picked model and effort go first. Fake claude's FAKE_PICK_HOLD (<see cref="PickHold"/>)
+/// holds the pick's answer back until the test lets it go and logs "answer" when it gives it, and it logs every control
+/// request but initialize. WOR-0411: a fixed 2 s hold (FAKE_PICK_SECONDS) ran out on a loaded machine before the claude
+/// started meanwhile had logged its start, so "claude started during the pick" failed while the app did nothing wrong.</summary>
 public class PickOverlapTests
 {
     const string PickSeconds = "2";
+
+    /// <summary>Hold every model pick until <see cref="Release"/>, and give the app that long to wait for it.</summary>
+    sealed class PickHold : IDisposable
+    {
+        readonly string _file;
+        readonly TimeSpan _wait = ModelProfiles.PickWait;
+        public PickHold(DargApp app)
+        {
+            _file = Path.Combine(app.Folder, "pick-hold");
+            File.WriteAllText(_file, "");
+            Environment.SetEnvironmentVariable("FAKE_PICK_HOLD", _file);
+            ModelProfiles.PickWait = TimeSpan.FromSeconds(DargApp.AgentStartsSeconds); // a held pick is never Haiku timing out
+        }
+        public void Release() => File.Delete(_file);
+        public void Dispose()
+        {
+            Release();
+            Environment.SetEnvironmentVariable("FAKE_PICK_HOLD", null);
+            ModelProfiles.PickWait = _wait;
+        }
+    }
+
+    /// <summary>Wait for claude to start during the held pick, then let the pick answer.</summary>
+    static async Task StartedThenAnswer(DargApp app, PickHold pick)
+    {
+        await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "start"), "claude to start during the pick", DargApp.AgentStartsSeconds);
+        Assert.DoesNotContain(app.ClaudeCalls(), c => Kind(c) == "answer");
+        pick.Release();
+    }
+
+    /// <summary>Wait for the agent's prompt; a timeout says how far it got.</summary>
+    static Task Prompted(DargApp app, AgentViewModel? agent = null) =>
+        app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt",
+            () => $"{agent?.State} ({agent?.Activity}); fake claude so far: {string.Join(", ", app.ClaudeCalls().Select(Kind))}",
+            DargApp.AgentStartsSeconds);
 
     [AvaloniaFact]
     public async Task Claude_starts_during_the_pick_and_the_picked_model_goes_before_the_first_message()
@@ -19,12 +56,12 @@ public class PickOverlapTests
         using var app = DargApp.Make();
         var card = app.Card("fix the logo aliasing", "To Do", "The logo's edges are jagged.");
         await app.Start();
-        Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", PickSeconds);
-        try
+        using var pick = new PickHold(app);
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = Assert.Single(app.Agents.Agents);
-            await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt");
+            await StartedThenAnswer(app, pick);
+            await Prompted(app, agent);
 
             var calls = app.ClaudeCalls();
             var start = Index(calls, c => Kind(c) == "start");
@@ -47,7 +84,6 @@ public class PickOverlapTests
             Assert.Equal("Standard", agent.Profile);
             Assert.Equal("", app.Crashes());
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
     }
 
     [AvaloniaFact]
@@ -56,15 +92,15 @@ public class PickOverlapTests
         using var app = DargApp.Make();
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
-        Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", PickSeconds);
-        try
+        using var pick = new PickHold(app);
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = Assert.Single(app.Agents.Agents);
-            await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "start"), "claude to start during the pick");
+            await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "start"), "claude to start during the pick", DargApp.AgentStartsSeconds);
             Assert.DoesNotContain(app.ClaudeCalls(), c => Kind(c) == "answer");
             agent.ModelChoice = AgentChoices.Find(agent.ModelChoices, "opus");
-            await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt");
+            pick.Release();
+            await Prompted(app, agent);
 
             var calls = app.ClaudeCalls();
             var order = string.Join(", ", calls.Select(Kind));
@@ -73,7 +109,6 @@ public class PickOverlapTests
             Assert.True(Index(calls, c => Kind(c) == "control" && (string?)c["subtype"] == "set_model") < Index(calls, c => Kind(c) == "message"), order);
             Assert.Equal("", agent.Profile); // the hand pick wins over the profile, as before
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
     }
 
     [AvaloniaFact]
@@ -82,23 +117,23 @@ public class PickOverlapTests
         using var app = DargApp.Make();
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
-        Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", PickSeconds);
-        try
+        using var pick = new PickHold(app);
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = Assert.Single(app.Agents.Agents);
-            await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "start"), "claude to start during the pick");
+            await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "start"), "claude to start during the pick", DargApp.AgentStartsSeconds);
+            Assert.DoesNotContain(app.ClaudeCalls(), c => Kind(c) == "answer");
             var pid = (int)app.ClaudeCalls().First(c => Kind(c) == "start")["pid"]!;
             Assert.True(agent.CloseSession());
 
-            await app.Until(() => Gone(pid), "the claude started for it to end");
-            await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "answer"), "the pick to answer");
+            await app.Until(() => Gone(pid), "the claude started for it to end", DargApp.AgentStartsSeconds);
+            pick.Release();
+            await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "answer"), "the pick to answer", DargApp.AgentStartsSeconds);
             await Task.Delay(500);
             Assert.Empty(app.Prompts());
             Assert.Single(app.ClaudeCalls(), c => Kind(c) == "start"); // and none started once the pick came in
             Assert.False(agent.Open);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
     }
 
     [AvaloniaFact]
@@ -121,7 +156,7 @@ public class PickOverlapTests
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
         await app.Api("work-on", new { project = "proj", card = card.Id });
-        await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt");
+        await Prompted(app);
 
         var calls = app.ClaudeCalls();
         var start = Assert.Single(calls, c => Kind(c) == "start");
@@ -150,16 +185,14 @@ public class PickOverlapTests
             """);
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
-        Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", PickSeconds);
-        try
+        using var pick = new PickHold(app);
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = Assert.Single(app.Agents.Agents);
             // three processes one after another (the pick, the claude started meanwhile, the one started again without
             // hooks): on a loaded machine that outlasts the default wait (WOR-0411), so the timeout says how far it got
-            await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt",
-                () => $"{agent.State} ({agent.Activity}); fake claude so far: {string.Join(", ", app.ClaudeCalls().Select(Kind))}",
-                DargApp.AgentStartsSeconds);
+            await StartedThenAnswer(app, pick);
+            await Prompted(app, agent);
 
             var calls = app.ClaudeCalls();
             var order = string.Join(", ", calls.Select(Kind));
@@ -175,7 +208,6 @@ public class PickOverlapTests
             await app.Until(() => Gone((int)starts[0]["pid"]!), "the first claude to end", DargApp.AgentStartsSeconds);
             Assert.True(agent.NoHooks);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
     }
 
     [AvaloniaFact]
@@ -197,18 +229,17 @@ public class PickOverlapTests
             """);
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
-        Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", PickSeconds);
-        try
+        using var pick = new PickHold(app);
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
-            await app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt");
+            await StartedThenAnswer(app, pick);
+            await Prompted(app);
             var calls = app.ClaudeCalls();
             var start = Assert.Single(calls, c => Kind(c) == "start");
             Assert.Contains("--settings", Args(start));
             Assert.True(Index(calls, c => Kind(c) == "start") < Index(calls, c => Kind(c) == "answer"), string.Join(", ", calls.Select(Kind)));
             Assert.Equal("sonnet", (string?)calls.Single(c => Kind(c) == "control" && (string?)c["subtype"] == "set_model")["request"]!["model"]);
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
     }
 
     [AvaloniaFact] // with WOR-0245: a pending agent's model is picked while it waits, but no claude starts for it until it may
@@ -224,7 +255,7 @@ public class PickOverlapTests
         try
         {
             await app.Api("work-on", new { project = "proj", card = a.Id });
-            await app.Until(() => app.Prompts().Count > 0, "the first agent to be sent its prompt");
+            await app.Until(() => app.Prompts().Count > 0, "the first agent to be sent its prompt", DargApp.AgentStartsSeconds);
             await app.Api("work-on", new { project = "proj", card = b.Id });
             var waiting = app.Agents.Agents.First(x => x.CardId == b.Id);
             Assert.True(waiting.IsPending);
@@ -235,7 +266,7 @@ public class PickOverlapTests
             Assert.Equal("Standard", waiting.Profile);
 
             hold.Release();
-            await app.Until(() => app.Prompts().Any(p => p.Contains(b.Id)), "the waiting agent to start once the first stopped");
+            await app.Until(() => app.Prompts().Any(p => p.Contains(b.Id)), "the waiting agent to start once the first stopped", DargApp.AgentStartsSeconds);
             var starts = app.ClaudeCalls().Where(c => Kind(c) == "start").ToList();
             Assert.Equal(2, starts.Count);
             var second = Args(starts[1]);

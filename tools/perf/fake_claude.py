@@ -22,6 +22,9 @@ FAKE_RESUME_NOTICE  1: a --resume first reports a background task left over from
               time and origin {"kind": "task-notification"}, before it reads the message it was resumed with
 FAKE_PICK_SECONDS  a model pick's question (WOR-0233) waits this long before it answers, then logs "answer", so a
               test can see what an agent did while its model was being picked
+FAKE_PICK_HOLD  a file: a model pick's question waits while it exists (up to 5 minutes), then logs "answer", so a test
+              holds the pick until it has seen what it needs (WOR-0411: on a loaded machine a 2 s hold ran out before
+              the claude started meanwhile had even logged its start)
 
 A message can steer the turn (AND-0007), for tests of what Fettle does:
 FAKE_ASK      asks an AskUserQuestion ("Which board?": Main or Elsewhere) before the work, waits for the answer and
@@ -167,7 +170,14 @@ if "--output-format" in args and args[args.index("--output-format") + 1] in ("te
     question = sys.stdin.read()  # a Haiku question (model pick, chat title)
     log("ask", args=args, text=question, cwd=os.getcwd())
     answer = "Standard | ordinary work"
-    if ("Pick its profile" in question or "Pick the profile" in question) and float(os.environ.get("FAKE_PICK_SECONDS") or 0) > 0:
+    picking = "Pick its profile" in question or "Pick the profile" in question
+    pick_hold = os.environ.get("FAKE_PICK_HOLD")
+    if picking and pick_hold:
+        until = time.time() + 300
+        while os.path.exists(pick_hold) and time.time() < until:
+            time.sleep(0.05)
+        log("answer", text=answer)
+    elif picking and float(os.environ.get("FAKE_PICK_SECONDS") or 0) > 0:
         time.sleep(float(os.environ["FAKE_PICK_SECONDS"]))
         log("answer", text=answer)
     if args[args.index("--output-format") + 1] == "json":  # as claude -p prints it: the result object on one line

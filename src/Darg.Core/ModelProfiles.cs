@@ -272,6 +272,10 @@ public static partial class ModelProfiles
         return new ProfilePicking(result, waiting.Task);
     }
 
+    /// <summary>How long a pick waits for Haiku before falling back (30 s). Settable for the tests that hold a pick until they
+    /// have seen what happens meanwhile (WOR-0411, fake claude's FAKE_PICK_HOLD): on a loaded machine that can outlast 30 s.</summary>
+    public static TimeSpan PickWait { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>The profile for a job: by rule, else Haiku's pick, else Otherwise; null for the person's own
     /// settings (no profiles, or none fits). Never throws.</summary>
     public static async Task<ProfilePick?> Pick(ProfileSet set, AgentJob job, TimeSpan? timeout = null)
@@ -285,7 +289,7 @@ public static partial class ModelProfiles
             var prompt = AskPrompt(set, job);
             if (PickCache.Get(set, prompt) is { } kept && ReadReply(set, kept) is { } again)
                 return again with { Why = $"{again.Why} (as picked before for this text)" };
-            var reply = await Haiku.Ask(prompt, timeout ?? TimeSpan.FromSeconds(30));
+            var reply = await Haiku.Ask(prompt, timeout ?? PickWait);
             if (reply is not null && ReadReply(set, reply) is { } picked)
             {
                 PickCache.Put(set, prompt, reply);
