@@ -62,12 +62,12 @@ public sealed class RunningAgents
     string? _runningText, _wasText;
     int _runningWrites, _wasWrites;
 
-    RunningAgents(string folder, List<RunningEntry> was, string? wasText)
+    RunningAgents(string folder, List<RunningEntry> was, string? wasText, TimeSpan? quiet)
     {
         _folder = folder;
         _was = was;
         _wasText = wasText;
-        _writer = new BurstWriter(WriteNow);
+        _writer = new BurstWriter(WriteNow, quiet);
     }
 
     /// <summary>How many times this run has written each file (WOR-0326: once per burst, not once per change).</summary>
@@ -81,7 +81,7 @@ public sealed class RunningAgents
 
     /// <summary>Darg is starting: what the last run left in the running file (it crashed or closed with them running) joins
     /// those not yet seen to, and this run's record starts empty.</summary>
-    public static RunningAgents Start(string? instanceFolder = null)
+    public static RunningAgents Start(string? instanceFolder = null, TimeSpan? quiet = null)
     {
         var folder = Key(instanceFolder);
         if (Opened.TryGetValue(folder, out var old)) old.Freeze(); // a reopen in the same process: the old one writes no more
@@ -99,7 +99,7 @@ public sealed class RunningAgents
             File.Delete(Path.Combine(folder, FileName));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var log = new RunningAgents(folder, was, wasText);
+        var log = new RunningAgents(folder, was, wasText, quiet);
         Opened[folder] = log;
         return log;
     }
@@ -181,6 +181,9 @@ public sealed class RunningAgents
 
     /// <summary>Write what has been asked for now and wait for it (closing, and tests).</summary>
     public void Flush(TimeSpan? timeout = null) => _writer.Flush(timeout);
+
+    /// <summary>Waits until no burst loop is left running, so nothing already asked for is about to be written by it (tests).</summary>
+    public bool WaitSettled(TimeSpan timeout) => _writer.WaitSettled(timeout);
 
     /// <summary>WOR-0326: a change is written with the rest of its burst by the one writer (every Running and Idle flip of
     /// every agent used to rewrite both files, five writes per agent per turn).</summary>

@@ -40,6 +40,24 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
         }
     }
 
+    /// <summary>Waits until the loop of the last burst has ended (it ends once a flush or its quiet time finds nothing asked).
+    /// WOR-0445: a loop woken by a Flush ends a moment later on its own thread; a change made in that moment is written by it,
+    /// apart from the burst the caller meant to put it in.</summary>
+    public bool WaitSettled(TimeSpan timeout)
+    {
+        var until = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        lock (_gate)
+        {
+            while (_running)
+            {
+                var left = until - Environment.TickCount64;
+                if (left <= 0) return false;
+                Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
+            }
+            return true;
+        }
+    }
+
     /// <summary>Something changed: write it with whatever else changes in the next <see cref="Quiet"/>.</summary>
     public void Ask()
     {
@@ -92,7 +110,7 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
             {
                 lock (_gate)
                 {
-                    if (!_asked) { _running = false; return; }
+                    if (!_asked) { _running = false; Monitor.PulseAll(_gate); return; }
                     _asked = false;
                 }
                 WriteOnce();

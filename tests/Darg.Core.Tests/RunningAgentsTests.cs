@@ -177,9 +177,13 @@ public class RunningAgentsTests : IDisposable
     {
         var since = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
         RunningEntry A() { var e = Entry("a"); e.Since = since; return e; }
-        var run = RunningAgents.Start(_home);
+        // WOR-0445: the first burst's loop, woken by Flush, ends a moment later on its own thread; on a loaded machine a
+        // Stopped made in that moment was written by it alone (3 writes, not 1). So wait for it to end, and give the next
+        // burst a quiet time no stall can outlast: only the Flush below writes it.
+        var run = RunningAgents.Start(_home, TimeSpan.FromMinutes(5));
         run.Running(A());
         run.Flush();
+        Assert.True(run.WaitSettled(TimeSpan.FromSeconds(60)), "the writer never settled");
         var writes = run.RunningWrites;
         Assert.Equal(1, writes);
         run.Stopped("a");
