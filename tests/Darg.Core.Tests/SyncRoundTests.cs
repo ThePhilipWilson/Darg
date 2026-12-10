@@ -118,6 +118,24 @@ public sealed class SyncRoundMergeTests : SyncTestBase
     }
 
     [Fact]
+    public void A_fetch_from_a_folder_on_this_disk_that_runs_out_of_time_is_not_offline()
+    {
+        // WOR-0444: under a paging machine the fetch from the local bare remote timed out and the round said Offline
+        var card = TwoMachines.Side.Card("SYN-0008", "Made while the machine crawled");
+        Mac.Write(card, "work");
+
+        var r = Mac.Round(q => q with { NetworkWait = TimeSpan.FromMilliseconds(1) });
+
+        Assert.Equal(SyncKind.CantPush, r.State.Kind);
+        Assert.Contains("took too long", r.State.Text);
+        Assert.DoesNotContain("offline", r.State.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.True(SyncRound.IsLocalUrl(@"C:\repos\remote.git"));
+        Assert.True(SyncRound.IsLocalUrl("/srv/remote.git"));
+        Assert.False(SyncRound.IsLocalUrl("https://github.com/o/r.git"));
+        Assert.False(SyncRound.IsLocalUrl("git@github.com:o/r.git"));
+    }
+
+    [Fact]
     public void An_offline_remote_gives_the_offline_state_with_the_changes_kept_and_they_go_once_it_answers()
     {
         Mac.Offline();

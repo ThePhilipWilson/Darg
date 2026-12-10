@@ -128,9 +128,14 @@ public static class SyncRound
         {
             var fetch = Talk(f, url, r, "fetch", "--quiet", "--no-tags", r.Remote,
                 $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
+            // a fetch from a folder on this disk that ran out of time is a machine too loaded to answer, not a network
+            // that is down (WOR-0444): once more, and if it still can't, it says so rather than reading as offline
+            if (fetch.TimedOut && IsLocalUrl(url))
+                fetch = Repo.TalkVia(f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
+                    $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
             var remoteHasIt = fetch.Code == 0;
             if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
-                return new(Failed(r, fetch), committed, pulled, met, false);
+                return new(Failed(r, fetch, url), committed, pulled, met, false);
 
             if (remoteHasIt)
             {
@@ -153,7 +158,7 @@ public static class SyncRound
                 return new(State(SyncKind.Synced, r, ahead: followed ? 0 : null), committed, pulled, met, true);
             }
             if (outcome == LeavingCheck.PushOutcome.Behind && attempt == 0) continue; // the other machine pushed meanwhile
-            return new(Failed(r, push), committed, pulled, met, false);
+            return new(Failed(r, push, url), committed, pulled, met, false);
         }
     }
 
@@ -179,10 +184,16 @@ public static class SyncRound
     }
 
     /// <summary>The state after a fetch or push that failed: offline for a network failure, else can't push with git's reason.</summary>
-    static SyncState Failed(SyncRequest r, GitReply reply) =>
-        LeavingCheck.Outcome(reply) == LeavingCheck.PushOutcome.Offline
+    static SyncState Failed(SyncRequest r, GitReply reply, string url) =>
+        reply.TimedOut && IsLocalUrl(url)
+            ? State(SyncKind.CantPush, r, "git took too long to reach a folder on this disk")
+            : LeavingCheck.Outcome(reply) == LeavingCheck.PushOutcome.Offline
             ? State(SyncKind.Offline, r, FirstLine(reply))
             : State(SyncKind.CantPush, r, FirstLine(reply));
+
+    /// <summary>A remote that is a folder or file URL on this machine: running out of time reaching it says nothing about a network.</summary>
+    internal static bool IsLocalUrl(string url) =>
+        url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || (!url.Contains("://") && Path.IsPathRooted(url));
 
     /// <summary>The round's end state: unsettled conflicts win over everything but off (the footer's "1 conflict"), and every
     /// count is filled in whatever the kind; <paramref name="ahead"/> when the round already knows it.</summary>
