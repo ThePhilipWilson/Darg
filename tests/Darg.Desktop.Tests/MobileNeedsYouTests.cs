@@ -56,7 +56,7 @@ public class MobileNeedsYouTests
         Assert.Equal(asker.Id, question.Item.Agent);
         Click(window, Button(window, "Main"));
         await app.Until(() => Logged(app, "answered") is { } r && r.ToJsonString().Contains("\"Main\""), "the agent to be told Main");
-        Assert.DoesNotContain(question, needs.Items);
+        await app.Until(() => !needs.Items.Contains(question), "the answered question to leave the Needs you list");
         Assert.False(asker.Items.OfType<QuestionItem>().Single().Pending);
 
         // the permission: Allow lets the tool run
@@ -64,7 +64,7 @@ public class MobileNeedsYouTests
         Assert.Contains("echo fake", permission.Item.Detail);
         permission.AllowCommand.Execute(null);
         await app.Until(() => (string?)Logged(app, "permitted")?["behavior"] == "allow", "the agent to be allowed Bash");
-        Assert.DoesNotContain(permission, needs.Items);
+        await app.Until(() => !needs.Items.Contains(permission), "the allowed permission to leave the Needs you list");
 
         // an ask answered is refused if tapped again (a stale screen can't answer a newer ask by mistake)
         var again = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -118,7 +118,7 @@ public class MobileNeedsYouTests
         // Approve moves it to Done
         row.Questions.Single().Options.Single(o => o.Label == "Approve").TapCommand.Execute(null);
         await app.Until(() => app.Read(card.Id).Status == "Done", "the card to be approved");
-        Assert.Empty(needs.Items);
+        await app.Until(() => needs.Items.Count == 0, "the approved card to leave the Needs you list");
         Assert.Equal("", app.Crashes());
     }
 
