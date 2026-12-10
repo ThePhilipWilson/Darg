@@ -164,11 +164,15 @@ public static partial class AgentWorktrees
     }
 
     /// <summary>Remove one worktree if nothing would be lost and nothing holds it: null when removed, else why it stays.</summary>
-    public static KeptWorktree? Remove(string repo, AgentWorktree w)
+    /// <param name="busy">Whether an agent here is on a card, asked fresh just before anything is removed (WOR-0439): the
+    /// caller's earlier answer may be minutes old by the time its turn comes, and an agent may have taken the card up since.</param>
+    public static KeptWorktree? Remove(string repo, AgentWorktree w, Func<string, bool>? busy = null)
     {
         if (w.Locked) return new(w.Name, w.Card, "locked with git worktree lock");
+        if (Busy(w, busy) is { } at) return at;
         if (WorkIn(w.Path, w.Branch) is { } work) return new(w.Name, w.Card, work) { HoldsWork = true };
         if (Held(w.Path)) return new(w.Name, w.Card, "in use: a program has a file open in it or is working there") { InUse = true };
+        if (Busy(w, busy) is { } now) return now; // the checks above take a while: once more, right before git removes it
         // deleting a whole checkout takes a while on a busy disk: git deletes the folder first and forgets the worktree
         // after, so one ended between the two leaves git listing a folder that's gone, which prune then forgets
         var gone = CardTravel.Git(repo, RemoveWait, "-c", "core.longpaths=true", "worktree", "remove", w.Path);
@@ -183,16 +187,20 @@ public static partial class AgentWorktrees
         return new(w.Name, w.Card, gone.Code == 0 ? "git left it in place" : $"git wouldn't remove it: {CardTravel.FirstLine(gone.Output)}");
     }
 
+    static KeptWorktree? Busy(AgentWorktree w, Func<string, bool>? busy) =>
+        w.Card is { } card && busy?.Invoke(card) == true ? new(w.Name, card, $"an agent on {card} is still at it") : null;
+
     /// <summary>A card's agents are done with it (the last one forgotten): remove the card's worktrees in
-    /// <paramref name="repo"/>, each unless it holds work or is in use.</summary>
-    public static WorktreeSweep ForCard(string repo, string card)
+    /// <paramref name="repo"/>, each unless it holds work or is in use, or <paramref name="busy"/> says an agent has taken
+    /// the card up again.</summary>
+    public static WorktreeSweep ForCard(string repo, string card, Func<string, bool>? busy = null)
     {
         var removed = new List<string>();
         var kept = new List<KeptWorktree>();
         if (!Directory.Exists(FolderOf(repo))) return WorktreeSweep.Nothing;
         foreach (var w in Registered(repo).Where(w => string.Equals(w.Card, card, StringComparison.OrdinalIgnoreCase) && !w.Name.Equals(LiveName, Cmp)))
         {
-            if (Remove(repo, w) is { } k) kept.Add(k); else removed.Add(w.Name);
+            if (Remove(repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
         }
         return new(removed, kept, [], []);
     }
@@ -223,7 +231,7 @@ public static partial class AgentWorktrees
                 if (WorkIn(w.Path, w.Branch) is { } work) kept.Add(new(w.Name, card, work) { HoldsWork = true });
                 continue;
             }
-            if (Remove(repo, w) is { } k) kept.Add(k); else removed.Add(w.Name);
+            if (Remove(repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
         }
         return new(removed, kept, deleted, held);
     }

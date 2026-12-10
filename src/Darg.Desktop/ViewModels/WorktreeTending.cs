@@ -94,11 +94,10 @@ public sealed partial class WorktreeTending : ObservableObject
     /// <param name="idle">How long git must have seen nothing done in a worktree (<see cref="AgentWorktrees.Idle"/>).</param>
     public Task SweepNow(TimeSpan? idle = null, TimeSpan? leftoverAge = null)
     {
-        var busy = _busy();
         var repos = _repos();
         return Run(() =>
         {
-            return repos.Select(r => AgentWorktrees.Sweep(r, c => busy.Contains(c), idle, leftoverAge)).ToList();
+            return repos.Select(r => AgentWorktrees.Sweep(r, LiveBusy, idle, leftoverAge)).ToList();
         }, results =>
         {
             ListSync(Kept, results.SelectMany(r => r.Kept).ToList());
@@ -124,7 +123,7 @@ public sealed partial class WorktreeTending : ObservableObject
             var held = false;
             await Run(() =>
             {
-                return repos.Select(r => AgentWorktrees.ForCard(r, card)).ToList();
+                return repos.Select(r => AgentWorktrees.ForCard(r, card, LiveBusy)).ToList();
             }, results =>
             {
                 var kept = results.SelectMany(r => r.Kept).ToList();
@@ -139,6 +138,12 @@ public sealed partial class WorktreeTending : ObservableObject
             if (!held) return;
         }
     }
+
+    /// <summary>Whether an agent is on the card, read now (WOR-0439): a sweep waits its turn behind another job and then
+    /// walks a repo's worktrees for minutes, so a list of busy cards taken when it was asked for is stale by the time it
+    /// reaches a worktree. Called from the pool, it reads the agents on the UI thread.</summary>
+    bool LiveBusy(string card) =>
+        Dispatcher.UIThread.CheckAccess() ? _busy().Contains(card) : Dispatcher.UIThread.Invoke(() => _busy().Contains(card));
 
     /// <summary>Measure the folder now (as the project opens, so Setup and the footer have it).</summary>
     public Task MeasureNow() => Run(() => 0, _ => { }, measure: true);
