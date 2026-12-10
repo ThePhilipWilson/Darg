@@ -382,13 +382,19 @@ public static class BoardStore
         return done;
     }
 
+    /// <summary>Rewrites fields of one card file. A file another reader holds for a moment (a board pass, a sync round) is
+    /// waited out up to <see cref="HeldFile.ClickWait"/>, the read and the change made again each time, so a card made or
+    /// moved while a pass reads the folder isn't lost to a sharing violation (WOR-0448).</summary>
     static void RewriteFields(string folder, Card card, Func<string, string> change)
     {
         var file = Path.Combine(folder, "items", card.File);
-        var raw = File.ReadAllText(file);
-        var crlf = raw.Contains("\r\n");
-        var text = change(raw.Replace("\r\n", "\n"));
-        File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+        HeldFile.Retry(() =>
+        {
+            var raw = File.ReadAllText(file);
+            var crlf = raw.Contains("\r\n");
+            var text = change(raw.Replace("\r\n", "\n"));
+            File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+        }, HeldFile.ClickWait);
     }
 
     /// <summary>Which list a Status puts a card in, as Tatty decides it.</summary>
