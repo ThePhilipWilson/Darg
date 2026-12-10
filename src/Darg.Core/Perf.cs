@@ -35,9 +35,7 @@ public sealed class PerfLog(StallWatch watch)
         if (LogFile is { } file)
             try
             {
-                var f = new FileInfo(file);
-                if (f.Exists && f.Length > 1_000_000) File.Move(file, Path.ChangeExtension(file, ".old.log"), overwrite: true);
-                File.AppendAllText(file, line + Environment.NewLine);
+                LogKeep.Append(file, line + Environment.NewLine);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return line;

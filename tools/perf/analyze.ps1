@@ -12,7 +12,24 @@ if (-not $InstanceHome) { # the instance that has data: Darg's once it has moved
 }
 $stalls = Join-Path $InstanceHome 'stalls.log'
 $perf = Join-Path $InstanceHome 'perf.log'
-function Take([string]$p) { if (Test-Path -LiteralPath $p) { @(Get-Content -LiteralPath $p | Where-Object { $_ -match '^\d{4}-' -and (-not $Since -or $_.Substring(0, 19) -ge $Since) }) } else { @() } }
+# WOR-0425: every kept file of a log in time order: the legacy name.old.log, the dated name.<stamp>.old.log files (LogKeep), then the current one
+function Files([string]$p) {
+    $dir = Split-Path -Parent $p; $stem = [IO.Path]::GetFileNameWithoutExtension($p)
+    $old = @(); if (Test-Path -LiteralPath "$dir/$stem.old.log") { $old += "$dir/$stem.old.log" }
+    $old += @(Get-ChildItem -LiteralPath $dir -Filter "$stem.*.old.log" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
+    if (Test-Path -LiteralPath $p) { $old += $p }
+    $old
+}
+function AllLines([string]$p) { foreach ($f in (Files $p)) { Get-Content -LiteralPath $f } }
+function Take([string]$p) { @(AllLines $p | Where-Object { $_ -match '^\d{4}-' -and (-not $Since -or $_.Substring(0, 19) -ge $Since) }) }
+# the span the lines really cover, next to the -Since asked for: a week asked of a log that holds 15 hours says so
+function Span([string]$name, $lines) {
+    $lines = @($lines)
+    if (-not $lines.Count) { return "$name covers nothing$(if ($Since) { " since $Since" })" }
+    $a = $lines[0].Substring(0, 19); $b = $lines[-1].Substring(0, 19)
+    $days = [math]::Round(([datetime]$b - [datetime]$a).TotalDays, 1)
+    "$name covers $a to $b ($days days, from $((Files (Join-Path $InstanceHome "$name.log")).Count) file(s)); asked for $(if ($Since) { "since $Since" } else { 'everything' })$(if ($Since -and $a -gt $Since) { " - the log starts after that, so it is shorter than asked" })"
+}
 
 $s = Take $stalls
 $rows = foreach ($l in $s) {
@@ -29,6 +46,7 @@ $rows = foreach ($l in $s) {
 }
 $rows = @($rows)
 "== stalls.log: $($rows.Count) stalls$(if ($Since) { " since $Since" }) in $stalls"
+Span 'stalls' $s
 if ($rows.Count) {
     $tot = ($rows | Measure-Object Ms -Sum).Sum
     "held the UI thread $([math]::Round($tot / 1000, 1)) s in total; median $((($rows.Ms | Sort-Object)[[int]($rows.Count / 2)])) ms, worst $(($rows.Ms | Measure-Object -Maximum).Maximum) ms"
@@ -50,11 +68,11 @@ if ($rows.Count) {
 }
 # WOR-0301: of the stalls held past the watchdog's first look (1 s, plus two of its steps), which carry a stack, which
 # got one late (the snapshot came back after the stall ended), and why the rest have none; with the machine's load
-if (Test-Path -LiteralPath $stalls) {
+if (Files $stalls) {
     $long = [System.Collections.Generic.List[object]]::new()
     $byAt = @{}
     $cur = $null
-    foreach ($l in Get-Content -LiteralPath $stalls) {
+    foreach ($l in AllLines $stalls) {
         if ($l -match '^(\S+ \S+) stall (\d+) ms') {
             $cur = $null
             if ((-not $Since -or $Matches[1] -ge $Since) -and [int]$Matches[2] -ge 1500) {
@@ -95,6 +113,7 @@ $p = Take $perf
 $perfRows = @()
 ""
 "== perf.log: $($p.Count) lines in $perf"
+Span 'perf' $p
 foreach ($l in $p) {
     if ($l -match '^(\S+ \S+) perf (\d+) s · CPU ([\d.]+) cores · (\d+) MB working set, (\d+) MB GC heap, (\d+) gen2 · GC paused (\d+) ms · pool (\d+) threads, (\d+) queued · (.*)$') {
         $cpu = [double]$Matches[3]; $ws = [int]$Matches[4]; $heap = [int]$Matches[5]

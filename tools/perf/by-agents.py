@@ -16,7 +16,8 @@ a = ap.parse_args()
 since = dt.datetime.strptime(a.since, '%Y-%m-%d %H:%M') if a.since else None
 
 def lines(name):
-    for n in (name.replace('.log', '.old.log'), name):
+    import glob; stem = name[:-4]
+    for n in [os.path.basename(x) for x in sorted(glob.glob(os.path.join(a.home, stem + '.old.log')) + glob.glob(os.path.join(a.home, stem + '.*.old.log')))] + [name]:
         p = os.path.join(a.home, n)
         if os.path.exists(p):
             with open(p, encoding='utf-8', errors='replace') as f:

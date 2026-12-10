@@ -279,9 +279,7 @@ public sealed class AgentTimings
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                    var f = new FileInfo(file);
-                    if (f.Exists && f.Length > 1_000_000) File.Move(file, Path.ChangeExtension(file, ".old.log"), overwrite: true);
-                    File.AppendAllText(file, line + Environment.NewLine);
+                    LogKeep.Append(file, line + Environment.NewLine);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 finally { Interlocked.Decrement(ref _pending); }

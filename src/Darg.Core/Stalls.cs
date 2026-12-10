@@ -288,9 +288,7 @@ public sealed class StallWatch
                 // a throw here would end the writer with _draining still set, and nothing would be logged again
                 if (next.Stall is { } done) text = done.Line() + Environment.NewLine + done.Detail();
                 if (LogFile is not { } file) continue;
-                var f = new FileInfo(file);
-                if (f.Exists && f.Length > 1_000_000) File.Move(file, Path.ChangeExtension(file, ".old.log"), overwrite: true);
-                File.AppendAllText(file, text);
+                LogKeep.Append(file, text);
             }
             catch (Exception) { }
         }
