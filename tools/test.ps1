@@ -127,15 +127,20 @@ while (-not $slot -and -not $Filter) {
 if ($ticket) { $ticket.Dispose(); $ticket = $null }
 $pct = if ($env:DARG_TEST_COMMIT_PCT -as [int]) { [int]$env:DARG_TEST_COMMIT_PCT } else { 85 }
 function Wait-Memory {
-    $said = $false; $until = (Get-Date).AddMinutes($WaitMinutes)
+    $said = $false; $until = (Get-Date).AddMinutes($WaitMinutes); $failed = 0
+    $inject = if ($env:DARG_TEST_WMI_FAILS -as [int]) { [int]$env:DARG_TEST_WMI_FAILS } else { 0 }   # a test makes the first n readings throw
     while ($true) {
-        # WOR-0411: on a loaded machine WMI can refuse a read ("Call was canceled by the message filter"), which ended the
-        # run before any test; it is no reading, so look again shortly (the give-up time still counts)
-        try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop }
-        catch {
-            if ((Get-Date) -gt $until) { if ($slot) { $slot.Dispose() }; $lock.Dispose(); Write-Host "Couldn't read the machine's memory for too long ($($_.Exception.Message)). Giving up." -ForegroundColor Red; exit 1 }
-            Start-Sleep -Seconds 5; continue
+        # WOR-0411/WOR-0443: on a loaded machine WMI can refuse a read ("Call was canceled by the message filter"). That is
+        # no reading: look again a few times, then take it as not over the threshold. It never ends the run.
+        try {
+            if ($inject -gt 0) { $inject--; throw 'Call was canceled by the message filter (injected by DARG_TEST_WMI_FAILS)' }
+            $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        } catch {
+            $failed++
+            if ($failed -ge 5) { Write-Host "Couldn't read the machine's memory 5 times ($($_.Exception.Message)); going on as if it were under $pct%." -ForegroundColor Yellow; return }
+            Start-Sleep -Seconds 2; continue
         }
+        $failed = 0
         $used = 100 * ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) / $os.TotalVirtualMemorySize
         if ($used -le $pct) { return }
         if ((Get-Date) -gt $until) { if ($slot) { $slot.Dispose() }; $lock.Dispose(); Write-Host ("The machine's memory has been {0:N0}% committed (over {1}%) for too long. Giving up: see what's using it (an emulator, other agents' builds)." -f $used, $pct) -ForegroundColor Red; exit 1 }
@@ -144,6 +149,7 @@ function Wait-Memory {
     }
 }
 Wait-Memory
+if ($env:DARG_TEST_STOP_AFTER_MEMORY) { Write-Host 'Memory wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
 
 try {
     dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false   # WOR-0210: no MSBuild workers left behind

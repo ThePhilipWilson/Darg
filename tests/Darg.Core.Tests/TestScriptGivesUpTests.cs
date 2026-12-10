@@ -51,13 +51,40 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.True(code != 0, $"exit code {code}: {output}");
     }
 
-    (int code, string output) Run(string script, params string[] args)
+    // WOR-0443: a memory reading WMI refuses must never end the run
+    [Theory]
+    [InlineData("1")]   // throws once, then reads
+    [InlineData("9")]   // never reads: taken as not over the threshold after a few tries
+    public void A_failed_memory_reading_does_not_end_the_run(string fails)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (code, output) = Run(Script(), new Dictionary<string, string> { ["DARG_TEST_WMI_FAILS"] = fails, ["DARG_TEST_COMMIT_PCT"] = "1000", ["DARG_TEST_STOP_AFTER_MEMORY"] = "1" }, "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.Contains("Memory wait done.", output);
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public void Memory_over_the_threshold_still_holds_the_run()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (code, output) = Run(Script(), new Dictionary<string, string> { ["DARG_TEST_COMMIT_PCT"] = "1", ["DARG_TEST_STOP_AFTER_MEMORY"] = "1" }, "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.Contains("committed (over 1%)", output);
+        Assert.DoesNotContain("Memory wait done.", output);
+        Assert.NotEqual(0, code);
+    }
+
+    (int code, string output) Run(string script, params string[] args) => Run(script, new Dictionary<string, string>(), args);
+
+    (int code, string output) Run(string script, Dictionary<string, string> env, params string[] args)
     {
         var psi = new ProcessStartInfo("pwsh") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _dir,
             RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-File", script }.Concat(args)) psi.ArgumentList.Add(a);
         psi.Environment["LOCALAPPDATA"] = Path.Combine(_dir, "localappdata");
         psi.Environment["DARG_TEST_SLOTS"] = "1";
+        foreach (var (k, v) in env) psi.Environment[k] = v;
         using var p = Process.Start(psi)!;
         var err = p.StandardError.ReadToEndAsync();
         var out_ = p.StandardOutput.ReadToEnd();
