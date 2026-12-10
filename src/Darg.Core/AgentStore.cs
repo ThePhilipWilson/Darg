@@ -501,6 +501,29 @@ public static class AgentStore
         return PathTokens.ForStore(folder);
     }
 
+    /// <summary>For tests: called before each try at a save's write, may throw as the disk does.</summary>
+    internal static Action<string>? BeforeAttempt;
+
+    /// <summary>A save written, tried again shortly when the disk refuses (WOR-0430). A save that follows a folder delete meets
+    /// a folder Windows still has as delete-pending while a scanner or indexer holds a file in it: CreateDirectory or the move
+    /// then fails with access denied, and the save, which the delete must not take, was lost without a word. A failed save
+    /// must never take the agent down, so the last failure is still swallowed.</summary>
+    static void WriteTrying(string path, AgentRecord r, PathTokens tokens)
+    {
+        foreach (var pause in WriteRetries)
+        {
+            try { BeforeAttempt?.Invoke(path); Write(path, r, tokens); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (pause is null) return;
+                Thread.Sleep(pause.Value);
+            }
+            catch (Exception) { return; }
+        }
+    }
+
+    static readonly TimeSpan?[] WriteRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), null];
+
     static void WriteWaiting()
     {
         while (true)
@@ -519,9 +542,7 @@ public static class AgentStore
             BeforeWrite?.Invoke(path);
             bool dropped;
             lock (Gate) dropped = Deleted.Contains(path); // deleted meanwhile: nothing to write, only the delete below
-            if (!dropped)
-                try { Write(path, r, tokens ?? Tokens(folder)); }
-                catch (Exception) { /* a failed save must never take the agent down */ }
+            if (!dropped) WriteTrying(path, r, tokens ?? Tokens(folder));
             // a delete asked for while it was written is done outside the gate (WOR-0318): SaveLater takes the gate on the UI
             // thread, and a folder delete on a busy drive held it as long as the delete took. Still in hand meanwhile, so a
             // Delete asked for during it is done once more before it is let go.

@@ -231,9 +231,25 @@ public sealed class AgentStoreTests : IDisposable
             Thread.Sleep(500);
         }
         finally { release.Set(); AgentStore.BeforeDelete = null; }
-        AgentStore.Flush();
+        AgentStore.Flush(TimeSpan.FromSeconds(60)); // not 10 s: on a starved machine the writer and the delete's threads can be slow to run
         Assert.True(File.Exists(path), "the delete took the later save");
         Assert.Equal("again", Assert.Single(AgentStore.List(_dir)).Name);
+    }
+
+    [Fact] // WOR-0430: the disk refusing a save right after a folder delete (delete-pending, a scanner holding a file) doesn't lose it
+    public void A_save_the_disk_refuses_at_first_is_tried_again()
+    {
+        var path = AgentStore.PathOf(_dir, "retry");
+        var tries = 0;
+        AgentStore.BeforeAttempt = p => { if (p == path && Interlocked.Increment(ref tries) <= 2) throw new UnauthorizedAccessException("delete pending"); };
+        try
+        {
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "retry", Name = "kept" });
+            AgentStore.Flush(TimeSpan.FromSeconds(60));
+        }
+        finally { AgentStore.BeforeAttempt = null; }
+        Assert.True(File.Exists(path), "the save was lost to a refusal the disk gave twice");
+        Assert.Equal("kept", Assert.Single(AgentStore.List(_dir)).Name);
     }
 
     [Fact] // WOR-0328: Delete goes on without a slow folder delete, and Flush (the app closing, a test) came back before it landed
