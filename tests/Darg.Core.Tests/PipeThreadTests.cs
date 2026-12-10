@@ -122,11 +122,13 @@ public sealed class PipeThreadTests
         // thing it does that the two unbounded reads above don't is Pipes.Fail: Trace.WriteLine(e.ToString()) builds the
         // exception's text with file and line (the stack-trace and metadata assemblies, the PDB read from disk) and writes
         // it out with OutputDebugString. That took ~40 ms cold and ~8 ms warm on an idle machine; on one short of memory,
-        // whose disk other suites keep busy, it can take seconds.
+        // whose disk other suites keep busy, it can take seconds. In 41 full Core runs with a second suite beside them
+        // (2026-12-08 to 10) the whole test took under 0.4 s in 39, 5.3 s in one and 54 s in one, both with commit at
+        // 88 to 91%, so 60 s (the first fix) was too close: 5 min, which only a hang reaches.
         try
         {
             await Pipes.ReadLines(new StringReader("bad\ngood"), l => { if (l == "bad") throw new InvalidDataException(); after.Add(l); }, "throwing")
-                .WaitAsync(TimeSpan.FromSeconds(60));
+                .WaitAsync(TimeSpan.FromMinutes(5));
         }
         finally { Pipes.Failed -= Count; }
         Assert.Equal(["good"], after);
