@@ -17,7 +17,8 @@ public sealed class AgentStoreStarvedPoolTests : IDisposable
     [Fact]
     public void A_background_save_is_written_while_the_pool_is_full()
     {
-        using var release = new ManualResetEventSlim();
+        // WOR-0445: not disposed: blockers still queued when the test ends start later and Wait on it (the test host crashed with ObjectDisposedException)
+        var release = new ManualResetEventSlim();
         // more blockers than the pool has threads, queued first: a pool task queued after them waits for them all, and the
         // pool adds a thread or two a second, so none is free for seconds, as on a loaded machine
         var blockers = ThreadPool.ThreadCount + 200;
