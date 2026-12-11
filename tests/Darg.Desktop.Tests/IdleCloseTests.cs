@@ -184,4 +184,37 @@ public class ContinueSavedTests
         }
         finally { IdleClose.Limit = before; }
     }
-}
+
+    /// <summary>WOR-0457: a resume starts a claude process as a new agent does, so Continue all stops at the project's cap
+    /// and leaves the rest waiting, resuming as the ones at work stop.</summary>
+    [AvaloniaFact]
+    public async Task Continue_all_stops_at_the_cap_and_the_rest_resume_as_agents_stop()
+    {
+        var before = IdleClose.Limit;
+        try
+        {
+            using var app = DargApp.Make();
+            using var turns = app.HoldTurns(held: false);
+            await app.Start();
+            IdleClose.Limit = TimeSpan.FromMilliseconds(800);
+            var agents = Enumerable.Range(1, 5).Select(i => app.Agents.Start("say hello", app.Repo, name: $"rest {i}")).ToList();
+            await app.Until(() => agents.All(a => a.Resting), "all five to rest");
+            IdleClose.Limit = TimeSpan.Zero;
+            await app.Until(() => app.Agents.ToContinue == 5, "the button to count five");
+            await app.Api("max-agents", new { project = "proj", max = 2 });
+
+            turns.Hold();
+            app.Agents.ContinueSavedCommand.Execute(null);
+            await app.Until(() => agents.Count(a => a.State == AgentState.Working) == 2, "two to resume");
+            await DargApp.Settle(500);
+            Assert.Equal(2, agents.Count(a => a.State == AgentState.Working));
+            Assert.Equal(3, agents.Count(a => a.IsPending));
+            Assert.Equal(2, app.Prompts().Count(p => p.Contains("Carry on")));
+
+            turns.Release(); // each stops and the next in line resumes, never more than two at once
+            await app.Until(() => agents.All(a => a.State == AgentState.Idle), "all five to have carried on");
+            Assert.Equal(5, app.Prompts().Count(p => p.Contains("Carry on")));
+            Assert.Equal("", app.Crashes());
+        }
+        finally { IdleClose.Limit = before; }
+    }}

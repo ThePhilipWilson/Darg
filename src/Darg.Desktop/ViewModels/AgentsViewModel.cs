@@ -463,11 +463,22 @@ public partial class AgentsViewModel : ObservableObject
         && !a.EndedInError && !IsFinished(a);
 
     /// <summary>Continue all saved (WOR-0273): send every saved or resting agent here a message so its session resumes and it
-    /// carries on. Each goes as a message typed to it would (so the project's cap still holds new ones back).</summary>
+    /// carries on. A saved agent's resume starts a claude process like a new agent does, so (WOR-0457) only as many as the
+    /// project's cap and the instance's leave room for resume now; the rest wait in the cap's line (Pending, first asked
+    /// first, saved as the saved agents they are) and resume by themselves as agents at work stop. Without this, a press
+    /// with many saved agents started every one at once.</summary>
     [RelayCommand(CanExecute = nameof(AnyToContinue))]
     void ContinueSaved()
     {
-        foreach (var a in Agents.Where(CanContinue).ToList()) a.Say("↻ Carry on", ContinueMessage);
+        CheckDisk(); CheckMemory();
+        var free = _diskHold || _memHold ? 0
+            : Math.Min(AgentCap.Free(project.MaxAgents, Running()), AgentCap.Free(AgentCap.InstanceMax, RunningEverywhere()));
+        foreach (var a in Agents.Where(CanContinue).ToList())
+        {
+            if (free > 0 && !_pending.Any(p => p.IsPending)) { free--; a.Say("↻ Carry on", ContinueMessage); continue; }
+            if (a.SayWhenFree("↻ Carry on", ContinueMessage)) _pending.Add(a);
+        }
+        Fill();
     }
 
     /// <summary>How many agents Continue all saved would send a message to; the button reads it and is off at 0.</summary>
@@ -1766,6 +1777,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         PendingPlace = 0;
         if (State == AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; }
         slot.TrySetResult();
+        if (_heldResume is { } held) { _heldResume = null; Resume(held); } // End clears it, so a forgotten one never resumes (_ended is also true of one idle-closed)
     }
 
     /// <summary>Start now: the person starts a pending agent past the cap.</summary>
@@ -1997,6 +2009,25 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         State = AgentState.Working;
     }
 
+    /// <summary>Like <see cref="Say"/> for a saved agent, but its resume waits for <see cref="Go"/> (WOR-0457: the project's cap
+    /// holds a resume back as it does a new agent). True: it is now pending and the caller lists it in its line; false: it
+    /// could not wait (not a plain saved agent, or another machine's) and was sent as <see cref="Say"/> would.
+    /// Nothing about the wait is saved: its record stays that of a saved agent.</summary>
+    public bool SayWhenFree(string shown, string sent)
+    {
+        if (State != AgentState.Saved || _slot is not null || OtherMachine is not null || RunningOn is not null || SessionId is null)
+        {
+            Say(shown, sent);
+            return false;
+        }
+        _slot = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Items.Add(new UserItem(shown));
+        _heldResume = sent;
+        State = AgentState.Pending;
+        return true;
+    }
+
+    string? _heldResume; // SayWhenFree: what Go resumes it with
     // ---- Resume that fails starts fresh from the transcript (AGE-0002, ResumeFallback in Core). Every resume goes through
     // Resume; until the resumed session's first turn ends well, a refusal (ResumeFallback.RefusedTurn / RefusedExit) writes
     // transcript.md beside its record and starts a fresh session in the same folder, opened as the plan settled.
@@ -2858,6 +2889,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         _ended = true;
         if (stopWaiting) _waitTimer?.Stop(); // ContinueAt stays saved: shown again, it waits again
         _slot?.TrySetResult(); // a pending one never starts now (let go, it sees it has ended)
+        if (_heldResume is not null) { _heldResume = null; _slot = null; if (State == AgentState.Pending) State = AgentState.Saved; }
         if (_bringingIn is not null) { _bringingIn = null; _prepared = null; State = SessionId is not null ? AgentState.Saved : AgentState.Exited; } // its resume never starts
         MarkTurnEnded();
         var s = _session;

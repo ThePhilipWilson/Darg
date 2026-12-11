@@ -69,6 +69,29 @@ public class AgentCapTests
         Assert.Equal("", app.Crashes());
     }
 
+    /// <summary>WOR-0457: Work All on ten cards under a cap of 3 starts three and leaves seven waiting, as single starts do.</summary>
+    [AvaloniaFact]
+    public async Task Work_all_stops_at_the_cap_and_leaves_the_rest_waiting()
+    {
+        using var app = DargApp.Make();
+        var cards = Enumerable.Range(1, 10).Select(i => app.Card($"card number {i}", "To Do")).ToList();
+        await app.Start();
+        await app.Api("max-agents", new { project = "proj", max = 3 });
+        using var hold = app.HoldTurns();
+
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("work-all", new { project = "proj" });
+        await app.BatchesLanded();
+
+        await app.Until(() => app.Agents.Agents.Count(a => a.Working) == 3, "three agents to be at work");
+        await DargApp.Settle(500);
+        Assert.Equal(10, app.Agents.Agents.Count(a => a.CardId is not null));
+        Assert.Equal(3, app.Agents.Agents.Count(a => a.Working));
+        Assert.Equal(7, app.Agents.Pending.Count);
+        Assert.True(Starts(app) <= 3, $"{Starts(app)} claude processes started under a cap of 3");
+        Assert.Equal("", app.Crashes());
+    }
+
     [AvaloniaFact]
     public async Task Taking_the_cap_off_starts_every_waiting_agent()
     {
