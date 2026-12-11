@@ -63,7 +63,7 @@ public static class MemoryCharge
     [DllImport("psapi.dll", SetLastError = true)]
     static extern bool GetPerformanceInfo(out PerformanceInformation info, int size);
 
-    static double? Read()
+    public static double? Read()
     {
         if (!OperatingSystem.IsWindows()) return null;
         try
