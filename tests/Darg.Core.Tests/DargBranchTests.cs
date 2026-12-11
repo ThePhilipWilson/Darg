@@ -534,9 +534,14 @@ public sealed class DargBranchTests : IDisposable
         }
     }
 
+    /// <summary>How long the tests' own git setup may take (WOR-0420): a local clone of a temp bare repo took over
+    /// GitRunner's 60 s while other suites saturated the disk. A slow git isn't one Windows refused to start, so
+    /// WOR-0395's retry didn't cover it; the limit is only there to stop a hung git holding the run.</summary>
+    internal static readonly TimeSpan SetupWait = TimeSpan.FromMinutes(5);
+
     static string Git(string cwd, params string[] args)
     {
-        var r = GitRunner.Run(cwd, args);
+        var r = GitRunner.Run(cwd, SetupWait, args);
         if (!r.Ok) throw new InvalidOperationException($"git {string.Join(' ', args)}: {r.Text}");
         return r.Output;
     }
