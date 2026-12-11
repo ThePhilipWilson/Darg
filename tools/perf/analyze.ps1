@@ -24,7 +24,7 @@ function AllLines([string]$p) { foreach ($f in (Files $p)) { Get-Content -Litera
 function Take([string]$p) { @(AllLines $p | Where-Object { $_ -match '^\d{4}-' -and (-not $Since -or $_.Substring(0, 19) -ge $Since) }) }
 # the span the lines really cover, next to the -Since asked for: a week asked of a log that holds 15 hours says so
 function Span([string]$name, $lines) {
-    $lines = @($lines)
+    $lines = @($lines | Where-Object { $_ })
     if (-not $lines.Count) { return "$name covers nothing$(if ($Since) { " since $Since" })" }
     $a = $lines[0].Substring(0, 19); $b = $lines[-1].Substring(0, 19)
     $days = [math]::Round(([datetime]$b - [datetime]$a).TotalDays, 1)
