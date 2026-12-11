@@ -327,7 +327,8 @@ public sealed class AgentStoreTests : IDisposable
         try
         {
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "a", Name = "older" });
-            Assert.True(writing.Wait(TimeSpan.FromSeconds(10)), "the writer took it");
+            // WOR-0407: waits on the writer reaching the save, not a time a loaded machine can outlast (it passes at once when not)
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(120)), "the writer took it");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             AgentStore.Save(_dir, new AgentRecord { Id = "a", Name = "newer" });
             clock.Stop();
@@ -335,7 +336,7 @@ public sealed class AgentStoreTests : IDisposable
             Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
         }
         finally { release.Set(); }
-        AgentStore.Flush();
+        AgentStore.Flush(TimeSpan.FromSeconds(120));
         AgentStore.BeforeWrite = null;
         Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
     }

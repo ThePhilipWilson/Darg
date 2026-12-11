@@ -206,7 +206,7 @@ public class PathTokensTests : IDisposable
     public void A_record_saved_in_the_background_is_tokenised_too()
     {
         AgentStore.SaveLater(_dir, new AgentRecord { Id = "b", Cwd = WinRepo + @"\src" }, Win);
-        AgentStore.Flush();
+        AgentStore.Flush(TimeSpan.FromSeconds(120)); // WOR-0407: until the save is written, not a time a loaded machine can outlast
         Assert.Contains("{repo:Darg}/src", File.ReadAllText(AgentStore.PathOf(_dir, "b")));
         Assert.Equal(MacRepo + "/src", Assert.Single(AgentStore.List(_dir, Mac)).Cwd);
     }
