@@ -12,9 +12,11 @@ public sealed class ToolsTests
         foreach (var kind in new[] { "forge", "comfyui", "ollama", "web" })
         {
             var s = await Tools.Check(new ToolConfig { Kind = kind, Url = "http://127.0.0.1:9" }); // nothing listens on port 9
-            Assert.Equal((false, "not running"), (s.Up, s.Detail));
+            Assert.True(!s.Up && s.Detail == "not running", $"{kind}: Up={s.Up}, Detail='{s.Detail}' after {sw.Elapsed.TotalSeconds:0.0} s");
         }
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15), $"took {sw.Elapsed.TotalSeconds:0.0} s");
+        // Each check has a 3 s timeout, so four can't pass 12 s even when nothing is refused at once; the bound only
+        // catches a hang, and leaves room for a loaded machine (WOR-0434: 15 s failed once in 41 runs beside another suite).
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(30), $"four checks took {sw.Elapsed.TotalSeconds:0.0} s");
     }
 
     /// <summary>WOR-0415: Windows reports a refused loopback connect only after two more SYNs (about 2 s), which made
