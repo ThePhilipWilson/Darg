@@ -344,11 +344,23 @@ public static class AgentStore
             // never told to save it again, and a save of it still in hand is deleted by the writer. Started under the gate,
             // so a List after this always has it as going. A thread of its own, as UiIo's work has (WOR-0316): a save of the
             // agent waits for it, and on a busy pool queued work can wait seconds before it even starts.
-            var delete = Track(Task.Factory.StartNew(() => DeleteFolder(path), CancellationToken.None,
-                TaskCreationOptions.LongRunning, TaskScheduler.Default));
+            // the thread takes itself off the books before it ends (WOR-0414): as continuations that ran after the task was
+            // complete, Flush could return and a test see the delete still going. The gate is held until it is registered below.
+            Task? delete = null;
+            delete = Task.Factory.StartNew(() =>
+            {
+                try { DeleteFolder(path); }
+                finally
+                {
+                    lock (Gate)
+                    {
+                        Deleting.Remove(delete!);
+                        if (Going.TryGetValue(full, out var g) && g == delete) Going.Remove(full);
+                    }
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Deleting.Add(delete);
             Going[full] = delete;
-            delete.ContinueWith(t => { lock (Gate) if (Going.TryGetValue(full, out var g) && g == t) Going.Remove(full); },
-                TaskContinuationOptions.ExecuteSynchronously);
         }
     }
 
@@ -384,13 +396,6 @@ public static class AgentStore
     internal static bool IsGoing(string folder, string id)
     {
         lock (Gate) return Going.ContainsKey(Path.GetFullPath(PathOf(folder, id)));
-    }
-
-    static Task Track(Task task)
-    {
-        lock (Gate) Deleting.Add(task);
-        task.ContinueWith(t => { lock (Gate) Deleting.Remove(t); }, TaskContinuationOptions.ExecuteSynchronously);
-        return task;
     }
 
     /// <summary>A card renumbered (MER-0007): every saved agent in the store on card <paramref name="from"/> is on
