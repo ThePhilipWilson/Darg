@@ -4,6 +4,7 @@ namespace Darg.Core.Tests;
 
 /// <summary>WOR-0320: following a store folder reads again only a record file that changed and that Darg didn't write
 /// itself, so an agent's own saves through a turn read no other agent's file back.</summary>
+[Collection(AgentStoreHooks.Name)] // WOR-0431: SaveLater + Flush share the one static writer a hook test holds
 public sealed class StoreCacheTests : IDisposable
 {
     readonly string _dir = Path.Combine(Directory.CreateTempSubdirectory("wb-storecache-").FullName, "agents");

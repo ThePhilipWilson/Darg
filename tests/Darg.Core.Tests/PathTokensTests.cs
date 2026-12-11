@@ -4,6 +4,7 @@ using Xunit;
 namespace Darg.Core.Tests;
 
 /// <summary>AGE-0001: a saved agent's paths as tokens that read on both machines.</summary>
+[Collection(AgentStoreHooks.Name)] // WOR-0431: saves and flushes through AgentStore's one static writer, which a hook test can hold
 public class PathTokensTests : IDisposable
 {
     const string WinRepo = @"D:\GitHub\ThePhilipWilson\Darg";
