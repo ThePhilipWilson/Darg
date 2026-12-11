@@ -296,14 +296,32 @@ public sealed class DargApp : IDisposable
     }
 
     /// <summary>Wait until something is true, letting the app run meanwhile; fails the test with <paramref name="what"/> if it never is.
-    /// A condition that reads a file the app is writing at that moment is "not yet" (the IOException of a file in use), not a failure.</summary>
-    public static async Task Wait(Func<bool> condition, string what, int seconds = 30)
+    /// A condition that reads a file the app is writing at that moment is "not yet" (the IOException of a file in use), not a failure.
+    /// With <paramref name="progress"/> the wait is for <paramref name="seconds"/> of no progress, not of time (WOR-0440): each
+    /// time the number it returns changes the wait starts over, up to <see cref="ProgressCap"/> times <paramref name="seconds"/> in all.</summary>
+    public static async Task Wait(Func<bool> condition, string what, int seconds = 30, Func<long>? progress = null)
     {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
+        var started = DateTime.UtcNow;
+        var end = started.AddSeconds(seconds);
+        var last = progress?.Invoke() ?? 0;
         using var timed = TestProfile.Current?.Waiting(what);
         while (!Holds())
         {
-            if (DateTime.UtcNow > end) throw new TimeoutException($"Waited {seconds} s for: {what}");
+            if (progress is not null)
+            {
+                long now;
+                try { now = progress(); } catch (Exception e) when (e is IOException or InvalidOperationException) { now = last; }
+                if (now != last)
+                {
+                    last = now;
+                    var slid = DateTime.UtcNow.AddSeconds(seconds);
+                    var cap = started.AddSeconds(seconds * ProgressCap);
+                    end = slid < cap ? slid : cap;
+                }
+            }
+            if (DateTime.UtcNow > end)
+                throw new TimeoutException(progress is null ? $"Waited {seconds} s for: {what}"
+                    : $"Waited {(DateTime.UtcNow - started).TotalSeconds:0} s for: {what} (no progress for the last {seconds} s, or the {seconds * ProgressCap} s cap)");
             await Settle(100);
         }
         bool Holds()
@@ -313,6 +331,27 @@ public sealed class DargApp : IDisposable
         }
     }
 
+    /// <summary>How many times a wait's own length <see cref="Until(Func{bool}, string, int)"/> may stretch while the app keeps
+    /// making progress (<see cref="Progress"/>).</summary>
+    public const int ProgressCap = 10;
+
+    /// <summary>A number that changes whenever the app is getting on with something: fake claude's log and agents.log growing,
+    /// any agent's state or transcript length changing. On a machine paging at 90% committed a 1 s fake turn took 48 s (WOR-0396
+    /// and WOR-0440's runs): every step was slow and none was stuck, which a 30 s wait of time can't tell apart and a wait of
+    /// no progress can. A stuck agent changes none of it, so it still fails after the same 30 s.</summary>
+    long Progress()
+    {
+        long mark = 17;
+        void Mix(long v) => mark = unchecked(mark * 31 + v);
+        foreach (var path in new[] { ClaudeLog, Path.Combine(Home, "agents.log") })
+            try { Mix(new FileInfo(path) is { Exists: true } f ? f.Length : -1); } catch (IOException) { }
+        foreach (var a in _window is null ? [] : Main.Projects.SelectMany(p => p.Agents?.Agents ?? []).ToList())
+        {
+            Mix((long)a.State);
+            Mix(a.Items.Count);
+        }
+        return mark;
+    }
     /// <summary>As Wait, but a timeout says what the app was doing: so a failure can be read, not rerun.</summary>
     public async Task Until(Func<bool> condition, string what, int seconds = 30)
     {
@@ -330,7 +369,7 @@ public sealed class DargApp : IDisposable
     async Task WaitPastFakeStarts(Func<bool> condition, string what, int seconds)
     {
         var started = DateTime.UtcNow;
-        try { await Wait(condition, what, seconds); }
+        try { await Wait(condition, what, seconds, Progress); }
         catch (TimeoutException) when (FakesComingUp())
         {
             // waited on processes still starting: wait on while one is, up to FakeStartSeconds more, then give what was
@@ -341,7 +380,7 @@ public sealed class DargApp : IDisposable
                 if (Holds()) return;
                 await Settle(100);
             }
-            try { await Wait(condition, what, seconds); }
+            try { await Wait(condition, what, seconds, Progress); }
             catch (TimeoutException)
             {
                 throw new TimeoutException($"Waited {(int)(DateTime.UtcNow - started).TotalSeconds} s for: {what} " +

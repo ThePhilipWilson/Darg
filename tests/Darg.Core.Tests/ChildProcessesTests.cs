@@ -110,15 +110,18 @@ public class ChildProcessesTests
         var group = ChildProcesses.Leftovers(shell, _ => false);
         try
         {
-            Thread.Sleep(500); // cmd has settled at its prompt
-            // Mark is what Quiet compares from one look to the next (the shared timer calls Quiet itself meanwhile)
+            // Mark is what Quiet compares from one look to the next (the shared timer calls Quiet itself meanwhile). cmd is
+            // still loading its console on a machine that is paging (WOR-0440: 500 ms plus two seconds of looks wasn't
+            // enough, and the cycles it spent starting read as a process at work), so wait for the first two looks to agree
+            // rather than for a time: it reads quiet as soon as cmd is idle, and only a cmd that never settles in a minute fails
             var before = group.Mark();
             var quiet = false;
-            for (var i = 0; i < 20 && !quiet; i++) { Thread.Sleep(100); var now = group.Mark(); quiet = now == before; before = now; }
+            var settle = DateTime.UtcNow.AddSeconds(60);
+            while (!quiet && DateTime.UtcNow < settle) { Thread.Sleep(100); var now = group.Mark(); quiet = now == before; before = now; }
             Assert.True(quiet, "an idle cmd never read as quiet");
 
             shell.StandardInput.WriteLine("powershell -NoProfile -Command \"Start-Sleep 30\"");
-            var until = DateTime.UtcNow.AddSeconds(10);
+            var until = DateTime.UtcNow.AddSeconds(60); // a Store pwsh takes seconds to start when the machine pages
             while (child is null && DateTime.UtcNow < until)
             {
                 Thread.Sleep(50);

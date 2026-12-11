@@ -74,9 +74,20 @@ public sealed class ProjectHomeTests
         var log = Repo.ParseLog("abc1234\u001fFirst line\u001fSomeone\u001f2026-11-16T21:00:00+00:00\u001e\ndef5678\u001fSecond\u001fOther\u001fnot a date\u001e");
         Assert.Equal(new Commit("abc1234", "First line", "Someone", new DateTimeOffset(2026, 11, 16, 21, 0, 0, TimeSpan.Zero)), Assert.Single(log));
 
-        var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d is not null && !File.Exists(Path.Combine(d.FullName, "Darg.sln"))) d = d.Parent;
-        Assert.Equal(3, Repo.Log(d!.FullName, 3).Count);
+        // a repo of four commits made here, not this checkout (WOR-0440): git log over a checkout with every agent's worktree
+        // nested in it and the machine paging was what ran out of its time, and the test is about reading the log, not the repo
+        var repo = Directory.CreateTempSubdirectory("darg-home-log-").FullName;
+        try
+        {
+            var wait = TimeSpan.FromMinutes(2);
+            Assert.Equal(0, GitRunner.Run(repo, wait, "init", "-q", "-b", "main").Code);
+            for (var i = 1; i <= 4; i++)
+                Assert.Equal(0, GitRunner.Run(repo, wait, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", $"commit {i}").Code);
+            var read = Repo.Log(repo, 3);
+            Assert.Equal(3, read.Count);
+            Assert.Equal("commit 4", read[0].Subject);
+        }
+        finally { try { Directory.Delete(repo, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 
     [Fact]
