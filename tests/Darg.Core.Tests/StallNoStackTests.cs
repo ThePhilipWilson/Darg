@@ -195,7 +195,7 @@ public sealed class StallNoStackTests : IDisposable
         using var release = new ManualResetEventSlim();
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Now = () => Interlocked.Read(ref now), LogFile = Log, MachineWait = Patience,
             Machine = () => { release.Wait(); return "commit 95%"; },
             Sampler = () => { inSampler.Set(); release.Wait(); return "x\n"; },
         };
