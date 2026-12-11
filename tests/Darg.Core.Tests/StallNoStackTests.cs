@@ -100,7 +100,7 @@ public sealed class StallNoStackTests : IDisposable
         watch.Watch(); // too early for a stack; the watchdog's last step
         now = 20_000 * Tick; // and nothing from it for 19.7 s
         var stall = watch.Beat()!;
-        watch.Flush();
+        watch.Flush(Patience);
 
         Assert.Equal("the watchdog's own thread didn't run for 19.7 s of it, so the whole process was held (paging, suspended, or the machine asleep)", stall.NoStack);
         var text = File.ReadAllText(Log);
@@ -146,7 +146,7 @@ public sealed class StallNoStackTests : IDisposable
         Interlocked.Exchange(ref now, 3200 * Tick);
         watch.Watch(); // the second stack: the machine isn't read again
         var stall = watch.Beat()!;
-        watch.Flush();
+        watch.Flush(Patience);
 
         Assert.Null(stall.NoStack);
         Assert.Equal(1, reads);
@@ -165,7 +165,7 @@ public sealed class StallNoStackTests : IDisposable
         var asked = 0;
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Now = () => Interlocked.Read(ref now), LogFile = Log, MachineWait = Patience,
             Machine = () => { reading.Set(); release.Wait(); return "commit 70%, disk 0 D: queue 9 busy 100%"; },
             Sampler = () => { Interlocked.Increment(ref asked); return "System.IO.File.ReadAllText\nDarg.Core.Slow.Read\n"; },
         };
@@ -181,7 +181,7 @@ public sealed class StallNoStackTests : IDisposable
         Assert.Null(stall.NoStack);
         Assert.Contains("Darg.Core.Slow.Read", stall.Detail());
         release.Set();
-        watch.Flush();
+        watch.Flush(Patience);
         var text = File.ReadAllText(Log);
         Assert.Contains("    machine at 1.1 s: commit 70%, disk 0 D: queue 9 busy 100%", text);
         Assert.DoesNotContain("no stack", text);
@@ -207,7 +207,7 @@ public sealed class StallNoStackTests : IDisposable
         var stall = watch.Beat()!;
         release.Set();
         watchdog.Wait(Patience);
-        watch.Flush();
+        watch.Flush(Patience);
 
         Assert.Equal("the snapshot asked for at 1.1 s hadn't come back 0.6 s later (logged below as a late stack if it does)", stall.NoStack);
         Assert.Contains("    machine at 1.1 s: commit 95%", File.ReadAllText(Log));
@@ -255,7 +255,7 @@ public sealed class StallNoStackTests : IDisposable
         watch.Beat();
         now = 5000 * Tick;
         var stall = watch.Beat()!;
-        watch.Flush();
+        watch.Flush(Patience);
 
         Assert.Equal("stacks are off (DARG_STACKS=0, or the watchdog isn't running)", stall.NoStack);
         Assert.NotEqual(0, readOn);

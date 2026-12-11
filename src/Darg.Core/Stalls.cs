@@ -36,6 +36,9 @@ public sealed class StallWatch
     /// <summary>How often the watchdog steps (<see cref="Watch"/>); a stall shorter than <see cref="SampleAfter"/> and two
     /// of these may end before its look, so it gets no note about a missing stack.</summary>
     public TimeSpan WatchEvery { get; set; } = TimeSpan.FromMilliseconds(250);
+    /// <summary>How long the log writer waits for a machine reading still out when its stall ended, before logging the
+    /// stall without it (WOR-0412: a test sets its own, since on a loaded machine the reading's thread can take longer).</summary>
+    public TimeSpan MachineWait { get; set; } = TimeSpan.FromSeconds(10);
 
     readonly object _lock = new();
     readonly Dictionary<string, Timed> _done = [];
@@ -274,7 +277,7 @@ public sealed class StallWatch
                 // still being read when the stall ended: wait for it here, off the UI thread
                 if (stall.Machine is null && stall.MachinePending is { } pending)
                 {
-                    try { if (pending.Wait(TimeSpan.FromSeconds(10))) stall = stall with { Machine = pending.Result }; } catch (Exception) { }
+                    try { if (pending.Wait(MachineWait)) stall = stall with { Machine = pending.Result }; } catch (Exception) { }
                 }
                 // the watchdog didn't read the machine for it (it was held, busy or off): read it now, saying so
                 else if (stall.Machine is null && stall.NoStack is not null && Machine is { } machine)
