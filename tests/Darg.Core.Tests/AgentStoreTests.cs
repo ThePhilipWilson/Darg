@@ -15,6 +15,9 @@ public sealed class AgentStoreTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-agents-").FullName;
 
+    // WOR-0404: the default Flush wait is 10 s, which a suite loaded by other agents outlasts (the writer's thread is slow to be scheduled)
+    static readonly TimeSpan Patient = TimeSpan.FromMinutes(2);
+
     [Fact]
     public void An_agents_purpose_is_saved_and_an_older_save_has_none()
     {
@@ -62,7 +65,7 @@ public sealed class AgentStoreTests : IDisposable
         File.WriteAllText(Path.Combine(AgentStore.AgentFolder(_dir, "a"), "preview.png"), "x");
 
         AgentStore.Delete(_dir, "a");
-        AgentStore.Flush(); // the delete may outlast UiIo.Wait on a loaded machine (WOR-0328)
+        AgentStore.Flush(Patient); // the delete may outlast UiIo.Wait on a loaded machine (WOR-0328)
 
         Assert.False(Directory.Exists(Path.Combine(_dir, "a")));
         Assert.Equal("b", Assert.Single(AgentStore.List(_dir)).Id);
@@ -109,7 +112,7 @@ public sealed class AgentStoreTests : IDisposable
         for (var i = 0; i < 5; i++) AgentStore.SaveLater(_dir, new AgentRecord { Id = $"busy{i}", Items = items });
         AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone", Items = items });
         AgentStore.Delete(_dir, "gone");
-        AgentStore.Flush();
+        AgentStore.Flush(Patient);
         Assert.False(File.Exists(AgentStore.PathOf(_dir, "gone")));
     }
 
@@ -153,7 +156,7 @@ public sealed class AgentStoreTests : IDisposable
             Volatile.Write(ref stop, true);
             saver.Wait();
             AgentStore.BeforeWrite = null;
-            AgentStore.Flush();
+            AgentStore.Flush(Patient);
         }
     }
 
@@ -188,7 +191,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         AgentStore.Save(_dir, new AgentRecord { Id = "warm" });
         AgentStore.Delete(_dir, "warm"); // compiled, so the clock times the wait, not the JIT
-        AgentStore.Flush();
+        AgentStore.Flush(Patient);
         using var release = new ManualResetEventSlim();
         var gone = AgentStore.PathOf(_dir, "slow");
         AgentStore.Save(_dir, new AgentRecord { Id = "slow" });
@@ -213,7 +216,7 @@ public sealed class AgentStoreTests : IDisposable
             Assert.Equal("stays", Assert.Single(AgentStore.List(_dir, cache: new StoreCache())).Id);
         }
         finally { release.Set(); AgentStore.BeforeDelete = null; UiIo.Wait = oldWait; }
-        AgentStore.Flush();
+        AgentStore.Flush(Patient);
         Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder went");
         Assert.False(AgentStore.IsGoing(_dir, "slow"));
         Assert.Equal("stays", Assert.Single(AgentStore.List(_dir)).Id);
@@ -267,9 +270,9 @@ public sealed class AgentStoreTests : IDisposable
         try
         {
             AgentStore.Delete(_dir, "slow");
-            Assert.True(deleting.Wait(TimeSpan.FromSeconds(10)), "the delete started");
+            Assert.True(deleting.Wait(TimeSpan.FromSeconds(60)), "the delete started");
             Assert.True(Directory.Exists(Path.GetDirectoryName(gone)), "Delete came back before the delete landed, as it should");
-            AgentStore.Flush();
+            AgentStore.Flush(Patient);
             Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "Flush came back before the delete landed");
         }
         finally { AgentStore.BeforeDelete = null; }
@@ -287,7 +290,7 @@ public sealed class AgentStoreTests : IDisposable
         {
             AgentStore.Delete(_dir, "held"); // comes back after its short wait, the delete having failed on the held file
             holder.Dispose(); // let go, as a scan finishes: a later try takes the folder
-            AgentStore.Flush();
+            AgentStore.Flush(Patient);
             Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder stayed after the file was let go");
         }
         finally { holder.Dispose(); }
@@ -307,7 +310,7 @@ public sealed class AgentStoreTests : IDisposable
         {
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "saved" });
             AgentStore.Delete(_dir, "gone");
-            AgentStore.Flush();
+            AgentStore.Flush(Patient);
         }
         finally { AgentStore.BeforeWrite = null; AgentStore.BeforeDelete = null; }
         Assert.Equal(["delete", "write"], ran.Order());
@@ -386,7 +389,7 @@ public sealed class AgentStoreTests : IDisposable
             deleteRelease.Set();
             AgentStore.BeforeWrite = null;
             AgentStore.BeforeDelete = null;
-            AgentStore.Flush();
+            AgentStore.Flush(Patient);
         }
         Assert.Equal("saved meanwhile", AgentStore.List(_dir).Single(r => r.Id == "other").Name);
         Assert.False(File.Exists(gone));
@@ -408,7 +411,7 @@ public sealed class AgentStoreTests : IDisposable
         {
             AgentStore.SaveLater(_dir, new AgentRecord { Id = "a" });
             Assert.True(worked.Wait(TimeSpan.FromSeconds(60)), "the writer worked the tokens out");
-            AgentStore.Flush();
+            AgentStore.Flush(Patient);
         }
         finally { AgentStore.OnTokens = null; }
         Assert.Equal(0, onCaller);
@@ -437,7 +440,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         // List hands back saves still waiting without writing them, so the writer can be mid-write here: the folder's
         // delete then met its agent.json.tmp (WOR-0364)
-        AgentStore.Flush();
+        AgentStore.Flush(Patient);
         Directory.Delete(_dir, true);
     }
 
