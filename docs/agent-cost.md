@@ -309,7 +309,17 @@ Ranked by what it costs at 10 agents.
    1 agent, up to 224 at 10; in real use 2.7 a minute at 1 agent, 13.6 at 7 to 10, 25.7 at 11+.
 4. **Each board pass reads every card file, and several things do their own full read besides.** `ProjectBoards.Read`
    loads all 395 cards with no parse cache, on every change in any board folder (agents edit cards all the time).
-   Real use: 7 ms a minute at 1 agent, 79 ms at 4 to 6, 170 ms at 7 to 10. On top: `Queues.Look` does its own
+   Real use: 7 ms a minute at 1 agent, 79 ms at 4 to 6, 170 ms at 7 to 10. **Measured again with the card file cache
+   (WOR-0352, 2026-12-12):** `by-agents.py --since "2026-12-07 00:00"` (perf.old.log and perf.log, 121 minutes at 7 to
+   10 agents) gives `Board.Reload` 182 ms / 1.0 calls a minute at 7 to 10, 84 ms at 11+, 32 at 4 to 6: **not lower
+   than 170 ms**. The mean hides the cause. Over the 230 minutes since 12-07 that list `Board.Reload`, the median
+   call is 57 ms and the median minute has 2 calls; the mean is 118 ms a call because 12 minutes (5%) hold 39% of
+   all the time (up to 4 s a call), and each of them is a minute the UI was held 2 to 44 s in many stalls with GC
+   pauses of 0.2 to 2 s. So the time is the UI thread being starved (memory load, GC, other agents' work) while a
+   pass runs, not the read: a quiet minute with 26 passes took 255 ms (10 ms a pass, 18:35 on 12-12). The 7 to 10
+   row is also a small sample, and the installed copy's build at the time can't be told from the logs (perf.log
+   records no commit), so no clean before/after exists; the cache itself is only measured synthetically (35 to 6 ms,
+   52 to 19 ms after one change). Fix to look for next: the stalls, not the card read. On top: `Queues.Look` does its own
    `CardIndex.Read` on every pass and every 3 s while a queue runs; `StartQueued` does a `CardIndex.Find` on the UI
    thread per queued start; `CardBranchOf` reads every board at every card agent's turn end (`CarryBranch`) and
    resume; `CleanWorktrees` and the API's `cards` / `card` (on the UI thread) read them again; `SyncDecisions` reads
