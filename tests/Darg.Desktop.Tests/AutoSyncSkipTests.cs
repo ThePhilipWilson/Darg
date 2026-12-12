@@ -52,6 +52,30 @@ public class AutoSyncSkipTests
         await DargApp.Wait(() => rounds() == 1 && !sync["proj"]!.Running, "a round after the skipped change round");
     }
 
+    /// <summary>WOR-0427: a round that threw was counted as no round at all (a null result), so a waiter on "a round ended"
+    /// never saw one. One that throws once is run again; one that keeps throwing ends with a state that says why.</summary>
+    [AvaloniaTheory]
+    [InlineData(1, SyncKind.Synced)]
+    [InlineData(5, SyncKind.CantPush)]
+    public async Task A_round_that_throws_still_ends_and_counts(int throws, SyncKind kind)
+    {
+        using var m = new TwoMachines();
+        var calls = 0;
+        using var sync = new AutoSync(AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1), Gap = TimeSpan.Zero, Quiet = TimeSpan.FromHours(1) });
+        sync.Add(new AutoSync.Target("proj", m.Pc.Darg, DargRemote.Branch, () =>
+        {
+            if (Interlocked.Increment(ref calls) <= throws) throw new IOException("a file is held");
+            return (SyncRound.Run(new SyncRequest(m.Pc.Darg, DargRemote.Branch) { On = false }), "");
+        }));
+
+        sync.Poke("proj", AutoSync.Trigger.Focus);
+        var t = sync["proj"]!;
+        await DargApp.Wait(() => t.Rounds == 1 && !t.Running, "the round to end");
+        Assert.NotNull(t.State);
+        if (kind == SyncKind.CantPush) Assert.Contains("a file is held", t.State!.Reason);
+        else Assert.NotEqual(SyncKind.CantPush, t.State!.Kind);
+    }
+
     [AvaloniaFact]
     public async Task A_card_made_during_a_change_round_s_check_waits_for_a_round_that_pulls()
     {

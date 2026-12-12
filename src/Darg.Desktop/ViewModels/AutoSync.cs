@@ -289,8 +289,28 @@ public sealed class AutoSync : IDisposable
     {
         if (onlyIfChanged && !changesIn(t.Folder, false)) return null;
         began();
-        var (result, note) = t.Sync(whole);
-        return WithNote(result, note);
+        // WOR-0427: a round that threw (a git that couldn't start on a loaded machine, a file held) used to fault its task, and
+        // Finished took a null result for a round skipped for want of changes: Rounds didn't count it, no state landed and
+        // nothing said so. Try once more, then end with a state saying why.
+        try
+        {
+            var (result, note) = RunOnce(t, whole);
+            return WithNote(result, note);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return new SyncResult(new SyncState(SyncKind.CantPush, DateTimeOffset.Now, Reason: $"the round failed: {e.GetBaseException().Message}"), null, [], [], false);
+        }
+    }
+
+    static (SyncResult Result, string Note) RunOnce(Target t, bool whole)
+    {
+        try { return t.Sync(whole); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Thread.Sleep(1000);
+            return t.Sync(whole);
+        }
     }
 
     /// <summary>A round's result with the note saying why it pushes nowhere as its reason, when it ended with no remote and
