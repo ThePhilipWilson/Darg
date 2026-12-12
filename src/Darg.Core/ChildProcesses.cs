@@ -269,24 +269,37 @@ public static class ChildProcesses
     static class Watch
     {
         static readonly List<ProcessGroup> Groups = [];
-        static Timer? _timer;
+        static Thread? _thread;
 
+        // WOR-0385: a thread of its own, not a System.Threading.Timer: on a loaded machine (a whole unit suite beside
+        // other agents' suites) the pool is starved, a timer callback and the Task.Run for a look wait for a pool thread,
+        // and an expired Monitor's tail -f went 30 s with no look at all
         public static void Add(ProcessGroup g)
         {
             lock (Groups)
             {
                 Groups.Add(g);
-                _timer ??= new Timer(_ => Tick());
-                _timer.Change(Every, Every);
+                if (_thread is null)
+                {
+                    _thread = new Thread(Loop) { IsBackground = true, Name = "ChildProcesses watch" };
+                    _thread.Start();
+                }
+                Monitor.PulseAll(Groups);
             }
         }
 
         public static void Remove(ProcessGroup g)
         {
-            lock (Groups)
+            lock (Groups) Groups.Remove(g);
+        }
+
+        static void Loop()
+        {
+            while (true)
             {
-                Groups.Remove(g);
-                if (Groups.Count == 0) _timer?.Change(Timeout.Infinite, Timeout.Infinite);
+                lock (Groups) while (Groups.Count == 0) Monitor.Wait(Groups);
+                Tick();
+                Thread.Sleep(Every);
             }
         }
 
@@ -311,12 +324,12 @@ public static class ChildProcesses
                     {
                         foreach (var g in due) g.NextStrayLook = now + g.StrayEvery;
                         // off the timer: ps takes a moment, and the timer's next ticks must not wait for it
-                        _ = Task.Run(() =>
+                        new Thread(() =>
                         {
                             try { EndStrays(due, snapshot); }
-                            catch (Exception) { }
+                            catch (Exception e) { StrayLooked?.Invoke($"look threw {e.GetType().Name}: {e.Message}"); }
                             finally { Volatile.Write(ref _looking, 0); }
-                        });
+                        }) { IsBackground = true, Name = "ChildProcesses stray look" }.Start();
                     }
                 }
             }
@@ -341,6 +354,7 @@ public static class ChildProcesses
                 if (ImagePath(id) is { } exe) maybe.Add((id, start, exe));
             }
         var ended = new List<int>();
+        if (maybe.Count == 0) StrayLooked?.Invoke($"no candidates among {groups.Sum(g => g.MemberIds().Count())} members");
         foreach (var install in maybe.GroupBy(m => Path.GetDirectoryName(m.Exe) ?? "", StringComparer.OrdinalIgnoreCase))
         {
             var ps = Path.Combine(install.Key, "ps.exe");
@@ -378,7 +392,7 @@ public static class ChildProcesses
     /// stage's bash gone.</summary>
     static List<int> ReadOrphans(string ps, IReadOnlyList<int> ids)
     {
-        if (RunPs(ps) is not { } table) return [];
+        if (RunPs(ps) is not { } table) { StrayLooked?.Invoke("ps failed or took over 10 s"); return []; }
         ISet<int> running = Snapshot().Select(s => s.Id).ToHashSet(); // after ps, so a parent started meanwhile counts
         if (Reading is { } spoil) (table, running) = spoil(table, running);
         List<int> orphans = running.Count == 0 ? [] : Orphans(table, ids, running);
