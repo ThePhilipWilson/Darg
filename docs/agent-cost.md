@@ -462,6 +462,13 @@ covers a session that still has one (an older installed copy, or Bash turned bac
 PowerShell only when that bash is in the session's job, which the Store pwsh's children aren't (WOR-0170). It is
 Windows only: on Mac and Linux a pipeline stage keeps a live parent while its shell runs.
 
+Checked in use (2026-12-12, WOR-0350): the installed copy (`D:\Apps\Darg`) holds 945a59c, which has 62d0e3c. The census,
+run with 27 sessions under Darg, listed no tail or grep at all (`Get-CimInstance` for `tail.exe` / `grep.exe` agreed), so
+none was leaked; its one leak was a 12-minute-old conhost whose bash had gone, not a pipeline stage. This is a clean
+reading but not the day of Monitors the card asked for: every Darg agent on Windows has no Bash tool (WOR-0313), so no
+Monitor ran, and the sweep had nothing to find. The real-use case only arises with Bash turned back on; the test above
+is what pins the sweep.
+
 ## No bash, grep, head or tail: PowerShell in place of Bash (2026-12-05, WOR-0313)
 
 What made them, from a machine-wide snapshot with 17 agents open (the causes WOR-0312 names): every live Bash call
