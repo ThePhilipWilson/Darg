@@ -122,7 +122,7 @@ public sealed class AutoSync : IDisposable
     /// <summary>Whether a folder has anything uncommitted, asked off the UI thread by a change round before it syncs and by
     /// closing (folder, whether conversation copies count): git's status. A test replaces it to hold a change round at that
     /// check (WOR-0368).</summary>
-    public Func<string, bool, bool> ChangesIn { get; init; } = HasChanges;
+    public Func<string, bool, bool> ChangesIn { get; init; } = (folder, conversations) => HasChanges(folder, conversations);
 
     /// <summary>A round ended (on the UI thread): its target and how it went. The footer's sync line hangs on this.</summary>
     public event Action<Target, SyncResult>? Ended;
@@ -356,9 +356,9 @@ public sealed class AutoSync : IDisposable
     /// <summary>Anything in the folder not committed (a quick status, taking no lock git could trip over). Without
     /// <paramref name="conversations"/>, agents' conversation copies don't count (WOR-0343): a change round would only hold
     /// them back again, and the timer round commits them once they are still.</summary>
-    static bool HasChanges(string folder, bool conversations)
+    public static bool HasChanges(string folder, bool conversations, string git = "git")
     {
-        var psi = new ProcessStartInfo("git")
+        var psi = new ProcessStartInfo(git)
         {
             WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         };
@@ -373,7 +373,10 @@ public sealed class AutoSync : IDisposable
             var entries = output.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries);
             return conversations ? entries.Length > 0 : entries.Any(e => e.Length < 4 || !SyncRound.IsConversation(e[3..]));
         }
-        catch (System.ComponentModel.Win32Exception) { return false; }
+        // a git Windows couldn't start (WOR-0351: out of memory on a loaded machine) says nothing, which is "unsure", as a git
+        // that exits with an error is: the round looks for itself. Answering false here made closing skip the push of a
+        // change it hadn't looked at, so the window went with the card committed nowhere
+        catch (System.ComponentModel.Win32Exception) { return true; }
     }
 
     // ----- the watcher -----

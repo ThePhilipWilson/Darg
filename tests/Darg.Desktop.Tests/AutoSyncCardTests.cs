@@ -234,7 +234,10 @@ public class AutoSyncCardTests
         Assert.StartsWith("Pushing…", app.Main.Pushing);
         Assert.Equal(TimeSpan.FromSeconds(DargApp.GitWorkSeconds), app.Main.Sync.Times.CloseWait); // DARG_SYNC_CLOSE_MS read
         await DargApp.Wait(() => closed, "the window to close once pushed", DargApp.GitWorkSeconds + 15);
-        Assert.Contains("**Status:** In Progress", s.Machines.OnRemote(s.CardFile));
+        var onRemote = s.Machines.OnRemote(s.CardFile);
+        if (onRemote?.Contains("**Status:** In Progress") != true)
+            Assert.Fail($"the remote lacks the moved card. On the remote: {onRemote}\n On the PC now: {File.ReadAllText(Path.Combine(s.Machines.Pc.Darg, s.CardFile))}\n" +
+                s.Machines.Pc.Git("log", "-p", "-3", "--format=%h %ad %s", "--date=iso", "--", "tasks"));
     }
 
     [AvaloniaFact]
@@ -256,6 +259,14 @@ public class AutoSyncCardTests
         Assert.Contains("1 card changed", s.Machines.Pc.LastMessage());
         Assert.Equal("", s.Machines.Pc.Git("status", "--porcelain", "--", "tasks"));
         Assert.Contains("**Status:** Backlog", s.Machines.OnRemote(s.CardFile));
+    }
+
+    [Fact]
+    public void A_git_that_cannot_start_counts_as_a_change_so_closing_still_looks()
+    {
+        // WOR-0351: Windows couldn't start git (a loaded machine) and the check answered "nothing changed", so closing ran no
+        // round and the window went with the moved card unpushed. Unsure means the round looks for itself
+        Assert.True(AutoSync.HasChanges(Path.GetTempPath(), true, git: Path.Combine(Path.GetTempPath(), "no-such-git-WOR-0351.exe")));
     }
 
     [Fact]
