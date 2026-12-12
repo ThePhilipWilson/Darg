@@ -114,9 +114,20 @@ public class PhonePairingTests
         await app.Start();
         var shell = NewShell(app, out var store);
         var connect = (ConnectViewModel)shell.Page!;
-        connect.PairText = await Link(app);
-        await connect.Pair();
-        var saved = store.Load()!;
+        // Pairing is two calls (POST /pair, then the project list that proves it) over TLS, each with a client timeout; on a
+        // machine running other suites either can time out, which leaves nothing saved (WOR-0451). That isn't what this test
+        // is about, so a timed-out attempt is tried again with a fresh code (the old one may have been spent), and a failure
+        // says what the phone said instead of a null reference.
+        Connection? saved = null;
+        var said = new List<string>();
+        for (var attempt = 0; attempt < 3 && saved is null; attempt++)
+        {
+            connect.PairText = await Link(app);
+            await connect.Pair();
+            saved = store.Load();
+            if (saved is null) said.Add(connect.Status);
+        }
+        Assert.True(saved is not null, "Pairing saved nothing in 3 tries: " + string.Join(" | ", said));
 
         // the phone's pin is for another certificate now (a stand-in on the network): no call goes through
         using var client = new DargClient(saved with { Fingerprint = new string('a', 64) });
