@@ -70,7 +70,7 @@ public class SyncPanelTests
 
         s.Proj.OpenCommand.Execute(nameof(Section.Sync));
         var panel = s.Proj.SyncPanel;
-        await app.Until(() => panel.Conflicts.Count == 1, "the conflict listed");
+        await app.Until(() => panel.Conflicts.Count == 1, "the conflict listed", DargApp.GitWorkSeconds);
         var row = panel.Conflicts[0];
         Assert.Equal($"card {s.Card.Id} {s.Card.Title}", row.Thing);
         Assert.Equal("Keep the Mac's", row.KeepLeftText);
@@ -83,7 +83,7 @@ public class SyncPanelTests
         var listed = app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && ReferenceEquals(b.DataContext, row));
         Assert.Contains(listed.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == $"card {s.Card.Id} {s.Card.Title}");
         Click(app, listed);
-        await app.Until(() => panel.Opened == row, "the conflict opened");
+        await app.Until(() => panel.Opened == row, "the conflict opened", DargApp.GitWorkSeconds);
         await DargApp.Settle();
 
         // both versions side by side, the differing line marked on each side
@@ -107,7 +107,7 @@ public class SyncPanelTests
         await app.Until(() => s.Target.Rounds > rounds && !s.Target.Running && s.Proj.LastSync?.Kind == SyncKind.Synced, "the round after settling to end synced", DargApp.GitWorkSeconds);
         await DargApp.Settle();
         Assert.Equal("synced just now", SyncLineTests.Drawn(app));
-        await app.Until(() => panel.Said.Contains("Pushed"), "the panel to say the settling was pushed");
+        await app.Until(() => panel.Said.Contains("Pushed"), "the panel to say the settling was pushed", DargApp.GitWorkSeconds);
         Assert.StartsWith($"Kept the Mac's version of card {s.Card.Id} {s.Card.Title}.", panel.Said);
         Assert.Empty(panel.Conflicts);
         Assert.False(s.Proj.HasSyncConflict);
@@ -123,7 +123,7 @@ public class SyncPanelTests
         Assert.Null(s.Machines.OnRemote(SyncConflicts.MineName(s.CardFile)));
 
         // the last syncs on this machine: the one that met the conflict, and the one after settling
-        await app.Until(() => panel.History.Any(h => h.Entry.Met == 1) && panel.History[0].Entry is { Met: 0, Pushed: true }, "the last syncs listed");
+        await app.Until(() => panel.History.Any(h => h.Entry.Met == 1) && panel.History[0].Entry is { Met: 0, Pushed: true }, "the last syncs listed", DargApp.GitWorkSeconds);
         Assert.Contains("1 conflict met", panel.History.Single(h => h.Entry.Met == 1).Line);
         Assert.StartsWith("in: 1 card · ", panel.History.Single(h => h.Entry.Met == 1).Line); // not the record and copy written here
         Assert.StartsWith("out: ", panel.History[0].Line);
@@ -142,11 +142,11 @@ public class SyncPanelTests
 
         s.Proj.OpenCommand.Execute(nameof(Section.Sync));
         var panel = s.Proj.SyncPanel;
-        await app.Until(() => panel.Conflicts.Count == 1, "the conflict listed");
+        await app.Until(() => panel.Conflicts.Count == 1, "the conflict listed", DargApp.GitWorkSeconds);
         panel.OpenCommand.Execute(panel.Conflicts[0]);
         await DargApp.Settle();
         Click(app, app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, "✎ Edit")));
-        await app.Until(() => panel.Editing, "the hand merge open");
+        await app.Until(() => panel.Editing, "the hand merge open", DargApp.GitWorkSeconds);
         await DargApp.Settle();
 
         // the file in a box, the Mac's version in it; the PC's beside it

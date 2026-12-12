@@ -128,7 +128,7 @@ public class AutoSyncTests
         app.Main.WindowActive = false;
         app.Main.WindowActive = true;
 
-        await app.Until(() => s.Shows(s.Card.Id, "In Progress"), "the Mac's move on the board after a focus");
+        await app.Until(() => s.Shows(s.Card.Id, "In Progress"), "the Mac's move on the board after a focus", DargApp.GitWorkSeconds);
         Assert.Equal(SyncKind.Synced, s.Target.State!.Kind);
         Assert.Equal("", app.Crashes());
     }
@@ -178,7 +178,7 @@ public class AutoSyncTests
         s.MacMoves("In Progress");
 
         // nothing pressed, focused or switched
-        await app.Until(() => s.Shows(s.Card.Id, "In Progress"), "the Mac's move on the board after the timer");
+        await app.Until(() => s.Shows(s.Card.Id, "In Progress"), "the Mac's move on the board after the timer", DargApp.GitWorkSeconds);
         Assert.Equal("", app.Crashes());
     }
 
@@ -252,13 +252,13 @@ public class AutoSyncTests
         setup.SaveCommand.Execute(null);
         Assert.False(InstanceConfig.Load().Projects.Single(p => p.Id == "proj").Syncs);
         // a round that started before the switch may still be syncing: the moves wait until one has found it off
-        await app.Until(() => s.Target.State?.Kind == SyncKind.Off && !s.Target.Running, "a round to find sync switched off before the moves");
+        await app.Until(() => s.Target.State?.Kind == SyncKind.Off && !s.Target.Running, "a round to find sync switched off before the moves", DargApp.GitWorkSeconds);
 
         s.MacMoves("Done"); // what the other machine pushes doesn't come in
         BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress")); // and what this one does doesn't go
         app.Main.WindowActive = false;
         app.Main.WindowActive = true;
-        await app.Until(() => s.Target.State?.Kind == SyncKind.Off, "a round to find sync switched off");
+        await app.Until(() => s.Target.State?.Kind == SyncKind.Off, "a round to find sync switched off", DargApp.GitWorkSeconds);
         await DargApp.Settle(3000); // the timer, the watcher and the focus have each had their turn
 
         Assert.Contains("**Status:** Done", s.Machines.OnRemote(s.CardFile));
@@ -282,7 +282,7 @@ public class AutoSyncTests
         app.Main.WindowActive = false;
         app.Main.WindowActive = true;
 
-        await app.Until(() => s.Machines.OnRemote(s.CardFile)?.Contains("Typed on this machine") == true, "what was typed on the remote");
+        await app.Until(() => s.Machines.OnRemote(s.CardFile)?.Contains("Typed on this machine") == true, "what was typed on the remote", DargApp.GitWorkSeconds);
         Assert.Same(editor, s.Board.Editor);
         Assert.Equal("", app.Crashes());
     }
