@@ -108,7 +108,7 @@ public sealed class SyncLock : IDisposable
         // held: by a live process, wait; left behind, take it over once it is old enough
         string text;
         DateTime written;
-        try { text = File.ReadAllText(file); written = File.GetLastWriteTimeUtc(file); }
+        try { text = ReadShared(file); written = File.GetLastWriteTimeUtc(file); }
         catch (FileNotFoundException) { return Create(file, token) ? new SyncLock(file, token) : null; }
         catch (IOException) { return null; } // being written: look again
         catch (UnauthorizedAccessException) { return null; }
@@ -118,6 +118,14 @@ public sealed class SyncLock : IDisposable
         if (DateTime.UtcNow - taken < takeOverAfter) return null;
         try { File.Delete(file); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; }
         return Create(file, token) ? new SyncLock(file, token) : null;
+    }
+
+    /// <summary>Reads the lock file letting others delete or rewrite it meanwhile, so a poll never blocks the holder letting go.</summary>
+    static string ReadShared(string file)
+    {
+        using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var r = new StreamReader(s);
+        return r.ReadToEnd();
     }
 
     /// <summary>Makes the lock file only if there is none (an atomic create), naming this process.</summary>
@@ -142,7 +150,7 @@ public sealed class SyncLock : IDisposable
         _released = true;
         try
         {
-            if (File.Exists(_file) && Holder.Parse(File.ReadAllText(_file))?.Token == _token) File.Delete(_file);
+            if (File.Exists(_file) && Holder.Parse(ReadShared(_file))?.Token == _token) File.Delete(_file);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

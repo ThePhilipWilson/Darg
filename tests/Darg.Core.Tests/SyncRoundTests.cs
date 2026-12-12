@@ -286,6 +286,16 @@ public sealed class SyncLockTests : SyncTestBase
         Assert.Equal("", Pc.Git("status", "--porcelain").Trim());
     }
 
+    /// <summary>Deletes a lock file the waiting round may have open for a moment; retries on a sharing violation (WOR-0344).</summary>
+    static void DeleteWhenFree(string file)
+    {
+        for (var i = 0; ; i++)
+        {
+            try { File.Delete(file); return; }
+            catch (Exception e) when (i < 100 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
+        }
+    }
+
     [Fact]
     public void A_round_waits_while_another_Darg_process_holds_the_lock_and_goes_once_it_lets_go()
     {
@@ -298,7 +308,7 @@ public sealed class SyncLockTests : SyncTestBase
         Assert.False(round.IsCompleted, "the round should wait while the other process holds the lock");
         Assert.Contains(Card1.Split('/')[^1], Pc.Git("status", "--porcelain", "-uall")); // nothing committed meanwhile
 
-        File.Delete(SyncLock.FileFor(Pc.Darg)!); // the other copy's round ends
+        DeleteWhenFree(SyncLock.FileFor(Pc.Darg)!); // the other copy's round ends
         var r = round.Wait(TimeSpan.FromSeconds(30)) ? round.Result : throw new TimeoutException("the round never went");
         Assert.Equal(SyncKind.Synced, r.State.Kind);
         Assert.Equal("waited", _m.OnRemote(Card1));
