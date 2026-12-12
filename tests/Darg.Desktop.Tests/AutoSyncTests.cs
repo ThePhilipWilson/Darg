@@ -56,7 +56,16 @@ public class AutoSyncTests
         var first = machines.Mac.Round().State;
         if (first.Kind == SyncKind.Synced) return;
         var second = machines.Mac.Round().State;
-        Assert.True(second.Kind == SyncKind.Synced, $"the Mac's round ended {first.Kind} ({first.Text}), and again {second.Kind} ({second.Text})");
+        Assert.True(second.Kind == SyncKind.Synced, $"the Mac's round ended {first.Kind} ({first.Text}), and again {second.Kind} ({second.Text}); {LocksIn(machines.Mac.Darg)}");
+    }
+
+    /// <summary>The lock files in a .darg worktree's own git folder with their write times, so a failure that names a lock
+    /// (WOR-0397) says which one and how old, whether it was made mid-round or is a leftover.</summary>
+    static string LocksIn(string folder)
+    {
+        if (SyncLock.FileFor(folder) is not { } mark || Path.GetDirectoryName(mark) is not { } gitDir || !Directory.Exists(gitDir)) return "no git folder";
+        var locks = Directory.EnumerateFiles(gitDir, "*.lock").Select(f => $"{Path.GetFileName(f)} written {File.GetLastWriteTimeUtc(f):HH:mm:ss.fff}Z").ToList();
+        return locks.Count == 0 ? "no lock files left" : "lock files: " + string.Join(", ", locks) + $" (now {DateTime.UtcNow:HH:mm:ss.fff}Z)";
     }
 
     /// <summary>The app's project with its board in <c>.darg</c> on the <c>darg</c> branch, a card on it, both machines in step;
