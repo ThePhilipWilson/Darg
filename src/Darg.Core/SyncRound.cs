@@ -613,9 +613,15 @@ public static class SyncRound
     static (int Code, string Out, string Err) Step(string f, string step, params string[] args)
     {
         var r = Git(f, args);
-        if (!Died(r)) return r;
-        Thread.Sleep(DiedRetry);
-        return Git(f, args);
+        // WOR-0446: once was not enough under a commit spike (a loaded suite's hand-deletion round committed nothing); after
+        // each of the pauses a start failure gets elsewhere (WOR-0395), the first being DiedRetry
+        foreach (var pause in StartFailure.Pauses)
+        {
+            if (!Died(r)) return r;
+            Thread.Sleep(pause);
+            r = Git(f, args);
+        }
+        return r;
     }
 
     /// <summary>Why <paramref name="step"/> failed: git's own first line, or, when it said nothing, its exit code and what

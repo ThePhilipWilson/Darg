@@ -46,6 +46,20 @@ public sealed class SyncRoundGitDiesTests : IDisposable
         Assert.NotNull(_m.OnRemote(TwoMachines.Side.Card("SYN-0001", "Made here")));
     }
 
+    /// <summary>WOR-0446: a commit spike outlasts one second, so a step is run again after each of the start-failure pauses.</summary>
+    [Fact]
+    public void A_git_add_that_dies_three_times_is_still_run_again_and_the_round_goes()
+    {
+        Pc.Write(TwoMachines.Side.Card("SYN-0001", "Made here"), "a card");
+        Die("add", 3);
+
+        SyncResult r;
+        using (SyncRound.UseGit(_git)) r = Pc.Round();
+
+        Assert.True(r.Pushed, r.State.Text);
+        Assert.Equal(4, Calls("add").Count);
+    }
+
     [Fact]
     public void A_git_commit_that_keeps_dying_says_which_step_and_its_exit_code()
     {
