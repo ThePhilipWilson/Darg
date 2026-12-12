@@ -46,7 +46,7 @@ $env:DARG_TEST_SLOTS = "$Slots"; $env:DARG_TEST_COMMIT_PCT = "$CommitPct"
 $env:SIM_WORK = "& '$work'"; $env:SIM_MB = "$MB"; $env:SIM_HOLD = "$HoldSeconds"; $env:SIM_LOG = $log
 $env:SIM_WORK = $work
 $disk = Join-Path $sim 'disk-reading.txt'
-if ($DiskBusySeconds -gt 0) { '99 12' | Set-Content -LiteralPath $disk; $env:DARG_TEST_DISK_READING = $disk } else { Remove-Item Env:DARG_TEST_DISK_READING -ErrorAction SilentlyContinue }
+if ($DiskBusySeconds -gt 0) { '99 12' | Set-Content -LiteralPath $disk; $env:DARG_TEST_DISK_READING = $disk } else { '10 0' | Set-Content -LiteralPath $disk; $env:DARG_TEST_DISK_READING = $disk }   # a quiet drive, so the disk gate (real load, the stand-ins' own) can't reorder starts after slots were granted in order
 $diskFreed = $null
 $procs = @()
 $t0 = Get-Date
