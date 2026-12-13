@@ -167,10 +167,69 @@ Both ran on the real assemblies on .NET 10 (a throwaway test project referencing
 | Any other feature's internals | **Nothing** | Needs a namespace per feature first (WOR-0486), then an ArchUnitNET rule. `internal` stops at the assembly, and Core is one assembly. |
 | An adapter is the only place the outside is touched | `.editorconfig` exempts `Adapters/`, nothing checks the adapter holds no logic | Not automatable. |
 
+## Rule-by-rule triage (WOR-0487)
+
+The packs above were judged as packs. This is every rule that fired, one decision each, in one file: **`src/analyzer-rules.tsv`** (rule, pack, decision, hits in Core and Desktop, reason). 216 rules fired on 2026-12-13 at 77df11f (`RS0030` and the compiler's own CS and AVLN warnings left out): **9 keep as error, 26 keep as counted baseline, 181 off**.
+
+- **error**: a defect class with few hits. Fix the hits, then hold at zero (18 hits across 9 rules).
+- **baseline**: a real class with too many hits to fix in one go. A counted ceiling that may only fall, as `tools/banned-baseline.ps1` does for RS0030 (419 hits across 26 rules).
+- **off**: set to `none` in the root `.editorconfig` between the `analyzer-rules-off` markers (34799 hits across 181 rules, most of them StyleCop's). The reasons are in the list; the common ones are taste, a library-author rule, a duplicate of a kept rule (CA1305 over MA0011, RCS1075 over S2486 and S108, SEAM001 over the visible-static rules MA0069, S2223 and CA2211), or a false positive on how Darg is written (S2681 on `try { a; return; }`, S2190 on a thread loop, MA0022 and S4586 on a deliberately nullable `Task`).
+
+Nothing is switched on in the build by this card: turning a kept rule on is WOR-0488 (the counted baseline for any rule, and the kept packs by name) and WOR-0489 (burning the baselines down). Two scripts keep the list honest: `pwsh -File tools/analyzer-rules.ps1 -Check` (run by `tools/test.ps1`) fails when the list and the `.editorconfig` block disagree or a row has no decision or reason, and `pwsh -File tools/perf/analyzer-counts.ps1` recounts hits from a sweep (`analyzer-trial.ps1 -Runs 1` for each of `stylecop meziantou sonar roslynator idisposable net-all`) against the list; its `-Write` updates the counts.
+
+**How it was read.** Each pack was built over Darg.Core and Darg.Desktop (`analyzer-trial.ps1` now also writes every distinct diagnostic to `.shots/analyzer-trials/<trial>-<project>.diag.txt`), grouped by rule, and the source line of at least two hits was read for every rule I kept or doubted. The pure layout and naming rules (all of StyleCop, and the CA and SA naming and ordering ones) were judged from their message and counts, not by reading hits. I did not read every hit of any rule, so "real" in a reason means the samples read were. Counts differ a little from the table above because that sweep was at a1720a7; this one is 77df11f with WOR-0479 landed.
+
+**Keep as error** (fix the hits, then zero):
+
+| Rule | Pack | Core / Desktop | Hits | Why |
+|---|---|---|---|---|
+| S1481 | Sonar | 3 / 4 | 7 | Unused local (var n pattern, an unused deconstructed name): trivially fixed, 7 sites, fix then hold at zero |
+| MA0054 | Meziantou | 2 / 0 | 2 | Exception rethrown without the inner exception (Plugins.cs:29,138): loses the cause, 2 sites, fix then hold at zero |
+| S1144 | Sonar | 2 / 0 | 2 | Unused private method (Mistakes.Safe, Reports.Safe): dead code, 2 sites, delete then hold at zero |
+| S2178 | Sonar | 2 / 0 | 2 | Non-short-circuit | where || was meant (ChildProcesses.cs:315, Markdown.cs:260): fix or comment, then hold at zero |
+| CA1849 | AnalysisMode=All | 0 / 1 | 1 | Task.Result blocks (AutoSync.cs:276): Darg keeps the UI thread free, 1 site, fix then hold at zero |
+| CA2101 | AnalysisMode=All | 1 / 0 | 1 | P/Invoke string marshalling unspecified: 1 site, add CharSet or MarshalAs then hold at zero |
+| IDISP002 | IDisposableAnalyzers | 0 / 1 | 1 | A disposable member never disposed (BoardViewModel._allRow): a single real leak, fix then hold at zero |
+| IDISP016 | IDisposableAnalyzers | 0 / 1 | 1 | Use of a disposed instance (MainViewModel.ProjectFile.cs:58): a certain defect, 1 site, fix then hold at zero |
+| MA0021 | Meziantou | 0 / 1 | 1 | string.GetHashCode is randomised per run, so NotesViewModel's note tilt changes every start: a real defect, 1 site, fix then hold at zero |
+
+**Keep as counted baseline** (may only go down):
+
+| Rule | Pack | Core / Desktop | Hits | Why |
+|---|---|---|---|---|
+| CA1305 | AnalysisMode=All | 70 / 44 | 114 | Culture-sensitive ToString and parse of numbers and dates: files that sync between machines can change with the locale, so count down |
+| RCS1075 | Roslynator | 40 / 44 | 84 | Empty catch of Exception: swallowed errors, 84 sites; the best-effort style is deliberate, so ratchet only |
+| CA1310 | AnalysisMode=All | 30 / 9 | 39 | string.StartsWith(string) and EndsWith are culture-sensitive, a real behaviour and speed difference: count down |
+| CA5392 | AnalysisMode=All | 33 / 3 | 36 | P/Invoke without DefaultDllImportSearchPaths (36): one assembly-level attribute probably clears all, then it can be an error |
+| IDISP004 | IDisposableAnalyzers | 10 / 26 | 36 | A created IDisposable ignored (new StreamReader(s).ReadToEnd(), Process.Start result dropped): real leaks, 36 sites, count down as adapters absorb them |
+| IDISP003 | IDisposableAnalyzers | 2 / 15 | 17 | Disposable field reassigned without disposing the old one (Agent._group, Haiku's process): real leak class, fix with the process adapters |
+| IDISP006 | IDisposableAnalyzers | 0 / 15 | 15 | A type owns a disposable field (Timer, FileSystemWatcher) but does not implement IDisposable: real, and the watcher adapters will fix most |
+| CA1001 | AnalysisMode=All | 0 / 11 | 11 | A type owns disposable fields but is not IDisposable (App, view models): real, same class as IDISP006 |
+| CA2000 | AnalysisMode=All | 4 / 5 | 9 | An object created and not disposed on every path (Process, TcpListener): real, overlaps IDISP001, 9 sites |
+| S6580 | Sonar | 8 / 0 | 8 | Date and time parsed without a culture: files that sync between machines, 8 sites |
+| CA2213 | AnalysisMode=All | 5 / 1 | 6 | Disposable field never disposed (Agent._outbox, Artifacts._stop): real, same class as IDISP006 |
+| CA1806 | AnalysisMode=All | 4 / 1 | 5 | Return code of a P/Invoke ignored (MachineLoad's PdhAddEnglishCounter): real; the TryParse hits in it are deliberate |
+| CA2008 | AnalysisMode=All | 0 / 5 | 5 | Task.Run/ContinueWith without a TaskScheduler: runs on whatever scheduler is current, a real gotcha in the UI code, 5 sites |
+| IDISP001 | IDisposableAnalyzers | 4 / 1 | 5 | A created IDisposable never disposed (TcpListener in Artifacts, a Process in Haiku): real handle leaks, but several sit in code that moves into adapters, so count them down |
+| S3168 | Sonar | 0 / 5 | 5 | async void returning no Task: an exception there ends the process, 5 sites in Desktop to read by hand |
+| S1172 | Sonar | 3 / 1 | 4 | Unused parameter: some are required by a signature, 4 sites to read by hand |
+| IDISP007 | IDisposableAnalyzers | 3 / 0 | 3 | Disposing something injected or not owned (Agent.cs, Remote.cs): ownership confusion worth settling, 3 sites |
+| IDISP009 | IDisposableAnalyzers | 0 / 3 | 3 | IDisposable interface missing on a type that disposes members: real, 3 sites in Desktop view models |
+| S2953 | Sonar | 0 / 3 | 3 | Dispose method on a type that does not implement IDisposable (ArtifactsViewModel, DocsViewModel): callers cannot use it, 3 sites |
+| S4487 | Sonar | 0 / 3 | 3 | Unread private field (App._perfTimer, a held reference): to read by hand, 3 sites |
+| IDISP008 | IDisposableAnalyzers | 2 / 0 | 2 | A member assigned both an injected and a created disposable (Agent._proc, Remote._cert): ownership confusion, 2 sites |
+| S1854 | Sonar | 0 / 2 | 2 | Useless assignment (a discard, a local named early): 2 sites to read by hand |
+| CA2025 | AnalysisMode=All | 1 / 0 | 1 | A task using a disposable may outlive it (SyncRound.cs:823): needs reading by hand, 1 site |
+| S1871 | Sonar | 1 / 0 | 1 | Two branches with the same body (BoardJsonMerge.cs:113): may hide a bug, 1 site |
+| S2930 | Sonar | 0 / 1 | 1 | CancellationTokenSource never disposed (MainViewModel._worktreeClear): real, same class as IDISP |
+| S4275 | Sonar | 0 / 1 | 1 | Property getter that does not use its backing field: 1 site, may be a real bug |
+
+Worth acting on from the reading, none fixed here: `NotesViewModel` seeds each note's tilt from `string.GetHashCode` (MA0021), which changes on every start; `MainViewModel.ProjectFile.cs:58` uses a disposed watcher (IDISP016); `AutoSync.cs:276` blocks on `Task.Result` (CA1849); `Plugins.cs` rethrows without the inner exception (MA0054); one assembly-level `DefaultDllImportSearchPaths` attribute would probably clear CA5392's 36 hits.
 ## Follow-ups made from this card
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.
 - WOR-0486: give each Darg.Core feature its own namespace so architecture tests can name its scope.
+- WOR-0487: this triage; WOR-0488 and WOR-0489 turn the kept rules on and burn them down.
 
 ## Reproduce
 

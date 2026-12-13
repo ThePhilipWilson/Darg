@@ -1,4 +1,4 @@
-﻿<#
+<#
  SEA-0001: build Darg.Core and Darg.Desktop with one analyzer set switched on, time each build, count warnings by rule.
  Nothing is changed in the repo's build: the analyzers come in through a props file outside the project folders
  (CustomBeforeMicrosoftCommonProps), chosen by -Trial. Output: .shots/analyzer-trials/<trial>.json and .log.
@@ -7,7 +7,8 @@
 #>
 param(
   [Parameter(Mandatory)][string]$Trial,
-  [ValidateSet('Core','Desktop','Both')][string]$Project = 'Both'
+  [ValidateSet('Core','Desktop','Both')][string]$Project = 'Both',
+  [int]$Runs = 2   # timed compiles per project; the rule triage (WOR-0487) needs the diagnostics, not the times, so it passes 1
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
@@ -25,7 +26,7 @@ function Build($name, $csproj, $extra) {
   $restore = & dotnet restore $csproj ($common | Where-Object { $_ -like '-p:*' }) -v:q 2>&1 | Out-String   # restore is not timed
   if ($LASTEXITCODE -ne 0) { Write-Warning "restore failed: $restore" }
   $secs = @(); $text = ''
-  foreach ($run in 1..2) {                                  # two timed full compiles, the faster kept (other agents load the machine)
+  foreach ($run in 1..$Runs) {                                  # two timed full compiles, the faster kept (other agents load the machine)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     # own compiler server off (a shared one other agents use stalled a build for 10 min), and a watchdog so a hang is a failed run, not a wait
     $psi = [Diagnostics.ProcessStartInfo]::new('dotnet'); $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false
@@ -38,6 +39,8 @@ function Build($name, $csproj, $extra) {
   }
   Set-Content -LiteralPath $log $text
   $lines = $text -split "`r?`n" | Where-Object { $_ -match '(warning|error) [A-Za-z]+\d+' } | Sort-Object -Unique
+  # every distinct diagnostic line, for reading samples of a rule's hits (WOR-0487's triage)
+  Set-Content -LiteralPath (Join-Path $out "$Trial-$name.diag.txt") ($lines | ForEach-Object { $_ -replace [regex]::Escape($root), '' })
   $byRule = @{}; $bySym = @{}; $byFile = @{}
   foreach ($l in $lines) {
     if ($l -match '(warning|error) ([A-Za-z]+\d+)') { $k = "$($Matches[1]) $($Matches[2])"; $byRule[$k] = 1 + [int]$byRule[$k] }

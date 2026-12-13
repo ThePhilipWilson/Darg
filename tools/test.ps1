@@ -269,6 +269,10 @@ try {
         if ($LASTEXITCODE -ne 0) { Write-Host "BANNED-API BASELINE CHANGED (docs/csharp-standards.md)" -ForegroundColor Red; exit 1 }
     }
 
+    # WOR-0487: the analyzer rule list and the .editorconfig's rules-off block must agree (cheap: no build)
+    & pwsh -NoProfile -File "$repo/tools/analyzer-rules.ps1" -Check
+    if ($LASTEXITCODE -ne 0) { Write-Host "ANALYZER RULES DISAGREE (src/analyzer-rules.tsv, .editorconfig)" -ForegroundColor Red; exit 1 }
+
     $results = Join-Path $shots 'test-results'
     if (Test-Path -LiteralPath $results) { Remove-Item -LiteralPath $results -Recurse -Force }
     $failed = @(); $ran = @{}

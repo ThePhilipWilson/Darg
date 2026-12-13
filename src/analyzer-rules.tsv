@@ -1,0 +1,220 @@
+# Analyzer rule triage (WOR-0487, from SEA-0001; docs/csharp-analyzers-research.md). One row per rule that fired on Darg.Core or Darg.Desktop.
+# decision: error = a defect class with few hits: fix them, then hold at zero | baseline = a real class with too many to fix now: a counted baseline that may only go down | off = set to none in the root .editorconfig.
+# core/desktop/total = hits on 2026-12-13 at 77df11f (tools/perf/analyzer-counts.ps1 recounts from a trial sweep). Tab separated. Nothing here is switched on in the build yet; a rule marked error or baseline is what an adopting card turns on.
+rule	pack	decision	core	desktop	total	reason
+S1481	Sonar	error	3	4	7	Unused local (var n pattern, an unused deconstructed name): trivially fixed, 7 sites, fix then hold at zero
+MA0054	Meziantou	error	2	0	2	Exception rethrown without the inner exception (Plugins.cs:29,138): loses the cause, 2 sites, fix then hold at zero
+S1144	Sonar	error	2	0	2	Unused private method (Mistakes.Safe, Reports.Safe): dead code, 2 sites, delete then hold at zero
+S2178	Sonar	error	2	0	2	Non-short-circuit | where || was meant (ChildProcesses.cs:315, Markdown.cs:260): fix or comment, then hold at zero
+CA1849	AnalysisMode=All	error	0	1	1	Task.Result blocks (AutoSync.cs:276): Darg keeps the UI thread free, 1 site, fix then hold at zero
+CA2101	AnalysisMode=All	error	1	0	1	P/Invoke string marshalling unspecified: 1 site, add CharSet or MarshalAs then hold at zero
+IDISP002	IDisposableAnalyzers	error	0	1	1	A disposable member never disposed (BoardViewModel._allRow): a single real leak, fix then hold at zero
+IDISP016	IDisposableAnalyzers	error	0	1	1	Use of a disposed instance (MainViewModel.ProjectFile.cs:58): a certain defect, 1 site, fix then hold at zero
+MA0021	Meziantou	error	0	1	1	string.GetHashCode is randomised per run, so NotesViewModel's note tilt changes every start: a real defect, 1 site, fix then hold at zero
+CA1305	AnalysisMode=All	baseline	70	44	114	Culture-sensitive ToString and parse of numbers and dates: files that sync between machines can change with the locale, so count down
+RCS1075	Roslynator	baseline	40	44	84	Empty catch of Exception: swallowed errors, 84 sites; the best-effort style is deliberate, so ratchet only
+CA1310	AnalysisMode=All	baseline	30	9	39	string.StartsWith(string) and EndsWith are culture-sensitive, a real behaviour and speed difference: count down
+CA5392	AnalysisMode=All	baseline	33	3	36	P/Invoke without DefaultDllImportSearchPaths (36): one assembly-level attribute probably clears all, then it can be an error
+IDISP004	IDisposableAnalyzers	baseline	10	26	36	A created IDisposable ignored (new StreamReader(s).ReadToEnd(), Process.Start result dropped): real leaks, 36 sites, count down as adapters absorb them
+IDISP003	IDisposableAnalyzers	baseline	2	15	17	Disposable field reassigned without disposing the old one (Agent._group, Haiku's process): real leak class, fix with the process adapters
+IDISP006	IDisposableAnalyzers	baseline	0	15	15	A type owns a disposable field (Timer, FileSystemWatcher) but does not implement IDisposable: real, and the watcher adapters will fix most
+CA1001	AnalysisMode=All	baseline	0	11	11	A type owns disposable fields but is not IDisposable (App, view models): real, same class as IDISP006
+CA2000	AnalysisMode=All	baseline	4	5	9	An object created and not disposed on every path (Process, TcpListener): real, overlaps IDISP001, 9 sites
+S6580	Sonar	baseline	8	0	8	Date and time parsed without a culture: files that sync between machines, 8 sites
+CA2213	AnalysisMode=All	baseline	5	1	6	Disposable field never disposed (Agent._outbox, Artifacts._stop): real, same class as IDISP006
+CA1806	AnalysisMode=All	baseline	4	1	5	Return code of a P/Invoke ignored (MachineLoad's PdhAddEnglishCounter): real; the TryParse hits in it are deliberate
+CA2008	AnalysisMode=All	baseline	0	5	5	Task.Run/ContinueWith without a TaskScheduler: runs on whatever scheduler is current, a real gotcha in the UI code, 5 sites
+IDISP001	IDisposableAnalyzers	baseline	4	1	5	A created IDisposable never disposed (TcpListener in Artifacts, a Process in Haiku): real handle leaks, but several sit in code that moves into adapters, so count them down
+S3168	Sonar	baseline	0	5	5	async void returning no Task: an exception there ends the process, 5 sites in Desktop to read by hand
+S1172	Sonar	baseline	3	1	4	Unused parameter: some are required by a signature, 4 sites to read by hand
+IDISP007	IDisposableAnalyzers	baseline	3	0	3	Disposing something injected or not owned (Agent.cs, Remote.cs): ownership confusion worth settling, 3 sites
+IDISP009	IDisposableAnalyzers	baseline	0	3	3	IDisposable interface missing on a type that disposes members: real, 3 sites in Desktop view models
+S2953	Sonar	baseline	0	3	3	Dispose method on a type that does not implement IDisposable (ArtifactsViewModel, DocsViewModel): callers cannot use it, 3 sites
+S4487	Sonar	baseline	0	3	3	Unread private field (App._perfTimer, a held reference): to read by hand, 3 sites
+IDISP008	IDisposableAnalyzers	baseline	2	0	2	A member assigned both an injected and a created disposable (Agent._proc, Remote._cert): ownership confusion, 2 sites
+S1854	Sonar	baseline	0	2	2	Useless assignment (a discard, a local named early): 2 sites to read by hand
+CA2025	AnalysisMode=All	baseline	1	0	1	A task using a disposable may outlive it (SyncRound.cs:823): needs reading by hand, 1 site
+S1871	Sonar	baseline	1	0	1	Two branches with the same body (BoardJsonMerge.cs:113): may hide a bug, 1 site
+S2930	Sonar	baseline	0	1	1	CancellationTokenSource never disposed (MainViewModel._worktreeClear): real, same class as IDISP
+S4275	Sonar	baseline	0	1	1	Property getter that does not use its backing field: 1 site, may be a real bug
+SA1101	StyleCop	off	1710	9439	11149	Prefix with this.: Darg's style is no this. (dotnet_style_qualification_* = false)
+SA1503	StyleCop	off	2186	1781	3967	Braces on single statements: Darg omits them on purpose
+SA1400	StyleCop	off	1044	1546	2590	Explicit access modifier: taste
+SA1501	StyleCop	off	654	671	1325	Single-line statements: Darg writes them on purpose
+SA1515	StyleCop	off	451	833	1284	Blank line before comment: taste
+SA1107	StyleCop	off	365	764	1129	One statement per line: Darg writes one-line guards on purpose
+SA1122	StyleCop	off	648	393	1041	string.Empty not "": taste
+SA1513	StyleCop	off	497	385	882	Blank line after brace: taste
+SA1309	StyleCop	off	222	501	723	Underscore field names: Darg's own convention
+SA1200	StyleCop	off	251	439	690	Usings inside the namespace: Darg uses file-scoped namespaces
+SA1516	StyleCop	off	176	513	689	Blank lines between elements: taste
+SA1201	StyleCop	off	246	431	677	Member ordering: taste
+MA0006	Meziantou	off	335	312	647	string.Equals instead of ==: == is ordinal already, taste only
+CA1062	AnalysisMode=All	off	470	153	623	Null checks on public parameters: nullable reference types are on
+SA1202	StyleCop	off	213	269	482	Member ordering: taste
+MA0048	Meziantou	off	271	112	383	File name must match the type: Darg groups small records and enums with their feature on purpose (WOR-0486 handles structure)
+SA1402	StyleCop	off	223	102	325	One type per file: Darg groups records with their feature
+S3358	Sonar	off	124	167	291	Nested ternary: taste, 291 sites
+SA1117	StyleCop	off	132	154	286	StyleCop parameter layout: taste
+CA2007	AnalysisMode=All	off	114	170	284	ConfigureAwait: see MA0004
+MA0004	Meziantou	off	114	170	284	ConfigureAwait(false): an app with a UI thread wants its context back; library rule
+SA1633	StyleCop	off	156	113	269	File header: Darg has none
+CA1031	AnalysisMode=All	off	111	126	237	Catch of a general exception: Darg's best-effort style is deliberate, 237 sites
+S108	Sonar	off	160	72	232	Empty block: duplicate of RCS1075 for catches, the rest deliberate
+MA0009	Meziantou	off	217	3	220	Regex timeout: patterns run on Darg's own files and agent text, not hostile input (Sonar S6444 and MA0023 say the same)
+SA1519	StyleCop	off	137	65	202	Braces in multi-line child statements: taste
+CA1515	AnalysisMode=All	off	0	194	194	Make types internal: Desktop is an app, taste
+MA0016	Meziantou	off	168	19	187	Collection abstraction in signatures: library API advice, Darg's types are internal to the app
+SA1502	StyleCop	off	74	98	172	Single-line elements: taste
+SA1143	StyleCop	off	81	81	162	StyleCop layout: taste
+CA1307	AnalysisMode=All	off	141	20	161	Replace/Contains without StringComparison: ordinal is the default for these, noise (CA1310 is the one that bites)
+CA1002	AnalysisMode=All	off	142	17	159	List<T> in public API: Darg's types are not a library
+S6444	Sonar	off	148	3	151	Regex timeout: see MA0009
+SA1134	StyleCop	off	36	103	139	Attribute on its own line: taste
+MA0002	Meziantou	off	95	37	132	Pass a comparer: ordinal is already the default for the string overloads Darg uses
+SA1136	StyleCop	off	77	47	124	Enum values on separate lines: taste
+SA1520	StyleCop	off	64	44	108	Consistent braces: taste
+SA1121	StyleCop	off	104	3	107	Use built-in type alias: taste
+MA0011	Meziantou	off	73	30	103	IFormatProvider: duplicate of CA1305, which is the one kept
+SA1204	StyleCop	off	44	58	102	Member ordering: taste
+CA1308	AnalysisMode=All	off	65	23	88	ToLowerInvariant: taste, the names are being normalised on purpose
+S2486	Sonar	off	39	43	82	Swallowed exception: duplicate of RCS1075, the one kept
+SA1132	StyleCop	off	52	28	80	One field per line: taste
+SA1649	StyleCop	off	73	4	77	File name matches first type: see MA0048
+SA1116	StyleCop	off	26	42	68	StyleCop parameter layout: taste
+MA0046	Meziantou	off	19	44	63	Event handler delegate shape: the delegates are Darg's own and not events in the .NET sense
+CA1003	AnalysisMode=All	off	18	44	62	Generic EventHandler: Darg uses Action events
+S3267	Sonar	off	41	20	61	Loop could use LINQ: taste
+SA1407	StyleCop	off	43	17	60	Arithmetic precedence parentheses: taste
+MA0023	Meziantou	off	59	0	59	Regex ExplicitCapture: taste
+MA0051	Meziantou	off	26	24	50	Method too long: taste, and a count to appease it would only move code about
+CA1034	AnalysisMode=All	off	40	8	48	Nested public types: taste
+SA1500	StyleCop	off	22	24	46	Brace layout: taste
+MA0134	Meziantou	off	3	41	44	Task not observed: the hits are Pipes.ReadLines/CopyTo, which start a thread and return a task nobody awaits by design (WOR-0331); CS4014 stays as the compiler warning
+SA1118	StyleCop	off	4	40	44	StyleCop parameter layout: taste
+MA0074	Meziantou	off	30	9	39	StartsWith/EndsWith comparison: duplicate of CA1310, which is the one kept
+S2681	Sonar	off	12	22	34	Misleading one-line block: false positive on 'try { a; return; }' and 'catch { b; continue; }'
+SA1214	StyleCop	off	11	21	32	Member ordering: taste
+SA1307	StyleCop	off	32	0	32	Naming: P/Invoke struct fields match Win32
+SA1401	StyleCop	off	15	17	32	Fields must be private: taste
+CA1826	AnalysisMode=All	off	12	18	30	Enumerable on an indexable collection: micro-performance
+CA1054	AnalysisMode=All	off	25	1	26	string for URLs: taste
+CA1859	AnalysisMode=All	off	12	14	26	Return a concrete type: micro-performance
+CA2227	AnalysisMode=All	off	25	0	25	Collection properties with setters: JSON/record shapes
+MA0158	Meziantou	off	22	3	25	System.Threading.Lock: a micro-optimisation, not a defect (S9422 says the same)
+S9422	Sonar	off	22	3	25	System.Threading.Lock: micro-optimisation
+SA1408	StyleCop	off	11	13	24	Conditional precedence parentheses: taste
+SA1414	StyleCop	off	8	16	24	Tuple element names in signatures: taste
+S127	Sonar	off	23	0	23	Loop variable changed in the body: deliberate skip-ahead parsing
+SA1203	StyleCop	off	16	6	22	Member ordering: taste
+S2325	Sonar	off	3	18	21	Could be static: taste
+S8949	Sonar	off	16	5	21	Pass a cancellation token: Task.Run for threads that run for the life of the app
+SA1413	StyleCop	off	10	11	21	Trailing commas: taste
+CA1056	AnalysisMode=All	off	17	3	20	string for URLs: taste
+CA1822	AnalysisMode=All	off	3	17	20	Could be static: duplicate of S2325, taste
+S1994	Sonar	off	17	2	19	for loop condition does not test the incrementer: deliberate unbounded loops
+S8969	Sonar	off	2	15	17	Null-forgiving operator: compiler already knows, taste
+S2365	Sonar	off	5	9	14	Property copies a collection: 14 sites, readability not defect
+S4036	Sonar	off	12	2	14	Process started by a name searched in PATH (git): git on PATH is a stated requirement
+IDISP025	IDisposableAnalyzers	off	0	12	12	Seal a class with no virtual Dispose: taste, 12 view models
+S3881	Sonar	off	0	12	12	IDisposable pattern: duplicate of CA1063
+SA1512	StyleCop	off	5	6	11	Comment spacing: taste
+S1121	Sonar	off	7	3	10	Assignment inside an expression: 10 sites, deliberate (Board.cs rank)
+S2223	Sonar	off	8	2	10	Visible non-constant static: SEAM001 covers it for all 31 hooks, this finds 10
+MA0015	Meziantou	off	9	0	9	ArgumentException without a parameter name (Board.cs): the message names it, taste
+S1075	Sonar	off	9	0	9	Hard-coded path delimiter: Darg is cross-platform and these are literals in parsers
+S9415	Sonar	off	5	4	9	Local function could be static: taste
+SA1310	StyleCop	off	9	0	9	Naming: Win32 constants
+SA1316	StyleCop	off	2	7	9	Naming: taste
+S3218	Sonar	off	7	1	8	Property shadows an outer member: taste
+S3398	Sonar	off	8	0	8	Move method inside its class: taste
+S4136	Sonar	off	6	2	8	Overloads adjacent: taste
+CA1508	AnalysisMode=All	off	0	7	7	Dead condition: false positives (a switch arm reported always true)
+MA0022	Meziantou	off	0	7	7	Return Task.FromResult not null: false positive, AutoSync.Run returns a nullable Task on purpose
+RCS1210	Roslynator	off	0	7	7	Return completed task not null: same false positive as MA0022
+S1244	Sonar	off	0	7	7	Float equality: used for change detection on widths, deliberate
+S4586	Sonar	off	0	7	7	Return null for a Task: false positive, nullable Task on purpose
+SA1108	StyleCop	off	6	1	7	StyleCop layout: taste
+CA1055	AnalysisMode=All	off	6	0	6	string for URLs: taste
+CA1063	AnalysisMode=All	off	0	6	6	Dispose(bool) pattern: for unsealed finalizable types, not view models
+CA1725	AnalysisMode=All	off	0	6	6	Parameter name differs from the base (Avalonia overrides): S927 and SA1315 say the same, taste
+CA1814	AnalysisMode=All	off	6	0	6	Multidimensional arrays: 6 sites in one algorithm, deliberate
+S101	Sonar	off	6	0	6	Naming of P/Invoke structs: they match the Win32 names
+S927	Sonar	off	0	6	6	Parameter name differs from the base: Avalonia override names
+SA1127	StyleCop	off	3	3	6	StyleCop layout: taste
+SA1315	StyleCop	off	0	6	6	Naming: Avalonia override names
+CA2234	AnalysisMode=All	off	5	0	5	Uri overloads: string URLs are fine here
+SA1003	StyleCop	off	2	3	5	StyleCop whitespace: taste
+SA1119	StyleCop	off	3	2	5	StyleCop parentheses: taste
+SA1504	StyleCop	off	1	4	5	Accessor layout: taste
+CA1861	AnalysisMode=All	off	3	1	4	Constant arrays as arguments: micro-performance
+MA0060	Meziantou	off	4	0	4	TryParse result ignored: deliberate, the default stays when the text is not a number (Repo.cs:85)
+S3220	Sonar	off	1	3	4	Overload resolution with params: 4 sites, fine
+S3604	Sonar	off	0	4	4	Redundant member initialiser: 4 sites, [ObservableProperty] shapes
+S6561	Sonar	off	1	3	4	DateTime.Now for timespans: the clock is already a banned API (RS0030 baseline)
+S6618	Sonar	off	4	0	4	string.Create: micro-performance
+SA1001	StyleCop	off	0	4	4	StyleCop whitespace: taste, .editorconfig covers it
+SA1210	StyleCop	off	0	4	4	Using order: taste
+CA1720	AnalysisMode=All	off	3	0	3	Identifier contains a type name: taste
+CA1816	AnalysisMode=All	off	0	3	3	GC.SuppressFinalize in Dispose: no finalizers here
+CA1819	AnalysisMode=All	off	3	0	3	Properties returning arrays: taste
+CA1820	AnalysisMode=All	off	3	0	3	Empty string tests: taste
+CA1838	AnalysisMode=All	off	3	0	3	StringBuilder in P/Invoke: 3 sites, the calls work
+CA1863	AnalysisMode=All	off	3	0	3	CompositeFormat: micro-performance
+MA0099	Meziantou	off	1	2	3	Explicit FileAttributes value: taste
+MA0147	Meziantou	off	0	3	3	async void for a delegate: DispatcherTimer and event callbacks need it
+SA1208	StyleCop	off	0	3	3	Using order: taste
+SA1300	StyleCop	off	3	0	3	Naming: taste
+CA1032	AnalysisMode=All	off	2	0	2	Exception constructors: ApiError is internal plumbing
+CA1068	AnalysisMode=All	off	1	1	2	CancellationToken last: taste, 2 sites
+CA1711	AnalysisMode=All	off	1	1	2	Type name suffix: taste
+CA1716	AnalysisMode=All	off	1	1	2	Type named like a keyword in another language (SyncLock): taste
+CA1724	AnalysisMode=All	off	2	0	2	Type name conflicts with a namespace: taste
+CA1815	AnalysisMode=All	off	2	0	2	Override Equals on structs: 2 sites, not compared
+CA1827	AnalysisMode=All	off	1	1	2	Count() instead of Any(): micro-performance
+CA1841	AnalysisMode=All	off	0	2	2	ContainsValue: micro-performance
+CA1851	AnalysisMode=All	off	0	2	2	Multiple enumeration: 2 sites, to review by hand if ever
+CA5398	AnalysisMode=All	off	2	0	2	Hardcoded TLS 1.2: the phone server pins it on purpose
+IDISP017	IDisposableAnalyzers	off	0	2	2	Prefer using: style, the explicit Dispose calls read fine
+MA0132	Meziantou	off	0	2	2	Implicit DateTime to DateTimeOffset: 2 sites, taste
+MA0144	Meziantou	off	2	0	2	Use OperatingSystem: taste, 2 sites
+S1155	Sonar	off	1	1	2	Any() not Count: micro-performance
+S1751	Sonar	off	1	1	2	Loop that runs once: false positive (a return inside)
+S2696	Sonar	off	1	1	2	Instance method writes a static: SEAM001 covers the hooks
+S3973	Sonar	off	2	0	2	Missing braces on foreach: false positive on stacked foreach
+S6608	Sonar	off	0	2	2	Indexing not Last(): micro-performance
+SA1313	StyleCop	off	0	2	2	Naming: taste
+SA1518	StyleCop	off	0	2	2	File end newline: .editorconfig insert_final_newline covers it
+CA1512	AnalysisMode=All	off	1	0	1	ThrowIfNegative: taste
+CA1710	AnalysisMode=All	off	1	0	1	ApiError should end in Exception: it is not one
+CA1802	AnalysisMode=All	off	1	0	1	Use const: 1 site, taste
+CA1812	AnalysisMode=All	off	0	1	1	Internal class never instantiated: false positive (TranscriptPanel.Measured)
+CA1829	AnalysisMode=All	off	1	0	1	Count property: micro-performance
+CA1852	AnalysisMode=All	off	0	1	1	Seal Program: taste
+CA1866	AnalysisMode=All	off	1	0	1	StartsWith(char): micro-performance
+CA1868	AnalysisMode=All	off	0	1	1	Contains before Add: micro-performance
+CA1875	AnalysisMode=All	off	1	0	1	Regex.Count: micro-performance
+CA2211	AnalysisMode=All	off	0	1	1	Visible non-constant static: SEAM001 covers it for all 31 hooks, this finds 1
+CA5350	AnalysisMode=All	off	1	0	1	SHA1: used to name picture copies, not for security
+MA0069	Meziantou	off	0	1	1	Visible non-constant static: SEAM001 (WOR-0485) covers it for all 31 hooks, this finds 1
+RCS1102	Roslynator	off	0	1	1	Make class static: 1 site, taste
+S1104	Sonar	off	0	1	1	Public field: 1 site, taste
+S1118	Sonar	off	0	1	1	Utility class constructor: taste
+S1450	Sonar	off	1	0	1	Field could be local: 1 site, taste
+S1696	Sonar	off	0	1	1	Catch NullReferenceException: 1 site, around a dynamic terminal buffer
+S2094	Sonar	off	1	0	1	Empty abstract record as a marker: deliberate
+S2190	Sonar	off	1	0	1	Recursion: false positive, ChildProcesses.Loop is a thread loop
+S2933	Sonar	off	1	0	1	Readonly field: taste
+S2971	Sonar	off	0	1	1	Useless ToArray: 1 site, taste
+S3376	Sonar	off	1	0	1	Class name ends with Exception: taste
+S3878	Sonar	off	1	0	1	Array creation for params: taste
+S3972	Sonar	off	1	0	1	Misplaced if: false positive on an event accessor line
+S4790	Sonar	off	1	0	1	SHA1: not for security
+S6562	Sonar	off	1	0	1	DateTimeKind: 1 site
+S6607	Sonar	off	0	1	1	Where before OrderBy: micro-performance
+S6610	Sonar	off	1	0	1	StartsWith(char): micro-performance
+SA1008	StyleCop	off	0	1	1	StyleCop whitespace: taste
+SA1009	StyleCop	off	1	0	1	StyleCop whitespace: taste
+SA1128	StyleCop	off	0	1	1	StyleCop layout: taste
+SA1142	StyleCop	off	1	0	1	Tuple field names: taste
+SA1311	StyleCop	off	0	1	1	Naming: taste
