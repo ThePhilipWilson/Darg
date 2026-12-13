@@ -1,0 +1,182 @@
+# Analyzers and linting for the seam rules (SEA-0001)
+
+What would enforce WOR-0479's rule (anything called from outside a feature's scope goes through a mockable interface; `docs/csharp-standards.md`) and catch the wider class of problem behind it. Everything here was run on Darg's own code on 2026-12-13, on .NET SDK 10.0.404. **Nothing was enabled in the build**: every analyzer came in through a props file outside the project folders (`tools/perf/analyzer-trials/*.props`, chosen by `tools/perf/analyzer-trial.ps1 -Trial <name>`).
+
+**Branches:** the card asked for a trial branch per candidate. A candidate here is one props file, so a branch each would differ by a single line; all trials are on `sea-0001`, each selected by name at run time.
+
+## The short answer
+
+1. **Keep `Microsoft.CodeAnalysis.BannedApiAnalyzers`** (already adopted by WOR-0479). It is the right core: it works on .NET 10, its analyzer time on Darg.Core is about a second, and it expresses "this API is the outside" exactly. It cannot say anything about *how* code is shaped, which is where the remaining gaps are.
+2. **Add a small custom analyzer** (`SeamAnalyzers`, trialled here, 79 lines) for the two rules nothing off the shelf expresses: **SEAM001**, a static field or property a test can swap (31 sites today, 18 in Core and 13 in Desktop), and **SEAM002**, `new` of an adapter outside the composition root (0 sites today, because no adapter is marked yet). The built-in and third-party "visible static field" rules find 1 of the 31 (CA2211) to 10 (Sonar S2223). Follow-up: WOR-0485.
+3. **Add architecture tests with ArchUnitNET** (not NetArchTest, which has had no release since 2021), starting with the one rule that is already clean: Darg.Core never depends on Darg.Desktop. Rules by feature need features to have namespaces first: **all 156 files of Darg.Core are in the one namespace `Darg.Core`**. Follow-up: WOR-0486.
+4. **Adopt the two test-side helpers**: `FakeTimeProvider` and `System.IO.Abstractions.TestingHelpers` (`MockFileSystem`). Both run on .NET 10; a contract test over `MockFileSystem` and the real `FileSystem` passed on the first run that compiled.
+5. **Do not adopt** StyleCop.Analyzers (29,105 warnings), the whole of Meziantou (2,256), Sonar (1,180), `AnalysisMode=All` (2,311), or Roslynator (89, 83 of them one rule). Cherry-picking single rules from them is fine; the entries below say which are real.
+6. **Do not use `-warnaserror` / `TreatWarningsAsErrors`.** Darg already has 18 compiler warnings, so a blanket switch fails the build today. Per-rule severity in `.editorconfig` (what WOR-0479 does) is the right tool.
+
+## How it was measured, and what to distrust
+
+- Commit `a1720a7` (before WOR-0479 landed), so the counts are the code **without** WOR-0479's own `BannedSymbols.txt`. The trial list (`tools/perf/analyzer-trials/BannedSymbols.txt`, 25 entries) is smaller than the adopted one, which finds 2,205 calls in 174 files; the trial found 1,608 (1,103 Core, 505 Desktop). The shape is the same.
+- Each project was restored, then built twice with `--no-incremental`, the shared compiler server off; the whole sweep was run twice (4 builds per project per candidate). Warnings are the distinct compiler lines, counted by rule from `.shots/analyzer-trials/<trial>.json`, which the script writes.
+- **Wall-clock build times are not usable on this machine.** Other agents were building and testing the whole time: the baseline Core build took 9.4 s to 160 s and the baseline Desktop build 34.5 s to 782 s across four runs. The table gives the best of four, which is the closest to the machine standing still, and every candidate's best sits inside the baseline's spread. The honest reading is "no candidate's cost is visible above the machine's noise", not "free". The compiler's own **analyzer execution time** (`/reportanalyzer`, CPU seconds summed over threads, so it can exceed wall time and is inflated on a busy machine) is the better number; I got it for three trials before the disk on D: stalled (a 5 s write) and I stopped the sweep. Those are in the table; the rest say "not measured".
+- **Two mistakes in the harness were found and fixed**, because they would have produced wrong numbers: (1) the first version's restore silently failed, so the four package-based candidates that ran first (Meziantou, Roslynator, Sonar, StyleCop) built with no analyzer and reported the baseline's 2 and 16 warnings; they were re-run, and the table is from the re-run. (2) A root `.editorconfig` that WOR-0479 had written, uncommitted, in the main checkout was inherited by this worktree (worktrees live under it): the compiler was given `/analyzerconfig:<main checkout>\.editorconfig`. It holds only suggestion-level style and an RS0030 setting, so the counts are unaffected, but it is why these worktrees carried an untracked `root = true` file until WOR-0479's was committed. The `net-all` trial overlapped it for part of its first run and was re-run clean.
+- **Not measured**: cost inside Visual Studio or Rider (design-time analysis), and a warm incremental build (an analyzer runs only when the project recompiles).
+
+### Baseline
+
+Darg.Core: 2 warnings (CS4014, CS8604). Darg.Desktop: 16 (AVLN5001 ×6, CS0618 ×4, CS9124 ×2, CS4014 ×2, CS0414, CS8602). Core is 156 files, 26,749 lines; Desktop 113 files, 23,440 lines. In the table, "added" is the candidate's count minus these.
+
+## The candidates side by side
+
+Build seconds are best of 4 (baseline: Core 9.4, Desktop 34.5). Analyzer seconds are the compiler's report, one run.
+
+| Candidate | Version (published) | Works on .NET 10 | Added: Core / Desktop | Best build s: Core / Desktop | Analyzer s: Core / Desktop |
+|---|---|---|---|---|---|
+| BannedApiAnalyzers (trial list) | 5.6.0 (2026-07) | yes | 1,103 / 505 | 11.4 / 23.8 | 1.2 / 26.6 |
+| SeamAnalyzers (custom) | n/a, 79 lines | yes | 18 / 13 | 6.9 / 55.6 | 0.9 / 4.6 |
+| `EnforceCodeStyleInBuild` alone | SDK | yes | 0 / 0 | 21.2 / 83.9 | not measured |
+| `AnalysisMode=Recommended` | SDK 10.0.404 | yes | 154 / 131 | 8.4 / 48.7 | not measured |
+| `AnalysisMode=All` | SDK 10.0.404 | yes, one analyzer crashes | 1,398 / 913 | 13.0 / 32.6 | 83.6 / not measured |
+| Meziantou.Analyzer | 3.0.354 (2026-12) | yes | 1,450 / 806 | 11.9 / 32.2 | not measured |
+| Roslynator.Analyzers | 5.0.1 (2026-10) | yes | 40 / 49 | 4.7 / 21.6 | not measured |
+| SonarAnalyzer.CSharp | 10.38.0.16364 (2026-12) | yes | 720 / 460 | 9.2 / 26.4 | not measured |
+| StyleCop.Analyzers | 1.3.180 (2026-11) | yes | 10,152 / 18,953 | 14.7 / 36.3 | not measured |
+| IDisposableAnalyzers | 4.0.8 (2024-06) | yes, no release for 18 months | 21 / 76 | 6.3 / 22.0 | not measured |
+| NetArchTest.Rules | 1.3.2 (2021-05) | yes, unmaintained | n/a (a test) | n/a | n/a |
+| ArchUnitNET | 0.13.5 (2026-10) | yes | n/a (a test) | n/a | n/a |
+| Microsoft.Extensions.TimeProvider.Testing | 10.11.1 used, 11.1.0 current (2026-12) | yes (has a `net10.0` build) | n/a | n/a | n/a |
+| TestableIO.System.IO.Abstractions.TestingHelpers | 23.1.1 (2026-12) | yes (has a `net10.0` build) | n/a | n/a | n/a |
+
+The Desktop banned figure of 26.6 s against 4.6 s for the custom analyzer is CPU summed over threads on a machine with other builds running; take it as "more than Core, not alarming", not as a measurement.
+
+"Works on .NET 10" means it loaded and ran on SDK 10.0.404 against these projects (Darg.Core targets `net10.0`, Darg.Desktop `net10.0-windows10.0.19041.0`); no analyzer reported a load failure (CS8032, CS8034). The one analyzer crash is under the built-ins below.
+
+## One entry per candidate
+
+### Microsoft.CodeAnalysis.BannedApiAnalyzers 5.6.0: the core, keep
+
+**Catches**: any reference to a symbol listed in `BannedSymbols.txt`, as RS0030. A `T:` entry bans a type and every member and every use of it; `M:`, `P:` and `F:` ban one member by its documentation ID (an overload by its full signature). It sees `new Process()` (the constructor counts as a use of the type) and a type named only in a declaration (`HttpClient c = new HttpClient()` is two hits on one line).
+**Misses**: how code is shaped. It cannot say "this class takes its clock in the constructor", cannot tell an adapter from a feature (that is `.editorconfig`'s job), and cannot see through a third-party library that calls the outside itself. It lists APIs, so a banned list is only as complete as its author: `Random.Shared`, `Guid.NewGuid()`, `Stopwatch` and `Console` are the outside too and are in neither list.
+**Trial result** (25-entry list, a1720a7): 1,608 hits. By group: filesystem 1,035 (`File` 576, `Directory` 380, `FileInfo` 61, `DirectoryInfo` 18), clock 203, UI dispatcher 135 (`Dispatcher.UIThread`, Desktop only), file watchers 114, process starts 43, network 42, environment 36. So one `IFileSystem` adapter retires 64% of today's calls and one `TimeProvider` 13%. Hits concentrate: `ProjectData.cs` 65, `Board.cs` 51, `DargBranch.cs` 45, `SyncedFolder.cs` 45 in Core; `AgentsViewModel.cs` 71, `MainViewModel.cs` 45 in Desktop.
+**Verified here** (Core, banned analyzer plus a root `.editorconfig` with RS0030 = error): a section for one file (`[src/Darg.Core/Board.cs]`) with `= none` removed all 51 of that file's errors and left 1,052 elsewhere; the same section with `= warning` left exactly 51 warnings in that file and the rest errors; a folder `.editorconfig` under `Adapters/` and the glob `[**/Adapters/**.cs]` both exempt an adapter file while a feature file beside it still failed. So WOR-0479's mechanism works. One refinement: **a baseline section set to `warning` is counted by the compiler; one set to `none` is invisible to it** (WOR-0479's script gets the count by re-running the build in survey mode instead, which works but costs a second full build of Desktop per check).
+
+### The built-in .NET analyzers, `AnalysisLevel`, `AnalysisMode`, `EnforceCodeStyleInBuild`, `.editorconfig`
+
+**Catches**: general quality (CA rules) and, with `EnforceCodeStyleInBuild`, the IDE style rules, at whatever severity `.editorconfig` gives.
+**Seam relevance**: little. CA2211 (non-constant visible static field) finds 1 of the 31 swappable hooks, because it looks only at `public` fields and Darg's hooks are `internal` or properties. CA2000 (dispose) 9, CA1001 (type owns disposable fields) 11.
+**Results**: `EnforceCodeStyleInBuild=true` alone adds **0** warnings, because the style options WOR-0479 wrote are all `:suggestion` (a suggestion is not printed by the command line). `AnalysisMode=Recommended` adds 154 and 131: mostly culture and performance, not seams (CA1305 112, CA1310 39, CA1826 30, CA1859 26, CA1822 20). `AnalysisMode=All` adds 1,398 and 913 (CA1062 623, CA2007 277, CA1031 236, CA1307 161, CA1002 159, CA1515 194, CA1308 88): almost all style or library-author rules that do not apply to an app.
+**.NET 10**: the analyzers are the SDK's own and nothing needs installing. The `Microsoft.CodeAnalysis.NetAnalyzers` NuGet package (11.0.101) is for the .NET 11 SDK; do not reference it. **Under `AnalysisMode=All` one SDK analyzer crashes** on Darg.Core: `AD0001: DoNotPassDisposablesIntoUnawaitedTasksAnalyzer threw System.NullReferenceException`. It is a warning, not a failure, and another reason to stay off `All`.
+**Recommendation**: keep the default mode. Raise individual rules to `warning` once they are worth their count (tables below).
+
+### Meziantou.Analyzer 3.0.354
+
+**Catches**: 200+ rules on API misuse (culture, string comparison, regex timeouts, `Task` misuse). It has no banned-API list of its own (MA0011 and MA0074 are about culture and string comparison, not the outside). MA0069 (non-constant static fields visible) fires once (Desktop).
+**Added**: 1,450 / 806. MA0006 (use `string.Equals`) 642, MA0048 (file name must match type) 383, MA0004 (`ConfigureAwait`) 277, MA0009 (regex timeout) 220, MA0016 (collection abstraction) 187, MA0002 (comparer) 132, MA0011 (IFormatProvider) 103, MA0023 59, MA0134 (observe the task result) 44. Mostly taste or library rules; MA0134 is a real class (a task started and not awaited, as CS4014 finds).
+**Verdict**: not as a pack. Take MA0134 and MA0069 by name if wanted.
+
+### Roslynator.Analyzers 5.0.1
+
+Most rules are off by default. With defaults on Darg it reports 89 warnings, **83 of them one rule** (RCS1075, an empty `catch`): a real class (swallowed exceptions) but not a seam one. Its formatting analyzers are a separate package and were not trialled.
+**Verdict**: skip as a pack.
+
+### SonarAnalyzer.CSharp 10.38
+
+Added 720 / 460. The noise is S3358 nested ternaries (291), S108 empty block (231), S6444 regex timeout (148), S2486 swallowed exceptions (81), S3267 loop could use LINQ (60). Seam-adjacent finds: S2223 (non-constant static fields visible) 8 + 2, S4036 (a process started by a name searched in PATH) 12 + 2, S1075 (hard-coded URI) 9, S2696 (an instance method writes a static) 1 + 1.
+**Verdict**: skip as a pack. S2223 duplicates SEAM001 for visible fields only.
+
+### StyleCop.Analyzers 1.3.180
+
+Layout and documentation conventions. Added **10,152 / 18,953** (SA1101 `this.` prefix 11,059, SA1503 braces 3,946, SA1400 access modifier 2,577). Nothing seam-related.
+**Verdict**: no. The `.editorconfig` already settles taste at suggestion level.
+
+### IDisposableAnalyzers 4.0.8
+
+Disposal mistakes (a created `IDisposable` not disposed, a field owning one in a type that is not disposable). Added 21 / 76: IDISP004 36, IDISP003 17, IDISP006 15, IDISP025 12. Real defects, not taste, and they bear on the process and watcher adapters the standards will create (each wraps a `Process` or `FileSystemWatcher`). It ran without errors on .NET 10 but has had no release for 18 months: usable, watch it.
+**Verdict**: adopt as a counted baseline once the first process and watcher adapters exist; the 97 hits today are in code that will move.
+
+### NetArchTest.Rules 1.3.2 and ArchUnitNET 0.13.5: architecture tests
+
+Both ran on the real assemblies on .NET 10 (a throwaway test project referencing Core and Desktop).
+
+| | NetArchTest.Rules 1.3.2 | ArchUnitNET 0.13.5 |
+|---|---|---|
+| Last release | 2021-05 | 2026-10 |
+| Load time (Core + Desktop) | 0.2 s | 18 s, once per test process |
+| "Darg.Core has no dependency on Darg.Desktop" | pass (0.2 s) | pass (47 ms after the load) |
+| Types depending on `System.IO.File` | 95 Core types (excluding `Pipes`) | 121 types in both assemblies |
+| Granularity | type dependency (from IL) | type, member and method-call dependencies |
+
+**Catches**: layer rules (A never references B), "only types in X depend on Y", naming rules. **Misses**: anything inside a method (it sees the dependency, not the line), and, today, **feature scope**: the namespace is the usual handle for a feature, and `Darg.Core` is one namespace for 156 files (Desktop has `ViewModels`, `Views` and the root). A rule "feature code never references an adapter" needs namespaces per feature or a marker attribute per type. Whether either library can see a static field's mutability was not tried.
+**Recommendation**: ArchUnitNET. NetArchTest is quicker, but a library with no release in five years that reads IL with Mono.Cecil 0.11.3 is a risk with each new C# version, even though it worked here. Put the architecture in one fixture so the 18 s is paid once (`Lazy<Architecture>`).
+
+### A small custom Roslyn analyzer: `SeamAnalyzers`
+
+`tools/perf/analyzer-trials/SeamAnalyzers/` (netstandard2.0, `Microsoft.CodeAnalysis.CSharp` 4.14, 79 lines). Two rules:
+
+- **SEAM001**: a `static` field or property that is not `readonly` (or has a setter) and whose type is a delegate or interface, or any `static AsyncLocal<T>`. That is the `Reader`, `Capture`, `UseGit` / `UseGh` pattern as WOR-0479 describes it. **31 sites**. Core 18: `GitRunner.StandIn`, `GitHub.StandIn`, `SyncRound.StandIn`, `SettingsRepo.StandIn`, `PlanCommits.StandIn`, `DiskSpace.Reader`, `MachineLoad.Reader`, `MemoryCharge.Reader`, five `AgentStore` hooks (`BeforeAttempt`, `BeforeDelete`, `BeforeWrite`, `OnRead`, `OnTokens`), `ChildProcesses.Reading` and `StrayLooked`, `AgentSession.LeftBehind`, `AgentTimings.LogFile`, `InstalledCopy.ShortcutFolders`. Desktop 13: `Notifier.Capture` and `Notifier._opened`, five `MarkdownView` callbacks (`FindFile`, `IsCardPrefix`, `OpenAgent`, `OpenCard`, `OpenDoc`), `Dictation.SourceFactory` and `AfterLoad`, `AgentsViewModel.OpenInShell` and `DiskPaths`, `AgentViewModel.ResetClock`, `BoardViewModel.CategorySuggest`. Not all are test hooks: the `MarkdownView` ones are wired once at startup by `MainWindow`, which is also a static global and also better as a constructor parameter.
+  The first version caught only 10 (fields of interface or delegate type): it missed every `static … { get; set; }` and every `AsyncLocal<string>`, which is how the real hooks are written. It was fixed and re-run. **The lesson is to list the variants of a hook before writing the rule** (field, property with setter, `AsyncLocal`, a `Use…()` method that sets one).
+- **SEAM002**: `new` of a type marked `[Adapter]` anywhere but a type marked `[CompositionRoot]` (attributes matched by name, so each project defines its own empty ones). **0 sites today**, since nothing is marked. Verified on a probe: it fired on `new ProbeClock()` in a feature class and stayed silent in the root.
+
+**Cost**: analyzer time 0.9 s (Core), 4.6 s (Desktop); it runs on symbols and object creations only.
+**Maintenance**: a netstandard2.0 project with two package references; the Roslyn version must stay at or below the SDK's. About a day to productise (marker attributes, tests, baseline handling): WOR-0485.
+**What it cannot say**: whether the interface is any good, or that a fake and a contract test exist.
+
+### Test-side helpers
+
+- **`Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`)**: ran on .NET 10 (the package has a `net10.0` build; I used 10.11.1 to match the runtime, 11.1.0 is current). Verified: `Advance` fires a periodic `CreateTimer` the right number of times (10 in 5 minutes at 30 s), completes `Task.Delay(span, provider)` without waiting, and makes a "stale after 5 minutes" check testable in 3 ms. Adopt.
+- **`TestableIO.System.IO.Abstractions` + `.TestingHelpers` 23.1.1 (`IFileSystem`, `MockFileSystem`)**: ran on .NET 10. Verified: a `Stamper(TimeProvider, IFileSystem)` seam tested with both fakes; and a **contract test** (a `[Theory]` over `MockFileSystem` and the real `FileSystem`: a missing file does not exist, write-then-read round-trips, reading a missing file throws `FileNotFoundException`) passed on both, so the shape WOR-0479 asks for works with this library. Adopt it as the filesystem fake instead of writing a `FakeNoteFiles` per feature; a feature's own narrow interface is still worth having where it wants a smaller surface than `IFileSystem`. **Not verified**: how `MockFileSystem` handles `FileSystemWatcher` (114 watcher hits, the next-largest group after the filesystem); check before promising a watcher fake.
+
+### `dotnet format`, `-warnaserror`, a shared `Directory.Build.props`
+
+- **`dotnet format whitespace --verify-no-changes`** runs in 4 s per project (19 s the first time) and fails on both: **331 places in 42 files** in Core and **416 in 38 files** in Desktop, so the code is not format-clean and the check needs a one-time format commit before it can gate anything. `dotnet format style --severity info` finds about 260 IDE issues in Core (IDE0305 collection initialiser 165, IDE0042 31, IDE0330 22) in 16 s and, in Desktop, IDE0305 141 and IDE0031 20 in 35 s; `dotnet format analyzers` finds about 210 in Core in 17 s (SYSLIB1045 `GeneratedRegex` 142, SYSLIB1054 30). None of it enforces a seam. **Verdict**: not part of this; a format commit and a whitespace check are a separate decision.
+- **`-warnaserror` / `TreatWarningsAsErrors`** fails today on the baseline's own 2 + 16 warnings and would turn every baselined RS0030 into an error. `WarningsAsErrors` with rule IDs, or an `.editorconfig` severity, is the targeted form: use those.
+- **A shared `Directory.Build.props`** is the one place for `AnalysisLevel`, `EnforceCodeStyleInBuild` and a `PackageReference` with `PrivateAssets=all`. WOR-0479 chose a root `banned-api.props` imported by Core and Desktop: the same idea, and it keeps the analyzer off the test projects, `Darg.Mobile` and `Darg.Android` (which are not covered, and have their own direct calls). A `Directory.Build.props` would apply to all of them at once, the trial analyzer project included; stay with the explicit import until a third project needs it.
+
+## Which rules fail the build at once, which start as a counted baseline
+
+**Fail at once (error, no baseline):**
+
+| Rule | Why it can |
+|---|---|
+| RS0030 in every file not in the baseline, and every new file | Already so (WOR-0479): the baseline lists files, so new code is held to zero. |
+| SEAM002, `new` of an adapter outside the composition root | 0 hits today. Needs the two marker attributes first. |
+| ArchUnitNET: Darg.Core never depends on Darg.Desktop | 0 violations today; one test. |
+| Any rule at 0 today that you want held there | A rule absent from every `byRule` table in `.shots/analyzer-trials/*.json` has no hits now and can go straight to error. |
+
+**Counted baseline (a warning per file with a ceiling that can only fall):**
+
+| Rule | Count now | Notes |
+|---|---|---|
+| RS0030 in baselined files | 2,205 calls in 174 files (WOR-0479's list) | Done. Prefer `warning` to `none` in a baseline section so the compiler counts it. |
+| SEAM001, a static hook a test swaps | 31 (Core 18, Desktop 13) | Generalise `tools/banned-baseline.ps1` to take a rule ID (WOR-0485). |
+| IDISP004, IDISP003, IDISP006 | 36, 17, 15 | After the first process and watcher adapters exist. |
+| CS4014 / MA0134, a task started and not awaited | 2 + 1 / 44 | Real, but not a seam rule. Optional. |
+
+**Not adopted:** StyleCop (29,105), the Meziantou pack (2,256), the Sonar pack (1,180), `AnalysisMode=All` (2,311), the Roslynator pack (89). Take a single rule from them by name if it earns it.
+
+## Which of WOR-0479's rules still have no automatic check
+
+| WOR-0479 rule | Checked by | Gap |
+|---|---|---|
+| Feature code never calls Process.Start, File.*, Directory.*, DateTime.Now, Environment.*, `new HttpClient` | RS0030 error + baseline (done) | Only the symbols listed; `Random`, `Guid.NewGuid`, `Stopwatch`, `Console` are not. |
+| Time is `TimeProvider` | RS0030 on the clock and timers (done) | `Stopwatch.GetTimestamp` and `Stopwatch.StartNew` are not banned. |
+| A static mutable hook a test swaps is a missing interface | **Nothing** | SEAM001 would (31 sites). Built-ins find 1. |
+| Features take the outside as constructor-injected interfaces | **Nothing** | Not checkable as such. SEAM002 and RS0030 together mean a feature can neither construct an adapter nor call the outside, so a constructor parameter is the only way left to get one. |
+| Each interface has one real adapter, a fake and a contract test | **Nothing** | A reflection test over a marker attribute (every marked interface has an abstract contract test class with two subclasses) is about 30 lines and needs no library. Not tried. |
+| Each behaviour is tested once, at the level that owns it | **Nothing** | Review only. No tool measures whether a window test repeats a feature test. |
+| The composition root builds the real adapters; nothing else uses `new` on one | **Nothing** | SEAM002 (needs the markers), or an ArchUnitNET rule "only the root depends on adapter types" (needs adapters findable by marker, since folder and namespace do not match here). |
+| Any other feature's internals | **Nothing** | Needs a namespace per feature first (WOR-0486), then an ArchUnitNET rule. `internal` stops at the assembly, and Core is one assembly. |
+| An adapter is the only place the outside is touched | `.editorconfig` exempts `Adapters/`, nothing checks the adapter holds no logic | Not automatable. |
+
+## Follow-ups made from this card
+
+- WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.
+- WOR-0486: give each Darg.Core feature its own namespace so architecture tests can name its scope.
+
+## Reproduce
+
+```
+pwsh -NoProfile -File tools/perf/analyzer-trial.ps1 -Trial banned
+```
+Trials: `baseline custom net-default-style net-recommended net-all meziantou roslynator sonar stylecop idisposable`. Output is `.shots/analyzer-trials/<trial>.json` (builds, runs, by rule, by banned symbol, top files) and the build log. `custom` needs `dotnet build tools/perf/analyzer-trials/SeamAnalyzers -c Release` first. If a parent folder has an `.editorconfig`, it is read too. On a branch that already carries WOR-0479's `banned-api.props`, the `banned` trial adds a second copy of the analyzer: use `baseline` there.
+
+The architecture-test and fake-helper probes are `tests/SeamTrial` (not in Darg.sln): `dotnet test tests/SeamTrial` runs all nine, about 20 s of test time after a build.
