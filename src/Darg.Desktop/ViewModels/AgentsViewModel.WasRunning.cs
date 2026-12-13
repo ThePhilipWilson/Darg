@@ -54,16 +54,34 @@ public partial class AgentsViewModel
     public void RestartWasRunning(WasRunningRow? row)
     {
         if (row is null) return;
-        Restart(row.Entry);
-        _running.Dismiss(project.Id, row.Entry.Id);
-        WasRunning.Remove(row);
-        RefreshWasRunning();
+        var free = RestartRoom();
+        RestartRow(row, ref free);
+        Fill();
     }
 
     [RelayCommand]
     void RestartAllWasRunning()
     {
-        foreach (var row in WasRunning.Where(r => r.CanRestart).ToList()) RestartWasRunning(row);
+        var free = RestartRoom();
+        foreach (var row in WasRunning.Where(r => r.CanRestart).ToList()) RestartRow(row, ref free);
+        Fill();
+    }
+
+    /// <summary>How many restarted agents may start now (WOR-0458): what the project's cap and the instance's leave, none
+    /// while the drive or memory holds, as Continue all saved counts it.</summary>
+    int RestartRoom()
+    {
+        CheckDisk(); CheckMemory();
+        return _diskHold || _memHold ? 0
+            : Math.Min(AgentCap.Free(project.MaxAgents, Running()), AgentCap.Free(AgentCap.InstanceMax, RunningEverywhere()));
+    }
+
+    void RestartRow(WasRunningRow row, ref int free)
+    {
+        Restart(row.Entry, ref free);
+        _running.Dismiss(project.Id, row.Entry.Id);
+        WasRunning.Remove(row);
+        RefreshWasRunning();
     }
 
     /// <summary>Done with the list: it goes, here and on disk.</summary>
@@ -80,7 +98,7 @@ public partial class AgentsViewModel
     /// <summary>The note a restarted agent whose record was gone carries: its transcript here is lost, Claude's isn't.</summary>
     public const string RestoredNote = "Listed again from Darg's record of running agents: its transcript here was lost when it stopped, but its Claude session carries on.";
 
-    void Restart(RunningEntry e)
+    void Restart(RunningEntry e, ref int free)
     {
         var a = Find(e.Id);
         if (e.CarriedOn is not null || a is not null && a.RunningHere) return; // carried on already: running, or finished
@@ -97,7 +115,10 @@ public partial class AgentsViewModel
         }
         else Selected = a;
         Shown = a;
-        a.Say(RestartLabel, AgentViewModel.CutOffMessage);
+        // WOR-0458: a resume starts a claude process like a new agent, so only as many as the caps leave room for start now;
+        // the rest wait in the cap's line, first asked first, and start as agents at work stop
+        if (free > 0 && !_pending.Any(p => p.IsPending)) { free--; a.Say(RestartLabel, AgentViewModel.CutOffMessage); }
+        else if (a.SayWhenFree(RestartLabel, AgentViewModel.CutOffMessage)) _pending.Add(a);
     }
 }
 

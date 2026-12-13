@@ -640,6 +640,7 @@ public partial class AgentsViewModel : ObservableObject
         agent.QueueOf ??= card => QueueOf?.Invoke(card); // read as each turn ends, for the token ledger (WOR-0249)
         // read as a turn stops on the usage limit: the project's auto-continue (WOR-0271), or a queue's card (WOR-0284)
         agent.AutoContinue ??= () => project.AutoContinue == true || agent.CardId is { } card && QueueOf?.Invoke(card) is not null;
+        agent.WaitInLine ??= a => { if (!_pending.Contains(a)) _pending.Add(a); Fill(); }; // WOR-0458: a resume at a reset waits for room too
         if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
@@ -1715,8 +1716,14 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         StopWaiting();
         if (Working || NeedsYou) return; // it's been given something else to do meanwhile
         _carryingOn = true;
-        Say("↻ Carry on (the usage limit has reset)", CarryOnMessage);
+        // WOR-0458: a saved agent's resume starts a claude process, so it waits in the cap's line as a new agent does; many
+        // reset together and would otherwise all start at once
+        if (WaitInLine is not { } line) Say("↻ Carry on (the usage limit has reset)", CarryOnMessage);
+        else if (SayWhenFree("↻ Carry on (the usage limit has reset)", CarryOnMessage)) line(this); // false: it was sent as Say would
     }
+
+    /// <summary>Set by the list that owns it: puts a resume that must wait for room into the cap's line (WOR-0458).</summary>
+    public Action<AgentViewModel>? WaitInLine { get; set; }
 
     /// <summary>A time, said as the person reads a clock: "at 6:21pm", "tomorrow 5am", "Thu 20 Nov 5:01pm".</summary>
     public static string When(DateTimeOffset t)

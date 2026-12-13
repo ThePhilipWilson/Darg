@@ -218,4 +218,39 @@ public class WasRunningTests
         Assert.Empty(app.Agents.WasRunning); // dismissed stays dismissed
         Assert.Equal("", app.Crashes());
     }
+
+    /// <summary>WOR-0458: Restart all resumes sessions, each a claude process, so under a cap of 2 it starts two and leaves
+    /// the rest waiting in the line (as Continue all saved does), showing them as waiting to start.</summary>
+    [AvaloniaFact]
+    public Task Restart_all_stops_at_the_cap_and_leaves_the_rest_waiting() => Slow(async () =>
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var chats = new List<AgentViewModel>();
+        foreach (var n in new[] { "one", "two", "three", "four" })
+        {
+            var chat = app.Agents.Find(await StartChat(app, $"tidy part {n}", $"Tidy part {n}"))!;
+            await MidTurn(app, chat);
+            chats.Add(chat);
+        }
+        RunningAgents.For(app.Home).Flush();
+        await app.Reopen();
+        await DargApp.Settle(1500);
+        var agents = app.Agents;
+        Assert.Equal(4, agents.WasRunning.Count(r => r.CanRestart));
+        await app.Api("max-agents", new { project = "proj", max = 2 });
+        var before = app.ClaudeCalls().Count(c => (string?)c["kind"] == "start");
+
+        agents.RestartAllWasRunningCommand.Execute(null);
+
+        await app.Until(() => agents.Agents.Count(a => a.State is AgentState.Starting or AgentState.Working) == 2, "two restarted agents to start");
+        await DargApp.Settle(500);
+        Assert.Equal(2, agents.Pending.Count);
+        Assert.All(agents.Pending, a => Assert.StartsWith("waiting to start", a.StateText));
+        await app.Until(() => app.ClaudeCalls().Count(c => (string?)c["kind"] == "start") - before >= 2, "the two started agents' processes to be logged");
+        await DargApp.Settle(500);
+        Assert.Equal(2, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start") - before);
+        Assert.Empty(agents.WasRunning); // each restart was asked for, so none is left listed
+        Assert.Equal("", app.Crashes());
+    });
 }
