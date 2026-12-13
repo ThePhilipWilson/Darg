@@ -319,6 +319,19 @@ public partial class QueuesViewModel : ObservableObject
             }), TaskScheduler.Default);
     }
 
+    /// <summary>Puts a card waiting on the default board onto the board of its story before the queue starts it (WOR-0477, as
+    /// Work on does, WOR-0460): null when there is nothing to do (checked at once), else the placing, after which the queues
+    /// are looked at again and start it. Once a card: one that stays on the default board starts there the next look.</summary>
+    public Func<string, Task?>? Categorise { get; set; }
+    readonly HashSet<string> _placed = new(StringComparer.OrdinalIgnoreCase);
+
+    bool Placing(string id)
+    {
+        if (Categorise is null || !_placed.Add(id) || Categorise(id) is not { } placing) return false;
+        _ = placing.ContinueWith(_ => Dispatcher.UIThread.Post(() => { if (!_closed) Look(); }), TaskScheduler.Default);
+        return true;
+    }
+
     /// <summary>Start a card for the queue, with its profile or flow: null when started, else why not.</summary>
     string? Begin(CardQueue q, string id) =>
         q.Profile is not null || q.Flow is not null ? (StartWith ?? ((c, _, _) => Start?.Invoke(c))).Invoke(id, q.Profile, q.Flow) : Start?.Invoke(id);
@@ -345,6 +358,7 @@ public partial class QueuesViewModel : ObservableObject
             // queue's profile or flow (WOR-0253: a batch started them all as the default agent)
             while (step is QueueStep.Start first && q.Batch > 1 && began.Count < q.Batch)
             {
+                if (Placing(first.Id)) { step = new QueueStep.Wait($"Putting {first.Id} on its story board before starting it."); break; }
                 if (Begin(q, first.Id) is { } failed) { QueueRun.Pause(q, $"Couldn't start {first.Id}: {failed}.", first.Id); step = new QueueStep.Pause(first.Id, q.Why!); break; }
                 QueueRun.Started(q, first.Id);
                 began.Add(first.Id);
@@ -360,6 +374,9 @@ public partial class QueuesViewModel : ObservableObject
             }
             switch (step)
             {
+                case QueueStep.Start s when Placing(s.Id):
+                    step = new QueueStep.Wait($"Putting {s.Id} on its story board before starting it.");
+                    break;
                 case QueueStep.Start s:
                     var why = Begin(q, s.Id);
                     if (why is not null) QueueRun.Pause(q, $"Couldn't start {s.Id}: {why}.", s.Id);

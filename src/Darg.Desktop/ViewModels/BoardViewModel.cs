@@ -776,8 +776,15 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             throw new ApiError("Started nothing: " + string.Join(" ", split.SelectMany(p => p.Blocked).Select(b => BlockedStart.Refusal(b.Id, b.Open))));
         var all = split.SelectMany(p => p.Free).Select(c => c.Id).ToList();
         // a start at a time, the window drawing between, then every card moved and the boards read again (WOR-0318)
-        var said = await Task.WhenAll(split.Select(p => p.Free.Count > 0 ? p.Row.WorkOnAll(p.Free, all, blocked: p.Blocked)
-            : Task.FromResult("Started nothing on " + p.Row.SelectedBoard + "; " + BlockedStart.LeftOut(p.Blocked))));
+        // WOR-0477: from the default board, each goes to its story board first, as the tile's start does
+        var said = await Task.WhenAll(split.Select(async p =>
+        {
+            if (p.Free.Count == 0) return "Started nothing on " + p.Row.SelectedBoard + "; " + BlockedStart.LeftOut(p.Blocked);
+            var (left, moved) = await p.Row.PlaceFree(p.Free);
+            var movedSaid = p.Row.StartMoved(moved);
+            if (left.Count == 0) return movedSaid;
+            return (movedSaid + " " + await p.Row.WorkOnAll(left, all, blocked: p.Blocked)).Trim();
+        }));
         return string.Join(" ", said.Where(x => x.Length > 0));
     }
 
@@ -943,7 +950,14 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             return _notice;
         }
         Root.Editor = null; // its panel, left open, could save over what an agent writes into the card
-        if (kind == BulkStart.Kind.Work) return await WorkOnAll(cards, bulk: true, blocked: blocked);
+        if (kind == BulkStart.Kind.Work)
+        {
+            // WOR-0477: from the default board, each goes to its story board first, as the tile's start does
+            var (left, moved) = await PlaceFree(cards);
+            var movedSaid = StartMoved(moved);
+            if (left.Count == 0) { _notice = movedSaid; Apply(); return movedSaid; }
+            return (movedSaid + " " + await WorkOnAll(left, bulk: true, blocked: blocked)).Trim();
+        }
         using var timing = StallWatch.Shared.Section(kind == BulkStart.Kind.Improve ? "Improve all" : "QA run all");
         var started = new List<string>();
         var failed = new List<(string Id, string Why)>();

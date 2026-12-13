@@ -168,9 +168,7 @@ public partial class BoardViewModel
     async Task CategoriseThenStart(CardViewModel card, bool force)
     {
         var root = Root;
-        string? to = null;
-        if (_project.Boards is { } boards && InboxName is { } inbox)
-            to = await StoryBoards.Place(boards, inbox, card.Id, id => root.AgentFor?.Invoke(id) is not null, CategorySuggest, ArchivedNow());
+        var to = await PlaceFromInbox(card.Id);
         if (to is not null && root.Show(card.Id) is { } moved)
         {
             root._notice = $"Put {card.Id} on {to} before starting it";
@@ -178,6 +176,56 @@ public partial class BoardViewModel
             return;
         }
         await StartWorkHere(card, force);
+    }
+
+    /// <summary>The board a card waiting on the default board moves to, null when no story is plain (WOR-0460's pick).</summary>
+    async Task<string?> PlaceFromInbox(string id)
+    {
+        var root = Root;
+        if (_project.Boards is { } boards && InboxName is { } inbox)
+            return await StoryBoards.Place(boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, CategorySuggest, ArchivedNow());
+        return null;
+    }
+
+    /// <summary>A queue's next card (WOR-0477): when it is waiting on the default board, the task that puts it on its story
+    /// board (the boards are read again once it has); null when there is nothing to do, so the queue starts it as it was.</summary>
+    internal Task? PlaceQueued(string id)
+    {
+        var root = Root;
+        if (root.Boards.Count < 2 || root.InboxName is not { } inbox || WorkRefusal(id) is not null) return null;
+        if (root.FindQueued(id) is not { } found || !found.Board.Equals(inbox, StringComparison.OrdinalIgnoreCase)) return null;
+        return PlaceThenRead(id);
+    }
+
+    async Task PlaceThenRead(string id)
+    {
+        var to = await PlaceFromInbox(id);
+        if (to is null) return;
+        Root._notice = $"Put {id} on {to} before starting it";
+        Dispatcher.UIThread.Post(Root.ReloadAll);
+    }
+
+    /// <summary>Work on N / Work All from the default board (WOR-0477): each of these cards that is waiting on this row's board
+    /// goes to its story board first. Returns the ones that moved (with the board) and those left, which start here as before.</summary>
+    async Task<(List<Card> Left, List<(string Id, string To)> Moved)> PlaceFree(List<Card> cards)
+    {
+        var moved = new List<(string Id, string To)>();
+        if (!OnInbox || InboxName is null) return (cards, moved);
+        foreach (var card in cards.Where(c => !InQa(c)))
+            if (WorkRefusal(card.Id) is null && await PlaceFromInbox(card.Id) is { } to) moved.Add((card.Id, to));
+        return (cards.Where(c => moved.All(m => m.Id != c.Id)).ToList(), moved);
+    }
+
+    /// <summary>Starts the cards <see cref="PlaceFree"/> moved, each on the board it went to (that board needn't be showing),
+    /// as a queue's start does. Says what happened.</summary>
+    string StartMoved(List<(string Id, string To)> moved)
+    {
+        if (moved.Count == 0) return "";
+        var said = new List<string>();
+        foreach (var (id, to) in moved)
+            said.Add(StartQueued(id) is { } why ? $"Put {id} on {to}, but couldn't start it: {why}." : $"Put {id} on {to} and started it.");
+        Root.ReloadAll();
+        return string.Join(" ", said);
     }
 
     /// <summary>Cards dropped on an All list: each goes to the list of that name on its own board (a drop never moves a

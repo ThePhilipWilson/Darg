@@ -1364,7 +1364,7 @@ public partial class ProjectViewModel : ObservableObject
             // WOR-0212: named queues of cards, worked one at a time; the next starts as the one before finishes
             Queues = new QueuesViewModel(config, Agents, opening: opening)
             {
-                Start = id => Board.StartQueued(id), StartWith = Board.StartQueued, Changed = Board.ReloadAll,
+                Start = id => Board.StartQueued(id), StartWith = Board.StartQueued, Categorise = Board.PlaceQueued,Changed = Board.ReloadAll,
                 // WOR-0220: a queue's lane draws its cards' own tiles, and a card on a board not showing opens by id
                 TileFor = Board.LaneTile, OpenCard = id => Board.OpenById(id),
             };
