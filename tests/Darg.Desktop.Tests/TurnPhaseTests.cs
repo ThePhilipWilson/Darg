@@ -33,13 +33,13 @@ public class TurnPhaseTests
             fettle.SendCommand.Execute(null);
             var agent = fettle.Agent!;
             var clock = new ManualTime(DateTimeOffset.UtcNow);
-            agent.Time = clock;
+            agent.Clock = clock;
             var seen = new List<string>();
             agent.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentViewModel.StateLine)) seen.Add(agent.StateLine); };
 
             await app.Until(() => agent.Working || agent.State == AgentState.Starting, "Fettle to be at work");
             Assert.False(agent.IsQuiet);
-            clock.Advance(agent.QuietAfter + TimeSpan.FromSeconds(1)); // 46 s of nothing from Claude
+            clock.Advance(AgentViewModel.QuietAfter + TimeSpan.FromSeconds(1)); // 46 s of nothing from Claude
             Assert.True(agent.IsQuiet);
             Assert.Contains("no reply for 46 s", agent.StateLine);
 

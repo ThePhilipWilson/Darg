@@ -2659,7 +2659,6 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                     growing.Partial = true;
                 }
                 if (_phase != "writing" && State == AgentState.Working) SetPhase("writing");
-                if (_phase != "writing" && State == AgentState.Working) SetPhase("writing");
                 Volatile.Write(ref _streamedLength, growing.Text.Length);
                 if (Working) Activity = OneLine(growing.Text);
                 break;
