@@ -370,6 +370,10 @@
       <Button DockPanel.Dock="Right" Classes="bulk" Content="+ Queue" Command="{Binding NewQueueCommand}" VerticalAlignment="Top" Margin="12,0,0,5"
               IsVisible="{Binding Queues, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="New queue"
               ToolTip.Tip="A named queue of cards worked one at a time: the next starts once the one before is done, or in QA with nothing waiting on that QA. Filled from this board's open cards, each after what it waits on"/>
+      <!-- WOR-0463: on the All board, hides the queue lanes under it so the board's own lists are clear -->
+      <Button DockPanel.Dock="Right" Classes="bulk" Content="{Binding QueueToggleText}" Command="{Binding ToggleQueuesCommand}" VerticalAlignment="Top" Margin="12,0,0,5"
+              IsVisible="{Binding ShowsQueueToggle}" AutomationProperties.Name="Toggle queue lanes"
+              ToolTip.Tip="Hide or show the queue lanes under the board, so the board takes their space"/>
       <!-- WOR-0269: one row of chips, ending in "… see n more" when they don't all fit, which opens the bar out to every chip -->
       <views:ChipRow x:Name="LabelRow">
       <ItemsControl ItemsSource="{Binding Labels}">
@@ -387,7 +391,8 @@
 
     <!-- WOR-0212, WOR-0220: the project's queues, a boxed lane each, holding its cards' tiles in the queue's order (they leave
          their lists while queued); its grip drags it among the queues, its ⋯ renames or deletes it -->
-    <Border Grid.Row="2" DataContext="{Binding Queues}" x:DataType="vm:QueuesViewModel" IsVisible="{Binding ShowsStrip, FallbackValue=False}"
+    <Border Grid.Row="2" IsVisible="{Binding !QueuesHidden}" x:Name="QueueStripHost">
+    <Border DataContext="{Binding Queues}" x:DataType="vm:QueuesViewModel" IsVisible="{Binding ShowsStrip, FallbackValue=False}"
             BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="14,6" Background="{DynamicResource Panel}">
       <StackPanel Spacing="6">
         <DockPanel IsVisible="{Binding IsMaking}" LastChildFill="True">
@@ -530,6 +535,7 @@
         </ItemsControl>
         </ScrollViewer>
       </StackPanel>
+    </Border>
     </Border>
 
     <!-- the boards on screen, a row each (WOR-0087): the picked one, then any shown with it; taller than the space, they scroll -->

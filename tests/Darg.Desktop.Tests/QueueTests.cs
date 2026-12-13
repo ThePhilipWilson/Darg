@@ -55,6 +55,41 @@ public class QueueTests
         Assert.Equal("", app.Crashes());
     }
 
+    /// <summary>WOR-0463: on the All board a toggle hides the queue lanes under the board, and the next click shows them again.</summary>
+    [AvaloniaFact]
+    public async Task The_All_board_has_a_toggle_that_hides_and_shows_the_queue_lanes()
+    {
+        using var app = DargApp.Make();
+        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        app.Card("a main card", "Backlog");
+        var other = BoardStore.Create(android, "an android card", "");
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Travel", cards = new[] { other.Id } });
+        var board = app.Board;
+        Border? Host() => app.Window.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "QueueStripHost");
+        Button? Toggle() => app.Window.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == "Toggle queue lanes");
+
+        Assert.False(board.ShowsQueueToggle); // not on the All board
+        board.PickAllBoardCommand.Execute(null);
+        await app.Until(() => board.ShowingAll && Toggle() is not null && Host()!.IsEffectivelyVisible, "the toggle and the queue strip on the All board");
+        Assert.Equal("Hide queues", Toggle()!.Content);
+
+        Toggle()!.Command!.Execute(null);
+        await app.Until(() => board.QueuesHidden && !Host()!.IsEffectivelyVisible && (string?)Toggle()?.Content == "Show queues", "the strip hidden");
+        app.Shot("all-queues-hidden");
+
+        Toggle()!.Command!.Execute(null);
+        await app.Until(() => !board.QueuesHidden && Host()!.IsEffectivelyVisible, "the strip shown again");
+
+        // hidden, then off the All board: the strip belongs to its own board again
+        Toggle()!.Command!.Execute(null);
+        board.Tabs.Single(t => t.Name == "Android").PickCommand.Execute(null);
+        await app.Until(() => !board.ShowingAll && Host()!.IsEffectivelyVisible, "the strip back on a single board");
+        Assert.Equal("", app.Crashes());
+    }
+
     [AvaloniaFact]
     public async Task A_queue_runs_its_cards_in_dependency_order_one_at_a_time_and_pauses_on_a_card_left_unfinished()
     {

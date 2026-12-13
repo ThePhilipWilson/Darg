@@ -27,7 +27,14 @@ public partial class BoardViewModel
     public string? KeyName => IsAll ? BoardViews.AllKey : SelectedBoard;
 
     /// <summary>The All board is showing (the root's).</summary>
-    [ObservableProperty] public partial bool ShowingAll { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(QueuesHidden), nameof(ShowsQueueToggle))] public partial bool ShowingAll { get; set; }
+    /// <summary>WOR-0463: the person hid the queue lanes strip while the All board shows, to see the board's own lists clearly.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(QueuesHidden), nameof(QueueToggleText))] public partial bool HideQueuesOnAll { get; set; }
+    /// <summary>The strip is out of the way: hidden by the toggle, and only on the All board.</summary>
+    public bool QueuesHidden => ShowingAll && HideQueuesOnAll;
+    public bool ShowsQueueToggle => ShowingAll && Queues is not null;
+    public string QueueToggleText => HideQueuesOnAll ? "Show queues" : "Hide queues";
+    [RelayCommand] void ToggleQueues() => HideQueuesOnAll = !HideQueuesOnAll;
     BoardViewModel? _allRow;
     readonly ObservableCollection<BoardViewModel> _allRows = [];
     /// <summary>The All board's row, made the first time it's picked.</summary>
