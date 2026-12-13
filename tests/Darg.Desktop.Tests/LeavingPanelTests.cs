@@ -36,6 +36,9 @@ public class LeavingPanelTests
         var configFile = Path.Combine(app.Home, "instance.json");
         var config = JsonNode.Parse(File.ReadAllText(configFile))!;
         config["projects"]![0]!["commits"] = new JsonObject { [app.Repo] = rule };
+        // Sync .darg off: auto-sync's own rounds would take the sync lock the panel's push waits on and commit .darg's files
+        // between the test's settling and its check (the panel and SettleDarg still commit and push it themselves)
+        config["projects"]![0]!["sync"] = false;
         File.WriteAllText(configFile, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         return bare;
     }
@@ -142,7 +145,10 @@ public class LeavingPanelTests
         using var turns = app.HoldTurns();
         var agent = app.Agents.Start("work on the coins", app.Repo, cardId: card.Id, name: $"{card.Id} coins");
         await app.Until(() => agent.State == AgentState.Working, "the agent to be at work");
-        await Task.Delay(1500); // its record is saved into .darg as it starts
+        // its record is saved into .darg in the background as it starts: wait for the file, then for the writer, not a fixed delay
+        var record = AgentStore.PathOf(agent.StoreFolder!, agent.Id);
+        await app.Until(() => File.Exists(record), "the agent's record to be saved into .darg");
+        AgentStore.Flush();
         SettleDarg(app);
 
         Click(Named(app, "Leaving check"));
