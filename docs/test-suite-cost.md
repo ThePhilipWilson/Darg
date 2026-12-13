@@ -224,3 +224,12 @@ each run beside other agents' suites (so the seconds move with the load; the cou
 
 What is left per test is mostly the fixture (`TwoMachines`, clones and worktrees) and the network steps a round can't
 skip (fetch, push, each several processes on the bare remote's side).
+
+## Two suites and a filtered run on one disk (WOR-0461)
+
+2026-12-13, 16:17 to 16:50, other agents' work running beside. Two whole suites (three shards each) in separate worktrees, a third whole run (took no slot, said "All 2 test slots ... in use" and waited) and a filtered `-Filter AutoSyncCardTests` run, twice.
+
+- **The disk wait says so.** The second filtered run printed `Drive D: is 100% busy, queue 8.3 (over 90% and 8 waiting: other test runs are saturating it); waiting for it to drop.` and later `down to 100% busy, queue 3.0; starting`. The first filtered run started while both suites were still building and did not wait.
+- **AutoSyncCardTests stalls (shard 1 of each suite, from stalls.log against the .trx start times):** suite A, worst stall 44.5 s; suite B, one stall of **74 s** (logged 16:26:53, `in no section`, so the whole process was held) during `A_note_s_ticket_pulls_first`. The same minute the other five shards logged 36 to 77 s stalls: a machine-wide freeze. D: was 100% busy then with a queue of 2 to 4 (`%TEMP%\w461-disk.log`, sampled every 2 s), under the wait's queue-of-8 threshold, so the wait let it through by design.
+- So "no AutoSyncCardTests stall over 60 s" does **not** hold with two suites running; the disk wait only holds a third run, it does not stop the two already going from freezing each other.
+- Failures in those two suites (FakeStartWaitTests, AgentCapTests, CardBranchTravelTests, BlockedByTests) were timeouts under this load; none touch code changed here.
