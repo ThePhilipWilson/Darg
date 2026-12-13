@@ -1,73 +1,91 @@
-﻿# WOR-0479: the banned-API baseline (src/.editorconfig), per file with a count that may only go down.
+# WOR-0479, WOR-0488: the counted baseline (src/.editorconfig), per file and per rule with a count that may only go down.
 #   pwsh -File tools/banned-baseline.ps1            rewrite the baseline from what the compiler finds now
-#   pwsh -File tools/banned-baseline.ps1 -Check     fail if any file's count differs from the baseline
-# Both build Darg.Core and Darg.Desktop in survey mode (-p:BannedApiSurvey=true: every RS0030 is a warning and no
-# baseline applies), so the counts are the compiler's, not a text search's. Writing the baseline refuses to raise a
-# count or add a file unless -AllowGrowth is given (it never should be: fix the call, or move it into an adapter).
-param([switch]$Check, [switch]$AllowGrowth)
+#   pwsh -File tools/banned-baseline.ps1 -Check     fail if any file's count for any rule differs from the baseline
+# The rules are the ones banned-api.survey.globalconfig names (RS0030, the banned APIs, and the IDisposableAnalyzers rules
+# kept from SEA-0001). Both build Darg.Core and Darg.Desktop in survey mode (-p:BannedApiSurvey=true: every counted rule is
+# a warning and no baseline applies), so the counts are the compiler's, not a text search's. Writing the baseline refuses to
+# raise a count or add a file unless -AllowGrowth is given (it never should be: fix the code, or for RS0030 move the call
+# into an adapter). -Log reads a survey build's output from a file instead of building, and -Config names another baseline
+# file; the tests use both.
+param([switch]$Check, [switch]$AllowGrowth, [string]$Log, [string]$Config)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$cfg = Join-Path $repo 'src/.editorconfig'
+$cfg = if ($Config) { $Config } else { Join-Path $repo 'src/.editorconfig' }
 
-$log = & dotnet build (Join-Path $repo 'src/Darg.Desktop') -p:BannedApiSurvey=true --no-incremental -v q -nologo -nodeReuse:false 2>&1 | Out-String -Stream
-if ($LASTEXITCODE -ne 0 -and -not ($log -match 'RS0030')) { $log | Select-Object -Last 30; throw 'survey build failed' }
+# the counted rules: every dotnet_diagnostic.<ID>.severity line of the survey config
+$rules = @(Get-Content (Join-Path $repo 'banned-api.survey.globalconfig') |
+    ForEach-Object { if ($_ -match '^dotnet_diagnostic\.(?<r>[A-Za-z]+\d+)\.severity\s*=') { $Matches.r } })
+if (-not $rules) { throw 'banned-api.survey.globalconfig names no rule' }
 
-# one hit per file, line and column (the build prints each warning once per target framework and again in its summary)
+if ($Log) { $buildLog = Get-Content -LiteralPath $Log }
+else {
+    $buildLog = & dotnet build (Join-Path $repo 'src/Darg.Desktop') -p:BannedApiSurvey=true --no-incremental -v q -nologo -nodeReuse:false 2>&1 | Out-String -Stream
+    if ($LASTEXITCODE -ne 0 -and -not ($buildLog -match 'warning (RS0030|IDISP)')) { $buildLog | Select-Object -Last 30; throw 'survey build failed' }
+}
+
+# one hit per rule, file, line and column (the build prints each warning once per target framework and again in its summary)
 $hits = @{}
-foreach ($l in $log) {
-    if ($l -match '^(?<f>.+?)\((?<line>\d+),(?<col>\d+)\): warning RS0030') {
+foreach ($l in $buildLog) {
+    if ($l -match '^(?<f>.+?)\((?<line>\d+),(?<col>\d+)\): warning (?<r>[A-Za-z]+\d+)' -and $rules -contains $Matches.r) {
         $rel = [IO.Path]::GetRelativePath($repo, $Matches.f).Replace('\', '/')
-        $hits["$rel|$($Matches.line)|$($Matches.col)"] = $rel
+        $hits["$($Matches.r)|$rel|$($Matches.line)|$($Matches.col)"] = "$rel|$($Matches.r)"
     }
 }
+# key: "<file>|<rule>"
 $now = @{}
-foreach ($rel in $hits.Values) { $now[$rel] = 1 + [int]$now[$rel] }
-# an adapter (a file under Adapters/) is the one place the outside is touched
-foreach ($k in @($now.Keys)) { if ($k -match '/Adapters/') { $now.Remove($k) } }
+foreach ($k in $hits.Values) { $now[$k] = 1 + [int]$now[$k] }
+# an adapter (a file under Adapters/) is the one place the outside is touched: the banned-API rule doesn't apply there
+foreach ($k in @($now.Keys)) { if ($k -match '/Adapters/.*\|RS0030$') { $now.Remove($k) } }
 
-# what the baseline says now
+# what the baseline says now (the first format had one "# count: n" per file, all of them RS0030)
 $was = @{}
 $cur = $null
 foreach ($l in @(if (Test-Path $cfg) { Get-Content $cfg })) {
     if ($l -match '^\[(?<f>Darg\..+)\]$') { $cur = "src/" + $Matches.f }
-    elseif ($l -match '^# count: (?<n>\d+)$' -and $cur) { $was[$cur] = [int]$Matches.n }
+    elseif ($l -match '^# count(?: (?<r>[A-Za-z]+\d+))?: (?<n>\d+)$' -and $cur) {
+        $r = if ($Matches.r) { $Matches.r } else { 'RS0030' }
+        $was["$cur|$r"] = [int]$Matches.n
+    }
 }
 
 $problems = @()
 foreach ($k in $now.Keys) {
-    if (-not $was.ContainsKey($k)) { $problems += "NEW   $k has $($now[$k]) banned call(s) and is not in the baseline" }
-    elseif ($now[$k] -gt $was[$k]) { $problems += "UP    $k has $($now[$k]) banned calls, the baseline allows $($was[$k])" }
-    elseif ($now[$k] -lt $was[$k]) { $problems += "DOWN  $k has $($now[$k]) banned calls, the baseline says $($was[$k]): lower it (run without -Check)" }
+    $f, $r = $k -split '\|'
+    if (-not $was.ContainsKey($k)) { $problems += "NEW   $f has $($now[$k]) $r hit(s) and is not in the baseline" }
+    elseif ($now[$k] -gt $was[$k]) { $problems += "UP    $f has $($now[$k]) $r hits, the baseline allows $($was[$k])" }
+    elseif ($now[$k] -lt $was[$k]) { $problems += "DOWN  $f has $($now[$k]) $r hits, the baseline says $($was[$k]): lower it (run without -Check)" }
 }
-foreach ($k in $was.Keys) { if (-not $now.ContainsKey($k)) { $problems += "GONE  $k has no banned calls left: take it out of the baseline (run without -Check)" } }
+foreach ($k in $was.Keys) {
+    if (-not $now.ContainsKey($k)) { $f, $r = $k -split '\|'; $problems += "GONE  $f has no $r hits left: take it out of the baseline (run without -Check)" }
+}
+$total = [int]($now.Values | Measure-Object -Sum).Sum
+$fileCount = @($now.Keys | ForEach-Object { ($_ -split '\|')[0] } | Sort-Object -Unique).Count
 
 if ($Check) {
-    if ($problems) { $problems | Sort-Object; Write-Host "BANNED-API BASELINE: $($problems.Count) difference(s)" -ForegroundColor Red; exit 1 }
-    Write-Host "banned-api baseline holds: $(($now.Values | Measure-Object -Sum).Sum) calls in $($now.Count) files"
+    if ($problems) { $problems | Sort-Object; Write-Host "COUNTED BASELINE: $($problems.Count) difference(s)" -ForegroundColor Red; exit 1 }
+    Write-Host "counted baseline holds: $total hits in $fileCount files ($($rules -join ', '))"
     exit 0
 }
 if (-not $AllowGrowth) {
     $grow = $problems | Where-Object { $_ -like 'NEW*' -or $_ -like 'UP*' }
-    if ($grow) { $grow; throw 'the baseline may only go down: fix those calls, or move the outside into an adapter (docs/csharp-standards.md)' }
+    if ($grow) { $grow; throw 'the baseline may only go down: fix those, or for a banned call move the outside into an adapter (docs/csharp-standards.md)' }
 }
-$total = ($now.Values | Measure-Object -Sum).Sum
 $out = @(
-    '# The banned-API baseline (WOR-0479; docs/csharp-standards.md). Generated by tools/banned-baseline.ps1: do not edit by hand.',
-    '# Each section is a file that still makes direct outside calls the build would refuse, with how many. The count may only go',
-    '# down: tools/banned-baseline.ps1 -Check (run by tools/test.ps1) fails when it changes, up or down.',
+    '# The counted baseline (WOR-0479, WOR-0488; docs/csharp-standards.md). Generated by tools/banned-baseline.ps1: do not edit by hand.',
+    '# Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,',
+    '# IDISP003, IDISP004, IDISP006), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check',
+    '# (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.',
     "# total: $total",
-    ('# files: ' + $now.Count),
+    "# files: $fileCount",
     'root = false'
 )
-foreach ($k in ($now.Keys | Sort-Object)) {
+$byFile = $now.Keys | Group-Object { ($_ -split '\|')[0] } | Sort-Object Name
+foreach ($g in $byFile) {
     $out += ''
-    $out += "[$($k -replace '^src/','')]"
-    $out += "# count: $($now[$k])"
-    $out += 'dotnet_diagnostic.RS0030.severity = none'
+    $out += "[$($g.Name -replace '^src/','')]"
+    $mine = @($g.Group | Sort-Object { ($_ -split '\|')[1] })
+    foreach ($k in $mine) { $out += "# count $(($k -split '\|')[1]): $($now[$k])" }
+    foreach ($k in $mine) { $out += "dotnet_diagnostic.$(($k -split '\|')[1]).severity = none" }
 }
 Set-Content -LiteralPath $cfg -Value $out -Encoding utf8
-Write-Host "wrote $cfg : $total calls in $($now.Count) files"
-
-
-
-
+Write-Host "wrote $cfg : $total hits in $fileCount files"

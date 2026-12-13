@@ -87,25 +87,26 @@ public class OutsideCallRuleTests
         var files = int.Parse(lines.Select(l => Regex.Match(l, @"^# files: (\d+)$")).First(m => m.Success).Groups[1].Value);
 
         string? cur = null;
-        var counts = new Dictionary<string, int>();
+        var counts = new Dictionary<string, int>();   // "<file>|<rule>"
         foreach (var l in lines)
         {
             var s = Regex.Match(l, @"^\[(Darg\..+)\]$");
             if (s.Success) { cur = s.Groups[1].Value; continue; }
-            var c = Regex.Match(l, @"^# count: (\d+)$");
-            if (c.Success && cur is not null) counts[cur] = int.Parse(c.Groups[1].Value);
+            var c = Regex.Match(l, @"^# count ([A-Z]+\d+): (\d+)$");
+            if (c.Success && cur is not null) counts[cur + "|" + c.Groups[1].Value] = int.Parse(c.Groups[2].Value);
         }
 
-        Assert.Equal(files, counts.Count);
+        Assert.Equal(files, counts.Keys.Select(k => k.Split('|')[0]).Distinct().Count());
         Assert.Equal(total, counts.Values.Sum());
         Assert.All(counts, kv =>
         {
-            Assert.True(File.Exists(Path.Combine(repo, "src", kv.Key)), $"{kv.Key} is in the baseline but is not a file: take it out");
-            Assert.DoesNotContain("/Adapters/", kv.Key);   // an adapter needs no entry
+            var file = kv.Key.Split('|')[0];
+            Assert.True(File.Exists(Path.Combine(repo, "src", file)), $"{file} is in the baseline but is not a file: take it out");
+            Assert.DoesNotContain("/Adapters/", file);   // an adapter needs no entry
             Assert.True(kv.Value > 0, kv.Key);
+            Assert.Contains(lines, l => l == $"dotnet_diagnostic.{kv.Key.Split('|')[1]}.severity = none");
         });
     }
-
     [Fact]
     public void Both_projects_carry_the_rule()
     {

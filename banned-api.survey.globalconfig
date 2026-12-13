@@ -1,4 +1,8 @@
 is_global = true
 global_level = 100
+# WOR-0488: every counted rule, once. tools/banned-baseline.ps1 reads its list of rules from here, so a rule added here
+# (and as an error in the root .editorconfig) is counted per file in src/.editorconfig from then on.
 dotnet_diagnostic.RS0030.severity = warning
-
+dotnet_diagnostic.IDISP003.severity = warning
+dotnet_diagnostic.IDISP004.severity = warning
+dotnet_diagnostic.IDISP006.severity = warning
