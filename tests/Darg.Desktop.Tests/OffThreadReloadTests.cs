@@ -51,10 +51,16 @@ public class OffThreadReloadTests
         var reads = Watch(null, notes.Folder, NoteStore.ArchiveFolder(notes.Folder), app.Boards);
         try
         {
+            // the note's own save is still being followed up (its reload, the wall's reads) when the wait above ends, and on a
+            // loaded machine a "ticket statuses" read of that landed after the watch began (WOR-0453): let the reads go quiet
+            // first, then count only the ones a move of an unrelated card makes
+            for (int last = -1, still = 0; still < 8; await DargApp.Settle(100))
+            { if (reads.Count == last) still++; else { last = reads.Count; still = 0; } }
+            var before = reads.Count;
             // a card no note is ticketed to moves: nothing on the wall can change, so nothing is read
             BoardStore.Move(app.BoardFolder, other.Id, app.ColumnId("In Progress"));
             for (var i = 0; i < 10; i++) await DargApp.Settle(100); // past the watcher's 300 ms wait
-            Assert.DoesNotContain(reads, r => r.What == "ticket statuses");
+            Assert.DoesNotContain(reads.Skip(before), r => r.What == "ticket statuses");
 
             // the note's ticket is done: the wall reads (off the UI thread) and the note goes to the archive
             BoardStore.Move(app.BoardFolder, ticketed.Id, app.ColumnId("Done"));

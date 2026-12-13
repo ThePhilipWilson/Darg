@@ -42,8 +42,10 @@ public class WorkOnBatchTests
         Assert.DoesNotContain(seen, p => p.Contains("Board.Reload (click)", StringComparison.Ordinal));
         Assert.DoesNotContain(seen, p => p.Contains("BoardStore.Move", StringComparison.Ordinal));
         Assert.DoesNotContain(seen, p => p.Contains("BoardStore.Load", StringComparison.Ordinal));
-        // one pass for the batch's moves (an agent starting may ask for one more, which the reading pass folds in)
-        Assert.InRange(read, 1, 2);
+        // a few passes for the batch's moves, not one per card on the UI thread (the Section checks above catch that): passes
+        // coalesce, so how many the moves' watcher events and the agents starting make depends on timing; a loaded machine
+        // made three (WOR-0453), so the bound is the batch's moves, the start and one more
+        Assert.InRange(read, 1, 3);
         Assert.Equal(4, app.Agents.Agents.Count(a => cards.Any(c => c.Id == a.CardId)));
         Assert.Equal("", app.Crashes());
     }

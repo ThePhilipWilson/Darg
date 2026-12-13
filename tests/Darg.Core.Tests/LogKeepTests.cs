@@ -38,13 +38,11 @@ public sealed class LogKeepTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "stalls.log"), "2026-12-09 10:00:00 stall 400 ms: A 300 (x1) · 100 ms in no section" + Environment.NewLine);
         var psi = new System.Diagnostics.ProcessStartInfo("pwsh", ["-NoProfile", "-File", Path.Combine(dir!, "tools", "perf", "analyze.ps1"), "-InstanceHome", _dir, "-Since", "2027-01-01"])
         { RedirectStandardOutput = true, RedirectStandardError = true };
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        var (o, e) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
-        Assert.True(p.WaitForExit(60_000));
-        Assert.Equal(0, p.ExitCode);
-        Assert.Contains("stalls covers nothing since 2027-01-01", o.Result);
-        Assert.Contains("perf covers nothing since 2027-01-01", o.Result);
-        Assert.DoesNotContain("InvalidOperation", e.Result);
+        var (o, e, code) = BoundedGit.Run(psi, "analyze.ps1 on an empty log");
+        Assert.Equal(0, code);
+        Assert.Contains("stalls covers nothing since 2027-01-01", o);
+        Assert.Contains("perf covers nothing since 2027-01-01", o);
+        Assert.DoesNotContain("InvalidOperation", e);
     }
 
     [Fact]

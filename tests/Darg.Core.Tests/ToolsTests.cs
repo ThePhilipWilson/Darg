@@ -24,11 +24,18 @@ public sealed class ToolsTests
     [Fact]
     public async Task A_refused_loopback_connect_fails_at_once()
     {
-        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
-        FastRefusal.NoRetries(socket);
-        var sw = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<System.Net.Sockets.SocketException>(() => socket.ConnectAsync("127.0.0.1", 9));
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"refused after {sw.Elapsed.TotalMilliseconds:0} ms");
+        // The fastest of three: the SYN retries this guards against (about 2 s) cost every attempt, while a loaded machine
+        // (5.4 s once, WOR-0453) delays a single one at random.
+        var fastest = TimeSpan.MaxValue;
+        for (var i = 0; i < 3 && fastest >= TimeSpan.FromSeconds(1); i++)
+        {
+            using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+            FastRefusal.NoRetries(socket);
+            var sw = Stopwatch.StartNew();
+            await Assert.ThrowsAnyAsync<System.Net.Sockets.SocketException>(() => socket.ConnectAsync("127.0.0.1", 9));
+            if (sw.Elapsed < fastest) fastest = sw.Elapsed;
+        }
+        Assert.True(fastest < TimeSpan.FromSeconds(1), $"refused after {fastest.TotalMilliseconds:0} ms at best of three");
     }
 
     [Theory]

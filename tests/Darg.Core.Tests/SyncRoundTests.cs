@@ -309,7 +309,7 @@ public sealed class SyncLockTests : SyncTestBase
         Assert.Contains(Card1.Split('/')[^1], Pc.Git("status", "--porcelain", "-uall")); // nothing committed meanwhile
 
         DeleteWhenFree(SyncLock.FileFor(Pc.Darg)!); // the other copy's round ends
-        var r = round.Wait(TimeSpan.FromSeconds(30)) ? round.Result : throw new TimeoutException("the round never went");
+        var r = round.Wait(BoundedGit.Limit) ? round.Result : throw new TimeoutException("the round never went");
         Assert.Equal(SyncKind.Synced, r.State.Kind);
         Assert.Equal("waited", _m.OnRemote(Card1));
     }

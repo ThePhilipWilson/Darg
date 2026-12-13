@@ -18,9 +18,13 @@ public class PickCacheTests
         int Picks() => app.ClaudeCalls().Count(c => (string?)c["kind"] == "ask" && ((string?)c["text"] ?? "").Contains("Pick its profile"));
         async Task WorkOnce(int prompts)
         {
+            // hold the turn so the agent is still listed when its profile is read: a loaded machine took long enough between
+            // the prompt and the read for the turn to end and the agent to be forgotten (Last() on an empty list, WOR-0453)
+            using var turns = app.HoldTurns();
             await app.Api("work-on", new { project = "proj", card = card.Id });
             await app.Until(() => app.Prompts().Count >= prompts, $"agent {prompts} to be sent its prompt");
             Assert.Equal("Standard", app.Agents.Agents.Last().Profile);
+            turns.Release();
             // a work agent whose turn ended well is forgotten as a finished task (WOR-0183), so the card is free again
             await app.Until(() => app.Agents.Agents.Count == 0, $"agent {prompts} to finish");
         }
