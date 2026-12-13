@@ -133,7 +133,7 @@ Both ran on the real assemblies on .NET 10 (a throwaway test project referencing
 
 ## Which rules fail the build at once, which start as a counted baseline
 
-**Fail at once (error, no baseline):**
+### Fail at once (error, no baseline)
 
 | Rule | Why it can |
 |---|---|
@@ -142,7 +142,7 @@ Both ran on the real assemblies on .NET 10 (a throwaway test project referencing
 | ArchUnitNET: Darg.Core never depends on Darg.Desktop | 0 violations today; one test. |
 | Any rule at 0 today that you want held there | A rule absent from every `byRule` table in `.shots/analyzer-trials/*.json` has no hits now and can go straight to error. |
 
-**Counted baseline (a warning per file with a ceiling that can only fall):**
+### Counted baseline (a warning per file with a ceiling that can only fall)
 
 | Rule | Count now | Notes |
 |---|---|---|
@@ -174,7 +174,7 @@ Both ran on the real assemblies on .NET 10 (a throwaway test project referencing
 
 ## Reproduce
 
-```
+```powershell
 pwsh -NoProfile -File tools/perf/analyzer-trial.ps1 -Trial banned
 ```
 Trials: `baseline custom net-default-style net-recommended net-all meziantou roslynator sonar stylecop idisposable`. Output is `.shots/analyzer-trials/<trial>.json` (builds, runs, by rule, by banned symbol, top files) and the build log. `custom` needs `dotnet build tools/perf/analyzer-trials/SeamAnalyzers -c Release` first. If a parent folder has an `.editorconfig`, it is read too. On a branch that already carries WOR-0479's `banned-api.props`, the `banned` trial adds a second copy of the analyzer: use `baseline` there.
