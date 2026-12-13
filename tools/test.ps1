@@ -225,10 +225,38 @@ function Wait-Disk {
         if ($env:DARG_TEST_DISK_READING) { Start-Sleep -Seconds 1 } else { Start-Sleep -Seconds 2 }
     }
 }
-function Wait-Load { Wait-Memory; Wait-Disk }
+# Runs start one at a time (WOR-0474). The memory and disk readings above are taken before a run has used anything, so twelve
+# runs that all start in one second read the same quiet machine, all pass, and all ramp to ~1.7 GB together: past the commit
+# limit, the very thing the memory wait is for. So the check is made holding admit.lock, and when other runs are going the
+# lock is kept DARG_TEST_STAGGER_SECONDS (default 10; 0 off) after it passes, long enough for this run's build to show up in
+# the next one's reading. Alone, nothing is added. The wait for the lock counts against WaitMinutes and then goes ahead.
+$stagger = if ($env:DARG_TEST_STAGGER_SECONDS -match '^\d+$') { [int]$env:DARG_TEST_STAGGER_SECONDS } else { 10 }
+function Get-Peers {
+    # Other runs going on this machine: slot files held by someone else (mine is held by me, so it is taken off).
+    $held = 0
+    foreach ($f in [IO.Directory]::GetFiles($slotDir, 'slot*.lock')) {
+        try { ([IO.File]::Open($f, 'Open', 'ReadWrite', 'ReadWrite')).Dispose() } catch [IO.IOException] { $held++ } catch { }
+    }
+    [math]::Max(0, $held - $(if ($slot) { 1 } else { 0 }))
+}
+function Enter-Admission {
+    $path = Join-Path $slotDir 'admit.lock'; $until = (Get-Date).AddMinutes($WaitMinutes)
+    while ((Get-Date) -lt $until) {
+        try { return [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None') } catch [IO.IOException] { Start-Sleep -Milliseconds (100 + (Get-Random -Maximum 200)) }
+    }
+    $null
+}
+function Exit-Admission($h) {
+    if (-not $h) { return }
+    if ($stagger -gt 0 -and (Get-Peers) -gt 0) { Start-Sleep -Seconds $stagger }
+    $h.Dispose()
+}
+function Wait-Load { $h = Enter-Admission; try { Wait-Memory; Wait-Disk } finally { Exit-Admission $h } }
+$admit = Enter-Admission
 Wait-Memory
 if ($env:DARG_TEST_STOP_AFTER_MEMORY) { Write-Host 'Memory wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
 Wait-Disk
+Exit-Admission $admit
 if ($env:DARG_TEST_STOP_AFTER_DISK) { Write-Host 'Disk wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
 
 try {
@@ -312,18 +340,31 @@ try {
         if ($newTimes.Count) {
             # merged into what the machine knew (a class this run didn't have keeps its time), through a temp file so a
             # run reading it meanwhile never sees half of it
-            foreach ($k in $newTimes.Keys) { $times[$k] = $newTimes[$k] }
-            $sorted = [ordered]@{}; foreach ($k in ($times.Keys | Sort-Object)) { $sorted[$k] = [math]::Round($times[$k], 1) }
-            $temp = "$timesFile.$PID.tmp"
-            $sorted | ConvertTo-Json | Set-Content -LiteralPath $temp -Encoding utf8
-            try { Move-Item -LiteralPath $temp -Destination $timesFile -Force } catch { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+            # Under a lock, and read again inside it (WOR-0474): twelve runs ending in the same minute each merged into the file
+            # they had read when they started, and the last to move its temp file in dropped everyone else's classes.
+            $tl = $null; $tu = (Get-Date).AddSeconds(30)
+            while (-not $tl -and (Get-Date) -lt $tu) {
+                try { $tl = [IO.File]::Open("$timesFile.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch [IO.IOException] { Start-Sleep -Milliseconds (50 + (Get-Random -Maximum 100)) }
+            }
+            try {
+                if (Test-Path -LiteralPath $timesFile) { try { (Get-Content -LiteralPath $timesFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $times[$_.Name] = [double]$_.Value } } catch { } }
+                foreach ($k in $newTimes.Keys) { $times[$k] = $newTimes[$k] }
+                $sorted = [ordered]@{}; foreach ($k in ($times.Keys | Sort-Object)) { $sorted[$k] = [math]::Round($times[$k], 1) }
+                $temp = "$timesFile.$PID.tmp"
+                $sorted | ConvertTo-Json | Set-Content -LiteralPath $temp -Encoding utf8
+                try { Move-Item -LiteralPath $temp -Destination $timesFile -Force } catch { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+            } finally { if ($tl) { $tl.Dispose() } }
         }
     }
 
     if ($both -or $Unit) { Invoke-Suite 'unit' 'Darg.Core.Tests' }
     if ($both -or $Integration) {
         Wait-Load   # the build and unit tests took minutes, in which other runs started
-        $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } else { 3 }
+        # Fewer processes each as more runs go at once (WOR-0474): three shards is for a machine with one other suite; with
+        # five others going, three each is 18 test hosts on a hard disk that two suites already saturate. DARG_TEST_SHARDS wins.
+        $peers = Get-Peers
+        $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } elseif ($peers -le 1) { 3 } elseif ($peers -le 4) { 2 } else { 1 }
+        if (-not $env:DARG_TEST_SHARDS) { Write-Host "$peers other test runs going; $shards integration process(es)." }
         if ($Filter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
         Write-Host "Integration folders and pictures: $repo/.shots/integration"
     }

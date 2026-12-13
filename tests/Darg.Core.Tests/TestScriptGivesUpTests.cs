@@ -174,6 +174,39 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.Equal(0, code);
     }
 
+    // WOR-0474: runs start one at a time, and a start held up by another run's admission never ends the run
+    [Fact]
+    public void Another_run_holding_the_start_lock_past_the_wait_limit_does_not_end_the_run()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = Script();
+        var slots = Directory.CreateDirectory(Path.Combine(_dir, "localappdata", "Darg", "test-slots")).FullName;
+        using var held = new FileStream(Path.Combine(slots, "admit.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var (code, output) = Run(script, new Dictionary<string, string> { ["DARG_TEST_DISK_READING"] = Path.Combine(_dir, "none"), ["DARG_TEST_COMMIT_PCT"] = "1000", ["DARG_TEST_STOP_AFTER_DISK"] = "1" }, "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public async Task A_run_waits_for_the_start_lock_another_run_holds_and_goes_on_once_it_is_let_go()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var script = Script();
+        var slots = Directory.CreateDirectory(Path.Combine(_dir, "localappdata", "Darg", "test-slots")).FullName;
+        var held = new FileStream(Path.Combine(slots, "admit.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Run(async () => { await Task.Delay(3000); held.Dispose(); });
+        var started = DateTime.UtcNow;
+
+        var (code, output) = Run(script, new Dictionary<string, string> { ["DARG_TEST_DISK_READING"] = Path.Combine(_dir, "none"), ["DARG_TEST_COMMIT_PCT"] = "1000", ["DARG_TEST_STOP_AFTER_DISK"] = "1" }, "-Filter", "x", "-WaitMinutes", "2");
+        await release;
+
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+        Assert.True(DateTime.UtcNow - started >= TimeSpan.FromSeconds(3), "the run didn't wait for the start lock");
+    }
+
     (int code, string output) Run(string script, params string[] args) => Run(script, new Dictionary<string, string>(), args);
 
     (int code, string output) Run(string script, Dictionary<string, string> env, params string[] args)
