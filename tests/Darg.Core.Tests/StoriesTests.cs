@@ -54,6 +54,21 @@ public sealed class StoriesTests
     }
 
     [Fact]
+    public void A_wrap_up_prompt_takes_its_date_from_the_clock_it_is_given()
+    {
+        var clock = new FixedClock(new DateTimeOffset(2031, 4, 5, 12, 0, 0, TimeSpan.Zero));
+        var p = Stories.Prompt("Darg", "C:/b/Main", Done, [C(1, "Logo")], [], [], null, null, [], clock: clock);
+        Assert.Contains("2031-04-05", p);
+        Assert.Equal(new DateTimeOffset(2031, 4, 5, 12, 0, 0, TimeSpan.Zero), SyncState.Off("x", clock).When);
+    }
+
+    sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    [Fact]
     public void A_wrap_up_prompt_names_the_plan_the_cards_came_from()
     {
         var p = Stories.Prompt("Darg", "C:/b/Main", Done, [C(1, "Logo")], [], [], "D:/docs/Stories", null, [], plans: ["D:/docs/design/phone.md"]);

@@ -32,9 +32,9 @@ public static class Stories
     /// <param name="plans">Plan files (WOR-0178) some of the cards were made from: a story doc links the plan its cards came from.</param>
     public static string Prompt(string projectName, string boardFolder, Column done, IReadOnlyList<Card> cards, IReadOnlyList<Card> stories,
         IReadOnlyList<string> busy, string? storiesFolder, string? reportsFolder, IReadOnlyList<string> repos,
-        CommitRule? boardCommits = null, CommitRule? docsCommits = null, IReadOnlyList<string>? plans = null)
+        CommitRule? boardCommits = null, CommitRule? docsCommits = null, IReadOnlyList<string>? plans = null, TimeProvider? clock = null)
     {
-        var today = DateTime.Now.ToString("yyyy-MM-dd");
+        var today = (clock ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd");
         var lines = new List<string>
         {
             $"Wrap up the {done.Name} column of the {projectName} board in {boardFolder} (your working folder) into stories, " +

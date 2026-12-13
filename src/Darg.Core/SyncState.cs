@@ -26,7 +26,8 @@ public enum SyncKind
 /// kept whatever the kind, so the footer can say "offline · 3 changes to push".</summary>
 public sealed record SyncState(SyncKind Kind, DateTimeOffset When, int Ahead = 0, int Conflicts = 0, string Reason = "")
 {
-    public static SyncState Off(string reason = "") => new(SyncKind.Off, DateTimeOffset.Now, Reason: reason);
+    public static SyncState Off(string reason = "", TimeProvider? clock = null) =>
+        new(SyncKind.Off, (clock ?? TimeProvider.System).GetLocalNow(), Reason: reason);
 
     /// <summary>Files a mass deletion took that the round put back rather than committing their going (DAR-0005).</summary>
     public int Restored { get; init; }
