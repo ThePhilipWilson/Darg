@@ -126,6 +126,7 @@ public sealed class TestScriptGivesUpTests : IDisposable
     [Theory]
     [InlineData("20 0")]    // not busy
     [InlineData("99 2")]    // busy but a short queue: one suite alone does this
+    [InlineData("99 2 0.4")]   // and a loaded drive writes 20 small files in under a second
     public void A_drive_that_is_not_saturated_does_not_hold_the_run(string reading)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -142,6 +143,20 @@ public sealed class TestScriptGivesUpTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var (code, output) = Run(Script(), DiskEnv("99 12"), "-Filter", "x", "-WaitMinutes", "0");
 
+        Assert.Contains("going ahead anyway", output);
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+    }
+
+    // WOR-0472: 2026-12-13 two suites froze every test host 36 to 77 s on a git commit with D: 100% busy at a queue of 1 to 2;
+    // a queue that short never held a run, the time 20 small files took to write does
+    [Fact]
+    public void A_drive_too_slow_to_write_small_files_holds_the_run_whatever_its_queue()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (code, output) = Run(Script(), DiskEnv("100 1 6"), "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.Contains("100% busy, queue 1.0, 6.0 s to write 20 small files", output);
         Assert.Contains("going ahead anyway", output);
         Assert.Contains("Disk wait done.", output);
         Assert.Equal(0, code);

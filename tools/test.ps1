@@ -1,4 +1,4 @@
-﻿# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
+# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
 #   unit tests         tests/Darg.Core.Tests      Core, no UI
 #   integration tests  tests/Darg.Desktop.Tests   the real app headless on a throwaway instance, fake claude; the whole
 #                      suite as DARG_TEST_SHARDS processes at once (default 3; 1 for one), a -Filter run as one
@@ -156,16 +156,39 @@ function Wait-Memory {
 # never) with DARG_TEST_DISK_QUEUE or more requests waiting on average (default 8), and starts once it drops. Busy alone
 # says nothing on a hard disk: one suite (4 test hosts) keeps D: at 99-100% busy with a queue of 1 to 12, averaging 5;
 # 14 test hosts made it 16.7. Slow is not unsafe, as memory is: after WaitMinutes it goes ahead anyway, saying so.
-# DARG_TEST_DISK_READING names a file holding "busy queue" (e.g. "97 3") to read instead, for tools/perf/slot-sim.ps1.
+# A queue is also the wrong number for the freeze of 2026-12-13 (WOR-0472): two suites, six test hosts held 36 to 77 s at
+# once on a git commit, D: 100% busy at a queue of 1 to 2. The same `git add` and `commit` of 20 small files took 0.15 s
+# on C: and 4 to 180 s on D: while suites ran (not fsync: `core.fsync=none` took the same 6.8 s against 7.1 s), and the
+# disk's own latency counter read only 0.15 to 0.3 s in a 45 s stall. So a drive that is busy is also saturated when a
+# probe of what git does, 20 small files created write-through and deleted, takes DARG_TEST_DISK_PROBE seconds (default 2;
+# 0.06 to 0.5 s when it answers, 3 to 20 s in a stall) whatever its queue. The probe runs only once the drive is over
+# the busy line. tools/perf/disk-watch.ps1 logs the counters and the processes writing most beside a run, to set against
+# stalls.log. DARG_TEST_DISK_READING names a file holding "busy queue [probe seconds]" (e.g. "97 3" or "99 1 6") to read
+# instead, for tools/perf/slot-sim.ps1.
 $diskPct = if ($env:DARG_TEST_DISK_PCT -as [int]) { [int]$env:DARG_TEST_DISK_PCT } elseif ($env:DARG_TEST_DISK_PCT -eq '0') { 0 } else { 90 }
 $diskQueue = if ($env:DARG_TEST_DISK_QUEUE -as [double]) { [double]$env:DARG_TEST_DISK_QUEUE } else { 8 }
+$diskProbe = if ($env:DARG_TEST_DISK_PROBE -as [double]) { [double]$env:DARG_TEST_DISK_PROBE } else { 2 }
 $drive = ([IO.Path]::GetPathRoot($repo)).TrimEnd('\', '/').ToLowerInvariant()   # "d:"
 $diskUnread = $false
+# seconds to create and delete 20 small files write-through on the repo's drive: what a git commit does, timed
+function Measure-DiskProbe {
+    $dir = Join-Path $repo ".shots/disk-probe-$PID"
+    try {
+        [void](New-Item -ItemType Directory -Force $dir)
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        1..20 | ForEach-Object {
+            $f = [IO.FileStream]::new("$dir/p$_", [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None, 4096, [IO.FileOptions]::WriteThrough)
+            try { $f.Write([byte[]]::new(2000), 0, 2000) } finally { $f.Dispose() }
+        }
+        1..20 | ForEach-Object { [IO.File]::Delete("$dir/p$_") }
+        $sw.Elapsed.TotalSeconds
+    } catch { 0 } finally { try { [IO.Directory]::Delete($dir, $true) } catch { } }
+}
 function Read-Disk {
     if ($env:DARG_TEST_DISK_READING) {
         $parts = "$(try { Get-Content -LiteralPath $env:DARG_TEST_DISK_READING -Raw } catch { '' })".Trim() -split '\s+'
         if ($null -eq ($parts[0] -as [double])) { return $null }
-        return [pscustomobject]@{ Busy = [double]$parts[0]; Queue = [double]($parts[1] -as [double]) }
+        return [pscustomobject]@{ Busy = [double]$parts[0]; Queue = [double]($parts[1] -as [double]); Probe = [double]($parts[2] -as [double]) }
     }
     if ($script:diskUnread -or -not $IsWindows) { return $null }
     try {
@@ -175,7 +198,7 @@ function Read-Disk {
         $idle = @($mine | Where-Object { $_.Path -like '*idle time' } | ForEach-Object CookedValue)
         $queue = @($mine | Where-Object { $_.Path -like '*queue length' } | ForEach-Object CookedValue)
         if (-not $idle.Count) { throw "no disk counter for $drive" }
-        [pscustomobject]@{ Busy = [math]::Clamp(100 - ($idle | Measure-Object -Average).Average, 0, 100); Queue = ($queue | Measure-Object -Average).Average }
+        [pscustomobject]@{ Busy = [math]::Clamp(100 - ($idle | Measure-Object -Average).Average, 0, 100); Queue = ($queue | Measure-Object -Average).Average; Probe = $null }
     } catch {
         $script:diskUnread = $true
         Write-Host "Couldn't read drive $($drive.ToUpperInvariant())'s load ($($_.Exception.Message)); not waiting on it." -ForegroundColor Yellow
@@ -188,14 +211,15 @@ function Wait-Disk {
     while ($true) {
         $d = Read-Disk
         if (-not $d) { return }
-        $now = "{0:N0}% busy, queue {1:N1}" -f $d.Busy, $d.Queue
-        if ($d.Busy -le $diskPct -or $d.Queue -lt $diskQueue) {
+        if ($null -eq $d.Probe) { $d.Probe = if ($d.Busy -gt $diskPct -and $d.Queue -lt $diskQueue) { Measure-DiskProbe } else { 0 } }
+        $now = "{0:N0}% busy, queue {1:N1}, {2:N1} s to write 20 small files" -f $d.Busy, $d.Queue, $d.Probe
+        if ($d.Busy -le $diskPct -or ($d.Queue -lt $diskQueue -and $d.Probe -lt $diskProbe)) {
             if ($said) { Write-Host "Drive $name is down to $now; starting." -ForegroundColor Yellow }
             return
         }
-        if ((Get-Date) -gt $until) { Write-Host "Drive $name has been saturated (over $diskPct% busy, queue $diskQueue or more) for $WaitMinutes min ($now); going ahead anyway." -ForegroundColor Yellow; return }
+        if ((Get-Date) -gt $until) { Write-Host "Drive $name has been saturated (over $diskPct% busy, queue $diskQueue or more or $diskProbe s to write 20 small files) for $WaitMinutes min ($now); going ahead anyway." -ForegroundColor Yellow; return }
         if (-not $said -or ((Get-Date) - $said).TotalSeconds -ge 60) {
-            Write-Host "Drive $name is $now (over $diskPct% and $diskQueue waiting: other test runs are saturating it); waiting for it to drop." -ForegroundColor Yellow
+            Write-Host "Drive $name is $now (over $diskPct% and $diskQueue waiting or $diskProbe s to write 20 small files: other test runs are saturating it); waiting for it to drop." -ForegroundColor Yellow
             $said = Get-Date
         }
         if ($env:DARG_TEST_DISK_READING) { Start-Sleep -Seconds 1 } else { Start-Sleep -Seconds 2 }
