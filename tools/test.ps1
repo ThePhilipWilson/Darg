@@ -205,6 +205,7 @@ function Wait-Load { Wait-Memory; Wait-Disk }
 Wait-Memory
 if ($env:DARG_TEST_STOP_AFTER_MEMORY) { Write-Host 'Memory wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
 Wait-Disk
+if ($env:DARG_TEST_STOP_AFTER_DISK) { Write-Host 'Disk wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
 
 try {
     dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false   # WOR-0210: no MSBuild workers left behind

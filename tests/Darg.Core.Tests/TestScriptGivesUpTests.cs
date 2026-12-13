@@ -75,6 +75,66 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.NotEqual(0, code);
     }
 
+    // WOR-0388: a saturated drive holds a run (filtered ones too) and it starts once the drive drops
+    Dictionary<string, string> DiskEnv(string reading)
+    {
+        var file = Path.Combine(_dir, "disk-reading.txt");
+        File.WriteAllText(file, reading);
+        return new() { ["DARG_TEST_DISK_READING"] = file, ["DARG_TEST_COMMIT_PCT"] = "1000", ["DARG_TEST_STOP_AFTER_DISK"] = "1" };
+    }
+
+    [Fact]
+    public void A_saturated_drive_holds_a_filtered_run_until_it_drops()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var env = DiskEnv("99 12");
+        _ = Task.Run(async () => { await Task.Delay(4000); File.WriteAllText(env["DARG_TEST_DISK_READING"], "20 0"); });
+
+        var (code, output) = Run(Script(), env, "-Filter", "x", "-WaitMinutes", "1");
+
+        Assert.Contains("99% busy, queue 12.0", output);
+        Assert.Contains("waiting for it to drop", output);
+        Assert.Contains("is down to 20% busy", output);
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+    }
+
+    [Theory]
+    [InlineData("20 0")]    // not busy
+    [InlineData("99 2")]    // busy but a short queue: one suite alone does this
+    public void A_drive_that_is_not_saturated_does_not_hold_the_run(string reading)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (code, output) = Run(Script(), DiskEnv(reading), "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.DoesNotContain("waiting for it to drop", output);
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public void A_drive_saturated_past_the_wait_limit_goes_ahead_saying_so()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (code, output) = Run(Script(), DiskEnv("99 12"), "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.Contains("going ahead anyway", output);
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public void The_disk_wait_can_be_turned_off()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var env = DiskEnv("99 12"); env["DARG_TEST_DISK_PCT"] = "0";
+        var (code, output) = Run(Script(), env, "-Filter", "x", "-WaitMinutes", "0");
+
+        Assert.DoesNotContain("waiting for it to drop", output);
+        Assert.Contains("Disk wait done.", output);
+        Assert.Equal(0, code);
+    }
+
     (int code, string output) Run(string script, params string[] args) => Run(script, new Dictionary<string, string>(), args);
 
     (int code, string output) Run(string script, Dictionary<string, string> env, params string[] args)
