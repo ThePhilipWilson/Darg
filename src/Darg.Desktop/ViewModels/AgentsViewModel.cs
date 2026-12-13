@@ -1628,33 +1628,39 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// <summary>How long Claude may send nothing before the line says so. 45 s: a guess, longer than a normal model's first token.</summary>
     public static TimeSpan QuietAfter { get; set; } = TimeSpan.FromSeconds(45);
     string _phase = "";
-    DateTime _phaseSince = DateTime.UtcNow, _lastOutput = DateTime.UtcNow;
-    DispatcherTimer? _phaseTimer;
+    DateTime _phaseSince, _lastOutput; // set by SetPhase before anything reads them
+    ITimer? _phaseTimer;
+    /// <summary>The clock the phase seconds and the quiet warning read, and that makes the one-second timer (a test gives it a fake).</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+    DateTime Now => Clock.GetUtcNow().UtcDateTime;
 
     void SetPhase(string phase)
     {
         _phase = phase;
-        _phaseSince = _lastOutput = DateTime.UtcNow;
-        _phaseTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        _phaseSince = _lastOutput = Now;
+        // the clock's timer ticks on the pool: each tick is posted back to the thread that set the phase (the UI's)
+        var ui = SynchronizationContext.Current;
+        void Tick()
         {
             if (State is not (AgentState.Starting or AgentState.Working)) { ClearPhase(); return; }
             RefreshPhase();
-        });
-        _phaseTimer.Start();
+        }
+        _phaseTimer ??= Clock.CreateTimer(_ => { if (ui is null) Tick(); else ui.Post(_ => Tick(), null); }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _phaseTimer.Change(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         RefreshPhase();
     }
 
     void ClearPhase()
     {
         _phase = "";
-        _phaseTimer?.Stop();
+        _phaseTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         RefreshPhase();
     }
 
     void RefreshPhase() { OnPropertyChanged(nameof(StateLine)); OnPropertyChanged(nameof(IsQuiet)); }
 
     /// <summary>Claude has sent nothing for <see cref="QuietAfter"/> while this works.</summary>
-    public bool IsQuiet => _phase.Length > 0 && State is AgentState.Starting or AgentState.Working && DateTime.UtcNow - _lastOutput >= QuietAfter;
+    public bool IsQuiet => _phase.Length > 0 && State is AgentState.Starting or AgentState.Working && Now - _lastOutput >= QuietAfter;
 
     /// <summary><see cref="StateText"/> with the phase and its seconds while it works ("Bash 12 s · 3 steps"), and "no reply for 45 s" once quiet.</summary>
     public string StateLine
@@ -1662,7 +1668,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         get
         {
             if (_phase.Length == 0 || State is not (AgentState.Starting or AgentState.Working)) return StateText;
-            var now = DateTime.UtcNow;
+            var now = Now;
             var line = $"{_phase} {(int)(now - _phaseSince).TotalSeconds} s" + (Steps > 0 ? $" · {Steps} steps" : "");
             return IsQuiet ? $"{line} · no reply for {(int)(now - _lastOutput).TotalSeconds} s" : line;
         }
@@ -2607,7 +2613,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         using var timing = StallWatch.Shared.Section("Agent event " + e.GetType().Name);
         if (e is TurnFinished { NoTurn: false } used) NoteTokens(used);
-        if (_phase.Length > 0) { var wasQuiet = IsQuiet; _lastOutput = DateTime.UtcNow; if (wasQuiet) RefreshPhase(); } // any output ends the quiet warning (WOR-0466)
+        if (_phase.Length > 0) { var wasQuiet = IsQuiet; _lastOutput = Now; if (wasQuiet) RefreshPhase(); } // any output ends the quiet warning (WOR-0466)
         switch (e)
         {
             // WOR-0259: a task notification Claude Code took without a turn (a resumed session's leftover background task
