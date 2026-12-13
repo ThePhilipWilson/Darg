@@ -649,7 +649,9 @@ public partial class MainViewModel : ObservableObject
         {
             if (field == value) return;
             field = value;
-            if (!value) return;
+            if (!value) { _inactiveSince = DateTime.Now; return; }
+            ShowRecap();
+            _inactiveSince = null;
             SyncOnFocus();
             Selected?.Board?.SeeAttention();
         }
@@ -688,6 +690,54 @@ public partial class MainViewModel : ObservableObject
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Add(); else Avalonia.Threading.Dispatcher.UIThread.Post(Add);
     }
 
+    DateTime? _inactiveSince;
+    readonly AwayRecap _recap = new();
+    readonly List<AwayRecap.Item> _heldForPush = [];
+    bool _pushBatchOpen;
+    /// <summary>How long routine finishes are gathered before the phone gets them as one line per project (WOR-0468).</summary>
+    public static TimeSpan PushBatch { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>The window has been in the background long enough that routine finishes are held for the recap.</summary>
+    bool Away => _inactiveSince is { } since && DateTime.Now - since >= AwayRecap.AwayAfter;
+
+    /// <summary>While away, notes this notice for the recap; true when away (so a routine one is held, not toasted).
+    /// Held finishes reach the phone as one batched line per project instead of one push each.</summary>
+    bool NoteAway(string projectId, string project, string agent, string what)
+    {
+        if (!Away) return false;
+        var item = new AwayRecap.Item(projectId, project, AwayRecap.KindOf(what), agent, DateTime.Now);
+        _recap.Add(item);
+        if (AwayRecap.IsRoutine(what)) HoldForPush(item);
+        return true;
+    }
+
+    void HoldForPush(AwayRecap.Item item)
+    {
+        lock (_heldForPush) { _heldForPush.Add(item); if (_pushBatchOpen) return; _pushBatchOpen = true; }
+        _ = Task.Delay(PushBatch).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(FlushPush));
+    }
+
+    void FlushPush()
+    {
+        AwayRecap.Item[] held;
+        lock (_heldForPush) { held = _heldForPush.ToArray(); _heldForPush.Clear(); _pushBatchOpen = false; }
+        foreach (var (_, project, counts, _) in AwayRecap.Lines(held)) PushTell($"{project}: while you were away", "finished", counts);
+    }
+
+    /// <summary>The window is back: what happened while away is told as one line per project, listed in the notifications
+    /// tab (a click opens that project's agents) and the tab shown (WOR-0468).</summary>
+    void ShowRecap()
+    {
+        lock (_heldForPush) _heldForPush.Clear();
+        if (!Away) { _recap.Take(); return; }
+        var lines = AwayRecap.Lines(_recap.Take());
+        foreach (var (projectId, project, counts, _) in lines)
+            Log(projectId, RecapAgent, project, "", AwayRecap.Heading, counts);
+        if (lines.Count > 0) { Mascot.Open = true; ShowNotifications = true; }
+    }
+
+    /// <summary>A recap entry's "agent": no such agent, so a click opens the project's Agents section.</summary>
+    public const string RecapAgent = "recap";
     /// <summary>A notification, unless the person is already looking at that agent.</summary>
     void Tell(ProjectViewModel project, AgentViewModel agent, string what, string detail)
     {
@@ -696,6 +746,7 @@ public partial class MainViewModel : ObservableObject
         var looking = WindowActive && Selected == project && project.OnAgents && project.Agents?.Shown == agent;
         using var timing = StallWatch.Shared.Section("Notifier.Show");
         if (looking) return;
+        if (NoteAway(project.Config.Id, project.Name, agent.Name, what) && AwayRecap.IsRoutine(what)) return; // held for the recap (WOR-0468)
         Notifier.Show(project.Config.Id, agent.Id, NotificationEntry.HeaderFor(project.Name, agent.Name, what), project.Name, detail, NotificationEntry.Asks(what), card);
         PushTell($"{project.Name}: " + NotificationEntry.HeaderFor(project.Name, agent.Name, what), what, detail);
     }
@@ -710,6 +761,7 @@ public partial class MainViewModel : ObservableObject
         Log(project.Config.Id, CardPrefix + card, project.Name, $"{card} {title}", NotificationEntry.DecisionWaits, question);
         var looking = WindowActive && Selected == project && project.OnBoard && project.Board?.Editor?.CardId == card;
         if (looking) return;
+        NoteAway(project.Config.Id, project.Name, card, NotificationEntry.DecisionWaits);
         Notifier.Show(project.Config.Id, CardPrefix + card, NotificationEntry.HeaderFor(project.Name, $"{card} {title}", NotificationEntry.DecisionWaits), project.Name, question, needsYou: true);
         PushDecision(project, card, title, decision); // AND-0006: its options as buttons on the phone
     }

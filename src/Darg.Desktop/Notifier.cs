@@ -79,7 +79,7 @@ public static class Notifier
                 toast
                     .AddText(title)
                     .AddText(agentName)
-                    .AddText(detail.Length > 180 ? detail[..180] + "…" : detail);
+                    .AddText(detail.Length > 120 ? detail[..120] + "…" : detail);
                 if (needsYou) toast.AddAttributionText("● " + NeedsYouLine);
                 toast.Show();
             }
