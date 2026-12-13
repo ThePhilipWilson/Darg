@@ -32,8 +32,7 @@ public class AwayRecapTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var was = Decisions.LongTurn; var away = AwayRecap.AwayAfter;
-        Decisions.LongTurn = TimeSpan.Zero;
+        var away = AwayRecap.AwayAfter;
         AwayRecap.AwayAfter = TimeSpan.Zero;
         try
         {
@@ -52,7 +51,7 @@ public class AwayRecapTests
             Assert.Contains("3 finished", recap[0].Detail);
             Assert.True(app.Main.ShowNotifications);
         }
-        finally { Decisions.LongTurn = was; AwayRecap.AwayAfter = away; }
+        finally { AwayRecap.AwayAfter = away; }
     }
 
     [AvaloniaFact]
@@ -60,15 +59,9 @@ public class AwayRecapTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var was = Decisions.LongTurn;
-        Decisions.LongTurn = TimeSpan.Zero;
-        try
-        {
-            app.Main.WindowActive = true;
-            app.Main.WindowActive = false; // away for less than AwayAfter (5 min)
-            var agent = app.Agents.Start("say hello", app.Repo, name: "hello");
-            await app.Until(() => { lock (Sandbox.Notifications) return Sandbox.Notifications.Any(n => n.AgentId == agent.Id && n.Title.Contains("finished")); }, "the toast");
-        }
-        finally { Decisions.LongTurn = was; }
+        app.Main.WindowActive = true;
+        app.Main.WindowActive = false; // away for less than AwayAfter (5 min)
+        var agent = app.Agents.Start("FAKE_TURN_ERROR", app.Repo, name: "hello"); // a failure pings (WOR-0469: a finish doesn't)
+        await app.Until(() => { lock (Sandbox.Notifications) return Sandbox.Notifications.Any(n => n.AgentId == agent.Id && n.Title.Contains("stopped with an error")); }, "the toast");
     }
 }
