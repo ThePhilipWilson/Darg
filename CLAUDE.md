@@ -2,6 +2,10 @@
 
 Philip's one app for everything: per-project boards, notes, docs, code, agents, consoles and tools. Native Avalonia (C#, .NET 10), one codebase for Windows, Mac and mobile. The plan and decisions live in `docs/` (PLAN.md, the mockup, MORNING.md, PHONE-PLAN.md), which is the Docs section for this project; they moved there from the Obsidian vault on 2026-11-18 (WOR-0123), and the studio's name stays out of them as it does out of everything else here. A project's docs live in its own repo's `docs/` by default.
 
+## C# standards: every outside call goes through a mockable interface
+
+Nothing a feature calls outside its own scope (process, filesystem, clock, network, environment, git, gh, the claude process, file watchers, the UI dispatcher, another feature's internals) is reached directly: it goes through an interface the feature owns, with one real adapter under an `Adapters/` folder, a fake and a contract test; time is `TimeProvider`; a static mutable test hook (`UseGit`, `Capture`, `Reader`) is a missing interface. The build fails (RS0030) on a banned call outside an adapter; the calls already there are in `src/.editorconfig` with a count that may only go down (`tools/banned-baseline.ps1 -Check`, run by `tools/test.ps1`). Read `docs/csharp-standards.md` before writing C# that touches the outside, for the worked example and what to do when an outside call has no interface yet (WOR-0479).
+
 ## Dogma: prevent waste, don't tidy it up
 
 Better to stop a process, file, copy or cost being made than to clean it up after (Philip, 2026-12-05). Before writing a watcher, reaper, janitor or "close the leftovers" step, find what makes the waste and remove that: launch things so they aren't needed, share one where many were started, don't start it at all. Cleanup is a last resort for what can't be prevented, and needs a line saying why it can't.

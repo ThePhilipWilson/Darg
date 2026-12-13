@@ -1,0 +1,53 @@
+# Banned outside calls (WOR-0479; docs/csharp-standards.md). A feature reaches the outside through an interface it
+# owns; only an adapter (a file under an Adapters/ folder) touches these. Format: ID;message. No parameter list bans
+# 
+
+# processes
+T:System.Diagnostics.Process;Start a process through the feature's own interface (docs/csharp-standards.md)
+T:System.Diagnostics.ProcessStartInfo;Start a process through the feature's own interface (docs/csharp-standards.md)
+
+# the filesystem
+T:System.IO.File;Read and write files through the feature's own filesystem interface
+T:System.IO.Directory;List and make folders through the feature's own filesystem interface
+T:System.IO.FileInfo;Use the feature's own filesystem interface
+T:System.IO.DirectoryInfo;Use the feature's own filesystem interface
+T:System.IO.FileStream;Use the feature's own filesystem interface
+T:System.IO.FileSystemWatcher;Watch files through the feature's own watcher interface
+
+# the clock and timers: take a TimeProvider
+P:System.DateTime.Now;Take a TimeProvider
+P:System.DateTime.UtcNow;Take a TimeProvider
+P:System.DateTime.Today;Take a TimeProvider
+P:System.DateTimeOffset.Now;Take a TimeProvider
+P:System.DateTimeOffset.UtcNow;Take a TimeProvider
+P:System.Environment.TickCount;Take a TimeProvider
+P:System.Environment.TickCount64;Take a TimeProvider
+T:System.Threading.Timer;Make timers with TimeProvider.CreateTimer
+T:System.Timers.Timer;Make timers with TimeProvider.CreateTimer
+M:System.Threading.Tasks.Task.Delay(System.Int32);Wait with a TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Wait with a TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);Wait with a TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);Wait with a TimeProvider
+
+# the network and ports
+T:System.Net.Http.HttpClient;Take the feature's own network interface
+T:System.Net.HttpListener;Take the feature's own network interface
+T:System.Net.Sockets.TcpListener;Take the feature's own network interface
+T:System.Net.Sockets.TcpClient;Take the feature's own network interface
+T:System.Net.Sockets.Socket;Take the feature's own network interface
+
+# environment variables and the machine
+M:System.Environment.GetEnvironmentVariable(System.String);Take the feature's own environment interface
+M:System.Environment.GetEnvironmentVariable(System.String,System.EnvironmentVariableTarget);Take the feature's own environment interface
+M:System.Environment.GetEnvironmentVariables;Take the feature's own environment interface
+M:System.Environment.GetEnvironmentVariables(System.EnvironmentVariableTarget);Take the feature's own environment interface
+M:System.Environment.SetEnvironmentVariable(System.String,System.String);Take the feature's own environment interface
+M:System.Environment.SetEnvironmentVariable(System.String,System.String,System.EnvironmentVariableTarget);Take the feature's own environment interface
+M:System.Environment.ExpandEnvironmentVariables(System.String);Take the feature's own environment interface
+M:System.Environment.GetFolderPath(System.Environment.SpecialFolder);Take the feature's own environment interface
+M:System.Environment.GetFolderPath(System.Environment.SpecialFolder,System.Environment.SpecialFolderOption);Take the feature's own environment interface
+P:System.Environment.CurrentDirectory;Take the feature's own environment interface
+P:System.Environment.MachineName;Take the feature's own environment interface
+P:System.Environment.UserName;Take the feature's own environment interface
+M:System.Environment.Exit(System.Int32);Take the feature's own environment interface
+

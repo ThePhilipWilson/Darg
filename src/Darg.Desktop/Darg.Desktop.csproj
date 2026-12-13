@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- One codebase: built on Windows it targets the Windows SDK (for toast notifications that
@@ -57,4 +57,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Darg.Core\Darg.Core.csproj" />
   </ItemGroup>
+  <!-- WOR-0479: nothing outside a feature is called directly; see docs/csharp-standards.md -->
+  <ItemGroup>
+    <AdditionalFiles Include="BannedSymbols.txt" /><AdditionalFiles Include="..\Darg.Core\BannedSymbols.txt" />
+  </ItemGroup>
+
+  <Import Project="..\..\banned-api.props" />
 </Project>

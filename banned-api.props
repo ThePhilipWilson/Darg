@@ -1,0 +1,17 @@
+<Project>
+  <!-- WOR-0479: a direct call to the outside (process, filesystem, clock, network, environment, UI dispatcher) outside an
+       adapter fails the build (RS0030, severity error in the root .editorconfig). The projects add their BannedSymbols.txt
+       as AdditionalFiles. The calls that were already there are in src/.editorconfig, per file with a count that may only
+       go down (tools/banned-baseline.ps1). docs/csharp-standards.md says why and what to do instead. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)banned-api.survey.globalconfig" Condition="'$(BannedApiSurvey)' == 'true'" />
+  </ItemGroup>
+
+  <!-- Survey mode (tools/banned-baseline.ps1): no .editorconfig is read, so every RS0030 is the survey's warning and no baseline applies. -->
+  <PropertyGroup Condition="'$(BannedApiSurvey)' == 'true'">
+    <DiscoverEditorConfigFiles>false</DiscoverEditorConfigFiles>
+  </PropertyGroup>
+</Project>
+
+

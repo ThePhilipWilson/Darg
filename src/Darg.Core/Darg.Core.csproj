@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -12,4 +12,10 @@
     <InternalsVisibleTo Include="Darg.Desktop.Tests" />
   </ItemGroup>
 
+  <!-- WOR-0479: nothing outside a feature is called directly; see docs/csharp-standards.md -->
+  <ItemGroup>
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+
+  <Import Project="..\..\banned-api.props" />
 </Project>

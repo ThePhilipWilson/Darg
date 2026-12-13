@@ -12,6 +12,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 | [cards-and-qa.md](cards-and-qa.md) | The life of a card: Work on, QA, For Human Attention, decisions, reports, Done, CNR. |
 | [decisions-and-gotchas.md](decisions-and-gotchas.md) | Decisions, findings and traps collected from the finished-agent reports, with the card each came from. |
 | [performance.md](performance.md) | How to profile Darg (stalls.log with stacks, perf.log, analyze.ps1) and what the first trace found (WOR-0161). |
+| [csharp-standards.md](csharp-standards.md) | The rule that every outside call (process, filesystem, clock, network, environment, UI dispatcher) goes through an interface the feature owns, with an adapter, a fake and a contract test; the build gate and its baseline (WOR-0479). |
 | [agent-cost.md](agent-cost.md) | What one agent costs at 1, 5 and 12 at once (processes, memory, CPU; hooks are most of the CPU), the options ranked, and the plan (WOR-0292). |
 | [agent-build-cost.md](agent-build-cost.md) | What an agent's own builds and test suites cost (peaks, CPU, processes), whether the test slots and commit wait hold at 12 agents, the options ranked (WOR-0299). |
 | [seams-inventory.md](seams-inventory.md) | Every call each section makes outside its own scope (processes, files, clock, network, environment, git, gh, claude, watchers, UI thread), which have a seam, every test class with what it owns and uses, the behaviours tested twice, and the order to build seams in (SEA-0002). |

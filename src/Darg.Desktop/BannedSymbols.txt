@@ -1,0 +1,5 @@
+# Desktop's own bans, on top of Core's (the project adds both files). WOR-0479; docs/csharp-standards.md.
+
+# the UI dispatcher: take an interface the view model owns
+P:Avalonia.Threading.Dispatcher.UIThread;Post to the UI through the feature's own dispatcher interface
+T:Avalonia.Threading.DispatcherTimer;Make timers with TimeProvider.CreateTimer

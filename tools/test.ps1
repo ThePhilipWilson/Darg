@@ -263,6 +263,12 @@ try {
     dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false   # WOR-0210: no MSBuild workers left behind
     if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED" -ForegroundColor Red; exit 1 }
 
+    # WOR-0479: the banned-API baseline (src/.editorconfig) may only go down; a count that differs fails the run
+    if (-not $env:DARG_TEST_SKIP_BANNED) {
+        & pwsh -NoProfile -File "$repo/tools/banned-baseline.ps1" -Check
+        if ($LASTEXITCODE -ne 0) { Write-Host "BANNED-API BASELINE CHANGED (docs/csharp-standards.md)" -ForegroundColor Red; exit 1 }
+    }
+
     $results = Join-Path $shots 'test-results'
     if (Test-Path -LiteralPath $results) { Remove-Item -LiteralPath $results -Recurse -Force }
     $failed = @(); $ran = @{}

@@ -1,0 +1,28 @@
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+
+# Style: suggestions only, so a build is never failed by taste
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+csharp_prefer_braces = when_multiline:suggestion
+dotnet_sort_system_directives_first = true
+
+# The outside-call rule (WOR-0479, docs/csharp-standards.md): a banned API outside an adapter fails the build.
+# Existing calls are in src/.editorconfig, per file with a count that may only go down (tools/banned-baseline.ps1).
+dotnet_diagnostic.RS0030.severity = error
+
+# An adapter is the one place the outside is touched.
+[**/Adapters/**.cs]
+dotnet_diagnostic.RS0030.severity = none
