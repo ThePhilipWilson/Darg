@@ -499,6 +499,12 @@ reading but not the day of Monitors the card asked for: every Darg agent on Wind
 Monitor ran, and the sweep had nothing to find. The real-use case only arises with Bash turned back on; the test above
 is what pins the sweep.
 
+Again on 2026-12-13 (WOR-0350, a day on): the installed copy (D:\Apps\Darg, product version +945a59c, built 12 December)
+holds 62d0e3c; the census with 27 sessions under Darg listed no tail, grep or bash, and `Get-Process tail,grep,bash`
+found none. Its one leak was a conhost whose bash had gone, not a pipeline stage. No leaked tail or grep under sessions
+Darg started, but still because no Monitor ran (no Bash tool, WOR-0313), so this closes the check without proving the
+sweep in real use; only the test above does that.
+
 ## No bash, grep, head or tail: PowerShell in place of Bash (2026-12-05, WOR-0313)
 
 What made them, from a machine-wide snapshot with 17 agents open (the causes WOR-0312 names): every live Bash call
