@@ -35,17 +35,20 @@ public sealed class BoundedGitTests
     {
         var folder = Path.GetDirectoryName(Where())!;
         var offenders = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(folder, "*.cs"))
+        // both test projects: the integration tests' own git helpers too (WOR-0459)
+        var desktop = Path.Combine(Path.GetDirectoryName(folder)!, "Darg.Desktop.Tests");
+        Assert.True(Directory.Exists(desktop), "tests/Darg.Desktop.Tests not found beside " + folder);
+        foreach (var file in Directory.EnumerateFiles(folder, "*.cs").Concat(Directory.EnumerateFiles(desktop, "*.cs")))
         {
             if (Path.GetFileName(file) is "BoundedGit.cs" or "BoundedGitTests.cs") continue;
             var n = 0;
             foreach (var line in File.ReadLines(file))
             {
                 n++;
-                // a child's pipe read to its end, or git started with its output redirected, outside BoundedGit
-                if (Regex.IsMatch(line, @"Standard(Output|Error)\.ReadToEnd")
-                    || (line.Contains("ProcessStartInfo(\"git\")") && line.Contains("RedirectStandardError")))
-                    offenders.Add($"{Path.GetFileName(file)}:{n}: {line.Trim()}");
+                // a child's pipe read to its end on the calling thread (an Async read, with the wait bounded, is fine), or git started with its output redirected, outside BoundedGit
+                if (Regex.IsMatch(line, @"Standard(Output|Error)\.ReadToEnd(?!Async)")
+                    || (line.Contains("ProcessStartInfo(\"git\"") && Regex.IsMatch(line, "Redirect(StandardOutput|StandardError)") && !line.Contains("RedirectStandardInput")))
+                    offenders.Add($"{Path.GetFileName(Path.GetDirectoryName(file))}/{Path.GetFileName(file)}:{n}: {line.Trim()}");
             }
         }
         Assert.True(offenders.Count == 0,

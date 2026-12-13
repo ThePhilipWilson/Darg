@@ -1,3 +1,4 @@
+using Darg.Core.Tests;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -598,11 +599,8 @@ public sealed class DargApp : IDisposable
     /// <summary>Run git in a repo; throws with git's error if it fails.</summary>
     public static void Git(string repo, params string[] args)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {p.StandardError.ReadToEnd()}");
+        var (_, error, code) = BoundedGit.Git(repo, args);
+        if (code != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
     }
 
     /// <summary>Darg closing as a crash or an update leaves it, then opening again on the same instance (WOR-0221). Every

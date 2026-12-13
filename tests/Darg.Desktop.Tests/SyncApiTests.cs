@@ -180,13 +180,8 @@ public class SyncApiTests
 
     static string Git(string dir, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEnd();
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
-        return output.Result;
+        var (output, error, code) = BoundedGit.Git(dir, args);
+        if (code != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {error}");
+        return output;
     }
 }

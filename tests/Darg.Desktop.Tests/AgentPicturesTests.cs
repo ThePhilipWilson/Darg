@@ -1,3 +1,4 @@
+using Darg.Core.Tests;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
@@ -126,10 +127,7 @@ public class AgentPicturesTests
 
     static void Git(string cwd, params string[] args)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException(p.StandardError.ReadToEnd());
+        var (_, error, code) = BoundedGit.Git(cwd, args);
+        if (code != 0) throw new InvalidOperationException(error);
     }
 }

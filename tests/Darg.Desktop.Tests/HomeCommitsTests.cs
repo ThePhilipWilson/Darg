@@ -1,3 +1,4 @@
+using Darg.Core.Tests;
 using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 
@@ -26,10 +27,7 @@ public class HomeCommitsTests
 
     static void Git(string cwd, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        p.WaitForExit();
-        if (p.ExitCode != 0) throw new InvalidOperationException(p.StandardError.ReadToEnd());
+        var (_, error, code) = BoundedGit.Git(cwd, args);
+        if (code != 0) throw new InvalidOperationException(error);
     }
 }

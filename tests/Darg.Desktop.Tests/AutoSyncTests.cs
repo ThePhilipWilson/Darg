@@ -319,12 +319,7 @@ public class AutoSyncTests
 
     static (int Code, string Output, string Error) GitOnce(string cwd, string[] args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in new[] { "-c", "user.name=t", "-c", "user.email=t@example.com" }.Concat(args)) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEnd();
-        p.WaitForExit();
-        return (p.ExitCode, output.Result.Trim(), error);
+        var (output, error, code) = BoundedGit.Git(cwd, args, before: ["-c", "user.name=t", "-c", "user.email=t@example.com"]);
+        return (code, output.Trim(), error);
     }
 }

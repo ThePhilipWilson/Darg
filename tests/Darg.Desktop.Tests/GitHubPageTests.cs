@@ -1,3 +1,4 @@
+using Darg.Core.Tests;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
@@ -20,10 +21,7 @@ public class GitHubPageTests
 
     static void Git(string folder, params string[] args)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = folder, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        p.WaitForExit();
+        BoundedGit.Git(folder, args);
     }
 
     /// <param name="secondRepo">Give the project a second repo, example-studio/site, as Site has Site and Workspace.</param>

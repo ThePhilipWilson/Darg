@@ -1,3 +1,4 @@
+using Darg.Core.Tests;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
@@ -82,9 +83,7 @@ public class LeakTests
         using var app = DargApp.Make(nameof(A_GitHub_read_still_running_doesnt_hold_a_closed_window));
         var log = Path.Combine(app.Folder, "fake-gh.jsonl");
         Environment.SetEnvironmentVariable("FAKE_GH_LOG", log);
-        var git = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = app.Repo, RedirectStandardError = true };
-        foreach (var a in new[] { "remote", "add", "origin", "https://github.com/example-studio/proj.git" }) git.ArgumentList.Add(a);
-        using (var p = System.Diagnostics.Process.Start(git)!) p.WaitForExit();
+        BoundedGit.Git(app.Repo, ["remote", "add", "origin", "https://github.com/example-studio/proj.git"]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "GitHub" });
         var hub = app.Project.Hub!;
