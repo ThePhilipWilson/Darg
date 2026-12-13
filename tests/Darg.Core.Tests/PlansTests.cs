@@ -334,7 +334,7 @@ public class PlansTests : IDisposable
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Empty(cards["Remote access"].BlockedBy);
         Assert.Empty(cards["Notifications"].BlockedBy);
-        Assert.All(cards.Values, c => Assert.True(TicketQuality.Score(c).Green, c.Title));
+        Assert.All(cards.Values, c => Assert.True(TicketQuality.Score(TicketQuality.TicketText(c)).Green, c.Title)); // the ticket's text; plan-made cards carry no label yet (WOR-0460)
 
         // the plan holds the ids, the board and the agreed state; its CRLF endings stay
         var text = File.ReadAllText(f);

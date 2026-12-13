@@ -14,9 +14,7 @@ public class OptimiseTokensTests
     /// <summary>A card labelled deep, which the starter profiles put on Deep: opus at high effort.</summary>
     static Card DeepCard(DargApp app)
     {
-        var card = app.Card("redesign the board", "To Do", "The board needs a rethink.");
-        var file = Directory.GetFiles(app.BoardFolder, $"{card.Id}*.md", SearchOption.AllDirectories).Single();
-        File.WriteAllText(file, File.ReadAllText(file).Replace("- **Labels:**", "- **Labels:** deep"));
+        var card = app.Card("redesign the board", "To Do", "The board needs a rethink.", labels: ["deep"]);
         return app.Read(card.Id);
     }
 

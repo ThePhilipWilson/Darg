@@ -73,7 +73,22 @@ public static partial class TicketQuality
         return string.Join("\n\n", parts);
     }
 
-    public static TicketScore Score(Card card) => Score(TicketText(card));
+    /// <summary>The card as the board rates it (WOR-0460): its text, held below green while it has no label (tag) and,
+    /// with <paramref name="onInbox"/>, while it sits on the project's default board (Main) instead of a story board of
+    /// its own. Both are what putting a card in order means, so a card that lacks either is at most amber and says so.</summary>
+    public static TicketScore Score(Card card, bool onInbox = false) => Score(TicketText(card), card.Labels, onInbox);
+
+    public const string Tagged = "a label (tag)", Placed = "a board of its own (it is on the default board)";
+
+    /// <summary>Score a ticket's text, then hold it below green for a missing tag or a stay on the default board.</summary>
+    public static TicketScore Score(string ticket, IReadOnlyList<string> labels, bool onInbox = false)
+    {
+        var s = Score(ticket);
+        var missing = s.Missing.ToList();
+        if (!labels.Any(l => !string.IsNullOrWhiteSpace(l))) missing.Add(Tagged);
+        if (onInbox) missing.Add(Placed);
+        return missing.Count == s.Missing.Count ? s : new TicketScore(Math.Min(s.Stars, TicketScore.Max - 1), s.Has, missing);
+    }
 
     /// <summary>The least a card made by an agent through the API's new-card may score (WOR-0254): amber.</summary>
     public const int Floor = 2;

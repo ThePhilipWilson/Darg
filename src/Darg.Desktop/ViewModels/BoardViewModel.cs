@@ -454,6 +454,11 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// (<see cref="StoryBoards.Inbox"/>).</summary>
     public string? InboxName => StoryBoards.Inbox(BoardOrder.ByName(Root.Boards), Root._defaultBoard);
 
+    /// <summary>This row's board is the project's default board and the project has another to move a card to (WOR-0460):
+    /// a card left here rates below green, and starting one from here first puts it on the board of its story.</summary>
+    public bool OnInbox => !IsAll && Root.Boards.Count > 1 && InboxName is { } inbox && SelectedBoard is { } b
+        && b.Equals(inbox, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The board new cards land on (a note's ticket, Fettle's new-card, + Card on the All board), from where
     /// Haiku moves each to a story it is plainly part of (<see cref="StoryBoards"/>). The picked board while there's
     /// only one.</summary>
@@ -1247,6 +1252,13 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// blocker (WOR-0173) asks on its tile first, "Blocked by WOR-0172, In Progress. Start anyway?", unless
     /// <paramref name="force"/> (its Start anyway).</summary>
     public Task StartWork(CardViewModel card, bool force = false)
+    {
+        // WOR-0460: from the default board (Main) a card goes to the board of its story first, as far as one is plain
+        if (OnInbox && !InQa(card.Card) && WorkRefusal(card.Id) is null) return CategoriseThenStart(card, force);
+        return StartWorkHere(card, force);
+    }
+
+    Task StartWorkHere(CardViewModel card, bool force)
     {
         // the card's blockers are read from their files (WOR-0304); a check against boards changed since the last pass waits
         // for a pass read off the UI thread (WOR-0305);
@@ -2088,7 +2100,7 @@ public sealed partial class CardViewModel : ObservableObject
     public IReadOnlyList<string> Labels => Card.Labels;
     public string Description => Card.Description;
     /// <summary>The ticket quality star beside its id (WOR-0156): read from the card file as it is now.</summary>
-    public TicketScore Quality => Card.Quality;
+    public TicketScore Quality => TicketQuality.Score(Card, Board.OnInbox);
     /// <summary>The right-click menu (MER-0010), made afresh each time it opens (BoardView's tile menu), so it acts on the
     /// cards picked then and lists the queues as they are now; see <see cref="Menu"/>.</summary>
     public IReadOnlyList<MoveTarget> MoveTargets => Menu();
@@ -2104,7 +2116,8 @@ public sealed partial class CardViewModel : ObservableObject
     /// <summary>Work on and Improve are offered: no agent on it, and it isn't in Done.</summary>
     public bool CanStart => !HasAgent && !InDone;
     /// <summary>WOR-0162: an Improve button beside a thin card's score (under 3 stars), when Improve could start.</summary>
-    public bool ShowImprove => CanStart && Quality.Stars < TicketScore.Max;
+    // Improve writes the text and the tag; the board a card is on is the start's to settle, so it doesn't keep Improve showing
+    public bool ShowImprove => CanStart && Card.Quality.Stars < TicketScore.Max;
     /// <summary>Where it stands for the split view (WOR-0214), from its agent, a QA run, its column and its blockers as they are now.</summary>
     public CardState State => CardStates.Of(Agent?.Working == true, Agent?.NeedsYou == true, Agent?.IsFailed == true,
         Board.QaRunning?.Invoke(Id) == true, Board.InAttention(Card), HasBlockers, Agent?.IsPending == true);
@@ -2270,7 +2283,8 @@ public partial class CardEditor : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Pictures), nameof(Quality), nameof(ShowImprove))] public partial string Description { get; set; }
     /// <summary>The ticket quality star by the heading (WOR-0156), from the description as typed and the card's
     /// later sections (## Where, ## Done when), so it moves as the box is filled in.</summary>
-    public TicketScore Quality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""));
+    public TicketScore Quality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? [], _card is not null && _board.OnInbox);
+    TicketScore ImproveQuality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? []);
     /// <summary>The pictures the description shows (markdown images, files under the board's folder), for a preview under the box.</summary>
     public IReadOnlyList<Avalonia.Media.Imaging.Bitmap> Pictures => _board.Folder is null ? [] :
         Darg.Core.Pictures.InDescription(_board.Folder, Description).Select(p =>
@@ -2303,7 +2317,7 @@ public partial class CardEditor : ObservableObject
     bool HasAgent => _card is not null && (_board.AgentFor?.Invoke(_card.Id) is not null);
     public bool CanWorkOn => _card is not null && !HasAgent && !_card.InDone;
     /// <summary>WOR-0162: Improve beside the panel's score while it is under 3 stars (follows the description as typed).</summary>
-    public bool ShowImprove => CanWorkOn && Quality.Stars < TicketScore.Max;
+    public bool ShowImprove => CanWorkOn && ImproveQuality.Stars < TicketScore.Max;
     /// <summary>The card is in the board's QA column: Work on gets it running to try, and it can be sent back.</summary>
     public bool InQa => _card is not null && _board.InQa(_card.Card);
     public bool InAttention => _card is not null && _board.InAttention(_card.Card);

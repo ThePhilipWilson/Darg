@@ -99,7 +99,7 @@ public class NewCardTests
             description = "## What is wanted\nA button on the board's menu that saves every card as one row of a CSV file, so the board can go into a spreadsheet.\n\n## Done when\n- The file holds a row per card.",
         }))!;
         Assert.Equal("amber", TicketQuality.Score(app.Read((string)amber["id"]!)).Colour);
-        var green = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Export the board as CSV", description = Description }))!;
+        var green = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Export the board as CSV", description = Description, labels = "board" }))!;
         Assert.Equal("green", TicketQuality.Score(app.Read((string)green["id"]!)).Colour);
 
         // the phone's quick-add is a person's own + Card: a title alone still makes one

@@ -9,7 +9,7 @@ public class TicketQualityTests
                          "the same ones again after every restart of the app.";
 
     static Card Parse(string body) => BoardStore.Parse(
-        $"# WOR-0200: A card\n\n- **Status:** Backlog\n- **Type:** Task\n\n## Description\n\n{body}\n", "WOR-0200 - A card.md")!;
+        $"# WOR-0200: A card\n\n- **Status:** Backlog\n- **Type:** Task\n- **Labels:** board\n\n## Description\n\n{body}\n", "WOR-0200 - A card.md")!;
 
     [Fact]
     public void A_bare_ticket_is_red_with_nothing_said()
@@ -82,6 +82,47 @@ public class TicketQualityTests
         var worked = Parse(Words + "\n\n## How to check\n\nOpen `src/Darg.Core/Board.cs`.\n\nDone when: never.\n\n" +
                            "## QA notes\n\n- [ ] checked\n\n## Decision answered 2026-11-18\n\n**Expected:** x");
         Assert.Equal(1, worked.Quality.Stars);
+    }
+
+    const string Full = Words + "\n\n**Where:** the Board section.\n\n**Done when:** folded columns stay folded after a restart.";
+
+    [Fact] // WOR-0460
+    public void A_card_with_no_tag_rates_below_green_however_well_it_is_written()
+    {
+        var untagged = Parse(Full) with { Labels = [] };
+        var s = untagged.Quality;
+        Assert.False(s.Green);
+        Assert.True(s.Amber);
+        Assert.Equal([TicketQuality.Tagged], s.Missing);
+        Assert.Contains("label", s.Tip);
+        Assert.True(Parse(Full).Quality.Green); // the same card with its tag
+        Assert.False((Parse(Full) with { Labels = ["", " "] }).Quality.Green); // blank labels are no tag
+        Assert.Equal(1, (Parse(Words) with { Labels = [] }).Quality.Stars); // a thin card keeps its own score
+    }
+
+    [Fact] // WOR-0460
+    public void A_card_left_on_the_default_board_rates_below_green_and_says_why()
+    {
+        var card = Parse(Full);
+        Assert.True(TicketQuality.Score(card, onInbox: false).Green);
+        var s = TicketQuality.Score(card, onInbox: true);
+        Assert.False(s.Green);
+        Assert.Equal([TicketQuality.Placed], s.Missing);
+        var both = TicketQuality.Score(card with { Labels = [] }, onInbox: true);
+        Assert.Equal([TicketQuality.Tagged, TicketQuality.Placed], both.Missing);
+        Assert.Equal(2, both.Stars);
+    }
+
+    [Fact] // WOR-0460
+    public void Improve_asks_for_a_tag_and_says_when_the_card_is_on_the_default_board()
+    {
+        var card = Parse(Full) with { Labels = [] };
+        var prompt = CardImprover.Prompt("Darg", card, "x.md", onInbox: true);
+        Assert.Contains("ticket quality score is 2/3 (amber)", prompt);
+        Assert.Contains("a label (tag)", prompt);
+        Assert.Contains("- **Labels:**", prompt);
+        Assert.Contains("default board", prompt);
+        Assert.DoesNotContain("default board: Darg moves", CardImprover.Prompt("Darg", card, "x.md"));
     }
 
     [Fact]

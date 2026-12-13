@@ -159,6 +159,27 @@ public partial class BoardViewModel
         root.Status = root._notice ?? root.SameIdsText() ?? root.CountText;
     }
 
+    /// <summary>Test hook: what picks a card's story board in place of Haiku (<see cref="StoryBoards.Place"/>'s suggest).</summary>
+    public static Func<Card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>, Task<string?>>? CategorySuggest { get; set; }
+
+    /// <summary>Starting a card from the default board (WOR-0460): it is put on the board of its story first
+    /// (<see cref="StoryBoards.Place"/>, the same strict pick a new card gets), then started where it now is. When no story
+    /// is plain it stays on the default board and starts there, as it always did.</summary>
+    async Task CategoriseThenStart(CardViewModel card, bool force)
+    {
+        var root = Root;
+        string? to = null;
+        if (_project.Boards is { } boards && InboxName is { } inbox)
+            to = await StoryBoards.Place(boards, inbox, card.Id, id => root.AgentFor?.Invoke(id) is not null, CategorySuggest, ArchivedNow());
+        if (to is not null && root.Show(card.Id) is { } moved)
+        {
+            root._notice = $"Put {card.Id} on {to} before starting it";
+            await moved.Board.StartWork(moved, force);
+            return;
+        }
+        await StartWorkHere(card, force);
+    }
+
     /// <summary>Cards dropped on an All list: each goes to the list of that name on its own board (a drop never moves a
     /// card between boards here). A card whose board has no such list stays, named.</summary>
     void DropMerged(IReadOnlyList<CardViewModel> cards, ListViewModel list, string? beforeId)

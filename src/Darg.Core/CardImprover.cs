@@ -22,7 +22,7 @@ public static partial class CardImprover
 
     /// <summary>What the agent is asked. <paramref name="commits"/> is the commit rule for the card's folder,
     /// already put as an instruction; with none it doesn't commit.</summary>
-    public static string Prompt(string projectName, Card card, string file, string? noteFile = null, string? commits = null)
+    public static string Prompt(string projectName, Card card, string file, string? noteFile = null, string? commits = null, bool onInbox = false)
     {
         var lines = new List<string>
         {
@@ -32,7 +32,7 @@ public static partial class CardImprover
             $"Card file: {file}",
         };
         if (noteFile is not null) lines.Add($"It was made from this note on the wall: {noteFile}");
-        var score = card.Quality;
+        var score = TicketQuality.Score(card, onInbox); // WOR-0460: no tag, or still on the default board, is below green
         lines.Add($"Its ticket quality score is {score.Stars}/{TicketScore.Max} ({score.Colour}): " +
             (score.Missing.Count == 0 ? "it already says what's wanted, where it lives and when it's done. Check it reads clearly and is still right; change only what isn't, or nothing, and say so."
                 : $"it doesn't say {string.Join(" or ", score.Missing)}."));
@@ -51,6 +51,8 @@ public static partial class CardImprover
             "   Write Where and Done when as those labels, in bold or as ## headings: the score beside the card's id reads them, and goes green once the card says all three.",
             "   - Questions left, if any.",
             "   Keep it short: a card, not a spec.",
+            "   Also give it at least one label on its - **Labels:** line (the area it belongs to: board, agents, sync, phone…, as the board's other cards do): a card with no tag doesn't rate green." +
+            (onInbox ? " It sits on the project's default board: Darg moves a card like it to the board of its story when it is started, so don't move the file." : ""),
             "4. If the title doesn't say what the card is, sharpen it on the # line (keep the id) and rename the file to match " +
             $"(\"{card.Id} - <title>.md\"). Set Type to Bug if it is one. Leave Status, Priority, board.json and the code alone, " +
             "and edit no file but the card's.",

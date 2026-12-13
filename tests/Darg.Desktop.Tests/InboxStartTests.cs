@@ -1,0 +1,66 @@
+using Avalonia.Headless.XUnit;
+using Darg.Core;
+using Darg.Desktop.ViewModels;
+
+namespace Darg.Desktop.Tests;
+
+/// <summary>WOR-0460: a card left on the default board (Main) rates below green, and starting it from there first puts it
+/// on the board of its story.</summary>
+public class InboxStartTests
+{
+    const string Full = "When the board opens it should remember which columns were folded last time, so I don't have to fold " +
+                        "the same ones again after every restart of the app.\n\n**Where:** the Board section.\n\n" +
+                        "**Done when:**\n- a folded column is still folded after a restart\n";
+
+    [AvaloniaFact]
+    public async Task A_well_written_tagged_card_on_Main_is_not_green_and_starting_it_moves_it_to_its_story_board()
+    {
+        using var app = DargApp.Make();
+        var android = BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        var card = app.Card("remember folded columns", description: Full);
+        var other = BoardStore.Create(android, "same card, on its own board", Full, ["board"]);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+
+        var tile = app.Board.Show(card.Id)!;
+        Assert.False(tile.Quality.Green);
+        Assert.Contains(TicketQuality.Placed, tile.Quality.Missing);
+        Assert.True(app.Board.Show(other.Id)!.Quality.Green);
+
+        string? asked = null;
+        BoardViewModel.CategorySuggest = (c, stories) => { asked = c.Id; return Task.FromResult<string?>("Android"); };
+        try
+        {
+            tile = app.Board.Show(card.Id)!;
+            await tile.Board.StartWork(tile);
+        }
+        finally { BoardViewModel.CategorySuggest = null; }
+
+        Assert.Equal(card.Id, asked);
+        Assert.Contains(BoardStore.ReadCards(android), c => c.Id == card.Id);
+        Assert.DoesNotContain(BoardStore.ReadCards(app.BoardFolder), c => c.Id == card.Id);
+        await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, started after the move");
+        Assert.True(app.Board.Show(card.Id)!.Quality.Green);
+    }
+
+    [AvaloniaFact]
+    public async Task A_card_whose_story_is_not_plain_still_starts_where_it_is()
+    {
+        using var app = DargApp.Make();
+        BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        var card = app.Card("remember folded columns", description: Full);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+
+        BoardViewModel.CategorySuggest = (c, stories) => Task.FromResult<string?>(null);
+        try
+        {
+            var tile = app.Board.Show(card.Id)!;
+            await tile.Board.StartWork(tile);
+        }
+        finally { BoardViewModel.CategorySuggest = null; }
+
+        Assert.Contains(BoardStore.ReadCards(app.BoardFolder), c => c.Id == card.Id);
+        await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, on Main");
+    }
+}

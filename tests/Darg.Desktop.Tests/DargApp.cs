@@ -168,9 +168,9 @@ public sealed class DargApp : IDisposable
     }
 
     /// <summary>A card on the board, in a column (by name; Backlog by default).</summary>
-    public Card Card(string title, string column = "Backlog", string description = "", string type = "Task")
+    public Card Card(string title, string column = "Backlog", string description = "", string type = "Task", string[]? labels = null)
     {
-        var card = BoardStore.Create(BoardFolder, title, description, type: type);
+        var card = BoardStore.Create(BoardFolder, title, description, labels ?? ["test"], type: type);
         if (column != "Backlog") BoardStore.Move(BoardFolder, card.Id, ColumnId(column));
         return BoardStore.ReadCards(BoardFolder).Single(c => c.Id == card.Id);
     }
