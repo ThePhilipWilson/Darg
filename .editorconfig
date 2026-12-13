@@ -30,6 +30,11 @@ dotnet_diagnostic.IDISP003.severity = error
 dotnet_diagnostic.IDISP004.severity = error
 dotnet_diagnostic.IDISP006.severity = error
 
+# The seam rules (WOR-0485, tools/SeamAnalyzers): a static field or property a test can swap is a missing interface (SEAM001, counted in
+# src/.editorconfig like the others), and an [Adapter] is built only in a [CompositionRoot] (SEAM002, no baseline).
+dotnet_diagnostic.SEAM001.severity = error
+dotnet_diagnostic.SEAM002.severity = error
+
 # An adapter is the one place the outside is touched.
 [**/Adapters/**.cs]
 dotnet_diagnostic.RS0030.severity = none

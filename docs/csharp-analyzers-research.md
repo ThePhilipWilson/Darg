@@ -110,7 +110,7 @@ Both ran on the real assemblies on .NET 10 (a throwaway test project referencing
 
 ### A small custom Roslyn analyzer: `SeamAnalyzers`
 
-`tools/perf/analyzer-trials/SeamAnalyzers/` (netstandard2.0, `Microsoft.CodeAnalysis.CSharp` 4.14, 79 lines). Two rules:
+`tools/SeamAnalyzers/` (netstandard2.0, `Microsoft.CodeAnalysis.CSharp` 4.14, 79 lines). Two rules:
 
 - **SEAM001**: a `static` field or property that is not `readonly` (or has a setter) and whose type is a delegate or interface, or any `static AsyncLocal<T>`. That is the `Reader`, `Capture`, `UseGit` / `UseGh` pattern as WOR-0479 describes it. **31 sites**. Core 18: `GitRunner.StandIn`, `GitHub.StandIn`, `SyncRound.StandIn`, `SettingsRepo.StandIn`, `PlanCommits.StandIn`, `DiskSpace.Reader`, `MachineLoad.Reader`, `MemoryCharge.Reader`, five `AgentStore` hooks (`BeforeAttempt`, `BeforeDelete`, `BeforeWrite`, `OnRead`, `OnTokens`), `ChildProcesses.Reading` and `StrayLooked`, `AgentSession.LeftBehind`, `AgentTimings.LogFile`, `InstalledCopy.ShortcutFolders`. Desktop 13: `Notifier.Capture` and `Notifier._opened`, five `MarkdownView` callbacks (`FindFile`, `IsCardPrefix`, `OpenAgent`, `OpenCard`, `OpenDoc`), `Dictation.SourceFactory` and `AfterLoad`, `AgentsViewModel.OpenInShell` and `DiskPaths`, `AgentViewModel.ResetClock`, `BoardViewModel.CategorySuggest`. Not all are test hooks: the `MarkdownView` ones are wired once at startup by `MainWindow`, which is also a static global and also better as a constructor parameter.
   The first version caught only 10 (fields of interface or delegate type): it missed every `static … { get; set; }` and every `AsyncLocal<string>`, which is how the real hooks are written. It was fixed and re-run. **The lesson is to list the variants of a hook before writing the rule** (field, property with setter, `AsyncLocal`, a `Use…()` method that sets one).
@@ -236,6 +236,6 @@ Worth acting on from the reading, none fixed here: `NotesViewModel` seeds each n
 ```powershell
 pwsh -NoProfile -File tools/perf/analyzer-trial.ps1 -Trial banned
 ```
-Trials: `baseline custom net-default-style net-recommended net-all meziantou roslynator sonar stylecop idisposable`. Output is `.shots/analyzer-trials/<trial>.json` (builds, runs, by rule, by banned symbol, top files) and the build log. `custom` needs `dotnet build tools/perf/analyzer-trials/SeamAnalyzers -c Release` first. If a parent folder has an `.editorconfig`, it is read too. On a branch that already carries WOR-0479's `banned-api.props`, the `banned` trial adds a second copy of the analyzer: use `baseline` there.
+Trials: `baseline custom net-default-style net-recommended net-all meziantou roslynator sonar stylecop idisposable`. Output is `.shots/analyzer-trials/<trial>.json` (builds, runs, by rule, by banned symbol, top files) and the build log. `custom` needs `dotnet build tools/perf/tools/SeamAnalyzers -c Release` first. If a parent folder has an `.editorconfig`, it is read too. On a branch that already carries WOR-0479's `banned-api.props`, the `banned` trial adds a second copy of the analyzer: use `baseline` there.
 
 The architecture-test and fake-helper probes are `tests/SeamTrial` (not in Darg.sln): `dotnet test tests/SeamTrial` runs all nine, about 20 s of test time after a build.

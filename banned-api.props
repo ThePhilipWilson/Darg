@@ -3,7 +3,10 @@
        adapter fails the build (RS0030, severity error in the root .editorconfig). The projects add their BannedSymbols.txt
        as AdditionalFiles. The calls that were already there are in src/.editorconfig, per file with a count that may only
        go down (tools/banned-baseline.ps1). docs/csharp-standards.md says why and what to do instead. -->
+  <!-- WOR-0485: the seam rules (tools/SeamAnalyzers). SEAM001, a static field or property a test can swap, is an error with the
+       sites already there counted in src/.editorconfig; SEAM002, `new` of an [Adapter] outside a [CompositionRoot], is an error. -->
   <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tools/SeamAnalyzers/SeamAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
     <PackageReference Include="IDisposableAnalyzers" Version="4.0.8" PrivateAssets="all" />
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)banned-api.survey.globalconfig" Condition="'$(BannedApiSurvey)' == 'true'" />

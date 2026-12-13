@@ -1,0 +1,139 @@
+using System.Text.RegularExpressions;
+
+namespace Darg.Core.Tests;
+
+/// <summary>
+/// WOR-0485, docs/csharp-standards.md: SEAM001 (a static field or property a test can swap) and SEAM002 (<c>new</c> of an
+/// [Adapter] outside a [CompositionRoot]) are errors in the build, from tools/SeamAnalyzers through the root banned-api.props.
+/// The static hooks that were already there are in src/.editorconfig with a count that may only go down.
+/// </summary>
+public class SeamRuleTests
+{
+    const string Markers = "namespace Probe; public sealed class AdapterAttribute : System.Attribute { } public sealed class CompositionRootAttribute : System.Attribute { }\n";
+
+    static string Probe(string name, params (string File, string Text)[] files)
+    {
+        var repo = OutsideCallRuleTests.Repo();
+        var dir = Path.Combine(Path.GetTempPath(), "darg-seam-" + name + "-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        File.Copy(Path.Combine(repo, "NuGet.config"), Path.Combine(dir, "NuGet.config"));
+        File.Copy(Path.Combine(repo, ".editorconfig"), Path.Combine(dir, ".editorconfig"));   // SEAM001 and SEAM002 are errors here
+        File.WriteAllText(Path.Combine(dir, "Probe.csproj"), $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+              </PropertyGroup>
+              <Import Project="{{Path.Combine(repo, "banned-api.props")}}" />
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(dir, "Markers.cs"), Markers);
+        foreach (var (f, t) in files) File.WriteAllText(Path.Combine(dir, f), t);
+        return dir;
+    }
+
+    static void Gone(string dir) { try { Directory.Delete(dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void A_new_static_hook_a_test_can_swap_fails_the_build_in_each_shape_and_a_readonly_one_does_not()
+    {
+        var dir = Probe("hook", ("Feature.cs", "namespace Probe; public interface IClock { DateTime Now(); } public class Feature { public static readonly Func<string> Fixed = () => \"x\"; public Func<string>? Own; public static int Count; }\n"));
+        try
+        {
+            var (okExit, okOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(okExit == 0, "a readonly static, an instance field and a static int are not hooks:\n" + okOut);
+
+            foreach (var (shape, code) in new[]
+            {
+                ("a static delegate field", "public static Func<string>? Reader;"),
+                ("a static interface field", "public static IClock? Clock;"),
+                ("a static property with a setter", "public static Action<string>? Capture { get; set; }"),
+                ("a static AsyncLocal", "public static readonly AsyncLocal<string?> UseGit = new();"),
+            })
+            {
+                File.WriteAllText(Path.Combine(dir, "Feature.cs"), $"namespace Probe; public interface IClock {{ DateTime Now(); }} public class Feature {{ {code} }}\n");
+                var (exit, output) = OutsideCallRuleTests.Build(dir);
+                Assert.True(exit != 0, shape + " must fail the build:\n" + output);
+                Assert.Matches(@"Feature\.cs\(\d+,\d+\): error SEAM001: 'Feature\.\w+'", output);
+            }
+
+            File.WriteAllText(Path.Combine(dir, "Feature.cs"), "namespace Probe; public class Feature { }\n");
+            var (backExit, backOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(backExit == 0, "with the hook removed it builds again:\n" + backOut);
+        }
+        finally { Gone(dir); }
+    }
+
+    [Fact]
+    public void New_of_an_adapter_outside_the_composition_root_fails_the_build_and_inside_it_does_not()
+    {
+        var dir = Probe("adapter",
+            ("Clock.cs", "namespace Probe; [Adapter] public class SystemClock { public DateTime Now() => DateTime.UtcNow; }\n"),
+            ("Root.cs", "namespace Probe; [CompositionRoot] public class Root { public SystemClock Clock() => new SystemClock(); }\n"),
+            ("Feature.cs", "namespace Probe; public class Feature { public Feature(SystemClock clock) { } }\n"));
+        try
+        {
+            var (okExit, okOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(okExit == 0, "the root builds the adapter and the feature takes it:\n" + okOut);
+
+            File.WriteAllText(Path.Combine(dir, "Feature.cs"), "namespace Probe; public class Feature { public Feature() { var c = new SystemClock(); } }\n");
+            var (badExit, badOut) = OutsideCallRuleTests.Build(dir);
+            Assert.NotEqual(0, badExit);
+            Assert.Matches(@"Feature\.cs\(\d+,\d+\): error SEAM002: 'SystemClock'", badOut);
+            Assert.DoesNotContain("Root.cs(", badOut);
+
+            File.WriteAllText(Path.Combine(dir, "Feature.cs"), "namespace Probe; public class Feature { public Feature(SystemClock clock) { } }\n");
+            var (backExit, backOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(backExit == 0, "taking it in the constructor builds again:\n" + backOut);
+        }
+        finally { Gone(dir); }
+    }
+
+    [Fact]
+    public void Both_projects_carry_the_seam_analyzer_and_the_markers_exist()
+    {
+        var repo = OutsideCallRuleTests.Repo();
+        var props = File.ReadAllText(Path.Combine(repo, "banned-api.props"));
+        Assert.Contains("tools/SeamAnalyzers/SeamAnalyzers.csproj", props);
+        Assert.Contains("OutputItemType=\"Analyzer\"", props);
+        foreach (var p in new[] { "src/Darg.Core/Darg.Core.csproj", "src/Darg.Desktop/Darg.Desktop.csproj" })
+            Assert.Contains("banned-api.props", File.ReadAllText(Path.Combine(repo, p)));
+        Assert.True(File.Exists(Path.Combine(repo, "tools", "SeamAnalyzers", "SeamAnalyzer.cs")));
+
+        var editor = File.ReadAllText(Path.Combine(repo, ".editorconfig"));
+        Assert.Contains("dotnet_diagnostic.SEAM001.severity = error", editor);
+        Assert.Contains("dotnet_diagnostic.SEAM002.severity = error", editor);
+
+        Assert.True(typeof(AdapterAttribute).IsSealed);
+        Assert.True(typeof(CompositionRootAttribute).IsSealed);
+    }
+
+    [Fact]
+    public void The_static_hook_baseline_adds_up_names_real_files_and_only_ever_goes_down()
+    {
+        var repo = OutsideCallRuleTests.Repo();
+        var lines = File.ReadAllLines(Path.Combine(repo, "src", ".editorconfig"));
+        var total = int.Parse(lines.Select(l => Regex.Match(l, @"^# SEAM001 total: (\d+)$")).First(m => m.Success).Groups[1].Value);
+        var files = int.Parse(lines.Select(l => Regex.Match(l, @"^# SEAM001 files: (\d+)$")).First(m => m.Success).Groups[1].Value);
+
+        string? cur = null;
+        var counts = new Dictionary<string, int>();
+        foreach (var l in lines)
+        {
+            var s = Regex.Match(l, @"^\[(Darg\..+)\]$");
+            if (s.Success) { cur = s.Groups[1].Value; continue; }
+            var c = Regex.Match(l, @"^# SEAM001 count: (\d+)$");
+            if (c.Success && cur is not null) counts[cur] = int.Parse(c.Groups[1].Value);
+        }
+
+        Assert.Equal(files, counts.Count);
+        Assert.Equal(total, counts.Values.Sum());
+        Assert.True(total <= 31, "SEAM001 started at 31 sites (2026-12-13) and may only go down");
+        Assert.All(counts, kv =>
+        {
+            Assert.True(File.Exists(Path.Combine(repo, "src", kv.Key)), $"{kv.Key} is in the SEAM001 baseline but is not a file: take it out");
+            Assert.True(kv.Value > 0, kv.Key);
+        });
+    }
+}

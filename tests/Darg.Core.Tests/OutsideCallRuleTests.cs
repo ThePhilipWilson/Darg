@@ -10,7 +10,7 @@ namespace Darg.Core.Tests;
 /// </summary>
 public class OutsideCallRuleTests
 {
-    static string Repo()
+    internal static string Repo()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
         while (d is not null && !File.Exists(Path.Combine(d.FullName, "Darg.sln"))) d = d.Parent;
@@ -19,7 +19,7 @@ public class OutsideCallRuleTests
     }
 
     // A project the size of a feature: the repo's own props and symbol list, a feature class and an adapter.
-    static (int Exit, string Output) Build(string folder)
+    internal static (int Exit, string Output) Build(string folder)
     {
         var psi = new ProcessStartInfo("dotnet", "build -v q -nologo -nodeReuse:false")
         {

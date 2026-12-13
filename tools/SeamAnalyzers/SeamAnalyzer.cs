@@ -6,11 +6,13 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace SeamAnalyzers;
 
-// SEA-0001 trial. Two rules that WOR-0479 states and no analyzer off the shelf expresses:
+// WOR-0485 (from the SEA-0001 trial, docs/csharp-analyzers-research.md). Two rules that WOR-0479 states and no analyzer off the shelf expresses:
 //   SEAM001  a static field a test could swap: not readonly, of a delegate or interface type (the UseGit / Capture / Reader pattern),
 //            or a static AsyncLocal of one (the per-async-flow variant).
 //   SEAM002  `new` of a type marked [Adapter] anywhere but a type marked [CompositionRoot].
-// Attributes are matched by name so a project defines its own two empty attributes; nothing to reference.
+// Attributes are matched by name; Darg.Core defines the two (Seams.cs) and Darg.Desktop uses them. SEAM001 is an error in the root
+// .editorconfig with the sites that were already there counted in src/.editorconfig (tools/banned-baseline.ps1 -Rule SEAM001);
+// SEAM002 is an error by default and has no baseline.
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SeamAnalyzer : DiagnosticAnalyzer
 {
@@ -22,7 +24,7 @@ public sealed class SeamAnalyzer : DiagnosticAnalyzer
     public static readonly DiagnosticDescriptor NewAdapter = new(
         "SEAM002", "Only the composition root builds an adapter",
         "'{0}' is an adapter: build it in the composition root and take its interface",
-        "Seams", DiagnosticSeverity.Warning, true);
+        "Seams", DiagnosticSeverity.Error, true);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(StaticHook, NewAdapter);
 

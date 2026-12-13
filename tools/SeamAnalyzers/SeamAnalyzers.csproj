@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- SEA-0001 trial: a small custom Roslyn analyzer for the seam rules no off-the-shelf analyzer expresses.
-       Not in Darg.sln and not referenced by anything: tools/perf/analyzer-trials/custom.props wires it into a trial build. -->
+  <!-- WOR-0485: SEAM001 and SEAM002 (from the SEA-0001 trial), a small Roslyn analyzer for the seam rules no off-the-shelf
+       analyzer expresses. Not in Darg.sln: the root banned-api.props references it as an analyzer from Darg.Core and Darg.Desktop. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -8,6 +8,7 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />

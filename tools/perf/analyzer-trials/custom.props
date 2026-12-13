@@ -1,6 +1,6 @@
 <Project>
-  <!-- the trial analyzer, built first: dotnet build tools/perf/analyzer-trials/SeamAnalyzers -c Release -->
+  <!-- the trial analyzer, built first: dotnet build tools/SeamAnalyzers -c Release -->
   <ItemGroup>
-    <Analyzer Include="$(MSBuildThisFileDirectory)SeamAnalyzers/bin/Release/netstandard2.0/SeamAnalyzers.dll" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)../../SeamAnalyzers/bin/Release/netstandard2.0/SeamAnalyzers.dll" />
   </ItemGroup>
 </Project>

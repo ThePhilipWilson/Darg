@@ -6,3 +6,4 @@ dotnet_diagnostic.RS0030.severity = warning
 dotnet_diagnostic.IDISP003.severity = warning
 dotnet_diagnostic.IDISP004.severity = warning
 dotnet_diagnostic.IDISP006.severity = warning
+dotnet_diagnostic.SEAM001.severity = warning
