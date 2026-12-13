@@ -99,6 +99,8 @@
           <TextBlock Text="Filters" Classes="dim small" VerticalAlignment="Center" Margin="0,0,6,5"/>
           <ToggleButton Classes="chip lit" Content="By status" IsChecked="{Binding SortByStatus}" AutomationProperties.Name="Sort agents by status"
                         ToolTip.Tip="Group the list by status: needs you, working, failed, done, saved. Off: newest first."/>
+          <ToggleButton Classes="chip lit" Content="Needs you" IsChecked="{Binding NeedsYouOnly}" AutomationProperties.Name="Show only agents that need you"
+                        ToolTip.Tip="Show only the agents waiting on you: a question or a permission ask. Off: every agent."/>
           <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Content="All" Command="{Binding ToggleAllBoardsCommand}" IsVisible="{Binding HasTabs}"
                   AutomationProperties.Name="Agents All boards"
                   ToolTip.Tip="All boards showing: click to show none. Otherwise: click to show every board."/>

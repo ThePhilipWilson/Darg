@@ -232,6 +232,10 @@ public partial class AgentsViewModel : ObservableObject
     [ObservableProperty] public partial bool SortByStatus { get; set; }
     partial void OnSortByStatusChanged(bool value) => Resort();
 
+    /// <summary>Show only the agents waiting on the person (an open question or permission ask, WOR-0470). Off: the full list.</summary>
+    [ObservableProperty] public partial bool NeedsYouOnly { get; set; }
+    partial void OnNeedsYouOnlyChanged(bool value) => Resort();
+
     static int Rank(AgentViewModel a) => a.State switch
     {
         AgentState.NeedsYou => 0,
@@ -331,7 +335,7 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>Bring Listed into the wanted order by moving rows, so the selection and scroll stay put.</summary>
     void Resort()
     {
-        var visible = Agents.Where(InShownBoards);
+        var visible = Agents.Where(InShownBoards).Where(a => !NeedsYouOnly || a.State == AgentState.NeedsYou);
         var want = SortByStatus ? visible.OrderBy(Rank).ToList() : visible.ToList(); // OrderBy is stable: ties keep list order
         foreach (var gone in Listed.Where(a => !want.Contains(a)).ToList()) Listed.Remove(gone);
         for (var i = 0; i < want.Count; i++)
@@ -654,7 +658,7 @@ public partial class AgentsViewModel : ObservableObject
             }
             if (e.PropertyName == nameof(AgentViewModel.CanContinueAfterReset)) AnyOutOfUsage = Agents.Any(a => a.CanContinueAfterReset);
             if (e.PropertyName is nameof(AgentViewModel.CardDone) or nameof(AgentViewModel.CanContinueAfterReset)) CountRunning(); // what Continue all saved counts
-            if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && SortByStatus) Resort();
+            if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && (SortByStatus || NeedsYouOnly)) Resort();
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) or nameof(AgentViewModel.Background) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
             if (e.PropertyName != nameof(AgentViewModel.State)) return;
             // it filed a report, or its card reached done, and its turn has now ended well: it goes (after this change has been handled)
