@@ -96,6 +96,37 @@ public class FettleSpareTests
         Assert.Equal("", app.Crashes());
     });
 
+    [AvaloniaFact] // WOR-0467: a Fettle profile with MCP: none has its spare started without servers too, so a chat still takes it
+    public Task A_spare_on_an_mcp_none_profile_starts_without_servers_and_is_taken() => WithSpares(async () =>
+    {
+        using var app = DargApp.Make();
+        File.WriteAllText(Path.Combine(app.Repo, ".mcp.json"), """{ "mcpServers": { "repo-tool": { "command": "node", "args": ["tool.js"] } } }""");
+        File.WriteAllText(ModelProfiles.FilePath(app.Home), """
+            # Model profiles
+            Ask Haiku: no
+
+            ## Lean
+            Model: sonnet
+            MCP: none
+
+            ## Rules
+            - kind: fettle -> Lean
+            """);
+        await app.Start();
+        var fettle = app.Main.Mascot;
+        await app.Until(() => fettle.Spare is not null && Starts(app).Count == 1, "a spare Fettle session to start");
+        var spare = Starts(app)[0];
+        var args = spare["args"]!.AsArray().Select(a => (string)a!).ToList();
+        Assert.Contains("--strict-mcp-config", args);
+        Assert.DoesNotContain("--mcp-config", args); // repo-tool is ticked by default, the profile says none
+
+        fettle.Compose = "what's on the board?";
+        fettle.SendCommand.Execute(null);
+        await app.Until(() => app.Prompts().Any(p => p.Contains("what's on the board?")), "the message to reach claude");
+        Assert.Equal(Pid(spare), Pid(app.ClaudeCalls().First(c => (string?)c["kind"] == "message"))); // taken, not replaced
+        Assert.True(fettle.Agent!.NoMcp);
+        Assert.Equal("", app.Crashes());
+    });
     [AvaloniaFact]
     public Task A_spare_whose_MCP_ticks_changed_is_replaced_not_used() => WithSpares(async () =>
     {
