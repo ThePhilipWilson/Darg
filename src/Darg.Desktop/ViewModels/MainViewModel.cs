@@ -471,6 +471,10 @@ public partial class MainViewModel : ObservableObject
             case Section.Reports when p.Reports is not null:
                 s.Append($", reports folder {p.Reports.Folder}" + (p.Reports.Selected is { } r ? $", report \"{r.Heading}\" ({r.Report.File})" : ""));
                 break;
+            case Section.Artifacts when p.Artifacts is not null:
+                s.Append($", artifacts folder {p.Artifacts.Folder}");
+                if (p.Artifacts.Selected is { } art) s.Append($", artifact \"{art.Title}\" open ({art.Artifact.Path}; {p.Artifacts.Owner})");
+                break;
             case Section.Mistakes when p.Mistakes is not null:
                 s.Append($", mistake log {p.Mistakes.File}");
                 break;

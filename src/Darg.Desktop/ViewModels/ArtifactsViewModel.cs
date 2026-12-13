@@ -51,6 +51,11 @@ public partial class ArtifactsViewModel : ObservableObject
     /// <summary>What the web view shows (changed to reload).</summary>
     [ObservableProperty] public partial Uri? Page { get; set; }
     [ObservableProperty] public partial string Status { get; set; } = "";
+    /// <summary>WOR-0480: the web view is a native window, so nothing Avalonia draws shows over it; the window keeps it
+    /// clear of Fettle by setting this margin from where Fettle's critter and box are.</summary>
+    [ObservableProperty] public partial Avalonia.Thickness WebInset { get; set; }
+    /// <summary>The area the web view fills (set by the view), which the window measures Fettle against.</summary>
+    public Avalonia.Controls.Control? WebHost { get; set; }
     public bool HasOpen => Selected is not null;
     public bool Empty => Groups.Count == 0;
     public string Address => Selected is null ? "" : Url(Selected.Artifact);

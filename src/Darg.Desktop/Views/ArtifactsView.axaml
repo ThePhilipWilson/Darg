@@ -33,7 +33,7 @@
       </TreeView>
     </Border>
 
-    <DockPanel Grid.Column="1" IsVisible="{Binding HasOpen}">
+    <DockPanel x:Name="WebArea" Grid.Column="1" IsVisible="{Binding HasOpen}">
       <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,6">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
@@ -47,7 +47,7 @@
           </StackPanel>
         </DockPanel>
       </Border>
-      <NativeWebView x:Name="Web" Source="{Binding Page}"/>
+      <NativeWebView x:Name="Web" Source="{Binding Page}" Margin="{Binding WebInset}"/>
     </DockPanel>
     <TextBlock Grid.Column="1" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="460" TextWrapping="Wrap"
                IsVisible="{Binding !HasOpen}"

@@ -182,18 +182,41 @@ public partial class MainWindow : Window
         // Fettle's chat follows its newest line (Enter in its box is EnterSends', in the XAML)
         _follow = new Views.StickToBottom(MascotScroll, MascotToBottom);
         Views.MiddleScroll.On(MascotScroll);
-        MoveByHeader(MascotBubble, MascotHeader);
+        MoveByHeader(MascotBubble, MascotHeader, onShift: KeepWebClearOfFettle);
         // Fettle himself moves too: drag the critter (a click still opens the box) and the box goes with it
-        MoveByHeader(MascotStack, MascotCritter, dragFrom: 6);
+        MoveByHeader(MascotStack, MascotCritter, dragFrom: 6, onShift: KeepWebClearOfFettle);
+        MascotStack.LayoutUpdated += (_, _) => KeepWebClearOfFettle();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModels.MainViewModel.Selected)) KeepWebClearOfFettle(); };
         Views.Beat.On(MascotCritter); // WOR-0333: blinks now and then rather than animating forever
+    }
+
+    /// <summary>WOR-0480: a web view is a native window, so Fettle can't draw over the artifact page. While the Artifacts
+    /// section shows, the page is kept clear of Fettle's critter and box by a margin on the side Fettle sits on.</summary>
+    void KeepWebClearOfFettle()
+    {
+        if (_vm.Selected?.Artifacts is not { WebHost: { IsVisible: true } host } art) return;
+        var inset = default(Avalonia.Thickness);
+        var root = (Control)Content!;
+        if (MascotStack.IsVisible && MascotStack.Bounds.Width > 0
+            && MascotStack.TranslatePoint(default, root) is { } at && host.TranslatePoint(default, root) is { } origin)
+        {
+            var fettle = new Avalonia.Rect(at, MascotStack.Bounds.Size).Inflate(8);
+            var area = new Avalonia.Rect(origin, host.Bounds.Size);
+            if (fettle.Intersects(area))
+                inset = fettle.Center.X >= area.Center.X
+                    ? new Avalonia.Thickness(0, 0, Math.Min(area.Right - fettle.X, area.Width * 0.6), 0)
+                    : new Avalonia.Thickness(Math.Min(fettle.Right - area.X, area.Width * 0.6), 0, 0, 0);
+        }
+        if (art.WebInset != inset) art.WebInset = inset;
     }
 
     /// <summary>Drag <paramref name="handle"/> to move <paramref name="box"/> anywhere in the window (its
     /// buttons and lists still work as before); a double-click on the handle puts it back where it started.
     /// The box stays wholly inside the window, also when it or the window changes size.</summary>
-    void MoveByHeader(Control box, Control handle, double dragFrom = 0)
+    void MoveByHeader(Control box, Control handle, double dragFrom = 0, Action? onShift = null)
     {
         var shift = new Avalonia.Media.TranslateTransform();
+        if (onShift is not null) shift.Changed += (_, _) => onShift();
         box.RenderTransform = shift;
         Avalonia.Point? grabbed = null; // pointer position in the window when the drag began, less the shift then
         var root = (Control)Content!;
