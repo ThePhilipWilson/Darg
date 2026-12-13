@@ -88,9 +88,33 @@ public sealed class TestScriptGivesUpTests : IDisposable
     {
         if (!OperatingSystem.IsWindows()) return;
         var env = DiskEnv("99 12");
-        _ = Task.Run(async () => { await Task.Delay(4000); File.WriteAllText(env["DARG_TEST_DISK_READING"], "20 0"); });
-
-        var (code, output) = Run(Script(), env, "-Filter", "x", "-WaitMinutes", "1");
+        var script = Script();
+        var psi = new ProcessStartInfo("pwsh") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _dir,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-File", script, "-Filter", "x", "-WaitMinutes", "5" }) psi.ArgumentList.Add(a);
+        psi.Environment["LOCALAPPDATA"] = Path.Combine(_dir, "localappdata");
+        psi.Environment["DARG_TEST_SLOTS"] = "1";
+        foreach (var (k, v) in env) psi.Environment[k] = v;
+        var text = new System.Text.StringBuilder();
+        var waiting = new ManualResetEventSlim();
+        void Line(string? l)
+        {
+            if (l is null) return;
+            lock (text) text.AppendLine(l);
+            // lower the reading only once the script has been seen holding on the saturated one, however slow it started
+            if (l.Contains("waiting for it to drop")) { File.WriteAllText(env["DARG_TEST_DISK_READING"], "20 0"); waiting.Set(); }
+        }
+        using var p = new Process { StartInfo = psi };
+        p.OutputDataReceived += (_, e) => Line(e.Data);
+        p.ErrorDataReceived += (_, e) => Line(e.Data);
+        p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+        var seen = waiting.Wait(TimeSpan.FromSeconds(120));
+        var exited = p.WaitForExit(TimeSpan.FromSeconds(120));
+        if (!exited) { try { p.Kill(entireProcessTree: true); } catch (Exception) { } }
+        p.WaitForExit();
+        string output; lock (text) output = text.ToString();
+        var code = exited ? p.ExitCode : -1;
+        Assert.True(seen, "the script never said it was waiting: " + output);
 
         Assert.Contains("99% busy, queue 12.0", output);
         Assert.Contains("waiting for it to drop", output);
