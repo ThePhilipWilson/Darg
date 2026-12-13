@@ -65,6 +65,36 @@ start CPU at 12 as rough. The first nomcp-at-12 run had no session answer within
 explained); the row above is a second run, which went normally. Claude Code itself runs git at start (`git.exe` and `git-remote-https.exe` show up in the
 lean variant too, which has no hooks), about 3 git processes a session.
 
+### Lean against default: start-up time (WOR-0471, follow-up to WOR-0467)
+
+One default agent against one lean one, on a real Claude Code 2.1.326 session (Haiku, "Reply with only the word ok."),
+started the way Darg starts an agent, in this repo's folder (the same project for both), with two MCP servers ticked:
+`forge` (a stdio server, which connected) and `claude-draw` (http, which failed: its daemon was down, so it cost a
+refused connection rather than a loaded server). **Default** passes the ticked set (`--mcp-config`) and the person's hooks;
+**lean** is what a profile with `MCP: none` and `Hooks: off` passes: `--strict-mcp-config` naming nothing, and
+`--settings {"disableAllHooks": true}`. Seconds from the process start, 7 pairs run alternately by
+`pwsh -File tools/perf/lean-vs-default.ps1 -Cwd <repo> -McpConfig <file> -Runs 7`:
+
+| | to `system init` | to first reply |
+|---|---|---|
+| default, median | 10.4 s (2.8 to 24.6) | 11.2 s (3.7 to 25.6) |
+| lean, median | 2.9 s (1.0 to 7.3) | 2.8 s (1.8 to 87.5) |
+| default, best run | 2.8 s | 3.7 s |
+| lean, best run | 1.0 s | 1.8 s |
+
+**Read this as direction, not as figures.** The PC was running several test suites and builds from other agents the
+whole time, so the spread is wide (the table above's 1 to 12 sessions rows were taken on a quieter machine). Of the 14
+sessions, one default run (no `init` in 90 s) and one lean run (no reply) gave nothing, which the medians leave out, and
+one lean run took 87.5 s to its reply after an `init` at 4.6 s. The medians are over the runs that answered. What holds in
+nearly every pair: the lean agent reached `init` sooner in 5 of the 6 pairs where both did (the sixth, 2.84 against
+2.86 s, was a tie), and its median is 3.6 times shorter. The best runs, the nearest to an unloaded machine, say the same:
+1.8 s less to `init`, 1.9 s less to the first reply.
+
+This times the flags, not Darg: a profile can't yet name `MCP: none` (WOR-0467 is adding the key), so the
+`agents.log` route (`tools/perf/agents.ps1` on an agent Darg started on such a profile) waits on it. Once it lands, the
+same comparison through Darg is one lean agent and one default agent and `agents.ps1 -Turns`; the `init` and `first
+reply` lines there are what to compare.
+
 Turns, one session, Haiku, "Reply with only the word ok." then "Use the Read tool on small.txt, then reply ok":
 
 | variant | turn | processes it started | claude.exe CPU | children's CPU | peak tree working set |
