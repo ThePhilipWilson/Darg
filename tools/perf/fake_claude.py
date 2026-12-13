@@ -36,6 +36,7 @@ FAKE_ASK      asks an AskUserQuestion ("Which board?": Main or Elsewhere) before
               logs it as "answered"
 FAKE_PERMIT   asks to use Bash ("echo fake") before the work, waits for Allow or Deny and logs it as "permitted"
               (AND-0010)
+FAKE_QUIET <file>  says nothing while the file exists (up to 2 minutes) before the work (WOR-0466)
 FAKE_CARD <project>: <title>   calls the Darg API's new-card ($DARG_API) as Fettle does, and replies with its link
 FAKE_SPAWN <file>  leaves a process running as agents leave an emulator (WOR-0170): pwsh's Start-Process starts a
               hidden Windows PowerShell sleeping 10 minutes and exits, so nothing alive has it as a child; its id goes in
@@ -473,6 +474,11 @@ def work(text):
     bg = re.search(r"FAKE_BACKGROUND (\S+)", text)
     if bg:
         background(bg.group(1))
+    quiet = re.search(r"FAKE_QUIET (\S+)", text)
+    if quiet:  # says nothing while the file exists (up to 2 minutes), as Claude does when it has gone quiet (WOR-0466)
+        began = time.time()
+        while os.path.exists(quiet.group(1)) and time.time() - began < 120:
+            time.sleep(0.05)
     end = time.time() + seconds
     last_touch = time.time()
     n = 0

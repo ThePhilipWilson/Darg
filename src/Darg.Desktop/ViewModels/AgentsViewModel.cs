@@ -1366,7 +1366,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     readonly List<string> _args;
     DateTime _created = DateTime.Now;
     public DateTime Created => _created;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(Working), nameof(NeedsYou), nameof(Open), nameof(IsDone), nameof(IsFailed), nameof(IsPending), nameof(InBackground))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(StateLine), nameof(IsQuiet), nameof(Working), nameof(NeedsYou), nameof(Open), nameof(IsDone), nameof(IsFailed), nameof(IsPending), nameof(InBackground))]
     public partial AgentState State { get; set; }
     /// <summary>Waiting to start under its project's cap (WOR-0245): asked for, but no session yet.</summary>
     public bool IsPending => State == AgentState.Pending;
@@ -1436,7 +1436,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// <summary>The last turn ended in an error: shown as failed rather than done.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(IsDone), nameof(IsFailed))] public partial bool TurnFailed { get; set; }
     /// <summary>Tool calls in the turn under way: the progress shown while it works.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText))] public partial int Steps { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(StateLine))] public partial int Steps { get; set; }
     /// <summary>One line on what it's doing now, what it asks, or how its turn ended.</summary>
     [ObservableProperty] public partial string Activity { get; set; } = "";
     /// <summary>It finished, failed or asked something since it was last open (set by the list that owns it).</summary>
@@ -1623,6 +1623,51 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         note.StartsWith("Session closed", StringComparison.Ordinal) && note.EndsWith(ClosedTail, StringComparison.Ordinal)
         && !note.EndsWith(" mid-turn" + ClosedTail, StringComparison.Ordinal);
 
+    // WOR-0466: the phase of the turn under way (starting Claude, picking a model, thinking, writing, a tool's name), how long
+    // it has lasted, and a calm warning once Claude has sent nothing for QuietAfter. A one-second timer runs only while it works.
+    /// <summary>How long Claude may send nothing before the line says so. 45 s: a guess, longer than a normal model's first token.</summary>
+    public static TimeSpan QuietAfter { get; set; } = TimeSpan.FromSeconds(45);
+    string _phase = "";
+    DateTime _phaseSince = DateTime.UtcNow, _lastOutput = DateTime.UtcNow;
+    DispatcherTimer? _phaseTimer;
+
+    void SetPhase(string phase)
+    {
+        _phase = phase;
+        _phaseSince = _lastOutput = DateTime.UtcNow;
+        _phaseTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        {
+            if (State is not (AgentState.Starting or AgentState.Working)) { ClearPhase(); return; }
+            RefreshPhase();
+        });
+        _phaseTimer.Start();
+        RefreshPhase();
+    }
+
+    void ClearPhase()
+    {
+        _phase = "";
+        _phaseTimer?.Stop();
+        RefreshPhase();
+    }
+
+    void RefreshPhase() { OnPropertyChanged(nameof(StateLine)); OnPropertyChanged(nameof(IsQuiet)); }
+
+    /// <summary>Claude has sent nothing for <see cref="QuietAfter"/> while this works.</summary>
+    public bool IsQuiet => _phase.Length > 0 && State is AgentState.Starting or AgentState.Working && DateTime.UtcNow - _lastOutput >= QuietAfter;
+
+    /// <summary><see cref="StateText"/> with the phase and its seconds while it works ("Bash 12 s · 3 steps"), and "no reply for 45 s" once quiet.</summary>
+    public string StateLine
+    {
+        get
+        {
+            if (_phase.Length == 0 || State is not (AgentState.Starting or AgentState.Working)) return StateText;
+            var now = DateTime.UtcNow;
+            var line = $"{_phase} {(int)(now - _phaseSince).TotalSeconds} s" + (Steps > 0 ? $" · {Steps} steps" : "");
+            return IsQuiet ? $"{line} · no reply for {(int)(now - _lastOutput).TotalSeconds} s" : line;
+        }
+    }
+
     /// <summary>A turn starts: progress counts from nothing again.</summary>
     void TurnBegins(string what)
     {
@@ -1789,7 +1834,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (_slot is not { } slot) return;
         _slot = null;
         PendingPlace = 0;
-        if (State == AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; }
+        if (State == AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; SetPhase("starting Claude"); }
         slot.TrySetResult();
         if (_heldResume is { } held) { _heldResume = null; Resume(held); } // End clears it, so a forgotten one never resumes (_ended is also true of one idle-closed)
     }
@@ -1851,7 +1896,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         {
             _whilePicking = []; // what's sent meanwhile goes after the first message
             State = AgentState.Starting;
-            Activity = "Picking a model…";
+            Activity = "Picking a model…"; SetPhase("picking a model");
             HaikuWait? wait = null;
             try { wait = await picking.Waiting; } catch (Exception) { }
             if (wait is not null && !_ended && !_shut && !picking.Result.IsCompleted) await Prepared();
@@ -1955,7 +2000,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     async Task Prepared()
     {
         if (_prepared is not { IsCompleted: false } p) return;
-        if (State != AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; }
+        if (State != AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; SetPhase("starting Claude"); }
         try { await p; } catch (Exception) { }
     }
 
@@ -2317,7 +2362,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         var held = _bringingIn = [];
         State = AgentState.Starting;
-        if (message is not null) Activity = "Starting…";
+        if (message is not null) { Activity = "Starting…"; SetPhase("starting Claude"); }
         _prepared!.ContinueWith(_ => Dispatcher.UIThread.Post(() =>
         {
             if (_bringingIn != held) return; // ended or forgotten meanwhile
@@ -2562,6 +2607,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         using var timing = StallWatch.Shared.Section("Agent event " + e.GetType().Name);
         if (e is TurnFinished { NoTurn: false } used) NoteTokens(used);
+        if (_phase.Length > 0) { var wasQuiet = IsQuiet; _lastOutput = DateTime.UtcNow; if (wasQuiet) RefreshPhase(); } // any output ends the quiet warning (WOR-0466)
         switch (e)
         {
             // WOR-0259: a task notification Claude Code took without a turn (a resumed session's leftover background task
@@ -2579,6 +2625,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 Billing = s.OnSubscription ? "on your subscription" : $"API key ({s.ApiKeySource})";
                 if (s.PermissionMode.Length > 0) ShowMode(s.PermissionMode);
                 State = AgentState.Working;
+                SetPhase("thinking");
                 Save();
                 break;
             case BackgroundTasks b:
@@ -2605,6 +2652,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                     growing.Text += d.Text;
                     growing.Partial = true;
                 }
+                if (_phase != "writing" && State == AgentState.Working) SetPhase("writing");
+                if (_phase != "writing" && State == AgentState.Working) SetPhase("writing");
                 Volatile.Write(ref _streamedLength, growing.Text.Length);
                 if (Working) Activity = OneLine(growing.Text);
                 break;
@@ -2616,7 +2665,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                     partial.Partial = false;
                 }
                 else Items.Add(new TextItem(t.Text) { Block = (t.MessageId ?? "", -1) });
-                if (Working) Activity = OneLine(t.Text);
+                if (Working) { Activity = OneLine(t.Text); SetPhase("thinking"); }
                 break;
             case ToolCall c:
                 ToolItem item;
@@ -2624,16 +2673,18 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 _tools[c.Id] = item;
                 using (StallWatch.Shared.Section("Items.Add")) Items.Add(item);
                 Steps++;
+                if (State == AgentState.Working) SetPhase(c.Name);
                 Activity = OneLine(item.Summary.Length > 0 ? $"{c.Name}: {item.Summary}" : c.Name);
                 break;
             case ToolResult r when _tools.TryGetValue(r.ToolUseId, out var tool):
                 using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, PictureHome());
+                if (State == AgentState.Working) SetPhase("thinking");
                 break;
             case PermissionAsked { ToolName: "AskUserQuestion" } q:
                 var question = new QuestionItem(q, this, Cwd);
                 Items.Add(question);
                 Activity = OneLine(question.Questions.FirstOrDefault()?.Question ?? "has a question");
-                State = AgentState.NeedsYou;
+                State = AgentState.NeedsYou; ClearPhase();
                 Notify?.Invoke("has a question", question.Questions.FirstOrDefault()?.Question ?? "");
                 break;
             case PermissionAsked p:
@@ -2672,7 +2723,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 TurnFailed = f.IsError;
                 Activity = OneLine(f.IsError ? f.Text : Items.OfType<TextItem>().LastOrDefault()?.Text ?? f.Text);
                 MarkTurnEnded();
-                State = AgentState.Idle;
+                State = AgentState.Idle; ClearPhase();
                 Save();
                 KeepConversation();
                 CarryBranch();
@@ -2697,7 +2748,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 Background = []; // its tasks ended with it
                 SettleStreamed();
                 if (x.ExitCode != 0) Activity = OneLine(ended);
-                MarkTurnEnded();
+                MarkTurnEnded(); ClearPhase();
                 State = SessionId is not null && x.ExitCode == 0 ? AgentState.Saved : AgentState.Exited;
                 Save();
                 KeepConversation();

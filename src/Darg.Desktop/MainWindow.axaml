@@ -13,6 +13,7 @@
         <DockPanel.Styles>
           <Style Selector="Button, ListBox"><Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User"/></Style>
           <Style Selector="Button.caption"><Setter Property="Width" Value="46"/><Setter Property="Height" Value="40"/><Setter Property="CornerRadius" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/></Style>
+          <Style Selector="TextBlock.quiet"><Setter Property="Foreground" Value="{DynamicResource Warn}"/></Style>
           <Style Selector="Button.caption:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Line}"/></Style>
           <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Bad}"/></Style>
         </DockPanel.Styles>
@@ -237,7 +238,8 @@
                 <Button DockPanel.Dock="Right" Content="+ New chat" Command="{Binding Mascot.FreshCommand}" Padding="8,0" Background="Transparent" Cursor="Arrow"
                         FontSize="11" IsVisible="{Binding Mascot.HasChat}"/>
                 <TextBlock Classes="dim small" VerticalAlignment="Center" Background="Transparent" ToolTip.Tip="Drag to move · double-click to put it back"
-                           Text="{Binding Mascot.Agent.StateText, StringFormat='Fettle · {0}', FallbackValue='Fettle · new chat'}"/>
+                           Classes.quiet="{Binding Mascot.Agent.IsQuiet, FallbackValue=False}"
+                           Text="{Binding Mascot.Agent.StateLine, StringFormat='Fettle · {0}', FallbackValue='Fettle · new chat'}"/>
               </DockPanel>
               <!-- two tabs so the chat and the notifications never show at once -->
               <StackPanel Orientation="Horizontal" Spacing="4">
