@@ -1,0 +1,26 @@
+# WOR-0479's outside, as BannedSymbols.txt (trial list, SEA-0001)
+T:System.IO.File;a file is the filesystem: take IFileSystem
+T:System.IO.Directory;a folder is the filesystem: take IFileSystem
+T:System.IO.FileInfo;the filesystem: take IFileSystem
+T:System.IO.DirectoryInfo;the filesystem: take IFileSystem
+T:System.IO.FileSystemWatcher;a file watcher: take IFileWatcher
+M:System.Diagnostics.Process.Start(System.Diagnostics.ProcessStartInfo);a process start: take IProcessRunner
+M:System.Diagnostics.Process.Start(System.String);a process start: take IProcessRunner
+M:System.Diagnostics.Process.Start(System.String,System.String);a process start: take IProcessRunner
+M:System.Diagnostics.Process.#ctor;a process start: take IProcessRunner
+P:System.DateTime.Now;the clock: take TimeProvider
+P:System.DateTime.UtcNow;the clock: take TimeProvider
+P:System.DateTime.Today;the clock: take TimeProvider
+P:System.DateTimeOffset.Now;the clock: take TimeProvider
+P:System.DateTimeOffset.UtcNow;the clock: take TimeProvider
+M:System.Environment.GetEnvironmentVariable(System.String);an environment variable: take IEnvironment
+M:System.Environment.SetEnvironmentVariable(System.String,System.String);an environment variable: take IEnvironment
+P:System.Environment.MachineName;the machine: take IEnvironment
+T:System.Net.Http.HttpClient;the network: take IHttpClientFactory or an interface of your own
+T:System.Net.HttpListener;a port: take an interface of your own
+T:System.Net.Sockets.TcpListener;a port: take an interface of your own
+T:System.Timers.Timer;a timer: take TimeProvider.CreateTimer
+M:System.Threading.Thread.Sleep(System.Int32);the clock: take TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.Int32);the clock: take TimeProvider.Delay
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);the clock: take TimeProvider.Delay
+P:Avalonia.Threading.Dispatcher.UIThread;the UI dispatcher: take IUiDispatcher

@@ -1,0 +1,3 @@
+<Project>
+  <ItemGroup><PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" /></ItemGroup>
+</Project>

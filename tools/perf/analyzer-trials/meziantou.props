@@ -1,0 +1,3 @@
+<Project>
+  <ItemGroup><PackageReference Include="Meziantou.Analyzer" Version="3.0.354" PrivateAssets="all" /></ItemGroup>
+</Project>

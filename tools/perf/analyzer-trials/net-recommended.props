@@ -1,0 +1,3 @@
+<Project>
+  <PropertyGroup><AnalysisLevel>latest</AnalysisLevel><AnalysisMode>Recommended</AnalysisMode><EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild></PropertyGroup>
+</Project>
