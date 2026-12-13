@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <circle cx="262" cy="262" r="224" fill="#34c4bf"/>
   <circle cx="238" cy="238" r="224" fill="#d74f9d"/>
-  <circle cx="226" cy="248" r="64" fill="none" stroke="#34c4bf" stroke-width="42"/>
-  <rect x="270" y="110" width="42" height="228" rx="10" fill="#34c4bf"/>
+  <!-- the d is Bauhaus 93's glyph as a path, centred on the pink circle (WOR-0465) -->
+  <path transform="translate(238 238) scale(0.1949 -0.1949) translate(-575.5 -672.5)" fill="#34c4bf" d="M723.0 1365.0H1097.0V534.0Q1097.0 305.0 977.0 161.0Q908.0 78.0 801.5 29.0Q695.0 -20.0 583.0 -20.0Q360.0 -20.0 207.0 130.0Q54.0 280.0 54.0 498.0Q54.0 709.0 206.0 863.0Q358.0 1017.0 566.0 1017.0Q599.0 1017.0 666.0 1011.0V599.0Q620.0 635.0 574.0 635.0Q516.0 635.0 474.5 592.5Q433.0 550.0 433.0 490.0Q433.0 432.0 476.0 390.5Q519.0 349.0 579.0 349.0Q723.0 349.0 723.0 548.0Z"/>
 </svg>
