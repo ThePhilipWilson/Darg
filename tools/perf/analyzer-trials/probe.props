@@ -1,0 +1,5 @@
+<Project>
+  <!-- the two trial analyzers together, as a project would run them -->
+  <Import Project="$(MSBuildThisFileDirectory)banned.props" />
+  <Import Project="$(MSBuildThisFileDirectory)custom.props" />
+</Project>

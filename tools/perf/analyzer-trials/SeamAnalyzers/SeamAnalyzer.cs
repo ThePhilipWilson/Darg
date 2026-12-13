@@ -31,6 +31,7 @@ public sealed class SeamAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSymbolAction(CheckField, SymbolKind.Field);
+        context.RegisterSymbolAction(CheckProperty, SymbolKind.Property);
         context.RegisterOperationAction(CheckNew, OperationKind.ObjectCreation);
     }
 
@@ -40,9 +41,17 @@ public sealed class SeamAnalyzer : DiagnosticAnalyzer
         if (!f.IsStatic || f.IsConst || f.IsImplicitlyDeclared) return;
         var t = f.Type;
         var swappable = IsSwappable(t);
-        var asyncLocal = f.IsReadOnly && t is INamedTypeSymbol n && n.Name == "AsyncLocal" && n.TypeArguments.Length == 1 && IsSwappable(n.TypeArguments[0]);
+        var asyncLocal = t is INamedTypeSymbol n && n.Name == "AsyncLocal";
         if ((!f.IsReadOnly && swappable) || asyncLocal)
             c.ReportDiagnostic(Diagnostic.Create(StaticHook, f.Locations[0], f.ContainingType.Name + "." + f.Name));
+    }
+
+    static void CheckProperty(SymbolAnalysisContext c)
+    {
+        var p = (IPropertySymbol)c.Symbol;
+        if (!p.IsStatic || p.IsImplicitlyDeclared || p.SetMethod is null || p.IsIndexer) return;
+        if (IsSwappable(p.Type))
+            c.ReportDiagnostic(Diagnostic.Create(StaticHook, p.Locations[0], p.ContainingType.Name + "." + p.Name));
     }
 
     static bool IsSwappable(ITypeSymbol t)
@@ -67,3 +76,4 @@ public sealed class SeamAnalyzer : DiagnosticAnalyzer
         return false;
     }
 }
+

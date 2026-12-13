@@ -22,7 +22,8 @@ function Build($name, $csproj, $extra) {
   $log = Join-Path $out "$Trial-$name.log"
   $common = @('-c', 'Debug', '-nologo', '-p:TreatWarningsAsErrors=false') + $extra
   if ($Trial -ne 'baseline') { $common += "-p:CustomBeforeMicrosoftCommonProps=$props"; $common += "-p:TrialRoot=$root" }
-  & dotnet restore $csproj @common -v:q | Out-Null          # restore is not timed
+  $restore = & dotnet restore $csproj ($common | Where-Object { $_ -like '-p:*' }) -v:q 2>&1 | Out-String   # restore is not timed
+  if ($LASTEXITCODE -ne 0) { Write-Warning "restore failed: $restore" }
   $secs = @(); $text = ''
   foreach ($run in 1..2) {                                  # two timed full compiles, the faster kept (other agents load the machine)
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -57,4 +58,5 @@ foreach ($b in $result.builds) {
   "{0} {1}: {2}s (runs {3}), {4} diagnostics, exit {5}" -f $Trial, $b.project, $b.seconds, ($b.runs -join '/'), $b.total, $b.exit
   $b.byRule | Select-Object -First 25 | ForEach-Object { "   {0,6}  {1}" -f $_.count, $_.rule }
 }
+
 
