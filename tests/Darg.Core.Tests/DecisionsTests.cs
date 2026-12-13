@@ -4,17 +4,6 @@ namespace Darg.Core.Tests;
 
 public class DecisionsTests
 {
-    [Theory]
-    [InlineData(0, false)]
-    [InlineData(2, false)]   // WOR-0081's old threshold: no longer enough
-    [InlineData(14.9, false)]
-    [InlineData(15, true)]
-    [InlineData(60, true)]
-    public void OnlyALongTurnsEndNotifies(double minutes, bool tells) =>
-        Assert.Equal(tells, Decisions.TellTurnEnded(TimeSpan.FromMinutes(minutes)));
-
-    [Fact]
-    public void ATurnWithNoKnownStartDoesNotNotify() => Assert.False(Decisions.TellTurnEnded(null));
 
     [Fact]
     public void BriefingIsSafeOnACommandLineAndNamesTheTool()

@@ -13,17 +13,13 @@ public class NotificationClickTests
     /// <summary>A card agent's long turn ends: the notification it raised, once the agent has left the list.</summary>
     static async Task<Notifier.Notification> FinishedAndForgotten(DargApp app, Card card)
     {
-        var was = Decisions.LongTurn;
-        Decisions.LongTurn = TimeSpan.Zero; // every turn is long enough to notify
-        try
-        {
-            await app.Api("work-on", new { project = "proj", card = card.Id });
-            var agent = app.Agents.ForCard(card.Id)!;
-            await app.Until(() => { lock (Sandbox.Notifications) return Sandbox.Notifications.Any(n => n.AgentId == agent.Id && n.Title.Contains("finished")); }, "the finished notification");
-            await app.Until(() => !app.Agents.Agents.Contains(agent), "the finished task agent to leave the list (WOR-0183)");
-            lock (Sandbox.Notifications) return Sandbox.Notifications.Last(n => n.AgentId == agent.Id && n.Title.Contains("finished"));
-        }
-        finally { Decisions.LongTurn = was; }
+        await app.Api("work-on", new { project = "proj", card = card.Id });
+        var agent = app.Agents.ForCard(card.Id)!;
+        // a finished turn is listed, not toasted (WOR-0469): click the list's entry as a toast's click would
+        await app.Until(() => app.Main.Notifications.Any(n => n.AgentId == agent.Id && n.What == NotificationEntry.Finished), "the finished entry in the list");
+        await app.Until(() => !app.Agents.Agents.Contains(agent), "the finished task agent to leave the list (WOR-0183)");
+        var e = app.Main.Notifications.Last(n => n.AgentId == agent.Id && n.What == NotificationEntry.Finished);
+        return new Notifier.Notification(e.ProjectId, e.AgentId, e.Title, e.Project, e.Detail, false, e.CardId);
     }
 
     /// <summary>Somewhere else on screen, with Setup over the tabs, so the click has to move both.</summary>
@@ -43,6 +39,7 @@ public class NotificationClickTests
         var note = await FinishedAndForgotten(app, card);
         Assert.Equal(card.Id, note.CardId);
         Assert.Contains(app.Main.Notifications, n => n.AgentId == note.AgentId && n.CardId == card.Id);
+        lock (Sandbox.Notifications) Assert.DoesNotContain(Sandbox.Notifications, n => n.AgentId == note.AgentId); // listed, never toasted (WOR-0469)
         var report = Path.Combine(app.Project.Reports!.Folder, $"20261205-0900-{card.Id}.md");
         File.WriteAllText(report, $"---\ncard: {card.Id}\ntitle: tidy the footer\ndate: 2026-12-05 09:00\n---\n\n## Done\n\nTidied.\n");
         LookElsewhere(app);

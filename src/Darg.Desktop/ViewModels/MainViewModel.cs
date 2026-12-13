@@ -67,7 +67,7 @@ public partial class MainViewModel : ObservableObject
         Mascot.Notify += (agent, what, detail) =>
         {
             Log(MascotId, agent.Id, "Fettle", agent.Name, what, detail);
-            if (!(WindowActive && Mascot.Open))
+            if (NotificationEntry.Pings(what) && !(WindowActive && Mascot.Open))
             {
                 Notifier.Show(MascotId, agent.Id, NotificationEntry.HeaderFor("Fettle", agent.Name, what), "Fettle", detail, NotificationEntry.Asks(what));
                 PushTell(NotificationEntry.HeaderFor("Fettle", agent.Name, what), what, detail);
@@ -747,6 +747,7 @@ public partial class MainViewModel : ObservableObject
         using var timing = StallWatch.Shared.Section("Notifier.Show");
         if (looking) return;
         if (NoteAway(project.Config.Id, project.Name, agent.Name, what) && AwayRecap.IsRoutine(what)) return; // held for the recap (WOR-0468)
+        if (!NotificationEntry.Pings(what)) return; // a finish is listed only (WOR-0469)
         Notifier.Show(project.Config.Id, agent.Id, NotificationEntry.HeaderFor(project.Name, agent.Name, what), project.Name, detail, NotificationEntry.Asks(what), card);
         PushTell($"{project.Name}: " + NotificationEntry.HeaderFor(project.Name, agent.Name, what), what, detail);
     }
@@ -884,6 +885,11 @@ public record NotificationEntry(string ProjectId, string AgentId, string Project
     /// <summary>Whether a notification saying this waits on my answer: a question, a permission ask or a card's decision.
     /// The list and the toast mark those (WOR-0163).</summary>
     public static bool Asks(string what) => what == "has a question" || what == DecisionWaits || what.StartsWith("wants to use ", StringComparison.Ordinal);
+    public const string Finished = "finished";
+    public const string Failed = "stopped with an error";
+    /// <summary>Whether this pings the system (a toast and the phone): an ask or a failure. Anything else, a finished
+    /// turn, only goes to the list (WOR-0469).</summary>
+    public static bool Pings(string what) => Asks(what) || what == Failed;
     /// <summary>What a card waiting on a decision says (WOR-0124).</summary>
     public const string DecisionWaits = "needs your decision";
     public string Title => HeaderFor(Project, Agent, What);

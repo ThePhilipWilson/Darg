@@ -12,7 +12,7 @@ The *why* behind Darg, the traps found and what was tried and dropped, harvested
 - **CNR is a label, not a column** (WOR-0109): Done plus a `cnr` label ([cards-and-qa.md](cards-and-qa.md#work-on)).
 - **Inline confirm above 3 agents** (WOR-0125): the bulk buttons ask first rather than cap and queue. The card allowed either.
 - **Git landing** (WOR-0122): see [cards-and-qa.md](cards-and-qa.md#known-gaps). GitHub and GitLab are read-only today apart from ✓ Mark read; the branch-per-card is prompt text only.
-- **Darg is the only notifier** (WOR-0119): the `notify-complete`/`notify-decision` hooks in `~/.claude` are gone and `notify-permission.ps1` no longer toasts (it logs to `stats/permission-log.jsonl`). Only a question, a permission ask or a turn of 15 minutes or more notifies (WOR-0078).
+- **Darg is the only notifier** (WOR-0119): the `notify-complete`/`notify-decision` hooks in `~/.claude` are gone and `notify-permission.ps1` no longer toasts (it logs to `stats/permission-log.jsonl`). Only a question, a permission ask or a failed turn pings the system; a finished turn is listed only (WOR-0078, WOR-0469).
 - **Fettle makes a card for a described change and edits for "just fix it"** (WOR-0132): the unit tests check only the prompt text; the effect is checked by opt-in `DARG_LIVE=1` Haiku turns.
 - **Fettle asks while you look at an agent** (WOR-0086): asked for a change while you are looking at an agent, it must ask "New ticket" or "Amend the agent's task". The report notes that repeated misses call for a runtime gate rather than more prompt text.
 - **No studio name**: Darg's repo carries no studio name anywhere (files, test data, commits); test data uses `example-studio`.

@@ -1624,12 +1624,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         && !note.EndsWith(" mid-turn" + ClosedTail, StringComparison.Ordinal);
 
     /// <summary>A turn starts: progress counts from nothing again.</summary>
-    DateTime _turnStart = DateTime.MinValue; // when the turn began, for whether its end notifies (Decisions.LongTurn)
-
     void TurnBegins(string what)
     {
         MarkTurnStarted(); // AGE-0006: saved below, so the other machine lists it running here
-        _turnStart = DateTime.UtcNow;
         Steps = 0;
         TurnFailed = false;
         Activity = what;
@@ -2680,11 +2677,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 KeepConversation();
                 CarryBranch();
                 TurnEnded?.Invoke(f.IsError);
-                // only long turns (or a failed one) interrupt: a quick answer is already in the transcript (WOR-0081)
-                // only a long turn's end notifies, failed or not; a question or permission always does (WOR-0081, WOR-0078)
-                if (Decisions.TellTurnEnded(_turnStart == DateTime.MinValue ? null : DateTime.UtcNow - _turnStart))
-                    Notify?.Invoke(f.IsError ? "stopped with an error" : "finished",
-                        Items.OfType<TextItem>().LastOrDefault()?.Text ?? f.Text);
+                // every turn's end is listed; only a failed one (or a question or ask) also pings the system (WOR-0469)
+                Notify?.Invoke(f.IsError ? NotificationEntry.Failed : NotificationEntry.Finished,
+                    Items.OfType<TextItem>().LastOrDefault()?.Text ?? f.Text);
                 break;
             // a resumed session's process ended before a session started, with no result line to say why (AGE-0002)
             case SessionExited x when _resuming && ResumeFallback.RefusedExit(_started, x.ExitCode, x.Stderr) is { } refused:

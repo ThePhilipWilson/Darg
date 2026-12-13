@@ -403,6 +403,10 @@ def work(text):
               "result": "You've hit your 5-hour limit - resets " + time.strftime("%I:%M%p", time.localtime(resets)).lstrip("0").lower(),
               "duration_ms": 10, "duration_api_ms": 0})
         return
+    if "FAKE_TURN_ERROR" in text:  # a turn that fails (WOR-0469)
+        emit({"type": "result", "subtype": "success", "is_error": True, "num_turns": 1, "total_cost_usd": 0.0,
+              "result": "The turn failed on purpose.", "duration_ms": 10, "duration_api_ms": 0})
+        return
     held = re.search(r"FAKE_STREAM (\S+)", text)
     if held:
         say("Streaming reply, part one.| Part two.", hold=held.group(1))
