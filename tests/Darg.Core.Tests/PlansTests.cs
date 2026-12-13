@@ -334,7 +334,8 @@ public class PlansTests : IDisposable
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Empty(cards["Remote access"].BlockedBy);
         Assert.Empty(cards["Notifications"].BlockedBy);
-        Assert.All(cards.Values, c => Assert.True(TicketQuality.Score(TicketQuality.TicketText(c)).Green, c.Title)); // the ticket's text; plan-made cards carry no label yet (WOR-0460)
+        Assert.All(cards.Values, c => Assert.True(TicketQuality.Score(c).Green, c.Title)); // label-aware (WOR-0460): plan-made cards carry the plan's label (WOR-0478)
+        Assert.All(cards.Values, c => Assert.Equal(["android-app"], c.Labels));
 
         // the plan holds the ids, the board and the agreed state; its CRLF endings stay
         var text = File.ReadAllText(f);

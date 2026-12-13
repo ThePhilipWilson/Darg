@@ -257,6 +257,14 @@ public static class PlanMaking
     /// reference turned into the id, each id written into its plan's heading as soon as its card exists, and every plan
     /// that got cards set to agreed. Nothing is made when a row can't be made, unless <paramref name="skipBlocked"/> (then
     /// only the rows that can be), or when questions are open in a plan making cards, until <paramref name="confirmOpen"/>.</summary>
+    /// <summary>The label a made card carries (WOR-0478): its story board's name as a tag (<c>Android app</c> is
+    /// <c>android-app</c>), so a well-written plan card rates green under WOR-0460's label rule.</summary>
+    public static string LabelFor(PlanDoc plan, string board)
+    {
+        var slug = System.Text.RegularExpressions.Regex.Replace((board.Length > 0 ? board : plan.Title).ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+        return slug.Length > 0 ? slug : "plan";
+    }
+
     public static PlanStore.MadeCards Make(PlanScope scope, IReadOnlyList<Row> rows, string boardsFolder, bool confirmOpen, bool skipBlocked, string nothingLeft)
     {
         var plans = rows.Select(r => r.Plan).Distinct().ToList();
@@ -309,7 +317,7 @@ public static class PlanMaking
         foreach (var r in check.Ordered)
         {
             var folder = Path.Combine(boardsFolder, boards[r.Plan]);
-            var card = BoardStore.Create(folder, r.Card.Title, r.Card.Ticket, null, "", CardTypes.Guess(r.Card.Title + "\n" + r.Card.Description, []));
+            var card = BoardStore.Create(folder, r.Card.Title, r.Card.Ticket, [LabelFor(r.Plan, boards[r.Plan])], "", CardTypes.Guess(r.Card.Title + "\n" + r.Card.Description, []));
             ids[(r.Plan, r.Card)] = card.Id;
             PlanStore.SetCardId(r.Plan.File, r.Card.Title, card.Id);   // at once, so a failure further on leaves the plan knowing what exists
             made.Add(new(card.Id, r.Card.Title, r.Plan.File, boards[r.Plan]));
