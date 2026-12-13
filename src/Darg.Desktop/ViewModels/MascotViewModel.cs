@@ -648,8 +648,12 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
         string? effort = pick is null || pick.Profile.Effort == AgentChoices.Default ? null : pick.Profile.Effort;
         var (runModel, runEffort) = TokenSaver.Running(model, effort, AgentChoices.DefaultModel(home));
         List<string> args = [.. Args(), .. AgentChoices.LaunchArgs(runModel, runEffort, AgentChoices.NewAgentMode)];
-        try { args.AddRange(McpFor(project)()); }
-        catch (Exception) { args.AddRange(McpServers.LaunchArgs(null)); }
+        if (pick is { Profile.Mcp: false }) args.AddRange(ModelProfiles.NoMcpArgs); // WOR-0467, where Begin puts them
+        else
+        {
+            try { args.AddRange(McpFor(project)()); }
+            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null)); }
+        }
         if (pick is { Profile.Hooks: false }) args.AddRange(ModelProfiles.NoHooksArgs()); // WOR-0236, where Begin puts them
         return args;
     }

@@ -80,6 +80,8 @@ public sealed class AgentRecord
     /// <summary>Its profile has <c>Hooks: off</c> (WOR-0236): every session it starts or resumes runs none of the person's
     /// Claude Code hooks (<see cref="ModelProfiles.NoHooksArgs"/>, asked each start rather than saved in <see cref="Args"/>).</summary>
     public bool NoHooks { get; set; }
+    /// <summary>Its profile has <c>MCP: none</c> (WOR-0467): every session starts with no MCP servers.</summary>
+    public bool NoMcp { get; set; }
     /// <summary>Out of usage, and set to carry on at this time (when the limit resets); null: not waiting.</summary>
     public DateTimeOffset? ContinueAt { get; set; }
     /// <summary>Darg resumed it by itself after it was cut off mid-turn (WOR-0221), and that turn hasn't ended yet: cut off

@@ -1825,6 +1825,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     [ObservableProperty] public partial string Profile { get; set; } = "";
     /// <summary>Its profile has <c>Hooks: off</c> (WOR-0236): its sessions start without the person's Claude Code hooks.</summary>
     public bool NoHooks { get; private set; }
+    /// <summary>Its profile has <c>MCP: none</c> (WOR-0467): its sessions start with no MCP servers in place of the project's ticked set.</summary>
+    public bool NoMcp { get; private set; }
     bool _handPicked, _ended;
     // where its first session may come from ready started (WOR-0235); asked once, by the first Begin
     Func<string, AgentSession?>? _takeSpare;
@@ -1845,6 +1847,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         clock?.PickStarted();
         AgentSession? early = null;
         var earlyNoHooks = false;
+        var earlyNoMcp = false;
         // a pending agent's model is picked while it waits (WOR-0245), and it starts no claude early: the cap is on processes
         if (_slot is not null) State = AgentState.Pending;
         else if (!picking.Result.IsCompleted)
@@ -1858,6 +1861,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             if (wait is not null && !_ended && !_shut && !picking.Result.IsCompleted)
             {
                 NoHooks = earlyNoHooks = wait.NoHooks;
+                NoMcp = earlyNoMcp = wait.NoMcp;
                 Begin(null, resume: false);
                 early = _session;
                 if (early is null) { _whilePicking = null; return; } // couldn't start claude: it says so, and the pick changes nothing
@@ -1871,6 +1875,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (_ended) return; // closed or forgotten while it was being picked (End ended any claude it had started)
         // hooks go by the profile whatever was picked by hand: the model and effort boxes don't say anything about them
         NoHooks = pick is not null && !pick.Profile.Hooks;
+        NoMcp = pick is not null && !pick.Profile.Mcp;
         if (pick is not null && !_handPicked)
         {
             _model = pick.Profile.Model == AgentChoices.Default ? null : pick.Profile.Model;
@@ -1882,12 +1887,14 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             Profile = pick.Profile.Name;
             Items.Add(new NoteItem($"Profile {pick.Profile.Name} ({pick.Profile.Summary}) · {pick.Why}", false));
         }
-        if (early is not null && _session == early && NoHooks != earlyNoHooks)
+        if (early is not null && _session == early && (NoHooks != earlyNoHooks || NoMcp != earlyNoMcp))
         {
-            // the pick's hooks setting differs from what it started with, which only a new process can take (--settings)
+            // the pick's hooks or MCP setting differs from what it started with, which only a new process can take (--settings, --mcp-config)
             _session = null;
             _ = early.DisposeAsync().AsTask();
-            Items.Add(new NoteItem(NoHooks ? "Started again without hooks, as its profile says." : "Started again with hooks, as its profile says.", false));
+            Items.Add(new NoteItem(NoHooks != earlyNoHooks
+                ? (NoHooks ? "Started again without hooks, as its profile says." : "Started again with hooks, as its profile says.")
+                : (NoMcp ? "Started again without MCP servers, as its profile says." : "Started again with its project's MCP servers, as its profile says."), false));
             early = null;
             _firstClock = clock;
             BeginWith(prompt, held);
@@ -2122,7 +2129,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         Id = r.Id; Name = r.Name; Cwd = r.Cwd; CardId = r.CardId; Purpose = r.Purpose; SessionId = r.SessionId; Project = r.Project; Plan = r.Plan;
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
-        _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks;
+        _modelByHand = r.ModelByHand; _effortByHand = r.EffortByHand; NoHooks = r.NoHooks; NoMcp = r.NoMcp;
         NameDefaultModelSoon(Cwd);
         _fromSession = true;
         ModelChoice = AgentChoices.Find(ModelChoices, r.Model);
@@ -2261,7 +2268,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             List<string> args = resume && SessionId is not null ? ["--resume", SessionId, .. _args] : [.. _args];
             var (runModel, runEffort) = Running();
             args.AddRange(AgentChoices.LaunchArgs(runModel, runEffort, _mode));
-            args.AddRange(launch.Mcp);
+            args.AddRange(NoMcp ? ModelProfiles.NoMcpArgs : launch.Mcp);
             if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs());
             if (message is not null) NoteTokenSaver(runModel, runEffort); // held: said once the pick says what it runs on
             AgentSession session;
@@ -2481,7 +2488,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         Id = Id, Name = Name, Cwd = Cwd, CardId = CardId, Purpose = Purpose, Project = Project, Plan = Plan, SessionId = SessionId, Args = [.. _args],
         Model = _model, Effort = _effort, Mode = _mode, ModelByHand = _modelByHand, EffortByHand = _effortByHand, ContinueAt = ContinueAt, AutoResumed = _autoResumed,
-        NoHooks = NoHooks, Pending = PendingMessage ?? _foreignPending, Machine = _machine, TurnStarted = _turnStarted,
+        NoHooks = NoHooks, NoMcp = NoMcp, Pending = PendingMessage ?? _foreignPending, Machine = _machine, TurnStarted = _turnStarted,
         Created = _created, Updated = SavedUpdated, Items = items,
     };
 

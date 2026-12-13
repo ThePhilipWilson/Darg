@@ -5,7 +5,7 @@ namespace Darg.Core;
 /// <summary>A named model and effort for a kind of job ("Quick: haiku, low"), and what it's for, in words
 /// Haiku reads when it picks one. <see cref="Hooks"/> false (a <c>Hooks: off</c> line, WOR-0236): its sessions start
 /// without the person's Claude Code hooks (<see cref="ModelProfiles.NoHooksArgs"/>), keeping their permissions.</summary>
-public sealed record ModelProfile(string Name, string Model, string Effort, string UseFor, bool Hooks = true)
+public sealed record ModelProfile(string Name, string Model, string Effort, string UseFor, bool Hooks = true, bool Mcp = true)
 {
     /// <summary>"opus, effort high"; "your default model" for a profile that leaves both to the person's settings;
     /// ", no hooks" after either when its hooks are off.</summary>
@@ -15,7 +15,8 @@ public sealed record ModelProfile(string Name, string Model, string Effort, stri
         {
             var model = Model == AgentChoices.Default ? "default model" : Model;
             var text = Effort == AgentChoices.Default ? model : $"{model}, effort {Effort}";
-            return Hooks ? text : text + ", no hooks";
+            if (!Hooks) text += ", no hooks";
+            return Mcp ? text : text + ", no MCP servers";
         }
     }
 }
@@ -69,7 +70,7 @@ public sealed record ProfilePicking(Task<ProfilePick?> Result, Task<HaikuWait?> 
 
 /// <summary>Haiku is picking: <see cref="NoHooks"/> when every profile it could pick has <c>Hooks: off</c>, so a session
 /// started meanwhile starts without them too (one started with hooks is started again if the pick has them off).</summary>
-public sealed record HaikuWait(bool NoHooks);
+public sealed record HaikuWait(bool NoHooks, bool NoMcp = false);
 
 /// <summary>Model profiles (WOR-0034): each new agent starts on the model and effort that suit its job. The first
 /// rule that matches wins; else Haiku reads the task and picks a profile by what each is for; else the
@@ -119,15 +120,16 @@ public static partial class ModelProfiles
         string? otherwise = null;
         string? section = null;
         string model = AgentChoices.Default, effort = AgentChoices.Default, useFor = "";
-        bool hooks = true;
+        bool hooks = true, mcp = true;
 
         void Close()
         {
             if (section is not null && !section.Equals("Rules", StringComparison.OrdinalIgnoreCase))
-                profiles.Add(new ModelProfile(section, model, effort, useFor, hooks));
+                profiles.Add(new ModelProfile(section, model, effort, useFor, hooks, mcp));
             model = effort = AgentChoices.Default;
             useFor = "";
             hooks = true;
+            mcp = true;
         }
 
         foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
@@ -161,6 +163,7 @@ public static partial class ModelProfiles
                 case "effort": effort = value.Length == 0 ? AgentChoices.Default : value.ToLowerInvariant(); break;
                 case "use for": useFor = value; break;
                 case "hooks": hooks = !Off().IsMatch(value); break;
+                case "mcp": mcp = !Off().IsMatch(value); break;
             }
         }
         Close();
@@ -264,7 +267,7 @@ public static partial class ModelProfiles
                 // a session started while Haiku picks can't take --settings later: without hooks only when every profile is;
                 // a pick kept from an earlier start (WOR-0321) is there at once, so the session starts on it
                 var asks = AsksHaiku(set, job) && !PickCache.Has(set, AskPrompt(set, job));
-                waiting.TrySetResult(asks ? new HaikuWait(set.Profiles.All(p => !p.Hooks)) : null);
+                waiting.TrySetResult(asks ? new HaikuWait(set.Profiles.All(p => !p.Hooks), set.Profiles.All(p => !p.Mcp)) : null);
                 return await Pick(set, job, timeout);
             }
             finally { waiting.TrySetResult(null); }
@@ -428,6 +431,11 @@ public static partial class ModelProfiles
         return ["--settings", path];
     }
 
+    /// <summary>What a profile with <c>MCP: none</c> (WOR-0467) starts with in place of the project's ticked servers:
+    /// <c>--strict-mcp-config</c> alone, so no MCP server starts (the same flag <see cref="McpServers.LaunchArgs"/> gives a project
+    /// with none ticked). A profile without the line, or with <c>MCP: project</c>, keeps the Context page's set.</summary>
+    public static IReadOnlyList<string> NoMcpArgs { get; } = ["--strict-mcp-config"];
+
     static long _noHooksChecked;
     static volatile string? _noHooksPath;
     static readonly TimeSpan NoHooksRecheck = TimeSpan.FromMinutes(10);
@@ -445,6 +453,8 @@ public static partial class ModelProfiles
         Model: opus, fable, sonnet, haiku, or default. Effort: low, medium, high, xhigh, max, or default.
         Hooks: off starts a profile's agents without your Claude Code hooks: they start and finish turns sooner and
         your permissions still apply, but nothing your hooks do (timers, gates, checks) runs for them.
+        MCP: none starts a profile's agents with no MCP servers at all (MCP: project, the default, keeps the ones ticked on
+        the project's Context page), so a small job starts with less.
 
         Ask Haiku: yes
         Otherwise: default
