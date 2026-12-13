@@ -21,6 +21,23 @@ public class PhonePairingTests
         return $"darg://pair?v=1&name=Desk&hosts={hosts}&port={q["port"]}&code={q["code"]}&fp={fingerprint ?? q["fp"]}";
     }
 
+    /// <summary>Pairs the phone, trying up to 3 times with a fresh code each: pairing is two calls over TLS, each with a client
+    /// timeout (8 s to connect, 10 to 12 s to answer), and on a machine running other suites either can time out, leaving
+    /// nothing saved and the page still Connect (WOR-0451, WOR-0462: it failed this test in two of five loaded runs). A
+    /// failure says what the phone said each time.</summary>
+    static async Task PairWithRetry(DargApp app, ConnectViewModel connect, ConnectionStore store, string hosts = "127.0.0.1")
+    {
+        var said = new List<string>();
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            connect.PairText = await Link(app, hosts);
+            await connect.Pair();
+            if (store.Load() is not null) return;
+            said.Add(connect.Status);
+        }
+        Assert.Fail("Pairing saved nothing in 3 tries: " + string.Join(" | ", said));
+    }
+
     static ShellViewModel NewShell(DargApp app, out ConnectionStore store)
     {
         store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
@@ -32,12 +49,11 @@ public class PhonePairingTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var link = await Link(app, hosts: "127.0.0.2,127.0.0.1"); // the first host answers nothing: the phone moves on to the next
         var shell = NewShell(app, out var store);
         var connect = Assert.IsType<ConnectViewModel>(shell.Page);
 
-        connect.PairText = link;
-        await connect.Pair();
+        // the first host answers nothing: the phone moves on to the next
+        await PairWithRetry(app, connect, store, hosts: "127.0.0.2,127.0.0.1");
         var projects = shell.OpenProjects();
         Assert.Equal("proj", Assert.Single(projects.Projects).Id);
 
@@ -101,8 +117,7 @@ public class PhonePairingTests
         Assert.Empty(RemoteHost.Devices.All()); // the code was never sent, so nothing paired
 
         // and the code is still good for the right certificate
-        connect.PairText = await Link(app);
-        await connect.Pair();
+        await PairWithRetry(app, connect, store);
         shell.OpenProjects();
         Assert.Single(RemoteHost.Devices.All());
     }

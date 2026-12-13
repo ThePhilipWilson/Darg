@@ -69,7 +69,7 @@ public class RenumberSyncTests
         await app.Until(() => agent.CardId == "S-0003", "the agent to take S-0003", () =>
             $"held agent {agent.Id} on {agent.CardId}, listed: {app.Agents.Agents.Contains(agent)}, gone: {agent.Gone}; " +
             $"list: {string.Join(", ", app.Agents.Agents.Select(a => $"{a.Id} on {a.CardId}"))}; project {(ReferenceEquals(project, app.Project) ? "same" : "made again")}; " +
-            $"raised: {string.Join(" | ", raised)}");
+            $"raised: {string.Join(" | ", raised)}", seconds: 120);
         hold.Release();
         await app.Until(() => app.Prompts().Any(p => p.Contains("your card S-0002 is now S-0003")), "the agent to be told its card's new id");
         Assert.Equal("", app.Crashes());

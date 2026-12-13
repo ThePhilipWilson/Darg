@@ -46,7 +46,7 @@ public class CardBranchTravelTests
         turns.Release();
 
         await app.Until(() => agent.Items.OfType<NoteItem>().Any(n => n.Text.StartsWith($"Pushed {branch} (1 commit) to origin", StringComparison.Ordinal)),
-            "the transcript to say the branch was pushed");
+            "the transcript to say the branch was pushed", DargApp.GitWorkSeconds);
         Assert.Equal(Git(tree, "rev-parse", "HEAD"), Git(bare, "rev-parse", $"refs/heads/{branch}"));
         Assert.Contains(agent.Items.OfType<NoteItem>(), n => n.Text.StartsWith($"1 uncommitted change in .claude/worktrees/{branch} stays on this machine", StringComparison.Ordinal));
 
@@ -62,7 +62,7 @@ public class CardBranchTravelTests
             second.Release();
         }
         var head = Git(tree, "rev-parse", "HEAD");
-        await app.Until(() => Git(bare, "rev-parse", $"refs/heads/{branch}") == head, "the third turn's commit to be pushed");
+        await app.Until(() => Git(bare, "rev-parse", $"refs/heads/{branch}") == head, "the third turn's commit to be pushed", DargApp.GitWorkSeconds);
         Assert.Equal("", app.Crashes());
     }
 

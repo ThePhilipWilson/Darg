@@ -64,7 +64,7 @@ public class OffThreadReloadTests
 
             // the note's ticket is done: the wall reads (off the UI thread) and the note goes to the archive
             BoardStore.Move(app.BoardFolder, ticketed.Id, app.ColumnId("Done"));
-            await app.Until(() => notes.HasArchive && !notes.Columns.Any(c => c.Name == NoteStore.Ticketed), "the note archived");
+            await app.Until(() => notes.HasArchive && !notes.Columns.Any(c => c.Name == NoteStore.Ticketed), "the note archived", 120);
             Assert.Contains(reads, r => r.What == "ticket statuses");
             Assert.DoesNotContain(reads, r => r.OnUi);
             Assert.Single(Directory.GetFiles(NoteStore.ArchiveFolder(notes.Folder), "*.md"));

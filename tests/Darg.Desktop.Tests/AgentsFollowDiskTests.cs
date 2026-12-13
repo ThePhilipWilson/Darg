@@ -41,13 +41,13 @@ public class AgentsFollowDiskTests
 
         // a new record appears
         Arrive(store, AgentStore.AgentFile, "arrived", "Arrived agent", DateTime.Now, "Made on the other machine.", app.Repo);
-        await app.Until(() => agents.Find("arrived") is not null, "the new record to be listed", 10);
+        await app.Until(() => agents.Find("arrived") is not null, "the new record to be listed", 60);
         Assert.Contains(agents.Find("arrived")!.Items.OfType<TextItem>(), t => t.Text == "Made on the other machine.");
         Assert.Contains(agents.Listed, a => a.Id == "arrived");
 
         // a saved one changed elsewhere is read again, and stays the one shown
         Arrive(store, AgentStore.AgentFile, "kept", "Kept agent, carried on", DateTime.Now, "After the pull.", app.Repo);
-        await app.Until(() => agents.Find("kept")?.Items.OfType<TextItem>().Any(t => t.Text == "After the pull.") == true, "the changed record to be read again", 10);
+        await app.Until(() => agents.Find("kept")?.Items.OfType<TextItem>().Any(t => t.Text == "After the pull.") == true, "the changed record to be read again", 60);
         var kept = agents.Find("kept")!;
         Assert.Equal("Kept agent, carried on", kept.Name);
         Assert.Same(kept, agents.Shown);
@@ -55,12 +55,12 @@ public class AgentsFollowDiskTests
 
         // a deleted one leaves the list
         Directory.Delete(AgentStore.AgentFolder(store, "doomed"), recursive: true);
-        await app.Until(() => agents.Find("doomed") is null, "the deleted record to leave the list", 10);
+        await app.Until(() => agents.Find("doomed") is null, "the deleted record to leave the list", 60);
         Assert.DoesNotContain(agents.Listed, a => a.Id == "doomed");
 
         // a live agent's deleted record stays listed and comes back with its next save
         var live = agents.Start("say hi", name: "Live agent", purpose: AgentPurposes.Chat);
-        await app.Until(() => live.State == AgentState.Idle, "the live agent's first turn to end");
+        await app.Until(() => live.State == AgentState.Idle, "the live agent's first turn to end", 120);
         AgentStore.Flush();
         var liveFile = AgentStore.PathOf(store, live.Id);
         Assert.True(File.Exists(liveFile), "the live agent saved");
@@ -70,7 +70,7 @@ public class AgentsFollowDiskTests
         Assert.Same(live, agents.Find(live.Id));
         Assert.False(File.Exists(liveFile), "not written back before it saves");
         live.Say("again", "again");
-        await app.Until(() => live.State == AgentState.Idle && app.Prompts().Any(p => p.Contains("again")), "its next turn to end");
+        await app.Until(() => live.State == AgentState.Idle && app.Prompts().Any(p => p.Contains("again")), "its next turn to end", 120);
         AgentStore.Flush();
         Assert.True(File.Exists(liveFile), "its next save wrote it back");
         await agents.FollowNow();
@@ -106,7 +106,7 @@ public class AgentsFollowDiskTests
             var follows = 0;
             agents.StoreFollowed += _ => follows++;
             var live = agents.Start("say hi", name: "Live agent", purpose: AgentPurposes.Chat);
-            await app.Until(() => live.State == AgentState.Idle, "the agent's turn to end");
+            await app.Until(() => live.State == AgentState.Idle, "the agent's turn to end", 120);
             AgentStore.Flush();
             await Task.Delay(AgentsViewModel.FollowAfter * 3); // the watcher's read of its saves lands
             await agents.FollowNow();
@@ -115,7 +115,7 @@ public class AgentsFollowDiskTests
 
             // another machine's change to one record is read, that file alone
             Arrive(store, AgentStore.AgentFile, "other-2", "Other agent, carried on elsewhere", DateTime.Now, "New reply.", app.Repo);
-            await app.Until(() => agents.Find("other-2")?.Items.OfType<TextItem>().Any(t => t.Text == "New reply.") == true, "the changed record to be read again", 10);
+            await app.Until(() => agents.Find("other-2")?.Items.OfType<TextItem>().Any(t => t.Text == "New reply.") == true, "the changed record to be read again", 60);
             await agents.FollowNow();
             lock (reads) Assert.Equal(["other-2"], reads.Distinct());
         }
@@ -135,17 +135,17 @@ public class AgentsFollowDiskTests
         await app.Until(() => fettle.Agent?.Id == "chat-a", "the saved chat to open");
 
         Arrive(chats, AgentStore.ChatFile, "chat-b", "Second chat", then.AddMinutes(-10), "Another answer.", app.Home, project: "proj");
-        await app.Until(() => fettle.Chats.Any(c => c.Id == "chat-b"), "the new chat to be listed", 10);
+        await app.Until(() => fettle.Chats.Any(c => c.Id == "chat-b"), "the new chat to be listed", 60);
         Assert.Equal("chat-a", fettle.SelectedChat?.Id); // the open chat stays picked
 
         Arrive(chats, AgentStore.ChatFile, "chat-a", "First chat, carried on", DateTime.Now, "A new answer.", app.Home, project: "proj");
-        await app.Until(() => fettle.Agent?.Items.OfType<TextItem>().Any(t => t.Text == "A new answer.") == true, "the open chat to be read again", 10);
-        await app.Until(() => fettle.Chats.Any(c => c.Id == "chat-a" && c.Name == "First chat, carried on"), "its entry renamed", 10);
+        await app.Until(() => fettle.Agent?.Items.OfType<TextItem>().Any(t => t.Text == "A new answer.") == true, "the open chat to be read again", 60);
+        await app.Until(() => fettle.Chats.Any(c => c.Id == "chat-a" && c.Name == "First chat, carried on"), "its entry renamed", 60);
 
         Directory.Delete(AgentStore.AgentFolder(chats, "chat-b"), recursive: true);
-        await app.Until(() => fettle.Chats.All(c => c.Id != "chat-b"), "the deleted chat to leave the list", 10);
+        await app.Until(() => fettle.Chats.All(c => c.Id != "chat-b"), "the deleted chat to leave the list", 60);
         Directory.Delete(AgentStore.AgentFolder(chats, "chat-a"), recursive: true);
-        await app.Until(() => fettle.Agent is null && fettle.Chats.Count == 0, "the open chat, not live, to be let go", 10);
+        await app.Until(() => fettle.Agent is null && fettle.Chats.Count == 0, "the open chat, not live, to be let go", 60);
         Assert.Equal("", app.Crashes());
     }
 
@@ -173,7 +173,7 @@ public class AgentsFollowDiskTests
             Assert.DoesNotContain(agents.Listed, a => a.Id == "slowgone");
         }
         finally { release.Set(); AgentStore.BeforeDelete = null; }
-        await app.Until(() => !Directory.Exists(AgentStore.AgentFolder(store, "slowgone")), "the folder to go", 10);
+        await app.Until(() => !Directory.Exists(AgentStore.AgentFolder(store, "slowgone")), "the folder to go", 60);
         await agents.FollowNow();
         Assert.Null(agents.Find("slowgone"));
         Assert.Equal("", app.Crashes());

@@ -55,8 +55,18 @@ public class AutoSyncTests
     {
         var first = machines.Mac.Round().State;
         if (first.Kind == SyncKind.Synced) return;
+        // a git ended for taking too long dies mid-write and leaves its lock files (WOR-0334); the stand-in has no round of
+        // its own clearing them as the app's does, so they go before it tries again (WOR-0462)
+        ClearLocks(machines.Mac.Darg);
         var second = machines.Mac.Round().State;
         Assert.True(second.Kind == SyncKind.Synced, $"the Mac's round ended {first.Kind} ({first.Text}), and again {second.Kind} ({second.Text}); {LocksIn(machines.Mac.Darg)}");
+    }
+
+    static void ClearLocks(string folder)
+    {
+        if (SyncLock.FileFor(folder) is not { } mark || Path.GetDirectoryName(mark) is not { } gitDir || !Directory.Exists(gitDir)) return;
+        foreach (var f in Directory.EnumerateFiles(gitDir, "*.lock").Where(f => Path.GetFileName(f) != Path.GetFileName(mark)))
+            try { File.Delete(f); } catch (IOException) { }
     }
 
     /// <summary>The lock files in a .darg worktree's own git folder with their write times, so a failure that names a lock
@@ -137,7 +147,9 @@ public class AutoSyncTests
     public async Task Focus_within_the_minute_of_a_round_starts_none()
     {
         using var app = DargApp.Make();
-        using var s = await Make(app, Never);
+        // the focus is within Gap of the last round whatever the Mac's git costs (a minute passed under load, which made it a
+        // focus past the gap that rightly starts a round, WOR-0462), and no timer round comes meanwhile
+        using var s = await Make(app, [("DARG_SYNC_GAP_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600")]);
         await s.Opened();
         var rounds = s.Target.Rounds;
         s.MacMoves("In Progress");

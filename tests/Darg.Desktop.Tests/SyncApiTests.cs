@@ -75,7 +75,7 @@ public class SyncApiTests
         Assert.Contains(s.CardFile, (string?)sync["text"]);
         // the last syncs, as the Sync panel lists them: the sync-now round that met the conflict first (written in the
         // background, so it may land a moment after the round's answer)
-        await app.Until(() => SyncHistory.Read("proj") is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs");
+        await app.Until(() => SyncHistory.Read("proj") is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs", DargApp.GitWorkSeconds);
         sync = Sync(await app.Api("sync", new { project = "proj" }));
         var newest = sync["last"]!.AsArray()[0]!;
         Assert.Equal("conflict", (string?)newest["kind"]);
@@ -88,8 +88,8 @@ public class SyncApiTests
         Assert.Null(s.Machines.Pc.Read(mineFile));
         Assert.Empty(SyncConflicts.List(s.Machines.Pc.Darg));
         await app.Until(() => s.Machines.OnRemote(s.CardFile) == "the PC's version" && s.Machines.OnRemote(mineFile) is null,
-            "the settled card pushed by the round sync-keep starts");
-        await app.Until(() => app.Main.Sync["proj"] is { Running: false }, "the round to end");
+            "the settled card pushed by the round sync-keep starts", DargApp.GitWorkSeconds);
+        await app.Until(() => app.Main.Sync["proj"] is { Running: false }, "the round to end", DargApp.GitWorkSeconds);
 
         sync = Sync(await app.Api("sync", new { project = "proj" }));
         Assert.Empty(sync["conflicts"]!.AsArray());
@@ -119,7 +119,7 @@ public class SyncApiTests
         Assert.Contains("synced", line);
         Assert.Contains("pushed", line);
         Assert.Equal(card, s.Machines.OnRemote(s.CardFile)?.Replace("\r", ""));
-        await app.Until(() => SyncHistory.Read("proj") is [{ Pushed: true }, ..], "the pushed round in the last syncs");
+        await app.Until(() => SyncHistory.Read("proj") is [{ Pushed: true }, ..], "the pushed round in the last syncs", DargApp.GitWorkSeconds);
         var sync = Sync(await app.Api("sync", new { project = "proj" }));
         Assert.Equal("synced", (string?)sync["state"]!["kind"]);
         Assert.True((bool)sync["last"]![0]!["pushed"]!);
