@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>One role in a flow: its name and its brief. A checking stage (QA) ends with a verdict, and on
 /// a fail the flow goes back to <see cref="SendsBackTo"/> with its report.</summary>

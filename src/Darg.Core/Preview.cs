@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>A project's live preview: the dev server that serves it and where it answers. Set in
 /// instance.json as "preview"; when not set, a repo with a package.json "dev" script is used.</summary>

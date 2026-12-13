@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Where a project's things are, for renumbering a card (MER-0007): its <c>.darg</c> (boards in <c>tasks/</c>,
 /// <c>notes/</c>, <c>reports/</c>, <c>mistakes/</c>, <c>agents/</c>, <c>queues.json</c>), its code repos (where the card's

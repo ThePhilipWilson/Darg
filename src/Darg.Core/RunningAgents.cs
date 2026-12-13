@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>One agent that was running (WOR-0259): enough to say what it was and to start it again when its own record is
 /// gone (a task agent's record goes once it stops, WOR-0183), kept in <see cref="RunningAgents"/>.</summary>

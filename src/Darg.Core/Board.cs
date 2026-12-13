@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A card: one markdown file in the board's items folder.</summary>
 public sealed record Card(string Id, string Title, string Status, string Priority, string Type,

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>The machine's commit charge (WOR-0294): the share of what Windows can commit that is committed. A live agent's
 /// claude.exe is about 0.5 GB of commit whatever it does (WOR-0292), and running out of commit bluescreened the PC on

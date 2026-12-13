@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>What the process did over the last minute (WOR-0161), as one line in perf.log beside stalls.log: CPU,
 /// memory, garbage collection, the thread pool, how long the UI thread was held, and every top-level

@@ -1,3 +1,4 @@
+using Span = Avalonia.Controls.Documents.Span;
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;

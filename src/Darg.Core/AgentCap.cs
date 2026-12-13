@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A project's cap on agents at work at once (WOR-0245, <see cref="ProjectConfig.MaxAgents"/>). A new agent of the
 /// project (a card's work, rework, QA or Improve agent, a queue's next card, a flow's stage, a chat, a planner) starts only

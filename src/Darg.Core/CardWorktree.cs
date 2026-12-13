@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Removing a card agent's worktree once its card is done (WOR-0276). Each holds a build of its own (about 1.5 GB), and
 /// they were never removed, so 126 piled up past 100 GB. A worktree goes only when it is safe: no uncommitted change (ignored

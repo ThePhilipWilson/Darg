@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Pictures sent with a message to an agent (WOR-0400): pasted, picked or dropped into its send box. Each is
 /// named in the message's text on a line of its own, <c>[image: path]</c>, so the message carries them wherever it goes

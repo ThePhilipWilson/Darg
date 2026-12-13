@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A process Windows couldn't start, or keep, for want of memory (WOR-0395). With the machine's commit charge at
 /// its limit (several test suites and agents at once), a start fails in one of these ways, measured 2026-12-07 with 250

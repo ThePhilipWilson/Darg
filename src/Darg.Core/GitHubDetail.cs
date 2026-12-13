@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 public enum HubPartKind { Markdown, Lines, Log, Diff }
 

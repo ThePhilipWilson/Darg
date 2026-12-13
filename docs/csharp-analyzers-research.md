@@ -8,7 +8,7 @@ What would enforce WOR-0479's rule (anything called from outside a feature's sco
 
 1. **Keep `Microsoft.CodeAnalysis.BannedApiAnalyzers`** (already adopted by WOR-0479). It is the right core: it works on .NET 10, its analyzer time on Darg.Core is about a second, and it expresses "this API is the outside" exactly. It cannot say anything about *how* code is shaped, which is where the remaining gaps are.
 2. **Add a small custom analyzer** (`SeamAnalyzers`, trialled here, 79 lines) for the two rules nothing off the shelf expresses: **SEAM001**, a static field or property a test can swap (31 sites today, 18 in Core and 13 in Desktop), and **SEAM002**, `new` of an adapter outside the composition root (0 sites today, because no adapter is marked yet). The built-in and third-party "visible static field" rules find 1 of the 31 (CA2211) to 10 (Sonar S2223). Follow-up: WOR-0485.
-3. **Add architecture tests with ArchUnitNET** (not NetArchTest, which has had no release since 2021), starting with the one rule that is already clean: Darg.Core never depends on Darg.Desktop. Rules by feature need features to have namespaces first: **all 156 files of Darg.Core are in the one namespace `Darg.Core`**. Follow-up: WOR-0486.
+3. **Add architecture tests with ArchUnitNET** (not NetArchTest, which has had no release since 2021), starting with the one rule that is already clean: Darg.Core never depends on Darg.Desktop. Rules by feature needed features to have namespaces first, which they now have (WOR-0486): Darg.Core is `Darg.Core.Agents`, `Boards`, `Git`, `Planning`, `Platform`, `Projects`, `Remote` and `Sync`, and `ArchitectureTests` (Core tests) holds the layer rule, the feature-to-feature baseline (which may only shrink) and the adapter rule, all on one `Lazy<Architecture>`.
 4. **Adopt the two test-side helpers**: `FakeTimeProvider` and `System.IO.Abstractions.TestingHelpers` (`MockFileSystem`). Both run on .NET 10; a contract test over `MockFileSystem` and the real `FileSystem` passed on the first run that compiled.
 5. **Do not adopt** StyleCop.Analyzers (29,105 warnings), the whole of Meziantou (2,256), Sonar (1,180), `AnalysisMode=All` (2,311), or Roslynator (89, 83 of them one rule). Cherry-picking single rules from them is fine; the entries below say which are real.
 6. **Do not use `-warnaserror` / `TreatWarningsAsErrors`.** Darg already has 18 compiler warnings, so a blanket switch fails the build today. Per-rule severity in `.editorconfig` (what WOR-0479 does) is the right tool.
@@ -164,7 +164,7 @@ Both ran on the real assemblies on .NET 10 (a throwaway test project referencing
 | Each interface has one real adapter, a fake and a contract test | **Nothing** | A reflection test over a marker attribute (every marked interface has an abstract contract test class with two subclasses) is about 30 lines and needs no library. Not tried. |
 | Each behaviour is tested once, at the level that owns it | **Nothing** | Review only. No tool measures whether a window test repeats a feature test. |
 | The composition root builds the real adapters; nothing else uses `new` on one | **Nothing** | SEAM002 (needs the markers), or an ArchUnitNET rule "only the root depends on adapter types" (needs adapters findable by marker, since folder and namespace do not match here). |
-| Any other feature's internals | **Nothing** | Needs a namespace per feature first (WOR-0486), then an ArchUnitNET rule. `internal` stops at the assembly, and Core is one assembly. |
+| Any other feature's internals | `ArchitectureTests.A_feature_uses_another_feature_only_as_the_baseline_allows` (WOR-0486) | A feature reaching another feature's types fails unless the edge is in `Allowed`; an edge nothing uses fails too, so the baseline only goes down. `internal` stops at the assembly, and Core is one assembly, so the namespace is the scope. |
 | An adapter is the only place the outside is touched | `.editorconfig` exempts `Adapters/`, nothing checks the adapter holds no logic | Not automatable. |
 
 ## Rule-by-rule triage (WOR-0487)
@@ -228,8 +228,8 @@ Worth acting on from the reading, none fixed here: `NotesViewModel` seeds each n
 ## Follow-ups made from this card
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.
-- WOR-0486: give each Darg.Core feature its own namespace so architecture tests can name its scope.
 - WOR-0487: this triage; WOR-0488 and WOR-0489 turn the kept rules on and burn them down.
+- WOR-0486 (done): each Darg.Core feature has its own namespace; the architecture tests are in `tests/Darg.Core.Tests/ArchitectureTests.cs`.
 
 ## Reproduce
 

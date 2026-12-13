@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>The machine that last ran a saved agent (AGE-0006): its stable id (<see cref="Machines.This"/>), its name and
 /// its operating system (<c>windows</c>, <c>mac</c> or <c>linux</c>), so the other machine can say where it runs.</summary>

@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>File and folder names Darg makes from free text (story names, agent and project ids).</summary>
 public static class FileNames

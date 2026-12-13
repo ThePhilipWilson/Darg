@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>One install's settings: which projects it includes. Each instance has its own folder and
 /// sees nothing of any other (the work PC's instance knows nothing of home's).</summary>
@@ -216,7 +216,7 @@ public sealed class ProjectConfig
     /// <summary>The dev server the Preview section shows; when not set, one is looked for in the repos.</summary>
     public PreviewConfig? Preview { get; set; }
     /// <summary>Commit and push rules per folder (a repo, or the vault the boards are in): folder to
-    /// "push", "commit", "ask" or "never" (<see cref="Core.Commits"/>). A folder with no rule is never committed
+    /// "push", "commit", "ask" or "never" (<see cref="Core.Projects.Commits"/>). A folder with no rule is never committed
     /// by Fettle; a card agent there follows the repo's own CLAUDE.md.</summary>
     public Dictionary<string, string>? Commits { get; set; }
     /// <summary>Favour Sonnet (WOR-0289, <see cref="ModelProfiles.ByBias"/>): the automatic model pick holds the project's agents

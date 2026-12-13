@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>How loaded the machine is, as words for stalls.log (WOR-0301): the commit charge and free memory
 /// (GetPerformanceInfo), pages read in from disk per second (hard faults: a trimmed or paged-out process waits on

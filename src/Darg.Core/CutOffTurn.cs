@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A work or rework agent cut off mid-turn by Darg closing, crashing or updating (WOR-0221) carries on by itself
 /// when Darg opens again, as long as its card is still being worked: in its board's working column (In Progress, else the

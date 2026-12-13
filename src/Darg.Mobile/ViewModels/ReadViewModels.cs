@@ -263,7 +263,7 @@ public abstract partial class ReadPageViewModel(ShellViewModel shell, string pro
     public virtual Uri? Follow(string target)
     {
         if (IsWeb(target) && Uri.TryCreate(target, UriKind.Absolute, out var web)) return web;
-        Say(Core.CardLinks.IdOf(target) is { } card ? $"{card} is a card: find it on the Board." : $"{Shown(target)} opens on the PC only.");
+        Say(Core.Boards.CardLinks.IdOf(target) is { } card ? $"{card} is a card: find it on the Board." : $"{Shown(target)} opens on the PC only.");
         return null;
     }
 

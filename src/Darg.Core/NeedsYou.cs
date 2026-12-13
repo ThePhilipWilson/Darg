@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>What a <see cref="NeedsYouItem"/> waits on: an agent's AskUserQuestion, an agent's ask to use a tool, or a
 /// card in For Human Attention with its decision.</summary>

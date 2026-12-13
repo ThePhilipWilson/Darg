@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Image files a tool's input or output mentions: what a generator saved, a script printed, an
 /// upscale wrote. Finds absolute paths (Windows or Unix, plain or JSON-escaped) and relative ones (taken

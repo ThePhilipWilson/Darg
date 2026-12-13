@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>A basic flow works on code and docs; an art flow makes pictures with the local image tools.</summary>
 public enum FlowKind { Basic, Art }

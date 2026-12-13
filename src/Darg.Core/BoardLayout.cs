@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>One list of a board as the phone shows it (AND-0004): its id in board.json (backlog, a column id, completed),
 /// its name, what kind of list it is (<see cref="BoardLayouts.Kinds"/>, or "" for a plain column) and its cards in order.</summary>

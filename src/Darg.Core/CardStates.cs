@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Where a card stands, beyond its column (WOR-0214): what the board's split view sorts a column's cards into,
 /// a narrow sub-column per state. In the order the sub-columns are drawn, left to right.</summary>

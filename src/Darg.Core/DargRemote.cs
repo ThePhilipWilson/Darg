@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>Where a repo's <c>darg</c> branch is pushed (the .darg-on-its-own-branch plan's "Where it pushes"),
 /// decided once per round by <see cref="For"/>: a repo with no remote commits only; a private GitHub repo pushes to origin;

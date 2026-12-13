@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>What kind of thing won't reach the other machine (the leaving check, docs/design/leaving-check.md).</summary>
 public enum LeavingKind

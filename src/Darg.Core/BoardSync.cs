@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A card this machine made that the other machine also numbered (MER-0006): <see cref="Id"/> is the id both
 /// sides use, <see cref="NewId"/> the one this machine's card is to take (past the highest on either side), and

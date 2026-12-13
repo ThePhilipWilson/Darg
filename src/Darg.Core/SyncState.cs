@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>Where a synced folder stands after a round (AUT-0003), as the footer and the Sync panel read it.</summary>
 public enum SyncKind

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>A live copy of Darg (WOR-0126): started by tools/live.ps1, it runs under <c>dotnet watch</c>
 /// from a worktree of its own (<see cref="Tree"/>, detached at <see cref="Branch"/>), so pulling the branch's

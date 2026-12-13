@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Paths in a saved agent written so either machine can read them (AGE-0001): a path under one of this
 /// machine's roots is stored as a token plus the rest (<c>{repo:Darg}/docs/design/x.md</c>, <c>{darg}/reports</c>,

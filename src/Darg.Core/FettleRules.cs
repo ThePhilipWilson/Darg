@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Rules in Fettle's briefing that are worth testing on their own (WOR-0132).</summary>
 public static class FettleRules

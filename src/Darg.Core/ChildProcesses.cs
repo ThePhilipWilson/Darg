@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Makes every process Darg starts (agents, terminals and their children) end when
 /// Darg ends, however it ends: closed, killed or crashed. Without it a killed Darg leaves

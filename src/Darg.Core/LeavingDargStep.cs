@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>What the leaving check's <c>.darg</c> push did: whether the branch reached its remote, a sentence for the status
 /// line (why nothing was pushed, or how the push went), and <c>.darg</c> read again afterwards, so the findings that are left

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Restart Darg, or rebuild it from its repo and restart into the new build.
 ///

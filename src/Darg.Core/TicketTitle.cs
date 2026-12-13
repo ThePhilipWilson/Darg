@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A title for a card made from a post-it, written by Claude Haiku after the card exists (WOR-0082).
 /// The card is made at once with <see cref="NoteStore.TicketText"/>'s title, which loses no words; Haiku then

@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>Something an API command can't do with what it was given (a project or card that isn't there, a
 /// missing argument): the caller gets the message back with a 400, so it can correct itself.</summary>

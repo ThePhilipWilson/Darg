@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>The board's column for cards that need the person to decide (WOR-0092): one named for attention, or
 /// "needs phil/me/you". Not the last column (that is done).</summary>

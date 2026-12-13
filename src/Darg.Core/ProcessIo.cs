@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>One process's I/O counters at a moment: bytes read and written by its I/O calls (to disk, and to
 /// network and devices too, as Windows counts them) and the page faults it had to read in from disk.</summary>

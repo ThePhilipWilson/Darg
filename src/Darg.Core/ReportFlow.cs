@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Which cards have just entered the attention, QA or done column of one board folder, between one read of it
 /// and the next (WOR-0092, WOR-0102), whoever moved them: a drag, an agent editing the card and board.json, a QA check.

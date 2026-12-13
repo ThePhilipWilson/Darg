@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>A saved command in project.json: <see cref="Os"/> ("windows", "mac") limits it to one OS, none runs everywhere.</summary>
 public sealed class ProjectCommand

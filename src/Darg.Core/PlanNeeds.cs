@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>What one thing waiting on the person in a plan is (WOR-0200).</summary>
 public enum PlanNeedKind

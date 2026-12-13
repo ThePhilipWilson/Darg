@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>One thing in the Context section (WOR-0145): a file Claude reads, or text Darg adds, with the group it is listed under.
 /// <see cref="Path"/> is empty for text made up on the spot; <see cref="Text"/> is set for that only.</summary>

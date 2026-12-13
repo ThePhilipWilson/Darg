@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>Where the person was last: a project and its section (PER-0005), the machine it was on and when.</summary>
 public sealed record LastOpen(

@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>A place in the app: a project's tab, a section of it, and what's open there (a doc, an agent,
 /// an artifact), or null for the section with nothing in particular open.</summary>

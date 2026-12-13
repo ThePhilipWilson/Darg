@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>Where a link clicked in a doc goes.</summary>
 public abstract record DocLink

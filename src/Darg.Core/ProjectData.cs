@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>Where a project's working files live (WOR-0144): reports, mistakes, artifacts, its own flows, and the
 /// board and notes Darg made, all in a <c>.darg</c> folder at the top of the project's first repo that is on this

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>Fettle from the phone (AND-0007): what the phone app and the desktop's fettle-* API commands share.
 /// The phone is a thin client (docs/ANDROID.md): it sends what Philip said and what it is showing, and reads the

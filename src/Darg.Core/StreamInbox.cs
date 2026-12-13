@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Carries a session's events from its reading thread to the UI thread, in the order they were read (WOR-0234).
 /// Every event but streamed text is posted at once, as before; streamed text (<see cref="AssistantDelta"/>, a few

@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Mobile.ViewModels"
-             xmlns:core="using:Darg.Core"
+             xmlns:corePlatform="using:Darg.Core.Platform"
              x:Class="Darg.Mobile.Views.ConnectView"
              x:DataType="vm:ConnectViewModel">
   <ScrollViewer>
@@ -34,7 +34,7 @@
           <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
         </ListBox.ItemsPanel>
         <ListBox.ItemTemplate>
-          <DataTemplate DataType="core:Theme">
+          <DataTemplate DataType="corePlatform:Theme">
             <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Name}"/>
           </DataTemplate>
         </ListBox.ItemTemplate>

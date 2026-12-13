@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>A look for the whole app: every colour the views name by key (<c>Bg</c>, <c>Accent</c>,
 /// <c>Panel</c>…), whether Fluent's own controls draw light or dark beneath it, and the glyph beside
@@ -126,7 +126,7 @@ public static class Themes
 /// instance's <c>synced/</c> folder (<see cref="SyncedFolder"/>), not instance.json: kept apart from that file, which people and Fettle edit, as <see cref="LastProject"/> is.</summary>
 public sealed class AppSettings
 {
-    [JsonPropertyName("theme")] public string Theme { get; set; } = Darg.Core.Themes.Dark.Id;
+    [JsonPropertyName("theme")] public string Theme { get; set; } = Darg.Core.Platform.Themes.Dark.Id;
     /// <summary>The header's Optimise tokens toggle (<see cref="TokenSaver"/>).</summary>
     [JsonPropertyName("optimiseTokens")] public bool OptimiseTokens { get; set; }
 

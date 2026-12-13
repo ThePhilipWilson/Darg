@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>How attaching a repo's <c>.darg</c> went (DAR-0002): whether it is on the <c>darg</c> branch now, a line saying
 /// what happened or why not, and what the bring-in did with this machine's files: moved in (the branch didn't have them),

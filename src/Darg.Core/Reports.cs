@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>What a card agent filed when it finished: the card, what was asked, what it did, and the commits.</summary>
 /// <param name="File">The report's file (its name is its id: date, time and card).</param>

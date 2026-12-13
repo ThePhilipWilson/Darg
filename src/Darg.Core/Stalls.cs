@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Watches the UI thread for stalls (WOR-0076). A heartbeat on the UI thread calls <see cref="Beat"/>
 /// every <see cref="Interval"/>; a gap over <see cref="Threshold"/> means the thread was held that long (no input,

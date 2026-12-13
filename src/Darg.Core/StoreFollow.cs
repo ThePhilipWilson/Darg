@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A saved agent as the list holds it, for <see cref="StoreFollow.Diff"/>: its id, whether it is live here (a
 /// session open, at work, waiting to start, or set to carry on after a usage reset), the <see cref="AgentRecord.Updated"/>

@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>An HTML page an agent made to show something richer than text (a review, a picker, a
 /// comparison). Kept on this machine, never in anyone's cloud: one folder per agent under the project's

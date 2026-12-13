@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>Where Setup clones a repo that isn't on this machine (PER-0004; the plan's clone-location Question, Philip,
 /// 2026-11-24): beside the project's other repos when any is here, else in a clone folder set once per machine, asked for at

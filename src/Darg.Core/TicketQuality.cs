@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>How ready a card is to be picked up cold (WOR-0156): a star out of 3 beside its id, a point each for
 /// saying what's wanted, where it lives and when it's done, the three things Improve (<see cref="CardImprover"/>)

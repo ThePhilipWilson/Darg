@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>What happened while the person was away (WOR-0468): routine "finished" notices are held rather than toasted
 /// one by one, and everything that happened (finished, needs you, failed) is told as one line per project when they come

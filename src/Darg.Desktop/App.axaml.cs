@@ -12,7 +12,7 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         // settings.json and the rest into the instance's synced/ first (PER-0001), so the theme read next is the one kept
-        try { Darg.Core.SyncedFolder.MigrateEarly(); } catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { }
+        try { Darg.Core.Sync.SyncedFolder.MigrateEarly(); } catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { }
         // the theme picked in Settings, before any view asks for a colour
         ThemeManager.ApplySaved();
     }
@@ -25,7 +25,7 @@ public partial class App : Application
         {
             try
             {
-                var log = System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "crash.log");
+                var log = System.IO.Path.Combine(Darg.Core.Projects.InstanceConfig.Folder(), "crash.log");
                 System.IO.File.AppendAllText(log, $"--- {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e.Exception}\n\n");
             }
             catch (System.Exception) { }
@@ -34,23 +34,23 @@ public partial class App : Application
         // a heartbeat on the UI thread: any gap over 200 ms (a freeze) goes to stalls.log with what ran in it (WOR-0076).
         // Only when nothing set it first: the integration tests' Sandbox points it (and perf.log) into its run folder before
         // the app starts, so a test run never writes into the real instance's logs (WOR-0341)
-        try { Darg.Core.StallWatch.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "stalls.log"); }
+        try { Darg.Core.Platform.StallWatch.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.Projects.InstanceConfig.Folder(), "stalls.log"); }
         catch (System.Exception) { }
         // DARG_STALL_MS: a lower threshold, to look at smaller hitches
         if (int.TryParse(System.Environment.GetEnvironmentVariable("DARG_STALL_MS"), out var ms) && ms > 0)
-            Darg.Core.StallWatch.Shared.Threshold = System.TimeSpan.FromMilliseconds(ms);
+            Darg.Core.Platform.StallWatch.Shared.Threshold = System.TimeSpan.FromMilliseconds(ms);
         // a stall held past a second says how loaded the machine was (commit, page reads, each disk's queue), so one with no stack still says whether memory or the drive held it (WOR-0301)
-        Darg.Core.StallWatch.Shared.Machine = () => Darg.Core.MachineLoad.Reader();
-        new Avalonia.Threading.DispatcherTimer(Darg.Core.StallWatch.Shared.Interval, Avalonia.Threading.DispatcherPriority.Input,
-            (_, _) => Darg.Core.StallWatch.Shared.Beat()).Start();
+        Darg.Core.Platform.StallWatch.Shared.Machine = () => Darg.Core.Platform.MachineLoad.Reader();
+        new Avalonia.Threading.DispatcherTimer(Darg.Core.Platform.StallWatch.Shared.Interval, Avalonia.Threading.DispatcherPriority.Input,
+            (_, _) => Darg.Core.Platform.StallWatch.Shared.Beat()).Start();
         // held over a second: the UI thread's stack goes under the stall in stalls.log; and once a minute, what the
         // app was busy with (CPU, memory, GC, sections, file watchers, API calls) goes to perf.log (WOR-0161)
         UiStacks.Start();
-        try { Darg.Core.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.InstanceConfig.Folder(), "perf.log"); }
+        try { Darg.Core.Platform.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.Projects.InstanceConfig.Folder(), "perf.log"); }
         catch (System.Exception) { }
         var perfEvery = int.TryParse(System.Environment.GetEnvironmentVariable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
-        Darg.Core.PerfLog.Shared.Tick();
-        _perfTimer = new System.Threading.Timer(_ => Darg.Core.PerfLog.Shared.Tick(), null,
+        Darg.Core.Platform.PerfLog.Shared.Tick();
+        _perfTimer = new System.Threading.Timer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,
             System.TimeSpan.FromSeconds(perfEvery), System.TimeSpan.FromSeconds(perfEvery));
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

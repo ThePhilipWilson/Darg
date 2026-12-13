@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>Keeping the settings repo synced (PER-0009, plan <c>docs/design/per-user-settings-sync.md</c>): once
 /// <see cref="SettingsRepo.Connect"/> has made <c>synced/</c> a clone, each round is the Auto-sync engine's

@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A named queue of a project's cards (WOR-0212): Darg works them one at a time, in order, starting an agent on
 /// the next (as Work on does) once the one before has finished. A project has as many as it likes, each with its own name,

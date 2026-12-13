@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Short titles for chats: what the chat is about in a few words, so a list of them reads
 /// like a list of jobs rather than of times.</summary>

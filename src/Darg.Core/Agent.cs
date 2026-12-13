@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>What an agent's session says, parsed from Claude Code's stream-json output.</summary>
 public abstract record AgentEvent;

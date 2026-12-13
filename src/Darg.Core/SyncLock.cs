@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>The sync lock (AUT-0003): a file in a synced worktree's own git folder (<c>.git/worktrees/&lt;name&gt;/</c>, or
 /// <c>.git</c> for a plain repo), so it is never committed, and the installed, live and debug copies of Darg on one machine

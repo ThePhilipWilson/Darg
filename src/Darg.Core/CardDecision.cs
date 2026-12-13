@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>What a decision option does when the person picks it (WOR-0124): the answer goes to the agent (the
 /// default, for choices only the agent can act on), the card goes to done, it is sent back as with QA notes, or it

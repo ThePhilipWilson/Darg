@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A board per story (WOR-0087). A project's boards are its stories, with one inbox board where new cards
 /// land: the default board set from a tab's menu (<see cref="DefaultBoard"/>, WOR-0219), else one named Inbox, Main or

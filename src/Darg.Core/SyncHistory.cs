@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>One sync round as this machine ran it (AUT-0007, the Sync panel's last syncs): when it ended, the state it ended in
 /// (its words and reason), what came in (the files the merge changed, counted by kind: "2 cards, 1 report"), what went out

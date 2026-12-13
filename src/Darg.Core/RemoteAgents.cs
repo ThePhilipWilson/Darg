@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>One call to the desktop's Darg API from somewhere else (the phone, AND-0005): a command and its arguments
 /// in, its JSON answer out. A refused call throws, with a message fit to show as it is. The phone's client

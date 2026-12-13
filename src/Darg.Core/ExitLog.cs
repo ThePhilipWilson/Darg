@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>How each run of Darg began and ended, a line each, in <c>exits.log</c> beside crash.log (WOR-0258).
 ///

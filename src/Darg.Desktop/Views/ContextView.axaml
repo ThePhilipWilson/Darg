@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Desktop.ViewModels"
-             xmlns:core="using:Darg.Core"
+             xmlns:coreAgents="using:Darg.Core.Agents"
              xmlns:views="using:Darg.Desktop.Views"
              x:Class="Darg.Desktop.Views.ContextView"
              x:DataType="vm:ContextViewModel">
@@ -33,7 +33,7 @@
         <TextBlock DockPanel.Dock="Top" Text="What agents start with" Classes="dim small" Margin="12,10,12,4"/>
         <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="Context files">
           <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="core:ContextItem">
+            <DataTemplate x:DataType="coreAgents:ContextItem">
               <StackPanel AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Path}">
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Text="{Binding Group}" Classes="dim small"/>

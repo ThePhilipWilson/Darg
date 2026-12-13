@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>One repo of a project in <c>synced/projects.json</c>: its folder's name and its <c>origin</c> URL, never a path.</summary>
 public sealed class SyncedRepo

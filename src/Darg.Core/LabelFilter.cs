@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Filtering by labels (or tags): every "must" label has to be there (AND), and if any "any"
 /// labels are picked, at least one of those has to be there too (OR). Nothing picked keeps everything.</summary>

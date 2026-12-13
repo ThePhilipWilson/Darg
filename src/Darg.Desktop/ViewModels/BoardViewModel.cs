@@ -192,7 +192,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var busy = BoardStore.List(_project.Boards)
             .SelectMany(b => BoardStore.ReadCards(Path.Combine(_project.Boards, b)))
             .Where(c => AgentFor?.Invoke(c.Id) is not null).Select(c => c.Id).ToList();
-        StartAgent(SortPrompt(_project.Name, _project.Boards, BoardStore.List(_project.Boards), busy, hint, Core.Commits.For(_project, _project.Boards), Root._defaultBoard),
+        StartAgent(SortPrompt(_project.Name, _project.Boards, BoardStore.List(_project.Boards), busy, hint, Core.Projects.Commits.For(_project, _project.Boards), Root._defaultBoard),
             _project.Boards, $"Sort {_project.Name}'s cards into boards", []);
         Maker = null;
     }
@@ -212,7 +212,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var planFiles = PlanStore.FolderFor(_project) is { } pf
             ? PlanStore.List(pf).Where(p => cards.Any(c => PlanRules.PlanOf([p], c.Id) is not null)).Select(p => p.File).ToList() : [];
         StartAgent(Stories.Prompt(_project.Name, folder, done, cards, inColumn.Where(c => c.IsStory).ToList(), busy, stories, reports,
-                _project.ExistingRepos(), Core.Commits.For(_project, folder), stories is null ? null : Core.Commits.For(_project, stories), planFiles),
+                _project.ExistingRepos(), Core.Projects.Commits.For(_project, folder), stories is null ? null : Core.Projects.Commits.For(_project, stories), planFiles),
             folder, $"Wrap up {_project.Name}'s {done.Name} into stories", stories is null ? [] : [_project.Docs!]);
     }
 
@@ -245,7 +245,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             "it belongs in: the column whose name matches its Status, else backlog (then set its Status line to Backlog).",
             "   - Don't renumber, rename or delete any card. If a board ends up empty, leave it and say so; I'll decide.",
             "5. When you stop, list the boards and what moved where. Darg shows the changes as you make them. " +
-            (commits is { } rule ? Core.Commits.Describe(rule, boardsFolder) : "Never commit or push."),
+            (commits is { } rule ? Core.Projects.Commits.Describe(rule, boardsFolder) : "Never commit or push."),
         };
         if (busy.Count > 0)
             lines.AddRange(["", $"Agents are working on {string.Join(", ", busy)} right now: leave those cards on the board they're on (their agents hold the file's path)."]);
@@ -2030,7 +2030,7 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
 
     public int All => all;
     /// <summary>A column of its board's own: renamed and removed from its menu. Not on the All board, whose lists are many boards'.</summary>
-    public bool IsColumn => !Board.IsAll && Id is not (Core.Board.Backlog or Core.Board.Completed or Core.Board.Unsorted);
+    public bool IsColumn => !Board.IsAll && Id is not (Core.Boards.Board.Backlog or Core.Boards.Board.Completed or Core.Boards.Board.Unsorted);
     /// <summary>Minimizing is kept in board.json: the All board's lists can't be.</summary>
     public bool CanMinimize => !Board.IsAll;
 
@@ -2301,7 +2301,7 @@ public partial class CardEditor : ObservableObject
     TicketScore ImproveQuality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? []);
     /// <summary>The pictures the description shows (markdown images, files under the board's folder), for a preview under the box.</summary>
     public IReadOnlyList<Avalonia.Media.Imaging.Bitmap> Pictures => _board.Folder is null ? [] :
-        Darg.Core.Pictures.InDescription(_board.Folder, Description).Select(p =>
+        Darg.Core.Platform.Pictures.InDescription(_board.Folder, Description).Select(p =>
         {
             try { using var f = File.OpenRead(p); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720); }
             catch (Exception) { return null; }
@@ -2315,7 +2315,7 @@ public partial class CardEditor : ObservableObject
         if (_board.Folder is null) return;
         try
         {
-            var rel = Darg.Core.Pictures.Add(_board.Folder, path);
+            var rel = Darg.Core.Platform.Pictures.Add(_board.Folder, path);
             Description = (Description.TrimEnd() + $"\n\n![]({rel})").TrimStart();
             Error = "";
         }
@@ -2502,7 +2502,7 @@ public partial class CardEditor : ObservableObject
             Decision = CardDecision.Read(text) is { Valid: true } d ? d : null;
             WhyHere = CardDecision.WhyHere(text);
             if (Decision is not null)
-                DecisionPictures = Darg.Core.Pictures.InDescription(Path.Combine(folder, "items"), text).Select(p =>
+                DecisionPictures = Darg.Core.Platform.Pictures.InDescription(Path.Combine(folder, "items"), text).Select(p =>
                 {
                     try { using var f = File.OpenRead(p); return new DecisionPicture(Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720), p); }
                     catch (Exception) { return null; }

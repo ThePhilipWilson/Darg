@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A post-it: one markdown file, its fields as Obsidian-style properties at the top.</summary>
 public sealed record Note(string Id, string Text, string Column, string Colour, IReadOnlyList<string> Tags,

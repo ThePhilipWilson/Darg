@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Whether a repo is private, as GitHub says (<see cref="GitHub.Visibility"/>). Missing: no such repo the account
 /// can see (a private one it can't see answers the same).</summary>
@@ -22,7 +22,7 @@ public sealed record CardBranchAt(string Repo, string Branch, string? Account, C
 public static class CardTravel
 {
     /// <summary>The remote a public repo's private <c>&lt;repo&gt;-darg</c> repo is added as (the .darg-on-its-own-branch plan).</summary>
-    public const string DargRemote = Darg.Core.DargRemote.Name;
+    public const string DargRemote = Darg.Core.Sync.DargRemote.Name;
 
     /// <summary>What happened, as the transcript says it; an empty <see cref="Note"/> is nothing worth a line (no branch,
     /// nothing new, no remote at all).</summary>

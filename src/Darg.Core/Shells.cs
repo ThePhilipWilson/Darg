@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>A shell a console can run: its name in the menu, the program and the arguments that start it
 /// interactively.</summary>

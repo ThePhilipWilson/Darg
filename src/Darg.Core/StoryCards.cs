@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>One card a story holds: the id named, and the card it is (null when no board of the project has it).</summary>
 public sealed record StoryMember(string Id, BoardCard? Card)

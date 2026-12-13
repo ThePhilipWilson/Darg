@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>What a git call gave back: its exit code (-1 when git wasn't there or ran past its time), what it wrote to
 /// standard output, what it wrote to standard error (or why it never ran), and whether it was ended for running past

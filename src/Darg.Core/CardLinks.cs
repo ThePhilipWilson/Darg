@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Links to board cards in markdown (WOR-0158): <c>[WOR-0158](card:WOR-0158)</c>, which a transcript
 /// (Fettle's, an agent's) or a doc draws as a link that opens the card's panel. Fettle is told to write one for a

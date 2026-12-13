@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>How a file two machines changed differed (AUT-0001), named by the sides as recorded: <c>mine</c> is the machine
 /// that met the conflict, <c>theirs</c> the one it pulled from.</summary>

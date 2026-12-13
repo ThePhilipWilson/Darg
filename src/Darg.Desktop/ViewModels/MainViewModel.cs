@@ -1062,7 +1062,7 @@ public partial class ProjectViewModel : ObservableObject
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config);
         if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview);
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background
         _ = Home.Load();
@@ -1268,7 +1268,7 @@ public partial class ProjectViewModel : ObservableObject
                     .Select(x => x.CardId ?? $"\"{x.Name}\"");
                 var others = alongside.Concat(busy).Where(x => x != card.Id).Distinct().ToList();
                 var repo = Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git")) ? folder : null;
-                var commits = Core.Commits.For(Config, folder) is { } rule ? Core.Commits.Describe(rule, folder) : null;
+                var commits = Core.Projects.Commits.For(Config, folder) is { } rule ? Core.Projects.Commits.Describe(rule, folder) : null;
                 // done and a report when it's sure, the board's QA column when I should look (WOR-0061)
                 var finish = finishWith ?? ReportStore.Rules(Reports!.Folder, card, BoardColumns.Qa(Board.Columns), agentId, AttentionColumn.Find(Board.Columns));
                 // what it waits on, where that is and its newest report, so it builds on their work (WOR-0173)
@@ -1358,7 +1358,7 @@ public partial class ProjectViewModel : ObservableObject
             Board.Improve = (card, file) =>
             {
                 var folder = Path.GetDirectoryName(file)!;
-                var commits = Core.Commits.For(Config, folder) is { } rule ? Core.Commits.Describe(rule, folder) : null;
+                var commits = Core.Projects.Commits.For(Config, folder) is { } rule ? Core.Projects.Commits.Describe(rule, folder) : null;
                 var prompt = CardImprover.Prompt(Name, card, file, CardImprover.NoteFile(Config.NotesFolder(), card.Description), commits);
                 var improver = Agents.Start(prompt, CardFolder(card), cardId: card.Id, name: $"Improve {card.Id} {card.Title}", job: CardJob(card), purpose: AgentPurposes.Improve);
                 // the lock lifts when its turn ends: the board reads its state again
@@ -1416,7 +1416,7 @@ public partial class ProjectViewModel : ObservableObject
             if (found.Done) return (Said: "", Ok: true);
             var folder = Path.Combine(boards, found.Board);
             var to = BoardStore.MoveToDoneWhenFree(folder, cardId, FlowDoneWithin);
-            return (Said: $"moved {cardId} to {(to == Core.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}", Ok: true);
+            return (Said: $"moved {cardId} to {(to == Core.Boards.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}", Ok: true);
         }).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             var (said, ok) = t.IsFaulted

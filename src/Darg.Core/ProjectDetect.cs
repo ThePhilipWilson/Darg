@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>What <see cref="ProjectDetect.FromFolder"/> worked out: the project, a line per finding, and, when the folder's
 /// project.json names a project already here, that project (<see cref="Existing"/>, also <see cref="Project"/>), to select

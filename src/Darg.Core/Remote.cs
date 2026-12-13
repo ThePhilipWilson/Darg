@@ -10,7 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>Phone access to the Darg API (AND-0002): what a paired phone may call, and the pieces of pairing.
 ///

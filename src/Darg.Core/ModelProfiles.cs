@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A named model and effort for a kind of job ("Quick: haiku, low"), and what it's for, in words
 /// Haiku reads when it picks one. <see cref="Hooks"/> false (a <c>Hooks: off</c> line, WOR-0236): its sessions start

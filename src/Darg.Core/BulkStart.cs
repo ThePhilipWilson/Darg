@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>The board's bulk buttons (WOR-0125): ▶ Work All at the top of the working column (and a To Do) starts an agent
 /// on every card in those with none on it, the working column's taking the backlog's cards too (WOR-0218); ✦ Improve All at

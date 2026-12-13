@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>The copy a sync conflict leaves beside a file (auto-sync's "keeping both sides", AUT-0001 / AUT-0002): this
 /// machine's version as <c>&lt;name&gt;.mine&lt;ext&gt;</c> (<c>WOR-0201 - Title.mine.md</c>, <c>wall.mine.json</c>) while the

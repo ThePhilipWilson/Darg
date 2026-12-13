@@ -6,11 +6,11 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Darg.Core;
-using Span = Darg.Core.Span;
+using Span = Darg.Core.Platform.Span;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Draws markdown (Darg.Core.Markdown's blocks) as selectable text: headings, lists,
+/// <summary>Draws markdown (Darg.Core.Platform.Markdown's blocks) as selectable text: headings, lists,
 /// code blocks, quotes, tables and rules, with bold, italic, inline code and links. Code copies in one
 /// click: a code block has a Copy button, and a plain click on inline code copies it, so a command an
 /// agent says to type goes straight to the clipboard.</summary>
@@ -98,7 +98,7 @@ public sealed class MarkdownView : StackPanel
     {
         _builtIn = ThemeManager.Current;
         Children.Clear();
-        foreach (var block in Core.Markdown.Parse(Markdown ?? "")) Children.Add(Draw(block));
+        foreach (var block in Core.Platform.Markdown.Parse(Markdown ?? "")) Children.Add(Draw(block));
     }
 
     Control Draw(MdBlock block) => block switch

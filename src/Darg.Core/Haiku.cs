@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>One quick question to Claude Haiku: one turn, no tools, plain text back. What chat titles and
 /// model-profile picks use.</summary>

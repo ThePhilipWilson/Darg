@@ -55,7 +55,7 @@ public partial class MainWindow : Window
             // what asked the window to close goes to exits.log first, so a close that hangs still says (WOR-0258); the close
             // that follows the push below was asked for already
             if (!_pushed)
-                Darg.Core.ExitLog.Write(Darg.Core.InstanceConfig.Folder(), Darg.Core.ExitLog.Why(_byButton, e.CloseReason.ToString(),
+                Darg.Core.Platform.ExitLog.Write(Darg.Core.Projects.InstanceConfig.Folder(), Darg.Core.Platform.ExitLog.Why(_byButton, e.CloseReason.ToString(),
                     e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front()));
             _byButton = false;
             vm.SaveAll();

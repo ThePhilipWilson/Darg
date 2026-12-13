@@ -51,6 +51,6 @@ public class QuestionPictureTests
     [Fact]
     public void The_briefing_tells_agents_to_give_a_screenshots_path()
     {
-        Assert.Contains("full path of a screenshot", Darg.Core.Decisions.Briefing);
+        Assert.Contains("full path of a screenshot", Darg.Core.Agents.Decisions.Briefing);
     }
 }

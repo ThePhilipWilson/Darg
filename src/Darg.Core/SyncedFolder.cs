@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>The instance's <c>synced/</c> folder (PER-0001, plan <c>docs/design/per-user-settings-sync.md</c>): what is about
 /// the person rather than a project or this machine, which a private settings repo will carry between machines. It holds

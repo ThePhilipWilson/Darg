@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Improve a card (WOR-0073): an agent rounds a thin card out (a note's few words, "improve ticket
 /// button") into one someone could pick up cold: what's wanted, where it lives in the code, what done looks

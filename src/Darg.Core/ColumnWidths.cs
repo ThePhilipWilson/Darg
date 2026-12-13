@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>How much a card's tile shows (WOR-0257), from how wide the tile is: a narrow column's tiles drop the
 /// extras, a wide one's add the description's first lines.</summary>

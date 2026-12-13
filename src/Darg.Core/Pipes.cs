@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Reading and writing a child process's pipes on threads of their own (WOR-0331). On Windows a redirected
 /// process pipe is opened for synchronous I/O, so an awaited <c>ReadLineAsync</c> or <c>ReadToEndAsync</c> on it is a

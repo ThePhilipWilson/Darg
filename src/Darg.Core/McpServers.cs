@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A project's picks of MCP servers (WOR-0208), kept in instance.json as its <c>mcp</c>. <see cref="On"/> holds the
 /// servers the person ticked, each with its definition as it was then, so it still starts once gone from ~/.claude.json;

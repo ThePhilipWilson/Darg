@@ -235,6 +235,6 @@ public sealed partial class OpenFile : ObservableObject
             catch (Exception e) { Why = e.Message; }
             return;
         }
-        (Text, Why) = Core.Repo.Read(FullPath);
+        (Text, Why) = Core.Git.Repo.Read(FullPath);
     }
 }

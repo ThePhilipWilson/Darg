@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>What notifies the person (WOR-0078): an agent needing a decision from them, an AskUserQuestion or a
 /// permission prompt, and a turn that failed (WOR-0469). A turn that finished is listed in the notifications list without a toast;

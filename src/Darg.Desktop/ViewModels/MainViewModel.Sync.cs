@@ -3,7 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
-using SyncNowCore = Darg.Core.SyncNow;
+using SyncNowCore = Darg.Core.Sync.SyncNow;
 
 namespace Darg.Desktop.ViewModels;
 
@@ -140,9 +140,9 @@ public partial class MainViewModel
         var keepArg = a.Need("keep").Trim();
         var keep = keepArg.ToLowerInvariant() switch
         {
-            "theirs" => Darg.Core.SyncKeep.Theirs,
-            "mine" => Darg.Core.SyncKeep.Mine,
-            "done" => Darg.Core.SyncKeep.Done,
+            "theirs" => Darg.Core.Sync.SyncKeep.Theirs,
+            "mine" => Darg.Core.Sync.SyncKeep.Mine,
+            "done" => Darg.Core.Sync.SyncKeep.Done,
             _ => throw new ApiError($"keep is theirs, mine or done, not \"{keepArg}\"."),
         };
         var line = await Task.Run(() =>
@@ -164,10 +164,10 @@ public partial class MainViewModel
             catch (InvalidOperationException e) { throw new ApiError(e.Message); }
             var did = (row.Kind, keep) switch
             {
-                (ConflictKind.TheirsDeleted, Darg.Core.SyncKeep.Theirs) => $"Deleted {row.Path}, as {Side(row.Theirs, "the other machine")} had",
-                (ConflictKind.MineDeleted, Darg.Core.SyncKeep.Mine) => $"Deleted {row.Path}, as {Side(row.Mine, "this machine")} had",
-                (_, Darg.Core.SyncKeep.Theirs) => $"Kept the version of {row.Path} from {Side(row.Theirs, "the other machine")}",
-                (_, Darg.Core.SyncKeep.Mine) => $"Kept the version of {row.Path} from {Side(row.Mine, "this machine")}",
+                (ConflictKind.TheirsDeleted, Darg.Core.Sync.SyncKeep.Theirs) => $"Deleted {row.Path}, as {Side(row.Theirs, "the other machine")} had",
+                (ConflictKind.MineDeleted, Darg.Core.Sync.SyncKeep.Mine) => $"Deleted {row.Path}, as {Side(row.Mine, "this machine")} had",
+                (_, Darg.Core.Sync.SyncKeep.Theirs) => $"Kept the version of {row.Path} from {Side(row.Theirs, "the other machine")}",
+                (_, Darg.Core.Sync.SyncKeep.Mine) => $"Kept the version of {row.Path} from {Side(row.Mine, "this machine")}",
                 _ => $"Kept {row.Path} as it is now",
             };
             return $"{did}, and took the conflict off the record.";

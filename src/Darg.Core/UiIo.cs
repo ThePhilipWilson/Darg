@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Disk work the UI thread has to start but mustn't sit behind (WOR-0279). On 2026-12-04 the real instance's
 /// stalls.log showed the UI thread held 95 s by free-space reads, 86 s by creating one folder, 29 s by writing a 3-line file and

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>One of a card's blockers as things stand: the id it names, the card that id is (null when no board of the
 /// project has it), whether that card has cleared (in QA, done or Completed), and whether waiting on it closes a loop

@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Keeping the installed copy current while the live copy runs (WOR-0260). The live copy (tools/live.ps1) takes
 /// changes as it runs, but the installed one only through ⟳ Update or tools/publish.ps1, so while Philip used the live copy

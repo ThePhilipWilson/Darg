@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A Claude session started ahead of time and kept idle (WOR-0235), so the next new chat's first message goes to
 /// a process that has already started up: node, the person's SessionStart hooks and MCP servers run, and the initialize

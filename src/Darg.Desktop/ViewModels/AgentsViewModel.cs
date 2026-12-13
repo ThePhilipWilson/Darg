@@ -681,7 +681,7 @@ public partial class AgentsViewModel : ObservableObject
         if (a.CardId is not { } id || !Repo.IsGit(a.Cwd)) return null;
         // the boards' last read first (WOR-0325: this ran at every turn's end and read every board)
         var card = CardFromLastRead?.Invoke(id) ?? CardIndex.Find(project.Boards, id)?.Card;
-        return new(a.Cwd, card is null ? id.ToLowerInvariant() : CardBranch.Of(card), project.GitHub, Core.Commits.For(project, a.Cwd));
+        return new(a.Cwd, card is null ? id.ToLowerInvariant() : CardBranch.Of(card), project.GitHub, Core.Projects.Commits.For(project, a.Cwd));
     }
 
     public void SaveAll() { foreach (var a in Agents) a.Save(); }

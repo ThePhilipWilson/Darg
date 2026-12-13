@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Desktop.ViewModels"
-             xmlns:core="using:Darg.Core"
+             xmlns:corePlanning="using:Darg.Core.Planning"
              xmlns:views="using:Darg.Desktop.Views"
              x:Class="Darg.Desktop.Views.FlowsView"
              x:DataType="vm:AgentsViewModel">
@@ -41,7 +41,7 @@
     </Border>
 
     <!-- the picked flow: what it's for and its stages -->
-    <ScrollViewer Grid.Column="1" DataContext="{Binding SelectedFlow}" x:DataType="core:Flow">
+    <ScrollViewer Grid.Column="1" DataContext="{Binding SelectedFlow}" x:DataType="corePlanning:Flow">
       <StackPanel Margin="20,16" Spacing="10" MaxWidth="900" HorizontalAlignment="Left">
         <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
         <TextBlock Classes="dim" Text="{Binding Description}" TextWrapping="Wrap"/>
@@ -49,7 +49,7 @@
         <ItemsControl ItemsSource="{Binding Stages}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="core:FlowStage">
+            <DataTemplate x:DataType="corePlanning:FlowStage">
               <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Padding="12,8">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding Role}" FontWeight="SemiBold"/>

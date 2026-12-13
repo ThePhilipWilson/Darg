@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>A plan for one feature (its cards), or for a whole project (its features).</summary>
 public enum PlanKind { Feature, Project }

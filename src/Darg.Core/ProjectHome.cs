@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>What a project's Home page is made from (WOR-0054): its README, found where people keep one, and
 /// short words for when things happened.</summary>

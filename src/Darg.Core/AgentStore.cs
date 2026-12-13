@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A line of an agent's transcript as saved: what kind it was and what it showed.</summary>
 public sealed class ItemRecord

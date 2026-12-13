@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>A card agent's work as the leaving check reads it: the repo the agent works in (its main checkout) and its
 /// card's branch (<see cref="CardBranch.Of"/>).</summary>

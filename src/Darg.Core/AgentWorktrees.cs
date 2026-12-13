@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A worktree git knows under a repo's <see cref="AgentWorktrees.Folder"/>: its folder, the branch it has checked
 /// out (null when detached) and whether it is locked (<c>git worktree lock</c>).</summary>

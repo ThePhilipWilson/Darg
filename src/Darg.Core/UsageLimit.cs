@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Running out of usage (the 5-hour, session or weekly limit on a subscription): telling a turn that
 /// failed for that from any other error, and when the limit resets. Claude Code says so two ways: a

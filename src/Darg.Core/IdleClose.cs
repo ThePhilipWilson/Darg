@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>How long an agent may sit idle before Darg gives its claude process back (WOR-0209). Each process holds about
 /// 0.5 GB and its MCP servers about 1 GB more (WOR-0207); the agent stays listed and a message resumes it with --resume.

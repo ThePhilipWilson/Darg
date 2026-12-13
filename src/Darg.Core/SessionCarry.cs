@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>An agent's Claude conversation travels with it (AGE-0005): Claude Code keeps it as
 /// <c>&lt;Claude config&gt;/projects/&lt;key of the folder it ran in&gt;/&lt;session id&gt;.jsonl</c>, which no other machine

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>A run of inline text with its styling.</summary>
 public sealed record Span(string Text, bool Bold = false, bool Italic = false, bool Code = false, string? Link = null);

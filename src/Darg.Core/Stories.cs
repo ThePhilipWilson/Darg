@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Wrapping up a board's done column into stories (WOR-0074), so done isn't every card ever finished.
 /// An agent groups the done cards into a few stories (a feature, an area of work), asks, then writes each one

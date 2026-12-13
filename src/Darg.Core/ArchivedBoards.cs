@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Boards put away once their work is done (WOR-0265): out of the Board section's tabs, the All board, Move to
 /// board and Haiku's story placing, listed under Archived instead, from where Restore brings one back. A board's folder

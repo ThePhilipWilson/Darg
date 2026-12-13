@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>claude-draw: the canvas agents ask Philip to sketch or mark up on. Its daemon is shared by
 /// every Claude Code session on the machine (each session's MCP server starts it on first use), so

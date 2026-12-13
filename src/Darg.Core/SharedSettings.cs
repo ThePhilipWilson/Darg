@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>Where a project's settings live (PRO-0005): its own settings (<see cref="ProjectData.SharedKeys"/>) in
 /// <c>.darg/project.json</c> in its first repo, shared with the other machine; the rest (folders, the cap, sync…) in

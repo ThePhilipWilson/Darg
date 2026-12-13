@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Tokens one model used, and what they would cost on the API (WOR-0249). A result line's <c>modelUsage</c>
 /// gives these per model, counted from the start of the claude process (measured on 2.1.326, 2026-11-30: a second turn's

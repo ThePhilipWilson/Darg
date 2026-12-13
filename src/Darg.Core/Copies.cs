@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>How many copies of Darg agents may run at once on this machine (WOR-0170). Agents launch debug builds to
 /// check their work, each about 650 MB with its web view, and one night copies from several QA and card agents ran

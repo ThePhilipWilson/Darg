@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Which branch a card's agent works on, and the git rules it is given. A card gets a new branch
 /// of its own, named for it, unless it says to carry on an existing one (feature work across cards):

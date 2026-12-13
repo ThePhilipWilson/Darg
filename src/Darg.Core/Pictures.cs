@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Pictures on notes and cards. A note's picture is a file in &lt;notes folder&gt;/images named by its
 /// <c>image:</c> property; a card's are markdown images in its description (<c>![](images/x.png)</c>), the files in

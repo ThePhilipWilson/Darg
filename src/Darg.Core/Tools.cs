@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>A local tool Darg talks to: Forge, ComfyUI, Ollama, Pinokio, or any web UI.</summary>
 public sealed class ToolConfig

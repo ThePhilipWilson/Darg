@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>A choice in a plan only the person can make (WOR-0174): shaped like a card's decision, so it reads with
 /// <see cref="CardDecision.Parse"/>. The heading is the question; <see cref="Answer"/> is the text of its

@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Links to agents in markdown (WOR-0287): <c>[0dc007b269](agent:0dc007b269)</c>, which a transcript (Fettle's,
 /// an agent's) draws as a link that opens the agent on the Agents page, as <see cref="CardLinks"/> do for cards. Fettle is

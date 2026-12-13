@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>What a project's sync round did (DAR-0004): the round's result, and the words about where the branch went
 /// (<see cref="DargRemote.Target.Note"/>) when it went nowhere.</summary>

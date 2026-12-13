@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>A project's plugin (HOM-0001): a folder another repo owns, holding a <c>plugin.json</c> and a web page,
 /// that Darg shows as a section on the project's rail. The page talks to the plugin's own command through

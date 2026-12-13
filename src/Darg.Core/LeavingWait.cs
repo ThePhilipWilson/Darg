@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>How a wait for agents' turns to end came out: every turn ended (<see cref="TurnsEnded"/>), the wait gave up at
 /// its limit, or it was stopped (Leave anyway, Stay open). <see cref="Agents"/> are the live agents as the wait last read

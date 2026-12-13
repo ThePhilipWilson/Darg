@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>GitLab for a project, through the glab CLI, read-only: open merge requests, open issues and
 /// recent pipelines, in the same shape as GitHub's so one page shows either. Untested against a live

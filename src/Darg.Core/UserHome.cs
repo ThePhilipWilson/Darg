@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>The person's home folder, where Darg reads what other tools keep in ~/.claude: claude-code-timer's
 /// timings, Claude settings, the user CLAUDE.md, claude-draw's install. One place so the integration tests can

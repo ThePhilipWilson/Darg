@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>What a round is asked to sync: a folder that is a git worktree (or repo) of its own, the branch it is on, the
 /// remote it goes to (null: none, so the round only commits; the <c>.darg</c> feature's <c>DargRemote</c> picks it, never

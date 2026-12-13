@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A column a merge renamed or removed: its id, the name it has now ("" when removed), and the names it had
 /// on either machine or the base that a card's Status may still carry.</summary>

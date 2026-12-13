@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Which shell an agent gets, so it has no reason to start bash, grep, head or tail (WOR-0313, after WOR-0312
 /// named the causes). On Windows Claude Code's Bash tool runs every command as three bash processes (Git's

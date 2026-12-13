@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Waiting out a card file another reader or writer holds for a moment (a board pass reading it, a sync round, an
 /// agent's edit): the write is tried again every <c>every</c> (100 ms) while the failure is a file in use, up to

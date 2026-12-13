@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Cuts a stream of 16 kHz mono samples into spoken phrases for a speech-to-text model (WOR-0118): a phrase
 /// starts when the level rises above the room's noise and ends after a pause. Pure, so it is tested without a mic.</summary>

@@ -206,7 +206,7 @@ public sealed class LeavingCheckTests
     [InlineData("## feature/x...darg/feature/x [behind 1]", "darg/feature/x")]
     [InlineData("## main", null)]
     [InlineData("## No commits yet on main", null)]
-    public void Status_reads_the_upstream(string head, string? upstream) => Assert.Equal(upstream, Darg.Core.Repo.ParseStatus(head + "\0").Upstream);
+    public void Status_reads_the_upstream(string head, string? upstream) => Assert.Equal(upstream, Darg.Core.Git.Repo.ParseStatus(head + "\0").Upstream);
 
     [Fact]
     public void Read_takes_a_real_repo_with_a_remote_and_a_card_branch()
@@ -242,9 +242,9 @@ public sealed class LeavingCheckTests
             Assert.All(findings, f => Assert.False(f.FixableByPush));
 
             Git(pc, "push", "-q", "origin", "lea-0001");
-            Assert.Equal(0, Darg.Core.Repo.Unpushed(pc, "lea-0001"));
-            Assert.Null(Darg.Core.Repo.Unpushed(pc, "no-such-branch"));
-            Assert.Empty(Darg.Core.Repo.Remotes(dir));
+            Assert.Equal(0, Darg.Core.Git.Repo.Unpushed(pc, "lea-0001"));
+            Assert.Null(Darg.Core.Git.Repo.Unpushed(pc, "no-such-branch"));
+            Assert.Empty(Darg.Core.Git.Repo.Remotes(dir));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }

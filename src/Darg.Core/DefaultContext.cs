@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>What a new Claude agent starts with by default, written out so the person can read it: the arguments
 /// Darg adds to every agent, and the CLAUDE.md files Claude Code loads for the agent's folder.</summary>

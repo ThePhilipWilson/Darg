@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Mobile.ViewModels"
-             xmlns:core="using:Darg.Core"
+             xmlns:coreRemote="using:Darg.Core.Remote"
              x:Class="Darg.Mobile.Views.AgentsListView"
              x:DataType="vm:AgentsListViewModel"
              x:Name="Root">
@@ -17,7 +17,7 @@
       <!-- room under the last row for the page's ✦ Fettle button, as the other section lists leave -->
       <ItemsControl ItemsSource="{Binding Agents}" Margin="0,0,0,96">
         <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="core:RemoteAgent">
+          <DataTemplate DataType="coreRemote:RemoteAgent">
             <Button Classes="row" Classes.needs="{Binding NeedsYou}" Command="{Binding #Root.((vm:AgentsListViewModel)DataContext).OpenCommand}"
                     CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
               <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">

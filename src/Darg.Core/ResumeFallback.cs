@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>AGE-0002: a saved agent whose Claude conversation won't resume starts a fresh session from its transcript
 /// instead of failing (design in docs/design/agents-and-fettle-chats-travel.md, When resume fails).

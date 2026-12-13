@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>The private settings repo that carries an instance's <c>synced/</c> folder between machines (PER-0008, plan
 /// <c>docs/design/per-user-settings-sync.md</c>). <see cref="Connect"/> takes the account and the repo name (<see

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>A day's Claude time, as the header's timer shows it (WOR-0069). Active: the time any session was
 /// mid-turn, sessions that overlap counted once, plus the gaps between turns up to the break threshold

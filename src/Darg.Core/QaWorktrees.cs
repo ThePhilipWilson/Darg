@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>QA agents' worktrees (WOR-0277): every QA agent is told to make its worktrees under one folder Darg names,
 /// <c>.claude/worktrees/qa/&lt;agent id&gt;</c> in the card's repo (inside <c>.claude/worktrees/</c>, which agents already

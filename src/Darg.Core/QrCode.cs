@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>A QR code for a line of text (AND-0002: the phone pairing QR), made here rather than with a package:
 /// byte mode, error correction level M, the smallest version (1 to 40) that holds it, and the mask with the lowest

@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>WOR-0425: how stalls.log, perf.log and agents.log roll over. A log past <see cref="Cap"/> is renamed to
 /// <c>name.yyyyMMdd-HHmmss.old.log</c> and a new one starts; rolled files are kept while they are younger than

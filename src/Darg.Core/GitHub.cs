@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>A pull request or issue (a GitLab merge request too). The init-only parts come from GitHub's
 /// GraphQL list and stay empty where a source doesn't give them.</summary>

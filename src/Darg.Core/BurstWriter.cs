@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Writes a file once per burst of changes, from one thread at a time (WOR-0326): <see cref="Ask"/> says something
 /// changed, and the write runs on a thread of its own <see cref="Quiet"/> after the first ask of a burst, taking in every ask made

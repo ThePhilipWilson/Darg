@@ -46,7 +46,7 @@ public partial class BoardViewModel
             else WorkOn(found.Card, found.File, [], false, profile);
             var working = BulkStart.Working(board.Columns);
             var place = BoardStore.PlaceOf(found.Card.Status, board.Columns);
-            if (working is not null && (place == Core.Board.Backlog || place == board.Columns[0].Id) && place != working.Id)
+            if (working is not null && (place == Core.Boards.Board.Backlog || place == board.Columns[0].Id) && place != working.Id)
                 BoardStore.Move(folder, found.Card.Id, working.Id);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return e.Message; }

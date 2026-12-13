@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>A repo of a project that isn't on this machine (PRO-0008): its folder's name, the remote it can be cloned from
 /// (null when nothing says), and the path instance.json gives it here, when it lists one that isn't there.</summary>

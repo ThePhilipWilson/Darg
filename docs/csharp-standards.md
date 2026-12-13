@@ -27,7 +27,7 @@ Feature code:
 
 Each interface has:
 
-1. one real **adapter**, the only code that touches the outside (a file under an `Adapters/` folder);
+1. one real **adapter**, the only code that touches the outside (a file under an `Adapters/` folder, in the namespace `Darg.Core.<Feature>.Adapters`, which `ArchitectureTests.Only_an_adapter_uses_an_adapter` reads: no type outside an `.Adapters` namespace may use one);
 2. a **fake** that tests use;
 3. a **contract test** that runs the same cases against both, so the fake cannot drift from the real thing.
 

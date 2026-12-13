@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Projects;
 
 /// <summary>What an agent may do with git in a folder: commit and push freely, commit only, ask first, or not touch it.</summary>
 public enum CommitRule { Push, Commit, Ask, Never }

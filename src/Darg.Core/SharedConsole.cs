@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>One hidden console for every claude Darg starts (WOR-0327). Started with CreateNoWindow, each claude got a
 /// windowless console of its own, so a conhost.exe each (about 8.5 MB working set, 1.9 MB private: 35 MB at 18 agents).

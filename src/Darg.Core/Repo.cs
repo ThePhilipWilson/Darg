@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>A repo's state as git reports it: branch, how far it is from its upstream, and changed files
 /// (repo-relative path, forward slashes, to the two-letter porcelain code). <see cref="Upstream"/> is the branch it

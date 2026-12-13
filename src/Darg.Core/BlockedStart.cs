@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Blocked cards don't start by themselves (WOR-0173, Philip's pick on 2026-11-20: hold until done): ▶ Work All
 /// and ▶ Work on N leave out a card with an open blocker (<see cref="Blockers.Open"/>) and say so, Work on one blocked card

@@ -194,7 +194,7 @@ public sealed partial class DesignViewModel : ObservableObject
     }
 
     /// <summary>Send the chat's box to the planner. With a part picked, only that part may change: what it changes
-    /// elsewhere is put back when its turn ends (<see cref="Core.Planner.KeepOnly"/>).</summary>
+    /// elsewhere is put back when its turn ends (<see cref="Core.Planning.Planner.KeepOnly"/>).</summary>
     [RelayCommand]
     void AskPlanner()
     {
@@ -209,7 +209,7 @@ public sealed partial class DesignViewModel : ObservableObject
         PlanHold? hold = null;
         if (part is not null)
             try { hold = PlanHold.Start(file, part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var sent = Core.Planner.ChangeMessage(file, part, text);
+        var sent = Core.Planning.Planner.ChangeMessage(file, part, text);
         var agent = Planner;
         if (agent is null)
         {
@@ -1076,7 +1076,7 @@ public sealed partial class PlanCardRow : ObservableObject
             OnBoard = true;
             IsDone = b.Done;
             Column = b.Column + (plan.Board.Length > 0 && !b.Board.Equals(plan.Board, StringComparison.OrdinalIgnoreCase) ? $" · {b.Board}" : "");
-            var open = Core.Blockers.Of(b.Card, index).Where(s => s.Shows).ToList();
+            var open = Core.Boards.Blockers.Of(b.Card, index).Where(s => s.Shows).ToList();
             Blockers = string.Join(", ", open.Select(s => s.Chip));
             BlockerWarning = open.Any(s => s.IsWarning);
             Agent = owner.AgentFor?.Invoke(card.Id) is { } a ? $"✦ {a.StateText}" : "";
@@ -1097,7 +1097,7 @@ public sealed partial class PlanCardRow : ObservableObject
             var waits = refs.Select(b =>
             {
                 if (b.Problem.Length > 0) return b.Problem;
-                if (b.Id is { } id && index.TryGetValue(id, out var bc)) return Core.Blockers.IsCleared(bc) ? null : $"waits on {id}";
+                if (b.Id is { } id && index.TryGetValue(id, out var bc)) return Core.Boards.Blockers.IsCleared(bc) ? null : $"waits on {id}";
                 if (b.Card is { } c) return $"waits on {(c.Made ? c.Id : c.Title)}" + (b.Plan != plan ? $" ({PlanScope.NameOf(b.Plan!)})" : "");
                 return $"waits on {b.Text}";
             }).OfType<string>().ToList();

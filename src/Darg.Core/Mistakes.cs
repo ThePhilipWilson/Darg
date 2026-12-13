@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>One entry in a project's mistake log: a level-3 heading (date and title) and its bullet fields.</summary>
 /// <param name="Body">The entry's markdown below its heading, as written.</param>

@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>WOR-0303: a card agent that leaves part of the work undone makes a backlog card for each leftover through the
 /// Darg API's new-card (the agent's DARG_API), so nothing it chose not to do is lost, and names them in its report;

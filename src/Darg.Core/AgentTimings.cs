@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>One agent session's clock (WOR-0206): when each step of its start and of every turn happened, as a line
 /// each in agents.log beside perf.log, so time to the first tool and turn time can be read per agent and set beside a

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>What a card's <c>- **Blocked until:**</c> line says will end its wait (WOR-0248), in the shapes Darg can check
 /// itself: a date (<c>2026-12-06</c>, or with a time), or the installed copy of Darg holding a commit, optionally for some

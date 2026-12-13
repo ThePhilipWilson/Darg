@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>Where phone notifications go (AND-0006): an ntfy server and a topic whose name is the secret. The phone
 /// subscribes to <see cref="Topic"/> in the ntfy app; its option buttons post back to <see cref="ReplyTopic"/>, which

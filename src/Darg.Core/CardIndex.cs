@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>A card as found on one of a project's boards: which board, which list (its column's name, or Backlog,
 /// Completed, Unsorted), the card file's full path, and whether that list is the board's QA, attention or done one.</summary>

@@ -29,7 +29,7 @@ public class AutoContinueTests
             await app.Until(() => a.WaitingForReset, "the limit to set it waiting for the reset");
             Assert.False(CarriedOn(app)); // not before the reset
             Assert.StartsWith("Out of usage. Carries on by itself", a.LimitLine);
-            Assert.Equal(a.LimitResets + Darg.Core.UsageLimit.Margin, a.ContinueAt); // the reported reset plus the margin, not at once
+            Assert.Equal(a.LimitResets + Darg.Core.Agents.UsageLimit.Margin, a.ContinueAt); // the reported reset plus the margin, not at once
 
             AgentViewModel.ResetClock = () => DateTimeOffset.Now.AddMinutes(15); // past the reset and its margin
             await app.Until(() => CarriedOn(app), "the carry-on message once the reset passed");

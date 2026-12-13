@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>One usage window on a Claude subscription, as a rate_limit_event's unifiedWindows gives it:
 /// "five_hour" or "seven_day", how much of it is used (0 to 1), when it resets, and "allowed" or "rejected".</summary>

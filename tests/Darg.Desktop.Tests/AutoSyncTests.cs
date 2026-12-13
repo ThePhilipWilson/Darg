@@ -26,7 +26,7 @@ public class AutoSyncTests
         public ProjectViewModel Proj => App.Main.Projects.Single(p => p.Config.Id == "proj");
         public BoardViewModel Board => Proj.Board!;
         public AutoSync.Target Target => App.Main.Sync["proj"]!;
-        public string Column(string name) => name == "Backlog" ? Darg.Core.Board.Backlog : BoardStore.Load(PcBoard).Columns.First(c => c.Name == name).Id;
+        public string Column(string name) => name == "Backlog" ? Darg.Core.Boards.Board.Backlog : BoardStore.Load(PcBoard).Columns.First(c => c.Name == name).Id;
         public string CardFile => $"tasks/Main/items/{Card.File}";
 
         /// <summary>The card on the PC's board, in that column.</summary>

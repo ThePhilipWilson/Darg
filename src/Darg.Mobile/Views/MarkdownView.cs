@@ -4,11 +4,11 @@ using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Darg.Core;
-using Span = Darg.Core.Span;
+using Span = Darg.Core.Platform.Span;
 
 namespace Darg.Mobile.Views;
 
-/// <summary>The phone's markdown (AND-0008): Darg.Core.Markdown's blocks drawn at phone sizes, as the desktop's
+/// <summary>The phone's markdown (AND-0008): Darg.Core.Platform.Markdown's blocks drawn at phone sizes, as the desktop's
 /// MarkdownView draws them but for a finger. A tap on a link raises <see cref="LinkTapped"/> with its target
 /// ("wiki:Name" for [[Name]], else the URL); the page decides where it goes. Pictures are named, not drawn: they
 /// are files on the PC. Colours by the Core theme keys, read from the app's resources as the blocks are built.</summary>
@@ -43,7 +43,7 @@ public sealed class MarkdownView : StackPanel
     void Build()
     {
         Children.Clear();
-        foreach (var block in Core.Markdown.Parse(Markdown ?? "")) Children.Add(Draw(block));
+        foreach (var block in Core.Platform.Markdown.Parse(Markdown ?? "")) Children.Add(Draw(block));
     }
 
     Control Draw(MdBlock block) => block switch

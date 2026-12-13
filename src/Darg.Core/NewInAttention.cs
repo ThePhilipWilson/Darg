@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Cards new in a board's For Human Attention column that the person hasn't seen yet (WOR-0264): the board's tab
 /// and the project's tab carry a count of them. Every read of the project's boards (<see cref="Read"/>) notes which cards

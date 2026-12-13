@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>What pressing Sync now would do for a project (DAR-0006): <see cref="Ready"/> runs a round; otherwise
 /// <see cref="Text"/> is either the first sync's confirm (<see cref="FirstSync"/>) or why it can't run at all.</summary>

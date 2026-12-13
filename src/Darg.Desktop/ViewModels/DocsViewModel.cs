@@ -118,7 +118,7 @@ public partial class DocsViewModel : ObservableObject
     /// <summary>Files came or went, or one changed: list again, and show the open one again unless it's being edited.</summary>
     void Refresh()
     {
-        using var timing = Darg.Core.StallWatch.Shared.Section("Docs.Refresh");
+        using var timing = Darg.Core.Platform.StallWatch.Shared.Section("Docs.Refresh");
         var keep = Selected?.Path;
         Scan();
         if (keep is not null && !Editing) Load(keep);
@@ -212,23 +212,23 @@ public partial class DocsViewModel : ObservableObject
     /// that goes nowhere says why.</summary>
     public void OpenLink(string link)
     {
-        switch (Core.DocLinks.Resolve(link, Selected?.Path, _all, Folder))
+        switch (Core.Projects.DocLinks.Resolve(link, Selected?.Path, _all, Folder))
         {
-            case Core.DocLink.Doc(var hit) when hit.Equals(Selected?.Path, StringComparison.OrdinalIgnoreCase):
+            case Core.Projects.DocLink.Doc(var hit) when hit.Equals(Selected?.Path, StringComparison.OrdinalIgnoreCase):
                 Status = "That link is to this doc.";
                 break;
-            case Core.DocLink.Doc(var hit):
+            case Core.Projects.DocLink.Doc(var hit):
                 Show(hit);
                 break;
-            case Core.DocLink.Elsewhere(var full):
+            case Core.Projects.DocLink.Elsewhere(var full):
                 if (OpenElsewhere?.Invoke(full) == true) break; // another project's docs hold it: shown there
                 Show(full);
                 break;
-            case Core.DocLink.External(var target):
+            case Core.Projects.DocLink.External(var target):
                 try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); Status = $"Opened {target}"; }
                 catch (Exception e) { Status = $"Couldn't open {target}: {e.Message}"; }
                 break;
-            case Core.DocLink.Missing(var reason):
+            case Core.Projects.DocLink.Missing(var reason):
                 Status = reason;
                 break;
         }

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>What the Design page writes to a plan is committed at once (WOR-0199; Philip's call, 2026-11-24, reversing his
 /// 2026-11-20 one that the page commits nothing), so a plan's state moves with git as it is. Only the plan file goes in

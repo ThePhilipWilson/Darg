@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Sync;
 
 /// <summary>How a row of a side-by-side diff differs: the same on both sides, changed (a line on each side, differing), or a
 /// line on one side only.</summary>

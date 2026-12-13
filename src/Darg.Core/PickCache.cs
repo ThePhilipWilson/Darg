@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 public static partial class ModelProfiles
 {

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>The cards parsed from each board's items folder, kept by file with the size and write time they were read at
 /// (WOR-0323). A board pass used to open every card file of every board (395 here) on any change in any board folder,

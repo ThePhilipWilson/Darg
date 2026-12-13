@@ -39,7 +39,7 @@ public sealed class ArchivedBoardsTests : IDisposable
         Assert.Equal(1, ArchivedBoards.OpenCards(BoardStore.Load(art)));
         Assert.False(ArchivedBoards.Finished(BoardStore.Load(art)));
 
-        BoardStore.Move(art, c.Id, Core.Board.Completed);
+        BoardStore.Move(art, c.Id, Core.Boards.Board.Completed);
         Assert.Equal(0, ArchivedBoards.OpenCards(BoardStore.Load(art)));
         Assert.True(ArchivedBoards.Finished(BoardStore.Load(art)));
     }

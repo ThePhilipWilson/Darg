@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>How a column's cards are ordered on screen (WOR-0146). Manual is board.json's own order (the drag order);
 /// the others are a view over it that leaves it untouched.</summary>

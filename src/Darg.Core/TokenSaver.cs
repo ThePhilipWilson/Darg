@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Optimise tokens (WOR-0159): the header's toggle for when the usage limit is near. While it is on, every
 /// agent runs one model down (Fable on Opus, Opus on Sonnet, Sonnet on Haiku; Haiku stays) and at no more than

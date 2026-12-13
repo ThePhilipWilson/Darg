@@ -342,7 +342,7 @@ public partial class ProjectSetup : ObservableObject
         ReposText = string.Join(Environment.NewLine, p.Repos);
         GitHubAccount = p.GitHub ?? "";
         CommandsText = SavedCommand.Render(p.Commands);
-        CommitsText = Core.Commits.Render(p.Commits);
+        CommitsText = Core.Projects.Commits.Render(p.Commits);
         FavourSonnet = p.FavourSonnet == true;
         PluginsText = string.Join(Environment.NewLine, p.Plugins ?? []);
         MaxAgentsText = AgentCap.Render(p.MaxAgents);
@@ -354,7 +354,7 @@ public partial class ProjectSetup : ObservableObject
         _file = MissingRepos.FileOf(p);
         _listed = p.Id.Length > 0 ? SyncedProjects.Read()?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
         FindMissing();
-        foreach (var f in Core.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
+        foreach (var f in Core.Projects.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
         RemoveCommand = new RelayCommand(() => _setup.Remove(this));
         OpenProjectFileCommand = new RelayCommand(() => { if (Place.File is { } f) AgentsViewModel.OpenInShell(f); });
@@ -433,7 +433,7 @@ public partial class ProjectSetup : ObservableObject
             // a command's own folder isn't editable here yet: keep it when the command is unchanged. The box lists every
             // OS's commands ([mac] Name: command), so another machine's are saved back as they were (PRO-0011)
             Commands = SavedCommand.Parse(CommandsText).Select(c => { c.Cwd = _keep.Commands.FirstOrDefault(o => o.Name == c.Name && o.Command == c.Command)?.Cwd; return c; }).ToList(),
-            Commits = Core.Commits.ParseText(CommitsText),
+            Commits = Core.Projects.Commits.ParseText(CommitsText),
             FavourSonnet = FavourSonnet ? true : null,
             Preview = _keep.Preview, // no box here: shown as a line, edited in project.json
             Mcp = _keep.Mcp, // ticked on the Context page (WOR-0208)
@@ -444,7 +444,7 @@ public partial class ProjectSetup : ObservableObject
             DefaultFlow = DefaultFlowText.Trim().Length > 0 && !DefaultFlowText.Trim().Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase) ? DefaultFlowText.Trim() : null,
             Plugins = PluginsText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } plugins ? plugins.ToList() : null,
             // every feature ticked is stored as "all", so features added later are on by default
-            Features = on.Count == Core.Features.All.Length ? [] : on,
+            Features = on.Count == Core.Projects.Features.All.Length ? [] : on,
         };
     }
 }
@@ -484,7 +484,7 @@ public partial class OtherProjectRow(SetupViewModel setup, SyncedProject listed)
 public partial class FeatureTick(string name, bool on) : ObservableObject
 {
     public string Name { get; } = name;
-    public string Label { get; } = name == Core.Features.GitHub ? "GitHub / GitLab" : char.ToUpperInvariant(name[0]) + name[1..];
+    public string Label { get; } = name == Core.Projects.Features.GitHub ? "GitHub / GitLab" : char.ToUpperInvariant(name[0]) + name[1..];
     [ObservableProperty] public partial bool On { get; set; } = on;
 }
 

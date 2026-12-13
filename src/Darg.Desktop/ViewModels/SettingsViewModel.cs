@@ -18,7 +18,7 @@ public partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(MainViewModel main)
     {
         _main = main;
-        Themes = [.. Core.Themes.All.Select(t => new ThemeChoice(t, new RelayCommand(() => Pick(t))))];
+        Themes = [.. Core.Platform.Themes.All.Select(t => new ThemeChoice(t, new RelayCommand(() => Pick(t))))];
         Mark();
         PushTopic = main.PushConfig?.Topic ?? "";
         PushServer = main.PushConfig?.Server ?? PushConfig.DefaultServer;
@@ -179,14 +179,14 @@ public partial class SettingsViewModel : ObservableObject
 
     /// <summary>A settings round's end in a sentence: "Synced 2 min ago.", "Offline · 1 change to push: it goes once the repo
     /// answers.", "1 conflict: …".</summary>
-    public static string SyncWords(Core.SyncState state, DateTimeOffset now)
+    public static string SyncWords(Core.Sync.SyncState state, DateTimeOffset now)
     {
         var words = SyncLineViewModel.Words(state, false, now);
         words = words.Length == 0 ? "" : char.ToUpperInvariant(words[0]) + words[1..];
         return state.Kind switch
         {
-            Core.SyncKind.Offline or Core.SyncKind.ToPush => $"{words}: {(state.Ahead == 1 ? "it goes" : "they go")} once the repo answers.",
-            Core.SyncKind.Conflict => $"{words}: the repo's version is in the file and this machine's beside it as a .mine copy.",
+            Core.Sync.SyncKind.Offline or Core.Sync.SyncKind.ToPush => $"{words}: {(state.Ahead == 1 ? "it goes" : "they go")} once the repo answers.",
+            Core.Sync.SyncKind.Conflict => $"{words}: the repo's version is in the file and this machine's beside it as a .mine copy.",
             _ => words + ".",
         };
     }

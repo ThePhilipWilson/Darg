@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Where a section's folder reads are seen happening (WOR-0231): the stores that read a whole folder
 /// for a view (<see cref="NoteStore.List"/>, <see cref="NoteStore.TicketStatuses"/>,

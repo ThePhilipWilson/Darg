@@ -30,7 +30,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public PhoneData Data { get; }
 
     /// <summary>The desktop's themes, which the settings screen offers.</summary>
-    public IReadOnlyList<Theme> Themes => Darg.Core.Themes.All;
+    public IReadOnlyList<Theme> Themes => Darg.Core.Platform.Themes.All;
 
     /// <summary>The theme in use; setting it restyles the app at once and is remembered.</summary>
     public Theme Theme

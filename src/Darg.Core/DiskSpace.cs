@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>Free space on the drives a project writes to (WOR-0278): its repos' drive and Darg's data drive. Under
 /// <see cref="WarnBelow"/> the footer warns, naming the drive; under <see cref="HoldBelow"/> new agents wait to start as if the

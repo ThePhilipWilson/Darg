@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>
 /// MER-0002: a card's place in its column as a fractional-index key. A key is the digits of a fraction

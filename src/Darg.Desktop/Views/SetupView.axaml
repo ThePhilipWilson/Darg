@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Darg.Desktop.ViewModels"
-             xmlns:core="using:Darg.Core"
+             xmlns:coreAgents="using:Darg.Core.Agents"
              x:Class="Darg.Desktop.Views.SetupView"
              x:DataType="vm:SetupViewModel"
              Background="{DynamicResource Bg}">
@@ -234,7 +234,7 @@
           <TextBlock Text="{Binding Worktrees.Note}" Classes="dim small" TextWrapping="Wrap"/>
           <ItemsControl ItemsSource="{Binding Worktrees.Kept}">
             <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="core:KeptWorktree">
+              <DataTemplate x:DataType="coreAgents:KeptWorktree">
                 <Panel>
                   <TextBlock Text="{Binding Text, StringFormat='⚑ kept {0}'}" IsVisible="{Binding HoldsWork}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" FontSize="12"/>
                   <TextBlock Text="{Binding Text, StringFormat='kept {0}'}" IsVisible="{Binding !HoldsWork}" Classes="dim small" TextWrapping="Wrap"/>

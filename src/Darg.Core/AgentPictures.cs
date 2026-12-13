@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>The pictures an agent's transcript shows travel with it (AGE-0004). Images a tool sent back as bytes are
 /// written into the agent's own <c>previews/</c> folder (<see cref="AgentStore.PicturesFolder"/>), which goes wherever its

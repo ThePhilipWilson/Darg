@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>What the phone's read-only views of notes, docs and reports ask for (AND-0008): each as JSON, so a
 /// thin client draws it without reading the desktop's files. Docs come with every link in them already

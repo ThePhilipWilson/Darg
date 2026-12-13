@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Darg.Core;
+namespace Darg.Core.Planning;
 
 /// <summary>What a plan card's Blocked by entry names (WOR-0201): a card in a plan (this one or one beside it under the
 /// same project), a card on a board by id (<see cref="External"/>), or nothing it can be tied to (<see cref="Problem"/>

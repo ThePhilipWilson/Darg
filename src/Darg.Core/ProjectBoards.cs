@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Boards;
 
 /// <summary>Every board of a project, read once (WOR-0227). The board section reads them all off the UI thread on each
 /// reload and keeps the result, so what the agents list asks after a reload (each card's board, which cards are done,
