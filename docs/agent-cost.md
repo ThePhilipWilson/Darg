@@ -310,7 +310,7 @@ Ranked by what it costs at 10 agents.
 4. **Each board pass reads every card file, and several things do their own full read besides.** `ProjectBoards.Read`
    loads all 395 cards with no parse cache, on every change in any board folder (agents edit cards all the time).
    Real use: 7 ms a minute at 1 agent, 79 ms at 4 to 6, 170 ms at 7 to 10. **Measured again with the card file cache
-   (WOR-0352, 2026-12-12):** `by-agents.py --since "2026-12-07 00:00"` (perf.old.log and perf.log, 121 minutes at 7 to
+   (WOR-0352, measured on 2026-12-12):** `by-agents.py --since "2026-12-07 00:00"` (perf.old.log and perf.log, 121 minutes at 7 to
    10 agents) gives `Board.Reload` 182 ms / 1.0 calls a minute at 7 to 10, 84 ms at 11+, 32 at 4 to 6: **not lower
    than 170 ms**. The mean hides the cause. Over the 230 minutes since 12-07 that list `Board.Reload`, the median
    call is 57 ms and the median minute has 2 calls; the mean is 118 ms a call because 12 minutes (5%) hold 39% of

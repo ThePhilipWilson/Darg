@@ -59,6 +59,7 @@ Instances cannot see each other, by design: the work PC and home PC each run the
 | `DARG_TEST_PROFILE` | `1` makes each integration test's `profile.json` also count every git process it, its fixtures and the app started, by command (git's own trace files, written into the test's folder); read them with `python tools/perf/test-profile.py --waits` ([test-suite-cost.md](test-suite-cost.md)). |
 | `DARG_TEST_SHARD` | Set by `tools/test.ps1` on each of those processes (`1`, `2`…) so its sandbox gets a folder of its own. Don't set by hand. |
 | `DARG_TEST_WMI_FAILS` | A test sets it to a number: the first that many of `tools/test.ps1`'s machine-load readings throw, to check the run retries them. Don't set by hand. |
+| `DARG_TEST_STOP_AFTER_DISK` | As `DARG_TEST_STOP_AFTER_MEMORY`, after the disk wait (`TestScriptGivesUpTests`). Don't set by hand. |
 | `DARG_TEST_STOP_AFTER_MEMORY` | A test sets it so `tools/test.ps1` ends after its slot and memory wait instead of building (`TestScriptGivesUpTests`). Don't set by hand. |
 | `DARG_REMOTE_PORT` | The port of the [phone server](REMOTE.md) (default 47818; `0` for any free one). |
 | `DARG_TEST_QR_PYTHON` | A Python with OpenCV (`cv2`) so the pairing-QR test decodes the QR; without it only its shape is checked ([REMOTE.md](REMOTE.md)). |
