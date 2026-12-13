@@ -277,7 +277,7 @@ Real use (`by-agents.py`, per minute):
 | 0 | 3,995 | 0.18 cores | 544 MB | 63 ms | 0.10 s | 0 | 0 | 0 (0) | 1 ms / 0.1 | 0.1 | 0.7 | 0.3 |
 | 1 | 405 | 0.28 | 641 MB | 95 ms | 0.61 s | 0.01 | 0.26 | 0 (0.1 s) | 7 ms / 0.3 | 0.2 | 2.7 | 0.4 |
 | 4 to 6 | 271 | 0.34 | 638 MB | 227 ms | 1.89 s | 0.34 | 1.42 | 0.21 (1.1 s) | 79 ms / 1.9 | 0.8 | 11.4 | 2.9 |
-| 7 to 10 | 111 | 0.34 | 614 MB | 274 ms | 2.76 s | 0.65 | 1.71 | 0.45 (3.8 s) | 170 ms / 1.9 | 1.4 | 13.6 | 5.4 |
+| 7 to 10 | 111 | 0.34 | 614 MB | 274 ms | 2.76 s | 0.65 | 1.71 | 0.45 (3.8 s) | 170 ms / 1.9 (before the card file cache; 44 ms / 1.6 with it, below) | 1.4 | 13.6 | 5.4 |
 | 11+ | 30 | 0.36 | 564 MB | 398 ms | 2.83 s | 1.82 | 2.59 | 1.66 (22.1 s) | 76 ms / 3.4 | 4.1 | 25.7 | 8.4 |
 
 So Darg's CPU barely moves with the count (a third of a core at 10), and its working set in real use is set by what
@@ -339,7 +339,14 @@ Ranked by what it costs at 10 agents.
    1 agent, up to 224 at 10; in real use 2.7 a minute at 1 agent, 13.6 at 7 to 10, 25.7 at 11+.
 4. **Each board pass reads every card file, and several things do their own full read besides.** `ProjectBoards.Read`
    loads all 395 cards with no parse cache, on every change in any board folder (agents edit cards all the time).
-   Real use: 7 ms a minute at 1 agent, 79 ms at 4 to 6, 170 ms at 7 to 10. **Measured again with the card file cache
+   Real use: 7 ms a minute at 1 agent, 79 ms at 4 to 6, 170 ms at 7 to 10. **Settled on 2026-12-13 (WOR-0352), with the cache
+   installed:** the installed copy was built on 2026-12-12 00:08 (`945a59c`, which holds the cache's `19cc2d1`), so
+   `by-agents.py --since "2026-12-12 00:10"` sees only that build: 67 minutes at 7 to 10 agents give `Board.Reload`
+   **44 ms / 1.6 passes a minute** (was 170 / 1.9; 4 to 6: 33 ms, was 79; 11+: 54 ms / 2.2, was 76), plus `Board.Reload (click)`
+   146 ms / 0.3 (the person's own clicks, not in the 170). Wider windows mix in builds from before the cache:
+   `--since "2026-12-07 00:00"` gives 134 ms at 7 to 10, and the figure below this one (182 ms) was that mix, 12-07 to 12-12.
+   Time in a pass is now about 28 ms, not 90; what remains in the UI-held time is elsewhere (`BoardStore.Move`, 3.3 s a minute
+   at 7 to 10, and turn ends), not in reading cards. **Earlier, mixed-build measure with the card file cache
    (WOR-0352, measured on 2026-12-12):** `by-agents.py --since "2026-12-07 00:00"` (perf.old.log and perf.log, 121 minutes at 7 to
    10 agents) gives `Board.Reload` 182 ms / 1.0 calls a minute at 7 to 10, 84 ms at 11+, 32 at 4 to 6: **not lower
    than 170 ms**. The mean hides the cause. Over the 230 minutes since 12-07 that list `Board.Reload`, the median
