@@ -327,9 +327,18 @@ public partial class QueuesViewModel : ObservableObject
 
     bool Placing(string id)
     {
-        if (Categorise is null || !_placed.Add(id) || Categorise(id) is not { } placing) return false;
-        _ = placing.ContinueWith(_ => Dispatcher.UIThread.Post(() => { if (!_closed) Look(); }), TaskScheduler.Default);
+        // marked only once there is something to place, so a card seen elsewhere is still offered later
+        if (Categorise is null || _placed.Contains(id) || Categorise(id) is not { } placing) return false;
+        _placed.Add(id);
+        _ = Relook(placing);
         return true;
+    }
+
+    /// <summary>Looks at the queues again once a card is placed (called on the UI thread, so the await returns to it).</summary>
+    async Task Relook(Task placing)
+    {
+        try { await placing; } catch (Exception) { } // a failed placing leaves the card where it is
+        if (!_closed) Look();
     }
 
     /// <summary>Start a card for the queue, with its profile or flow: null when started, else why not.</summary>

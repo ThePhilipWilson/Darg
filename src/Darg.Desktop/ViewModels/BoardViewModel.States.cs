@@ -202,7 +202,7 @@ public partial class BoardViewModel
         var to = await PlaceFromInbox(id);
         if (to is null) return;
         Root._notice = $"Put {id} on {to} before starting it";
-        Dispatcher.UIThread.Post(Root.ReloadAll);
+        Root.ReloadAll(); // the await came back on the UI thread
     }
 
     /// <summary>Work on N / Work All from the default board (WOR-0477): each of these cards that is waiting on this row's board
