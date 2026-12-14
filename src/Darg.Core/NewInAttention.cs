@@ -24,9 +24,9 @@ public sealed class NewInAttention
 
     /// <summary>Kept in <paramref name="file"/> (none: in memory only). With <paramref name="later"/> the file is written in
     /// the background, in order (the app's, whose passes land on the UI thread), else at once.</summary>
-    public NewInAttention(string? file = null, bool later = false, IFileStore? files = null)
+    public NewInAttention(IFileStore files, string? file = null, bool later = false)
     {
-        _files = files ?? DiskFileStore.Instance;
+        _files = files;
         _file = file;
         _later = later;
         if (file is null || !_files.Exists(file)) return;
@@ -50,7 +50,7 @@ public sealed class NewInAttention
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "attention-new", ProjectData.Safe(projectId) + ".json");
 
-    public static NewInAttention Load(string projectId, string? instanceFolder = null) => new(FileFor(projectId, instanceFolder), later: true);
+    public static NewInAttention Load(string projectId, IFileStore files, string? instanceFolder = null) => new(files, FileFor(projectId, instanceFolder), later: true);
 
     sealed record Kept(Dictionary<string, List<string>> Known, Dictionary<string, List<string>> New);
 

@@ -72,7 +72,7 @@ public sealed class CardLinksTests
             BoardStore.CreateBoard(boards, "Art", ["To Do"], "ART");
             Directory.CreateDirectory(Path.Combine(boards, "Broken"));
             File.WriteAllText(Path.Combine(boards, "Broken", "board.json"), "{ not json");
-            Assert.Equal(["ART", "WOR"], CardLinks.Prefixes([boards, null, Path.Combine(root, "missing")]).Order());
+            Assert.Equal(["ART", "WOR"], CardLinks.Prefixes([boards, null, Path.Combine(root, "missing")], DiskFileStore.Instance).Order());
         }
         finally { Directory.Delete(root, recursive: true); }
     }

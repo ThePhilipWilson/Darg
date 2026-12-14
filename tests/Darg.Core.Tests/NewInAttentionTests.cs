@@ -28,7 +28,7 @@ public sealed class NewInAttentionTests : IDisposable
     public void A_card_moved_into_attention_is_new_on_its_board_until_the_board_is_seen()
     {
         var a = Make("Main", "First");
-        var fresh = new NewInAttention(_file);
+        var fresh = new NewInAttention(DiskFileStore.Instance, _file);
         fresh.Read(All()); // the first read only learns
         Assert.Equal(0, fresh.Count);
 
@@ -50,7 +50,7 @@ public sealed class NewInAttentionTests : IDisposable
     {
         var a = Make("Main", "First");
         var b = Make("Side", "Second");
-        var fresh = new NewInAttention(_file);
+        var fresh = new NewInAttention(DiskFileStore.Instance, _file);
         fresh.Read(All());
         To("Main", a.Id, BoardStore.AttentionName);
         To("Side", b.Id, BoardStore.AttentionName);
@@ -69,14 +69,14 @@ public sealed class NewInAttentionTests : IDisposable
     {
         var a = Make("Main", "First");
         var b = Make("Main", "Second");
-        var fresh = new NewInAttention(_file);
+        var fresh = new NewInAttention(DiskFileStore.Instance, _file);
         fresh.Read(All());
         To("Main", a.Id, BoardStore.AttentionName);
         fresh.Read(All());
 
         // closed; meanwhile another card lands
         To("Main", b.Id, BoardStore.AttentionName);
-        var again = new NewInAttention(_file);
+        var again = new NewInAttention(DiskFileStore.Instance, _file);
         again.Read(All());
         Assert.Equal([a.Id, b.Id], again.On("Main").Order());
     }
@@ -86,9 +86,9 @@ public sealed class NewInAttentionTests : IDisposable
     {
         var a = Make("Main", "First");
         To("Main", a.Id, BoardStore.AttentionName);
-        var fresh = new NewInAttention(_file);
+        var fresh = new NewInAttention(DiskFileStore.Instance, _file);
         fresh.Read(All());
         Assert.Equal(0, fresh.Count);
-        Assert.Equal(0, new NewInAttention(_file).Count);
+        Assert.Equal(0, new NewInAttention(DiskFileStore.Instance, _file).Count);
     }
 }

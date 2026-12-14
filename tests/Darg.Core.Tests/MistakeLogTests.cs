@@ -82,11 +82,11 @@ public class MistakeLogTests
         {
             var path = MistakeLog.PathFor("proj", dir);
             Assert.Equal(Path.Combine(dir, "projects", "proj", "mistakes", MistakeLog.FileName), path);
-            MistakeLog.Ensure(path, "Proj");
-            Assert.Empty(MistakeLog.Read(path)); // the schema's example heading is in a fence
+            MistakeLog.Ensure(path, "Proj", DiskFileStore.Instance);
+            Assert.Empty(MistakeLog.Read(path, DiskFileStore.Instance)); // the schema's example heading is in a fence
             File.AppendAllText(path, "\n### 2026-11-16: Guessed a menu path\n\n- **Caught by:** user\n- **Category:** `default-trust`\n");
-            MistakeLog.Ensure(path, "Proj"); // already there: left alone
-            var e = Assert.Single(MistakeLog.Read(path));
+            MistakeLog.Ensure(path, "Proj", DiskFileStore.Instance); // already there: left alone
+            var e = Assert.Single(MistakeLog.Read(path, DiskFileStore.Instance));
             Assert.Equal("Guessed a menu path", e.Title);
             Assert.Equal(["default-trust"], e.Categories);
         }

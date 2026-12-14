@@ -15,7 +15,7 @@ public sealed class DocLinksTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    DocLink Go(string link, string? from = "Index.md") => DocLinks.Resolve(link, from, Docs, _folder);
+    DocLink Go(string link, string? from = "Index.md") => DocLinks.Resolve(link, from, Docs, _folder, DiskFileStore.Instance);
 
     [Theory]
     [InlineData("Other.md", "Index.md", "Other.md")]
@@ -108,7 +108,7 @@ public sealed class CrossFolderDocLinksTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    DocLink Go(string link, string? from = "Index.md") => DocLinks.Resolve(link, from, Docs, _docs);
+    DocLink Go(string link, string? from = "Index.md") => DocLinks.Resolve(link, from, Docs, _docs, DiskFileStore.Instance);
     DocLink.Elsewhere At(params string[] parts) => new(Path.GetFullPath(Path.Combine([_root, .. parts])));
 
     [Fact]
@@ -167,8 +167,8 @@ public sealed class CrossFolderDocLinksTests : IDisposable
     public void A_folder_outside_any_vault_looks_no_further()
     {
         var bare = Path.Combine(_repo, "docs");
-        Assert.Null(DocLinks.Vault(bare));
-        Assert.IsType<DocLink.Missing>(DocLinks.Resolve("wiki:README", "Setup.md", ["Setup.md"], bare));
-        Assert.Equal(_vault, DocLinks.Vault(_docs));
+        Assert.Null(DocLinks.Vault(bare, DiskFileStore.Instance));
+        Assert.IsType<DocLink.Missing>(DocLinks.Resolve("wiki:README", "Setup.md", ["Setup.md"], bare, DiskFileStore.Instance));
+        Assert.Equal(_vault, DocLinks.Vault(_docs, DiskFileStore.Instance));
     }
 }

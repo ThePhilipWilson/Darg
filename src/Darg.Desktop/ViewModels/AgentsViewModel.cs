@@ -42,11 +42,11 @@ public partial class AgentsViewModel : ObservableObject
         _artifacts = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default");
         _mistakeLog = MistakeLog.PathFor(project.Id);
         _repos = project.ExistingRepos();
-        MissingRepoText = MissingRepos.Say(MissingRepos.Of(project));
+        MissingRepoText = MissingRepos.Say(MissingRepos.Of(project, _fileStore));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
         lock (Open) Open.Add(new(this)); // the instance's cap counts every project's agents (WOR-0332)
-        foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(r, _store), select: false);
+        foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(r, _store, _fileStore), select: false);
         LoadWasRunning(); // WOR-0259: what was running when Darg last stopped, to restart
         // agents waiting to start when Darg last closed wait again, first asked first (WOR-0245)
         // once the agents cut off mid-turn have resumed (RefreshCards, as the boards are read), so they count; a project
@@ -137,7 +137,7 @@ public partial class AgentsViewModel : ObservableObject
             if (Find(r.Id) is { } old) Replace(old, r);
         foreach (var r in changes.Added.OrderBy(r => r.Updated))
         {
-            var agent = new AgentViewModel(r, _store);
+            var agent = new AgentViewModel(r, _store, _fileStore);
             agent.ArrivedFromDisk();
             Wire(agent);
             var at = Agents.TakeWhile(a => a.SavedUpdated > r.Updated).Count(); // newest first, as at start
@@ -194,7 +194,7 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>Its record changed elsewhere: the same agent read again from it, in its place in the list, still shown if it was.</summary>
     void Replace(AgentViewModel old, AgentRecord r)
     {
-        var fresh = new AgentViewModel(r, _store) { Compose = old.Compose, Unseen = old.Unseen };
+        var fresh = new AgentViewModel(r, _store, _fileStore) { Compose = old.Compose, Unseen = old.Unseen };
         fresh.KeepAttachments(old); // pictures waiting in the box stay too (WOR-0400)
         fresh.ArrivedFromDisk();
         Wire(fresh);
@@ -1054,7 +1054,7 @@ public partial class AgentsViewModel : ObservableObject
             Args = [.. ArtifactArgs(id), .. RepoArgs(folder), .. dirs.SelectMany(d => new[] { "--add-dir", d })],
             Items = [new ItemRecord { Kind = "note", Text = $"The planner chat {Path.GetFileName(file)} names (session {sessionId}). Send a message to carry it on." }],
         };
-        var agent = new AgentViewModel(record, _store);
+        var agent = new AgentViewModel(record, _store, _fileStore);
         Add(agent, select: false);
         agent.Save();
         return agent;
@@ -1134,7 +1134,7 @@ public partial class AgentsViewModel : ObservableObject
         {
             // asked by work still queued when the project closed: an agent that never starts, listed nowhere
             var gate = new TaskCompletionSource<ProfilePick?>();
-            var never = new AgentViewModel(project.WorkingFolder(), prompt, cardId, name ?? ChatTitle.Guess(prompt), id: id, profile: ProfilePicking.Of(gate.Task)) { Purpose = purpose };
+            var never = new AgentViewModel(_fileStore, project.WorkingFolder(), prompt, cardId, name ?? ChatTitle.Guess(prompt), id: id, profile: ProfilePicking.Of(gate.Task)) { Purpose = purpose };
             never.Shut();
             gate.SetResult(null);
             return never;
@@ -1161,7 +1161,7 @@ public partial class AgentsViewModel : ObservableObject
             prepared = folders.ContinueWith(_ => McpPrepared(), TaskScheduler.Default);
         }
         var made = StallWatch.Shared.Section("Agents.New");
-        var agent = new AgentViewModel(folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
+        var agent = new AgentViewModel(_fileStore, folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
             args: args, id: id, profile: profile, mcp: McpLaunch,
             pending: wait, prepared: prepared)
             { StoreFolder = _store, Purpose = purpose };
@@ -1221,7 +1221,7 @@ public partial class AgentsViewModel : ObservableObject
             {
                 try { Directory.CreateDirectory(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 // the mistake log has a folder of its own: --add-dir so the agent can append without a prompt
-                try { MistakeLog.Ensure(logPath, projectName); }
+                try { MistakeLog.Ensure(logPath, projectName, _fileStore); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // no log; artifacts still work
                 // so is the reports folder: a card agent files its report there when it's done (WOR-0061)
                 try { Directory.CreateDirectory(reportsFolder); }
@@ -1802,10 +1802,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// session already started with exactly those (a spare, Fettle's), or null to start one as ever.</param>
     /// <param name="argsLater">Its arguments, made on the pool before its first session starts (WOR-0342: a Fettle chat's
     /// look at every project's folders and write its briefing file), in place of <paramref name="args"/>.</param>
-    public AgentViewModel(string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
+    public AgentViewModel(IFileStore fileStore, string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
         ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, AgentSession?>? spare = null,
         bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null)
     {
+        FileStore = fileStore;
         if (id is not null) Id = id;
         // its first session's disk work starts on the pool now, so Begin finds it done (WOR-0318, WOR-0342)
         _args = args?.ToList() ?? [];
@@ -1826,7 +1827,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         }
         var visible = shown ?? prompt;
         Name = name ?? (visible.Length > 40 ? visible[..40].TrimEnd() + "…" : visible);
-        using (StallWatch.Shared.Section("Agent.FirstItem")) Items.Add(new UserItem(visible));
+        using (StallWatch.Shared.Section("Agent.FirstItem")) Items.Add(new UserItem(visible, FileStore));
         using var starting = StallWatch.Shared.Section("Agent.Starting");
         if (profile is null && _slot is null) Begin(prompt, resume: false);
         else StartOnProfile(profile ?? ProfilePicking.Of(Task.FromResult<ProfilePick?>(null)), prompt);
@@ -2081,7 +2082,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             Activity = busy;
             return;
         }
-        Items.Add(new UserItem(shown));
+        Items.Add(new UserItem(shown, FileStore));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(sent); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(sent); return; } // its conversation is being copied in: goes after the resume
         if (_session is null) { Resume(sent); return; }
@@ -2102,7 +2103,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             return false;
         }
         _slot = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Items.Add(new UserItem(shown));
+        Items.Add(new UserItem(shown, FileStore));
         _heldResume = sent;
         State = AgentState.Pending;
         return true;
@@ -2181,8 +2182,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     }
 
     /// <summary>An agent from an earlier run of Darg: its transcript, and its session to resume.</summary>
-    public AgentViewModel(AgentRecord r, string storeFolder)
+    public AgentViewModel(AgentRecord r, string storeFolder, IFileStore fileStore)
     {
+        FileStore = fileStore;
         Id = r.Id; Name = r.Name; Cwd = r.Cwd; CardId = r.CardId; Purpose = r.Purpose; SessionId = r.SessionId; Project = r.Project; Plan = r.Plan;
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
         _model = r.Model; _effort = r.Effort; _mode = r.Mode;
@@ -2193,7 +2195,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         EffortChoice = AgentChoices.Find(AgentChoices.Efforts, r.Effort);
         ModeChoice = AgentChoices.Find(AgentChoices.Modes, r.Mode);
         _fromSession = false;
-        foreach (var i in r.Items) Items.Add(WithShell(FromRecord(i)));
+        foreach (var i in r.Items) Items.Add(WithShell(FromRecord(i, fileStore)));
         Activity = OneLine(Items.OfType<TextItem>().LastOrDefault()?.Text);
         State = AgentState.Saved;
         _autoResumed = r.AutoResumed;
@@ -2620,9 +2622,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// <summary>Opens a file the way the desktop does; the agents list that owns this agent sets it (nothing opens until then).</summary>
     public IShellOpen Shell { get; set; } = NoShellOpen.Instance;
 
-    static TranscriptItem FromRecord(ItemRecord r) => r.Kind switch
+    static TranscriptItem FromRecord(ItemRecord r, IFileStore files) => r.Kind switch
     {
-        "user" => new UserItem(r.Text),
+        "user" => new UserItem(r.Text, files),
         "text" => new TextItem(r.Text),
         "tool" => ToolItem.Restore(r),
         _ => new NoteItem(r.Text, r.Bad),
@@ -2702,7 +2704,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 Activity = OneLine(item.Summary.Length > 0 ? $"{c.Name}: {item.Summary}" : c.Name);
                 break;
             case ToolResult r when _tools.TryGetValue(r.ToolUseId, out var tool):
-                using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, PictureHome());
+                using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, FileStore, PictureHome());
                 if (State == AgentState.Working) SetPhase("thinking");
                 break;
             case PermissionAsked { ToolName: "AskUserQuestion" } q:
@@ -2867,7 +2869,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     /// <summary>Writes a message to the session with the pictures it names (WOR-0400, <see cref="MessageImages"/>), so
     /// one held, resumed or carried on still brings its pictures.</summary>
-    static void Deliver(AgentSession session, string text) => session.Send(text, MessageImages.In(text));
+    void Deliver(AgentSession session, string text) => session.Send(text, MessageImages.In(text, FileStore));
 
     /// <summary>Pictures pasted, picked or dropped into the send box (WOR-0400), sent with the next message.</summary>
     public ObservableCollection<AttachedImage> Attachments => SendPictures.Items;
@@ -2879,7 +2881,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(() => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now),
+        var p = new PictureAttachments(() => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now, FileStore),
             why => Items.Add(new NoteItem(why, true)));
         p.Changed += () => OnPropertyChanged(nameof(HasAttachments));
         return p;
@@ -2913,7 +2915,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (Wrap is not null) { Say(text, Wrap(text)); return; } // a Bench chat: it hears where Philip is
         _autoResumed = false; // the person's own turn: cut off, it is resumed again (WOR-0221)
         ClaimToSend(); // another machine's, free now: carried on here, and its transcript says so
-        Items.Add(new UserItem(text));
+        Items.Add(new UserItem(text, FileStore));
         if (_whilePicking is not null && !_ended) { _whilePicking.Add(text); return; } // its model is being picked: goes after the first message
         if (_bringingIn is not null) { _bringingIn.Add(text); return; } // its conversation is being copied in: goes after the resume
         if (_session is null) { Resume(text); return; } // a saved agent (or one whose session ended): carry on
@@ -2935,6 +2937,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     /// <summary>The project's mistake log (set by its owner); null hides ✗ Mistake.</summary>
     public string? MistakeLogFile { get; set; }
+    /// <summary>The filesystem this agent reads pictures, mistake logs and message images through (WOR-0533); the app's composition hands it in.</summary>
+    public IFileStore FileStore { get; }
     public string? ProjectName { get; set; }
 
     /// <summary>✗ Mistake: the agent logs its last reply as a mistake in the project's log. Whatever is in the
@@ -2943,7 +2947,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     void Mistake()
     {
         if (MistakeLogFile is null) return;
-        try { MistakeLog.Ensure(MistakeLogFile, ProjectName ?? "This project"); }
+        try { MistakeLog.Ensure(MistakeLogFile, ProjectName ?? "This project", FileStore); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Items.Add(new NoteItem($"Couldn't make the mistake log: {e.Message}", true));
@@ -3114,14 +3118,14 @@ public sealed partial class CardDecisionItem : TranscriptItem
 public abstract class TranscriptItem : ObservableObject;
 public interface IPending { bool Pending { get; } }
 
-public sealed class UserItem(string text) : TranscriptItem
+public sealed class UserItem(string text, IFileStore files) : TranscriptItem
 {
     public string Text { get; } = text;
     /// <summary>What was typed, without the lines naming the pictures sent with it (WOR-0400).</summary>
     public string Words => MessageImages.Words(Text);
     public bool HasWords => Words.Length > 0;
     /// <summary>The pictures sent with it that are here, as thumbnails; read once, when first drawn.</summary>
-    public IReadOnlyList<Bitmap> Pictures => _pictures ??= MessageImages.In(Text).Select(AttachedImage.Thumb).OfType<Bitmap>().ToList();
+    public IReadOnlyList<Bitmap> Pictures => _pictures ??= MessageImages.In(Text, files).Select(AttachedImage.Thumb).OfType<Bitmap>().ToList();
     IReadOnlyList<Bitmap>? _pictures;
 }
 
@@ -3206,7 +3210,7 @@ public sealed partial class ToolItem : TranscriptItem
     /// <summary>A Read of a picture file the step shows: the image its result carries is that file, not a new picture to keep.</summary>
     public bool ReadsPicture { get; init; }
 
-    public void SetResult(ToolResult r, string cwd, PictureHome? home = null)
+    public void SetResult(ToolResult r, string cwd, IFileStore files, PictureHome? home = null)
     {
         Done = true;
         IsError = r.IsError;
@@ -3232,7 +3236,7 @@ public sealed partial class ToolItem : TranscriptItem
         }
         // images the result or the call names (not ones only searched for: a Glob's list of matches isn't a picture to show)
         if (Name is "Glob" or "Grep") return;
-        foreach (var p in ImagePaths.Find(r.Text + "\n" + InputText, cwd))
+        foreach (var p in ImagePaths.Find(r.Text + "\n" + InputText, cwd, files))
             if (!string.Equals(p, ImagePath, StringComparison.OrdinalIgnoreCase) && AddPreview(p) is { } shown && home is not null)
                 KeepCopy(home, p, shown.Thumb, copy => shown.Picture.Copy = copy);
     }
@@ -3452,7 +3456,7 @@ public sealed partial class QuestionItem : TranscriptItem, IPending
             group = new QuestionGroup((string?)q?["header"] ?? "", text, opts, multi, this);
             // WOR-0184: a picture the question, its options or their descriptions point at shows above it
             var about = text + "\n" + string.Join("\n", (q?["options"] as JsonArray ?? []).Select(o => (string?)o?["label"] + "\n" + (string?)o?["description"]));
-            foreach (var path in ImagePaths.Find(about, cwd, 4))
+            foreach (var path in ImagePaths.Find(about, cwd, _agent.FileStore, 4))
                 try { using var f = File.OpenRead(path); group.Pictures.Add(new DecisionPicture(Bitmap.DecodeToWidth(f, 720), path)); }
                 catch (Exception) { }
             Questions.Add(group);

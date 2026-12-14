@@ -43,9 +43,9 @@ public static class MessageImages
     }
 
     /// <summary>The pictures a message names that are on this machine: those it is sent with.</summary>
-    public static IReadOnlyList<string> In(string? text, IFileStore? files = null) => Named(text).Where(p =>
+    public static IReadOnlyList<string> In(string? text, IFileStore files) => Named(text).Where(p =>
     {
-        try { return (files ?? DiskFileStore.Instance).Exists(p); } catch (Exception) { return false; }
+        try { return files.Exists(p); } catch (Exception) { return false; }
     }).ToList();
 
     /// <summary>The words of a message without its picture lines, for showing beside the thumbnails.</summary>
@@ -64,9 +64,8 @@ public static class MessageImages
 
     /// <summary>Where a pasted picture is written: the agent's own <c>previews/</c> folder, so it goes with the agent
     /// (AGE-0004), else <paramref name="fallback"/>.</summary>
-    public static string PastedPath(string? storeFolder, string agentId, string fallback, DateTime now, IFileStore? files = null)
+    public static string PastedPath(string? storeFolder, string agentId, string fallback, DateTime now, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var folder = storeFolder is null ? fallback : AgentStore.PicturesFolder(storeFolder, agentId);
         files.CreateDirectory(folder);
         var name = $"pasted-{now:yyyyMMdd-HHmmss-fff}";

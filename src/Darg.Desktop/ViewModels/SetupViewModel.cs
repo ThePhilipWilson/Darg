@@ -66,12 +66,12 @@ public partial class SetupViewModel : ObservableObject
     /// machine's repos of the same owner already sit) and kept. Null when none is given.</summary>
     internal async Task<string?> CloneParent(IEnumerable<string> repos, string remote, string what)
     {
-        if (CloneLocation.Beside(repos) is { } beside) return beside;
-        if (CloneLocation.Root() is { } root) return root;
+        if (CloneLocation.Beside(repos, _main.Files) is { } beside) return beside;
+        if (CloneLocation.Root(_main.Files) is { } root) return root;
         if (PickFolder is not { } pick) return null;
-        var start = CloneLocation.Suggest(InstanceConfig.Load(), GitHub.ParseRemote(remote)?.Owner);
+        var start = CloneLocation.Suggest(InstanceConfig.Load(), GitHub.ParseRemote(remote)?.Owner, _main.Files);
         if (await pick($"Pick the folder to clone {what} into (kept as this machine's clone folder)", start) is not { Length: > 0 } picked) return null;
-        CloneLocation.SaveRoot(picked);
+        CloneLocation.SaveRoot(picked, _main.Files);
         return picked;
     }
 
@@ -371,7 +371,7 @@ public partial class ProjectSetup : ObservableObject
     void FindMissing()
     {
         var here = new ProjectConfig { Id = _id, Repos = RepoLines() };
-        var now = MissingRepos.Of(here, _file);
+        var now = MissingRepos.Of(here, _setup.Main.Files, _file);
         // PER-0004: and the repos another machine lists for it (the synced project list) that this one hasn't
         if (_id.Length > 0 && _listed is { } listed)
             foreach (var m in SyncedProjects.For(new ProjectList { Projects = [listed] }, new InstanceConfig { Projects = [here] }).ReposMissing)

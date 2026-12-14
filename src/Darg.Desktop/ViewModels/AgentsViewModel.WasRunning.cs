@@ -107,7 +107,7 @@ public partial class AgentsViewModel
             if (e.Record is not { } kept) return;
             var r = kept.Clone();
             r.Updated = DateTime.Now;
-            a = new AgentViewModel(r, _store);
+            a = new AgentViewModel(r, _store, _fileStore);
             a.ArrivedFromDisk(); // not a cut-off to resume by itself: the restart below carries it on
             a.Items.Add(new NoteItem(RestoredNote, false));
             Add(a, select: true);

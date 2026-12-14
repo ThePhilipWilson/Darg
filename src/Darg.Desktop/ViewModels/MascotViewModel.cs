@@ -17,7 +17,7 @@ namespace Darg.Desktop.ViewModels;
 /// chat starts another, and the list switches back to an old one (resuming its session). Each chat
 /// belongs to the project it was started in and lists only there, like a project's own agents;
 /// switching project tabs switches Bench to that project's chat, leaving the other one running.</summary>
-public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell, IFileWatch? files = null) : ObservableObject, IPictureTarget
+public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell, IFileStore fileStore, IFileWatch? files = null) : ObservableObject, IPictureTarget
 {
     static readonly ObservableCollection<TranscriptItem> Nothing = [];
     /// <summary>The instance's projects (updated when Setup saves; a session already running keeps what it was given).</summary>
@@ -208,7 +208,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         {
             var old = Live().FirstOrDefault(a => a.Id == r.Id);
             if (old is null) continue;
-            var fresh = Wire(new AgentViewModel(r, StoreOf(r.Project)) { Compose = old.Compose });
+            var fresh = Wire(new AgentViewModel(r, StoreOf(r.Project), fileStore) { Compose = old.Compose });
             fresh.ArrivedFromDisk();
             old.Gone = true; // the old copy never saves over the new one
             old.End();
@@ -267,7 +267,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     public void SaveAll() { foreach (var a in Live()) a.Save(); }
 
     /// <summary>A saved chat as an agent: the live one if it's already open somewhere (an untagged chat lists in every project).</summary>
-    AgentViewModel Load(AgentRecord r) => Live().FirstOrDefault(a => a.Id == r.Id) ?? Wire(new AgentViewModel(r, StoreOf(r.Project)));
+    AgentViewModel Load(AgentRecord r) => Live().FirstOrDefault(a => a.Id == r.Id) ?? Wire(new AgentViewModel(r, StoreOf(r.Project), fileStore));
 
     /// <summary>The chats running or open now: the one on screen, each other project's, and those finishing a turn.</summary>
     public IEnumerable<AgentViewModel> Live() => _open.Values.Append(Agent).Concat(_finishing).Concat(_phone.Values).OfType<AgentViewModel>().Distinct();
@@ -421,7 +421,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         Fresh();
         var home = InstanceConfig.Folder();
         Directory.CreateDirectory(home);
-        Agent = Wire(new AgentViewModel(home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+        Agent = Wire(new AgentViewModel(fileStore, home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
         Agent.Save();
         ListChats();
         Open = true;
@@ -466,7 +466,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     PictureAttachments MakePictures()
     {
         // a pasted picture goes with the chat open (AGE-0004), else into the instance's shots folder, where Fettle works
-        var p = new PictureAttachments(() => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now),
+        var p = new PictureAttachments(() => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now, fileStore),
             why => AttachNote = why);
         p.Changed += () => { AttachNote = null; OnPropertyChanged(nameof(HasAttachments)); };
         return p;
@@ -494,7 +494,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
             // a quick title from the words now, a better one from Haiku a few seconds later
-            Agent = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+            Agent = Wire(new AgentViewModel(fileStore, home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
             ListChats();
             _ = Retitle(Agent.Id, words); // titled by its words, not its pictures' paths
@@ -517,7 +517,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         {
             var home = InstanceConfig.Folder();
             Directory.CreateDirectory(home);
-            chat = Wire(new AgentViewModel(home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
+            chat = Wire(new AgentViewModel(fileStore, home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
                 { StoreFolder = StoreOf(projectId), Project = projectId });
             chat.Save();
             _ = Retitle(chat.Id, text);

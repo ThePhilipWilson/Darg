@@ -23,12 +23,12 @@ public sealed class ReadViewsTests : IDisposable
 
     [Fact]
     public void Doc_list_is_relative_sorted_and_skips_dot_folders()
-        => Assert.Equal(["Index.md", "Plan.md", "sub/Setup.md"], ReadViews.DocList(Docs));
+        => Assert.Equal(["Index.md", "Plan.md", "sub/Setup.md"], ReadViews.DocList(Docs, DiskFileStore.Instance));
 
     [Fact]
     public void Doc_returns_text_title_and_every_link_resolved()
     {
-        var d = ReadViews.Doc(Docs, "Index");
+        var d = ReadViews.Doc(Docs, "Index", DiskFileStore.Instance);
         Assert.Equal("Index.md", (string?)d["path"]);
         Assert.Equal("Home", (string?)d["title"]);
         var links = d["links"]!.AsObject();
@@ -45,8 +45,8 @@ public sealed class ReadViewsTests : IDisposable
     [Fact]
     public void Doc_without_a_heading_is_titled_by_its_file_and_links_resolve_from_its_folder()
     {
-        Assert.Equal("Plan", (string?)ReadViews.Doc(Docs, "Plan.md")["title"]);
-        Assert.Equal("Index.md", (string?)ReadViews.Doc(Docs, "sub/Setup.md")["links"]!["../Index.md"]!["path"]);
+        Assert.Equal("Plan", (string?)ReadViews.Doc(Docs, "Plan.md", DiskFileStore.Instance)["title"]);
+        Assert.Equal("Index.md", (string?)ReadViews.Doc(Docs, "sub/Setup.md", DiskFileStore.Instance)["links"]!["../Index.md"]!["path"]);
     }
 
     [Theory]
@@ -54,19 +54,19 @@ public sealed class ReadViewsTests : IDisposable
     [InlineData(".hidden/Secret.md")]
     [InlineData("missing")]
     public void Doc_refuses_anything_that_is_not_a_listed_doc(string path)
-        => Assert.Throws<ApiError>(() => ReadViews.Doc(Docs, path));
+        => Assert.Throws<ApiError>(() => ReadViews.Doc(Docs, path, DiskFileStore.Instance));
 
     [Fact]
     public void Notes_list_columns_and_every_note()
     {
         var notes = Path.Combine(_root, "notes");
         NoteStore.Save(notes, new Note("20261120-0101-aaaa", "Buy milk\nand eggs", "Loose", "yellow", ["home"], "2026-11-20 01:01", ""));
-        var o = ReadViews.NotesList(notes);
+        var o = ReadViews.NotesList(notes, DiskFileStore.Instance);
         Assert.Contains("Loose", o["columns"]!.AsArray().Select(c => (string?)c));
         var n = o["notes"]!.AsArray().Single()!.AsObject();
         Assert.Equal("Buy milk\nand eggs", (string?)n["text"]);
         Assert.Equal("home", (string?)n["tags"]![0]);
-        Assert.Empty(ReadViews.NotesList(null)["notes"]!.AsArray());
+        Assert.Empty(ReadViews.NotesList(null, DiskFileStore.Instance)["notes"]!.AsArray());
     }
 
     [Fact]
@@ -76,11 +76,11 @@ public sealed class ReadViewsTests : IDisposable
         string R(string card, bool read) => $"---\ncard: {card}\ntitle: T {card}\nagent: x\ncommits: abc123\nrepo: r\ndate: 2026-11-20 01:00\nread: {read.ToString().ToLowerInvariant()}\n---\n\n## Asked\n\nA.\n";
         File.WriteAllText(Path.Combine(reports, "20261120-0100-X-1.md"), R("X-1", true));
         File.WriteAllText(Path.Combine(reports, "20261120-0200-X-2.md"), R("X-2", false));
-        Assert.Equal(["20261120-0200-X-2", "20261120-0100-X-1"], ReadViews.ReportList(reports).Select(r => (string?)r!["id"]));
-        Assert.Equal(["20261120-0200-X-2"], ReadViews.ReportList(reports, unreadOnly: true).Select(r => (string?)r!["id"]));
-        var one = ReadViews.Report(reports, "20261120-0200-X-2");
+        Assert.Equal(["20261120-0200-X-2", "20261120-0100-X-1"], ReadViews.ReportList(reports, DiskFileStore.Instance).Select(r => (string?)r!["id"]));
+        Assert.Equal(["20261120-0200-X-2"], ReadViews.ReportList(reports, DiskFileStore.Instance, unreadOnly: true).Select(r => (string?)r!["id"]));
+        var one = ReadViews.Report(reports, "20261120-0200-X-2", DiskFileStore.Instance);
         Assert.Equal("X-2: T X-2", (string?)one["title"]);
         Assert.Contains("## Asked", (string?)one["body"]);
-        Assert.Throws<ApiError>(() => ReadViews.Report(reports, "../docs/Plan"));
+        Assert.Throws<ApiError>(() => ReadViews.Report(reports, "../docs/Plan", DiskFileStore.Instance));
     }
 }

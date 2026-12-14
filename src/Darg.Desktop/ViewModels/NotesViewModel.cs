@@ -131,10 +131,14 @@ public partial class NotesViewModel : ObservableObject
     [ObservableProperty] public partial bool ShowArchive { get; set; }
     public string ArchiveText => ShowArchive ? "Hide archive" : $"Archive ({_archived.Count})";
     public bool HasArchive => _archived.Count > 0;
+    /// <summary>The filesystem a note's pictures are kept through (WOR-0533); the app's composition hands it in.</summary>
+    public IFileStore FileStore { get; }
+
     [RelayCommand] void ToggleArchive() => ShowArchive = !ShowArchive;
 
-    public NotesViewModel(string folder, string? boards = null, IFileWatch? watch = null)
+    public NotesViewModel(string folder, IFileStore fileStore, string? boards = null, IFileWatch? watch = null)
     {
+        FileStore = fileStore;
         Folder = folder;
         Boards = boards;
         ColourChoices = NoteStore.Colours.Select(c => new ColourChoice(c, BrushFor(c), new RelayCommand(() => { if (Editor is not null) Editor.Colour = c; }))).ToList();
@@ -564,7 +568,7 @@ public partial class NoteEditor : ObservableObject
     /// <summary>A picture was chosen: copy it into the wall's images folder and show it.</summary>
     public void SetPicture(string path)
     {
-        try { Image = Pictures.Add(_wall.Folder, path); Error = ""; }
+        try { Image = Pictures.Add(_wall.Folder, path, _wall.FileStore); Error = ""; }
         catch (Exception e) { Error = e.Message; }
     }
 

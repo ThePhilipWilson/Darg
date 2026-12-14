@@ -13,9 +13,8 @@ public static class Pictures
     public static bool IsImage(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Copy a file into &lt;folder&gt;/images under a name that isn't taken; returns "images/name".</summary>
-    public static string Add(string folder, string source, IFileStore? files = null)
+    public static string Add(string folder, string source, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         if (!files.Exists(source)) throw new InvalidOperationException($"No file at {source}.");
         if (!IsImage(source)) throw new InvalidOperationException("That isn't a picture (png, jpg, gif, bmp or webp).");
         var dir = Path.Combine(folder, Folder);
@@ -41,7 +40,7 @@ public static class Pictures
     static readonly Regex Md = new(@"!\[[^\]]*\]\(\s*<?([^)>\s]+)>?[^)]*\)", RegexOptions.Compiled);
 
     /// <summary>The images a card description shows, in order, as files that exist (under the board folder).</summary>
-    public static List<string> InDescription(string boardFolder, string description, IFileStore? files = null) =>
+    public static List<string> InDescription(string boardFolder, string description, IFileStore files) =>
         Md.Matches(description ?? "").Select(m => Resolve(boardFolder, Uri.UnescapeDataString(m.Groups[1].Value))).OfType<string>()
-            .Where(p => IsImage(p) && (files ?? DiskFileStore.Instance).Exists(p)).ToList();
+            .Where(p => IsImage(p) && files.Exists(p)).ToList();
 }

@@ -29,15 +29,15 @@ public class ContextFilesTests
             File.WriteAllText(Path.Combine(memory, "MEMORY.md"), "index");
             var project = new ProjectConfig { Id = "p", Name = "P", Repos = [repo] };
 
-            var items = ContextFiles.List(project, home, Path.Combine(root, "inst"));
+            var items = ContextFiles.List(project, DiskFileStore.Instance, home, Path.Combine(root, "inst"));
 
             Assert.Equal("User: CLAUDE.md", items[0].Name);
             Assert.Contains(items, i => i.Group == ContextFiles.InstructionsGroup && i.Name == "repo: CLAUDE.md");
             var mem = items.Where(i => i.Group == ContextFiles.MemoryGroup).Select(i => i.Name).ToList();
             Assert.Equal(["MEMORY.md", "b-note.md"], mem);
             var darg = Assert.Single(items, i => i.Group == ContextFiles.DargGroup);
-            Assert.Contains("Default Claude context", ContextFiles.Read(darg));
-            Assert.Equal("repo rules", ContextFiles.Read(items.First(i => i.Name == "repo: CLAUDE.md")));
+            Assert.Contains("Default Claude context", ContextFiles.Read(darg, DiskFileStore.Instance));
+            Assert.Equal("repo rules", ContextFiles.Read(items.First(i => i.Name == "repo: CLAUDE.md"), DiskFileStore.Instance));
         }
         finally { Directory.Delete(root, true); }
     }

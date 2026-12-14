@@ -79,7 +79,7 @@ public partial class HomeViewModel : ObservableObject
         var config = _project.Config;
         var (readme, text, commits) = await Task.Run(() =>
         {
-            var path = ProjectHome.Readme(config);
+            var path = ProjectHome.Readme(config, _project.Files);
             string body = "";
             if (path is not null)
             {

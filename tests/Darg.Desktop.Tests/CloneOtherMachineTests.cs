@@ -91,7 +91,7 @@ public sealed class CloneOtherMachineTests
             Assert.False(Directory.Exists(Path.Combine(cloneRoot, "secret")));
             Assert.Equal(instanceBefore, File.ReadAllText(Path.Combine(app.Home, "instance.json")));
             Assert.Single(asked);
-            Assert.Equal(cloneRoot.Replace('\\', '/'), CloneLocation.Root(app.Home));
+            Assert.Equal(cloneRoot.Replace('\\', '/'), CloneLocation.Root(DiskFileStore.Instance, app.Home));
             app.Shot("setup-clone-failed");
 
             // Gamma: into the clone folder set before (not asked again), both repos, signed in as work

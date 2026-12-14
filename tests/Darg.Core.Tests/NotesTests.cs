@@ -457,10 +457,10 @@ public sealed class PictureTests : IDisposable
     {
         var notes = Directory.CreateDirectory(Path.Combine(_dir, "notes")).FullName;
         var src = Png("My Shot (1).PNG");
-        Assert.Equal("images/My-Shot-1.png", Pictures.Add(notes, src));
-        Assert.Equal("images/My-Shot-1-2.png", Pictures.Add(notes, src));
+        Assert.Equal("images/My-Shot-1.png", Pictures.Add(notes, src, DiskFileStore.Instance));
+        Assert.Equal("images/My-Shot-1-2.png", Pictures.Add(notes, src, DiskFileStore.Instance));
         Assert.True(File.Exists(Path.Combine(notes, "images", "My-Shot-1.png")));
-        Assert.Throws<InvalidOperationException>(() => Pictures.Add(notes, Path.Combine(_dir, "x.txt")));
+        Assert.Throws<InvalidOperationException>(() => Pictures.Add(notes, Path.Combine(_dir, "x.txt"), DiskFileStore.Instance));
     }
 
     [Fact]
@@ -479,19 +479,19 @@ public sealed class PictureTests : IDisposable
         var board = Directory.CreateDirectory(Path.Combine(boards, "Main")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[{"id":"c1","name":"In Progress"}],"prefix":"T","nextId":1,"order":{}}""");
         var notes = Directory.CreateDirectory(Path.Combine(_dir, "notes")).FullName;
-        var img = Pictures.Add(notes, Png("shot.png"));
+        var img = Pictures.Add(notes, Png("shot.png"), DiskFileStore.Instance);
         var n = NoteStore.Save(notes, new Note("n1", "fix this look", "Loose", "yellow", [], "", "", img));
         var (_, card) = NoteStore.MakeTicket(notes, n, board);
         Assert.Contains("![](images/shot.png)", card.Description);
-        Assert.Single(Pictures.InDescription(board, card.Description));
+        Assert.Single(Pictures.InDescription(board, card.Description, DiskFileStore.Instance));
     }
 
     [Fact]
     public void Description_images_that_are_missing_or_not_pictures_are_skipped()
     {
         var board = Directory.CreateDirectory(Path.Combine(_dir, "b")).FullName;
-        var ok = Pictures.Add(board, Png("a b.png"));
-        var found = Pictures.InDescription(board, $"x\n\n![]({ok})\n![](images/gone.png)\n![t](https://x.test/a.png)\n![](notes.md)");
+        var ok = Pictures.Add(board, Png("a b.png"), DiskFileStore.Instance);
+        var found = Pictures.InDescription(board, $"x\n\n![]({ok})\n![](images/gone.png)\n![t](https://x.test/a.png)\n![](notes.md)", DiskFileStore.Instance);
         Assert.Single(found);
     }
 }

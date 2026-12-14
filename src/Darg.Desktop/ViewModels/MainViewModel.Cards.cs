@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -60,7 +60,7 @@ public partial class MainViewModel
     {
         if (_cardPrefixes is null || DateTime.UtcNow - _cardPrefixesRead > TimeSpan.FromSeconds(30))
         {
-            _cardPrefixes = CardLinks.Prefixes(Projects.Select(p => p.Config.Boards));
+            _cardPrefixes = CardLinks.Prefixes(Projects.Select(p => p.Config.Boards), Files);
             _cardPrefixesRead = DateTime.UtcNow;
         }
         return _cardPrefixes.Contains(prefix);

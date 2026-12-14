@@ -96,7 +96,7 @@ public partial class MainViewModel : ObservableObject
         InstanceFile = InstanceConfig.FilePath();
         WorktreeWarnGb = config.WorktreeWarnGb ?? AgentWorktrees.DefaultWarnGb;
         foreach (var p in config.Projects) Projects.Add(Make(p, opening: true));
-        Mascot = new MascotViewModel(config.Projects, Shell) { Context = Where };
+        Mascot = new MascotViewModel(config.Projects, Shell, Files) { Context = Where };
         Mascot.Restore();
         Usage.OptimiseChanged = on => { if (!_optimiseFromDisk) SetOptimiseTokens(on); };
         Usage.Breakdown.OpenAgent = OpenSpender; // the bar's breakdown opens the agent or card a row names (WOR-0249)
@@ -1051,10 +1051,10 @@ public partial class ProjectViewModel : ObservableObject
         LightBrush = new SolidColorBrush(Mix(baseColour, Colors.White, 0.35));
         DarkBrush = new SolidColorBrush(Mix(baseColour, Colors.Black, 0.25));
         ShavingBrush = new SolidColorBrush(Mix(baseColour, Colors.Black, 0.4));
-        Context = new ContextViewModel(config, shell);
+        Context = new ContextViewModel(config, shell, fileStore);
         if (config.Uses(Features.Board))
         {
-            Board = new BoardViewModel(ui, config) { CardMaking = CardMaking };
+            Board = new BoardViewModel(ui, config, fileStore) { CardMaking = CardMaking };
             // the footer names the board on screen, so it follows the pick and the All board (WOR-0214)
             Board.PropertyChanged += (_, e) =>
             {
@@ -1068,7 +1068,7 @@ public partial class ProjectViewModel : ObservableObject
             Agents.WatchDisk(); // WOR-0278
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
             Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell);
-            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell);
+            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell, fileStore);
             Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell);
             // an agent that filed a report goes once its turn ends well: the report is what's kept of it
             Reports.Loaded += Agents.Reported;
@@ -1078,7 +1078,7 @@ public partial class ProjectViewModel : ObservableObject
         var (plugins, problems) = PluginStore.For(config);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell)).ToList();
         PluginProblems = problems;
-        if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell);
+        if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore);
         if (PlanStore.FolderFor(config) is { } plans)
             Design = new DesignViewModel(config, plans, shell)
             {
@@ -1101,7 +1101,7 @@ public partial class ProjectViewModel : ObservableObject
             Design.StartFeaturePlanner = (idea, parent) => StartPlan(idea, PlanKind.Feature, parent, show: false);
         }
         if (config.Uses(Features.Notes) && config.NotesFolder() is { } notes)
-            Notes = new NotesViewModel(notes, config.Boards)
+            Notes = new NotesViewModel(notes, fileStore, config.Boards)
             {
                 CardMaking = CardMaking,
                 // tickets land on the inbox board, and Haiku moves each to its story's board (WOR-0087)
@@ -1109,7 +1109,7 @@ public partial class ProjectViewModel : ObservableObject
                 Ticketed = (board, id, retitled) => Board?.PlaceLater(board, id, retitled),
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
-        if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config);
+        if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
         if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell) { CardMaking = CardMaking };
         if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell, processes);
         Home = new HomeViewModel(this);
@@ -1408,7 +1408,7 @@ public partial class ProjectViewModel : ObservableObject
             {
                 var folder = Path.GetDirectoryName(file)!;
                 var commits = Core.Projects.Commits.For(Config, folder) is { } rule ? Core.Projects.Commits.Describe(rule, folder) : null;
-                var prompt = CardImprover.Prompt(Name, card, file, CardImprover.NoteFile(Config.NotesFolder(), card.Description), commits);
+                var prompt = CardImprover.Prompt(Name, card, file, CardImprover.NoteFile(Config.NotesFolder(), card.Description, Files), commits);
                 var improver = Agents.Start(prompt, CardFolder(card), cardId: card.Id, name: $"Improve {card.Id} {card.Title}", job: CardJob(card), purpose: AgentPurposes.Improve);
                 // the lock lifts when its turn ends: the board reads its state again
                 ReloadWhenBusyFlips(improver);

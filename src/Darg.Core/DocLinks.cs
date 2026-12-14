@@ -27,9 +27,8 @@ public static class DocLinks
     /// is outside the folder, or null.</param>
     /// <param name="docs">Every doc in the folder, relative, forward slashes.</param>
     /// <param name="folder">The docs folder, to find files that aren't docs.</param>
-    public static DocLink Resolve(string link, string? current, IReadOnlyList<string> docs, string folder, IFileStore? store = null)
+    public static DocLink Resolve(string link, string? current, IReadOnlyList<string> docs, string folder, IFileStore files)
     {
-        var files = store ?? DiskFileStore.Instance;
         link = link.Trim();
         if (link.Length == 0) return new DocLink.Missing("The link is empty.");
         if (link.StartsWith("wiki:", StringComparison.Ordinal)) return Wiki(link[5..], current, docs, folder, files);
@@ -148,9 +147,8 @@ public static class DocLinks
     }
 
     /// <summary>The Obsidian vault a folder is in: the nearest folder at or above it holding .obsidian, or null.</summary>
-    public static string? Vault(string folder, IFileStore? store = null)
+    public static string? Vault(string folder, IFileStore files)
     {
-        var files = store ?? DiskFileStore.Instance;
         try
         {
             for (var d = Path.GetFullPath(folder); d is not null; d = Path.GetDirectoryName(d))

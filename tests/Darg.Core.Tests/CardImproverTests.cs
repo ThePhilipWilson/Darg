@@ -18,12 +18,12 @@ public class CardImproverTests
             File.WriteAllText(Path.Combine(NoteStore.ArchiveFolder(notes), "20261101-120000-abcd.md"), "old");
 
             Assert.Equal(Path.Combine(notes, "20261116-225908-6088.md"),
-                CardImprover.NoteFile(notes, "From a note on the wall (20261116-225908-6088)."));
+                CardImprover.NoteFile(notes, "From a note on the wall (20261116-225908-6088).", DiskFileStore.Instance));
             Assert.Equal(Path.Combine(NoteStore.ArchiveFolder(notes), "20261101-120000-abcd.md"),
-                CardImprover.NoteFile(notes, "Some words.\n\nFrom a note on the wall (20261101-120000-abcd).\n\n![](images/x.png)"));
-            Assert.Null(CardImprover.NoteFile(notes, "From a note on the wall (20260101-000000-gone)."));
-            Assert.Null(CardImprover.NoteFile(notes, "Make the button blue."));
-            Assert.Null(CardImprover.NoteFile(null, "From a note on the wall (20261116-225908-6088)."));
+                CardImprover.NoteFile(notes, "Some words.\n\nFrom a note on the wall (20261101-120000-abcd).\n\n![](images/x.png)", DiskFileStore.Instance));
+            Assert.Null(CardImprover.NoteFile(notes, "From a note on the wall (20260101-000000-gone).", DiskFileStore.Instance));
+            Assert.Null(CardImprover.NoteFile(notes, "Make the button blue.", DiskFileStore.Instance));
+            Assert.Null(CardImprover.NoteFile(null, "From a note on the wall (20261116-225908-6088).", DiskFileStore.Instance));
         }
         finally { Directory.Delete(notes, recursive: true); }
     }

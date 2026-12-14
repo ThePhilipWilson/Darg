@@ -59,9 +59,9 @@ public sealed class ReposTests : IDisposable
     {
         var one = new ProjectConfig { Repos = [Repo("Site")] };
         Assert.Empty(one.OtherRepos(Repo("Site")));
-        Assert.Contains("--add-dir", DefaultContext.Build(_p, Repo("Site"), userHome: _dir, instanceFolder: _dir));
-        Assert.Contains("Workspace repo", DefaultContext.Build(_p, Repo("Site"), userHome: _dir, instanceFolder: _dir));
-        Assert.DoesNotContain("repo, so it can work there", DefaultContext.Build(one, Repo("Site"), userHome: _dir, instanceFolder: _dir));
+        Assert.Contains("--add-dir", DefaultContext.Build(_p, Repo("Site"), DiskFileStore.Instance, userHome: _dir, instanceFolder: _dir));
+        Assert.Contains("Workspace repo", DefaultContext.Build(_p, Repo("Site"), DiskFileStore.Instance, userHome: _dir, instanceFolder: _dir));
+        Assert.DoesNotContain("repo, so it can work there", DefaultContext.Build(one, Repo("Site"), DiskFileStore.Instance, userHome: _dir, instanceFolder: _dir));
     }
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }

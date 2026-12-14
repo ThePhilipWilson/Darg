@@ -33,7 +33,7 @@ public class TranscriptSearchTests
     [Fact]
     public void Search_counts_every_match_and_steps_round()
     {
-        List<object?> items = [new UserItem("find the needle"), new TextItem("no match"), new TextItem("Needle and needle"),
+        List<object?> items = [new UserItem("find the needle", DiskFileStore.Instance), new TextItem("no match"), new TextItem("Needle and needle"),
             new ToolItem { Name = "Grep", Summary = "needle in src" }, new NoteItem("nothing", false)];
         var s = new TranscriptSearch();
         Assert.Equal("", s.Text);

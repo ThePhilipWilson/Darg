@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -50,6 +50,7 @@ public partial class BoardViewModel
     BoardViewModel(BoardViewModel parent, bool all)
     {
         Ui = parent.Ui;
+        FileStore = parent.FileStore;
         _project = parent._project;
         _parent = parent;
         IsAll = all;

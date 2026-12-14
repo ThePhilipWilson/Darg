@@ -151,7 +151,7 @@ public sealed class MineCopyTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
         File.WriteAllText(log, "# Log\n\n## Entries\n\n### 2026-12-01: One\n\n- **Caught by:** user\n");
         Mine(log, t => t + "\n### 2026-12-01: Two\n\n- **Caught by:** self\n");
-        Assert.Equal(["One"], MistakeLog.Read(log).Select(m => m.Title));
+        Assert.Equal(["One"], MistakeLog.Read(log, DiskFileStore.Instance).Select(m => m.Title));
     }
 
     public void Dispose()

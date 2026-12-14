@@ -29,7 +29,7 @@ public class UserJumpsTests
         var users = new List<UserItem>();
         for (var turn = 0; turn < 12; turn++)
         {
-            var u = new UserItem($"message {turn} from the person");
+            var u = new UserItem($"message {turn} from the person", DiskFileStore.Instance);
             users.Add(u);
             agent.Items.Add(u);
             for (var k = 0; k < 25; k++)

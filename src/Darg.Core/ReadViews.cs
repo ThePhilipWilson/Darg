@@ -9,9 +9,8 @@ namespace Darg.Core.Remote;
 /// writes, and a doc is only ever read from inside the project's docs folder.</summary>
 public static partial class ReadViews
 {
-    public static JsonObject NotesList(string? folder, IFileStore? files = null)
+    public static JsonObject NotesList(string? folder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var columns = new JsonArray();
         var notes = new JsonArray();
         if (folder is not null && files.DirectoryExists(folder))
@@ -28,9 +27,9 @@ public static partial class ReadViews
     }
 
     /// <summary>Every doc in the folder (relative paths, forward slashes), as the Docs section lists them.</summary>
-    public static List<string> DocList(string folder, IFileStore? files = null) =>
-        !(files ?? DiskFileStore.Instance).DirectoryExists(folder) ? [] :
-        (files ?? DiskFileStore.Instance).Files(folder, "*.md", recursive: true)
+    public static List<string> DocList(string folder, IFileStore files) =>
+        !files.DirectoryExists(folder) ? [] :
+        files.Files(folder, "*.md", recursive: true)
             .Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/'))
             .Where(f => !f.Split('/').Any(part => part.StartsWith('.')))
             .Order(StringComparer.OrdinalIgnoreCase).ToList();
@@ -38,9 +37,8 @@ public static partial class ReadViews
     /// <summary>One doc: its text and, for each link in it, where it goes: <c>doc</c> (path to ask for next),
     /// <c>external</c> (a web or mail address), <c>elsewhere</c> (a doc outside the folder, which the phone can't
     /// open) or <c>missing</c> (with the reason).</summary>
-    public static JsonObject Doc(string folder, string path, IFileStore? files = null)
+    public static JsonObject Doc(string folder, string path, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var docs = DocList(folder, files);
         var rel = path.Replace('\\', '/').TrimStart('/');
         var hit = docs.FirstOrDefault(d => d.Equals(rel, StringComparison.OrdinalIgnoreCase))
@@ -86,7 +84,7 @@ public static partial class ReadViews
     static string Title(string text, string path) =>
         HeadingRx().Match(text) is { Success: true } h ? h.Groups[1].Value.Trim() : Path.GetFileNameWithoutExtension(path);
 
-    public static JsonArray ReportList(string folder, bool unreadOnly = false, IFileStore? files = null)
+    public static JsonArray ReportList(string folder, IFileStore files, bool unreadOnly = false)
     {
         var all = ReportStore.List(folder, files).Where(r => !unreadOnly || !r.Read);
         return new JsonArray(all.Select(r => (JsonNode?)Summary(r)).ToArray());
@@ -99,9 +97,8 @@ public static partial class ReadViews
     };
 
     /// <summary>One report by id (its file name without .md): its details and the body below the properties.</summary>
-    public static JsonObject Report(string folder, string id, IFileStore? files = null)
+    public static JsonObject Report(string folder, string id, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var file = Path.Combine(folder, Path.GetFileName(id.Trim()) + (id.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? "" : ".md"));
         if (!files.Exists(file)) throw new ApiError($"No report \"{id}\". reports lists them.");
         var r = ReportStore.Parse(files.ReadAllText(file), file, files);

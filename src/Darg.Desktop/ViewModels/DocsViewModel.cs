@@ -37,9 +37,11 @@ public partial class DocsViewModel : ObservableObject
     public bool Reading => !Editing;
 
     readonly IShellOpen _shell;
+    readonly IFileStore _fileStore;
 
-    public DocsViewModel(string folder, IShellOpen shell, IFileWatch? watch = null)
+    public DocsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null)
     {
+        _fileStore = fileStore;
         Folder = folder;
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Refresh(); });
         Scan();
@@ -214,7 +216,7 @@ public partial class DocsViewModel : ObservableObject
     /// that goes nowhere says why.</summary>
     public void OpenLink(string link)
     {
-        switch (Core.Projects.DocLinks.Resolve(link, Selected?.Path, _all, Folder))
+        switch (Core.Projects.DocLinks.Resolve(link, Selected?.Path, _all, Folder, _fileStore))
         {
             case Core.Projects.DocLink.Doc(var hit) when hit.Equals(Selected?.Path, StringComparison.OrdinalIgnoreCase):
                 Status = "That link is to this doc.";

@@ -13,12 +13,12 @@ public sealed class ArchivedBoardsTests : IDisposable
     [Fact]
     public void The_archived_boards_are_kept_per_project_beside_the_shown_boards()
     {
-        Assert.Empty(ArchivedBoards.Load("p", _root));
-        Assert.True(ArchivedBoards.Save("p", ["Site", "Art", "site"], _root));
-        Assert.Equal(["Art", "Site"], ArchivedBoards.Load("p", _root));
-        Assert.Empty(ArchivedBoards.Load("other", _root));
+        Assert.Empty(ArchivedBoards.Load("p", DiskFileStore.Instance, _root));
+        Assert.True(ArchivedBoards.Save("p", ["Site", "Art", "site"], DiskFileStore.Instance, _root));
+        Assert.Equal(["Art", "Site"], ArchivedBoards.Load("p", DiskFileStore.Instance, _root));
+        Assert.Empty(ArchivedBoards.Load("other", DiskFileStore.Instance, _root));
         Assert.Equal(Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor("p", _root))!, "archived-boards"), ArchivedBoards.FileFor("p", _root));
-        Assert.True(ArchivedBoards.Save("p", [], _root));
+        Assert.True(ArchivedBoards.Save("p", [], DiskFileStore.Instance, _root));
         Assert.False(File.Exists(ArchivedBoards.FileFor("p", _root)));
     }
 

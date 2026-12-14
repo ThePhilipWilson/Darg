@@ -19,7 +19,7 @@ public class DecisionsTests
         Directory.CreateDirectory(folder);
         try
         {
-            var text = DefaultContext.Build(new ProjectConfig { Id = "p", Name = "P" }, folder, userHome: folder, instanceFolder: folder);
+            var text = DefaultContext.Build(new ProjectConfig { Id = "p", Name = "P" }, folder, DiskFileStore.Instance, userHome: folder, instanceFolder: folder);
             Assert.Contains(Decisions.Briefing, text);
         }
         finally { Directory.Delete(folder, true); }

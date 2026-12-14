@@ -56,9 +56,8 @@ public static class CardLinks
     }
 
     /// <summary>The card ID prefixes of the boards in these boards folders (each board.json's prefix; T when it has none, as BoardStore.Create numbers).</summary>
-    public static HashSet<string> Prefixes(IEnumerable<string?> boardsFolders, IFileStore? files = null)
+    public static HashSet<string> Prefixes(IEnumerable<string?> boardsFolders, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var folder in boardsFolders)
             foreach (var board in BoardStore.List(folder, files))

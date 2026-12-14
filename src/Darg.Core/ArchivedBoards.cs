@@ -11,9 +11,8 @@ public static class ArchivedBoards
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "archived-boards");
 
     /// <summary>The archived boards' names, as kept (a name with no board left is kept too: restored, it's simply gone).</summary>
-    public static List<string> Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
+    public static List<string> Load(string projectId, IFileStore files, string? instanceFolder = null)
     {
-        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
@@ -25,9 +24,8 @@ public static class ArchivedBoards
     }
 
     /// <summary>Keep the archived boards, A to Z; none deletes the file. False when it couldn't be written.</summary>
-    public static bool Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null, IFileStore? files = null)
+    public static bool Save(string projectId, IEnumerable<string> boards, IFileStore files, string? instanceFolder = null)
     {
-        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);

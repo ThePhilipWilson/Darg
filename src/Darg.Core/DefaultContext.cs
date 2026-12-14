@@ -9,7 +9,7 @@ public static class DefaultContext
     /// <summary>The folder and file names are shown as they would be for a real agent, with a placeholder for its id.</summary>
     const string AgentPlaceholder = "<agent id>";
 
-    public static string Build(ProjectConfig project, string folder, string? userHome = null, string? instanceFolder = null, IFileStore? files = null)
+    public static string Build(ProjectConfig project, string folder, IFileStore files, string? userHome = null, string? instanceFolder = null)
     {
         var artifactsDir = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder)
             .Replace('\\', '/') + "/" + AgentPlaceholder;
@@ -41,8 +41,7 @@ public static class DefaultContext
         sb.AppendLine();
         sb.AppendLine("Read from disk when a session starts, the user's first, then from the root down to the working folder.");
         sb.AppendLine();
-        files ??= DiskFileStore.Instance;
-        var found = ClaudeFiles(folder, userHome, files);
+        var found = ClaudeFiles(folder, files, userHome);
         if (found.Count == 0) sb.AppendLine("None found.");
         foreach (var file in found)
         {
@@ -54,9 +53,8 @@ public static class DefaultContext
 
     /// <summary>The CLAUDE.md and CLAUDE.local.md files (and the .claude/CLAUDE.md variants) that exist for a folder,
     /// in the order Claude Code reads them: the user's file, then each ancestor from the root down to the folder.</summary>
-    public static List<string> ClaudeFiles(string folder, string? userHome = null, IFileStore? files = null)
+    public static List<string> ClaudeFiles(string folder, IFileStore files, string? userHome = null)
     {
-        files ??= DiskFileStore.Instance;
         var found = new List<string>();
         var home = userHome ?? UserHome.Folder;
         var user = Path.Combine(home, ".claude", "CLAUDE.md");
@@ -76,9 +74,8 @@ public static class DefaultContext
     }
 
     /// <summary>Writes the report to default-context.md in the instance folder and returns its path.</summary>
-    public static string Write(ProjectConfig project, string folder, string? instanceFolder = null, IFileStore? files = null)
+    public static string Write(ProjectConfig project, string folder, IFileStore files, string? instanceFolder = null)
     {
-        files ??= DiskFileStore.Instance;
         var dir = instanceFolder ?? InstanceConfig.Folder();
         var path = Path.Combine(dir, "default-context.md");
         files.WriteAllText(path, Build(project, folder, instanceFolder: instanceFolder, files: files));

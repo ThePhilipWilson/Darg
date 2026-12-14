@@ -36,15 +36,15 @@ public sealed class ColumnWidthsTests
         var instance = Directory.CreateTempSubdirectory("wb-widths-").FullName;
         try
         {
-            Assert.Empty(ColumnWidths.Load("p", instance));
-            ColumnWidths.Save("p", new Dictionary<string, double> { ["Main/c1"] = 412.4, ["*/In Progress"] = 200 }, instance);
-            var loaded = ColumnWidths.Load("p", instance);
+            Assert.Empty(ColumnWidths.Load("p", DiskFileStore.Instance, instance));
+            ColumnWidths.Save("p", new Dictionary<string, double> { ["Main/c1"] = 412.4, ["*/In Progress"] = 200 }, DiskFileStore.Instance, instance);
+            var loaded = ColumnWidths.Load("p", DiskFileStore.Instance, instance);
             Assert.Equal(412, loaded["Main/c1"]);
             Assert.Equal(200, loaded["*/In Progress"]);
             Assert.Equal(2, loaded.Count);
             // a hand edit out of range comes back in it
             File.AppendAllLines(ColumnWidths.FileFor("p", instance), ["Main/c2\t9000", "junk line", "Main/c3\tabc"]);
-            loaded = ColumnWidths.Load("p", instance);
+            loaded = ColumnWidths.Load("p", DiskFileStore.Instance, instance);
             Assert.Equal(ColumnWidths.Max, loaded["Main/c2"]);
             Assert.Equal(3, loaded.Count);
             Assert.Equal(Path.GetDirectoryName(ColumnSorts.FileFor("p", instance)), Path.GetDirectoryName(ColumnWidths.FileFor("p", instance)));

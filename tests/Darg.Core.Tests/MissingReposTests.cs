@@ -33,7 +33,7 @@ public sealed class MissingReposTests : IDisposable
     {
         var site = Folder("code/Site");
         var p = new ProjectConfig { Id = "p", Repos = [site] };
-        var missing = MissingRepos.Of(p, Shared(("Site", "https://github.com/example-studio/Site.git"), ("Workspace", "https://github.com/example-studio/Workspace.git")));
+        var missing = MissingRepos.Of(p, DiskFileStore.Instance, Shared(("Site", "https://github.com/example-studio/Site.git"), ("Workspace", "https://github.com/example-studio/Workspace.git")));
         var m = Assert.Single(missing);
         Assert.Equal(new MissingRepo("Workspace", "https://github.com/example-studio/Workspace.git"), m);
         Assert.Equal("Not on this machine: Workspace (https://github.com/example-studio/Workspace.git). Clone it from Setup.", MissingRepos.Say(missing));
@@ -47,7 +47,7 @@ public sealed class MissingReposTests : IDisposable
         Git(other, "init", "-q");
         Git(other, "remote", "add", "origin", "git@github.com:example-studio/Workspace.git");
         var p = new ProjectConfig { Id = "p", Repos = [site, other] };
-        Assert.Empty(MissingRepos.Of(p, Shared(("Site", null), ("Workspace", "https://github.com/example-studio/Workspace"))));
+        Assert.Empty(MissingRepos.Of(p, DiskFileStore.Instance, Shared(("Site", null), ("Workspace", "https://github.com/example-studio/Workspace"))));
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class MissingReposTests : IDisposable
         var gone = Path.Combine(_dir, "old/Workspace").Replace('\\', '/');
         var p = new ProjectConfig { Id = "p", Repos = [site, gone, Path.Combine(_dir, "old/Notes")] };
         var file = Shared(("Site", null), ("Workspace", "https://example.com/Workspace.git"));
-        var missing = MissingRepos.Of(p, file);
+        var missing = MissingRepos.Of(p, DiskFileStore.Instance, file);
         Assert.Equal([new MissingRepo("Workspace", "https://example.com/Workspace.git", gone), new MissingRepo("Notes", null, p.Repos[2])], missing);
         Assert.Equal([site, "D:/new/Workspace", p.Repos[2]], MissingRepos.Placed(p, file, missing[0], "D:\\new\\Workspace"));
     }
@@ -80,9 +80,9 @@ public sealed class MissingReposTests : IDisposable
         var site = Folder("code/Site");
         var darg = Folder("code/Site/.darg");
         System.IO.File.WriteAllText(ProjectFile.PathIn(darg), """{ "id": "p", "repos": [ { "folder": "Site" }, { "folder": "Workspace", "remote": "r" } ] }""");
-        Assert.Equal([new MissingRepo("Workspace", "r")], MissingRepos.Of(new ProjectConfig { Id = "p", Repos = [site] }));
+        Assert.Equal([new MissingRepo("Workspace", "r")], MissingRepos.Of(new ProjectConfig { Id = "p", Repos = [site] }, DiskFileStore.Instance));
         // another project's file is not this one's list
-        Assert.Empty(MissingRepos.Of(new ProjectConfig { Id = "other", Repos = [site] }));
+        Assert.Empty(MissingRepos.Of(new ProjectConfig { Id = "other", Repos = [site] }, DiskFileStore.Instance));
     }
 
     [Fact]

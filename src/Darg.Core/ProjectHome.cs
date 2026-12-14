@@ -8,9 +8,8 @@ public static class ProjectHome
 
     /// <summary>The project's README: the first repo's (then each other repo's, in order), else one at the top
     /// of its docs folder, else its docs folder's index.md. Null when it has none.</summary>
-    public static string? Readme(ProjectConfig project, IFileStore? files = null)
+    public static string? Readme(ProjectConfig project, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         foreach (var repo in project.ExistingRepos())
             if (In(repo, files) is { } r) return r;
         if (project.Docs is { Length: > 0 } docs && files.DirectoryExists(docs))
@@ -19,13 +18,13 @@ public static class ProjectHome
     }
 
     /// <summary>The README in a folder, matched without regard to case (README.md, readme.md, Readme.markdown…).</summary>
-    public static string? In(string folder, IFileStore? store = null)
+    public static string? In(string folder, IFileStore files)
     {
         try
         {
-            var files = (store ?? DiskFileStore.Instance).Files(folder);
+            var listed = files.Files(folder);
             foreach (var name in Names)
-                if (files.FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit;
+                if (listed.FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return null;

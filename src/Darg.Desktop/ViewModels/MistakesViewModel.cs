@@ -24,9 +24,11 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial bool HasEntries { get; set; }
 
     readonly IShellOpen _shell;
+    readonly IFileStore _fileStore;
 
-    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileWatch? watch = null)
+    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null)
     {
+        _fileStore = fileStore;
         File = file;
         _projectName = projectName;
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
@@ -47,7 +49,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     public void Reload()
     {
         using var timing = StallWatch.Shared.Section("Mistakes.Reload");
-        _all = MistakeLog.Read(File);
+        _all = MistakeLog.Read(File, _fileStore);
         var keep = SelectedCategory?.Name;
         Tally.Clear();
         Tally.Add(new MistakeCategory(null, _all.Count));
@@ -81,7 +83,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     {
         try
         {
-            MistakeLog.Ensure(File, _projectName);
+            MistakeLog.Ensure(File, _projectName, _fileStore);
             if (!_shell.Open(File)) Status = $"Can't open {File}";
         }
         catch (Exception e) { Status = $"Can't open {File}: {e.Message}"; }

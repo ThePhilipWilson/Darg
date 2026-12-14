@@ -83,6 +83,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     IFileWatcher? _watchBoards;
     /// <summary>The door to the OS's file watching, the root's for every row.</summary>
     readonly IFileWatch _files = DiskFileWatch.Instance;
+    /// <summary>The filesystem the small per-project stores (archived boards, column widths, pictures, what is new) read and write (WOR-0533); the app's composition hands it in, a row takes its root's.</summary>
+    public IFileStore FileStore { get; }
     /// <summary>Set by the project (WOR-0092): a card has landed in the needs-attention column (passed the card and
     /// its file); the project writes its decision report.</summary>
     public Action<Card, string>? NeedsAttention { get => _parent is null ? field : _parent.NeedsAttention; set; }
@@ -119,17 +121,17 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>A list's width as its edge was dragged (WOR-0257), kept per project beside the sorts, by <see cref="ListViewModel.Key"/>.</summary>
     public double WidthOf(string key) =>
-        (Root._widths ??= ColumnWidths.Load(_project.Id)).GetValueOrDefault(key, ColumnWidths.Default);
+        (Root._widths ??= ColumnWidths.Load(_project.Id, FileStore)).GetValueOrDefault(key, ColumnWidths.Default);
 
     /// <summary>A list's edge dragged (or double-clicked, <paramref name="width"/> null: the usual width again). Written to
     /// the file once <paramref name="save"/>, as the drag lets go.</summary>
     public void SetWidth(ListViewModel list, double? width, bool save)
     {
-        var all = Root._widths ??= ColumnWidths.Load(_project.Id);
+        var all = Root._widths ??= ColumnWidths.Load(_project.Id, FileStore);
         if (width is { } w && ColumnWidths.Clamp(w) != ColumnWidths.Default) all[list.Key] = ColumnWidths.Clamp(w);
         else if (!all.Remove(list.Key) && !save) return;
         list.WidthChanged();
-        if (save) ColumnWidths.Save(_project.Id, all);
+        if (save) ColumnWidths.Save(_project.Id, all, FileStore);
     }
     /// <summary>Set by the project: the newest report written for a card (its file), or null.</summary>
     public Func<string, string?>? ReportFor { get => _parent is null ? field : _parent.ReportFor; set; }
@@ -565,9 +567,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Move(card, _board.Columns.LastOrDefault()?.Id ?? Board.Completed);
     }
 
-    public BoardViewModel(IUiThread ui, ProjectConfig project, IFileWatch? files = null)
+    public BoardViewModel(IUiThread ui, ProjectConfig project, IFileStore fileStore, IFileWatch? files = null)
     {
         Ui = ui;
+        FileStore = fileStore;
         _files = files ?? DiskFileWatch.Instance;
         _project = project;
         Rows.Add(this);
@@ -589,6 +592,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     BoardViewModel(BoardViewModel parent, string board)
     {
         Ui = parent.Ui;
+        FileStore = parent.FileStore;
         _project = parent._project;
         _files = parent._files;
         _parent = parent;
@@ -2316,7 +2320,7 @@ public partial class CardEditor : ObservableObject
     TicketScore ImproveQuality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? []);
     /// <summary>The pictures the description shows (markdown images, files under the board's folder), for a preview under the box.</summary>
     public IReadOnlyList<Avalonia.Media.Imaging.Bitmap> Pictures => _board.Folder is null ? [] :
-        Darg.Core.Platform.Pictures.InDescription(_board.Folder, Description).Select(p =>
+        Darg.Core.Platform.Pictures.InDescription(_board.Folder, Description, _board.FileStore).Select(p =>
         {
             try { using var f = File.OpenRead(p); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720); }
             catch (Exception) { return null; }
@@ -2330,7 +2334,7 @@ public partial class CardEditor : ObservableObject
         if (_board.Folder is null) return;
         try
         {
-            var rel = Darg.Core.Platform.Pictures.Add(_board.Folder, path);
+            var rel = Darg.Core.Platform.Pictures.Add(_board.Folder, path, _board.FileStore);
             Description = (Description.TrimEnd() + $"\n\n![]({rel})").TrimStart();
             Error = "";
         }
@@ -2517,7 +2521,7 @@ public partial class CardEditor : ObservableObject
             Decision = CardDecision.Read(text) is { Valid: true } d ? d : null;
             WhyHere = CardDecision.WhyHere(text);
             if (Decision is not null)
-                DecisionPictures = Darg.Core.Platform.Pictures.InDescription(Path.Combine(folder, "items"), text).Select(p =>
+                DecisionPictures = Darg.Core.Platform.Pictures.InDescription(Path.Combine(folder, "items"), text, _board.FileStore).Select(p =>
                 {
                     try { using var f = File.OpenRead(p); return new DecisionPicture(Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720), p); }
                     catch (Exception) { return null; }

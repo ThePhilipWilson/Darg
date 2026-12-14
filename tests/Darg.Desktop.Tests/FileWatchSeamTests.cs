@@ -18,7 +18,7 @@ public class FileWatchSeamTests
         var fake = new FakeFileWatch();
         try
         {
-            var vm = new MistakesViewModel(file, "Proj", new NoShellOpen(), fake);
+            var vm = new MistakesViewModel(file, "Proj", new NoShellOpen(), DiskFileStore.Instance, fake);
             Assert.Equal(1, fake.Active);
             Assert.Single(fake.Started, s => s.Folder == folder && s.Filter == MistakeLog.FileName);
             Assert.False(vm.HasEntries);
@@ -44,7 +44,7 @@ public class FileWatchSeamTests
         fake.Unwatchable.Add(folder);
         try
         {
-            var vm = new MistakesViewModel(Path.Combine(folder, MistakeLog.FileName), "Proj", new NoShellOpen(), fake);
+            var vm = new MistakesViewModel(Path.Combine(folder, MistakeLog.FileName), "Proj", new NoShellOpen(), DiskFileStore.Instance, fake);
             // the status is rewritten by the first read, but nothing was watched
             Assert.Equal(0, fake.Active);
         }

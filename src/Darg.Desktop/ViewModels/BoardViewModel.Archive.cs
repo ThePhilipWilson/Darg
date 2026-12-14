@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,7 +13,7 @@ public partial class BoardViewModel
 {
     /// <summary>The root's: the archived boards' names, read as the section opens.</summary>
     HashSet<string>? _archivedNames;
-    HashSet<string> ArchivedNames => Root._archivedNames ??= new(ArchivedBoards.Load(_project.Id), StringComparer.OrdinalIgnoreCase);
+    HashSet<string> ArchivedNames => Root._archivedNames ??= new(ArchivedBoards.Load(_project.Id, FileStore), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The archived boards that are still on disk, A to Z, for the Archived list.</summary>
     public ObservableCollection<ArchivedBoard> Archived { get; } = [];
@@ -53,7 +53,7 @@ public partial class BoardViewModel
     void ArchivedChanged()
     {
         if (_disposed || _parent is not null) return;
-        var now = new HashSet<string>(ArchivedBoards.Load(_project.Id), StringComparer.OrdinalIgnoreCase);
+        var now = new HashSet<string>(ArchivedBoards.Load(_project.Id, FileStore), StringComparer.OrdinalIgnoreCase);
         if (_archivedNames is { } had && had.SetEquals(now)) return;
         _archivedNames = now;
         if (_also.RemoveWhere(now.Contains) > 0) ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
@@ -86,7 +86,7 @@ public partial class BoardViewModel
 
         var names = root.ArchivedNames;
         names.Add(board);
-        if (!ArchivedBoards.Save(_project.Id, names)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
+        if (!ArchivedBoards.Save(_project.Id, names, FileStore)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
         if (root._also.Remove(board)) ShownBoards.SaveLater(_project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
         // the picked board moves on first: RefreshBoards keeps the picked one listed whatever the folder says
         // (WOR-0288: on the All board, the pick moving on stays on the All board, which then leaves the archived one out)
@@ -111,7 +111,7 @@ public partial class BoardViewModel
         var root = Root;
         var names = root.ArchivedNames;
         if (!names.Remove(board)) return;
-        if (!ArchivedBoards.Save(_project.Id, names)) { names.Add(board); root._notice = $"Couldn't restore {board}."; root.Apply(); return; }
+        if (!ArchivedBoards.Save(_project.Id, names, FileStore)) { names.Add(board); root._notice = $"Couldn't restore {board}."; root.Apply(); return; }
         root.RefreshBoards();
         if (root.Boards.Contains(board)) root.PickBoard(board, false);
         root._notice = $"Restored {board}.";

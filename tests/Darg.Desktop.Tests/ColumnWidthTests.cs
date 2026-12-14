@@ -66,7 +66,7 @@ public class ColumnWidthTests
         Assert.Equal(ColumnWidths.Default + 200, Todo().Width, 1);
         var column = Tile(app, made.Id).GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("list") && b.DataContext is ListViewModel);
         Assert.Equal(ColumnWidths.Default + 200, column.Bounds.Width, 1);
-        Assert.Equal(ColumnWidths.Default + 200, ColumnWidths.Load("proj")[Todo().Key], 1);
+        Assert.Equal(ColumnWidths.Default + 200, ColumnWidths.Load("proj", DiskFileStore.Instance)[Todo().Key], 1);
         Assert.Equal(TileDetail.Full, Card().Detail);
         Assert.True(Excerpt().IsEffectivelyVisible);
         Assert.Equal(ColumnWidths.Default, other.Width); // only the one dragged
@@ -103,7 +103,7 @@ public class ColumnWidthTests
         Todo().ResetWidthCommand.Execute(null);
         await DargApp.Settle(100);
         Assert.Equal(ColumnWidths.Default, Todo().Width);
-        Assert.False(ColumnWidths.Load("proj").ContainsKey(Todo().Key));
+        Assert.False(ColumnWidths.Load("proj", DiskFileStore.Instance).ContainsKey(Todo().Key));
         Assert.Equal(TileDetail.Normal, Card().Detail);
         Assert.Equal("", app.Crashes());
     }

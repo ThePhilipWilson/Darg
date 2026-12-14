@@ -35,9 +35,8 @@ public static class ColumnWidths
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(Path.GetDirectoryName(ColumnSorts.FileFor(projectId, instanceFolder))!, "column-widths");
 
-    public static Dictionary<string, double> Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
+    public static Dictionary<string, double> Load(string projectId, IFileStore files, string? instanceFolder = null)
     {
-        files ??= DiskFileStore.Instance;
         var all = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -54,9 +53,8 @@ public static class ColumnWidths
         return all;
     }
 
-    public static void Save(string projectId, IReadOnlyDictionary<string, double> widths, string? instanceFolder = null, IFileStore? files = null)
+    public static void Save(string projectId, IReadOnlyDictionary<string, double> widths, IFileStore files, string? instanceFolder = null)
     {
-        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);

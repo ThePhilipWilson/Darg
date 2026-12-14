@@ -8,7 +8,7 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>The Context section (WOR-0145): the instructions (CLAUDE.md files), memory and Darg's own additions a new agent in
 /// this project starts with, each readable here; Open sends a file to the app markdown files open in. And the MCP servers its
 /// agents start (WOR-0208), a tick each, saved in instance.json as the project's <c>mcp</c>.</summary>
-public partial class ContextViewModel(ProjectConfig project, IShellOpen shell) : ObservableObject
+public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore) : ObservableObject
 {
     public ObservableCollection<ContextItem> Items { get; } = [];
     [ObservableProperty] public partial ContextItem? Selected { get; set; }
@@ -24,7 +24,7 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell) :
     public void Reload()
     {
         var keep = Selected;
-        var items = ContextFiles.List(project);
+        var items = ContextFiles.List(project, fileStore);
         Items.Clear();
         foreach (var i in items) Items.Add(i);
         Selected = Items.FirstOrDefault(i => keep is not null && i.Path == keep.Path && i.Name == keep.Name) ?? Items.FirstOrDefault();
@@ -76,7 +76,7 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell) :
 
     partial void OnSelectedChanged(ContextItem? value)
     {
-        Text = value is null ? "" : ContextFiles.Read(value);
+        Text = value is null ? "" : ContextFiles.Read(value, fileStore);
         CanOpen = value is { Path.Length: > 0 };
     }
 

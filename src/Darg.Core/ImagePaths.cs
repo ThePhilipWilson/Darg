@@ -14,9 +14,8 @@ public static class ImagePaths
         @"(?:[A-Za-z]:(?:\\\\|\\|/)|/|\.{0,2}[\\/]|\b)[^\s""'<>|*?\r\n,;()\[\]{}]*?" + Ext + @"\b",
         RegexOptions.IgnoreCase);
 
-    public static List<string> Find(string text, string? cwd, int max = 12, IFileStore? files = null)
+    public static List<string> Find(string text, string? cwd, IFileStore files, int max = 12)
     {
-        files ??= DiskFileStore.Instance;
         var found = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in Path.Matches(text))

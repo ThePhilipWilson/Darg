@@ -57,13 +57,13 @@ public sealed class ProjectHomeTests
             var b = Directory.CreateDirectory(Path.Combine(root, "b")).FullName;
             var docs = Directory.CreateDirectory(Path.Combine(root, "docs")).FullName;
             var project = new ProjectConfig { Repos = [a, b, Path.Combine(root, "missing")], Docs = docs };
-            Assert.Null(ProjectHome.Readme(project));
+            Assert.Null(ProjectHome.Readme(project, DiskFileStore.Instance));
             File.WriteAllText(Path.Combine(docs, "index.md"), "# Docs");
-            Assert.Equal(Path.Combine(docs, "index.md"), ProjectHome.Readme(project));
+            Assert.Equal(Path.Combine(docs, "index.md"), ProjectHome.Readme(project, DiskFileStore.Instance));
             File.WriteAllText(Path.Combine(b, "readme.md"), "# B");
-            Assert.Equal(Path.Combine(b, "readme.md"), ProjectHome.Readme(project));
+            Assert.Equal(Path.Combine(b, "readme.md"), ProjectHome.Readme(project, DiskFileStore.Instance));
             File.WriteAllText(Path.Combine(a, "README.md"), "# A");
-            Assert.Equal(Path.Combine(a, "README.md"), ProjectHome.Readme(project));
+            Assert.Equal(Path.Combine(a, "README.md"), ProjectHome.Readme(project, DiskFileStore.Instance));
         }
         finally { Directory.Delete(root, true); }
     }

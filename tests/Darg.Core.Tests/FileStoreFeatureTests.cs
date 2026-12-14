@@ -134,13 +134,13 @@ public class FileStoreFeatureTests
         var f = new MemoryFileStore();
         var instance = P("instance");
 
-        ArchivedBoards.Save("p", ["Old", "Another"], instance, f);
-        Assert.Equal(["Another", "Old"], ArchivedBoards.Load("p", instance, f));
-        ArchivedBoards.Save("p", [], instance, f); // none deletes the file
-        Assert.Empty(ArchivedBoards.Load("p", instance, f));
+        ArchivedBoards.Save("p", ["Old", "Another"], f, instance);
+        Assert.Equal(["Another", "Old"], ArchivedBoards.Load("p", f, instance));
+        ArchivedBoards.Save("p", [], f, instance); // none deletes the file
+        Assert.Empty(ArchivedBoards.Load("p", f, instance));
 
-        ColumnWidths.Save("p", new Dictionary<string, double> { ["b/c1"] = 400 }, instance, f);
-        Assert.Equal(400, ColumnWidths.Load("p", instance, f)["b/c1"]);
+        ColumnWidths.Save("p", new Dictionary<string, double> { ["b/c1"] = 400 }, f, instance);
+        Assert.Equal(400, ColumnWidths.Load("p", f, instance)["b/c1"]);
 
         BoardViews.Save("p", new BoardViews.View(true, ["Main"]), instance, f);
         Assert.True(BoardViews.Load("p", instance, f).All);
@@ -186,7 +186,7 @@ public class FileStoreFeatureTests
         var f = new MemoryFileStore();
         var file = P("attention.json");
         var folder = BoardStore.CreateBoard(P("boards"), "Main", BoardStore.DefaultColumns, "TST", f);
-        var first = new NewInAttention(file, files: f);
+        var first = new NewInAttention(f, file);
         Assert.False(f.Exists(file)); // nothing read yet
         first.Read([BoardStore.Load(folder, f)]); // the first read only learns
         Assert.True(f.Exists(file));
@@ -194,7 +194,7 @@ public class FileStoreFeatureTests
         BoardStore.Move(folder, card.Id, "c3", files: f); // For Human Attention
         first.Read([BoardStore.Load(folder, f)]);
         Assert.Equal(1, first.Count);
-        Assert.Equal(1, new NewInAttention(file, files: f).Count); // kept in the file it was given
+        Assert.Equal(1, new NewInAttention(f, file).Count); // kept in the file it was given
     }
 
     [Fact] public void Flows_the_starters_are_written_once_and_a_deleted_one_stays_deleted()
@@ -227,7 +227,7 @@ public class FileStoreFeatureTests
         var repo = P("repo", "sub");
         f.WriteAllText(Path.Combine(home, ".claude", "CLAUDE.md"), "one\ntwo");
         f.WriteAllText(Path.Combine(P("repo"), "CLAUDE.md"), "x");
-        var found = DefaultContext.ClaudeFiles(repo, home, f);
+        var found = DefaultContext.ClaudeFiles(repo, f, home);
         Assert.Equal(2, found.Count);
         Assert.Equal(P("repo", "CLAUDE.md"), found[1], ignoreCase: true);
     }

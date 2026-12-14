@@ -1,4 +1,4 @@
-﻿using Avalonia;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -72,7 +72,7 @@ public class AllBoardTests
         Assert.False(board.ShowingAll);
         Assert.Equal(["Android"], board.ShownRows.Select(r => r.SelectedBoard));
         board.PickAllBoardCommand.Execute(null);
-        using var again = new BoardViewModel(app.Main.Ui, app.Project.Config);
+        using var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files);
         Assert.True(again.ShowingAll);
         Assert.Equal("", app.Crashes());
     }
@@ -109,7 +109,7 @@ public class AllBoardTests
         Assert.Equal(string.Join(",", new[] { m1.Id, w1.Id }.Order()), AllIds());
 
         // a fresh section (the app opened again on the All board) leaves it out too
-        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
         {
             await DargApp.Settle(600);
             Assert.True(again.ShowingAll);
@@ -143,7 +143,7 @@ public class AllBoardTests
 
         // the picked board among them: it moves on, and the All board stays
         var picked = board.SelectedBoard!;
-        Assert.True(ArchivedBoards.Save("proj", [picked, "Android"]));
+        Assert.True(ArchivedBoards.Save("proj", [picked, "Android"], DiskFileStore.Instance));
         var byBoard = new Dictionary<string, string> { ["Main"] = m1.Id, ["Android"] = a1.Id, ["Web"] = w1.Id };
         var left = string.Join(",", byBoard.Where(kv => kv.Key != picked && kv.Key != "Android").Select(kv => kv.Value).Order());
         await app.Until(() => AllIds() == left && !board.Boards.Contains("Android"), "the boards archived elsewhere off the All board and the tabs");
@@ -151,7 +151,7 @@ public class AllBoardTests
         Assert.NotEqual(picked, board.SelectedBoard);
         Assert.DoesNotContain(board.Rows, r => r.SelectedBoard == "Android" || r.SelectedBoard == picked);
 
-        Assert.True(ArchivedBoards.Save("proj", []));
+        Assert.True(ArchivedBoards.Save("proj", [], DiskFileStore.Instance));
         await app.Until(() => AllIds() == every && board.Boards.Contains("Android"), "the restored boards back on the All board");
         Assert.Equal("", app.Crashes());
     }

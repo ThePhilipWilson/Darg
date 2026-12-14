@@ -36,7 +36,7 @@ public class LaunchOffUiTests
         var probe = new Probe();
         var watch = Stopwatch.StartNew();
         // no profile: the constructor begins at once, as a chat started with no model pick does
-        var agent = new AgentViewModel(app.Repo, "hello", name: "probe", mcp: probe.Mcp);
+        var agent = new AgentViewModel(DiskFileStore.Instance, app.Repo, "hello", name: "probe", mcp: probe.Mcp);
         var took = watch.Elapsed;
         try
         {

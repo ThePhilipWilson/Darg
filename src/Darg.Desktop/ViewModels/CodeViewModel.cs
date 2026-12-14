@@ -10,7 +10,7 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>A project's repos to read: each a tree of git's file list (built a folder at a time as it
 /// is opened), a finder across all of them, changed files marked, and open files as tabs. Loaded the
 /// first time the section is shown, off the UI thread, so a big repo doesn't hold the app up.</summary>
-public partial class CodeViewModel(ProjectConfig project) : ObservableObject
+public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) : ObservableObject
 {
     bool _loaded;
     readonly List<(RepoTree Repo, string Path)> _all = [];
@@ -24,7 +24,7 @@ public partial class CodeViewModel(ProjectConfig project) : ObservableObject
     [ObservableProperty] public partial string Status { get; set; } = "";
     public bool Finding => Find.Trim().Length > 0 || ChangedOnly;
     /// <summary>The project's repos not on this machine, said until they are cloned from Setup (PRO-0008); empty when none.</summary>
-    public string MissingText { get; } = MissingRepos.Say(MissingRepos.Of(project));
+    public string MissingText { get; } = MissingRepos.Say(MissingRepos.Of(project, fileStore));
     public bool HasMissing => MissingText.Length > 0;
 
     public async void Load()

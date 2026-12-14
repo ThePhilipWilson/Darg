@@ -48,7 +48,7 @@ public sealed class ProjectBoardsTests : IDisposable
 
         Assert.True(all.StillWorked(working.Id));
         Assert.False(all.StillWorked(waiting.Id));
-        Assert.Equal(CutOffTurn.StillWorked(_boards, working.Id), all.StillWorked(working.Id));
+        Assert.Equal(CutOffTurn.StillWorked(_boards, working.Id, DiskFileStore.Instance), all.StillWorked(working.Id));
     }
 
     [Fact]

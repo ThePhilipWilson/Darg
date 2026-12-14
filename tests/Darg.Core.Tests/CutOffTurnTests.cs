@@ -28,16 +28,16 @@ public sealed class CutOffTurnTests : IDisposable
         if (column != "Backlog")
             BoardStore.Move(main, card.Id, BoardStore.Load(main).Columns.First(c => c.Name == column).Id);
 
-        Assert.Equal(worked, CutOffTurn.StillWorked(_boards, card.Id));
-        Assert.Equal(worked, CutOffTurn.StillWorked(_boards, card.Id.ToLowerInvariant()));
+        Assert.Equal(worked, CutOffTurn.StillWorked(_boards, card.Id, DiskFileStore.Instance));
+        Assert.Equal(worked, CutOffTurn.StillWorked(_boards, card.Id.ToLowerInvariant(), DiskFileStore.Instance));
     }
 
     [Fact]
     public void A_card_no_board_has_is_not_being_worked()
     {
         BoardStore.CreateBoard(_boards, "Main", ["To Do", "In Progress", "Done"], "T");
-        Assert.False(CutOffTurn.StillWorked(_boards, "T-0042"));
-        Assert.False(CutOffTurn.StillWorked(null, "T-0042"));
-        Assert.False(CutOffTurn.StillWorked(Path.Combine(_root, "missing"), "T-0042"));
+        Assert.False(CutOffTurn.StillWorked(_boards, "T-0042", DiskFileStore.Instance));
+        Assert.False(CutOffTurn.StillWorked(null, "T-0042", DiskFileStore.Instance));
+        Assert.False(CutOffTurn.StillWorked(Path.Combine(_root, "missing"), "T-0042", DiskFileStore.Instance));
     }
 }
