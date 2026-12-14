@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -830,7 +830,7 @@ public partial class MainViewModel
     JsonArray FlowList(ProjectViewModel? p)
     {
         var list = new JsonArray();
-        foreach (var f in p is null ? FlowStore.List() : FlowStore.ForProject(p.Config.Id.Length > 0 ? p.Config.Id : "default"))
+        foreach (var f in p is null ? FlowStore.List(Files) : FlowStore.ForProject(p.Config.Id.Length > 0 ? p.Config.Id : "default", Files))
             list.Add(new JsonObject
             {
                 ["name"] = f.Name, ["maxRounds"] = f.MaxRounds,

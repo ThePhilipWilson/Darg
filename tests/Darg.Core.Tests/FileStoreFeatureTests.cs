@@ -201,10 +201,10 @@ public class FileStoreFeatureTests
     {
         var f = new MemoryFileStore();
         var folder = P("flows");
-        var first = FlowStore.List(folder, f);
+        var first = FlowStore.List(f, folder);
         Assert.NotEmpty(first);
         foreach (var path in f.Files(folder, "*.md")) f.Delete(path);
-        Assert.Empty(FlowStore.List(folder, f));
+        Assert.Empty(FlowStore.List(f, folder));
     }
 
     [Fact] public void Doc_links_resolve_against_the_store()

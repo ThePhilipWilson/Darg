@@ -114,13 +114,13 @@ public sealed class MineCopyTests : IDisposable
         Directory.CreateDirectory(own); // the shared folder is left to be made, with its starters, as it's first read
         File.WriteAllText(Path.Combine(own, "build.md"), "# Build\n## Builder\nBuild it");
         Mine(Path.Combine(own, "build.md"), t => t.Replace("# Build", "# Build mine"));
-        var flows = FlowStore.ForProject("p", shared, own);
+        var flows = FlowStore.ForProject("p", Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared, own);
         Assert.Single(flows, f => f.Project == "p");
         Assert.Single(flows, f => f.Name.StartsWith("Build", StringComparison.Ordinal));
         Assert.DoesNotContain(flows, f => f.Name.Contains("mine", StringComparison.OrdinalIgnoreCase));
         // a shared flow's copy too (the starters are written there as it's first read)
         Mine(Path.Combine(shared, FlowStore.Starters[0].File));
-        Assert.Equal(FlowStore.Starters.Count, FlowStore.List(shared).Count);
+        Assert.Equal(FlowStore.Starters.Count, FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared).Count);
     }
 
     [Fact]

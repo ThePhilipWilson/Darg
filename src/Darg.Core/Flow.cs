@@ -48,20 +48,19 @@ public static partial class FlowStore
 
     /// <summary>The flows a project can run: the shared ones and its own, by name. A project's flow with the
     /// same name as a shared one stands in for it there.</summary>
-    public static List<Flow> ForProject(string projectId, string? sharedFolder = null, string? projectFolder = null, IFileStore? files = null)
+    public static List<Flow> ForProject(string projectId, IFileStore files, string? sharedFolder = null, string? projectFolder = null)
     {
-        var own = Read(projectFolder ?? ProjectFolder(projectId), files ?? DiskFileStore.Instance).Select(f => f with { Project = projectId }).ToList();
-        return List(sharedFolder, files).Where(s => !own.Any(o => Same(o.Name, s.Name))).Concat(own)
+        var own = Read(projectFolder ?? ProjectFolder(projectId), files).Select(f => f with { Project = projectId }).ToList();
+        return List(files, sharedFolder).Where(s => !own.Any(o => Same(o.Name, s.Name))).Concat(own)
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The flows on file, by name. Each starter flow (<see cref="Starters"/>) is written there once, the first
     /// time the folder is read without it, so there is always one to run and one to copy; one deleted afterwards stays
     /// deleted (the starters written are listed in <see cref="StartersFile"/>).</summary>
-    public static List<Flow> List(string? folder = null, IFileStore? files = null)
+    public static List<Flow> List(IFileStore files, string? folder = null)
     {
         folder ??= Folder();
-        files ??= DiskFileStore.Instance;
         WriteStarters(folder, files);
         return Read(folder, files).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }

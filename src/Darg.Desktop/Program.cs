@@ -49,13 +49,13 @@ class Program
         // a published copy says where it is, so the live copy and debug builds find it for an installed wait (WOR-0248)
         System.Threading.Tasks.Task.Run(() => Darg.Core.Boards.InstalledCopy.NoteThisCopy());
         // the real outside systems, made once here (toasts first: Windows says a clicked toast started Darg before any window)
-        var seams = new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread());
+        var seams = new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         BuildAvaloniaApp(seams).StartWithClassicDesktopLifetime(args);
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()
-        => BuildAvaloniaApp(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread()));
+        => BuildAvaloniaApp(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
 
     static AppBuilder BuildAvaloniaApp(DesktopSeams seams)
         => AppBuilder.Configure(() => new App(seams))

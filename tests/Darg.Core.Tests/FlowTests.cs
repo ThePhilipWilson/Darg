@@ -65,11 +65,11 @@ public class FlowTests
         var dir = Path.Combine(Path.GetTempPath(), "wb-flows-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            Assert.Equal(["Designer, engineer, QA", FlowStore.FullSweepName], FlowStore.List(dir).Select(f => f.Name));
+            Assert.Equal(["Designer, engineer, QA", FlowStore.FullSweepName], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name));
             File.WriteAllText(Path.Combine(dir, "a.md"), "# Another\n## Solo\nDo it all");
             File.Delete(Path.Combine(dir, "designer-engineer-qa.md"));
             File.Delete(Path.Combine(dir, "full-sweep.md"));
-            Assert.Equal(["Another"], FlowStore.List(dir).Select(f => f.Name)); // a deleted starter stays deleted
+            Assert.Equal(["Another"], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name)); // a deleted starter stays deleted
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -84,9 +84,9 @@ public class FlowTests
         {
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "mine.md"), "# Mine\n## Solo\nDo it all");
-            Assert.Equal([FlowStore.FullSweepName, "Mine"], FlowStore.List(dir).Select(f => f.Name));
+            Assert.Equal([FlowStore.FullSweepName, "Mine"], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name));
             File.Delete(Path.Combine(dir, "full-sweep.md"));
-            Assert.Equal(["Mine"], FlowStore.List(dir).Select(f => f.Name));
+            Assert.Equal(["Mine"], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name));
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -127,12 +127,12 @@ public class ProjectFlowTests
             File.WriteAllText(Path.Combine(shared, "review.md"), "# Review\n## Reviewer\nRead it");
             File.WriteAllText(Path.Combine(shared, "build.md"), "# Build\n## Builder\nBuild it");
             // no project folder yet: just the shared ones
-            Assert.Equal(["Build", "Review"], FlowStore.ForProject("alpha", shared, own).Select(f => f.Name));
+            Assert.Equal(["Build", "Review"], FlowStore.ForProject("alpha", Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared, own).Select(f => f.Name));
 
             Directory.CreateDirectory(own);
             File.WriteAllText(Path.Combine(own, "card-art.md"), "# Card art\n## Artist\nMake it");
             File.WriteAllText(Path.Combine(own, "review.md"), "# review\n## Art reviewer\nLook at it");
-            var flows = FlowStore.ForProject("alpha", shared, own);
+            var flows = FlowStore.ForProject("alpha", Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared, own);
             Assert.Equal(["Build", "Card art", "review"], flows.Select(f => f.Name));
             Assert.True(flows[0].Shared);
             Assert.Equal("alpha", flows[1].Project);

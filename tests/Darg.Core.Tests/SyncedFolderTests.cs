@@ -50,7 +50,7 @@ public class SyncedFolderTests : IDisposable
         Assert.Equal("girlypop", AppSettings.Load(_instance).Theme);
         Assert.True(AppSettings.Load(_instance).OptimiseTokens);
         Assert.Equal("## Only\nModel: sonnet\n", File.ReadAllText(ModelProfiles.FilePath(_instance)));
-        Assert.Contains(FlowStore.List(FlowStore.Folder(_instance)), f => f.Name == "Solo");
+        Assert.Contains(FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, FlowStore.Folder(_instance)), f => f.Name == "Solo");
 
         var before = Snapshot();
         Assert.Equal("", SyncedFolder.Migrate(_instance));
@@ -80,7 +80,7 @@ public class SyncedFolderTests : IDisposable
         Assert.Contains("2 files already there differed", line);
         Assert.Contains(".mine", line);
         // the .mine flow isn't listed as a second Solo
-        Assert.Single(FlowStore.List(FlowStore.Folder(_instance)), f => f.Name == "Solo");
+        Assert.Single(FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, FlowStore.Folder(_instance)), f => f.Name == "Solo");
 
         // a later conflict numbers its copy rather than overwriting the first
         Write(Old("settings.json"), """{ "theme": "dark" }""");

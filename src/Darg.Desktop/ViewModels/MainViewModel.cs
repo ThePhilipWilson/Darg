@@ -59,6 +59,8 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Opens a path or link the way the desktop does (the one every view model below here is given).</summary>
     public IShellOpen Shell { get; }
+    /// <summary>The filesystem the board, note, plan, report and flow stores read and write (WOR-0511); the app's composition hands it in.</summary>
+    public IFileStore Files { get; }
     public IProcessStarter Processes { get; }
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
@@ -73,6 +75,7 @@ public partial class MainViewModel : ObservableObject
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
         Ui = seams.Ui;
+        Files = seams.Files;
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
         _shells = new(DetectShells); // a method, not a lambda over seams: a closure here would be the target of every lambda below and Unhook couldn't tell them from this
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
@@ -338,7 +341,7 @@ public partial class MainViewModel : ObservableObject
     /// Darg closed wait for the person (WOR-0284).</param>
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, consoles, opening);
+        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, Files, consoles, opening);
         GiveLauncher(vm);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
@@ -1033,10 +1036,12 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <summary>How this project's Open buttons reach the desktop (given by the root, WOR-0496).</summary>
     public IShellOpen Shell { get; }
+    /// <summary>The filesystem the board, note, plan, report and flow stores read and write (WOR-0511); the app's composition hands it in.</summary>
+    public IFileStore Files { get; }
 
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, ConsolesViewModel? consoles = null, bool opening = false)
+    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, IFileStore fileStore, ConsolesViewModel? consoles = null, bool opening = false)
     {
         Ui = ui;
         Config = config;
@@ -1058,7 +1063,7 @@ public partial class ProjectViewModel : ObservableObject
         }
         if (config.Uses(Features.Agents))
         {
-            Agents = new AgentsViewModel(config, shell);
+            Agents = new AgentsViewModel(config, shell, fileStore);
             Agents.ShowAgents = () => Section = Section.Agents;
             Agents.WatchDisk(); // WOR-0278
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning

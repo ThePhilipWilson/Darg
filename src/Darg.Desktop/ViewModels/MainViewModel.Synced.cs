@@ -41,7 +41,7 @@ public partial class MainViewModel
                     .Select(a => (a, a.FlowProject)).ToList());
                 flows = await Task.Run(() => lists.ToDictionary(l => l.a, l =>
                 {
-                    try { return FlowStore.ForProject(l.FlowProject); } catch (Exception) { return new List<Flow>(); }
+                    try { return FlowStore.ForProject(l.FlowProject, Files); } catch (Exception) { return new List<Flow>(); }
                 }));
             }
             var projects = kinds.Contains(SyncedKind.Projects);

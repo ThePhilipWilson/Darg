@@ -27,8 +27,11 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>What starts every agent's claude here (WOR-0492); null: the real one. Set by <see cref="MainViewModel.AgentLauncher"/>.</summary>
     public IAgentLauncher? Launcher { get; set; }
 
-    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileWatch? files = null)
+    readonly IFileStore _fileStore;
+
+    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IFileWatch? files = null)
     {
+        _fileStore = fileStore;
         _files = files ?? DiskFileWatch.Instance;
         this.project = project;
         Shell = shell;
@@ -978,7 +981,7 @@ public partial class AgentsViewModel : ObservableObject
     public void ReloadFlows()
     {
         List<Flow> read = [];
-        try { read = FlowStore.ForProject(FlowProject); } catch (Exception) { }
+        try { read = FlowStore.ForProject(FlowProject, _fileStore); } catch (Exception) { }
         ShowFlows(read);
     }
 
