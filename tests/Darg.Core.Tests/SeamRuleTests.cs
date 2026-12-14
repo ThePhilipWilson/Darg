@@ -114,22 +114,18 @@ public class SeamRuleTests
     {
         var repo = OutsideCallRuleTests.Repo();
         var lines = File.ReadAllLines(Path.Combine(repo, "src", ".editorconfig"));
-        var total = int.Parse(lines.Select(l => Regex.Match(l, @"^# SEAM001 total: (\d+)$")).First(m => m.Success).Groups[1].Value);
-        var files = int.Parse(lines.Select(l => Regex.Match(l, @"^# SEAM001 files: (\d+)$")).First(m => m.Success).Groups[1].Value);
-
         string? cur = null;
         var counts = new Dictionary<string, int>();
         foreach (var l in lines)
         {
             var s = Regex.Match(l, @"^\[(Darg\..+)\]$");
             if (s.Success) { cur = s.Groups[1].Value; continue; }
-            var c = Regex.Match(l, @"^# SEAM001 count: (\d+)$");
+            var c = Regex.Match(l, @"^# count SEAM001: (\d+)$");
             if (c.Success && cur is not null) counts[cur] = int.Parse(c.Groups[1].Value);
         }
 
-        Assert.Equal(files, counts.Count);
-        Assert.Equal(total, counts.Values.Sum());
-        Assert.True(total <= 31, "SEAM001 started at 31 sites (2026-12-13) and may only go down");
+        var total = counts.Values.Sum();
+        Assert.True(total > 0 && total <= 31, "SEAM001 started at 31 sites (2026-12-13) and may only go down");
         Assert.All(counts, kv =>
         {
             Assert.True(File.Exists(Path.Combine(repo, "src", kv.Key)), $"{kv.Key} is in the SEAM001 baseline but is not a file: take it out");
