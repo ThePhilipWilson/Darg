@@ -37,6 +37,7 @@ public partial class MainViewModel : ObservableObject
     public IProcessStarter Processes { get; }
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
+    IReadOnlyList<ShellInfo> DetectShells() => Shells.Detect(Processes);
 
     static string MigrateSettings()
     {
@@ -47,7 +48,7 @@ public partial class MainViewModel : ObservableObject
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
-        _shells = new(() => Shells.Detect(seams.Processes));
+        _shells = new(DetectShells); // a method, not a lambda over seams: a closure here would be the target of every lambda below and Unhook couldn't tell them from this
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
         // save would split them without a word
         var settings = "";

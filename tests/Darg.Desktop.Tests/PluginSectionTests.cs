@@ -18,6 +18,7 @@ public class PluginSectionTests
     public async Task A_plugin_folder_is_a_rail_section_whose_page_runs_the_plugins_command()
     {
         using var app = DargApp.Make();
+        app.UseRealProcesses(); // the end-to-end run of a plugin's command; the runner itself is tested on the fake
         var folder = Directory.CreateDirectory(Path.Combine(app.Folder, "plugins", "echo")).FullName;
         File.WriteAllText(Path.Combine(folder, "plugin.json"), """{"name": "Echo", "icon": "✺", "tip": "says it back", "command": "cmd /c run.cmd"}""");
         File.WriteAllText(Path.Combine(folder, "index.html"), "<html><head><title>Echo</title></head><body>the plugin page body</body></html>");

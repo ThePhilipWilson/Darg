@@ -39,7 +39,11 @@ public sealed class DargApp : IDisposable
     MainWindow? _window;
     /// <summary>What the app opens, starts and shows instead of the OS: nothing leaves the test (WOR-0496).</summary>
     public FakeShellOpen Shell { get; } = new();
-    public FakeProcessStarter Processes { get; } = new();
+    public FakeProcessStarter Processes { get; } = new() { Script = p => { if (p.Spec.Program.EndsWith("wsl.exe", StringComparison.OrdinalIgnoreCase)) p.Exit(0); } }; // wsl lists no distros
+    IProcessStarter? _real;
+    /// <summary>Start programs for real in this app, for the one end-to-end test of a feature that follows a program (a plugin's
+    /// command, a dev server). Call before <see cref="Start"/>.</summary>
+    public void UseRealProcesses() => _real = new Darg.Core.Platform.Adapters.SystemProcessStarter();
     public FakeToasts Toasts { get; } = new(Sandbox.Notifications);
     /// <summary>Where this test's time went, written as profile.json in its folder on Dispose (WOR-0360).</summary>
     readonly TestProfile _profile;
@@ -235,7 +239,7 @@ public sealed class DargApp : IDisposable
         // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
         ThemeManager.ApplySaved();
-        _window = new MainWindow(new DesktopSeams(Shell, Processes, Toasts)) { Width = 1400, Height = 900 };
+        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts)) { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
         _profile.Started(clock.Elapsed.TotalMilliseconds);
