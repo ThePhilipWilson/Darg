@@ -48,11 +48,12 @@ public static partial class PlanRules
     }
 
     /// <summary>The path from the repo holding the file (nearest folder above with a .git), with / as separator.</summary>
-    internal static string? RepoRelative(string file)
+    internal static string? RepoRelative(string file, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         if (string.IsNullOrEmpty(file) || !Path.IsPathRooted(file)) return null;
         for (var d = Path.GetDirectoryName(Path.GetFullPath(file)); d is not null; d = Path.GetDirectoryName(d))
-            if (Directory.Exists(Path.Combine(d, ".git")) || System.IO.File.Exists(Path.Combine(d, ".git")))
+            if (files.DirectoryExists(Path.Combine(d, ".git")) || files.Exists(Path.Combine(d, ".git")))
                 return Path.GetRelativePath(d, file).Replace(Path.DirectorySeparatorChar, '/');
         return null;
     }
@@ -201,7 +202,7 @@ public sealed partial record PlanDoc(
         return value.Split(',').Select(v => v.Trim().Trim('"', '\'').Trim()).Where(v => v.Length > 0).ToList();
     }
 
-    public static PlanDoc Load(string file) => Parse(System.IO.File.ReadAllText(file), file);
+    public static PlanDoc Load(string file, IFileStore? files = null) => Parse((files ?? DiskFileStore.Instance).ReadAllText(file), file);
 
     /// <summary>First line after the closing <c>---</c> of the properties, or 0 when there are none.</summary>
     internal static int FrontMatterEnd(List<string> lines)
@@ -317,12 +318,13 @@ public static class PlanStore
         string.IsNullOrWhiteSpace(project.Docs) ? null : Path.Combine(project.Docs, "design");
 
     /// <summary>Every plan in the folder, by file name; a file that won't read is left out.</summary>
-    public static List<PlanDoc> List(string? folder)
+    public static List<PlanDoc> List(string? folder, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var plans = new List<PlanDoc>();
-        if (folder is null || !Directory.Exists(folder)) return plans;
-        foreach (var f in Directory.EnumerateFiles(folder, "*.md", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-            try { plans.Add(PlanDoc.Load(f)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (folder is null || !files.DirectoryExists(folder)) return plans;
+        foreach (var f in files.Files(folder, "*.md").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            try { plans.Add(PlanDoc.Load(f, files)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         return plans;
     }
 
@@ -333,21 +335,22 @@ public static class PlanStore
     /// and parsed every plan file on the UI thread): the list is made again only when a plan file's name, size or write time
     /// differs from the last one (one pass over the folder, no file opened), so an edit is never missed. Don't change what
     /// it returns.</summary>
-    public static List<PlanDoc> ListKept(string? folder)
+    public static List<PlanDoc> ListKept(string? folder, IFileStore? files = null)
     {
-        if (folder is null || !Directory.Exists(folder)) return [];
+        files ??= DiskFileStore.Instance;
+        if (folder is null || !files.DirectoryExists(folder)) return [];
         string stamp;
         try
         {
-            stamp = string.Join("|", new DirectoryInfo(folder).EnumerateFiles("*.md", SearchOption.TopDirectoryOnly)
-                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(f => $"{f.Name}/{f.Length}/{f.LastWriteTimeUtc.Ticks}"));
+            stamp = string.Join("|", files.Files(folder, "*.md").OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                .Select(f => files.Stamp(f) is var s ? $"{Path.GetFileName(f)}/{s.Length}/{s.WriteTicks}" : ""));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return List(folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return List(folder, files); }
         lock (KeptGate)
         {
             if (_kept is { } k && k.Folder == folder && k.Stamp == stamp) return k.Plans;
         }
-        var plans = List(folder);
+        var plans = List(folder, files);
         lock (KeptGate) _kept = (folder, stamp, plans);
         return plans;
     }
@@ -398,8 +401,8 @@ public static class PlanStore
     /// <summary>Link a feature's title to its plan file (WOR-0179): <c>- **Android**: …</c> becomes
     /// <c>- **[Android](android.md)**: …</c>, a <c>### Android</c> heading <c>### [Android](android.md)</c>, and a link
     /// already there is replaced. Found by the feature's title; false when the Features part has none.</summary>
-    public static bool SetFeatureLink(string file, string title, string link) =>
-        Edit(file, lines =>
+    public static bool SetFeatureLink(string file, string title, string link, IFileStore? files = null) =>
+        Edit(file, files, lines =>
         {
             var inPart = false;
             for (var i = PlanDoc.FrontMatterEnd(lines); i < lines.Count; i++)
@@ -427,8 +430,8 @@ public static class PlanStore
 
     /// <summary>Record an answer under a question: an <c>**Answer:**</c> line at the end of its section, or the
     /// existing one replaced. False when no question has that heading.</summary>
-    public static bool Answer(string file, string question, string answer, string by, DateTime when) =>
-        Edit(file, lines =>
+    public static bool Answer(string file, string question, string answer, string by, DateTime when, IFileStore? files = null) =>
+        Edit(file, files, lines =>
         {
             var (start, end) = Subsection(lines, "Questions", question);
             if (start < 0) return false;
@@ -445,8 +448,8 @@ public static class PlanStore
 
     /// <summary>Put the made card's id in its heading (<c>### Title</c> becomes <c>### AND-0010: Title</c>), found by
     /// its current heading text. False when there's no such card.</summary>
-    public static bool SetCardId(string file, string heading, string id) =>
-        Edit(file, lines =>
+    public static bool SetCardId(string file, string heading, string id, IFileStore? files = null) =>
+        Edit(file, files, lines =>
         {
             var (start, _) = Subsection(lines, "Cards", heading);
             if (start < 0) return false;
@@ -459,12 +462,12 @@ public static class PlanStore
     /// <summary>A card renumbered (MER-0007): each card row whose heading is <paramref name="from"/> with the card's
     /// <paramref name="title"/> (<c>### WOR-0200: Title</c>) takes <paramref name="to"/>. A row with that id and another
     /// title is the other machine's card and stays. False, with nothing written, when no row changed.</summary>
-    public static bool RenumberCard(string file, string from, string to, string title)
+    public static bool RenumberCard(string file, string from, string to, string title, IFileStore? files = null)
     {
         var row = new Regex($@"^###[ \t]+{Regex.Escape(from)}[ \t]*[:\-–—][ \t]*(?<t>.+?)[ \t]*$", RegexOptions.IgnoreCase);
         var want = title.Trim();
-        if (want.Length == 0 || !File.ReadAllText(file).Contains(from, StringComparison.OrdinalIgnoreCase)) return false;
-        return Edit(file, lines =>
+        if (want.Length == 0 || !(files ?? DiskFileStore.Instance).ReadAllText(file).Contains(from, StringComparison.OrdinalIgnoreCase)) return false;
+        return Edit(file, files, lines =>
         {
             var any = false;
             for (var i = 0; i < lines.Count; i++)
@@ -479,8 +482,8 @@ public static class PlanStore
 
     /// <summary>Set a property (status, board, parent, kind, planner), adding the properties block if the file has none;
     /// a null value takes the property out. False, with nothing written, when the file already says so.</summary>
-    public static bool SetProperty(string file, string key, string? value) =>
-        Edit(file, lines =>
+    public static bool SetProperty(string file, string key, string? value, IFileStore? files = null) =>
+        Edit(file, files, lines =>
         {
             var end = PlanDoc.FrontMatterEnd(lines);
             if (end == 0)
@@ -509,10 +512,10 @@ public static class PlanStore
 
     /// <summary>Set a list property as <c>key: ["a", "b"]</c> (read back by <see cref="PlanDoc.PropList"/>); an empty list
     /// takes the property out. False when the file already says so.</summary>
-    public static bool SetList(string file, string key, IEnumerable<string> values)
+    public static bool SetList(string file, string key, IEnumerable<string> values, IFileStore? files = null)
     {
         var list = values.Select(v => v.Trim()).Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return SetProperty(file, key, list.Count == 0 ? null : "[" + string.Join(", ", list.Select(v => System.Text.Json.JsonSerializer.Serialize(v, ListJson))) + "]");
+        return SetProperty(file, key, list.Count == 0 ? null : "[" + string.Join(", ", list.Select(v => System.Text.Json.JsonSerializer.Serialize(v, ListJson))) + "]", files);
     }
 
     /// <summary>The parts a plan has, in the order a file holds them: where <see cref="SetSection"/> puts a missing one.</summary>
@@ -521,8 +524,8 @@ public static class PlanStore
     /// <summary>Replace the body of a <c>##</c> part (Goals, Not doing, Design: the ones edited as text on the Design
     /// page, WOR-0175) with <paramref name="text"/>, its heading and every other part left as they were. A part the file
     /// lacks is added before the first part that follows it in <see cref="Parts"/>, else at the end.</summary>
-    public static bool SetSection(string file, string part, string text) =>
-        Edit(file, lines =>
+    public static bool SetSection(string file, string part, string text, IFileStore? files = null) =>
+        Edit(file, files, lines =>
         {
             var body = text.Replace("\r\n", "\n").Trim('\n').Split('\n').Select(l => l.TrimEnd()).ToList();
             var start = PlanDoc.FrontMatterEnd(lines);
@@ -590,9 +593,10 @@ public static class PlanStore
     /// <remarks>WOR-0201: a Blocked by entry may name a card in a plan beside this one under the same project
     /// (<see cref="PlanScope"/>): one made counts by its id, one not made yet stops the row. Every row that can't be made
     /// is named with why (<see cref="MadeCards.Cant"/>); <paramref name="skipBlocked"/> makes the rest.</remarks>
-    public static MadeCards MakeCards(string file, string boardsFolder, IEnumerable<string>? only = null, bool confirmOpen = false, bool skipBlocked = false)
+    public static MadeCards MakeCards(string file, string boardsFolder, IEnumerable<string>? only = null, bool confirmOpen = false, bool skipBlocked = false, IFileStore? files = null)
     {
-        var plan = PlanDoc.Load(file);
+        files ??= DiskFileStore.Instance;
+        var plan = PlanDoc.Load(file, files);
         var open = plan.OpenQuestions.Select(q => q.Question).ToList();
         MadeCards Stop(string problem) => new(plan.Board, [], problem, false, open, false);
 
@@ -603,8 +607,8 @@ public static class PlanStore
         var rows = plan.Cards.Where(c => !c.Made && (pick is null || pick.Any(o => o.Equals(c.Title, StringComparison.OrdinalIgnoreCase)))).ToList();
         if (rows.Count == 0) return Stop("Every card in the plan has been made already.");
         if (plan.Status == "dropped") return Stop("The plan is dropped.");
-        var scope = PlanScope.For(plan, List(Path.GetDirectoryName(file)));
-        return PlanMaking.Make(scope, rows.Select(c => new PlanMaking.Row(plan, c)).ToList(), boardsFolder, confirmOpen, skipBlocked, "");
+        var scope = PlanScope.For(plan, List(Path.GetDirectoryName(file), files));
+        return PlanMaking.Make(scope, rows.Select(c => new PlanMaking.Row(plan, c)).ToList(), boardsFolder, confirmOpen, skipBlocked, "", files);
     }
 
     /// <summary>The rows Make all makes for a project plan (WOR-0201): every card with no id, ticked (not in its plan's
@@ -623,15 +627,16 @@ public static class PlanStore
     /// it and its Blocked by line holds the new id. As <see cref="MakeCards"/>: nothing made while a row can't be made
     /// (unless <paramref name="skipBlocked"/>) or questions are open in a plan that would get cards (until
     /// <paramref name="confirmOpen"/>).</summary>
-    public static MadeCards MakeAll(string projectFile, string boardsFolder, bool confirmOpen = false, bool skipBlocked = false)
+    public static MadeCards MakeAll(string projectFile, string boardsFolder, bool confirmOpen = false, bool skipBlocked = false, IFileStore? files = null)
     {
-        var all = List(Path.GetDirectoryName(projectFile));
-        var project = all.FirstOrDefault(p => PlanScope.SameFile(p, PlanDoc.Load(projectFile))) ?? PlanDoc.Load(projectFile);
+        files ??= DiskFileStore.Instance;
+        var all = List(Path.GetDirectoryName(projectFile), files);
+        var project = all.FirstOrDefault(p => PlanScope.SameFile(p, PlanDoc.Load(projectFile, files))) ?? PlanDoc.Load(projectFile, files);
         if (!project.IsProject) return new(project.Board, [], $"{Path.GetFileName(projectFile)} is a feature plan: Make all is for a project plan.", false, [], false);
         if (project.Status == "dropped") return new(project.Board, [], "The plan is dropped.", false, [], false);
         var rows = AllRows(project, all);
         return PlanMaking.Make(PlanScope.For(project, all), rows, boardsFolder, confirmOpen, skipBlocked,
-            FeaturePlans(project, all).Count == 0 ? "None of the features has a plan yet: draft the feature plans first." : "Every ticked card in the project's plans has been made already.");
+            FeaturePlans(project, all).Count == 0 ? "None of the features has a plan yet: draft the feature plans first." : "Every ticked card in the project's plans has been made already.", files);
     }
 
     /// <summary>A board prefix from a plan's name: its first three letters upper-cased (Android is AND); T with none.</summary>
@@ -675,15 +680,16 @@ public static class PlanStore
     /// not the planner's, so they stand when its turn ends.</summary>
     public static event Action<string, string, string>? Edited;
 
-    static bool Edit(string file, Func<List<string>, bool> change)
+    static bool Edit(string file, IFileStore? files, Func<List<string>, bool> change)
     {
-        var raw = File.ReadAllText(file);
+        files ??= DiskFileStore.Instance;
+        var raw = files.ReadAllText(file);
         var crlf = raw.Contains("\r\n");
         var lines = raw.Replace("\r\n", "\n").Split('\n').ToList();
         if (!change(lines)) return false;
         var text = string.Join("\n", lines);
         var written = crlf ? text.Replace("\n", "\r\n") : text;
-        File.WriteAllText(file, written, new UTF8Encoding(false));
+        files.WriteAllText(file, written);
         Edited?.Invoke(file, raw, written);
         return true;
     }

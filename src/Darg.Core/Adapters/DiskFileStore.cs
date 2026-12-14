@@ -1,0 +1,53 @@
+using System.Text;
+
+namespace Darg.Core;
+
+/// <summary>The one real <see cref="IFileStore"/>: the disk. The only place the board, card, note, plan and report stores' file calls are made.</summary>
+public sealed class DiskFileStore : IFileStore
+{
+    public static readonly DiskFileStore Instance = new();
+
+    public bool Exists(string file) => File.Exists(file);
+    public bool DirectoryExists(string folder) => Directory.Exists(folder);
+    public string ReadAllText(string file) => File.ReadAllText(file);
+    public string[] ReadAllLines(string file) => File.ReadAllLines(file);
+
+    public void WriteAllText(string file, string text)
+    {
+        MakeFolderOf(file);
+        File.WriteAllText(file, text, new UTF8Encoding(false));
+    }
+
+    public void WriteAllLines(string file, IEnumerable<string> lines)
+    {
+        MakeFolderOf(file);
+        File.WriteAllLines(file, lines, new UTF8Encoding(false));
+    }
+
+    public void CreateDirectory(string folder) => Directory.CreateDirectory(folder);
+
+    public IReadOnlyList<string> Files(string folder, string pattern = "*", bool recursive = false) =>
+        Directory.Exists(folder)
+            ? Directory.GetFiles(folder, pattern, new EnumerationOptions { RecurseSubdirectories = recursive, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive })
+            : [];
+
+    public IReadOnlyList<string> Folders(string folder) => Directory.Exists(folder) ? Directory.GetDirectories(folder) : [];
+
+    public void Delete(string file) => File.Delete(file);
+    public void DeleteFolder(string folder) => Directory.Delete(folder);
+    public bool IsEmpty(string folder) => Directory.GetFileSystemEntries(folder).Length == 0;
+    public void Move(string from, string to, bool overwrite) => File.Move(from, to, overwrite);
+    public void Copy(string from, string to) => File.Copy(from, to);
+    public DateTime CreatedUtc(string path) => Directory.Exists(path) ? Directory.GetCreationTimeUtc(path) : File.GetCreationTimeUtc(path);
+
+    public (long Length, long WriteTicks) Stamp(string file)
+    {
+        var info = new FileInfo(file);
+        return (info.Length, info.LastWriteTimeUtc.Ticks);
+    }
+
+    static void MakeFolderOf(string file)
+    {
+        if (Path.GetDirectoryName(file) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
+    }
+}

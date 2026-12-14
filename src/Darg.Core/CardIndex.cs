@@ -38,14 +38,14 @@ public static partial class CardIndex
     public static readonly IReadOnlyList<string> Kinds = ["qa", "attention", "done"];
 
     /// <summary>Every card on every board in the boards folder, board by board in board.json's order.</summary>
-    public static List<BoardCard> Read(string? boardsFolder)
+    public static List<BoardCard> Read(string? boardsFolder, IFileStore? files = null)
     {
         var all = new List<BoardCard>();
         if (boardsFolder is null) return all;
-        foreach (var name in BoardStore.List(boardsFolder))
+        foreach (var name in BoardStore.List(boardsFolder, files))
         {
             Board board;
-            try { board = BoardStore.Load(Path.Combine(boardsFolder, name)); }
+            try { board = BoardStore.Load(Path.Combine(boardsFolder, name), files); }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { continue; }
             all.AddRange(Cards(name, board));
         }
@@ -71,10 +71,11 @@ public static partial class CardIndex
     /// <see cref="Cards"/> places it: so a card moved on disk (its Status line, which is all a move writes on a board in a
     /// synced .darg) is seen without listing or reading the rest of its board. Null when the file is gone, won't read or no
     /// longer holds that card (moved to another board, renamed, deleted), for the caller to read the boards instead.</summary>
-    public static BoardCard? Recheck(BoardCard had, IReadOnlyList<Column> columns)
+    public static BoardCard? Recheck(BoardCard had, IReadOnlyList<Column> columns, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         Card? card;
-        try { card = File.Exists(had.File) ? BoardStore.Parse(File.ReadAllText(had.File), Path.GetFileName(had.File)) : null; }
+        try { card = files.Exists(had.File) ? BoardStore.Parse(files.ReadAllText(had.File), Path.GetFileName(had.File)) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         if (card is null || !string.Equals(card.Id, had.Card.Id, StringComparison.OrdinalIgnoreCase)) return null;
         var listId = BoardStore.PlaceOf(card.Status, columns);
@@ -94,9 +95,9 @@ public static partial class CardIndex
     /// <summary>Ids that two or more card files claim across the project's boards (MER-0008: a card made outside Darg's sync,
     /// by hand, by the third-party board app or by an agent picking an id), each with its cards oldest first
     /// (<see cref="Newer"/>), in id order. A pair on one board counts too (<see cref="Board.Duplicates"/>).</summary>
-    public static List<SameId> Duplicates(IEnumerable<BoardCard> cards, Func<string, DateTime>? fileTime = null)
+    public static List<SameId> Duplicates(IEnumerable<BoardCard> cards, Func<string, DateTime>? fileTime = null, IFileStore? files = null)
     {
-        fileTime ??= FileCreated;
+        fileTime ??= f => FileCreated(f, files ?? DiskFileStore.Instance);
         return cards.GroupBy(c => c.Card.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
             .Select(g => new SameId(g.First().Card.Id, Newer(g, fileTime)))
             .OrderBy(d => d.Id, StringComparer.OrdinalIgnoreCase).ToList();
@@ -108,9 +109,9 @@ public static partial class CardIndex
         cards.OrderBy(c => c.Card.Created ?? DateTime.MaxValue).ThenBy(c => fileTime(c.File))
             .ThenBy(c => c.File, StringComparer.OrdinalIgnoreCase).ToList();
 
-    static DateTime FileCreated(string file)
+    static DateTime FileCreated(string file, IFileStore files)
     {
-        try { return File.GetCreationTimeUtc(file); }
+        try { return files.CreatedUtc(file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return DateTime.MaxValue; }
     }
 
@@ -170,15 +171,16 @@ public static partial class CardIndex
     /// <summary>The reports filed for the card, newest first: the reports folder's, then its archive's (top level and each story's).
     /// Opens only the files whose names may be the card's (<see cref="ReportCache.MayBeFor"/>), through the cache, so it
     /// costs a listing of the folders, not a read of every report in them (WOR-0228).</summary>
-    public static List<AgentReport> ReportsFor(string reportsFolder, string cardId)
+    public static List<AgentReport> ReportsFor(string reportsFolder, string cardId, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var all = new List<AgentReport>();
         void From(string dir, string story)
         {
-            if (!Directory.Exists(dir)) return;
+            if (!files.DirectoryExists(dir)) return;
             try
             {
-                foreach (var f in Directory.EnumerateFiles(dir, "*.md"))
+                foreach (var f in files.Files(dir, "*.md"))
                     if (!MineCopy.Is(f) && ReportCache.MayBeFor(Path.GetFileName(f), cardId) && ReportCache.Get(f) is { } r)
                         all.Add(story.Length > 0 ? r with { Story = story } : r);
             }
@@ -187,8 +189,8 @@ public static partial class CardIndex
         From(reportsFolder, "");
         var archive = ReportArchive.Folder(reportsFolder);
         From(archive, "");
-        if (Directory.Exists(archive))
-            foreach (var d in Directory.GetDirectories(archive)) From(d, Path.GetFileName(d));
+        if (files.DirectoryExists(archive))
+            foreach (var d in files.Folders(archive)) From(d, Path.GetFileName(d));
         return all.Where(r => r.Card.Equals(cardId, StringComparison.OrdinalIgnoreCase))
             .DistinctBy(r => Path.GetFullPath(r.File), StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();

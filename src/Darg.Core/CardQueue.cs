@@ -543,24 +543,25 @@ public static class QueueStore
         System.IO.Path.Combine(ProjectData.Root(projectId, instanceFolder), FileName);
 
     /// <summary>The queues in the file, or none when it's missing or unreadable.</summary>
-    public static List<CardQueue> Load(string file)
+    public static List<CardQueue> Load(string file, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
-            if (!File.Exists(file)) return [];
-            var queues = JsonSerializer.Deserialize<Saved>(File.ReadAllText(file), Options)?.Queues ?? [];
+            if (!files.Exists(file)) return [];
+            var queues = JsonSerializer.Deserialize<Saved>(files.ReadAllText(file), Options)?.Queues ?? [];
             foreach (var q in queues) q.Gates = new Dictionary<string, QaGate>(q.Gates ?? [], StringComparer.OrdinalIgnoreCase);
             return queues;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
     }
 
-    public static void Save(string file, IEnumerable<CardQueue> queues)
+    public static void Save(string file, IEnumerable<CardQueue> queues, IFileStore? files = null)
     {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        files ??= DiskFileStore.Instance;
         var tmp = file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(new Saved { Queues = queues.ToList() }, Options));
-        File.Move(tmp, file, overwrite: true);
+        files.WriteAllText(tmp, JsonSerializer.Serialize(new Saved { Queues = queues.ToList() }, Options));
+        files.Move(tmp, file, overwrite: true);
     }
 
     /// <summary>A name for a new queue: the one asked for, trimmed, else "Queue"; made unique with a number.</summary>

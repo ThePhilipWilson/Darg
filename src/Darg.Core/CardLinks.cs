@@ -56,15 +56,16 @@ public static class CardLinks
     }
 
     /// <summary>The card ID prefixes of the boards in these boards folders (each board.json's prefix; T when it has none, as BoardStore.Create numbers).</summary>
-    public static HashSet<string> Prefixes(IEnumerable<string?> boardsFolders)
+    public static HashSet<string> Prefixes(IEnumerable<string?> boardsFolders, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var folder in boardsFolders)
-            foreach (var board in BoardStore.List(folder))
+            foreach (var board in BoardStore.List(folder, files))
             {
                 try
                 {
-                    var json = JsonNode.Parse(File.ReadAllText(Path.Combine(folder!, board, "board.json")));
+                    var json = JsonNode.Parse(files.ReadAllText(Path.Combine(folder!, board, "board.json")));
                     set.Add((string?)json?["prefix"] is { Length: > 0 } p ? p : "T");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }

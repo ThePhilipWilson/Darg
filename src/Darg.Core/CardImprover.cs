@@ -12,12 +12,13 @@ public static partial class CardImprover
 
     /// <summary>The note a card was made from ("From a note on the wall (id)" in its description), on the
     /// wall or in its archive; null when it names none or the note is gone.</summary>
-    public static string? NoteFile(string? notesFolder, string description)
+    public static string? NoteFile(string? notesFolder, string description, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         if (notesFolder is null || FromNote().Match(description) is not { Success: true } m) return null;
         var name = m.Groups[1].Value + ".md";
         return new[] { Path.Combine(notesFolder, name), Path.Combine(NoteStore.ArchiveFolder(notesFolder), name) }
-            .FirstOrDefault(File.Exists);
+            .FirstOrDefault(files.Exists);
     }
 
     /// <summary>What the agent is asked. <paramref name="commits"/> is the commit rule for the card's folder,

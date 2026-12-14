@@ -140,25 +140,26 @@ public static class DefaultBoard
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "default-board");
 
     /// <summary>The board set as default, or null for none.</summary>
-    public static string? Load(string projectId, string? instanceFolder = null)
+    public static string? Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            return File.Exists(file) && File.ReadAllLines(file).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) is { } name ? name : null;
+            return files.Exists(file) && files.ReadAllLines(file).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) is { } name ? name : null;
         }
         catch (Exception) { return null; }
     }
 
     /// <summary>Set the default board; null or blank clears it. False when the file couldn't be written.</summary>
-    public static bool Save(string projectId, string? board, string? instanceFolder = null)
+    public static bool Save(string projectId, string? board, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            if (string.IsNullOrWhiteSpace(board)) { File.Delete(file); return true; }
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, board.Trim() + Environment.NewLine);
+            if (string.IsNullOrWhiteSpace(board)) { files.Delete(file); return true; }
+            files.WriteAllText(file, board.Trim() + Environment.NewLine);
             return true;
         }
         catch (Exception) { return false; }
@@ -173,14 +174,15 @@ public static class ShownBoards
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(Path.GetDirectoryName(ReportStore.FolderFor(projectId, instanceFolder))!, "shown-boards");
 
-    public static List<string> Load(string projectId, string? instanceFolder = null)
+    public static List<string> Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         lock (Gate) if (Waiting.TryGetValue((projectId, instanceFolder), out var waiting)) return [.. waiting.Distinct(StringComparer.OrdinalIgnoreCase)];
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            return File.Exists(file)
-                ? File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            return files.Exists(file)
+                ? files.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 : [];
         }
         catch (Exception) { return []; }
@@ -213,13 +215,13 @@ public static class ShownBoards
     /// <summary>Wait for the saves in the background (tests, closing).</summary>
     public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
-    public static void Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static void Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllLines(file, boards);
+            files.WriteAllLines(file, boards);
         }
         catch (Exception) { }
     }
@@ -234,14 +236,15 @@ public static class BoardOrder
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "board-order");
 
-    public static List<string> Load(string projectId, string? instanceFolder = null)
+    public static List<string> Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         lock (Gate) if (Waiting.TryGetValue((projectId, instanceFolder), out var waiting)) return [.. waiting.Distinct(StringComparer.OrdinalIgnoreCase)];
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            return File.Exists(file)
-                ? File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            return files.Exists(file)
+                ? files.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 : [];
         }
         catch (Exception) { return []; }
@@ -274,13 +277,13 @@ public static class BoardOrder
     /// <summary>Wait for the saves in the background (tests, closing).</summary>
     public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
-    public static void Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static void Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllLines(file, boards);
+            files.WriteAllLines(file, boards);
         }
         catch (Exception) { }
     }
@@ -302,13 +305,13 @@ public static class BoardOrder
     /// <summary>Oldest first, by when each board's folder was made (A to Z between boards made at the same instant).
     /// A board whose folder can't be read goes last. A fresh clone or copy makes every folder at once, so there the
     /// order is the order they were copied in.</summary>
-    public static List<string> ByAge(string boardsFolder, IEnumerable<string> boards) =>
-        boards.Select(b => (Name: b, Made: Made(Path.Combine(boardsFolder, b))))
+    public static List<string> ByAge(string boardsFolder, IEnumerable<string> boards, IFileStore? files = null) =>
+        boards.Select(b => (Name: b, Made: Made(Path.Combine(boardsFolder, b), files ?? DiskFileStore.Instance)))
             .OrderBy(x => x.Made).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Name).ToList();
 
-    static DateTime Made(string folder)
+    static DateTime Made(string folder, IFileStore files)
     {
-        try { return Directory.Exists(folder) ? Directory.GetCreationTimeUtc(folder) : DateTime.MaxValue; }
+        try { return files.DirectoryExists(folder) ? files.CreatedUtc(folder) : DateTime.MaxValue; }
         catch (Exception) { return DateTime.MaxValue; }
     }
 }
@@ -345,14 +348,15 @@ public static class BoardRowHeights
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "board-heights");
 
-    public static Dictionary<string, double> Load(string projectId, string? instanceFolder = null)
+    public static Dictionary<string, double> Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var heights = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            if (!File.Exists(file)) return heights;
-            foreach (var line in File.ReadAllLines(file))
+            if (!files.Exists(file)) return heights;
+            foreach (var line in files.ReadAllLines(file))
             {
                 var tab = line.LastIndexOf('\t');
                 if (tab > 0 && double.TryParse(line[(tab + 1)..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h) && h > 0)
@@ -363,13 +367,13 @@ public static class BoardRowHeights
         return heights;
     }
 
-    public static void Save(string projectId, IReadOnlyDictionary<string, double> heights, string? instanceFolder = null)
+    public static void Save(string projectId, IReadOnlyDictionary<string, double> heights, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllLines(file, heights.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            files.WriteAllLines(file, heights.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(p => $"{p.Key}\t{Math.Round(p.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
         }
         catch (Exception) { }

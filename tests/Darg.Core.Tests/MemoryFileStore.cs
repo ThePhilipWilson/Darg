@@ -1,0 +1,115 @@
+using Darg.Core;
+
+namespace Darg.Core.Tests;
+
+/// <summary>An <see cref="IFileStore"/> with no disk (WOR-0499): files in a dictionary, folders implied by the files and any made with CreateDirectory.</summary>
+public sealed class MemoryFileStore : IFileStore
+{
+    readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, DateTime> _created = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, long> _written = new(StringComparer.OrdinalIgnoreCase);
+    long _tick;
+    readonly HashSet<string> _folders = new(StringComparer.OrdinalIgnoreCase);
+
+    static string Key(string p) => p.Replace('/', '\\').TrimEnd('\\');
+    static string? Parent(string p) => Path.GetDirectoryName(p)?.Replace('/', '\\').TrimEnd('\\');
+
+    /// <summary>Puts a file in, as a test sets one up.</summary>
+    public MemoryFileStore With(string file, string text) { WriteAllText(file, text); return this; }
+    public IEnumerable<string> Paths => _files.Keys;
+    public string? Text(string file) => _files.GetValueOrDefault(Key(file));
+
+    public bool Exists(string file) => _files.ContainsKey(Key(file));
+
+    public bool DirectoryExists(string folder)
+    {
+        var k = Key(folder);
+        return _folders.Contains(k) || _files.Keys.Any(f => f.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public string ReadAllText(string file) =>
+        _files.TryGetValue(Key(file), out var t) ? t : throw new FileNotFoundException(file);
+
+    public string[] ReadAllLines(string file)
+    {
+        var text = ReadAllText(file).ReplaceLineEndings("\n");
+        return text.Length == 0 ? [] : text.EndsWith('\n') ? text[..^1].Split('\n') : text.Split('\n');
+    }
+
+    public void WriteAllText(string file, string text)
+    {
+        var k = Key(file);
+        MakeFolders(Parent(k));
+        if (!_files.ContainsKey(k)) _created[k] = DateTime.UtcNow;
+        _files[k] = text;
+        _written[k] = ++_tick;
+    }
+
+    public void WriteAllLines(string file, IEnumerable<string> lines) =>
+        WriteAllText(file, string.Concat(lines.Select(l => l + Environment.NewLine)));
+
+    public void CreateDirectory(string folder) => MakeFolders(Key(folder));
+
+    void MakeFolders(string? folder)
+    {
+        for (; !string.IsNullOrEmpty(folder); folder = Parent(folder))
+            if (_folders.Add(folder)) _created[folder] = DateTime.UtcNow;
+    }
+
+    public IReadOnlyList<string> Files(string folder, string pattern = "*", bool recursive = false)
+    {
+        var k = Key(folder);
+        return _files.Keys
+            .Where(f => recursive ? f.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase) : string.Equals(Parent(f), k, StringComparison.OrdinalIgnoreCase))
+            .Where(f => Matches(Path.GetFileName(f), pattern))
+            .ToList();
+    }
+
+    public IReadOnlyList<string> Folders(string folder)
+    {
+        var k = Key(folder);
+        return _folders.Concat(_files.Keys.SelectMany(Ancestors))
+            .Where(d => string.Equals(Parent(d), k, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    static IEnumerable<string> Ancestors(string file)
+    {
+        for (var d = Parent(file); !string.IsNullOrEmpty(d); d = Parent(d)) yield return d;
+    }
+
+    static bool Matches(string name, string pattern) =>
+        pattern == "*" || (pattern.StartsWith("*.") && name.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)) || name.Equals(pattern, StringComparison.OrdinalIgnoreCase);
+
+    public void DeleteFolder(string folder)
+    {
+        if (!IsEmpty(folder)) throw new IOException($"{folder} isn't empty");
+        _folders.Remove(Key(folder));
+    }
+
+    public bool IsEmpty(string folder) => Files(folder).Count == 0 && Folders(folder).Count == 0;
+
+    public void Delete(string file) { _files.Remove(Key(file)); _created.Remove(Key(file)); }
+
+    public void Move(string from, string to, bool overwrite)
+    {
+        var text = ReadAllText(from);
+        if (Exists(to) && !overwrite) throw new IOException($"{to} exists");
+        var made = _created.GetValueOrDefault(Key(from));
+        Delete(from);
+        WriteAllText(to, text);
+        _created[Key(to)] = made;
+    }
+
+    public void Copy(string from, string to)
+    {
+        if (Exists(to)) throw new IOException($"{to} exists");
+        WriteAllText(to, ReadAllText(from));
+    }
+
+    public (long Length, long WriteTicks) Stamp(string file) =>
+        _files.TryGetValue(Key(file), out var t) ? (t.Length, _written[Key(file)]) : throw new FileNotFoundException(file);
+
+    public DateTime CreatedUtc(string file) =>
+        _created.TryGetValue(Key(file), out var t) ? t : throw new FileNotFoundException(file);
+}

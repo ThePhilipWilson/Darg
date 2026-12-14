@@ -11,29 +11,30 @@ public static class CloneLocation
     public static string FilePath(string? instance = null) => Path.Combine(instance ?? InstanceConfig.Folder(), FileName);
 
     /// <summary>The clone folder set on this machine; null when none is, or the folder it names is gone.</summary>
-    public static string? Root(string? instance = null)
+    public static string? Root(string? instance = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var path = FilePath(instance);
-            return File.Exists(path) && File.ReadAllText(path).Trim() is { Length: > 0 } folder && Directory.Exists(folder) ? folder : null;
+            return files.Exists(path) && files.ReadAllText(path).Trim() is { Length: > 0 } folder && files.DirectoryExists(folder) ? folder : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static void SaveRoot(string folder, string? instance = null)
+    public static void SaveRoot(string folder, string? instance = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath(instance))!);
-            File.WriteAllText(FilePath(instance), folder.Trim().Replace('\\', '/'));
+            files.WriteAllText(FilePath(instance), folder.Trim().Replace('\\', '/'));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // asked again next time
     }
 
     /// <summary>The folder holding the first of <paramref name="repos"/> that is here; null when none is.</summary>
-    public static string? Beside(IEnumerable<string> repos) =>
-        repos.FirstOrDefault(Directory.Exists) is { } first ? Path.GetDirectoryName(Path.GetFullPath(first).TrimEnd('\\', '/')) : null;
+    public static string? Beside(IEnumerable<string> repos, IFileStore? files = null) =>
+        repos.FirstOrDefault((files ?? DiskFileStore.Instance).DirectoryExists) is { } first ? Path.GetDirectoryName(Path.GetFullPath(first).TrimEnd('\\', '/')) : null;
 
     /// <summary>Where to clone with no repo of the project here and no clone folder set: the folder this machine's repos
     /// of the same GitHub owner already sit in (<c>D:\GitHub\ThePhilipWilson</c>), as the first clone's suggestion; null when

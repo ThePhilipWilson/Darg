@@ -33,11 +33,11 @@ public static partial class MistakeLog
     ];
 
     /// <summary>Make the log with its header (when to log, the schema, the categories) if it isn't there yet.</summary>
-    public static string Ensure(string path, string projectName)
+    public static string Ensure(string path, string projectName, IFileStore? files = null)
     {
-        if (File.Exists(path)) return path;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, Header(projectName), new UTF8Encoding(false));
+        files ??= DiskFileStore.Instance;
+        if (files.Exists(path)) return path;
+        files.WriteAllText(path, Header(projectName));
         return path;
     }
 
@@ -83,9 +83,10 @@ public static partial class MistakeLog
         """;
 
     /// <summary>The entries in a log file, as written (oldest first); none when there is no file.</summary>
-    public static List<Mistake> Read(string path)
+    public static List<Mistake> Read(string path, IFileStore? files = null)
     {
-        try { return File.Exists(path) ? Parse(File.ReadAllText(path)) : []; }
+        files ??= DiskFileStore.Instance;
+        try { return files.Exists(path) ? Parse(files.ReadAllText(path)) : []; }
         catch (IOException) { return []; }
     }
 

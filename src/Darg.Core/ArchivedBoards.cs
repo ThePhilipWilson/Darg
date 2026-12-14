@@ -11,28 +11,29 @@ public static class ArchivedBoards
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "archived-boards");
 
     /// <summary>The archived boards' names, as kept (a name with no board left is kept too: restored, it's simply gone).</summary>
-    public static List<string> Load(string projectId, string? instanceFolder = null)
+    public static List<string> Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            return File.Exists(file)
-                ? File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            return files.Exists(file)
+                ? files.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 : [];
         }
         catch (Exception) { return []; }
     }
 
     /// <summary>Keep the archived boards, A to Z; none deletes the file. False when it couldn't be written.</summary>
-    public static bool Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static bool Save(string projectId, IEnumerable<string> boards, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
             var names = boards.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-            if (names.Count == 0) { if (File.Exists(file)) File.Delete(file); return true; }
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllLines(file, names);
+            if (names.Count == 0) { if (files.Exists(file)) files.Delete(file); return true; }
+            files.WriteAllLines(file, names);
             return true;
         }
         catch (Exception) { return false; }

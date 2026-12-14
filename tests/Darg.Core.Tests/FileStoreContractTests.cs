@@ -1,0 +1,138 @@
+using Darg.Core;
+using Xunit;
+
+namespace Darg.Core.Tests;
+
+/// <summary>The cases every <see cref="IFileStore"/> keeps, run against the disk and the in-memory fake so the fake can't drift (WOR-0499).</summary>
+public abstract class FileStoreContract : IDisposable
+{
+    protected abstract IFileStore Make();
+    protected string Root = Path.Combine(Path.GetTempPath(), "darg-filestore-" + Guid.NewGuid().ToString("N"));
+    string P(params string[] parts) => Path.Combine([Root, .. parts]);
+
+    public virtual void Dispose() { }
+
+    [Fact] public void A_missing_file_and_folder_are_not_there()
+    {
+        var f = Make();
+        Assert.False(f.Exists(P("none.md")));
+        Assert.False(f.DirectoryExists(P("none")));
+        Assert.Empty(f.Files(P("none")));
+        Assert.Empty(f.Folders(P("none")));
+    }
+
+    [Fact] public void Reading_a_missing_file_throws()
+    {
+        Assert.ThrowsAny<IOException>(() => Make().ReadAllText(P("none.md")));
+    }
+
+    [Fact] public void Written_text_is_read_back_and_its_folder_made()
+    {
+        var f = Make();
+        f.WriteAllText(P("a", "b", "x.md"), "hello\nthere");
+        Assert.True(f.Exists(P("a", "b", "x.md")));
+        Assert.True(f.DirectoryExists(P("a", "b")));
+        Assert.Equal("hello\nthere", f.ReadAllText(P("a", "b", "x.md")));
+    }
+
+    [Fact] public void Written_lines_are_read_back_as_lines()
+    {
+        var f = Make();
+        f.WriteAllLines(P("l.txt"), ["one", "two"]);
+        Assert.Equal(["one", "two"], f.ReadAllLines(P("l.txt")));
+    }
+
+    [Fact] public void Files_lists_by_pattern_and_depth()
+    {
+        var f = Make();
+        f.WriteAllText(P("d", "a.md"), "");
+        f.WriteAllText(P("d", "b.txt"), "");
+        f.WriteAllText(P("d", "sub", "c.md"), "");
+        Assert.Equal([P("d", "a.md")], f.Files(P("d"), "*.md"));
+        Assert.Equal(2, f.Files(P("d"), "*.md", recursive: true).Count);
+        Assert.Equal(2, f.Files(P("d")).Count);
+    }
+
+    [Fact] public void Folders_lists_the_folders_directly_inside()
+    {
+        var f = Make();
+        f.WriteAllText(P("d", "one", "a.md"), "");
+        f.CreateDirectory(P("d", "two"));
+        Assert.Equal([P("d", "one"), P("d", "two")], f.Folders(P("d")).OrderBy(x => x).ToList());
+    }
+
+    [Fact] public void Move_overwrites_only_when_told_to()
+    {
+        var f = Make();
+        f.WriteAllText(P("from.md"), "new");
+        f.WriteAllText(P("to.md"), "old");
+        Assert.ThrowsAny<IOException>(() => f.Move(P("from.md"), P("to.md"), overwrite: false));
+        f.Move(P("from.md"), P("to.md"), overwrite: true);
+        Assert.False(f.Exists(P("from.md")));
+        Assert.Equal("new", f.ReadAllText(P("to.md")));
+    }
+
+    [Fact] public void Copy_keeps_the_source_and_refuses_an_existing_target()
+    {
+        var f = Make();
+        f.WriteAllText(P("s.md"), "same");
+        f.Copy(P("s.md"), P("t.md"));
+        Assert.Equal("same", f.ReadAllText(P("t.md")));
+        Assert.True(f.Exists(P("s.md")));
+        Assert.ThrowsAny<IOException>(() => f.Copy(P("s.md"), P("t.md")));
+    }
+
+    [Fact] public void Delete_removes_the_file_and_ignores_a_missing_one()
+    {
+        var f = Make();
+        f.WriteAllText(P("g.md"), "x");
+        f.Delete(P("g.md"));
+        f.Delete(P("g.md"));
+        Assert.False(f.Exists(P("g.md")));
+    }
+
+    [Fact] public void An_empty_folder_is_deleted_and_one_with_a_file_is_not()
+    {
+        var f = Make();
+        f.CreateDirectory(P("e"));
+        Assert.True(f.IsEmpty(P("e")));
+        f.WriteAllText(P("e", "a.md"), "x");
+        Assert.False(f.IsEmpty(P("e")));
+        Assert.ThrowsAny<IOException>(() => f.DeleteFolder(P("e")));
+        f.Delete(P("e", "a.md"));
+        f.DeleteFolder(P("e"));
+        Assert.False(f.DirectoryExists(P("e")));
+    }
+
+    [Fact] public void A_stamp_changes_when_the_file_does()
+    {
+        var f = Make();
+        f.WriteAllText(P("s.md"), "one");
+        var before = f.Stamp(P("s.md"));
+        f.WriteAllText(P("s.md"), "three");
+        var after = f.Stamp(P("s.md"));
+        Assert.Equal(3, before.Length);
+        Assert.Equal(5, after.Length);
+        Assert.NotEqual(before, after);
+    }
+
+    [Fact] public void A_file_has_a_creation_time()
+    {
+        var f = Make();
+        var before = DateTime.UtcNow.AddMinutes(-1);
+        f.WriteAllText(P("c.md"), "x");
+        Assert.True(f.CreatedUtc(P("c.md")) > before);
+        Assert.True(f.CreatedUtc(Root) > before);
+    }
+}
+
+public class DiskFileStoreContract : FileStoreContract
+{
+    protected override IFileStore Make() => DiskFileStore.Instance;
+    public override void Dispose() { try { Directory.Delete(Root, true); } catch (DirectoryNotFoundException) { } }
+}
+
+public class MemoryFileStoreContract : FileStoreContract
+{
+    protected override IFileStore Make() => new MemoryFileStore();
+}

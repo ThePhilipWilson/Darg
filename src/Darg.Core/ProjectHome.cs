@@ -8,21 +8,22 @@ public static class ProjectHome
 
     /// <summary>The project's README: the first repo's (then each other repo's, in order), else one at the top
     /// of its docs folder, else its docs folder's index.md. Null when it has none.</summary>
-    public static string? Readme(ProjectConfig project)
+    public static string? Readme(ProjectConfig project, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         foreach (var repo in project.ExistingRepos())
-            if (In(repo) is { } r) return r;
-        if (project.Docs is { Length: > 0 } docs && Directory.Exists(docs))
-            return In(docs) ?? (File.Exists(Path.Combine(docs, "index.md")) ? Path.Combine(docs, "index.md") : null);
+            if (In(repo, files) is { } r) return r;
+        if (project.Docs is { Length: > 0 } docs && files.DirectoryExists(docs))
+            return In(docs, files) ?? (files.Exists(Path.Combine(docs, "index.md")) ? Path.Combine(docs, "index.md") : null);
         return null;
     }
 
     /// <summary>The README in a folder, matched without regard to case (README.md, readme.md, Readme.markdown…).</summary>
-    public static string? In(string folder)
+    public static string? In(string folder, IFileStore? store = null)
     {
         try
         {
-            var files = Directory.GetFiles(folder);
+            var files = (store ?? DiskFileStore.Instance).Files(folder);
             foreach (var name in Names)
                 if (files.FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit;
         }

@@ -13,18 +13,19 @@ public static class Pictures
     public static bool IsImage(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Copy a file into &lt;folder&gt;/images under a name that isn't taken; returns "images/name".</summary>
-    public static string Add(string folder, string source)
+    public static string Add(string folder, string source, IFileStore? files = null)
     {
-        if (!File.Exists(source)) throw new InvalidOperationException($"No file at {source}.");
+        files ??= DiskFileStore.Instance;
+        if (!files.Exists(source)) throw new InvalidOperationException($"No file at {source}.");
         if (!IsImage(source)) throw new InvalidOperationException("That isn't a picture (png, jpg, gif, bmp or webp).");
         var dir = Path.Combine(folder, Folder);
-        Directory.CreateDirectory(dir);
+        files.CreateDirectory(dir);
         var stem = Regex.Replace(Path.GetFileNameWithoutExtension(source), @"[^\w\-]+", "-").Trim('-');
         if (stem.Length == 0) stem = "picture";
         var ext = Path.GetExtension(source).ToLowerInvariant();
         var name = stem + ext;
-        for (var n = 2; File.Exists(Path.Combine(dir, name)); n++) name = $"{stem}-{n}{ext}";
-        File.Copy(source, Path.Combine(dir, name));
+        for (var n = 2; files.Exists(Path.Combine(dir, name)); n++) name = $"{stem}-{n}{ext}";
+        files.Copy(source, Path.Combine(dir, name));
         return $"{Folder}/{name}";
     }
 
@@ -40,7 +41,7 @@ public static class Pictures
     static readonly Regex Md = new(@"!\[[^\]]*\]\(\s*<?([^)>\s]+)>?[^)]*\)", RegexOptions.Compiled);
 
     /// <summary>The images a card description shows, in order, as files that exist (under the board folder).</summary>
-    public static List<string> InDescription(string boardFolder, string description) =>
+    public static List<string> InDescription(string boardFolder, string description, IFileStore? files = null) =>
         Md.Matches(description ?? "").Select(m => Resolve(boardFolder, Uri.UnescapeDataString(m.Groups[1].Value))).OfType<string>()
-            .Where(p => IsImage(p) && File.Exists(p)).ToList();
+            .Where(p => IsImage(p) && (files ?? DiskFileStore.Instance).Exists(p)).ToList();
 }

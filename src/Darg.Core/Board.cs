@@ -141,18 +141,22 @@ public static class BoardStore
     static readonly Regex Field = new(@"^- \*\*(\w+):\*\*[ \t]*(.*)$", RegexOptions.Multiline);
 
     /// <summary>The boards in a project's boards folder: every subfolder with a board.json.</summary>
-    public static IReadOnlyList<string> List(string? boardsFolder) =>
-        boardsFolder is null || !Directory.Exists(boardsFolder) ? []
-            : Directory.GetDirectories(boardsFolder).Where(d => File.Exists(Path.Combine(d, "board.json")))
-                .Select(Path.GetFileName).OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToList();
-
-    public static Board Load(string folder)
+    public static IReadOnlyList<string> List(string? boardsFolder, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
+        return boardsFolder is null || !files.DirectoryExists(boardsFolder) ? []
+            : files.Folders(boardsFolder).Where(d => files.Exists(Path.Combine(d, "board.json")))
+                .Select(Path.GetFileName).OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public static Board Load(string folder, IFileStore? files = null)
+    {
+        files ??= DiskFileStore.Instance;
         FileReads.Note("board", folder); // which thread reads a board (WOR-0305's tests)
-        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
+        var json = JsonNode.Parse(files.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
         var columns = (json["columns"] as JsonArray ?? [])
             .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).Where(c => c.Id != "").ToList();
-        var cards = ReadCards(folder);
+        var cards = ReadCards(folder, files);
         var lists = new Dictionary<string, List<Card>> { [Board.Backlog] = [], [Board.Completed] = [], [Board.Unsorted] = [] };
         foreach (var c in columns) lists[c.Id] = [];
         foreach (var card in cards) lists[PlaceOf(card.Status, columns)].Add(card);
@@ -227,7 +231,7 @@ public static class BoardStore
     /// the Rank lines that takes (<see cref="Place"/>), each placed card's other changes (<paramref name="change"/>: Status,
     /// Moved…) in the same write. <paramref name="list"/> is the list's cards as shown now; the cards placed may be among
     /// them. Returns the list's ids in their new order, for board.json's mirror.</summary>
-    static List<string> PlaceInList(string folder, IReadOnlyList<Card> list, IReadOnlyList<Card> cards, int at, Func<string, string>? change = null)
+    static List<string> PlaceInList(string folder, IFileStore? files, IReadOnlyList<Card> list, IReadOnlyList<Card> cards, int at, Func<string, string>? change = null)
     {
         var ids = cards.Select(c => c.Id).ToHashSet();
         var wanted = list.Where(c => !ids.Contains(c.Id)).ToList();
@@ -238,7 +242,7 @@ public static class BoardStore
             var moving = ids.Contains(c.Id);
             var rank = ranks.GetValueOrDefault(c.Id);
             if (!moving && rank is null) continue;
-            RewriteFields(folder, c, t =>
+            RewriteFields(folder, c, files, t =>
             {
                 if (moving && change is not null) t = change(t);
                 return rank is null ? t : WithProperty(t, RankField, rank, "Moved");
@@ -254,7 +258,7 @@ public static class BoardStore
     /// <summary>Keep board.json's order as a mirror of the ranks (MER-0003), on a board outside a synced .darg: the ids in
     /// <paramref name="leaving"/> taken out of every list, then each list in <paramref name="lists"/> set to the ids given.
     /// Writes nothing in a synced .darg, and nothing when the order is already so.</summary>
-    static void MirrorOrder(string folder, JsonObject json, IEnumerable<string> leaving, IReadOnlyDictionary<string, List<string>> lists)
+    static void MirrorOrder(string folder, IFileStore? files, JsonObject json, IEnumerable<string> leaving, IReadOnlyDictionary<string, List<string>> lists)
     {
         if (InSyncedDarg(folder)) return;
         var before = json["order"]?.ToJsonString();
@@ -266,21 +270,22 @@ public static class BoardStore
                 foreach (var n in a.Where(x => (string?)x is { } id && gone.Contains(id)).ToList()) a.Remove(n);
         foreach (var (list, ids) in lists)
             order[list] = new JsonArray(ids.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
-        if (json["order"]?.ToJsonString() != before) WriteJson(folder, json);
+        if (json["order"]?.ToJsonString() != before) WriteJson(folder, json, files);
     }
 
-    static JsonObject ReadJson(string folder) => JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
+    static JsonObject ReadJson(string folder, IFileStore? files) => JsonNode.Parse((files ?? DiskFileStore.Instance).ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
     /// <summary>Writes board.json, trying again for up to a second while another reader has it open: a board pass reads every
     /// board.json on a pool thread (WOR-0227), and a write meeting it failed with "being used by another process" (seen
     /// making a card mid-test, 1 run in 6, WOR-0318).</summary>
-    static void WriteJson(string folder, JsonObject json)
+    static void WriteJson(string folder, JsonObject json, IFileStore? files)
     {
+        files ??= DiskFileStore.Instance;
         var path = Path.Combine(folder, "board.json");
         var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(1);
         while (true)
         {
-            try { File.WriteAllText(path, text, new UTF8Encoding(false)); return; }
+            try { files.WriteAllText(path, text); return; }
             catch (IOException e) when (Busy(e) && DateTime.UtcNow < until) { Thread.Sleep(20); }
         }
     }
@@ -302,66 +307,70 @@ public static class BoardStore
 
     /// <summary>Add a column (at the end, or at index among the columns), with the next free cN id as Tatty
     /// names them. Returns its id.</summary>
-    public static string AddColumn(string folder, string name, int? index = null)
+    public static string AddColumn(string folder, string name, int? index = null, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
         name = ColumnName(json, name);
         var cols = ColumnsOf(json);
         var n = 1 + cols.Select(c => (string?)c?["id"] ?? "").Select(id => Regex.Match(id, @"^c(\d+)$"))
             .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
         var id = $"c{n}";
         cols.Insert(Math.Clamp(index ?? cols.Count, 0, cols.Count), new JsonObject { ["id"] = id, ["name"] = name });
-        WriteJson(folder, json);
+        WriteJson(folder, json, files);
         return id;
     }
 
     /// <summary>Rename a column: board.json, and the Status line of every card in it (a card's Status is
     /// its column's name, so they would fall out of it otherwise).</summary>
-    public static void RenameColumn(string folder, string columnId, string name)
+    public static void RenameColumn(string folder, string columnId, string name, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
         var col = ColumnsOf(json).OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == columnId)
                   ?? throw new ArgumentException("There's no such column.", nameof(columnId));
         name = ColumnName(json, name, columnId);
-        var cards = Load(folder).Lists.GetValueOrDefault(columnId) ?? [];
+        var cards = Load(folder, files).Lists.GetValueOrDefault(columnId) ?? [];
         col["name"] = name;
-        WriteJson(folder, json);
-        foreach (var card in cards) RewriteFields(folder, card, t => SetField(t, "Status", name));
+        WriteJson(folder, json, files);
+        foreach (var card in cards) RewriteFields(folder, card, files, t => SetField(t, "Status", name));
     }
 
     /// <summary>Remove a column. Its cards go to the end of the backlog, as Tatty does; a board keeps at
     /// least one column. Returns how many cards moved.</summary>
-    public static int RemoveColumn(string folder, string columnId)
+    public static int RemoveColumn(string folder, string columnId, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
         var cols = ColumnsOf(json);
         var col = cols.OfType<JsonObject>().FirstOrDefault(c => (string?)c["id"] == columnId)
                   ?? throw new ArgumentException("There's no such column.", nameof(columnId));
         if (cols.Count == 1) throw new ArgumentException("A board needs at least one column.");
-        var board = Load(folder);
+        var board = Load(folder, files);
         var cards = board.Lists.GetValueOrDefault(columnId) ?? [];
         var backlog = board.Lists[Board.Backlog];
         cols.Remove(col);
         if (!InSyncedDarg(folder) && json["order"] is JsonObject order) order.Remove(columnId);
         if (json["minimized"] is JsonArray min) foreach (var x in min.Where(x => (string?)x == columnId).ToList()) min.Remove(x);
-        WriteJson(folder, json);
+        WriteJson(folder, json, files);
         // its cards go to the end of the backlog, in the order they had (MER-0003)
         var now = DateTime.Now;
-        var ids = PlaceInList(folder, backlog, cards, backlog.Count, t => StampMoved(SetField(t, "Status", "Backlog"), now));
-        MirrorOrder(folder, json, cards.Select(c => c.Id), new Dictionary<string, List<string>> { [Board.Backlog] = ids });
+        var ids = PlaceInList(folder, files, backlog, cards, backlog.Count, t => StampMoved(SetField(t, "Status", "Backlog"), now));
+        MirrorOrder(folder, files, json, cards.Select(c => c.Id), new Dictionary<string, List<string>> { [Board.Backlog] = ids });
         return cards.Count;
     }
 
     /// <summary>Fold a list (backlog, a column, completed) to a narrow strip, or open it again. Kept in
     /// board.json, so it stays that way next time and on every machine the board syncs to.</summary>
-    public static void SetMinimized(string folder, string listId, bool minimized)
+    public static void SetMinimized(string folder, string listId, bool minimized, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
         var ids = (json["minimized"] as JsonArray ?? []).Select(x => (string?)x).OfType<string>().Where(x => x != listId).ToList();
         if (minimized) ids.Add(listId);
         if (ids.Count == 0) json.Remove("minimized");
         else json["minimized"] = new JsonArray(ids.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
-        WriteJson(folder, json);
+        WriteJson(folder, json, files);
     }
 
     /// <summary>After a merged board.json (MER-0005, <see cref="BoardJsonMerge"/>) is written into <paramref name="folder"/>:
@@ -370,13 +379,14 @@ public static class BoardStore
     /// machine in a column the other renamed shows in that column. Returns the cards as rewritten. Every card moved gets the
     /// one stamp, read once from <paramref name="clock"/> (default the time now), so the backlog (newest arrival first, ties by
     /// number) shows them in number order whichever second each was written in (WOR-0347).</summary>
-    public static IReadOnlyList<Card> FixStatuses(string folder, BoardJsonMergeResult merge, Func<DateTime>? clock = null)
+    public static IReadOnlyList<Card> FixStatuses(string folder, BoardJsonMergeResult merge, Func<DateTime>? clock = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var done = new List<Card>();
         var now = (clock ?? (() => DateTime.Now))();
-        foreach (var (card, status) in merge.Stale(ReadCards(folder)))
+        foreach (var (card, status) in merge.Stale(ReadCards(folder, files)))
         {
-            RewriteFields(folder, card, t => status == "Backlog" ? StampMoved(SetField(t, "Status", status), now) : SetField(t, "Status", status));
+            RewriteFields(folder, card, files, t => status == "Backlog" ? StampMoved(SetField(t, "Status", status), now) : SetField(t, "Status", status));
             done.Add(card with { Status = status });
         }
         return done;
@@ -385,15 +395,16 @@ public static class BoardStore
     /// <summary>Rewrites fields of one card file. A file another reader holds for a moment (a board pass, a sync round) is
     /// waited out up to <see cref="HeldFile.ClickWait"/>, the read and the change made again each time, so a card made or
     /// moved while a pass reads the folder isn't lost to a sharing violation (WOR-0448).</summary>
-    static void RewriteFields(string folder, Card card, Func<string, string> change)
+    static void RewriteFields(string folder, Card card, IFileStore? files, Func<string, string> change)
     {
+        files ??= DiskFileStore.Instance;
         var file = Path.Combine(folder, "items", card.File);
         HeldFile.Retry(() =>
         {
-            var raw = File.ReadAllText(file);
+            var raw = files.ReadAllText(file);
             var crlf = raw.Contains("\r\n");
             var text = change(raw.Replace("\r\n", "\n"));
-            File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+            files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
         }, HeldFile.ClickWait);
     }
 
@@ -408,11 +419,19 @@ public static class BoardStore
 
     /// <summary>Every card in a board's items folder. A file whose size and write time are as they were at its last read is
     /// taken from <see cref="CardFileCache"/> rather than opened again (WOR-0323: each board pass read all ~400 card files).</summary>
-    public static List<Card> ReadCards(string folder)
+    public static List<Card> ReadCards(string folder, IFileStore? files = null)
     {
         var items = Path.Combine(folder, "items");
-        if (!Directory.Exists(items)) return [];
-        return CardFileCache.Read(items, file => Parse(File.ReadAllText(file), Path.GetFileName(file)));
+        if (files is null or DiskFileStore)
+        {
+            // on the disk, files unchanged since their last read are taken from the cache (WOR-0323)
+            var disk = DiskFileStore.Instance;
+            if (!disk.DirectoryExists(items)) return [];
+            return CardFileCache.Read(items, file => Parse(disk.ReadAllText(file), Path.GetFileName(file)));
+        }
+        if (!files.DirectoryExists(items)) return [];
+        return files.Files(items, "*.md").Where(f => !MineCopy.Is(f)).Order(StringComparer.OrdinalIgnoreCase)
+            .Select(f => Parse(files.ReadAllText(f), Path.GetFileName(f))).OfType<Card>().ToList();
     }
 
     public static Card? Parse(string text, string file)
@@ -453,30 +472,32 @@ public static class BoardStore
     /// <summary>Mark a card blocked by something that isn't a card (WOR-0248): its Blocked line (and Blocked until, or none)
     /// written, replaced where they are, else added after Blocked by (else Labels, Type, Priority, Status); and, with
     /// <paramref name="move"/>, the card moved to the backlog. Returns the card as saved.</summary>
-    public static Card SetBlocked(string folder, string cardId, string reason, string? until = null, bool move = true)
+    public static Card SetBlocked(string folder, string cardId, string reason, string? until = null, bool move = true, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var why = CardWait.OneLine(reason);
         if (why.Length == 0) throw new ArgumentException("Say why it's blocked.", nameof(reason));
-        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+        var card = ReadCards(folder, files).FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var when = CardWait.OneLine(until);
-        RewriteFields(folder, card, text => WithProperty(WithProperty(text, CardWait.Field, why, "Blocked by"), CardWait.UntilField, when, CardWait.Field));
-        if (move && PlaceOf(card.Status, ReadColumns(folder)) != Board.Backlog) Move(folder, cardId, Board.Backlog);
-        return ReadCards(folder).First(c => c.Id == cardId);
+        RewriteFields(folder, card, files, text => WithProperty(WithProperty(text, CardWait.Field, why, "Blocked by"), CardWait.UntilField, when, CardWait.Field));
+        if (move && PlaceOf(card.Status, ReadColumns(folder, files)) != Board.Backlog) Move(folder, cardId, Board.Backlog, files: files);
+        return ReadCards(folder, files).First(c => c.Id == cardId);
     }
 
     /// <summary>Clear a card's Blocked and Blocked until lines (WOR-0248). It stays in whatever list it is in (the backlog,
     /// as a rule), ready to pick up. Returns the card as saved.</summary>
-    public static Card ClearBlocked(string folder, string cardId)
+    public static Card ClearBlocked(string folder, string cardId, IFileStore? files = null)
     {
-        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+        files ??= DiskFileStore.Instance;
+        var card = ReadCards(folder, files).FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
-        RewriteFields(folder, card, text => WithProperty(WithProperty(text, CardWait.UntilField, "", null), CardWait.Field, "", null));
-        return ReadCards(folder).First(c => c.Id == cardId);
+        RewriteFields(folder, card, files, text => WithProperty(WithProperty(text, CardWait.UntilField, "", null), CardWait.Field, "", null));
+        return ReadCards(folder, files).First(c => c.Id == cardId);
     }
 
-    static List<Column> ReadColumns(string folder) =>
-        (ReadJson(folder)["columns"] as JsonArray ?? []).Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).ToList();
+    static List<Column> ReadColumns(string folder, IFileStore? files) =>
+        (ReadJson(folder, files)["columns"] as JsonArray ?? []).Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).ToList();
 
     /// <summary>A property line among those above the description, set to <paramref name="value"/> where it is, taken out for
     /// "", else added after the first of <paramref name="after"/>, Labels, Type, Priority, Status there (else the last property).</summary>
@@ -502,15 +523,16 @@ public static class BoardStore
 
     /// <summary>Set a card's Blocked by line (WOR-0172): replaced where it is, else added after Labels (else Type, Priority,
     /// Status, else the last property); no ids takes the line out. Returns the card as saved.</summary>
-    public static Card SetBlockedBy(string folder, string cardId, IEnumerable<string> ids)
+    public static Card SetBlockedBy(string folder, string cardId, IEnumerable<string> ids, IFileStore? files = null)
     {
-        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+        files ??= DiskFileStore.Instance;
+        var card = ReadCards(folder, files).FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var value = Blockers.Format(ids);
         if (Blockers.ParseIds(value).Any(id => id.Equals(cardId, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException($"{cardId} can't wait on itself.", nameof(ids));
-        RewriteFields(folder, card, text => WithBlockedBy(text, value));
-        return ReadCards(folder).First(c => c.Id == cardId);
+        RewriteFields(folder, card, files, text => WithBlockedBy(text, value));
+        return ReadCards(folder, files).First(c => c.Id == cardId);
     }
 
     static string WithBlockedBy(string text, string value)
@@ -554,18 +576,19 @@ public static class BoardStore
     }
 
     /// <summary>Stamp a card's Moved line now, for a column change made outside <see cref="Move"/> (an agent editing the file).</summary>
-    public static void MarkMoved(string folder, Card card, DateTime? when = null) =>
-        RewriteFields(folder, card, t => StampMoved(t, when ?? DateTime.Now));
+    public static void MarkMoved(string folder, Card card, DateTime? when = null, IFileStore? files = null) =>
+        RewriteFields(folder, card, files, t => StampMoved(t, when ?? DateTime.Now));
 
     /// <summary>Move a card to its board's done column (the last; Completed when the board has none) with today's Done
     /// date, as a card agent finishing is told to (WOR-0253: a flow that takes a card to done, once it passes). Says the
     /// list it went to.</summary>
-    public static string MoveToDone(string folder, string cardId)
+    public static string MoveToDone(string folder, string cardId, IFileStore? files = null)
     {
-        var done = Load(folder).Columns.LastOrDefault()?.Id ?? Board.Completed;
-        Move(folder, cardId, done);
-        if (done != Board.Completed && ReadCards(folder).FirstOrDefault(c => c.Id == cardId) is { } card)
-            RewriteFields(folder, card, t => SetField(t, "Done", DateTime.Now.ToString("yyyy-MM-dd")));
+        files ??= DiskFileStore.Instance;
+        var done = Load(folder, files).Columns.LastOrDefault()?.Id ?? Board.Completed;
+        Move(folder, cardId, done, files: files);
+        if (done != Board.Completed && ReadCards(folder, files).FirstOrDefault(c => c.Id == cardId) is { } card)
+            RewriteFields(folder, card, files, t => SetField(t, "Done", DateTime.Now.ToString("yyyy-MM-dd")));
         return done;
     }
 
@@ -573,8 +596,8 @@ public static class BoardStore
     /// reader or writer, up to <paramref name="within"/> (WOR-0253: a flow passing sets off a read of every board, which the
     /// move then met, leaving a card that passed its QA short of done). A move is safe to repeat. Blocks: call it off the UI
     /// thread. A file still held after that, or any other failure, is thrown.</summary>
-    public static string MoveToDoneWhenFree(string folder, string cardId, TimeSpan within, TimeSpan? every = null) =>
-        HeldFile.Retry(() => MoveToDone(folder, cardId), within, every);
+    public static string MoveToDoneWhenFree(string folder, string cardId, TimeSpan within, TimeSpan? every = null, IFileStore? files = null) =>
+        HeldFile.Retry(() => MoveToDone(folder, cardId, files), within, every);
 
     /// <summary>An IOException that a moment's wait may clear: a file in use, not one missing.</summary>
     internal static bool Busy(IOException e) => HeldFile.Busy(e);
@@ -584,9 +607,10 @@ public static class BoardStore
     /// (MER-0003), all in its own file. Only that card's file changes, except when it lands in a list whose cards have no
     /// ranks yet (they are ranked as they show) or beside two that tie. board.json's order follows as a mirror outside a
     /// synced .darg (<see cref="MirrorOrder"/>).</summary>
-    public static void Move(string folder, string cardId, string toList, string? beforeId = null)
+    public static void Move(string folder, string cardId, string toList, string? beforeId = null, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
         var columns = (json["columns"] as JsonArray ?? [])
             .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).Where(c => c.Id != "").ToList();
         string status = toList switch
@@ -596,13 +620,13 @@ public static class BoardStore
             _ => columns.FirstOrDefault(c => c.Id == toList)?.Name
                  ?? throw new ArgumentException($"No list {toList} on this board.", nameof(toList)),
         };
-        var board = Load(folder);
+        var board = Load(folder, files);
         var card = board.AllCards.FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var others = board.Lists[toList].Where(c => c.Id != cardId).ToList();
         var at = beforeId is null ? -1 : others.FindIndex(c => c.Id == beforeId);
         var now = DateTime.Now;
-        var ids = PlaceInList(folder, others, [card], at < 0 ? others.Count : at, text =>
+        var ids = PlaceInList(folder, files, others, [card], at < 0 ? others.Count : at, text =>
         {
             text = SetField(text, "Status", status);
             if (PlaceOf(card.Status, columns) != toList) text = StampMoved(text, now);
@@ -610,20 +634,21 @@ public static class BoardStore
             else if (card.Status.Equals("completed", StringComparison.OrdinalIgnoreCase)) text = SetField(text, "Done", "");
             return text;
         });
-        MirrorOrder(folder, json, [cardId], new Dictionary<string, List<string>> { [toList] = ids });
+        MirrorOrder(folder, files, json, [cardId], new Dictionary<string, List<string>> { [toList] = ids });
     }
 
     /// <summary>Put one list's cards in card-number order, lowest first (WOR-0286): Rank lines are written for the cards whose
     /// place changes (<see cref="PlaceInList"/>, so the order persists and travels in the card files) and board.json's mirror
     /// follows outside a synced .darg. Other lists are untouched.</summary>
-    public static void OrderByNumber(string folder, string listId)
+    public static void OrderByNumber(string folder, string listId, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
-        var board = Load(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
+        var board = Load(folder, files);
         if (!board.Lists.TryGetValue(listId, out var list)) throw new ArgumentException($"No list {listId} on this board.", nameof(listId));
         var sorted = list.OrderBy(c => c.Number).ThenBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ToList();
-        var ids = PlaceInList(folder, sorted, [], 0);
-        MirrorOrder(folder, json, [], new Dictionary<string, List<string>> { [listId] = ids });
+        var ids = PlaceInList(folder, files, sorted, [], 0);
+        MirrorOrder(folder, files, json, [], new Dictionary<string, List<string>> { [listId] = ids });
     }
 
     /// <summary>Add a card to the backlog: the next ID (<see cref="NextId"/>: past every card file in the project's boards
@@ -631,34 +656,34 @@ public static class BoardStore
     /// board.json's nextId and order are written as mirrors, except on a board in a synced .darg (MER-0001, MER-0003),
     /// where two machines making cards apart would make them a merge conflict every time. Returns the card.</summary>
     public static Card Create(string folder, string title, string description = "", IEnumerable<string>? labels = null,
-        string priority = "", string type = "Task")
+        string priority = "", string type = "Task", IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         title = Regex.Replace(title.Replace('\n', ' ').Replace('\r', ' '), @"\s+", " ").Trim();
         if (title.Length == 0) throw new ArgumentException("A card needs a title.", nameof(title));
         var boardPath = Path.Combine(folder, "board.json");
-        var json = JsonNode.Parse(File.ReadAllText(boardPath))!.AsObject();
+        var json = JsonNode.Parse(files.ReadAllText(boardPath))!.AsObject();
         var prefix = (string?)json["prefix"] is { Length: > 0 } p ? p : "T";
-        var next = NextId(BoardsFolderOf(folder), prefix);
+        var next = NextId(BoardsFolderOf(folder), prefix, files);
         var id = $"{prefix}-{next:0000}";
         var labelText = string.Join(", ", (labels ?? []).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase));
         var text = $"# {id}: {title}\n\n- **Status:** Backlog\n- **Priority:**{(priority.Length > 0 ? " " + priority : "")}\n" +
                    $"- **Type:** {type}\n- **Labels:**{(labelText.Length > 0 ? " " + labelText : "")}\n" +
                    $"- **Created:** {DateTime.Now:yyyy-MM-dd}\n- **Done:**\n\n## Description\n\n{description.Trim()}\n";
         var items = Path.Combine(folder, "items");
-        Directory.CreateDirectory(items);
         var file = $"{id} - {FileTitle(title)}.md";
-        File.WriteAllText(Path.Combine(items, file), text, new UTF8Encoding(false));
+        files.WriteAllText(Path.Combine(items, file), text);
 
         if (!InSyncedDarg(folder)) // a mirror for the third-party board app; a synced .darg's would conflict
         {
             json["nextId"] = next + 1;
-            WriteJson(folder, json);
+            WriteJson(folder, json, files);
         }
-        var backlog = Load(folder).Lists[Board.Backlog];
+        var backlog = Load(folder, files).Lists[Board.Backlog];
         var made = backlog.First(c => c.Id == id && c.File == file);
-        var ids = PlaceInList(folder, backlog, [made], backlog.Count);
-        MirrorOrder(folder, json, [id], new Dictionary<string, List<string>> { [Board.Backlog] = ids });
-        return Parse(File.ReadAllText(Path.Combine(items, file)), file)!;
+        var ids = PlaceInList(folder, files, backlog, [made], backlog.Count);
+        MirrorOrder(folder, files, json, [id], new Dictionary<string, List<string>> { [Board.Backlog] = ids });
+        return Parse(files.ReadAllText(Path.Combine(items, file)), file)!;
     }
 
     /// <summary>The next card number for a prefix in a project's boards folder (MER-0001): one past the highest number with
@@ -666,18 +691,19 @@ public static class BoardStore
     /// to a board with another prefix keeps its id, and a deleted card's id is never handed out again, since reports and
     /// notes may still name it). A file counts by its name and its heading, the higher; a sync conflict's .mine copy
     /// doesn't count. The nextId in the board.json of each board there with that prefix is a floor only.</summary>
-    public static int NextId(string boardsFolder, string prefix)
+    public static int NextId(string boardsFolder, string prefix, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var high = 0;
-        if (!Directory.Exists(boardsFolder)) return 1;
+        if (!files.DirectoryExists(boardsFolder)) return 1;
         var numbered = new Regex("^" + Regex.Escape(prefix) + @"-(\d+)(?!\d)");
-        foreach (var b in Directory.GetDirectories(boardsFolder))
+        foreach (var b in files.Folders(boardsFolder))
         {
             var boardJson = Path.Combine(b, "board.json");
-            if (!File.Exists(boardJson)) continue;
+            if (!files.Exists(boardJson)) continue;
             try
             {
-                if (JsonNode.Parse(File.ReadAllText(boardJson)) is JsonObject json
+                if (JsonNode.Parse(files.ReadAllText(boardJson)) is JsonObject json
                     && string.Equals((string?)json["prefix"] is { Length: > 0 } p ? p : "T", prefix, StringComparison.Ordinal))
                     high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
             }
@@ -685,14 +711,14 @@ public static class BoardStore
             foreach (var sub in new[] { "items", ".deleted" })
             {
                 var dir = Path.Combine(b, sub);
-                if (!Directory.Exists(dir)) continue;
-                foreach (var file in Directory.GetFiles(dir, "*.md"))
+                if (!files.DirectoryExists(dir)) continue;
+                foreach (var file in files.Files(dir, "*.md"))
                 {
                     if (MineCopy.Is(file)) continue;
                     if (numbered.Match(Path.GetFileName(file)) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var n))
                         high = Math.Max(high, n);
                     string text;
-                    try { text = File.ReadAllText(file); }
+                    try { text = files.ReadAllText(file); }
                     catch (IOException) { continue; } // held: its name has counted
                     if (Head.Match(text.Replace("\r\n", "\n")) is { Success: true } h && numbered.Match(h.Groups[1].Value) is { Success: true } hm
                         && int.TryParse(hm.Groups[1].Value, out var hn)) high = Math.Max(high, hn);
@@ -711,8 +737,8 @@ public static class BoardStore
     /// the plan's first Question), so two machines making and moving cards apart never conflict on board.json.</summary>
     public static bool InSyncedDarg(string folder)
     {
-        for (var d = new DirectoryInfo(Path.GetFullPath(folder).TrimEnd('\\', '/')); d is not null; d = d.Parent)
-            if (d.Name.Equals(".darg", StringComparison.OrdinalIgnoreCase)) return ProjectData.IsSynced(d.FullName);
+        for (var d = Path.GetFullPath(folder).TrimEnd('\\', '/'); d is not null; d = Path.GetDirectoryName(d))
+            if (Path.GetFileName(d).Equals(".darg", StringComparison.OrdinalIgnoreCase)) return ProjectData.IsSynced(d);
         return false;
     }
 
@@ -725,61 +751,63 @@ public static class BoardStore
     /// renamed (its cards' Status lines too), and a board with no attention column gains one before its last column.
     /// Done once: board.json then carries <c>attentionColumn: true</c>, so a column removed on purpose stays removed.
     /// Returns whether it changed anything.</summary>
-    public static bool EnsureAttentionColumn(string folder)
+    public static bool EnsureAttentionColumn(string folder, IFileStore? files = null)
     {
-        var json = ReadJson(folder);
+        files ??= DiskFileStore.Instance;
+        var json = ReadJson(folder, files);
         var cols = ColumnsOf(json);
         var legacy = cols.OfType<JsonObject>().FirstOrDefault(c => Regex.Replace(((string?)c["name"] ?? "").Trim(), @"\s+", " ").Equals("Needs Phil Attention", StringComparison.OrdinalIgnoreCase));
         var changed = false;
         if (legacy is not null && !cols.Any(c => ((string?)c?["name"] ?? "").Equals(AttentionName, StringComparison.OrdinalIgnoreCase)))
         {
-            RenameColumn(folder, (string)legacy["id"]!, AttentionName);
+            RenameColumn(folder, (string)legacy["id"]!, AttentionName, files);
             changed = true;
-            json = ReadJson(folder);
+            json = ReadJson(folder, files);
         }
         if (json["attentionColumn"] is not null) return changed;
-        var columns = Load(folder).Columns;
+        var columns = Load(folder, files).Columns;
         if (columns.Count > 0 && AttentionColumn.Find(columns) is null)
         {
-            AddColumn(folder, AttentionName, columns.Count >= 2 ? columns.Count - 1 : null);
-            json = ReadJson(folder);
+            AddColumn(folder, AttentionName, columns.Count >= 2 ? columns.Count - 1 : null, files);
+            json = ReadJson(folder, files);
         }
         json["attentionColumn"] = true;
-        WriteJson(folder, json);
+        WriteJson(folder, json, files);
         return true;
     }
 
     /// <summary>Make a new, empty board in a project's boards folder, in Tatty's format. It takes the prefix
     /// of the boards already there (so IDs stay unique across them; "T" if there are none) unless given one,
     /// and the columns given (To Do, In Progress, Done by default). Returns its folder.</summary>
-    public static string CreateBoard(string boardsFolder, string name, IEnumerable<string>? columns = null, string? prefix = null)
+    public static string CreateBoard(string boardsFolder, string name, IEnumerable<string>? columns = null, string? prefix = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         name = Regex.Replace(name.Replace('\n', ' ').Replace('\r', ' '), @"\s+", " ").Trim();
         if (name.Length == 0) throw new ArgumentException("A board needs a name.", nameof(name));
         if (FileTitle(name) != name || name.StartsWith('.'))
             throw new ArgumentException("A board's name is its folder's name: no / \\ : * ? \" < > |, and not starting with a dot.", nameof(name));
-        Directory.CreateDirectory(boardsFolder);
+        files.CreateDirectory(boardsFolder);
         var folder = Path.Combine(boardsFolder, name);
-        if (Directory.Exists(folder)) throw new ArgumentException($"There is already a board or folder called {name}.", nameof(name));
+        if (files.DirectoryExists(folder)) throw new ArgumentException($"There is already a board or folder called {name}.", nameof(name));
         var cols = (columns ?? DefaultColumns).Select(c => Regex.Replace(c, @"\s+", " ").Trim()).Where(c => c.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (cols.Any(c => c.Equals("Backlog", StringComparison.OrdinalIgnoreCase) || c.Equals("Completed", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Backlog and Completed are always there; they can't be columns too.", nameof(columns));
         prefix = prefix?.Trim().ToUpperInvariant() is { Length: > 0 } given ? given
-            : List(boardsFolder).Select(b => { try { return (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(boardsFolder, b, "board.json")))?["prefix"]; } catch (Exception) { return null; } })
+            : List(boardsFolder, files).Select(b => { try { return (string?)JsonNode.Parse(files.ReadAllText(Path.Combine(boardsFolder, b, "board.json")))?["prefix"]; } catch (Exception) { return null; } })
                 .FirstOrDefault(p => p is { Length: > 0 }) ?? "T";
         if (!Regex.IsMatch(prefix, "^[A-Z][A-Z0-9]*$")) throw new ArgumentException("A prefix is letters and digits, starting with a letter.", nameof(prefix));
-        Directory.CreateDirectory(Path.Combine(folder, "items"));
+        files.CreateDirectory(Path.Combine(folder, "items"));
         var json = new JsonObject
         {
             ["columns"] = new JsonArray(cols.Select((c, i) => (JsonNode)new JsonObject { ["id"] = $"c{i + 1}", ["name"] = c }).ToArray()),
             ["prefix"] = prefix,
             ["version"] = 1,
-            ["nextId"] = NextId(boardsFolder, prefix),
+            ["nextId"] = NextId(boardsFolder, prefix, files),
             ["order"] = new JsonObject { [Board.Backlog] = new JsonArray() },
         };
         if (InSyncedDarg(boardsFolder)) { json.Remove("nextId"); json.Remove("order"); } // never written in a synced .darg (MER-0001, MER-0003)
-        File.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", new UTF8Encoding(false));
+        files.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
         return folder;
     }
 
@@ -787,74 +815,77 @@ public static class BoardStore
     /// after its last card, MER-0003) in the column of the same name if there is one, else the backlog (Completed stays
     /// Completed). The other board's nextId is brought up to <see cref="NextId"/> for its prefix and both boards' order
     /// mirrors follow, except in a synced .darg (MER-0001, MER-0003). Returns the card as moved.</summary>
-    public static Card Transfer(string fromFolder, string toFolder, string cardId)
+    public static Card Transfer(string fromFolder, string toFolder, string cardId, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         if (string.Equals(Path.GetFullPath(fromFolder).TrimEnd('\\', '/'), Path.GetFullPath(toFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("That is the board it's on.", nameof(toFolder));
-        var card = ReadCards(fromFolder).FirstOrDefault(c => c.Id == cardId)
+        var card = ReadCards(fromFolder, files).FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
-        if (ReadCards(toFolder).Any(c => c.Id == cardId))
+        if (ReadCards(toFolder, files).Any(c => c.Id == cardId))
             throw new ArgumentException($"The other board already has a card {cardId}.", nameof(cardId));
         var toPath = Path.Combine(toFolder, "board.json");
-        var to = JsonNode.Parse(File.ReadAllText(toPath))!.AsObject();
+        var to = JsonNode.Parse(files.ReadAllText(toPath))!.AsObject();
         var columns = (to["columns"] as JsonArray ?? [])
             .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).Where(c => c.Id != "").ToList();
         var place = PlaceOf(card.Status, columns);
         if (place == Board.Unsorted) place = Board.Backlog;
 
         var items = Path.Combine(toFolder, "items");
-        Directory.CreateDirectory(items);
+        files.CreateDirectory(items);
         var target = Path.Combine(items, card.File);
-        if (File.Exists(target)) throw new ArgumentException($"The other board already has a file {card.File}.", nameof(cardId));
+        if (files.Exists(target)) throw new ArgumentException($"The other board already has a file {card.File}.", nameof(cardId));
         DargSync.Deleting(Path.Combine(fromFolder, "items", card.File));
-        File.Move(Path.Combine(fromFolder, "items", card.File), target);
+        files.Move(Path.Combine(fromFolder, "items", card.File), target, overwrite: false);
         if (place == Board.Backlog && !card.Status.Equals("backlog", StringComparison.OrdinalIgnoreCase))
         {
-            var raw = File.ReadAllText(target);
+            var raw = files.ReadAllText(target);
             var crlf = raw.Contains("\r\n");
             var text = StampMoved(SetField(raw.Replace("\r\n", "\n"), "Status", "Backlog"), DateTime.Now);
-            File.WriteAllText(target, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+            files.WriteAllText(target, crlf ? text.Replace("\n", "\r\n") : text);
         }
 
-        MirrorOrder(fromFolder, ReadJson(fromFolder), [cardId], new Dictionary<string, List<string>>());
+        MirrorOrder(fromFolder, files, ReadJson(fromFolder, files), [cardId], new Dictionary<string, List<string>>());
 
         // a Rank after the target list's last card (MER-0003): the one it had on the other board means nothing here
-        var landed = Load(toFolder).Lists[place];
+        var landed = Load(toFolder, files).Lists[place];
         var moved = landed.First(c => c.Id == cardId && c.File == card.File);
-        var ids = PlaceInList(toFolder, landed, [moved], landed.Count);
+        var ids = PlaceInList(toFolder, files, landed, [moved], landed.Count);
         var prefix = (string?)to["prefix"] is { Length: > 0 } p ? p : "T";
         if (!InSyncedDarg(toFolder)) // kept current as a mirror, never lowered; a synced .darg's isn't written (MER-0001)
         {
-            to["nextId"] = Math.Max((int?)to["nextId"] ?? 1, NextId(BoardsFolderOf(toFolder), prefix));
-            WriteJson(toFolder, to);
+            to["nextId"] = Math.Max((int?)to["nextId"] ?? 1, NextId(BoardsFolderOf(toFolder), prefix, files));
+            WriteJson(toFolder, to, files);
         }
-        MirrorOrder(toFolder, to, [cardId], new Dictionary<string, List<string>> { [place] = ids });
-        return ReadCards(toFolder).First(c => c.Id == cardId);
+        MirrorOrder(toFolder, files, to, [cardId], new Dictionary<string, List<string>> { [place] = ids });
+        return ReadCards(toFolder, files).First(c => c.Id == cardId);
     }
 
     /// <summary>Delete a card the way Tatty does: its file moves into the board's .deleted folder (out of
     /// the way, never gone; Obsidian ignores dot folders). board.json isn't touched (MER-0003): an id in its order that
     /// names no card is passed over.</summary>
-    public static void Delete(string folder, string cardId)
+    public static void Delete(string folder, string cardId, IFileStore? files = null)
     {
-        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+        files ??= DiskFileStore.Instance;
+        var card = ReadCards(folder, files).FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var bin = Path.Combine(folder, ".deleted");
-        Directory.CreateDirectory(bin);
+        files.CreateDirectory(bin);
         DargSync.Deleting(Path.Combine(folder, "items", card.File));
-        File.Move(Path.Combine(folder, "items", card.File), Path.Combine(bin, card.File), overwrite: true);
+        files.Move(Path.Combine(folder, "items", card.File), Path.Combine(bin, card.File), overwrite: true);
     }
 
     /// <summary>Change a card's title, description, labels, priority or type (null leaves one as it is). The
     /// rest of the file, sections Darg doesn't edit included, stays as written. A new title renames
     /// the file to match, as Tatty does. Returns the card as saved.</summary>
     public static Card Update(string folder, string cardId, string? title = null, string? description = null,
-        IEnumerable<string>? labels = null, string? priority = null, string? type = null)
+        IEnumerable<string>? labels = null, string? priority = null, string? type = null, IFileStore? files = null)
     {
-        var card = ReadCards(folder).FirstOrDefault(c => c.Id == cardId)
+        files ??= DiskFileStore.Instance;
+        var card = ReadCards(folder, files).FirstOrDefault(c => c.Id == cardId)
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var path = Path.Combine(folder, "items", card.File);
-        var raw = File.ReadAllText(path);
+        var raw = files.ReadAllText(path);
         var crlf = raw.Contains("\r\n");
         var text = raw.Replace("\r\n", "\n");
         if (title is not null)
@@ -889,13 +920,13 @@ public static class BoardStore
                 text = text[..start] + "\n" + description.Trim() + "\n" + tail;
             }
         }
-        File.WriteAllText(path, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+        files.WriteAllText(path, crlf ? text.Replace("\n", "\r\n") : text);
         var file = card.File;
         if (title is not null && title != card.Title)
         {
             var wanted = $"{cardId} - {FileTitle(title)}.md";
             var to = Path.Combine(folder, "items", wanted);
-            if (wanted != card.File && !File.Exists(to)) { DargSync.Deleting(path); File.Move(path, to); file = wanted; }
+            if (wanted != card.File && !files.Exists(to)) { DargSync.Deleting(path); files.Move(path, to, overwrite: false); file = wanted; }
         }
         return Parse(text, file)!;
     }

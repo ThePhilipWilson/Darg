@@ -164,9 +164,10 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
 
     /// <summary>Put this decision in the card file: in place of its open one, else below the description (before the
     /// card's next section), else at the end.</summary>
-    public void WriteTo(string file)
+    public void WriteTo(string file, IFileStore? files = null)
     {
-        var raw = File.ReadAllText(file);
+        files ??= DiskFileStore.Instance;
+        var raw = files.ReadAllText(file);
         var crlf = raw.Contains("\r\n");
         var text = raw.Replace("\r\n", "\n");
         var section = Format().TrimEnd('\n') + "\n";
@@ -180,15 +181,16 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
             text = before + section + (at < text.Length ? "\n" + text[at..] : "");
         }
         else text = text.TrimEnd('\n') + "\n\n" + section;
-        File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+        files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
     }
 
     /// <summary>Record the person's answer in the card: an Answer line (and their notes) at the end of the open
     /// section, which is renamed so the card no longer has an open decision. Returns the decision answered, or null
     /// when the card had none open.</summary>
-    public static CardDecision? Answer(string file, string answer, string notes, DateTime when)
+    public static CardDecision? Answer(string file, string answer, string notes, DateTime when, IFileStore? files = null)
     {
-        var raw = File.ReadAllText(file);
+        files ??= DiskFileStore.Instance;
+        var raw = files.ReadAllText(file);
         var crlf = raw.Contains("\r\n");
         var text = raw.Replace("\r\n", "\n");
         if (OpenSectionRx().Match(text) is not { Success: true } open) return null;
@@ -199,7 +201,7 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
         if (notes.Trim().Length > 0) body += $"\n**Notes:** {notes.Trim()}";
         var after = text[(open.Index + open.Length)..];
         text = text[..open.Index] + body + "\n" + (after.Length > 0 ? "\n" + after.TrimStart('\n') : "");
-        File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+        files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
         return decision;
     }
 

@@ -265,8 +265,9 @@ public static class PlanMaking
         return slug.Length > 0 ? slug : "plan";
     }
 
-    public static PlanStore.MadeCards Make(PlanScope scope, IReadOnlyList<Row> rows, string boardsFolder, bool confirmOpen, bool skipBlocked, string nothingLeft)
+    public static PlanStore.MadeCards Make(PlanScope scope, IReadOnlyList<Row> rows, string boardsFolder, bool confirmOpen, bool skipBlocked, string nothingLeft, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var plans = rows.Select(r => r.Plan).Distinct().ToList();
         var several = plans.Count > 1;
         var open = plans.SelectMany(p => p.OpenQuestions.Select(q => several ? $"{PlanScope.NameOf(p)}: {q.Question}" : q.Question)).ToList();
@@ -295,21 +296,21 @@ public static class PlanMaking
             name = Regex.Replace(name, "[\\\\/:*?\"<>|]", " ").Trim().TrimStart('.').Trim();
             if (name.Length == 0) return Stop($"{PlanScope.NameOf(p)} has no name to give its board: set board: in its properties.", check.Cant);
             var folder = Path.Combine(boardsFolder, name);
-            if (!File.Exists(Path.Combine(folder, "board.json")) && Directory.Exists(folder)) return Stop($"{folder} exists but isn't a board.", check.Cant);
+            if (!files.Exists(Path.Combine(folder, "board.json")) && files.DirectoryExists(folder)) return Stop($"{folder} exists but isn't a board.", check.Cant);
             if (boards.Values.Contains(name, StringComparer.OrdinalIgnoreCase)) return Stop($"Two plans would make their cards on the board \"{name}\": give one a board: of its own.", check.Cant);
             boards[p] = name;
         }
         var created = new List<string>();
         foreach (var (p, name) in boards)
         {
-            if (!File.Exists(Path.Combine(boardsFolder, name, "board.json")))
+            if (!files.Exists(Path.Combine(boardsFolder, name, "board.json")))
             {
-                var columns = BoardStore.List(boardsFolder).Select(b => BoardStore.Load(Path.Combine(boardsFolder, b)).Columns.Select(c => c.Name).ToList())
+                var columns = BoardStore.List(boardsFolder, files).Select(b => BoardStore.Load(Path.Combine(boardsFolder, b), files).Columns.Select(c => c.Name).ToList())
                     .FirstOrDefault(c => c.Count > 0) ?? [.. BoardStore.DefaultColumns];
-                BoardStore.CreateBoard(boardsFolder, name, columns, PlanStore.PrefixFor(p.Title.Length > 0 ? p.Title : name));
+                BoardStore.CreateBoard(boardsFolder, name, columns, PlanStore.PrefixFor(p.Title.Length > 0 ? p.Title : name), files);
                 created.Add(name);
             }
-            if (!p.Board.Equals(name, StringComparison.Ordinal)) PlanStore.SetProperty(p.File, "board", name);
+            if (!p.Board.Equals(name, StringComparison.Ordinal)) PlanStore.SetProperty(p.File, "board", name, files);
         }
 
         var ids = new Dictionary<(PlanDoc, PlanCard), string>();
@@ -317,15 +318,15 @@ public static class PlanMaking
         foreach (var r in check.Ordered)
         {
             var folder = Path.Combine(boardsFolder, boards[r.Plan]);
-            var card = BoardStore.Create(folder, r.Card.Title, r.Card.Ticket, [LabelFor(r.Plan, boards[r.Plan])], "", CardTypes.Guess(r.Card.Title + "\n" + r.Card.Description, []));
+            var card = BoardStore.Create(folder, r.Card.Title, r.Card.Ticket, [LabelFor(r.Plan, boards[r.Plan])], "", CardTypes.Guess(r.Card.Title + "\n" + r.Card.Description, []), files);
             ids[(r.Plan, r.Card)] = card.Id;
-            PlanStore.SetCardId(r.Plan.File, r.Card.Title, card.Id);   // at once, so a failure further on leaves the plan knowing what exists
+            PlanStore.SetCardId(r.Plan.File, r.Card.Title, card.Id, files);   // at once, so a failure further on leaves the plan knowing what exists
             made.Add(new(card.Id, r.Card.Title, r.Plan.File, boards[r.Plan]));
             var waits = scope.BlockersOf(r.Plan, r.Card)
                 .Select(b => b.Card is { Made: false } c ? ids[(b.Plan!, c)] : b.Id ?? b.Text).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (waits.Count > 0) BoardStore.SetBlockedBy(folder, card.Id, waits);
         }
-        foreach (var p in making) if (p.Status != "agreed") PlanStore.SetProperty(p.File, "status", "agreed");
+        foreach (var p in making) if (p.Status != "agreed") PlanStore.SetProperty(p.File, "status", "agreed", files);
         return new PlanStore.MadeCards(making.Count == 1 ? boards[making[0]] : "", made.Select(m => (m.Id, m.Title)).ToList(), "", false, open, created.Count > 0)
         {
             Cant = check.Cant, CanMake = check.Ordered.Count, Detail = made, CreatedBoards = created,

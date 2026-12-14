@@ -7,9 +7,9 @@ public static class CutOffTurn
 {
     /// <summary>Whether the card with this id sits in its board's working or needs-more-work column, on any of the boards
     /// in the folder. False when no board has it.</summary>
-    public static bool StillWorked(string? boardsFolder, string cardId)
+    public static bool StillWorked(string? boardsFolder, string cardId, IFileStore? files = null)
     {
-        if (boardsFolder is null || !Directory.Exists(boardsFolder)) return false;
+        if (boardsFolder is null || !(files ?? DiskFileStore.Instance).DirectoryExists(boardsFolder)) return false;
         return StillWorkedOn(ProjectBoards.Read(boardsFolder).Boards, cardId);
     }
 

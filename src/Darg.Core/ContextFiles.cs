@@ -22,24 +22,25 @@ public static class ContextFiles
         return Path.Combine(home, ".claude", "projects", key, "memory");
     }
 
-    public static List<ContextItem> List(ProjectConfig project, string? userHome = null, string? instanceFolder = null)
+    public static List<ContextItem> List(ProjectConfig project, string? userHome = null, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var items = new List<ContextItem>();
         var folder = project.WorkingFolder();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in DefaultContext.ClaudeFiles(folder, userHome))
+        foreach (var f in DefaultContext.ClaudeFiles(folder, userHome, files))
             if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
         // the project's other repos carry their own CLAUDE.md, read when an agent works there
         foreach (var repo in project.ExistingRepos().Where(r => !string.Equals(Path.GetFullPath(r), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)))
-            foreach (var f in DefaultContext.ClaudeFiles(repo, userHome))
+            foreach (var f in DefaultContext.ClaudeFiles(repo, userHome, files))
                 if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
 
         var memory = MemoryFolder(folder, userHome);
-        if (Directory.Exists(memory))
-            foreach (var f in Directory.EnumerateFiles(memory, "*.md").OrderBy(f => !Path.GetFileName(f).Equals("MEMORY.md", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
+        if (files.DirectoryExists(memory))
+            foreach (var f in files.Files(memory, "*.md").OrderBy(f => !Path.GetFileName(f).Equals("MEMORY.md", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
                 items.Add(new ContextItem(MemoryGroup, Path.GetFileName(f), f));
 
-        items.Add(new ContextItem(DargGroup, "Default context", "", DefaultContext.Build(project, folder, userHome, instanceFolder)));
+        items.Add(new ContextItem(DargGroup, "Default context", "", DefaultContext.Build(project, folder, userHome, instanceFolder, files)));
         return items;
     }
 
@@ -54,10 +55,11 @@ public static class ContextFiles
     }
 
     /// <summary>The text of an item: its file read afresh, or the text it carries.</summary>
-    public static string Read(ContextItem item)
+    public static string Read(ContextItem item, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         if (item.Text is not null) return item.Text;
-        try { return File.ReadAllText(item.Path); }
+        try { return files.ReadAllText(item.Path); }
         catch (Exception e) { return $"Can't read {item.Path}: {e.Message}"; }
     }
 }

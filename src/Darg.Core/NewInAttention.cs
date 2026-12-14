@@ -20,17 +20,19 @@ public sealed class NewInAttention
     /// <summary>The writes asked for, one after another, when made with <c>later</c>.</summary>
     Task _writing = Task.CompletedTask;
     readonly bool _later;
+    readonly IFileStore _files;
 
     /// <summary>Kept in <paramref name="file"/> (none: in memory only). With <paramref name="later"/> the file is written in
     /// the background, in order (the app's, whose passes land on the UI thread), else at once.</summary>
-    public NewInAttention(string? file = null, bool later = false)
+    public NewInAttention(string? file = null, bool later = false, IFileStore? files = null)
     {
+        _files = files ?? DiskFileStore.Instance;
         _file = file;
         _later = later;
-        if (file is null || !File.Exists(file)) return;
+        if (file is null || !_files.Exists(file)) return;
         try
         {
-            var kept = JsonSerializer.Deserialize<Kept>(File.ReadAllText(file));
+            var kept = JsonSerializer.Deserialize<Kept>(_files.ReadAllText(file));
             Fill(_known, kept?.Known);
             Fill(_new, kept?.New);
         }
@@ -132,12 +134,11 @@ public sealed class NewInAttention
         else Write(file, json);
     }
 
-    static void Write(string file, string json)
+    void Write(string file, string json)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, json);
+            _files.WriteAllText(file, json);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

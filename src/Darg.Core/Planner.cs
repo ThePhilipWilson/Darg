@@ -23,7 +23,7 @@ public static partial class Planner
     /// <summary>Where a new plan for <paramref name="idea"/> goes: its name (the words before a colon, else the first
     /// few) in lower-case words joined by hyphens, numbered past any plan already there or <paramref name="taken"/> by a
     /// planner still drafting one.</summary>
-    public static string FileFor(string folder, string idea, IEnumerable<string>? taken = null)
+    public static string FileFor(string folder, string idea, IEnumerable<string>? taken = null, IFileStore? files = null)
     {
         var head = idea.Split('\n')[0];
         var colon = head.IndexOf(':');
@@ -38,7 +38,7 @@ public static partial class Planner
         if (slug.Length == 0) slug = "plan";
         var file = Path.Combine(folder, slug + ".md");
         var held = new HashSet<string>((taken ?? []).Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
-        for (var n = 2; File.Exists(file) || held.Contains(Path.GetFullPath(file)); n++) file = Path.Combine(folder, $"{slug}-{n}.md");
+        for (var n = 2; (files ?? DiskFileStore.Instance).Exists(file) || held.Contains(Path.GetFullPath(file)); n++) file = Path.Combine(folder, $"{slug}-{n}.md");
         return file;
     }
 
@@ -200,19 +200,20 @@ public static partial class Planner
     /// <paramref name="part"/>. Returns what was put back ("Design", "the title and properties"); empty when it kept to
     /// the part. Asked by the planner's prompt and its message, held here: a model told "only that part" still tidies
     /// next door now and then.</summary>
-    public static IReadOnlyList<string> KeepOnly(string file, string before, string part)
+    public static IReadOnlyList<string> KeepOnly(string file, string before, string part, IFileStore? files = null)
     {
-        if (!File.Exists(file)) return [];
-        var after = File.ReadAllText(file);
+        files ??= DiskFileStore.Instance;
+        if (!files.Exists(file)) return [];
+        var after = files.ReadAllText(file);
         var changed = Changed(before, after, part);
         if (changed.Count == 0) return [];
         var body = Part(after, part);
         var crlf = after.Contains("\r\n");
-        File.WriteAllText(file, before, new UTF8Encoding(false));
-        PlanStore.SetSection(file, part, body);
+        files.WriteAllText(file, before);
+        PlanStore.SetSection(file, part, body, files);
         // the file's line endings as the planner left them, for git's sake
-        var text = File.ReadAllText(file).Replace("\r\n", "\n");
-        File.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text, new UTF8Encoding(false));
+        var text = files.ReadAllText(file).Replace("\r\n", "\n");
+        files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
         return changed;
     }
 
@@ -427,8 +428,8 @@ public sealed class PlanHold : IDisposable
     }
 
     /// <summary>Hold the planner's turn on <paramref name="file"/> to <paramref name="part"/>; null when there's no file yet.</summary>
-    public static PlanHold? Start(string file, string part) =>
-        System.IO.File.Exists(file) ? new PlanHold(file, part, System.IO.File.ReadAllText(file)) : null;
+    public static PlanHold? Start(string file, string part, IFileStore? files = null) =>
+        (files ?? DiskFileStore.Instance).Exists(file) ? new PlanHold(file, part, (files ?? DiskFileStore.Instance).ReadAllText(file)) : null;
 
     void Wrote(string file, string pre, string post)
     {

@@ -90,15 +90,16 @@ public static class BoardViews
     public static string FileFor(string projectId, string? instanceFolder = null) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "board-views");
 
-    public static View Load(string projectId, string? instanceFolder = null)
+    public static View Load(string projectId, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var split = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var all = false;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            if (File.Exists(file))
-                foreach (var line in File.ReadAllLines(file))
+            if (files.Exists(file))
+                foreach (var line in files.ReadAllLines(file))
                 {
                     var p = line.Split('\t');
                     if (p[0].Trim() == "all") all = true;
@@ -109,13 +110,13 @@ public static class BoardViews
         return new View(all, split);
     }
 
-    public static void Save(string projectId, View view, string? instanceFolder = null)
+    public static void Save(string projectId, View view, string? instanceFolder = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllLines(file, (view.All ? ["all"] : Array.Empty<string>())
+            files.WriteAllLines(file, (view.All ? ["all"] : Array.Empty<string>())
                 .Concat(view.Split.Order(StringComparer.OrdinalIgnoreCase).Select(b => "split\t" + b)));
         }
         catch (Exception) { }

@@ -27,11 +27,12 @@ public static class DocLinks
     /// is outside the folder, or null.</param>
     /// <param name="docs">Every doc in the folder, relative, forward slashes.</param>
     /// <param name="folder">The docs folder, to find files that aren't docs.</param>
-    public static DocLink Resolve(string link, string? current, IReadOnlyList<string> docs, string folder)
+    public static DocLink Resolve(string link, string? current, IReadOnlyList<string> docs, string folder, IFileStore? store = null)
     {
+        var files = store ?? DiskFileStore.Instance;
         link = link.Trim();
         if (link.Length == 0) return new DocLink.Missing("The link is empty.");
-        if (link.StartsWith("wiki:", StringComparison.Ordinal)) return Wiki(link[5..], current, docs, folder);
+        if (link.StartsWith("wiki:", StringComparison.Ordinal)) return Wiki(link[5..], current, docs, folder, files);
 
         if (link.StartsWith('<') && link.EndsWith('>')) link = link[1..^1].Trim();
         else
@@ -45,7 +46,7 @@ public static class DocLinks
         if (scheme is "http" or "https" or "mailto" or "obsidian") return new DocLink.External(link);
         if (scheme == "file")
         {
-            try { return Local(new Uri(link).LocalPath, docs, folder) ?? new DocLink.Missing($"No file at {new Uri(link).LocalPath}."); }
+            try { return Local(new Uri(link).LocalPath, docs, folder, files) ?? new DocLink.Missing($"No file at {new Uri(link).LocalPath}."); }
             catch (UriFormatException) { return new DocLink.Missing($"Can't read the link {link}."); }
         }
         if (scheme is not null && !IsDrive(link)) return new DocLink.External(link);
@@ -56,33 +57,33 @@ public static class DocLinks
         path = path.Replace('\\', '/');
 
         if (Path.IsPathRooted(path) && IsDrive(path))
-            return Local(path, docs, folder) ?? new DocLink.Missing($"No file at {path}.");
+            return Local(path, docs, folder, files) ?? new DocLink.Missing($"No file at {path}.");
         // Off Windows "/x" is either a full path or a path from the folder's root, as it is on Windows;
         // it is the full path when it is under the folder or something is there.
         if (!OperatingSystem.IsWindows() && path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal)
             && (path.StartsWith(Path.GetFullPath(folder).TrimEnd('/') + "/", StringComparison.Ordinal)
-                || File.Exists(path) || Directory.Exists(path) || File.Exists(path + ".md")))
-            return Local(path, docs, folder) ?? new DocLink.Missing($"No file at {path}.");
+                || files.Exists(path) || files.DirectoryExists(path) || files.Exists(path + ".md")))
+            return Local(path, docs, folder, files) ?? new DocLink.Missing($"No file at {path}.");
 
         var baseDir = path.StartsWith('/') ? "" : Dir(current);
         if (IsFull(current) && baseDir.Length > 0)
         {
             // the open doc is outside the folder: relative to where it is
             var full = Path.GetFullPath(Path.Combine(baseDir, path));
-            return Local(full, docs, folder) ?? new DocLink.Missing($"No file at {full}.");
+            return Local(full, docs, folder, files) ?? new DocLink.Missing($"No file at {full}.");
         }
         var rel = Normalise(baseDir.Length == 0 ? path.TrimStart('/') : baseDir + "/" + path);
         if (rel is null)
         {
             var full = Path.GetFullPath(Path.Combine(folder, baseDir, path));
-            return Local(full, docs, folder) ?? new DocLink.Missing($"No file at {full}.");
+            return Local(full, docs, folder, files) ?? new DocLink.Missing($"No file at {full}.");
         }
-        return Find(rel, docs, folder) ?? new DocLink.Missing($"No doc at {rel}.");
+        return Find(rel, docs, folder, files) ?? new DocLink.Missing($"No doc at {rel}.");
     }
 
     /// <summary>[[Name]]: a doc with that name anywhere in the folder (nearest the current doc first), or
     /// that path from the folder or the current doc.</summary>
-    static DocLink Wiki(string target, string? current, IReadOnlyList<string> docs, string folder)
+    static DocLink Wiki(string target, string? current, IReadOnlyList<string> docs, string folder, IFileStore files)
     {
         var name = target.Split('#')[0].Split('^')[0].Trim().Replace('\\', '/');
         if (name.Length == 0) return new DocLink.Missing("That link is to a heading in this doc.");
@@ -92,12 +93,12 @@ public static class DocLinks
         if (name.Contains('/'))
         {
             foreach (var from in new[] { dir, "" })
-                if (Normalise(from.Length == 0 ? name : from + "/" + name) is { } rel && Find(rel, docs, folder) is { } hit) return hit;
+                if (Normalise(from.Length == 0 ? name : from + "/" + name) is { } rel && Find(rel, docs, folder, files) is { } hit) return hit;
             // Obsidian also matches a partial path at the end of one
             var tail = "/" + Strip(name);
             var ends = docs.Where(d => ("/" + Strip(d)).EndsWith(tail, StringComparison.OrdinalIgnoreCase)).ToList();
             if (ends.Count > 0) return new DocLink.Doc(Nearest(ends, dir));
-            return InVault(name, current, folder) ?? new DocLink.Missing($"No doc called {name} in this folder or its vault.");
+            return InVault(name, current, folder, files) ?? new DocLink.Missing($"No doc called {name} in this folder or its vault.");
         }
 
         // "Name" or "Name.md" (and "v1.2", whose dot isn't an extension)
@@ -105,32 +106,31 @@ public static class DocLinks
         if (named.Count > 0) return new DocLink.Doc(Nearest(named, dir));
 
         // ![[image.png]] style: a file that isn't markdown, anywhere in the folder
-        if (Path.HasExtension(name) && !IsMarkdown(name) && Directory.Exists(folder))
+        if (Path.HasExtension(name) && !IsMarkdown(name) && files.DirectoryExists(folder))
         {
             try
             {
-                var file = Directory.EnumerateFiles(folder, Path.GetFileName(name), SearchOption.AllDirectories).FirstOrDefault();
+                var file = files.Files(folder, Path.GetFileName(name), recursive: true).FirstOrDefault();
                 if (file is not null) return new DocLink.External(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        return InVault(name, current, folder) ?? new DocLink.Missing($"No doc called {name} in this folder or its vault.");
+        return InVault(name, current, folder, files) ?? new DocLink.Missing($"No doc called {name} in this folder or its vault.");
     }
 
     /// <summary>A [[Name]] that isn't in the docs folder: searched for in the vault the folder is in (the nearest
     /// folder at or above it holding .obsidian), as Obsidian would, the one nearest the open doc first. A markdown
     /// doc is an Elsewhere; another file (an image) opens in its own app. Folders starting with a dot are skipped.</summary>
-    static DocLink? InVault(string name, string? current, string folder)
+    static DocLink? InVault(string name, string? current, string folder, IFileStore files)
     {
-        if (Vault(folder) is not { } vault) return null;
+        if (Vault(folder, files) is not { } vault) return null;
         var file = Path.GetFileName(name);
         var md = IsMarkdown(file) || !LooksLikeFileType(Path.GetExtension(file)); // "v1.2" is a doc called v1.2
         var pattern = md && !IsMarkdown(file) ? file + ".md" : file;
         List<string> hits;
         try
         {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive };
-            hits = Directory.EnumerateFiles(vault, pattern, options)
+            hits = files.Files(vault, pattern, recursive: true)
                 .Select(f => Path.GetRelativePath(vault, f).Replace('\\', '/'))
                 .Where(f => !f.Split('/').Any(part => part.StartsWith('.')))
                 .Where(f => !name.Contains('/') || ("/" + Strip(f)).EndsWith("/" + Strip(name.TrimStart('/')), StringComparison.OrdinalIgnoreCase))
@@ -148,12 +148,13 @@ public static class DocLinks
     }
 
     /// <summary>The Obsidian vault a folder is in: the nearest folder at or above it holding .obsidian, or null.</summary>
-    public static string? Vault(string folder)
+    public static string? Vault(string folder, IFileStore? store = null)
     {
+        var files = store ?? DiskFileStore.Instance;
         try
         {
-            for (var d = new DirectoryInfo(Path.GetFullPath(folder)); d is not null; d = d.Parent)
-                if (Directory.Exists(Path.Combine(d.FullName, ".obsidian"))) return d.FullName;
+            for (var d = Path.GetFullPath(folder); d is not null; d = Path.GetDirectoryName(d))
+                if (files.DirectoryExists(Path.Combine(d, ".obsidian"))) return d;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
         return null;
@@ -168,27 +169,27 @@ public static class DocLinks
     static bool IsFull(string? doc) => doc is not null && (IsDrive(doc) || doc.StartsWith("//", StringComparison.Ordinal) || (Path.IsPathRooted(doc) && !OperatingSystem.IsWindows()));
 
     /// <summary>A path relative to the folder: the doc itself, the doc with .md added, or a file that isn't a doc.</summary>
-    static DocLink? Find(string rel, IReadOnlyList<string> docs, string folder)
+    static DocLink? Find(string rel, IReadOnlyList<string> docs, string folder, IFileStore files)
     {
         var hit = docs.FirstOrDefault(d => d.Equals(rel, StringComparison.OrdinalIgnoreCase))
                   ?? docs.FirstOrDefault(d => d.Equals(rel + ".md", StringComparison.OrdinalIgnoreCase));
         if (hit is not null) return new DocLink.Doc(hit);
         var full = Path.Combine(folder, rel);
-        if (File.Exists(full)) return new DocLink.External(Path.GetFullPath(full));
-        if (Directory.Exists(full)) return new DocLink.External(Path.GetFullPath(full));
+        if (files.Exists(full)) return new DocLink.External(Path.GetFullPath(full));
+        if (files.DirectoryExists(full)) return new DocLink.External(Path.GetFullPath(full));
         return null;
     }
 
     /// <summary>An absolute path: a doc if it's inside the folder, a markdown doc elsewhere (linked with or
     /// without its .md), else the file itself.</summary>
-    static DocLink? Local(string full, IReadOnlyList<string> docs, string folder)
+    static DocLink? Local(string full, IReadOnlyList<string> docs, string folder, IFileStore files)
     {
         full = Path.GetFullPath(full);
         var rel = Path.GetRelativePath(folder, full).Replace('\\', '/');
-        if (rel != ".." && !rel.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(rel) && Find(rel, docs, folder) is { } hit) return hit;
-        if (IsMarkdown(full) && File.Exists(full)) return new DocLink.Elsewhere(full);
-        if (!File.Exists(full) && !Directory.Exists(full) && File.Exists(full + ".md")) return new DocLink.Elsewhere(full + ".md");
-        return File.Exists(full) || Directory.Exists(full) ? new DocLink.External(full) : null;
+        if (rel != ".." && !rel.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(rel) && Find(rel, docs, folder, files) is { } hit) return hit;
+        if (IsMarkdown(full) && files.Exists(full)) return new DocLink.Elsewhere(full);
+        if (!files.Exists(full) && !files.DirectoryExists(full) && files.Exists(full + ".md")) return new DocLink.Elsewhere(full + ".md");
+        return files.Exists(full) || files.DirectoryExists(full) ? new DocLink.External(full) : null;
     }
 
     /// <summary>The doc nearest the current one: in its folder, then the shallowest.</summary>

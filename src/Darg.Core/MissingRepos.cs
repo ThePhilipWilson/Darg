@@ -21,13 +21,14 @@ public static class MissingRepos
 
     /// <summary>The project's repos not on this machine, in the order the file lists them, then instance.json's paths the
     /// file doesn't name. <paramref name="file"/> is its project.json (<see cref="FileOf"/> when not given).</summary>
-    public static List<MissingRepo> Of(ProjectConfig p, ProjectFile? file = null)
+    public static List<MissingRepo> Of(ProjectConfig p, ProjectFile? file = null, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         file ??= FileOf(p);
         var listed = p.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
-        var here = listed.Where(Directory.Exists).Select(r => Path.GetFullPath(r).TrimEnd('\\', '/')).ToList();
+        var here = listed.Where(files.DirectoryExists).Select(r => Path.GetFullPath(r).TrimEnd('\\', '/')).ToList();
         var hereRemotes = here.Select(r => ProjectDetect.RemoteKey(ProjectData.RemoteOf(r))).Where(k => k is not null).ToHashSet();
-        var gone = listed.Where(r => !Directory.Exists(r)).ToList();
+        var gone = listed.Where(r => !files.DirectoryExists(r)).ToList();
         var missing = new List<MissingRepo>();
         foreach (var r in file?.Repos ?? [])
         {

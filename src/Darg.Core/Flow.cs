@@ -48,21 +48,22 @@ public static partial class FlowStore
 
     /// <summary>The flows a project can run: the shared ones and its own, by name. A project's flow with the
     /// same name as a shared one stands in for it there.</summary>
-    public static List<Flow> ForProject(string projectId, string? sharedFolder = null, string? projectFolder = null)
+    public static List<Flow> ForProject(string projectId, string? sharedFolder = null, string? projectFolder = null, IFileStore? files = null)
     {
-        var own = Read(projectFolder ?? ProjectFolder(projectId)).Select(f => f with { Project = projectId }).ToList();
-        return List(sharedFolder).Where(s => !own.Any(o => Same(o.Name, s.Name))).Concat(own)
+        var own = Read(projectFolder ?? ProjectFolder(projectId), files ?? DiskFileStore.Instance).Select(f => f with { Project = projectId }).ToList();
+        return List(sharedFolder, files).Where(s => !own.Any(o => Same(o.Name, s.Name))).Concat(own)
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The flows on file, by name. Each starter flow (<see cref="Starters"/>) is written there once, the first
     /// time the folder is read without it, so there is always one to run and one to copy; one deleted afterwards stays
     /// deleted (the starters written are listed in <see cref="StartersFile"/>).</summary>
-    public static List<Flow> List(string? folder = null)
+    public static List<Flow> List(string? folder = null, IFileStore? files = null)
     {
         folder ??= Folder();
-        WriteStarters(folder);
-        return Read(folder).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        files ??= DiskFileStore.Instance;
+        WriteStarters(folder, files);
+        return Read(folder, files).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The starter that takes a card to done (WOR-0253): what a new queue works its cards with.</summary>
@@ -82,36 +83,36 @@ public static partial class FlowStore
     /// <summary>The file in a flows folder naming the starters written there, one file name a line.</summary>
     public const string StartersFile = ".starters";
 
-    static void WriteStarters(string folder)
+    static void WriteStarters(string folder, IFileStore files)
     {
         try
         {
             var list = Path.Combine(folder, StartersFile);
-            var isNew = !Directory.Exists(folder);
-            Directory.CreateDirectory(folder);
+            var isNew = !files.DirectoryExists(folder);
+            files.CreateDirectory(folder);
             // a folder from before the list was made with the first starter, which may since have been deleted on purpose
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(list)) written.UnionWith(File.ReadAllLines(list).Select(l => l.Trim()).Where(l => l.Length > 0));
+            if (files.Exists(list)) written.UnionWith(files.ReadAllLines(list).Select(l => l.Trim()).Where(l => l.Length > 0));
             else if (!isNew) written.Add(Starters[0].File);
             var added = false;
             foreach (var (file, text) in Starters)
             {
                 if (!written.Add(file)) continue;
                 var path = Path.Combine(folder, file);
-                if (!File.Exists(path)) File.WriteAllText(path, text);
+                if (!files.Exists(path)) files.WriteAllText(path, text);
                 added = true;
             }
-            if (added || !File.Exists(list)) File.WriteAllLines(list, written.Order(StringComparer.OrdinalIgnoreCase));
+            if (added || !files.Exists(list)) files.WriteAllLines(list, written.Order(StringComparer.OrdinalIgnoreCase));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    static List<Flow> Read(string folder)
+    static List<Flow> Read(string folder, IFileStore files)
     {
         var flows = new List<Flow>();
-        if (!Directory.Exists(folder)) return flows;
-        foreach (var f in Directory.GetFiles(folder, "*.md").Where(f => !MineCopy.Is(f)))
-            try { if (Parse(File.ReadAllText(f), f) is { } flow) flows.Add(flow); }
+        if (!files.DirectoryExists(folder)) return flows;
+        foreach (var f in files.Files(folder, "*.md").Where(f => !MineCopy.Is(f)))
+            try { if (Parse(files.ReadAllText(f), f) is { } flow) flows.Add(flow); }
             catch (IOException) { }
         return flows;
     }
