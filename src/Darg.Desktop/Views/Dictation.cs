@@ -4,7 +4,6 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Darg.Core;
 #if WINDOWS
-using NAudio.Wave;
 using Whisper.net;
 using Whisper.net.Ggml;
 #endif
@@ -24,17 +23,13 @@ public static class Dictation
     public static TextBox? GetTarget(Button b) => b.GetValue(TargetProperty);
     public static void SetTarget(Button b, TextBox? v) => b.SetValue(TargetProperty, v);
 
-    /// <summary>True where dictation can work at all (Windows with a microphone).</summary>
-    public static bool Available { get; } = Probe();
+    /// <summary>Where the samples come from (WOR-0507): set on the window and inherited by every dictation button, so a test
+    /// hands the app a wave file in place of the microphone through <see cref="DesktopSeams"/>, not through a static.</summary>
+    public static readonly AttachedProperty<IDictationAudio?> AudioProperty =
+        AvaloniaProperty.RegisterAttached<Button, IDictationAudio?>("Audio", typeof(Dictation), inherits: true);
 
-    static bool Probe()
-    {
-#if WINDOWS
-        try { return WaveInEvent.DeviceCount > 0; } catch { return false; }
-#else
-        return false;
-#endif
-    }
+    public static IDictationAudio? GetAudio(Button b) => b.GetValue(AudioProperty);
+    public static void SetAudio(Control c, IDictationAudio? v) => c.SetValue(AudioProperty, v);
 
     static Button? active;
     static string? savedHint;
@@ -44,10 +39,6 @@ public static class Dictation
 
     /// <summary>Quiet this long, with nothing heard yet, shows the "No sound" warning. Tests shorten it.</summary>
     public static TimeSpan QuietWarning { get; set; } = TimeSpan.FromSeconds(6);
-    /// <summary>Test seam: awaited after the model is loaded, before the mic opens (stands in for a slow load).</summary>
-    public static Func<Task>? AfterLoad { get; set; }
-    /// <summary>Test seam: the sample source in place of the real microphone (null = the default microphone).</summary>
-    public static Func<ISampleSource>? SourceFactory { get; set; }
     /// <summary>Test seam: the folder the model is looked for in (null = %APPDATA%/Darg/models).</summary>
     public static string? ModelFolder { get; set; }
 
@@ -64,10 +55,18 @@ public static class Dictation
     static Dictation() => TargetProperty.Changed.AddClassHandler<Button>((b, e) =>
     {
         b.Click -= OnClick;
+        b.AttachedToVisualTree -= OnAttached;
         if (e.NewValue is null) return;
         b.Click += OnClick;
-        b.IsVisible = Available;
+        b.AttachedToVisualTree += OnAttached;
+        b.IsVisible = GetAudio(b)?.Available ?? false;
     });
+
+    /// <summary>The audio arrives from the window once the button is in its tree: show the button only where there is a microphone.</summary>
+    static void OnAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is Button b) b.IsVisible = GetAudio(b)?.Available ?? false;
+    }
 
     static void OnClick(object? sender, RoutedEventArgs e)
     {
@@ -120,7 +119,7 @@ public static class Dictation
     static void Start(Button b)
     {
 #if WINDOWS
-        if (GetTarget(b) is not { } box) return;
+        if (GetTarget(b) is not { } box || GetAudio(b) is not { } audio) return;
         var mine = ++session;
         active = b;
         savedHint = box.PlaceholderText;
@@ -133,9 +132,9 @@ public static class Dictation
             try
             {
                 var f = await LoadAsync(SayUi);
-                if (AfterLoad is { } hook) await hook();
+                using var src = await audio.Open();
                 if (mine != session) return;
-                await Run(b, box, f, mine, SayUi);
+                await Run(b, box, f, mine, SayUi, src);
             }
             catch (Exception ex)
             {
@@ -183,11 +182,10 @@ public static class Dictation
         }
     }
 
-    static async Task Run(Button b, TextBox box, WhisperFactory f, int mine, Action<string> say)
+    static async Task Run(Button b, TextBox box, WhisperFactory f, int mine, Action<string> say, ISampleSource src)
     {
         using var processor = f.CreateBuilder().WithLanguage("en")
             .WithPrompt("Darg, Fettle, Claude, Avalonia, agent, card, board, commit, branch.").Build();
-        using var src = (SourceFactory ?? (() => new MicSource()))();
         var run = new Listening(src);
         src.Samples += x =>
         {
@@ -263,6 +261,15 @@ public static class Dictation
     }
 }
 
+/// <summary>Where dictation gets its microphone (WOR-0507): the real one is <c>Adapters.WindowsMicrophone</c>, a test gives a wave file.</summary>
+public interface IDictationAudio
+{
+    /// <summary>Whether there is a microphone to listen to at all (the button is hidden when not).</summary>
+    bool Available { get; }
+    /// <summary>The source to listen to, asked for once the speech model is loaded; a test makes it wait here to stand in for a slow load.</summary>
+    Task<ISampleSource> Open();
+}
+
 /// <summary>Where dictation's samples (16 kHz mono, -1..1) come from: the microphone, or a test's wave file.</summary>
 public interface ISampleSource : IDisposable
 {
@@ -272,28 +279,3 @@ public interface ISampleSource : IDisposable
     void Start();
     void Stop();
 }
-
-#if WINDOWS
-sealed class MicSource : ISampleSource
-{
-    readonly WaveInEvent mic = new() { WaveFormat = new WaveFormat(SpeechSegmenter.Rate, 16, 1), BufferMilliseconds = 100 };
-    public event Action<float[]>? Samples;
-    public event Action? Stopped;
-
-    public MicSource()
-    {
-        mic.DataAvailable += (_, a) =>
-        {
-            var n = a.BytesRecorded / 2;
-            var x = new float[n];
-            for (var i = 0; i < n; i++) x[i] = BitConverter.ToInt16(a.Buffer, i * 2) / 32768f;
-            Samples?.Invoke(x);
-        };
-        mic.RecordingStopped += (_, _) => Stopped?.Invoke();
-    }
-
-    public void Start() => mic.StartRecording();
-    public void Stop() => mic.StopRecording();
-    public void Dispose() => mic.Dispose();
-}
-#endif

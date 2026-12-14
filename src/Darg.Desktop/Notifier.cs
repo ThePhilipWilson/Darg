@@ -1,4 +1,5 @@
 using Darg.Core;
+using Darg.Desktop.Views;
 
 namespace Darg.Desktop;
 
@@ -65,4 +66,4 @@ public sealed class ToastClicks
 }
 
 /// <summary>The outside systems the desktop app is built on, made once at the root (Program, a test) and handed down.</summary>
-public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui, IFileStore Files);
+public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui, IFileStore Files, IDictationAudio Audio);

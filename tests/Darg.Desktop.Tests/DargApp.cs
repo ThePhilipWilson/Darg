@@ -45,6 +45,8 @@ public sealed class DargApp : IDisposable
     /// command, a dev server). Call before <see cref="Start"/>.</summary>
     public void UseRealProcesses() => _real = new Darg.Core.Platform.Adapters.SystemProcessStarter();
     public FakeToasts Toasts { get; } = new(Sandbox.Notifications);
+    /// <summary>The microphone dictation listens to (WOR-0507): a test sets its <see cref="FakeDictationAudio.Source"/>.</summary>
+    public FakeDictationAudio Audio { get; } = new();
     /// <summary>Where this test's time went, written as profile.json in its folder on Dispose (WOR-0360).</summary>
     readonly TestProfile _profile;
     public MainWindow Window => _window ?? throw new InvalidOperationException("Start the app first.");
@@ -239,7 +241,7 @@ public sealed class DargApp : IDisposable
         // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
         ThemeManager.ApplySaved();
-        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance)) { Width = 1400, Height = 900 };
+        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio)) { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
         _profile.Started(clock.Elapsed.TotalMilliseconds);

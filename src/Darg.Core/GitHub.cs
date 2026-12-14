@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Darg.Core.Platform;
 
 namespace Darg.Core.Git;
 
@@ -268,7 +269,7 @@ public static class GitHub
     /// (<see cref="Repo.Clone"/>, which signs in the same way). Refused before anything runs for a target that is there and not
     /// empty; a failed clone leaves nothing behind. Blocking: call it off the UI thread. Null when it cloned, else what went
     /// wrong in gh's own words (the caller says which account it tried).</summary>
-    public static string? Clone(string url, string target, string? account, TimeSpan wait)
+    public static string? Clone(string url, string target, string? account, TimeSpan wait, IFileStore files)
     {
         if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
         if (ParseRemote(url) is not { } repo) return Repo.Clone(url, target, account, wait);
@@ -276,9 +277,9 @@ public static class GitHub
         if (account is { Length: > 0 } && (token = Token(account)) is null) return $"gh has no login for {account}, so nothing was cloned as it.";
         target = Path.GetFullPath(target).TrimEnd('\\', '/');
         var parent = Path.GetDirectoryName(target);
-        if (parent is null || !Directory.Exists(parent)) return $"{parent ?? target} isn't there.";
-        var existed = Directory.Exists(target) || File.Exists(target);
-        if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
+        if (parent is null || !files.DirectoryExists(parent)) return $"{parent ?? target} isn't there.";
+        var existed = files.DirectoryExists(target) || files.Exists(target);
+        if (files.Exists(target) || (files.DirectoryExists(target) && !files.IsEmpty(target)))
             return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
         var (code, output) = RunWait(wait, parent, token, "gh", "repo", "clone", $"{repo.Owner}/{repo.Name}", target);
         if (code == 0 && Repo.IsGit(target)) return null;

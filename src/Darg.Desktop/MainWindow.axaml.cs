@@ -1,4 +1,4 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia;
 using System;
 using System.Linq;
@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _toasts = seams.Toasts;
+        Views.Dictation.SetAudio(this, seams.Audio);
         var vm = _vm = new ViewModels.MainViewModel(seams);
         DataContext = vm;
         // card links in any transcript or doc open the card (WOR-0158)

@@ -8,15 +8,13 @@ using Darg.Desktop.Views;
 namespace Darg.Desktop.Tests;
 
 /// <summary>Voice in (WOR-0118): the real Dictation code, the real Whisper model, a wave file standing in for the
-/// microphone (`Dictation.SourceFactory`). The model is the one the app downloads to %APPDATA%/Darg/models; without it
+/// microphone (`app.Audio`). The model is the one the app downloads to %APPDATA%/Darg/models; without it
 /// these tests can't run, and say so.</summary>
 public class DictationTests : IDisposable
 {
     public void Dispose()
     {
         Dictation.Stop();
-        Dictation.SourceFactory = null;
-        Dictation.AfterLoad = null;
         Dictation.QuietWarning = TimeSpan.FromSeconds(6);
     }
 
@@ -73,10 +71,10 @@ public class DictationTests : IDisposable
         await DargApp.Settle();
         var (mic, box) = Fettle(app);
         var source = new WaveSource(7);
-        Dictation.SourceFactory = () => source;
+        app.Audio.Source = source;
         // the model "takes" 2 s to load, the warning waits 1.5 s: it must count from when the mic opens
         Dictation.QuietWarning = TimeSpan.FromSeconds(1.5);
-        Dictation.AfterLoad = () => Task.Delay(2000);
+        app.Audio.OpenDelay = TimeSpan.FromSeconds(2);
 
         Click(mic);
         await app.Until(() => (box.Text ?? "").Contains("board", StringComparison.OrdinalIgnoreCase), "the phrase typed into the box", 90);
@@ -97,7 +95,7 @@ public class DictationTests : IDisposable
         await DargApp.Settle();
         var (mic, box) = Fettle(app);
         var source = new WaveSource(7, silent: true);
-        Dictation.SourceFactory = () => source;
+        app.Audio.Source = source;
 
         Click(mic);
         await app.Until(() => Log.Contains("Listening:"), "dictation listening", 90);
@@ -120,7 +118,7 @@ public class DictationTests : IDisposable
         var (mic, box) = Fettle(app);
         // 4.4 s: the voice runs from 1.2 s to 5.4 s, so this ends in the middle of the sentence, no pause after it
         var source = new WaveSource(4.4);
-        Dictation.SourceFactory = () => source;
+        app.Audio.Source = source;
 
         Click(mic);
         await app.Until(() => Log.Contains("Listening:"), "dictation listening", 90);

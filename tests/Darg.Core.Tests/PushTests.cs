@@ -160,7 +160,7 @@ public class PushTests : IDisposable
         var store = new PushStore(_dir);
         // WOR-0410: with the CPU at 100% from other suites this failed in 17 s, past the client's 15 s publish timeout
         // and the old 5 s waits; each wait here is on the event it means, with a minute's room
-        using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, store)
+        using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, store, new Darg.Core.Remote.Adapters.HttpNtfyTransport())
         { Retry = TimeSpan.FromMilliseconds(100), RequestTimeout = Loaded };
         var answered = new TaskCompletionSource<PushAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
         client.Answered += a => answered.TrySetResult(a);
@@ -184,8 +184,8 @@ public class PushTests : IDisposable
     [Fact]
     public async Task A_refused_publish_is_reported_not_thrown()
     {
-        using var ntfy = new FakeNtfy { PublishStatus = 400 };
-        using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, new PushStore(_dir));
+        var ntfy = new FakeNtfyTransport { PublishStatus = 400 };
+        using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, new PushStore(_dir), ntfy);
         string? problem = null;
         client.Problem += p => problem = p;
         var why = await client.Send(PushStore.PlainMessage(client.Config, "t", "d", false, "x"));

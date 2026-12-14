@@ -13,7 +13,7 @@ public partial class App : Application
     public App(DesktopSeams seams) => _seams = seams;
 
     /// <summary>Only for what makes an App without saying how (Avalonia's loader); Program builds the real one.</summary>
-    public App() : this(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance)) { }
+    public App() : this(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Adapters.WindowsMicrophone())) { }
 
     public override void Initialize()
     {

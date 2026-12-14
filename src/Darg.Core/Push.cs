@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -252,8 +251,7 @@ public sealed class PushClient : IDisposable
 {
     readonly PushConfig _config;
     readonly PushStore _store;
-    readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
-    readonly HttpClient _stream = new() { Timeout = Timeout.InfiniteTimeSpan };
+    readonly INtfyTransport _net;
     readonly CancellationTokenSource _stop = new();
     Task? _listening;
 
@@ -266,29 +264,23 @@ public sealed class PushClient : IDisposable
     public TimeSpan Retry { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>How long a publish or delete may take (15 s; a test on a loaded machine lengthens it, WOR-0410).</summary>
-    public TimeSpan RequestTimeout { get => _http.Timeout; init => _http.Timeout = value; }
+    public TimeSpan RequestTimeout { get => _net.RequestTimeout; init => _net.RequestTimeout = value; }
 
-    public PushClient(PushConfig config, PushStore store) { _config = config; _store = store; }
+    /// <param name="net">The network to ntfy (WOR-0507): the real one is <see cref="Adapters.HttpNtfyTransport"/>, a test passes a fake.
+    /// </param>
+    public PushClient(PushConfig config, PushStore store, INtfyTransport net) { _config = config; _store = store; _net = net; }
 
     public PushStore Store => _store;
     public PushConfig Config => _config;
-
-    HttpRequestMessage Request(HttpMethod method, string url, HttpContent? body = null)
-    {
-        var r = new HttpRequestMessage(method, url) { Content = body };
-        if (_config.Token is { Length: > 0 } t) r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", t);
-        return r;
-    }
 
     /// <summary>Publishes one message (a body from <see cref="PushStore"/>); null when ntfy took it, else why not.</summary>
     public async Task<string?> Send(JsonObject message)
     {
         try
         {
-            using var r = Request(HttpMethod.Post, _config.Base + "/", new StringContent(message.ToJsonString(), Encoding.UTF8, "application/json"));
-            using var res = await _http.SendAsync(r, _stop.Token);
-            if (res.IsSuccessStatusCode) return null;
-            var why = $"ntfy refused a notification: {(int)res.StatusCode} {Cut(await res.Content.ReadAsStringAsync())}";
+            var res = await _net.Post(_config.Base + "/", message.ToJsonString(), _config.Token, _stop.Token);
+            if (res.Ok) return null;
+            var why = $"ntfy refused a notification: {res.Status} {Cut(res.Body)}";
             Problem?.Invoke(why);
             return why;
         }
@@ -315,8 +307,7 @@ public sealed class PushClient : IDisposable
         if (_store.Withdraw(project, card) is not { } pending) return;
         try
         {
-            using var r = Request(HttpMethod.Delete, $"{_config.Base}/{_config.Topic.Trim()}/{pending.Notification}");
-            using var _ = await _http.SendAsync(r, _stop.Token);
+            await _net.Delete($"{_config.Base}/{_config.Topic.Trim()}/{pending.Notification}", _config.Token, _stop.Token);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException) { /* it clears itself once tapped or swiped */ }
     }
@@ -333,13 +324,11 @@ public sealed class PushClient : IDisposable
             {
                 // since=<id> replays taps made while Darg was closed (ntfy keeps them 12 hours); the first time, only new ones
                 var since = _store.Since is { } s ? "?since=" + Uri.EscapeDataString(s) : "";
-                using var r = Request(HttpMethod.Get, $"{_config.Base}/{_config.ReplyTopic}/json{since}");
-                using var res = await _stream.SendAsync(r, HttpCompletionOption.ResponseHeadersRead, _stop.Token);
-                res.EnsureSuccessStatusCode();
-                lastProblem = null;
-                using var reader = new StreamReader(await res.Content.ReadAsStreamAsync(_stop.Token));
-                while (await reader.ReadLineAsync(_stop.Token) is { } line)
+                await foreach (var line in _net.Stream($"{_config.Base}/{_config.ReplyTopic}/json{since}", _config.Token, _stop.Token))
+                {
+                    lastProblem = null; // a line came, so the stream is up
                     if (Read(line) is { } answer) Answered?.Invoke(answer);
+                }
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
             catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
@@ -366,7 +355,5 @@ public sealed class PushClient : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        _http.Dispose();
-        _stream.Dispose();
     }
 }

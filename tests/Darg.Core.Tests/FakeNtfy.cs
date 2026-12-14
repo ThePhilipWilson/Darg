@@ -3,14 +3,27 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Darg.Core.Remote;
 
 namespace Darg.Core.Tests;
+
+/// <summary>An ntfy server a test drives: what a publish was given, what was deleted, a tap on the phone's button, and the
+/// status a publish gets. <see cref="FakeNtfy"/> is one over a socket, <see cref="FakeNtfyTransport"/> one with none.</summary>
+public interface INtfyServer
+{
+    string Url { get; }
+    int PublishStatus { get; set; }
+    JsonObject[] Published();
+    string[] Deleted();
+    string Reply(string message);
+    Task<string> StreamOpened { get; }
+}
 
 /// <summary>An ntfy server for tests (AND-0006), shaped as ntfy.sh answered on 2026-11-20: POST / takes a JSON publish,
 /// DELETE /&lt;topic&gt;/&lt;sequence id&gt; deletes one, GET /&lt;topic&gt;/json streams a line per message (an "open"
 /// line first). <see cref="Reply"/> plays the phone's button tap: a message on the reply topic. Shared by the unit and
 /// integration tests.</summary>
-public sealed class FakeNtfy : IDisposable
+public sealed class FakeNtfy : INtfyServer, IDisposable
 {
     readonly HttpListener _http = new();
     readonly CancellationTokenSource _stop = new();
@@ -43,6 +56,9 @@ public sealed class FakeNtfy : IDisposable
         _replies.Writer.TryWrite(new JsonObject { ["id"] = id, ["event"] = "message", ["message"] = message }.ToJsonString());
         return id;
     }
+
+    JsonObject[] INtfyServer.Published() => Snapshot();
+    string[] INtfyServer.Deleted() => DeletedSnapshot();
 
     public JsonObject[] Snapshot() { lock (Published) return [.. Published]; }
     public string[] DeletedSnapshot() { lock (Deleted) return [.. Deleted]; }

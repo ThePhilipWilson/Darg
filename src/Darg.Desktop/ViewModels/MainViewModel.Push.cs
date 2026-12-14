@@ -1,4 +1,4 @@
-﻿using Darg.Core;
+using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
@@ -29,13 +29,16 @@ public partial class MainViewModel
         PushProblem = null;
         if (config is { On: true })
         {
-            _push = new PushClient(config, new PushStore());
+            _push = new PushClient(config, new PushStore(), RealNtfy());
             _push.Answered += a => Ui.Post(() => FromPhone(a));
             _push.Problem += why => Ui.Post(() => { PushProblem = why; PushChanged?.Invoke(); });
             _push.Listen();
         }
         PushChanged?.Invoke();
     }
+
+    /// <summary>The network to the ntfy server: the one real transport, which the client then owns.</summary>
+    static INtfyTransport RealNtfy() => new Darg.Core.Remote.Adapters.HttpNtfyTransport();
 
     /// <summary>Saves push settings to synced/ntfy.json and starts them; null when saved, else why not.</summary>
     public string? SavePush(PushConfig? config)

@@ -95,7 +95,7 @@ public partial class SetupViewModel : ObservableObject
         {
             var target = CloneLocation.Target(parent, repo.Name);
             row.Status = $"Cloning {repo.Name} into {target.Replace('\\', '/')}… ({i + 1} of {todo.Count})";
-            var error = await Task.Run(() => GitHub.Clone(repo.Remote!, target, listed.Account, CloneWait));
+            var error = await Task.Run(() => GitHub.Clone(repo.Remote!, target, listed.Account, CloneWait, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             if (error is not null) { failed = $"Couldn't clone {repo.Name} as {tried}: {error}"; break; }
             cloned.Add(target.Replace('\\', '/'));
         }
@@ -398,7 +398,7 @@ public partial class ProjectSetup : ObservableObject
         var shown = target.Replace('\\', '/');
         var account = GitHubAccount.Trim().Length > 0 ? GitHubAccount.Trim() : null;
         CloneNote = $"Cloning {row.Repo.Folder} into {shown}…";
-        var error = await Task.Run(() => GitHub.Clone(url, target, account, SetupViewModel.CloneWait));
+        var error = await Task.Run(() => GitHub.Clone(url, target, account, SetupViewModel.CloneWait, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         if (error is not null)
         {
             CloneNote = "";
