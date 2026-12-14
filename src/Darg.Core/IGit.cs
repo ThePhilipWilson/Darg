@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>What one git process gave back, before anything reads it as text: its exit code (-1 when it never ran or was
 /// ended for running past its time), standard output as the bytes git wrote (a blob is not text), standard error (or why

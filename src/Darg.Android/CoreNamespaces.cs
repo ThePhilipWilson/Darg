@@ -2,6 +2,7 @@
 global using Darg.Core.Agents;
 global using Darg.Core.Boards;
 global using Darg.Core.Git;
+global using Darg.Core.Git.Adapters;
 global using Darg.Core.Planning;
 global using Darg.Core.Platform;
 global using Darg.Core.Platform.Adapters;

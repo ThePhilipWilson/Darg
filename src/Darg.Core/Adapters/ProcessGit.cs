@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Git.Adapters;
 
 /// <summary>The real <see cref="IGit"/> (WOR-0490): the only code that starts a git process. Paths come back unquoted
 /// (<c>core.quotepath=off</c>), both streams are read as they come so a big one can't block the other, git never stops to
