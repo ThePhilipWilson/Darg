@@ -60,10 +60,8 @@ public class AgentCapTests
 }
 
 /// <summary>WOR-0278: the free-space warning and hold, with a fake reading.</summary>
-public class DiskSpaceTests : IDisposable
+public class DiskSpaceTests
 {
-    readonly Func<string, long?> _was = DiskSpace.Reader;
-    public void Dispose() => DiskSpace.Reader = _was;
     const long Gb = DiskSpace.Gb;
 
     [Theory]
@@ -91,11 +89,11 @@ public class DiskSpaceTests : IDisposable
     [Fact]
     public void The_fullest_of_the_drives_counts()
     {
-        DiskSpace.Reader = p => p.Contains("data") ? 3 * Gb : 100 * Gb;
-        var low = DiskSpace.Lowest([Path.GetFullPath("repo"), Path.GetFullPath("data"), ""]);
+        var readings = new FakeMachineReadings { Free = p => p.Contains("data") ? 3 * Gb : 100 * Gb };
+        var low = DiskSpace.Lowest([Path.GetFullPath("repo"), Path.GetFullPath("data"), ""], readings);
         Assert.Equal(3 * Gb, low!.Value.Free);
-        DiskSpace.Reader = _ => null;
-        Assert.Null(DiskSpace.Lowest([Path.GetFullPath("repo")]));
+        readings.Free = _ => null;
+        Assert.Null(DiskSpace.Lowest([Path.GetFullPath("repo")], readings));
     }
 }
 

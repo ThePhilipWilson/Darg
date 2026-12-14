@@ -12,10 +12,8 @@ public static class DiskSpace
     /// <summary>How often the app looks again (and starts held agents once space is back).</summary>
     public static TimeSpan Every { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Free bytes on the drive holding a path, or null when unknown. Tests replace it with a fake reading.</summary>
-    public static Func<string, long?> Reader { get; set; } = Read;
-
-    static long? Read(string path)
+    /// <summary>Free bytes on the drive holding a path, or null when unknown. Features read it through <see cref="IMachineReadings"/>.</summary>
+    internal static long? FreeOn(string path)
     {
         try
         {
@@ -26,12 +24,12 @@ public static class DiskSpace
     }
 
     /// <summary>The lowest free space among the drives of these paths, with the drive's name; null when none can be read.</summary>
-    public static (string Drive, long Free)? Lowest(IEnumerable<string> paths)
+    public static (string Drive, long Free)? Lowest(IEnumerable<string> paths, IMachineReadings readings)
     {
         (string, long)? low = null;
         foreach (var p in paths.Where(p => !string.IsNullOrWhiteSpace(p)))
         {
-            if (Reader(p) is not { } free) continue;
+            if (readings.FreeBytes(p) is not { } free) continue;
             var drive = Path.GetPathRoot(Path.GetFullPath(p)) ?? p;
             if (low is null || free < low.Value.Item2) low = (drive, free);
         }

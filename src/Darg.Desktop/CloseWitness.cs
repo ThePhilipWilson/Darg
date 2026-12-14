@@ -17,7 +17,7 @@ static class CloseWitness
     }
 
     /// <summary>The program whose window is in front, as "Darg" for this one, else its exe name and id; null if unknown.</summary>
-    public static string? Front(IProcessStarter processes)
+    public static string? Front(IProcessStarter processes, IEnvironment env)
     {
         if (!OperatingSystem.IsWindows()) return null;
         try
@@ -25,7 +25,7 @@ static class CloseWitness
             var w = GetForegroundWindow();
             if (w == IntPtr.Zero) return "no window";
             GetWindowThreadProcessId(w, out var pid);
-            if (pid == Environment.ProcessId) return "Darg";
+            if (pid == env.ProcessId) return "Darg";
             return processes.NameOf((int)pid) is { } name ? $"{name} {pid}" : null;
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or ArgumentException or InvalidOperationException) { return null; }

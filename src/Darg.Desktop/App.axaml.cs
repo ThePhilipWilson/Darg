@@ -13,7 +13,11 @@ public partial class App : Application
     public App(DesktopSeams seams) => _seams = seams;
 
     /// <summary>Only for what makes an App without saying how (Avalonia's loader); Program builds the real one.</summary>
-    public App() : this(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Adapters.WindowsMicrophone())) { }
+    public App() : this(Real()) { }
+
+    /// <summary>The real outside systems, made once (a composition root, as Program is), with this process's environment and this machine's readings (WOR-0498).</summary>
+    public static DesktopSeams Real() => new(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(),
+        Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Adapters.WindowsMicrophone(), new Darg.Core.Platform.Adapters.SystemEnvironment(), new Darg.Core.Platform.Adapters.SystemMachineReadings());
 
     public override void Initialize()
     {
@@ -44,18 +48,18 @@ public partial class App : Application
         try { Darg.Core.Platform.StallWatch.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.Projects.InstanceConfig.Folder(), "stalls.log"); }
         catch (System.Exception) { }
         // DARG_STALL_MS: a lower threshold, to look at smaller hitches
-        if (int.TryParse(System.Environment.GetEnvironmentVariable("DARG_STALL_MS"), out var ms) && ms > 0)
+        if (int.TryParse(_seams.Environment.Variable("DARG_STALL_MS"), out var ms) && ms > 0)
             Darg.Core.Platform.StallWatch.Shared.Threshold = System.TimeSpan.FromMilliseconds(ms);
         // a stall held past a second says how loaded the machine was (commit, page reads, each disk's queue), so one with no stack still says whether memory or the drive held it (WOR-0301)
-        Darg.Core.Platform.StallWatch.Shared.Machine = () => Darg.Core.Platform.MachineLoad.Reader();
+        Darg.Core.Platform.StallWatch.Shared.Machine = _seams.Readings.Load;
         new Avalonia.Threading.DispatcherTimer(Darg.Core.Platform.StallWatch.Shared.Interval, Avalonia.Threading.DispatcherPriority.Input,
             (_, _) => Darg.Core.Platform.StallWatch.Shared.Beat()).Start();
         // held over a second: the UI thread's stack goes under the stall in stalls.log; and once a minute, what the
         // app was busy with (CPU, memory, GC, sections, file watchers, API calls) goes to perf.log (WOR-0161)
-        UiStacks.Start();
+        UiStacks.Start(_seams.Environment, _seams.Readings);
         try { Darg.Core.Platform.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(Darg.Core.Projects.InstanceConfig.Folder(), "perf.log"); }
         catch (System.Exception) { }
-        var perfEvery = int.TryParse(System.Environment.GetEnvironmentVariable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
+        var perfEvery = int.TryParse(_seams.Environment.Variable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
         Darg.Core.Platform.PerfLog.Shared.Tick();
         _perfTimer = new System.Threading.Timer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,
             System.TimeSpan.FromSeconds(perfEvery), System.TimeSpan.FromSeconds(perfEvery));

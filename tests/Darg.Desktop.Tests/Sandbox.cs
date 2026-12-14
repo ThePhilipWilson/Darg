@@ -123,11 +123,8 @@ public static class Sandbox
         Darg.Desktop.ViewModels.MascotViewModel.SpareAfter = null;
 
         ChildProcesses.TieToThisProcess(); // fake agents die with the test run, as real ones die with the app
-        // the drive's free space (WOR-0278) as plenty unless a test sets its own: the real disk running low took the footer
-        // in every test, failing those that read it, and would hold every agent under 5 GB (WOR-0275)
-        DiskSpace.Reader = _ => 500 * DiskSpace.Gb;
-        // the machine's commit charge (WOR-0294) as low unless a test sets its own: a busy machine would hold every agent
-        MemoryCharge.Reader = () => 10;
+        // the drive's free space (WOR-0278) and the commit charge (WOR-0294) are DargApp.Readings, plenty and low unless a
+        // test sets its own: the real disk running low or a busy machine would hold every agent (WOR-0275, WOR-0498)
         MemoryCharge.HoldAbovePercent = MemoryCharge.DefaultPercent;
     }
 

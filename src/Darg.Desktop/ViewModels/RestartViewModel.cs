@@ -17,6 +17,9 @@ public partial class RestartViewModel : ObservableObject
     /// <summary>What runs before restarting, once everything is saved (AUT-0005: each synced <c>.darg</c> committed and
     /// pushed, waited on for up to 10 seconds with "Pushing…" showing), since the restart's own close can't wait.</summary>
     public Func<Task>? PushFirst { get; set; }
+
+    /// <summary>Where "restart asked" goes (exits.log, WOR-0258); set by the main view model, which owns the environment.</summary>
+    public Action<string>? NoteExit { get; set; }
     readonly string _install;
     static string FailedFile => Path.Combine(InstanceConfig.Folder(), "update-failed.txt");
     static string HelperFile => Path.Combine(InstanceConfig.Folder(), "restart.ps1");
@@ -319,7 +322,7 @@ public partial class RestartViewModel : ObservableObject
             catch (Exception e) when (e is IOException or InvalidOperationException) { }
             _saveAll(); // what agents wrote meanwhile
         }
-        ExitLog.Write(InstanceConfig.Folder(), staging is null ? "restart asked from the ⟳ menu" : "update asked from the ⟳ menu: the new build goes in as Darg restarts"); // WOR-0258
+        NoteExit?.Invoke(staging is null ? "restart asked from the ⟳ menu" : "update asked from the ⟳ menu: the new build goes in as Darg restarts"); // WOR-0258
         if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
     }
 }

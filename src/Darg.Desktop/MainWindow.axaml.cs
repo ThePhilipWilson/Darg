@@ -61,7 +61,7 @@ public partial class MainWindow : Window
             // that follows the push below was asked for already
             if (!_pushed)
                 Darg.Core.Platform.ExitLog.Write(Darg.Core.Projects.InstanceConfig.Folder(), Darg.Core.Platform.ExitLog.Why(_byButton, e.CloseReason.ToString(),
-                    e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front(vm.Processes)));
+                    e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front(vm.Processes, vm.Env)), vm.Env);
             _byButton = false;
             vm.SaveAll();
             // AUT-0005, the close Question: commit at once, push with "Pushing…" showing for up to 10 s, then close anyway.

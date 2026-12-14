@@ -10,9 +10,6 @@ namespace Darg.Core.Platform;
 /// stack still says whether memory or the drive was the bottleneck. Windows only; elsewhere null.</summary>
 public static class MachineLoad
 {
-    /// <summary>The reading; tests replace it.</summary>
-    public static Func<string?> Reader { get; set; } = Read;
-
     /// <summary>Between the two PDH samples, which rates (busy, page reads) are taken over.</summary>
     public static TimeSpan Span { get; set; } = TimeSpan.FromMilliseconds(100);
 

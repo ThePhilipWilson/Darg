@@ -199,13 +199,13 @@ public class DiskHoldTests
     [AvaloniaFact]
     public async Task A_new_agent_waits_while_the_drive_is_nearly_full_and_starts_once_space_returns()
     {
-        var was = (DiskSpace.Reader, DiskSpace.Every);
+        var was = DiskSpace.Every;
         long free = 10 * DiskSpace.Gb;
-        DiskSpace.Reader = _ => free;
         DiskSpace.Every = TimeSpan.FromMilliseconds(200);
         try
         {
             using var app = DargApp.Make();
+            app.Readings.Free = _ => free;
             var card = app.Card("disk card", "To Do");
             await app.Start();
             await app.Until(() => app.Main.FooterLine.Contains("nearly full"), "the footer to warn at 10 GB");
@@ -226,7 +226,7 @@ public class DiskHoldTests
             await app.Until(() => app.Main.FooterLine == app.Main.Selected!.StatusLine, "the footer to go back to the project's status line");
             Assert.Equal("", app.Agents.DiskLine);
         }
-        finally { (DiskSpace.Reader, DiskSpace.Every) = was; }
+        finally { DiskSpace.Every = was; }
     }
 
     /// <summary>WOR-0339: the folders whose drives are read (ProjectData.Root, WorkingFolder: each asks the disk whether a folder
@@ -236,11 +236,10 @@ public class DiskHoldTests
     [AvaloniaFact]
     public async Task A_slow_folder_read_never_holds_starting_an_agent()
     {
-        var was = (DiskSpace.Reader, DiskSpace.Every, AgentsViewModel.DiskPaths);
+        var was = (DiskSpace.Every, AgentsViewModel.DiskPaths);
         using var gate = new ManualResetEventSlim(false);
         var onUi = 0;
         var asked = 0;
-        DiskSpace.Reader = _ => 2 * DiskSpace.Gb;
         DiskSpace.Every = TimeSpan.FromHours(1); // only the open and the start look
         AgentsViewModel.DiskPaths = p =>
         {
@@ -252,6 +251,7 @@ public class DiskHoldTests
         try
         {
             using var app = DargApp.Make();
+            app.Readings.Free = _ => 2 * DiskSpace.Gb;
             var card = app.Card("slow folder card", "To Do");
             await app.Start();
             await app.Until(() => asked > 0, "the open to ask for the folders");
@@ -270,7 +270,7 @@ public class DiskHoldTests
             Assert.True(app.Agents.Agents.First(a => a.CardId == card2.Id).IsPending);
             Assert.Equal(0, onUi);
         }
-        finally { gate.Set(); (DiskSpace.Reader, DiskSpace.Every, AgentsViewModel.DiskPaths) = was; }
+        finally { gate.Set(); (DiskSpace.Every, AgentsViewModel.DiskPaths) = was; }
     }
 }
 
@@ -282,14 +282,13 @@ public class MemoryHoldTests
     [AvaloniaFact]
     public async Task A_new_agent_waits_for_memory_and_starts_once_the_threshold_is_raised()
     {
-        var was = (MemoryCharge.Reader, MemoryCharge.HoldAbovePercent, DiskSpace.Every);
-        double charge = 70;
-        MemoryCharge.Reader = () => charge;
+        var was = (MemoryCharge.HoldAbovePercent, DiskSpace.Every);
         MemoryCharge.HoldAbovePercent = 60; // below the machine's current commit
         DiskSpace.Every = TimeSpan.FromMilliseconds(200);
         try
         {
             using var app = DargApp.Make();
+            app.Readings.Commit = 70;
             var card = app.Card("memory card", "To Do");
             await app.Start();
             await app.Api("work-on", new { project = "proj", card = card.Id });
@@ -300,11 +299,11 @@ public class MemoryHoldTests
             Assert.Empty(app.ClaudeCalls().Where(c => (string?)c["kind"] == "start"));
 
             // the charge drops under the threshold: the line fills by itself
-            charge = 50;
+            app.Readings.Commit = 50;
             await app.Until(() => agent.State is AgentState.Starting or AgentState.Working or AgentState.Idle, "the held agent to start once the charge dropped");
 
             // a second one, held again, starts when the threshold is raised in Settings
-            charge = 90;
+            app.Readings.Commit = 90;
             var card2 = app.Card("memory card 2", "To Do");
             await app.Api("work-on", new { project = "proj", card = card2.Id });
             var second = app.Agents.Agents.First(a => a.CardId == card2.Id);
@@ -318,6 +317,6 @@ public class MemoryHoldTests
             await app.Api("work-on", new { project = "proj", card = card3.Id });
             Assert.False(app.Agents.Agents.First(a => a.CardId == card3.Id).IsPending);
         }
-        finally { (MemoryCharge.Reader, MemoryCharge.HoldAbovePercent, DiskSpace.Every) = was; }
+        finally { (MemoryCharge.HoldAbovePercent, DiskSpace.Every) = was; }
     }
 }

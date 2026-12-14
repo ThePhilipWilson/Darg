@@ -27,6 +27,11 @@ public sealed class DargApp : IDisposable
     /// <summary>.shots/integration/&lt;test&gt;.</summary>
     public string Folder { get; }
     public string Home { get; }
+
+    /// <summary>What the app reads of the machine: plenty of disk and a low commit charge (WOR-0498), unless a test sets its own,
+    /// so the real drive running low or busy never holds an agent. The environment is the real one: a test that asks where
+    /// exits.log says the process is this one.</summary>
+    public FakeMachineReadings Readings { get; } = new();
     public string Repo { get; }
     public string Boards { get; }
     /// <summary>The project's one board, Main.</summary>
@@ -241,7 +246,7 @@ public sealed class DargApp : IDisposable
         // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
         ThemeManager.ApplySaved();
-        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio)) { Width = 1400, Height = 900 };
+        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, new Darg.Core.Platform.Adapters.SystemEnvironment(), Readings)) { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
         _profile.Started(clock.Elapsed.TotalMilliseconds);

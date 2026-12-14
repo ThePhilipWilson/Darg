@@ -62,9 +62,13 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The filesystem the board, note, plan, report and flow stores read and write (WOR-0511); the app's composition hands it in.</summary>
     public IFileStore Files { get; }
     public IProcessStarter Processes { get; }
+    /// <summary>What the app reads of the process's environment (WOR-0498).</summary>
+    public IEnvironment Env { get; }
+    readonly IMachineReadings _readings;
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
     IReadOnlyList<ShellInfo> DetectShells() => Shells.Detect(Processes);
+    void WriteExit(string what) => ExitLog.Write(InstanceConfig.Folder(), what, Env);
 
     static string MigrateSettings()
     {
@@ -77,6 +81,7 @@ public partial class MainViewModel : ObservableObject
         Ui = seams.Ui;
         Files = seams.Files;
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
+        Env = seams.Environment; _readings = seams.Readings;
         _shells = new(DetectShells); // a method, not a lambda over seams: a closure here would be the target of every lambda below and Unhook couldn't tell them from this
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
         // save would split them without a word
@@ -132,7 +137,11 @@ public partial class MainViewModel : ObservableObject
         }
         _openArtifact = file => Ui.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
-        Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes, ui: Ui) { PushFirst = PushBeforeClosing };
+        Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes, ui: Ui)
+        {
+            PushFirst = PushBeforeClosing,
+            NoteExit = WriteExit,
+        };
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
@@ -341,7 +350,7 @@ public partial class MainViewModel : ObservableObject
     /// Darg closed wait for the person (WOR-0284).</param>
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, Files, consoles, opening);
+        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, Files, _readings, consoles, opening);
         GiveLauncher(vm);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
@@ -1041,7 +1050,7 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, IFileStore fileStore, ConsolesViewModel? consoles = null, bool opening = false)
+    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, IFileStore fileStore, IMachineReadings readings, ConsolesViewModel? consoles = null, bool opening = false)
     {
         Ui = ui;
         Config = config;
@@ -1064,7 +1073,7 @@ public partial class ProjectViewModel : ObservableObject
         }
         if (config.Uses(Features.Agents))
         {
-            Agents = new AgentsViewModel(config, shell, fileStore);
+            Agents = new AgentsViewModel(config, shell, fileStore, readings);
             Agents.ShowAgents = () => Section = Section.Agents;
             Agents.WatchDisk(); // WOR-0278
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning

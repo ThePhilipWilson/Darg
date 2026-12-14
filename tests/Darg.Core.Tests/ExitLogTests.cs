@@ -59,7 +59,7 @@ public class ExitLogTests : IDisposable
     public void Begin_names_the_run_before_and_logs_this_one()
     {
         File.WriteAllLines(ExitLog.PathIn(_dir), [ExitLog.Line(At, 999_999_901, "started from explorer.exe 1: x")]);
-        ExitLog.Begin(_dir, @"D:\Apps\Darg\Darg.Desktop.exe");
+        ExitLog.Begin(_dir, @"D:\Apps\Darg\Darg.Desktop.exe", new Darg.Core.Platform.Adapters.SystemEnvironment()); // the real process: its parent is looked up
         var lines = File.ReadAllLines(ExitLog.PathIn(_dir));
         Assert.Equal(3, lines.Length);
         Assert.Contains($"pid {Environment.ProcessId} · before this: the run of pid 999999901 ", lines[1]);
@@ -74,7 +74,7 @@ public class ExitLogTests : IDisposable
         var old = Enumerable.Range(0, 12_000).Select(i => ExitLog.Line(At, 7, $"ended (exit code {i})")).ToArray();
         File.WriteAllLines(ExitLog.PathIn(_dir), old);
         Assert.True(new FileInfo(ExitLog.PathIn(_dir)).Length > ExitLog.KeepBytes);
-        ExitLog.Begin(_dir, "x");
+        ExitLog.Begin(_dir, "x", new FakeEnvironment());
         var lines = File.ReadAllLines(ExitLog.PathIn(_dir));
         Assert.Equal(6_001, lines.Length);
         Assert.EndsWith("(exit code 6000)", lines[0]);

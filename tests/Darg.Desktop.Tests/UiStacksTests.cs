@@ -23,7 +23,7 @@ public sealed class UiStacksTests
         t.Start();
         Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
         string? stack;
-        try { stack = UiStacks.Take(id); }
+        try { stack = UiStacks.Take(id, Environment.ProcessId); }
         finally { release.Set(); }
         t.Join();
 

@@ -26,12 +26,12 @@ public static class ExitLog
         $"{when.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} pid {pid} · {what}";
 
     /// <summary>Add a line for this process. Never throws: a log that can't be written mustn't stop a close.</summary>
-    public static void Write(string folder, string what)
+    public static void Write(string folder, string what, IEnvironment env)
     {
         try
         {
             Directory.CreateDirectory(folder);
-            File.AppendAllText(PathIn(folder), Line(DateTime.Now, Environment.ProcessId, what) + Environment.NewLine);
+            File.AppendAllText(PathIn(folder), Line(DateTime.Now, env.ProcessId, what) + Environment.NewLine);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -89,7 +89,7 @@ public static class ExitLog
 
     /// <summary>As Darg starts: cut the log if it has grown past <see cref="KeepBytes"/>, name the runs before that never
     /// logged their end, then log this one's start with what started it.</summary>
-    public static void Begin(string folder, string exe)
+    public static void Begin(string folder, string exe, IEnvironment env)
     {
         try
         {
@@ -98,17 +98,17 @@ public static class ExitLog
             {
                 var lines = File.ReadAllLines(path);
                 if (new FileInfo(path).Length > KeepBytes) File.WriteAllLines(path, lines[(lines.Length / 2)..]);
-                foreach (var gone in Unfinished(lines, IsDarg)) Write(folder, "before this: " + gone);
+                foreach (var gone in Unfinished(lines, pid => IsDarg(pid, env))) Write(folder, "before this: " + gone, env);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        Write(folder, Started(Parent(), exe));
+        Write(folder, Started(Parent(env), exe), env);
     }
 
     /// <summary>Whether a process of that id is a copy of Darg running now.</summary>
-    static bool IsDarg(int pid)
+    static bool IsDarg(int pid, IEnvironment env)
     {
-        if (pid == Environment.ProcessId) return true;
+        if (pid == env.ProcessId) return true;
         try
         {
             using var p = Process.GetProcessById(pid);
@@ -118,10 +118,10 @@ public static class ExitLog
     }
 
     /// <summary>This process's parent, by exe name and id ("explorer.exe 10380"), or null where it can't be read.</summary>
-    static string? Parent()
+    static string? Parent(IEnvironment env)
     {
         var all = ChildProcesses.Snapshot();
-        var me = all.FirstOrDefault(p => p.Id == Environment.ProcessId);
+        var me = all.FirstOrDefault(p => p.Id == env.ProcessId);
         if (me.Id == 0) return null;
         var parent = all.FirstOrDefault(p => p.Id == me.Parent);
         return parent.Id == 0 ? $"pid {me.Parent}, gone" : $"{parent.Name} {parent.Id}";

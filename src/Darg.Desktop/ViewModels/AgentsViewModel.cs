@@ -29,12 +29,13 @@ public partial class AgentsViewModel : ObservableObject
 
     readonly IFileStore _fileStore;
 
-    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IFileWatch? files = null)
+    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IMachineReadings readings, IFileWatch? files = null)
     {
         _fileStore = fileStore;
         _files = files ?? DiskFileWatch.Instance;
         this.project = project;
         Shell = shell;
+        _readings = readings;
         _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
         _reports = ReportStore.FolderFor(project.Id);
         // worked out once, as the reports folder is (WOR-0318): each asks the disk whether the project's repo is there, and
@@ -867,12 +868,13 @@ public partial class AgentsViewModel : ObservableObject
     public int DiskChecks { get; private set; }
 
     // ---- Memory (WOR-0294, MemoryCharge): the machine's commit charge over its threshold holds new agents, read with the disk.
+    readonly IMachineReadings _readings;
     double? _mem;
     bool _memHold;
 
     void CheckMemory()
     {
-        _mem = MemoryCharge.Reader();
+        _mem = _readings.CommitPercent();
         _memHold = MemoryCharge.Holds(_mem);
     }
 
@@ -911,7 +913,7 @@ public partial class AgentsViewModel : ObservableObject
     {
         if (_diskReading) return;
         _diskReading = true;
-        _ = Task.Run(() => { try { return DiskSpace.Lowest(paths()); } catch (Exception) { return null; } })
+        _ = Task.Run(() => { try { return DiskSpace.Lowest(paths(), _readings); } catch (Exception) { return null; } })
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
             {
                 _diskReading = false;

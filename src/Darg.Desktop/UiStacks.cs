@@ -16,14 +16,14 @@ public static class UiStacks
     static int _uiThread;
 
     /// <summary>Called on the UI thread: remembers which thread that is and starts the watchdog. DARG_STACKS=0 leaves it off.</summary>
-    public static void Start()
+    public static void Start(Darg.Core.Platform.IEnvironment env, Darg.Core.Platform.IMachineReadings readings)
     {
-        if (Environment.GetEnvironmentVariable("DARG_STACKS") == "0") return;
+        if (env.Variable("DARG_STACKS") == "0") return;
         _uiThread = Environment.CurrentManagedThreadId;
         // DARG_STACK_MS: take the first stack sooner than a second, to catch the stalls of 300 to 900 ms that add up
-        if (int.TryParse(Environment.GetEnvironmentVariable("DARG_STACK_MS"), out var after) && after >= 100)
+        if (int.TryParse(env.Variable("DARG_STACK_MS"), out var after) && after >= 100)
             Darg.Core.Platform.StallWatch.Shared.SampleAfter = TimeSpan.FromMilliseconds(after);
-        Darg.Core.Platform.StallWatch.Shared.Sampler = () => Take(_uiThread);
+        Darg.Core.Platform.StallWatch.Shared.Sampler = () => Take(_uiThread, env.ProcessId);
         Darg.Core.Platform.StallWatch.Shared.WatchEvery = TimeSpan.FromMilliseconds(250);
         new Thread(() =>
         {
@@ -39,17 +39,17 @@ public static class UiStacks
         new Thread(() =>
         {
             Thread.Sleep(TimeSpan.FromSeconds(20));
-            try { Take(_uiThread); } catch (Exception) { }
+            try { Take(_uiThread, env.ProcessId); } catch (Exception) { }
             // and the machine reading's PDH counters: 650 to 700 ms cold, about 120 ms warm (WOR-0301, QA)
-            try { Darg.Core.Platform.MachineLoad.Reader(); } catch (Exception) { }
+            try { readings.Load(); } catch (Exception) { }
         }) { IsBackground = true, Name = "Darg stall watchdog warm-up", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     /// <summary>A thread's stack (the UI thread's, for the watchdog), innermost frame first, up to 40 frames; framework frames kept, since a stall
     /// in layout or in a wait is only told apart by them.</summary>
-    public static string? Take(int managedThreadId)
+    public static string? Take(int managedThreadId, int processId)
     {
-        using var target = DataTarget.CreateSnapshotAndAttach(Environment.ProcessId);
+        using var target = DataTarget.CreateSnapshotAndAttach(processId);
         var runtime = target.ClrVersions.FirstOrDefault()?.CreateRuntime();
         if (runtime is null) return "(no .NET runtime found in the snapshot)";
         using (runtime)

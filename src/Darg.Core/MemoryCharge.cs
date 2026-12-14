@@ -35,9 +35,6 @@ public static class MemoryCharge
         return settings.Save(instanceFolder);
     }
 
-    /// <summary>The percent committed now, or null when it can't be read. Tests replace it with a fake reading.</summary>
-    public static Func<double?> Reader { get; set; } = Read;
-
     /// <summary>Whether a charge is over the threshold.</summary>
     public static bool Holds(double? percent) => HoldAbovePercent > 0 && percent is { } p && p > HoldAbovePercent;
 
@@ -63,6 +60,7 @@ public static class MemoryCharge
     [DllImport("psapi.dll", SetLastError = true)]
     static extern bool GetPerformanceInfo(out PerformanceInformation info, int size);
 
+    /// <summary>The percent committed now, or null when it can't be read. Features read it through <see cref="IMachineReadings"/>.</summary>
     public static double? Read()
     {
         if (!OperatingSystem.IsWindows()) return null;
