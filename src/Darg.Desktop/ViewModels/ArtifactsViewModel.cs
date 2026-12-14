@@ -62,7 +62,9 @@ public partial class ArtifactsViewModel : ObservableObject
     public string Owner => Selected is null ? "" : _agentName(Selected.Artifact.Agent) is { } n ? $"sends go to {n}" : "its agent is gone: sends go nowhere";
 
     /// <param name="agentName">An agent's name from its id (null when it's no longer in the list).</param>
-    public ArtifactsViewModel(string projectId, Func<string, string?> agentName)
+    readonly IShellOpen _shell;
+
+    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell)
     {
         _project = projectId;
         _agentName = agentName;
@@ -150,7 +152,7 @@ public partial class ArtifactsViewModel : ObservableObject
     void OpenInBrowser()
     {
         if (Selected is null) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Address) { UseShellExecute = true }); } catch (Exception) { }
+        _shell.Open(Address);
     }
 
     [RelayCommand]

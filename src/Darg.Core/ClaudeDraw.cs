@@ -65,11 +65,7 @@ public static class ClaudeDraw
         catch (Exception e) { return e.Message; }
     }
 
-    public static void Open()
-    {
-        try { Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true }); }
-        catch (Exception) { }
-    }
+    public static void Open(IShellOpen shell) => shell.Open(Url);
 
     /// <summary>The daemon script, wherever claude-draw is installed: as a skills folder, or as a plugin.</summary>
     public static string? DaemonScript()
@@ -92,20 +88,9 @@ public static class ClaudeDraw
     /// <summary>Start the daemon the way the plugin does (node daemon.js). Like everything Darg starts it
     /// closes with Darg; any session that needs it afterwards starts it again on its own. False if
     /// claude-draw or node can't be found.</summary>
-    public static bool Start()
-    {
-        var script = DaemonScript();
-        if (script is null) return false;
-        try
-        {
-            var psi = new ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(script)! };
-            psi.ArgumentList.Add(script);
-            psi.ArgumentList.Add("--port");
-            psi.ArgumentList.Add(Port.ToString());
-            return Process.Start(psi) is not null;
-        }
-        catch (Exception) { return false; }
-    }
+    public static bool Start(IProcessStarter starter) =>
+        DaemonScript() is { } script
+        && starter.Launch(new ProcessSpec("node", [script, "--port", Port.ToString()], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
 
     /// <summary>What the Draw button in an agent's compose bar sends: the agent asks through its own
     /// claude-draw tools, so the drawing comes back to that conversation and nobody has to say which.</summary>

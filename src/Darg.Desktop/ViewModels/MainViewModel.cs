@@ -30,7 +30,12 @@ public partial class MainViewModel : ObservableObject
     // PER-0001: the settings that travel with the person (theme, Optimise tokens, profiles, shared flows) move into synced/
     // as an argument here, since a this(...) call's arguments run before the fields' initializers (Usage reads Optimise
     // tokens). The app moved them already as it started, before reading the theme; this takes that line for the footer.
-    public MainViewModel() : this(MigrateSettings()) { }
+    public MainViewModel(DesktopSeams seams) : this(MigrateSettings(), seams) { }
+
+    /// <summary>Opens a path or link the way the desktop does (the one every view model below here is given).</summary>
+    public IShellOpen Shell { get; }
+    public IProcessStarter Processes { get; }
+    readonly IToasts _toasts;
 
     static string MigrateSettings()
     {
@@ -38,8 +43,9 @@ public partial class MainViewModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
-    MainViewModel(string settingsMoved)
+    MainViewModel(string settingsMoved, DesktopSeams seams)
     {
+        Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
         // save would split them without a word
         var settings = "";
@@ -58,7 +64,7 @@ public partial class MainViewModel : ObservableObject
         InstanceFile = InstanceConfig.FilePath();
         WorktreeWarnGb = config.WorktreeWarnGb ?? AgentWorktrees.DefaultWarnGb;
         foreach (var p in config.Projects) Projects.Add(Make(p, opening: true));
-        Mascot = new MascotViewModel(config.Projects) { Context = Where };
+        Mascot = new MascotViewModel(config.Projects, Shell) { Context = Where };
         Mascot.Restore();
         Usage.OptimiseChanged = on => { if (!_optimiseFromDisk) SetOptimiseTokens(on); };
         Usage.Breakdown.OpenAgent = OpenSpender; // the bar's breakdown opens the agent or card a row names (WOR-0249)
@@ -69,13 +75,13 @@ public partial class MainViewModel : ObservableObject
             Log(MascotId, agent.Id, "Fettle", agent.Name, what, detail);
             if (NotificationEntry.Pings(what) && !(WindowActive && Mascot.Open))
             {
-                Notifier.Show(MascotId, agent.Id, NotificationEntry.HeaderFor("Fettle", agent.Name, what), "Fettle", detail, NotificationEntry.Asks(what));
+                _toasts.Show(MascotId, agent.Id, NotificationEntry.HeaderFor("Fettle", agent.Name, what), "Fettle", detail, NotificationEntry.Asks(what));
                 PushTell(NotificationEntry.HeaderFor("Fettle", agent.Name, what), what, detail);
             }
         };
         Mascot.AsksSettled += agent => Settle(MascotId, agent.Id);
         _opened = n => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenAgent(n.ProjectId, n.AgentId, n.CardId));
-        Notifier.Opened += _opened;
+        _toasts.Opened += _opened;
         // PER-0009: the settings repo pulled first (a few seconds at most), so the last place read next is the newest
         var startPull = PullSettingsFirst();
         OpenWhereLast(); // the project and section open last, on this machine or the other (PER-0005)
@@ -93,7 +99,7 @@ public partial class MainViewModel : ObservableObject
         }
         _openArtifact = file => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
-        Restart = new RestartViewModel(BusyAgents, SaveAll) { PushFirst = PushBeforeClosing };
+        Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes) { PushFirst = PushBeforeClosing };
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
@@ -116,7 +122,7 @@ public partial class MainViewModel : ObservableObject
     /// test in one process, and each closed one stayed alive, restyled by every later theme switch (WOR-0226).</summary>
     public void Unhook()
     {
-        Notifier.Opened -= _opened;
+        _toasts.Opened -= _opened;
         ArtifactHost.OpenRequested -= _openArtifact;
         CardRenumber.Renumbered -= _renumbered;
         if (ArtifactHost.Server is { } artifacts)
@@ -301,7 +307,7 @@ public partial class MainViewModel : ObservableObject
     /// Darg closed wait for the person (WOR-0284).</param>
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(p, consoles, opening);
+        var vm = new ProjectViewModel(p, Shell, consoles, opening);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
@@ -752,7 +758,7 @@ public partial class MainViewModel : ObservableObject
         if (looking) return;
         if (NoteAway(project.Config.Id, project.Name, agent.Name, what) && AwayRecap.IsRoutine(what)) return; // held for the recap (WOR-0468)
         if (!NotificationEntry.Pings(what)) return; // a finish is listed only (WOR-0469)
-        Notifier.Show(project.Config.Id, agent.Id, NotificationEntry.HeaderFor(project.Name, agent.Name, what), project.Name, detail, NotificationEntry.Asks(what), card);
+        _toasts.Show(project.Config.Id, agent.Id, NotificationEntry.HeaderFor(project.Name, agent.Name, what), project.Name, detail, NotificationEntry.Asks(what), card);
         PushTell($"{project.Name}: " + NotificationEntry.HeaderFor(project.Name, agent.Name, what), what, detail);
     }
 
@@ -767,7 +773,7 @@ public partial class MainViewModel : ObservableObject
         var looking = WindowActive && Selected == project && project.OnBoard && project.Board?.Editor?.CardId == card;
         if (looking) return;
         NoteAway(project.Config.Id, project.Name, card, NotificationEntry.DecisionWaits);
-        Notifier.Show(project.Config.Id, CardPrefix + card, NotificationEntry.HeaderFor(project.Name, $"{card} {title}", NotificationEntry.DecisionWaits), project.Name, question, needsYou: true);
+        _toasts.Show(project.Config.Id, CardPrefix + card, NotificationEntry.HeaderFor(project.Name, $"{card} {title}", NotificationEntry.DecisionWaits), project.Name, question, needsYou: true);
         PushDecision(project, card, title, decision); // AND-0006: its options as buttons on the phone
     }
 
@@ -992,17 +998,21 @@ public partial class ProjectViewModel : ObservableObject
     /// it sync before and after.</summary>
     public CardMaking CardMaking { get; } = new();
 
+    /// <summary>How this project's Open buttons reach the desktop (given by the root, WOR-0496).</summary>
+    public IShellOpen Shell { get; }
+
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(ProjectConfig config, ConsolesViewModel? consoles = null, bool opening = false)
+    public ProjectViewModel(ProjectConfig config, IShellOpen shell, ConsolesViewModel? consoles = null, bool opening = false)
     {
         Config = config;
+        Shell = shell;
         Brush = Color.TryParse(config.Color, out var c) ? new SolidColorBrush(c) : Brushes.Orange;
         var baseColour = Color.TryParse(config.Color, out var bc) ? bc : Colors.Orange;
         LightBrush = new SolidColorBrush(Mix(baseColour, Colors.White, 0.35));
         DarkBrush = new SolidColorBrush(Mix(baseColour, Colors.Black, 0.25));
         ShavingBrush = new SolidColorBrush(Mix(baseColour, Colors.Black, 0.4));
-        Context = new ContextViewModel(config);
+        Context = new ContextViewModel(config, shell);
         if (config.Uses(Features.Board))
         {
             Board = new BoardViewModel(config) { CardMaking = CardMaking };
@@ -1014,24 +1024,24 @@ public partial class ProjectViewModel : ObservableObject
         }
         if (config.Uses(Features.Agents))
         {
-            Agents = new AgentsViewModel(config);
+            Agents = new AgentsViewModel(config, shell);
             Agents.ShowAgents = () => Section = Section.Agents;
             Agents.WatchDisk(); // WOR-0278
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
-            Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name);
-            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name);
-            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id));
+            Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell);
+            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell);
+            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell);
             // an agent that filed a report goes once its turn ends well: the report is what's kept of it
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder));
         }
         if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config);
         var (plugins, problems) = PluginStore.For(config);
-        Plugins = plugins.Select(p => new PluginSection(config.Id, p)).ToList();
+        Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell)).ToList();
         PluginProblems = problems;
-        if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs);
+        if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell);
         if (PlanStore.FolderFor(config) is { } plans)
-            Design = new DesignViewModel(config, plans)
+            Design = new DesignViewModel(config, plans, shell)
             {
                 CardMaking = CardMaking,
                 AgentFor = id => Agents?.ForCard(id),
@@ -1061,8 +1071,8 @@ public partial class ProjectViewModel : ObservableObject
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config);
-        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview);
+        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell) { CardMaking = CardMaking };
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background
         _ = Home.Load();

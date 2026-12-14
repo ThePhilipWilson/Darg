@@ -202,7 +202,7 @@ public static class Updater
 
     /// <summary>Write the helper to <paramref name="scriptFile"/> and start it, outside Darg's job so
     /// it lives on once Darg closes.</summary>
-    public static void StartHelper(string script, string scriptFile)
+    public static void StartHelper(IProcessStarter starter, string script, string scriptFile)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(scriptFile)!);
         File.WriteAllText(scriptFile, script);
@@ -210,7 +210,7 @@ public static class Updater
         var args = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptFile}\"";
         if (!OperatingSystem.IsWindows())
         {
-            Process.Start(new ProcessStartInfo(pwsh, args) { UseShellExecute = false });
+            starter.Launch(new ProcessSpec(pwsh, RawArgs: args));
             return;
         }
         try { ChildProcesses.StartOutsideJob(pwsh, args); }
@@ -220,7 +220,7 @@ public static class Updater
             // in one): have Explorer, which is outside it, start the helper instead
             var cmd = Path.ChangeExtension(scriptFile, ".cmd");
             File.WriteAllText(cmd, $"@start \"\" /min {pwsh} {args}\r\n");
-            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { cmd }, UseShellExecute = false });
+            starter.Launch(new ProcessSpec("explorer.exe", [cmd]));
         }
     }
 }

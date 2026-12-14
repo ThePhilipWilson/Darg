@@ -7,7 +7,7 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>A project's plugin as a section (HOM-0001): a rail button and its page in a web view, served by the
 /// <see cref="ArtifactHost"/> with the <c>darg.run</c> bridge. The page loads the first time the section shows and stays
 /// loaded after, so switching away and back keeps its state.</summary>
-public partial class PluginSection(string project, PluginInfo info) : ObservableObject
+public partial class PluginSection(string project, PluginInfo info, IShellOpen shell) : ObservableObject
 {
     public PluginInfo Info { get; } = info;
     public string Project { get; } = project;
@@ -42,12 +42,12 @@ public partial class PluginSection(string project, PluginInfo info) : Observable
     void OpenInBrowser()
     {
         if (Address.Length == 0) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Address) { UseShellExecute = true }); } catch (Exception) { }
+        shell.Open(Address);
     }
 
     [RelayCommand]
     void OpenFolder()
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Info.Folder) { UseShellExecute = true }); } catch (Exception) { }
+        shell.Open(Info.Folder);
     }
 }

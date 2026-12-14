@@ -36,7 +36,9 @@ public partial class DocsViewModel : ObservableObject
     [ObservableProperty] public partial string Status { get; set; } = "";
     public bool Reading => !Editing;
 
-    public DocsViewModel(string folder)
+    readonly IShellOpen _shell;
+
+    public DocsViewModel(string folder, IShellOpen shell)
     {
         Folder = folder;
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Refresh(); });
@@ -225,8 +227,7 @@ public partial class DocsViewModel : ObservableObject
                 Show(full);
                 break;
             case Core.Projects.DocLink.External(var target):
-                try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); Status = $"Opened {target}"; }
-                catch (Exception e) { Status = $"Couldn't open {target}: {e.Message}"; }
+                Status = _shell.Open(target) ? $"Opened {target}" : $"Couldn't open {target}";
                 break;
             case Core.Projects.DocLink.Missing(var reason):
                 Status = reason;

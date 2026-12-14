@@ -17,7 +17,7 @@ namespace Darg.Desktop.ViewModels;
 /// chat starts another, and the list switches back to an old one (resuming its session). Each chat
 /// belongs to the project it was started in and lists only there, like a project's own agents;
 /// switching project tabs switches Bench to that project's chat, leaving the other one running.</summary>
-public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : ObservableObject, IPictureTarget
+public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell) : ObservableObject, IPictureTarget
 {
     static readonly ObservableCollection<TranscriptItem> Nothing = [];
     /// <summary>The instance's projects (updated when Setup saves; a session already running keeps what it was given).</summary>
@@ -340,6 +340,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects) : Ob
 
     AgentViewModel Wire(AgentViewModel a)
     {
+        a.Shell = shell;
         a.Notify += (what, detail) => Notify?.Invoke(a, what, detail);
         a.AsksSettled += () => AsksSettled?.Invoke(a);
         // typed in the Agents view too, it still hears where Philip is, and an untagged chat joins the project it carries on in

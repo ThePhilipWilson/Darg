@@ -24,9 +24,10 @@ public partial class AgentsViewModel : ObservableObject
     public bool HasMissingRepo => MissingRepoText.Length > 0;
 
     /// <summary>A project's agents, with the ones saved by earlier runs listed (newest first) to carry on.</summary>
-    public AgentsViewModel(ProjectConfig project)
+    public AgentsViewModel(ProjectConfig project, IShellOpen shell)
     {
         this.project = project;
+        Shell = shell;
         _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
         _reports = ReportStore.FolderFor(project.Id);
         // worked out once, as the reports folder is (WOR-0318): each asks the disk whether the project's repo is there, and
@@ -625,8 +626,12 @@ public partial class AgentsViewModel : ObservableObject
         foreach (var a in Agents.Where(a => a.CanContinueAfterReset).ToList()) a.ContinueAfterReset();
     }
 
+    /// <summary>How the list's Edit buttons and its agents' pictures open files (given by the root, WOR-0496).</summary>
+    public IShellOpen Shell { get; }
+
     void Add(AgentViewModel agent, bool select)
     {
+        agent.Shell = Shell;
         using (StallWatch.Shared.Section("Agents.Wire")) Wire(agent);
         using var listing = StallWatch.Shared.Section("Agents.List"); // the list and its view taking it in (WOR-0318)
         if (select) { Agents.Insert(0, agent); Selected = agent; }
@@ -636,6 +641,7 @@ public partial class AgentsViewModel : ObservableObject
     /// <summary>Hook an agent up to the list: its store, its card, and what its changes set off here.</summary>
     void Wire(AgentViewModel agent)
     {
+        agent.Shell = Shell;
         agent.StoreFolder ??= _store;
         agent.McpArgs ??= McpLaunch;
         agent.MistakeLogFile ??= _mistakeLog; // found once (WOR-0318: PathFor asks the disk where the project's repo is)
@@ -1053,15 +1059,8 @@ public partial class AgentsViewModel : ObservableObject
     {
         ReloadFlows();
         var folder = SelectedFlow?.File is { } f ? Path.GetDirectoryName(f) ?? FlowStore.Folder() : FlowStore.Folder();
-        OpenInShell(folder);
+        Shell.Open(folder);
     }
-
-    /// <summary>How ✎ Profiles and Edit open a file or folder: with the shell, as a double-click would. A test puts its own
-    /// here to see what would open without opening it.</summary>
-    public static Action<string> OpenInShell { get; set; } = path =>
-    {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception) { }
-    };
 
     /// <summary>Open profiles.md (written with the starter set if there isn't one) to change which model and
     /// effort new agents start on. It's read again for every new agent, so there's nothing to reload.</summary>
@@ -1069,7 +1068,7 @@ public partial class AgentsViewModel : ObservableObject
     void EditProfiles()
     {
         ModelProfiles.Load();
-        OpenInShell(ModelProfiles.FilePath());
+        Shell.Open(ModelProfiles.FilePath());
     }
 
     [RelayCommand]
@@ -2184,7 +2183,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         EffortChoice = AgentChoices.Find(AgentChoices.Efforts, r.Effort);
         ModeChoice = AgentChoices.Find(AgentChoices.Modes, r.Mode);
         _fromSession = false;
-        foreach (var i in r.Items) Items.Add(FromRecord(i));
+        foreach (var i in r.Items) Items.Add(WithShell(FromRecord(i)));
         Activity = OneLine(Items.OfType<TextItem>().LastOrDefault()?.Text);
         State = AgentState.Saved;
         _autoResumed = r.AutoResumed;
@@ -2601,6 +2600,16 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         return home;
     }
 
+    /// <summary>How a step's picture opens (WOR-0496): through this agent's shell, whichever the root gave it, read when clicked.</summary>
+    TranscriptItem WithShell(TranscriptItem item)
+    {
+        if (item is ToolItem t) t.ShellSource = () => Shell;
+        return item;
+    }
+
+    /// <summary>Opens a file the way the desktop does; the agents list that owns this agent sets it (nothing opens until then).</summary>
+    public IShellOpen Shell { get; set; } = NoShellOpen.Instance;
+
     static TranscriptItem FromRecord(ItemRecord r) => r.Kind switch
     {
         "user" => new UserItem(r.Text),
@@ -2675,6 +2684,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             case ToolCall c:
                 ToolItem item;
                 using (StallWatch.Shared.Section("ToolItem.From")) item = ToolItem.From(c, PictureHome());
+                item.ShellSource = () => Shell;
                 _tools[c.Id] = item;
                 using (StallWatch.Shared.Section("Items.Add")) Items.Add(item);
                 Steps++;
@@ -3141,6 +3151,8 @@ public sealed class NoteItem(string text, bool bad) : TranscriptItem
 /// the image read or written, an edit's diff, a written file's start.</summary>
 public sealed partial class ToolItem : TranscriptItem
 {
+    /// <summary>The shell this step's pictures open through, read at the click (set by the agent that owns the step).</summary>
+    internal Func<IShellOpen> ShellSource { get; set; } = () => NoShellOpen.Instance;
     public required string Name { get; init; }
     public required string Summary { get; init; }
     public Bitmap? Image { get; init; }
@@ -3225,7 +3237,7 @@ public sealed partial class ToolItem : TranscriptItem
         try
         {
             using var f = File.OpenRead(file);
-            var shown = new PreviewImage(picture, file, Bitmap.DecodeToHeight(f, 260), note);
+            var shown = new PreviewImage(picture, file, Bitmap.DecodeToHeight(f, 260), () => ShellSource(), note);
             _pictures.Add(picture);
             Gallery.Add(shown);
             HasGallery = true;
@@ -3538,7 +3550,7 @@ public sealed class PictureHome
 
 /// <summary>A thumbnail of an image a step made; clicking it opens the full image in the system's viewer, where the
 /// original is on this machine, else the copy shown.</summary>
-public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb, string? note = null)
+public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb, Func<IShellOpen> shell, string? note = null)
 {
     public StepPicture Picture { get; } = picture;
     /// <summary>The file shown: the original, or its copy where the original isn't here.</summary>
@@ -3551,7 +3563,7 @@ public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb,
     public IRelayCommand OpenCommand => new RelayCommand(() =>
     {
         var open = System.IO.File.Exists(Picture.Original) ? Picture.Original : File;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(open) { UseShellExecute = true }); } catch (Exception) { }
+        shell().Open(open);
     });
 }
 

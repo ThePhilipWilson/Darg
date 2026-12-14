@@ -54,7 +54,9 @@ public sealed partial class DesignViewModel : ObservableObject
     /// <summary>The project's reports folder, for the Log (null without agents).</summary>
     public string? ReportsFolder { get; set; }
 
-    public DesignViewModel(ProjectConfig config, string folder)
+    readonly IShellOpen _shell;
+
+    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell)
     {
         _config = config;
         Folder = folder;
@@ -651,8 +653,7 @@ public sealed partial class DesignViewModel : ObservableObject
     {
         var target = Page?.File ?? Folder;
         if (Page is null && !Directory.Exists(Folder)) return;
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Status = $"Couldn't open {target}: {e.Message}"; }
+        if (!_shell.Open(target)) Status = $"Couldn't open {target}";
     }
 }
 

@@ -18,10 +18,10 @@ public partial class ToolsViewModel : ObservableObject
     public ToolsViewModel(MainViewModel main, IEnumerable<ToolConfig> tools)
     {
         _main = main;
-        foreach (var t in tools) Cards.Add(new ToolCard(t));
+        foreach (var t in tools) Cards.Add(new ToolCard(t, main.Shell, main.Processes));
         // claude-draw is a plugin every agent already has, not a tool someone lists: it is always here
         if (!Cards.Any(c => c.IsDraw))
-            Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url }));
+            Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url }, main.Shell, main.Processes));
         RefreshCommand.Execute(null);
     }
 
@@ -31,7 +31,7 @@ public partial class ToolsViewModel : ObservableObject
     [RelayCommand] void Close() => _main.CloseTools();
 }
 
-public partial class ToolCard(ToolConfig tool) : ObservableObject
+public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter processes) : ObservableObject
 {
     public ToolConfig Tool { get; } = tool;
     public string Name => Tool.Name;
@@ -93,16 +93,16 @@ public partial class ToolCard(ToolConfig tool) : ObservableObject
     [RelayCommand]
     async Task Start()
     {
-        if (IsDraw) Detail = ClaudeDraw.Start() ? "starting…" : "couldn't start it (is node on PATH?)";
+        if (IsDraw) Detail = ClaudeDraw.Start(processes) ? "starting…" : "couldn't start it (is node on PATH?)";
         else if (Tool.Start is null) return;
-        else Detail = Tools.Launch(Tool.Start) ? "starting…" : "couldn't start it";
+        else Detail = Tools.Launch(processes, Tool.Start) ? "starting…" : "couldn't start it";
         for (var i = 0; i < 20 && !Up; i++) { await Task.Delay(1500); await Check(); }
     }
 
     [RelayCommand]
     void Open()
     {
-        if (Tool.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) Process.Start(new ProcessStartInfo(Tool.Url) { UseShellExecute = true });
+        if (Tool.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) shell.Open(Tool.Url);
     }
 
     /// <summary>claude-draw: a blank canvas to draw on unasked. The drawing waits until an agent collects it
@@ -114,7 +114,7 @@ public partial class ToolCard(ToolConfig tool) : ObservableObject
         if (!Up) await Start();
         if (!Up) return;
         if (await ClaudeDraw.Blank() is { } error) { Error = $"Couldn't start a blank canvas: {error}"; return; }
-        if ((await ClaudeDraw.Read())?.Canvases is 0) ClaudeDraw.Open();
+        if ((await ClaudeDraw.Read())?.Canvases is 0) ClaudeDraw.Open(shell);
         await Check();
     }
 

@@ -7,6 +7,13 @@ namespace Darg.Desktop;
 public partial class App : Application
 {
     System.Threading.Timer? _perfTimer;
+    readonly DesktopSeams _seams;
+
+    /// <summary>The root: the outside systems the window and everything under it are built on.</summary>
+    public App(DesktopSeams seams) => _seams = seams;
+
+    /// <summary>Only for what makes an App without saying how (Avalonia's loader); Program builds the real one.</summary>
+    public App() : this(new DesktopSeams(new Darg.Core.Adapters.SystemShellOpen(), new Darg.Core.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts())) { }
 
     public override void Initialize()
     {
@@ -54,7 +61,7 @@ public partial class App : Application
             System.TimeSpan.FromSeconds(perfEvery), System.TimeSpan.FromSeconds(perfEvery));
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            desktop.MainWindow = new MainWindow(_seams);
         }
 
         base.OnFrameworkInitializationCompleted();

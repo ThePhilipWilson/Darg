@@ -40,6 +40,10 @@ public sealed class MarkdownView : StackPanel
     /// <summary>Set by the app (WOR-0158): open a card's panel by its ID, false when no project has it. Unset,
     /// card links draw as plain links that do nothing.</summary>
     public static Func<string, bool>? OpenCard { get; set; }
+
+    /// <summary>Opens a web or mail link, or a picture, the way the desktop does: the window sets it to its shell
+    /// (WOR-0496), like the callbacks beside it; nothing opens until it is set.</summary>
+    public static Func<string, bool>? OpenExternal { get; set; }
     /// <summary>Set by the app (WOR-0287): open an agent on the Agents page by its id (agent:0dc007b269), false when no
     /// project has it. Unset, agent links draw as plain links that do nothing.</summary>
     public static Func<string, bool>? OpenAgent { get; set; }
@@ -186,11 +190,7 @@ public sealed class MarkdownView : StackPanel
         catch (Exception) { return null; }
     }
 
-    static void Shell(string target)
-    {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception) { }
-    }
+    static void Shell(string target) => OpenExternal?.Invoke(target);
 
     Control CodeBlock(string text)
     {
@@ -303,8 +303,7 @@ public sealed class MarkdownView : StackPanel
         if (AgentLinks.IdOf(target) is { } agent) { OpenAgent?.Invoke(agent); return; }
         if (LinkClicked is not null) { LinkClicked(target); return; }
         if (OpenDoc is not null && IsDocLink(target) && OpenDoc(target)) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception) { }
+        OpenExternal?.Invoke(target);
     }
 
     /// <summary>Inline code under the pointer shows a hand and copies on a plain click (a drag still selects).

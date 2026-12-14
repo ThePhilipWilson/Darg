@@ -168,7 +168,9 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Reload();
     }
 
-    public ReportsViewModel(string folder)
+    readonly IShellOpen _shell;
+
+    public ReportsViewModel(string folder, IShellOpen shell)
     {
         Folder = folder;
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
@@ -361,8 +363,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     void Open(string target)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception e) { Status = $"Can't open {target}: {e.Message}"; }
+        if (!_shell.Open(target)) Status = $"Can't open {target}";
     }
 
     public void Dispose()

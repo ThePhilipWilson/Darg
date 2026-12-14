@@ -140,17 +140,10 @@ public static class Tools
 
     /// <summary>Start a tool's program through the desktop shell (explorer on Windows, open on macOS),
     /// so it is not a child of Darg and keeps running when Darg closes.</summary>
-    public static bool Launch(string program)
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { program }, UseShellExecute = false });
-            else if (OperatingSystem.IsMacOS()) Process.Start("open", [program]);
-            else Process.Start(new ProcessStartInfo(program) { UseShellExecute = true });
-            return true;
-        }
-        catch (Exception) { return false; }
-    }
+    public static bool Launch(IProcessStarter starter, string program) =>
+        OperatingSystem.IsWindows() ? starter.Launch(new ProcessSpec("explorer.exe", [program]))
+        : OperatingSystem.IsMacOS() ? starter.Launch(new ProcessSpec("open", [program]))
+        : starter.Launch(new ProcessSpec(program));
 }
 
 /// <summary>Connecting to a loopback port nothing listens on fails at once, as it does off Windows (WOR-0415).

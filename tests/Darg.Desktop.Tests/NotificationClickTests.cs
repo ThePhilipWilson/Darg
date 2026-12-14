@@ -44,7 +44,7 @@ public class NotificationClickTests
         File.WriteAllText(report, $"---\ncard: {card.Id}\ntitle: tidy the footer\ndate: 2026-12-05 09:00\n---\n\n## Done\n\nTidied.\n");
         LookElsewhere(app);
 
-        Notifier.Click(note);
+        app.Toasts.Click(note);
 
         await app.Until(() => app.Project.Section == Section.Reports && app.Project.Reports.Selected?.Report.Card == card.Id, "the card's report to open");
         Assert.Null(app.Main.Setup);
@@ -61,7 +61,7 @@ public class NotificationClickTests
         foreach (var f in Directory.GetFiles(app.Project.Reports!.Folder, $"*{card.Id}*")) File.Delete(f); // whatever the fake wrote
         LookElsewhere(app);
 
-        Notifier.Click(note);
+        app.Toasts.Click(note);
 
         await app.Until(() => app.Project.Section == Section.Board && app.Board.Editor?.CardId == card.Id, "the card's panel to open");
         Assert.Null(app.Main.Setup);
@@ -76,7 +76,7 @@ public class NotificationClickTests
         await app.Until(() => agent.State == AgentState.Idle, "the turn to end");
         LookElsewhere(app);
 
-        Notifier.Click(new Notifier.Notification("proj", agent.Id, "hello: has a question", "Proj", "", NeedsYou: true));
+        app.Toasts.Click(new Notifier.Notification("proj", agent.Id, "hello: has a question", "Proj", "", NeedsYou: true));
 
         await app.Until(() => app.Project.Section == Section.Agents && app.Agents.Selected == agent, "the agent to open");
         Assert.Null(app.Main.Setup);
@@ -89,7 +89,7 @@ public class NotificationClickTests
         await app.Start();
         LookElsewhere(app);
 
-        Notifier.Click(new Notifier.Notification("proj", "no-such-agent", "x: finished", "Proj", ""));
+        app.Toasts.Click(new Notifier.Notification("proj", "no-such-agent", "x: finished", "Proj", ""));
 
         await app.Until(() => app.Project.Section == Section.Agents, "the Agents section to open");
         Assert.Null(app.Main.Setup);
@@ -103,7 +103,7 @@ public class NotificationClickTests
         await app.Start();
         LookElsewhere(app);
 
-        Notifier.Click(new Notifier.Notification("proj", MainViewModel.CardPrefix + card.Id, "needs your decision", "Proj", "", NeedsYou: true));
+        app.Toasts.Click(new Notifier.Notification("proj", MainViewModel.CardPrefix + card.Id, "needs your decision", "Proj", "", NeedsYou: true));
 
         await app.Until(() => app.Project.Section == Section.Board && app.Board.Editor?.CardId == card.Id, "the card's panel to open");
         Assert.Null(app.Main.Setup);
@@ -115,7 +115,7 @@ public class NotificationClickTests
         using var app = DargApp.Make();
         var card = app.Card("voice mode", BoardStore.AttentionName);
         // Windows starts Darg for a toast clicked while it was closed, and reports the click before any window
-        Notifier.Click(new Notifier.Notification("proj", MainViewModel.CardPrefix + card.Id, "needs your decision", "Proj", "", NeedsYou: true));
+        app.Toasts.Click(new Notifier.Notification("proj", MainViewModel.CardPrefix + card.Id, "needs your decision", "Proj", "", NeedsYou: true));
 
         await app.Start();
 

@@ -8,7 +8,7 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>The Context section (WOR-0145): the instructions (CLAUDE.md files), memory and Darg's own additions a new agent in
 /// this project starts with, each readable here; Open sends a file to the app markdown files open in. And the MCP servers its
 /// agents start (WOR-0208), a tick each, saved in instance.json as the project's <c>mcp</c>.</summary>
-public partial class ContextViewModel(ProjectConfig project) : ObservableObject
+public partial class ContextViewModel(ProjectConfig project, IShellOpen shell) : ObservableObject
 {
     public ObservableCollection<ContextItem> Items { get; } = [];
     [ObservableProperty] public partial ContextItem? Selected { get; set; }
@@ -84,8 +84,7 @@ public partial class ContextViewModel(ProjectConfig project) : ObservableObject
     void Open()
     {
         if (Selected is not { Path.Length: > 0 } s) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(s.Path) { UseShellExecute = true }); }
-        catch (Exception e) { Status = $"Can't open {s.Path}: {e.Message}"; }
+        if (!shell.Open(s.Path)) Status = $"Can't open {s.Path}";
     }
 }
 

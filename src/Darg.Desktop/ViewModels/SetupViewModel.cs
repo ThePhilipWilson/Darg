@@ -357,7 +357,7 @@ public partial class ProjectSetup : ObservableObject
         foreach (var f in Core.Projects.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();
         RemoveCommand = new RelayCommand(() => _setup.Remove(this));
-        OpenProjectFileCommand = new RelayCommand(() => { if (Place.File is { } f) AgentsViewModel.OpenInShell(f); });
+        OpenProjectFileCommand = new RelayCommand(() => { if (Place.File is { } f) _setup.Main.Shell.Open(f); });
         RemoveEverywhereCommand = new RelayCommand(() => _setup.Remove(this, everywhere: true));
         _opened = JsonSerializer.Serialize(ToConfig());
     }

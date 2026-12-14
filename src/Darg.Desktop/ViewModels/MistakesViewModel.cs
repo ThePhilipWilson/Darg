@@ -23,7 +23,9 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty] public partial bool HasEntries { get; set; }
 
-    public MistakesViewModel(string file, string projectName)
+    readonly IShellOpen _shell;
+
+    public MistakesViewModel(string file, string projectName, IShellOpen shell)
     {
         File = file;
         _projectName = projectName;
@@ -80,7 +82,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         try
         {
             MistakeLog.Ensure(File, _projectName);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(File) { UseShellExecute = true });
+            if (!_shell.Open(File)) Status = $"Can't open {File}";
         }
         catch (Exception e) { Status = $"Can't open {File}: {e.Message}"; }
     }

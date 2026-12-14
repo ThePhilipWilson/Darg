@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Darg.Core;
+using Darg.Core.Tests;
 using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
@@ -30,7 +31,7 @@ public class RestartHeaderTests
     public async Task The_installed_copy_says_so_and_shows_changes_landing_in_its_repo_without_the_menu()
     {
         var (install, _, src) = Installed();
-        var vm = new RestartViewModel(() => [], () => { }, install);
+        var vm = new RestartViewModel(() => [], () => { }, new FakeProcessStarter(), install);
 
         Assert.Equal("installed", vm.CopyName);
         Assert.Equal("⟳ installed", vm.HeaderLabel);
@@ -52,13 +53,13 @@ public class RestartHeaderTests
     public void A_live_copy_and_a_debug_copy_are_named_too()
     {
         var (install, _, _) = Installed();
-        var live = new RestartViewModel(() => [], () => { }, install, new LiveCopy(install, "main", "live.ps1", null));
+        var live = new RestartViewModel(() => [], () => { }, new FakeProcessStarter(), install, new LiveCopy(install, "main", "live.ps1", null));
         Assert.Equal("live", live.CopyName);
         Assert.StartsWith("⟳ live", live.HeaderLabel);
 
         var bare = Path.Combine(Path.GetTempPath(), "darg-restart-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(bare);
-        var debug = new RestartViewModel(() => [], () => { }, bare);
+        var debug = new RestartViewModel(() => [], () => { }, new FakeProcessStarter(), bare);
         Assert.Equal("debug", debug.CopyName);
         Assert.Equal("⟳ debug", debug.HeaderLabel);
         Assert.Contains("doesn't hot reload", debug.HeaderTip);
@@ -68,7 +69,7 @@ public class RestartHeaderTests
     public void A_restart_with_agents_mid_turn_says_work_agents_carry_on()
     {
         var (install, _, _) = Installed();
-        var vm = new RestartViewModel(() => ["\"RS-0001 work\""], () => { }, install);
+        var vm = new RestartViewModel(() => ["\"RS-0001 work\""], () => { }, new FakeProcessStarter(), install);
         vm.Refresh();
         Assert.Contains("carry on by themselves", vm.Warning);
     }
@@ -101,7 +102,7 @@ public class RestartHeaderTests
             return Task.FromResult<string?>(null);
         }
         var setup = new RestartViewModel.RebuildSetup(() => install, log, 60, _ => open, Build);
-        var vm = new RestartViewModel(() => [], () => { }, install, new LiveCopy(install, "main", "live.ps1", null), setup);
+        var vm = new RestartViewModel(() => [], () => { }, new FakeProcessStarter(), install, new LiveCopy(install, "main", "live.ps1", null), setup);
 
         Assert.True(vm.RebuildsInstalled);
         Assert.Contains("every hour", vm.RebuildNote);
@@ -132,11 +133,11 @@ public class RestartHeaderTests
         Assert.Equal(2, InstalledRebuild.Read(log).Count);
 
         // a live copy started again (dotnet watch restarts it) reads the last rebuild back from the log
-        var again = new RestartViewModel(() => [], () => { }, install, new LiveCopy(install, "main", "live.ps1", null), setup);
+        var again = new RestartViewModel(() => [], () => { }, new FakeProcessStarter(), install, new LiveCopy(install, "main", "live.ps1", null), setup);
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, again.LastRebuilt?.Outcome);
         Assert.Contains(": rebuilt", again.RebuildNote);
 
         // the installed and debug copies don't rebuild anything
-        Assert.False(new RestartViewModel(() => [], () => { }, install).RebuildsInstalled);
+        Assert.False(new RestartViewModel(() => [], () => { }, new FakeProcessStarter(), install).RebuildsInstalled);
     }
 }

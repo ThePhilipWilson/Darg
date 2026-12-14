@@ -185,7 +185,7 @@ public class PlanCommitTests
         page.Cards.Single(c => c.Title == "Pairing in the app").Ticked = false;
         await Committed("unticking a row");
         Assert.Equal(["Pairing in the app"], PlanDoc.Load(phone).Unticked);
-        var fresh = new DesignViewModel(app.Project.Config, design);
+        var fresh = new DesignViewModel(app.Project.Config, design, app.Shell);
         fresh.Reload();
         await app.Until(() => fresh.Loaded, "a fresh Design section's plans read");
         Show(fresh, "phone");

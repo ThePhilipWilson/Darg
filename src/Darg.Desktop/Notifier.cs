@@ -1,41 +1,16 @@
+using Darg.Core;
+
 namespace Darg.Desktop;
 
 /// <summary>OS notifications that lead somewhere: each carries the project and agent it is about (and the card, when the
-/// agent works one), and clicking it raises <see cref="Opened"/> with them, so the app opens that agent rather than a list,
-/// or the card's report or the card once the agent is gone (WOR-0308).
-/// Windows: toasts (Action Center), which also reopen the app if it has been closed. Elsewhere: not
-/// yet (the tab badge still shows), to do with macOS's UserNotifications.</summary>
+/// agent works one), and clicking it raises <see cref="IToasts.Opened"/> with them, so the app opens that agent rather than
+/// a list, or the card's report or the card once the agent is gone (WOR-0308). The thing that shows them is
+/// <see cref="IToasts"/>; this holds what a notification is.</summary>
 public static class Notifier
 {
-    static readonly object Gate = new();
-    static Action<Notification>? _opened;
-    static Notification? _pending;
-
-    /// <summary>A notification the person clicked. Raised off the UI thread. A click that came before anything listened
-    /// (Windows starts Darg for a toast clicked while it was closed, and says so before the window exists) is kept and
-    /// handed to the first handler added, so it isn't lost (WOR-0308).</summary>
-    public static event Action<Notification>? Opened
-    {
-        add
-        {
-            Notification? pending;
-            lock (Gate) { _opened += value; pending = _pending; _pending = null; }
-            if (pending is not null) value?.Invoke(pending);
-        }
-        remove { lock (Gate) _opened -= value; }
-    }
-
     /// <summary>A notification as shown. NeedsYou: it waits on the person's answer, and says so (WOR-0163). CardId: the
     /// card its agent works, so a click still leads somewhere once the agent is forgotten (WOR-0308).</summary>
     public sealed record Notification(string ProjectId, string AgentId, string Title, string AgentName, string Detail, bool NeedsYou = false, string? CardId = null);
-
-    /// <summary>The person clicked this notification: what a toast's activation does, and what a test does in its place.</summary>
-    public static void Click(Notification n)
-    {
-        Action<Notification>? handlers;
-        lock (Gate) { handlers = _opened; if (handlers is null) _pending = n; }
-        handlers?.Invoke(n);
-    }
 
     /// <summary>A notification a toast's arguments describe, or null when they don't name a project and agent.</summary>
     public static Notification? FromArguments(IReadOnlyDictionary<string, string> args) =>
@@ -45,55 +20,49 @@ public static class Notifier
 
     /// <summary>The small line a toast that waits on the person's answer carries.</summary>
     public const string NeedsYouLine = "Waiting on your decision";
+}
 
-    /// <summary>When set (the integration tests set it), notifications go here instead of to the OS, and
-    /// the app's own are never cleared from Action Center.</summary>
-    public static Action<Notification>? Capture { get; set; }
-
-    public static void Init()
-    {
-#if WINDOWS
-        Microsoft.Toolkit.Uwp.Notifications.ToastNotificationManagerCompat.OnActivated += e =>
-        {
-            var args = Microsoft.Toolkit.Uwp.Notifications.ToastArguments.Parse(e.Argument);
-            if (FromArguments(args.ToDictionary(kv => kv.Key, kv => kv.Value)) is { } n) Click(n);
-        };
-#endif
-    }
+/// <summary>What the app asks of the desktop's notifications (WOR-0496): show one, clear them on exit, and hear a click.
+/// The one real adapter is <c>Adapters.WindowsToasts</c>; a test uses a fake that records what was shown.</summary>
+public interface IToasts
+{
+    /// <summary>A notification the person clicked. Raised off the UI thread. A click that came before anything listened
+    /// (Windows starts Darg for a toast clicked while it was closed, and says so before the window exists) is kept and
+    /// handed to the first handler added, so it isn't lost (WOR-0308).</summary>
+    event Action<Notifier.Notification>? Opened;
 
     /// <summary>A toast: "Alpha: has a question" over the agent's name, then the detail; one that waits on
-    /// the person's answer (<paramref name="needsYou"/>) carries <see cref="NeedsYouLine"/> beneath.</summary>
-    public static void Show(string projectId, string agentId, string title, string agentName, string detail, bool needsYou = false, string? cardId = null)
-    {
-        if (Capture is { } capture) { capture(new Notification(projectId, agentId, title, agentName, detail, needsYou, cardId)); return; }
-#if WINDOWS
-        // off the UI thread: a toast takes about 100 ms to show, and five agents finishing together froze the window (WOR-0076)
-        Task.Run(() =>
-        {
-            try
-            {
-                var toast = new Microsoft.Toolkit.Uwp.Notifications.ToastContentBuilder()
-                    .AddArgument("project", projectId)
-                    .AddArgument("agent", agentId);
-                if (!string.IsNullOrEmpty(cardId)) toast.AddArgument("card", cardId);
-                toast
-                    .AddText(title)
-                    .AddText(agentName)
-                    .AddText(detail.Length > 120 ? detail[..120] + "…" : detail);
-                if (needsYou) toast.AddAttributionText("● " + NeedsYouLine);
-                toast.Show();
-            }
-            catch (Exception) { /* notifications off or unavailable: the tab badge still shows */ }
-        });
-#endif
-    }
+    /// the person's answer (<paramref name="needsYou"/>) carries <see cref="Notifier.NeedsYouLine"/> beneath.</summary>
+    void Show(string projectId, string agentId, string title, string agentName, string detail, bool needsYou = false, string? cardId = null);
 
     /// <summary>Clear this app's notifications from Action Center (on exit, so stale ones don't linger).</summary>
-    public static void Clear()
+    void Clear();
+}
+
+/// <summary>Click delivery shared by every <see cref="IToasts"/>: handlers, and the one click that came before any.</summary>
+public sealed class ToastClicks
+{
+    readonly object _gate = new();
+    Action<Notifier.Notification>? _opened;
+    Notifier.Notification? _pending;
+
+    public void Add(Action<Notifier.Notification> handler)
     {
-        if (Capture is not null) return;
-#if WINDOWS
-        try { Microsoft.Toolkit.Uwp.Notifications.ToastNotificationManagerCompat.History.Clear(); } catch (Exception) { }
-#endif
+        Notifier.Notification? pending;
+        lock (_gate) { _opened += handler; pending = _pending; _pending = null; }
+        if (pending is not null) handler(pending);
+    }
+
+    public void Remove(Action<Notifier.Notification> handler) { lock (_gate) _opened -= handler; }
+
+    /// <summary>The person clicked this notification.</summary>
+    public void Click(Notifier.Notification n)
+    {
+        Action<Notifier.Notification>? handlers;
+        lock (_gate) { handlers = _opened; if (handlers is null) _pending = n; }
+        handlers?.Invoke(n);
     }
 }
+
+/// <summary>The outside systems the desktop app is built on, made once at the root (Program, a test) and handed down.</summary>
+public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts);

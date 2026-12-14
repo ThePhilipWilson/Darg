@@ -16,5 +16,5 @@ public partial class GitHubView : UserControl
         md.LinkClicked += Browse;
     }
 
-    static void Browse(string link) => GitHubViewModel.Browse(link);
+    void Browse(string link) => (DataContext as GitHubViewModel)?.Browse(link);
 }

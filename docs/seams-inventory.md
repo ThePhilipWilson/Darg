@@ -17,7 +17,7 @@ Source files with at least one outside call: Core 114 of 156, Desktop 73 of 113 
 | Kind | Core hits (files) | Desktop hits (files) | Has a seam today |
 |---|---:|---:|---|
 | files | 907 (87) | 142 (35) | Three readers only (`DiskSpace.Reader`, `MachineLoad.Reader`, `MemoryCharge.Reader`) and four log-file paths (`AgentTimings`, `Perf`, `Stalls`, `InstalledRebuild`). Everything else is real files; tests use real temp folders. |
-| process | 92 (24) | 39 (17) | `GitRunner.UseGit` and `SyncRound.UseGit` (git only), `Agent.LeftBehind` (what to kill), `AgentsViewModel.OpenInShell`. Claude and gh are swapped by environment variable to a fake program. 17 `UseShellExecute` opens in Desktop have no seam. |
+| process | 92 (24) | 39 (17) | `GitRunner.UseGit` and `SyncRound.UseGit` (git only), `Agent.LeftBehind` (what to kill), `AgentsViewModel.OpenInShell`. Claude and gh are swapped by environment variable to a fake program. The 17 `UseShellExecute` opens in Desktop and Core are behind `IShellOpen` (WOR-0496). |
 | clock and timers | 142 (48) | 185 (48) | One: `AgentsViewModel.ResetClock`. Timers are real everywhere; tests poll with `Until` and shorten intervals through `DARG_*` variables read at start. |
 | network | 43 (6) | 1 (1) | `RemoteHost.PortOverride`; the artifact server takes any free port; ntfy is faked by a real local server (`FakeNtfy`). |
 | environment | 80 (30) | 17 (10) | `UserHome` is the one door for `~/.claude`; `DARG_HOME` / `DARG_INSTANCE` pick the instance. `Sandbox` sets and clears variables for the whole test process. |
@@ -25,7 +25,7 @@ Source files with at least one outside call: Core 114 of 156, Desktop 73 of 113 
 | gh / glab | 32 (6) | 2 (1) | `GitHub.UseGh` (async-local) and `GH_PATH`. `GitLab` has neither. |
 | claude | 12 (7) | 3 (2) | `CLAUDE_PATH` points at `tools/perf/fake_claude.py`; no interface. |
 | file watchers | 2 (1) | 26 (11) | None. |
-| UI dispatcher | 1 (1) | 244 (57) | None; `Notifier.Capture` covers toasts only. |
+| UI dispatcher | 1 (1) | 244 (57) | None; toasts are behind `IToasts` (WOR-0496). |
 | other features (fan-out) | see column in the tables | | Types of another source file referenced; the highest are `AgentsViewModel` (88 other files), `MainViewModel` (79), `BoardViewModel` (47), `MainViewModel.Api` (46), `MascotViewModel` (37) in Desktop and `SyncRound` (28), `AgentStore` (23), `Agent` (20), `Instance` (20) in Core. |
 
 **Interfaces that exist** in the two source projects: `ISampleSource` (dictation audio, `Views/Dictation.cs`), `IPictureTarget` (`ViewModels/PictureAttachments.cs`), `IPending` (a marker, `AgentsViewModel.cs`). `Darg.Mobile` has `IVoiceInput` and `IPolled`. None stands in for an outside system except `ISampleSource`. Every other seam is a static member or an environment variable.
@@ -63,12 +63,10 @@ Wrappers over those: `SettingsRepo.Git` / `GitAs` call `CardTravel`, and add the
 | `MachineLoad.Reader` | `MachineLoad.cs` | process-wide static | disk and memory load | `Sandbox` |
 | `AgentsViewModel.DiskPaths` | `AgentsViewModel.cs` | process-wide static | which folders count for disk | `AgentCapTests` (Desktop) |
 | `AgentsViewModel.ResetClock` | `AgentsViewModel.cs` | process-wide static | the clock for usage resets | `AutoContinueTests`, `QueueTests` |
-| `AgentsViewModel.OpenInShell` | `AgentsViewModel.cs` | process-wide static | opening a path | `SetupSplitTests`, `SyncedSettingsTests` |
 | `Agent.LeftBehind` | `Agent.cs` | process-wide static | which leftover processes to end | `ChildProcessesTests`, `AgentCleanupTests` |
 | `ChildProcesses.Reading` / `StrayLooked` | `ChildProcesses.cs` | internal static | process table | `ChildProcessesTests` |
 | `AgentTimings.LogFile`, `Perf`, `Stalls`, `InstalledRebuild` log paths | each | process-wide static | log file location | `PerfTests`, `StallTests`, `ProcessIoTests`, `Sandbox` |
 | `AgentStore.OnRead`, `BeforeWrite`, `BeforeDelete`, `OnTokens`, `BeforeAttempt` | `AgentStore.cs` | internal static | observe or interrupt a save | `AgentStoreTests` (`AgentStoreHooks`) |
-| `Notifier.Capture` | `Notifier.cs` (Desktop) | process-wide static | toasts | `Sandbox` |
 | `RemoteHost.PortOverride` | `PhoneViewModel.cs` | process-wide static | port | `Sandbox` |
 | `Dictation.SourceFactory`, `AfterLoad` | `Views/Dictation.cs` | process-wide static | audio source | `DictationTests` |
 | `BoardViewModel.CategorySuggest` | `BoardViewModel.States.cs` | process-wide static | Haiku category pick | `InboxStartTests` |
@@ -620,7 +618,7 @@ Views and App files that only draw, bind or handle input are not in the table (n
 | `RunningOnTests`  | 5 | AgentStore | fakeclaude, files, network, clock | HoldTurns |
 | `RunningPipTests`  | 1 | CardViewModel (running pip) | fakeclaude, clock |  |
 | `SameIdTests`  | 2 | SameId | files, clock |  |
-| `Sandbox`  | helper | Root | git, gh, fakeclaude, files, process, clock | DiskSpace.Reader,LogFile,MemoryCharge.Reader,Notifier.Capture,PortOverride |
+| `Sandbox`  | helper | Root | git, gh, fakeclaude, files, process, clock | DiskSpace.Reader,LogFile,MemoryCharge.Reader,PortOverride |
 | `SandboxTests`  | 6 | PerfLog | git, clock | LogFile |
 | `SavedCommandOsTests`  | 1 | SavedCommand | files |  |
 | `SecondMachineTests`  | 1 | ProjectFile (second machine) | files, clock |  |
@@ -628,7 +626,7 @@ Views and App files that only draw, bind or handle input are not in the table (n
 | `SessionCarryTests`  | 2 | SessionCarry | fakeclaude, files, clock |  |
 | `SettingsRepoTests`  | 2 | SettingsRepo | git, gh, fakeclaude, files | StandIn |
 | `SettingsSyncAppTests`  | 1 | SettingsSync | git, gh, fakeclaude, files, clock |  |
-| `SetupSplitTests`  | 4 | Place | files | OpenInShell |
+| `SetupSplitTests`  | 4 | Place | files, shell open (`FakeShellOpen`) |
 | `SmokeTests`  | 2 | MainWindow smoke |  |  |
 | `StallStackTests`  | 1 | StallWatch/UiStacks | files, clock | LogFile |
 | `StoryCardsTests`  | 1 | StoryCards |  |  |
@@ -636,7 +634,7 @@ Views and App files that only draw, bind or handle input are not in the table (n
 | `SyncApiTests`  | 4 | API sync | git, files, clock |  |
 | `SyncedLiveTests`  | 3 | SyncedWatch | files, network, clock |  |
 | `SyncedProjectsAppTests`  | 1 | SyncedProjects | git, files, clock |  |
-| `SyncedSettingsTests`  | 2 | AgentsViewModel | files | OpenInShell |
+| `SyncedSettingsTests`  | 2 | AgentsViewModel | files, shell open (`FakeShellOpen`) | |
 | `SyncLineTests`  | 8 | SyncLine | git, files, clock |  |
 | `SyncNowTests`  | 4 | SyncNow | git, fakeclaude, files, clock | HoldTurns |
 | `SyncPanelTests`  | 2 | Sync panel | git, files, clock |  |
@@ -700,7 +698,7 @@ Counts are **candidate tests**: tests in files that use the system today and tha
 | 3 | **`IAgentProcess`** (or `IAgentSession`) in place of `CLAUDE_PATH` and a python process per agent | `Agent.cs` start and stdin/stdout, `Haiku.Ask`, `SpareSession` | about 300 of the 335 Desktop tests that start fake claude (board, queue, decision, report, flow and cap rules that only need an agent to report states) | about 35 (`AgentSession`, `StreamParser`, `ResumeFallback`, `DiedOnStart`, `PipeThread`, `SharedConsole`, one per start path) | The biggest drop. Cost is high: `AgentViewModel` takes a process-shaped session today (event stream, stdin queue, `SessionExited`) |
 | 4 | **`IUiThread`** (dispatcher post/invoke) and a window-less view-model host | `Dispatcher.UIThread` in `MainViewModel` (45), `AgentsViewModel` (16), the API (11), views (244 hits, 57 files) | about 155 of the 173 Desktop tests that need only the window and no outside system (66 files) | about 18 (layout and screenshot tests: `Transcript`, `TitleBar`, `Smoke`, `Leak`, `HeaderHover`, `ColumnWidth`, `LabelRow`) | Lets seam 3's tests run without Skia and a `MainWindow` per test. Large; do after 2 and 3 show what is left |
 | 5 | **`IFileWatch`** | 28 `FileSystemWatcher` uses in 12 files (11 Desktop) | about 30 (`ColumnSort` 8, `CardFileCache` 5, `McpServers` 9, `SyncedWatch` 3, `OffThreadReload`, `CardRenumber` watcher parts) | about 5 | Watcher tests poll for an event; a manual event source makes them synchronous |
-| 6 | **`IShellOpen`** and one process starter for the 17 `UseShellExecute` opens and `Tools`, `Updater`, `Shells`, `ClaudeDraw`, `Preview`, `Plugins` | `Process.Start(... UseShellExecute = true)` in 13 view models and views; only `OpenInShell` is hooked | 0 dropped, about 17 handlers untestable today become testable | | Cheap, and stops a click test opening Explorer or a browser |
+| 6 | **`IShellOpen`** and one process starter for the 17 `UseShellExecute` opens and `Tools`, `Updater`, `Shells`, `ClaudeDraw`, `Preview`, `Plugins` | `Process.Start(... UseShellExecute = true)` in 13 view models and views; only `OpenInShell` is hooked | 0 dropped, about 17 handlers untestable today become testable | | Cheap, and stops a click test opening Explorer or a browser. **Done in WOR-0496:** every `UseShellExecute` open (`IShellOpen`, `Adapters/SystemShellOpen`, `FakeShellOpen`), the fire-and-forget starts of `Tools.Launch`, `ClaudeDraw.Start` and `Updater.StartHelper` (`IProcessStarter`, `Adapters/SystemProcessStarter`, `FakeProcessStarter`) and toasts (`IToasts`, `Adapters/WindowsToasts`, `FakeToasts`; `Notifier.Capture` and `OpenInShell` gone). **Left:** the processes whose output or life Darg follows (`Preview`'s dev server, `Plugins`' runner, `Updater.Build`, `Shells`' wsl listing, `CloseWitness`) |
 | 7 | **gh and network** (`IGitHub`, port and listener factory) | `GitHub.UseGh`, `GH_PATH`, `GitLab`, `RemoteServer`, `ArtifactServer`, `Push` | about 25 of the 29 gh tests (Desktop `GitHubPageTests` 6, `LeakTests`, `SecondMachine`…) and about 10 of the 67 network tests | about 40 | Small and already hooked; do when seam 1 shows the shape |
 | 8 | **`IEnvironment`** for `DARG_*`, `CLAUDE_*` and the instance paths (`UserHome`, `Instance`) | 33 variable names read from 30 files | 0 dropped; removes the "a test clears DARG_ variables mid-run" class of flake | | Do last: `Sandbox` handles it today |
 | - | **Files: do not abstract** | `File.*` 907 + 142 hits | none | | 265 test files use real temp folders and that is the right level for file formats (Core 71 files / 577 tests use nothing else). The cost is the disk, not the code: the existing note on a RAM sandbox is the lever |

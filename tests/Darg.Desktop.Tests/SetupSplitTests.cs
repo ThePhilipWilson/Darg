@@ -104,10 +104,6 @@ public class SetupSplitTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var opened = new List<string>();
-        var was = AgentsViewModel.OpenInShell;
-        AgentsViewModel.OpenInShell = opened.Add;
-        try
         {
             app.Main.OpenSetupCommand.Execute(null);
             var p = app.Main.Setup!.Selected!;
@@ -122,7 +118,7 @@ public class SetupSplitTests
             p = app.Main.Setup!.Selected!;
             Assert.Equal(ProjectFilePath(app), p.Place.File);
             p.OpenProjectFileCommand.Execute(null);
-            Assert.Equal([ProjectFilePath(app)], opened);
+            Assert.Equal([ProjectFilePath(app)], app.Shell.Opened);
 
             // no repo here: everything stays in instance.json, and the line says so
             p.ReposText = Path.Combine(app.Folder, "nowhere");
@@ -130,6 +126,5 @@ public class SetupSplitTests
             Assert.Null(p.Place.File);
             Assert.Contains("instance.json", p.Place.Line);
         }
-        finally { AgentsViewModel.OpenInShell = was; }
     }
 }

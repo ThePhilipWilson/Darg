@@ -17,9 +17,6 @@ public class SyncedSettingsTests
         Directory.CreateDirectory(Path.Combine(app.Home, "flows"));
         File.WriteAllText(Path.Combine(app.Home, "flows", "solo.md"), "# Solo\n\nMax rounds: 1\n\n## Builder\nBuild what the task says.\n");
         var synced = SyncedFolder.Path(app.Home);
-        var opened = new List<string>();
-        var open = AgentsViewModel.OpenInShell;
-        AgentsViewModel.OpenInShell = opened.Add;
         await app.Start();
         try
         {
@@ -45,8 +42,8 @@ public class SyncedSettingsTests
 
             // ✎ Profiles opens the moved file
             app.Agents.EditProfilesCommand.Execute(null);
-            Assert.Equal(Path.Combine(synced, "profiles.md"), Assert.Single(opened));
-            Assert.StartsWith("## Kept", File.ReadAllText(opened[0]));
+            Assert.Equal(Path.Combine(synced, "profiles.md"), Assert.Single(app.Shell.Opened));
+            Assert.StartsWith("## Kept", File.ReadAllText(app.Shell.Opened[0]));
 
             // the Flows list: the moved flow, the starters written beside it, and a new one dropped into synced/flows
             Assert.Contains(app.Agents.Flows, f => f.Name == "Solo" && f.File == Path.Combine(synced, "flows", "solo.md"));
@@ -58,7 +55,6 @@ public class SyncedSettingsTests
         }
         finally
         {
-            AgentsViewModel.OpenInShell = open;
             TokenSaver.Set(false, app.Home);
             ThemeManager.Apply(Themes.Dark);
         }

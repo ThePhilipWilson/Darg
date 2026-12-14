@@ -11,6 +11,7 @@ namespace Darg.Desktop.ViewModels;
 public partial class RestartViewModel : ObservableObject
 {
     readonly Func<IReadOnlyList<string>> _busyAgents;
+    readonly IProcessStarter _processes;
     readonly Action _saveAll;
 
     /// <summary>What runs before restarting, once everything is saved (AUT-0005: each synced <c>.darg</c> committed and
@@ -96,9 +97,10 @@ public partial class RestartViewModel : ObservableObject
     /// <param name="live">This copy as a live one (tests; else read from the environment tools/live.ps1 sets).</param>
     /// <param name="rebuild">How a live copy rebuilds the installed one (tests; else the installed copy found, settings.json's
     /// interval and the instance's log, WOR-0260).</param>
-    public RestartViewModel(Func<IReadOnlyList<string>> busyAgents, Action saveAll, string? install = null, LiveCopy? live = null,
+    public RestartViewModel(Func<IReadOnlyList<string>> busyAgents, Action saveAll, IProcessStarter processes, string? install = null, LiveCopy? live = null,
         RebuildSetup? rebuild = null)
     {
+        _processes = processes;
         _busyAgents = busyAgents;
         _saveAll = saveAll;
         _install = install ?? Updater.InstallFolder;
@@ -298,7 +300,7 @@ public partial class RestartViewModel : ObservableObject
             // a live copy restarts through live.ps1, so it comes back under dotnet watch
             var script = Live is { } live ? live.HelperScript(Environment.ProcessId)
                 : Updater.HelperScript(Environment.ProcessId, exe, args, staging, _install, FailedFile);
-            Updater.StartHelper(script, HelperFile);
+            Updater.StartHelper(_processes, script, HelperFile);
         }
         catch (Exception e)
         {

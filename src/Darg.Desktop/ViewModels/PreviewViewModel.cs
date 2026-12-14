@@ -8,7 +8,7 @@ namespace Darg.Desktop.ViewModels;
 
 /// <summary>The project's site, live: the dev server started (or found already running) and its pages
 /// shown in a browser inside Darg. Edits the server hot-reloads show as they land.</summary>
-public partial class PreviewViewModel(PreviewConfig config) : ObservableObject
+public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell) : ObservableObject
 {
     public PreviewConfig Config { get; } = config;
     DevServer? _server;
@@ -100,7 +100,7 @@ public partial class PreviewViewModel(PreviewConfig config) : ObservableObject
     void OpenInBrowser()
     {
         var url = Page?.ToString() ?? Address;
-        if (url.Length > 0) try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception) { }
+        if (url.Length > 0) shell.Open(url);
     }
 
     public void Close() { _server?.Dispose(); _server = null; }

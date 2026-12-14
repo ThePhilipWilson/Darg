@@ -220,8 +220,7 @@ public partial class HomeViewModel : ObservableObject
 
     void Shell(string target)
     {
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception e) { Status = $"Couldn't open {target}: {e.Message}"; }
+        if (!_project.Shell.Open(target)) Status = $"Couldn't open {target}";
     }
 }
 

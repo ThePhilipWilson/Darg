@@ -30,12 +30,16 @@ public partial class MainWindow : Window
     readonly ViewModels.MainViewModel _vm;
     Views.StickToBottom? _follow;
 
-    public MainWindow()
+    readonly IToasts _toasts;
+
+    public MainWindow(DesktopSeams seams)
     {
         InitializeComponent();
-        var vm = _vm = new ViewModels.MainViewModel();
+        _toasts = seams.Toasts;
+        var vm = _vm = new ViewModels.MainViewModel(seams);
         DataContext = vm;
         // card links in any transcript or doc open the card (WOR-0158)
+        Views.MarkdownView.OpenExternal = vm.Shell.Open;
         Views.MarkdownView.OpenCard = vm.OpenCardLink;
         Views.MarkdownView.OpenAgent = vm.OpenAgentLink; // agent links open the agent on the Agents page (WOR-0287)
         Views.MarkdownView.OpenDoc = vm.OpenDocLink; // md links in transcripts open in Docs (WOR-0192)
@@ -69,10 +73,11 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             vm.Mascot.Close(); // Fettle's spare session (WOR-0235)
-            Notifier.Clear();
+            _toasts.Clear();
             // nothing static keeps this window once it's closed (WOR-0226)
             vm.Unhook();
             if (Views.MarkdownView.OpenCard?.Target == vm) Views.MarkdownView.OpenCard = null;
+            if (Views.MarkdownView.OpenExternal?.Target == vm.Shell) Views.MarkdownView.OpenExternal = null;
             if (Views.MarkdownView.OpenAgent?.Target == vm) Views.MarkdownView.OpenAgent = null;
             if (Views.MarkdownView.OpenDoc?.Target == vm) Views.MarkdownView.OpenDoc = null;
             if (Views.MarkdownView.FindFile?.Target == vm) Views.MarkdownView.FindFile = null;

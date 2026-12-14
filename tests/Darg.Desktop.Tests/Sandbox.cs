@@ -123,7 +123,6 @@ public static class Sandbox
         Darg.Desktop.ViewModels.MascotViewModel.SpareAfter = null;
 
         ChildProcesses.TieToThisProcess(); // fake agents die with the test run, as real ones die with the app
-        Notifier.Capture = n => { lock (Notifications) Notifications.Add(n); };
         // the drive's free space (WOR-0278) as plenty unless a test sets its own: the real disk running low took the footer
         // in every test, failing those that read it, and would hold every agent under 5 GB (WOR-0275)
         DiskSpace.Reader = _ => 500 * DiskSpace.Gb;

@@ -15,7 +15,7 @@ public enum HubTab { Overview, Actions, Pulls, Issues, Commits, Branches, Releas
 /// diff, a release's notes and assets. Overview lists what's worth a look across them, each opening in its
 /// own tab, and says why the default branch is failing if it is. GitLab repos fill
 /// the tabs they have. Issues, pull requests and failed runs can become cards.</summary>
-public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder) : ObservableObject
+public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell) : ObservableObject
 {
     bool _loaded;
     int _picking;
@@ -183,7 +183,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         var target = row.Target ?? row;
         if (row.Kind == HubKind.Notice && row.Target is null)
         {
-            Detail = new HubDetailView(new HubDetail(row.Title, row.Meta, repo.Repo.Url, [new HubPart("", HubPartKind.Markdown,
+            Detail = new HubDetailView(Browse, new HubDetail(row.Title, row.Meta, repo.Repo.Url, [new HubPart("", HubPartKind.Markdown,
                 "This notification is about something the page doesn't list. Open ↗ shows it on GitHub.")]));
             return;
         }
@@ -191,7 +191,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         var detail = await DetailFor(target, repo);
         if (detail is null || picking != _picking) return; // another row was picked meanwhile
         DetailStatus = detail.Error;
-        Detail = new HubDetailView(detail);
+        Detail = new HubDetailView(Browse, detail);
     }
 
     /// <summary>A row's detail, read from GitHub once and kept until Refresh; null once closed.</summary>
@@ -229,10 +229,9 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
 
     [RelayCommand] void OpenRepo() { if (Repo?.Repo.Url is { Length: > 0 } u) Browse(u); }
 
-    internal static void Browse(string url)
+    internal void Browse(string url)
     {
-        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) shell.Open(url);
     }
 
     /// <summary>The picked issue, pull request or failed run as a card on the project's inbox board; a run's
@@ -435,22 +434,22 @@ public sealed partial class HubRow(HubKind kind, string key, string tag, string 
     public HubRow As(string group) => new(Kind, Key, Tag, Title, Meta, State, Url, Item) { Target = Target, Unread = Unread, Group = group };
 }
 
-public sealed class HubDetailView(HubDetail d)
+public sealed class HubDetailView(Action<string> browse, HubDetail d)
 {
     public HubDetail Source { get; } = d;
     public string Title { get; } = d.Title;
     public string Sub { get; } = d.Sub;
     public string Url { get; } = d.Url;
-    public IReadOnlyList<HubPartView> Parts { get; } = d.Parts.Select(p => new HubPartView(p)).ToList();
+    public IReadOnlyList<HubPartView> Parts { get; } = d.Parts.Select(p => new HubPartView(browse, p)).ToList();
 }
 
 public sealed partial class HubPartView : ObservableObject
 {
     readonly HubPart _part;
-    public HubPartView(HubPart p)
+    public HubPartView(Action<string> browse, HubPart p)
     {
         _part = p;
-        Lines = (p.Lines ?? []).Select(l => new HubLineView(l)).ToList();
+        Lines = (p.Lines ?? []).Select(l => new HubLineView(browse, l)).ToList();
         Diff = p.Kind == HubPartKind.Diff ? p.Text.Split('\n').Select(l => new DiffLine(l)).ToList() : [];
     }
     public string Heading => _part.Heading;
@@ -471,7 +470,7 @@ public sealed partial class HubPartView : ObservableObject
     [RelayCommand] void ToggleLog() => WholeLog = !WholeLog;
 }
 
-public sealed class HubLineView(HubLine l)
+public sealed class HubLineView(Action<string> browse, HubLine l)
 {
     public string Tag { get; } = l.Tag;
     public string Text { get; } = l.Text;
@@ -479,7 +478,7 @@ public sealed class HubLineView(HubLine l)
     public bool Good => l.State is "success";
     public bool Bad => HubRepoView.Bad(l.State) || l.State is "changes_requested";
     public bool HasUrl => l.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-    public IRelayCommand OpenCommand { get; } = new RelayCommand(() => GitHubViewModel.Browse(l.Url));
+    public IRelayCommand OpenCommand { get; } = new RelayCommand(() => browse(l.Url));
 }
 
 public sealed class DiffLine(string text)
