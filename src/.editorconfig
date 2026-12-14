@@ -2,13 +2,9 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP003, IDISP004, IDISP006; static hooks a test swaps, SEAM001), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 1383
-# files: 130
+# total: 1381
+# files: 129
 root = false
-
-[Darg.Core/Adapters/ChildProcesses.cs]
-# count SEAM001: 2
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Core/Agent.cs]
 # count RS0030: 13

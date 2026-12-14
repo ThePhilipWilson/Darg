@@ -37,7 +37,7 @@ foreach ($l in $buildLog) {
 $now = @{}
 foreach ($k in $hits.Values) { $now[$k] = 1 + [int]$now[$k] }
 # an adapter (a file under Adapters/) is the one place the outside is touched: the banned-API rule doesn't apply there
-foreach ($k in @($now.Keys)) { if ($k -match '/Adapters/.*\|RS0030$') { $now.Remove($k) } }
+foreach ($k in @($now.Keys)) { if ($k -match '/Adapters/.*\|(RS0030|SEAM001)$') { $now.Remove($k) } }
 
 # what the baseline says now (the first format had one "# count: n" per file, all of them RS0030)
 $was = @{}

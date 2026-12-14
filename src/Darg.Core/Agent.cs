@@ -485,12 +485,12 @@ public sealed class AgentSession : IAsyncDisposable
     {
         _group = proc.WatchLeftovers(LeftBehind);
         // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
-        Pipes.Start("agent out", () => ReadLoop(proc));
-        Pipes.ReadLines(proc.Error, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
+        var errors = Pipes.ReadLines(proc.Error, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
+        Pipes.Start("agent out", () => ReadLoop(proc, errors));
     }
 
     /// <summary>Its stdout, line by line, on a thread of its own (WOR-0331).</summary>
-    void ReadLoop(IAgentProcess proc)
+    void ReadLoop(IAgentProcess proc, Task errors)
     {
         string? line;
         var said = false;
@@ -501,6 +501,9 @@ public sealed class AgentSession : IAsyncDisposable
             catch (Exception e) { Pipes.Fail("agent out", e); } // a handler's throw: reading goes on, as the pipe must
         }
         proc.WaitForExit();
+        // its stderr's last lines are on their way from a thread of their own: they are part of what the exit says. Bounded, since a
+        // program it started can hold the pipe open after it has gone
+        try { errors.Wait(TimeSpan.FromSeconds(1)); } catch (AggregateException) { }
         string err; lock (_stderr) err = _stderr.ToString();
         // WOR-0416: a claude Windows couldn't start (0xC0000142 short of memory: a code outside 0 to 255, nothing said)
         // never read the conversation, so it isn't a refused resume nor the session's end: start it again

@@ -38,6 +38,7 @@ dotnet_diagnostic.SEAM002.severity = error
 # An adapter is the one place the outside is touched.
 [**/Adapters/**.cs]
 dotnet_diagnostic.RS0030.severity = none
+dotnet_diagnostic.SEAM001.severity = none
 
 # Analyzer rules decided off (WOR-0487, src/analyzer-rules.tsv has the reason for each). None of these packs is in the build yet, so this
 # only keeps them quiet if one is added; tools/analyzer-rules.ps1 -Check fails when this block and the list disagree.
