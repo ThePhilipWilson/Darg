@@ -45,7 +45,7 @@ public class OffThreadReloadTests
         var other = app.Card("unrelated work");
         await app.Start();
         var notes = app.Project.Notes!;
-        NoteStore.Save(notes.Folder, new Note(NoteStore.NewId(), "the logo is blurry", "Loose", "yellow", [], "", ticketed.Id, ""));
+        NoteStore.Save(notes.Folder, new Note(NoteStore.NewId(), "the logo is blurry", "Loose", "yellow", [], "", ticketed.Id, ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         await app.Until(() => notes.Columns.Any(c => c.Name == NoteStore.Ticketed && c.Notes.Count == 1), "the note in Ticketed");
 
         var reads = Watch(null, notes.Folder, NoteStore.ArchiveFolder(notes.Folder), app.Boards);

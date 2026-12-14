@@ -13,7 +13,7 @@ public class ReadViewsApiTests
         using var app = DargApp.Make();
         File.WriteAllText(Path.Combine(app.Docs, "Index.md"), "# Index\n\nSee [[PLAN]].\n");
         var notes = Path.Combine(Path.GetDirectoryName(app.Boards)!, "notes");
-        NoteStore.Save(notes, new Note("20261120-0101-aaaa", "A thought", "Loose", "pink", [], "2026-11-20 01:01", ""));
+        NoteStore.Save(notes, new Note("20261120-0101-aaaa", "A thought", "Loose", "pink", [], "2026-11-20 01:01", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var reports = Directory.CreateDirectory(ReportStore.FolderFor("proj", app.Home)).FullName;
         File.WriteAllText(Path.Combine(reports, "20261120-0100-T-0001.md"),
             "---\ncard: T-0001\ntitle: Did it\nagent: x\ncommits: abc123\nrepo: r\ndate: 2026-11-20 01:00\nread: false\n---\n\n## Asked\n\nA.\n");

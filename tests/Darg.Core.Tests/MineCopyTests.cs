@@ -74,17 +74,17 @@ public sealed class MineCopyTests : IDisposable
     public void The_wall_lists_one_note_and_a_tickets_status_comes_from_the_card()
     {
         var notes = Path.Combine(_dir, "notes");
-        var n = NoteStore.Save(notes, new Note("n1", "Fettle should blink", "Loose", "yellow", [], "", ""));
+        var n = NoteStore.Save(notes, new Note("n1", "Fettle should blink", "Loose", "yellow", [], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Mine(Path.Combine(notes, n.Id + ".md"));
-        Assert.Equal(["n1"], NoteStore.List(notes).Select(x => x.Id));
-        Assert.Equal(["n1"], NoteStore.ReadWall(notes, null).Notes.Select(x => x.Id));
+        Assert.Equal(["n1"], NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(x => x.Id));
+        Assert.Equal(["n1"], NoteStore.ReadWall(notes, null, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Notes.Select(x => x.Id));
 
         var tasks = Path.Combine(_dir, "tasks");
         var board = BoardStore.CreateBoard(tasks, "Main", prefix: "WOR");
         var card = BoardStore.Create(board, "Blink");
         // this machine's copy says Completed; the card itself (the other machine's) is still in the backlog
         Mine(Path.Combine(board, "items", card.File), t => t.Replace("- **Status:** Backlog", "- **Status:** Completed"));
-        Assert.Equal("Backlog", NoteStore.TicketStatuses(tasks, [card.Id])[card.Id]);
+        Assert.Equal("Backlog", NoteStore.TicketStatuses(tasks, Darg.Core.Platform.Adapters.DiskFileStore.Instance, [card.Id])[card.Id]);
     }
 
     [Fact]

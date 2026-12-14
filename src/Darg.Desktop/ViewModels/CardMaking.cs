@@ -40,8 +40,8 @@ public sealed class CardMaking
         Run(() => BoardLayouts.Add(boardsFolder, boardName, column, title, description, labels, priority, type));
 
     /// <summary><see cref="NoteStore.MakeTicket"/>, pulled first and synced after.</summary>
-    public Task<(Note Note, Card Card)> Ticket(string notesFolder, Note note, string boardFolder) =>
-        Run(() => NoteStore.MakeTicket(notesFolder, note, boardFolder));
+    public Task<(Note Note, Card Card)> Ticket(string notesFolder, Note note, string boardFolder, IFileStore files) =>
+        Run(() => NoteStore.MakeTicket(notesFolder, note, boardFolder, files));
 
     /// <summary><see cref="PlanStore.MakeCards"/>, pulled first and synced after.</summary>
     public Task<PlanStore.MadeCards> PlanCards(string file, string boardsFolder, IFileStore files, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked) =>

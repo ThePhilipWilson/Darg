@@ -23,9 +23,8 @@ public static class NoteStore
     public const double DefaultWidth = 250, MinWidth = 160, MaxWidth = 560;
 
     /// <summary>How wide a wall column (and so its post-its) is, from wall.json's "width"; the default when absent or silly.</summary>
-    public static double ColumnWidth(string folder, IFileStore? files = null)
+    public static double ColumnWidth(string folder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         try
         {
             var path = Path.Combine(folder, "wall.json");
@@ -37,9 +36,8 @@ public static class NoteStore
     }
 
     /// <summary>Write the column width to wall.json, keeping everything else in it.</summary>
-    public static void SetColumnWidth(string folder, double width, IFileStore? files = null)
+    public static void SetColumnWidth(string folder, double width, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         files.CreateDirectory(folder);
         var path = Path.Combine(folder, "wall.json");
         JsonObject json;
@@ -49,9 +47,8 @@ public static class NoteStore
         files.WriteAllText(path, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
-    public static IReadOnlyList<string> Columns(string folder, IFileStore? files = null)
+    public static IReadOnlyList<string> Columns(string folder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var path = Path.Combine(folder, "wall.json");
         if (!files.Exists(path)) return DefaultColumns;
         var cols = (JsonNode.Parse(files.ReadAllText(path))?["columns"] as JsonArray)?.Select(c => (string?)c).OfType<string>().ToList();
@@ -60,9 +57,8 @@ public static class NoteStore
 
     /// <summary>Write the wall's columns to wall.json, keeping anything else in it. Names are checked:
     /// not empty, no repeats, never Ticketed or Archive (those follow the tickets), at least one.</summary>
-    public static void SetColumns(string folder, IReadOnlyList<string> columns, IFileStore? files = null)
+    public static void SetColumns(string folder, IReadOnlyList<string> columns, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var names = columns.Select(CleanName).ToList();
         if (names.Count == 0) throw new InvalidOperationException("The wall needs at least one column.");
         for (var i = 0; i < names.Count; i++)
@@ -90,7 +86,7 @@ public static class NoteStore
 
     /// <summary>Add a column (at the end unless <paramref name="at"/> says where), named "New column" or the
     /// next free "New column n" when no name is given. Returns its name.</summary>
-    public static string AddColumn(string folder, string? name = null, int? at = null, IFileStore? files = null)
+    public static string AddColumn(string folder, IFileStore files, string? name = null, int? at = null)
     {
         var cols = Columns(folder, files).ToList();
         if (name is null)
@@ -106,7 +102,7 @@ public static class NoteStore
 
     /// <summary>Rename a column, and every note in it (archived ones too, so they come back to the right
     /// place). A column only notes name, not on the wall yet, joins the wall under its new name.</summary>
-    public static void RenameColumn(string folder, string from, string to, IFileStore? files = null)
+    public static void RenameColumn(string folder, string from, string to, IFileStore files)
     {
         to = CleanName(to);
         CheckName(to);
@@ -119,7 +115,7 @@ public static class NoteStore
     }
 
     /// <summary>Remove a column; its notes go to the first column left. Returns how many moved.</summary>
-    public static int RemoveColumn(string folder, string name, IFileStore? files = null)
+    public static int RemoveColumn(string folder, string name, IFileStore files)
     {
         var cols = Columns(folder, files).Where(c => !c.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
         if (cols.Count == 0) throw new InvalidOperationException("The wall needs at least one column.");
@@ -128,7 +124,7 @@ public static class NoteStore
     }
 
     /// <summary>Move a column one place left (-1) or right (+1).</summary>
-    public static void ShiftColumn(string folder, string name, int by, IFileStore? files = null)
+    public static void ShiftColumn(string folder, string name, int by, IFileStore files)
     {
         var cols = Columns(folder, files).ToList();
         var i = cols.FindIndex(c => c.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -139,7 +135,7 @@ public static class NoteStore
     }
 
     /// <summary>Put column <paramref name="name"/> just before <paramref name="before"/>, or last when that is null or unknown.</summary>
-    public static void MoveColumn(string folder, string name, string? before, IFileStore? files = null)
+    public static void MoveColumn(string folder, string name, string? before, IFileStore files)
     {
         var cols = Columns(folder, files).ToList();
         var i = cols.FindIndex(c => c.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -151,7 +147,7 @@ public static class NoteStore
         SetColumns(folder, cols, files);
     }
 
-    static int MoveNotes(string folder, string from, string to, IFileStore? files)
+    static int MoveNotes(string folder, string from, string to, IFileStore files)
     {
         var moved = 0;
         foreach (var (dir, notes) in new[] { (folder, List(folder, files)), (ArchiveFolder(folder), Archived(folder, files)) })
@@ -163,9 +159,8 @@ public static class NoteStore
         return moved;
     }
 
-    public static List<Note> List(string folder, IFileStore? files = null)
+    public static List<Note> List(string folder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         FileReads.Note("notes", folder);
         if (!files.DirectoryExists(folder)) return [];
         var notes = new List<Note>();
@@ -217,16 +212,15 @@ public static class NoteStore
     /// <summary>A new note's id: when it was made, plus a few random letters so two at once don't clash.</summary>
     public static string NewId() => $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}";
 
-    public static Note Save(string folder, Note note, IFileStore? files = null)
+    public static Note Save(string folder, Note note, IFileStore files)
     {
         if (note.Created.Length == 0) note = note with { Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm") };
-        (files ?? DiskFileStore.Instance).WriteAllText(Path.Combine(folder, note.Id + ".md"), Render(note));
+        files.WriteAllText(Path.Combine(folder, note.Id + ".md"), Render(note));
         return note;
     }
 
-    public static void Delete(string folder, string id, IFileStore? files = null)
+    public static void Delete(string folder, string id, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var from = Path.Combine(folder, id + ".md");
         if (!files.Exists(from)) return;
         var bin = Path.Combine(folder, ".deleted");
@@ -272,9 +266,8 @@ public static class NoteStore
     /// <summary>Turn a note into a card on a board's backlog (title and description from
     /// <see cref="TicketText"/>, tags as labels, type from <see cref="CardTypes.Guess"/>) and mark the note
     /// with the card's ID.</summary>
-    public static (Note Note, Card Card) MakeTicket(string folder, Note note, string boardFolder, IFileStore? files = null)
+    public static (Note Note, Card Card) MakeTicket(string folder, Note note, string boardFolder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var (title, rest) = TicketText(note.Text);
         var desc = (rest.Length > 0 ? rest + "\n\n" : "") + $"From a note on the wall ({note.Id}).";
         if (note.Image.Length > 0 && Pictures.Resolve(folder, note.Image) is { } pic && files.Exists(pic))
@@ -289,13 +282,12 @@ public static class NoteStore
     /// <summary>Where notes go once their ticket is completed: &lt;folder&gt;/archive.</summary>
     public static string ArchiveFolder(string folder) => Path.Combine(folder, "archive");
 
-    public static List<Note> Archived(string folder, IFileStore? files = null) => List(ArchiveFolder(folder), files);
+    public static List<Note> Archived(string folder, IFileStore files) => List(ArchiveFolder(folder), files);
 
     /// <summary>A card renumbered (MER-0007): every note on the wall and in the archive that names <paramref name="from"/>
     /// (its <c>ticket:</c>, or its text) names <paramref name="to"/>. Returns the files changed.</summary>
-    public static List<string> RenumberTicket(string folder, string from, string to, IFileStore? files = null)
+    public static List<string> RenumberTicket(string folder, string from, string to, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var changed = new List<string>();
         foreach (var dir in new[] { folder, ArchiveFolder(folder) }.Where(files.DirectoryExists))
             foreach (var f in files.Files(dir, "*.md"))
@@ -308,9 +300,8 @@ public static class NoteStore
     /// alone, and read every card file on each board change). A card file is named for its ID
     /// (<c>WOR-0231 - title.md</c>), so only the wanted ones are opened; a wanted ID no file is named for is
     /// looked for in the files not named for any ID.</summary>
-    public static Dictionary<string, string> TicketStatuses(string? boardsFolder, IEnumerable<string>? ids = null, IFileStore? files = null)
+    public static Dictionary<string, string> TicketStatuses(string? boardsFolder, IFileStore files, IEnumerable<string>? ids = null)
     {
-        files ??= DiskFileStore.Instance;
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (boardsFolder is null) return map;
         FileReads.Note("ticket statuses", boardsFolder);
@@ -361,9 +352,9 @@ public static class NoteStore
     /// <summary>Keep the archive in step with the tickets: a note whose ticket is completed moves to the
     /// archive, an archived note whose ticket is open again comes back. A ticket that can't be found leaves
     /// its note where it is. Returns how many went each way.</summary>
-    public static (int Archived, int Restored) SyncArchive(string folder, IReadOnlyDictionary<string, string> statuses, IFileStore? files = null)
+    public static (int Archived, int Restored) SyncArchive(string folder, IReadOnlyDictionary<string, string> statuses, IFileStore files)
     {
-        var (archived, restored, _, _) = SyncArchive(folder, statuses, List(folder, files), Archived(folder, files), files ?? DiskFileStore.Instance);
+        var (archived, restored, _, _) = SyncArchive(folder, statuses, List(folder, files), Archived(folder, files), files);
         return (archived, restored);
     }
 
@@ -390,19 +381,18 @@ public static class NoteStore
     /// <summary>Everything the notes wall shows, read in one go (WOR-0231: off the UI thread, then shown at once):
     /// the wall's notes and the archive's, after <see cref="SyncArchive(string, IReadOnlyDictionary{string, string})"/>
     /// has moved those whose tickets finished or reopened, the Statuses of their tickets only, the columns and the width.</summary>
-    public static WallRead ReadWall(string folder, string? boardsFolder, IFileStore? files = null)
+    public static WallRead ReadWall(string folder, string? boardsFolder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var notes = List(folder, files);
         var archive = Archived(folder, files);
-        var statuses = TicketStatuses(boardsFolder, notes.Concat(archive).Select(n => n.Ticket), files);
+        var statuses = TicketStatuses(boardsFolder, files, notes.Concat(archive).Select(n => n.Ticket));
         var (archived, restored, wall, archiveNow) = SyncArchive(folder, statuses, notes, archive, files);
         return new WallRead(wall, archiveNow, Columns(folder, files), ColumnWidth(folder, files), statuses, archived, restored);
     }
 
     /// <summary>Turn several notes into cards at once, oldest note first so the card IDs follow the order
     /// the notes were written. Notes that already have a ticket, or have no text, are left alone.</summary>
-    public static List<Card> MakeTickets(string folder, IEnumerable<Note> notes, string boardFolder, IFileStore? files = null) =>
+    public static List<Card> MakeTickets(string folder, IEnumerable<Note> notes, string boardFolder, IFileStore files) =>
         notes.Where(n => n.Ticket.Length == 0 && n.Text.Trim().Length > 0)
             .OrderBy(n => n.Created, StringComparer.Ordinal).ThenBy(n => n.Id, StringComparer.Ordinal)
             .Select(n => MakeTicket(folder, n, boardFolder, files).Card).ToList();
@@ -410,7 +400,7 @@ public static class NoteStore
     /// <summary>What Fettle is told when Organise is pressed: sort these notes (the loose ones showing, no
     /// tickets) into the wall's columns, give them tags and colours, and say which look like duplicates.
     /// Null when there's nothing to organise.</summary>
-    public static string? OrganisePrompt(string folder, IReadOnlyList<Note> notes, IReadOnlyList<string> columns, IFileStore? files = null)
+    public static string? OrganisePrompt(string folder, IReadOnlyList<Note> notes, IReadOnlyList<string> columns, IFileStore files)
     {
         var mine = notes.Where(n => n.Ticket.Length == 0).ToList();
         if (mine.Count == 0) return null;

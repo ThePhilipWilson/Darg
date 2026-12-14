@@ -291,7 +291,7 @@ public sealed class DargBranchTests : IDisposable
         var boardFiles = Snapshot(boards);
         var noteFiles = Snapshot(notes);
         var cardsBefore = Cards(Path.Combine(boards, "Main"));
-        var notesBefore = NoteStore.List(notes).Select(n => n.Text).ToList();
+        var notesBefore = NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(n => n.Text).ToList();
         Assert.Equal(2, BoardStore.Load(Path.Combine(boards, "Main")).AllCards.Count());
         Assert.Single(notesBefore);
 
@@ -316,7 +316,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(p.Boards!));
         Assert.Equal(Path.Combine(darg, "notes"), Path.GetFullPath(p.NotesFolder()!));
         Assert.Equal(cardsBefore, Cards(Path.Combine(p.Boards!, "Main")));
-        Assert.Equal(notesBefore, NoteStore.List(p.NotesFolder()!).Select(n => n.Text).ToList());
+        Assert.Equal(notesBefore, NoteStore.List(p.NotesFolder()!, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(n => n.Text).ToList());
 
         // the vault's folders renamed, with every file still in them; the rest of the vault untouched
         Assert.False(Directory.Exists(boards));
@@ -415,7 +415,7 @@ public sealed class DargBranchTests : IDisposable
         var p = Proj(instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(p.Boards!));
         Assert.Equal(notes, Path.GetFullPath(p.NotesFolder()!)); // not the default beside the boards' new place
-        Assert.Single(NoteStore.List(p.NotesFolder()!));
+        Assert.Single(NoteStore.List(p.NotesFolder()!, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]

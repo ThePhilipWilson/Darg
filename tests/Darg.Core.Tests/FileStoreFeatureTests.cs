@@ -72,7 +72,7 @@ public class FileStoreFeatureTests
         Assert.Equal("hello", Assert.Single(NoteStore.List(wall, f)).Text);
         Assert.Equal(NoteStore.DefaultColumns, NoteStore.Columns(wall, f));
 
-        NoteStore.AddColumn(wall, "Later", files: f);
+        NoteStore.AddColumn(wall, f, "Later");
         Assert.Contains("Later", NoteStore.Columns(wall, f));
         NoteStore.SetColumnWidth(wall, 300, f);
         Assert.Equal(300, NoteStore.ColumnWidth(wall, f));

@@ -27,7 +27,7 @@ public class MobileReadViewsTests
         Directory.CreateDirectory(Path.Combine(app.Docs, "guide"));
         File.WriteAllText(Path.Combine(app.Docs, "guide", "setup.md"), "# Setup\n\nInstall it.\n");
         var notes = Path.Combine(Path.GetDirectoryName(app.Boards)!, "notes");
-        NoteStore.Save(notes, new Note("20261120-0101-aaaa", "A pink thought about **phones**", "Loose", "pink", ["mobile"], "2026-11-20 01:01", ""));
+        NoteStore.Save(notes, new Note("20261120-0101-aaaa", "A pink thought about **phones**", "Loose", "pink", ["mobile"], "2026-11-20 01:01", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var reports = Directory.CreateDirectory(ReportStore.FolderFor("proj", app.Home)).FullName;
         File.WriteAllText(Path.Combine(reports, "20261120-0100-T-0001.md"),
             "---\ncard: T-0001\ntitle: Did the thing\nagent: x\ncommits: abc1234\nrepo: r\ndate: 2026-11-20 01:00\nread: false\n---\n\n## Asked\n\nFor the thing.\n\n## Done\n\nIt.\n");

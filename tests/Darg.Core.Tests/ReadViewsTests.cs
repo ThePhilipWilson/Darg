@@ -60,7 +60,7 @@ public sealed class ReadViewsTests : IDisposable
     public void Notes_list_columns_and_every_note()
     {
         var notes = Path.Combine(_root, "notes");
-        NoteStore.Save(notes, new Note("20261120-0101-aaaa", "Buy milk\nand eggs", "Loose", "yellow", ["home"], "2026-11-20 01:01", ""));
+        NoteStore.Save(notes, new Note("20261120-0101-aaaa", "Buy milk\nand eggs", "Loose", "yellow", ["home"], "2026-11-20 01:01", ""), DiskFileStore.Instance);
         var o = ReadViews.NotesList(notes, DiskFileStore.Instance);
         Assert.Contains("Loose", o["columns"]!.AsArray().Select(c => (string?)c));
         var n = o["notes"]!.AsArray().Single()!.AsObject();

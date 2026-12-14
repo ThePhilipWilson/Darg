@@ -106,7 +106,7 @@ public partial class NotesViewModel : ObservableObject
         _widthSave ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) =>
         {
             _widthSave!.Stop();
-            try { NoteStore.SetColumnWidth(Folder, ColumnWidth); _savedWidth = ColumnWidth; }
+            try { NoteStore.SetColumnWidth(Folder, ColumnWidth, FileStore); _savedWidth = ColumnWidth; }
             catch (Exception e) { Status = $"Couldn't save the width: {e.Message}"; }
         });
         _widthSave.Stop(); _widthSave.Start();
@@ -152,7 +152,7 @@ public partial class NotesViewModel : ObservableObject
             chip.Changed += Apply;
             Colours.Add(chip);
         }
-        _read = new(() => NoteStore.ReadWall(folder, boards), Applied, e => Status = $"Couldn't read the notes: {e.Message}");
+        _read = new(() => NoteStore.ReadWall(folder, boards, fileStore), Applied, e => Status = $"Couldn't read the notes: {e.Message}");
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
         _ = Reload();
         try
@@ -238,29 +238,29 @@ public partial class NotesViewModel : ObservableObject
     internal Task RenameColumn(NoteColumn c, string name)
     {
         if (name.Trim() == c.Name) { c.CancelRenameCommand.Execute(null); return Task.CompletedTask; }
-        return ChangeColumns(c, () => NoteStore.RenameColumn(Folder, c.Name, name));
+        return ChangeColumns(c, () => NoteStore.RenameColumn(Folder, c.Name, name, FileStore));
     }
 
     internal async Task RemoveColumn(NoteColumn c)
     {
         var moved = 0;
-        if (!await ChangeColumns(c, () => moved = NoteStore.RemoveColumn(Folder, c.Name))) return;
+        if (!await ChangeColumns(c, () => moved = NoteStore.RemoveColumn(Folder, c.Name, FileStore))) return;
         if (_notice is null && moved > 0) { _notice = $"Removed {c.Name}; {(moved == 1 ? "its note is" : $"its {moved} notes are")} in {ColumnNames[0]}"; Apply(); }
     }
 
     internal Task ShiftColumn(NoteColumn c, int by) => ChangeColumns(c, () =>
     {
         // a column only notes name isn't on the wall yet: shifting it puts it there first
-        if (!ColumnNames.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) NoteStore.AddColumn(Folder, c.Name);
-        NoteStore.ShiftColumn(Folder, c.Name, by);
+        if (!ColumnNames.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) NoteStore.AddColumn(Folder, FileStore, c.Name);
+        NoteStore.ShiftColumn(Folder, c.Name, by, FileStore);
     });
 
     /// <summary>Drag a column's header: it lands before <paramref name="before"/>, or last of the wall's own columns.</summary>
     internal Task DropColumn(NoteColumn c, NoteColumn? before) => ChangeColumns(c, () =>
     {
-        if (!ColumnNames.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) NoteStore.AddColumn(Folder, c.Name);
-        if (before is not null && !ColumnNames.Contains(before.Name, StringComparer.OrdinalIgnoreCase)) NoteStore.AddColumn(Folder, before.Name);
-        NoteStore.MoveColumn(Folder, c.Name, before?.Name);
+        if (!ColumnNames.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) NoteStore.AddColumn(Folder, FileStore, c.Name);
+        if (before is not null && !ColumnNames.Contains(before.Name, StringComparer.OrdinalIgnoreCase)) NoteStore.AddColumn(Folder, FileStore, before.Name);
+        NoteStore.MoveColumn(Folder, c.Name, before?.Name, FileStore);
     });
 
     /// <summary>A new column at the end of the wall's own columns, its name open to type over.</summary>
@@ -268,7 +268,7 @@ public partial class NotesViewModel : ObservableObject
     async Task AddColumn()
     {
         var name = "";
-        if (!await ChangeColumns(null, () => name = NoteStore.AddColumn(Folder))) return;
+        if (!await ChangeColumns(null, () => name = NoteStore.AddColumn(Folder, FileStore))) return;
         Columns.FirstOrDefault(c => c.Name == name)?.StartRenameCommand.Execute(null);
     }
 
@@ -405,10 +405,10 @@ public partial class NotesViewModel : ObservableObject
         if (board is null) { Status = "This project has no board to put tickets on."; return; }
         var notes = _all.Where(n => _picked.Contains(n.Id)).ToList();
         List<Card> cards;
-        try { cards = NoteStore.MakeTickets(Folder, notes, board); }
+        try { cards = NoteStore.MakeTickets(Folder, notes, board, FileStore); }
         catch (Exception e) { _notice = $"Stopped making tickets: {e.Message}"; _ = Reload(); return; }
         var texts = notes.ToDictionary(n => n.Id, n => n.Text);
-        foreach (var n in NoteStore.List(Folder))
+        foreach (var n in NoteStore.List(Folder, FileStore))
             if (cards.FirstOrDefault(c => c.Id == n.Ticket) is { } card && texts.TryGetValue(n.Id, out var text))
                 Retitle(board, card, text);
         _picked.Clear();
@@ -441,7 +441,7 @@ public partial class NotesViewModel : ObservableObject
     {
         if (Organise is null) { Status = "Fettle isn't here to organise the notes."; return; }
         var shown = Shown().Where(v => !v.HasTicket && (!HasPicked || v.IsPicked)).Select(v => v.Note).ToList();
-        var prompt = NoteStore.OrganisePrompt(Folder, shown, ColumnNames.Where(c => !c.Equals(NoteStore.Ticketed, StringComparison.OrdinalIgnoreCase)).ToList());
+        var prompt = NoteStore.OrganisePrompt(Folder, shown, ColumnNames.Where(c => !c.Equals(NoteStore.Ticketed, StringComparison.OrdinalIgnoreCase)).ToList(), FileStore);
         if (prompt is null) { Status = "No loose notes to organise (notes with tickets stay as they are)."; return; }
         var what = HasPicked ? $"the {shown.Count} picked notes" : shown.Count == _all.Count(n => n.Ticket.Length == 0) ? "all the notes" : $"the {shown.Count} notes showing";
         if (!Organise($"Organise {what}", prompt)) { Status = "Fettle is busy with something else: try again when it's done."; return; }
@@ -467,7 +467,7 @@ public partial class NotesViewModel : ObservableObject
         {
             var n = _all.FirstOrDefault(x => x.Id == id);
             if (n is null || n.Ticket.Length > 0 || n.Column == column) continue;
-            NoteStore.Save(Folder, n with { Column = column });
+            NoteStore.Save(Folder, n with { Column = column }, FileStore);
             moved = true;
         }
         if (moved) _ = Reload();
@@ -479,7 +479,7 @@ public partial class NotesViewModel : ObservableObject
         if (column.Equals(NoteStore.Ticketed, StringComparison.OrdinalIgnoreCase) || column == "Archive") return;
         var n = _all.FirstOrDefault(x => x.Id == noteId);
         if (n is null || n.Ticket.Length > 0 || n.Column == column) return;
-        NoteStore.Save(Folder, n with { Column = column });
+        NoteStore.Save(Folder, n with { Column = column }, FileStore);
         _ = Reload();
     }
 
@@ -612,7 +612,7 @@ public partial class NoteEditor : ObservableObject
         if (_note is null || Text.Trim().Length == 0 || !AutoSync.Inside(_wall.Folder, under)) return false;
         var typed = Typed();
         if (typed == _typedSaved) return false;
-        NoteStore.Save(_wall.Folder, Current());
+        NoteStore.Save(_wall.Folder, Current(), _wall.FileStore);
         _typedSaved = typed;
         return true;
     }
@@ -625,7 +625,7 @@ public partial class NoteEditor : ObservableObject
     void Save()
     {
         if (Text.Trim().Length == 0) { Error = "A note needs some text."; return; }
-        NoteStore.Save(_wall.Folder, Current());
+        NoteStore.Save(_wall.Folder, Current(), _wall.FileStore);
         _wall.Saved();
     }
 
@@ -634,7 +634,7 @@ public partial class NoteEditor : ObservableObject
     [RelayCommand]
     void Delete()
     {
-        if (_note is not null) NoteStore.Delete(_wall.Folder, _note.Id);
+        if (_note is not null) NoteStore.Delete(_wall.Folder, _note.Id, _wall.FileStore);
         _wall.Saved("Note moved to notes/.deleted");
     }
 
@@ -647,7 +647,7 @@ public partial class NoteEditor : ObservableObject
         try
         {
             var note = Current();
-            var (_, card) = await _wall.CardMaking.Ticket(_wall.Folder, note, board);
+            var (_, card) = await _wall.CardMaking.Ticket(_wall.Folder, note, board, _wall.FileStore);
             _wall.Retitle(board, card, note.Text);
             _wall.Saved($"Made {card.Id}: {card.Title}");
         }

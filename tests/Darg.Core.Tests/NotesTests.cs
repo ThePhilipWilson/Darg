@@ -120,8 +120,8 @@ public sealed class CreateCardTests : IDisposable
     public void A_note_that_opens_with_bug_becomes_a_bug_card()
     {
         var notes = Directory.CreateDirectory(Path.Combine(_root, "notes")).FullName;
-        var n = NoteStore.Save(notes, new Note(NoteStore.NewId(), "Bug: the wall forgets its scroll", "Loose", "yellow", [], "", ""));
-        Assert.True(NoteStore.MakeTicket(notes, n, _dir).Card.IsBug);
+        var n = NoteStore.Save(notes, new Note(NoteStore.NewId(), "Bug: the wall forgets its scroll", "Loose", "yellow", [], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.True(NoteStore.MakeTicket(notes, n, _dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Card.IsBug);
     }
 
     public void Dispose() => Directory.Delete(_root, true);
@@ -134,10 +134,10 @@ public sealed class NoteStoreTests : IDisposable
     [Fact]
     public void Saves_and_reads_back_with_obsidian_properties()
     {
-        var n = NoteStore.Save(_dir, new Note(NoteStore.NewId(), "Homewrecker as its own deity\nmirror of Rivals", "Thinking about", "pink", ["ideas", "design"], "", ""));
+        var n = NoteStore.Save(_dir, new Note(NoteStore.NewId(), "Homewrecker as its own deity\nmirror of Rivals", "Thinking about", "pink", ["ideas", "design"], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var text = File.ReadAllText(Path.Combine(_dir, n.Id + ".md"));
         Assert.StartsWith("---\ncolumn: Thinking about\ncolour: pink\ntags: [ideas, design]\n", text);
-        var back = Assert.Single(NoteStore.List(_dir));
+        var back = Assert.Single(NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal((n.Id, n.Text, n.Column, n.Colour, n.Created), (back.Id, back.Text, back.Column, back.Colour, back.Created));
         Assert.Equal(["ideas", "design"], back.Tags);
         Assert.Equal("Homewrecker as its own deity", back.FirstLine);
@@ -146,31 +146,31 @@ public sealed class NoteStoreTests : IDisposable
     [Fact]
     public void Organise_prompt_lists_the_loose_notes_columns_and_tags_but_not_ticketed_ones()
     {
-        var a = NoteStore.Save(_dir, new Note("a1", "Fettle should blink\nmore often", "Loose", "yellow", ["ui"], "", ""));
-        var b = NoteStore.Save(_dir, new Note("b2", "Done already", "Loose", "pink", ["ops"], "", "WOR-0001"));
-        var prompt = NoteStore.OrganisePrompt(_dir, [a, b], ["Loose", "Parked"])!;
+        var a = NoteStore.Save(_dir, new Note("a1", "Fettle should blink\nmore often", "Loose", "yellow", ["ui"], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var b = NoteStore.Save(_dir, new Note("b2", "Done already", "Loose", "pink", ["ops"], "", "WOR-0001"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var prompt = NoteStore.OrganisePrompt(_dir, [a, b], ["Loose", "Parked"], Darg.Core.Platform.Adapters.DiskFileStore.Instance)!;
         Assert.Contains("1 post-it in", prompt);
         Assert.Contains("\"Loose\", \"Parked\"", prompt);
         Assert.Contains("Tags already in use: ops, ui.", prompt);
         Assert.Contains("- a1.md [Loose; yellow; ui]: Fettle should blink / more often", prompt);
         Assert.DoesNotContain("b2.md", prompt);
-        Assert.Null(NoteStore.OrganisePrompt(_dir, [b], ["Loose"]));
+        Assert.Null(NoteStore.OrganisePrompt(_dir, [b], ["Loose"], Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
     public void A_note_without_properties_is_a_loose_yellow_note()
     {
         File.WriteAllText(Path.Combine(_dir, "hand.md"), "Written in Obsidian\n");
-        var n = Assert.Single(NoteStore.List(_dir));
+        var n = Assert.Single(NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal(("Loose", "yellow", "Written in Obsidian"), (n.Column, n.Colour, n.Text));
     }
 
     [Fact]
     public void Delete_moves_the_note_aside()
     {
-        var n = NoteStore.Save(_dir, new Note("x1", "gone", "Loose", "yellow", [], "", ""));
-        NoteStore.Delete(_dir, n.Id);
-        Assert.Empty(NoteStore.List(_dir));
+        var n = NoteStore.Save(_dir, new Note("x1", "gone", "Loose", "yellow", [], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.Delete(_dir, n.Id, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Empty(NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.True(File.Exists(Path.Combine(_dir, ".deleted", "x1.md")));
     }
 
@@ -179,14 +179,14 @@ public sealed class NoteStoreTests : IDisposable
     {
         var board = Directory.CreateDirectory(Path.Combine(_dir, "board")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[],"prefix":"T","nextId":1,"order":{}}""");
-        var n = NoteStore.Save(_dir, new Note("n1", "Cow: the pail\nfills across the run", "Loose", "green", ["design"], "", ""));
-        var (note, card) = NoteStore.MakeTicket(_dir, n, board);
+        var n = NoteStore.Save(_dir, new Note("n1", "Cow: the pail\nfills across the run", "Loose", "green", ["design"], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var (note, card) = NoteStore.MakeTicket(_dir, n, board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal("T-0001", card.Id);
         Assert.Equal("Cow: the pail", card.Title);
         Assert.StartsWith("fills across the run", card.Description);
         Assert.Equal(["design"], card.Labels);
         Assert.Equal("T-0001", note.Ticket);
-        Assert.Equal("T-0001", NoteStore.List(_dir).Single(x => x.Id == "n1").Ticket);
+        Assert.Equal("T-0001", NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single(x => x.Id == "n1").Ticket);
     }
 
     [Theory] // WOR-0082: real post-its whose words past character 70 were lost
@@ -219,8 +219,8 @@ public sealed class NoteStoreTests : IDisposable
     {
         var board = Directory.CreateDirectory(Path.Combine(_dir, "board")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[],"prefix":"T","nextId":1,"order":{}}""");
-        var n = NoteStore.Save(_dir, new Note("n1", "had a bug where I created a postit and then had it make a ticket but when I clicked the ticket link it wouldn't open it. leaving and coming back it opened\nso not refreshed?", "Loose", "yellow", [], "", ""));
-        var (_, card) = NoteStore.MakeTicket(_dir, n, board);
+        var n = NoteStore.Save(_dir, new Note("n1", "had a bug where I created a postit and then had it make a ticket but when I clicked the ticket link it wouldn't open it. leaving and coming back it opened\nso not refreshed?", "Loose", "yellow", [], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var (_, card) = NoteStore.MakeTicket(_dir, n, board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal("had a bug where I created a postit and then had it make a ticket but…", card.Title);
         Assert.StartsWith("had a bug where I created a postit and then had it make a ticket but when I clicked the ticket link it wouldn't open it. leaving and coming back it opened\n\nso not refreshed?\n\nFrom a note on the wall (n1).", card.Description);
         Assert.True(card.IsBug);
@@ -231,13 +231,13 @@ public sealed class NoteStoreTests : IDisposable
     {
         var board = Directory.CreateDirectory(Path.Combine(_dir, "board")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[],"prefix":"T","nextId":1,"order":{}}""");
-        var newer = NoteStore.Save(_dir, new Note("b", "newer", "Loose", "yellow", [], "2026-11-16 12:00", ""));
-        var older = NoteStore.Save(_dir, new Note("a", "older", "Loose", "yellow", [], "2026-11-15 09:00", ""));
-        var done = NoteStore.Save(_dir, new Note("c", "done", "Loose", "yellow", [], "2026-11-14 09:00", "T-0099"));
-        var cards = NoteStore.MakeTickets(_dir, [newer, done, older], board);
+        var newer = NoteStore.Save(_dir, new Note("b", "newer", "Loose", "yellow", [], "2026-11-16 12:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var older = NoteStore.Save(_dir, new Note("a", "older", "Loose", "yellow", [], "2026-11-15 09:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var done = NoteStore.Save(_dir, new Note("c", "done", "Loose", "yellow", [], "2026-11-14 09:00", "T-0099"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var cards = NoteStore.MakeTickets(_dir, [newer, done, older], board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(["older", "newer"], cards.Select(c => c.Title));
         Assert.Equal(["T-0001", "T-0002"], cards.Select(c => c.Id));
-        var notes = NoteStore.List(_dir).ToDictionary(n => n.Id, n => n.Ticket);
+        var notes = NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).ToDictionary(n => n.Id, n => n.Ticket);
         Assert.Equal("T-0001", notes["a"]);
         Assert.Equal("T-0002", notes["b"]);
         Assert.Equal("T-0099", notes["c"]);
@@ -250,23 +250,23 @@ public sealed class NoteStoreTests : IDisposable
         var board = Directory.CreateDirectory(Path.Combine(boards, "Main")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[{"id":"c1","name":"In Progress"}],"prefix":"T","nextId":1,"order":{}}""");
         var notes = Directory.CreateDirectory(Path.Combine(_dir, "notes")).FullName;
-        var n = NoteStore.Save(notes, new Note("n1", "ship it", "Loose", "yellow", [], "", ""));
-        var (_, card) = NoteStore.MakeTicket(notes, n, board);
-        NoteStore.Save(notes, new Note("n2", "lost ticket", "Loose", "yellow", [], "", "T-0099"));
-        NoteStore.Save(notes, new Note("n3", "no ticket", "Loose", "yellow", [], "", ""));
+        var n = NoteStore.Save(notes, new Note("n1", "ship it", "Loose", "yellow", [], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var (_, card) = NoteStore.MakeTicket(notes, n, board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.Save(notes, new Note("n2", "lost ticket", "Loose", "yellow", [], "", "T-0099"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.Save(notes, new Note("n3", "no ticket", "Loose", "yellow", [], "", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
-        Assert.Equal((0, 0), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards)));
-        Assert.Equal("Backlog", NoteStore.TicketStatuses(boards)[card.Id]);
+        Assert.Equal((0, 0), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal("Backlog", NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance)[card.Id]);
 
         BoardStore.Move(board, card.Id, Board.Completed);
-        Assert.Equal((1, 0), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards)));
-        Assert.Equal(["n2", "n3"], NoteStore.List(notes).Select(x => x.Id).Order());
-        Assert.Equal("n1", NoteStore.Archived(notes).Single().Id);
+        Assert.Equal((1, 0), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal(["n2", "n3"], NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(x => x.Id).Order());
+        Assert.Equal("n1", NoteStore.Archived(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single().Id);
 
         BoardStore.Move(board, card.Id, "c1");
-        Assert.Equal((0, 1), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards)));
-        Assert.Empty(NoteStore.Archived(notes));
-        Assert.Equal(3, NoteStore.List(notes).Count);
+        Assert.Equal((0, 1), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Empty(NoteStore.Archived(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal(3, NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Count);
     }
 
     [Fact] // WOR-0231: the wall reads its tickets' cards alone, not every card on every board
@@ -285,14 +285,14 @@ public sealed class NoteStoreTests : IDisposable
         // the other card's file held open with no sharing: reading every card, as before, fails on it
         using (new FileStream(Path.Combine(board, "items", other.File), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.ThrowsAny<IOException>(() => NoteStore.TicketStatuses(boards));
-            var statuses = NoteStore.TicketStatuses(boards, [wanted.Id, odd.Id, "T-0099", ""]);
+            Assert.ThrowsAny<IOException>(() => NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+            var statuses = NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance, [wanted.Id, odd.Id, "T-0099", ""]);
             Assert.Equal(2, statuses.Count);
             Assert.Equal("In Progress", statuses[wanted.Id]);
             Assert.Equal("Backlog", statuses[odd.Id]);
         }
-        Assert.Empty(NoteStore.TicketStatuses(boards, []));
-        Assert.Empty(NoteStore.TicketStatuses(null, [wanted.Id]));
+        Assert.Empty(NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance, []));
+        Assert.Empty(NoteStore.TicketStatuses(null, Darg.Core.Platform.Adapters.DiskFileStore.Instance, [wanted.Id]));
     }
 
     [Theory]
@@ -307,24 +307,24 @@ public sealed class NoteStoreTests : IDisposable
         var board = Directory.CreateDirectory(Path.Combine(boards, "Main")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[{"id":"c1","name":"In Progress"}],"prefix":"T","nextId":1,"order":{}}""");
         var notes = Directory.CreateDirectory(Path.Combine(_dir, "notes")).FullName;
-        var (_, done) = NoteStore.MakeTicket(notes, NoteStore.Save(notes, new Note("n1", "ship it", "Loose", "yellow", [], "2026-11-01 10:00", "")), board);
-        var (_, open) = NoteStore.MakeTicket(notes, NoteStore.Save(notes, new Note("n2", "fix it", "Loose", "yellow", [], "2026-11-02 10:00", "")), board);
-        NoteStore.Save(notes, new Note("n3", "loose", "Parked", "pink", [], "2026-11-03 10:00", ""));
-        NoteStore.Save(NoteStore.ArchiveFolder(notes), new Note("n0", "reopened", "Loose", "yellow", [], "2026-10-01 10:00", open.Id));
+        var (_, done) = NoteStore.MakeTicket(notes, NoteStore.Save(notes, new Note("n1", "ship it", "Loose", "yellow", [], "2026-11-01 10:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance), board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var (_, open) = NoteStore.MakeTicket(notes, NoteStore.Save(notes, new Note("n2", "fix it", "Loose", "yellow", [], "2026-11-02 10:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance), board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.Save(notes, new Note("n3", "loose", "Parked", "pink", [], "2026-11-03 10:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.Save(NoteStore.ArchiveFolder(notes), new Note("n0", "reopened", "Loose", "yellow", [], "2026-10-01 10:00", open.Id), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         BoardStore.Move(board, done.Id, Board.Completed);
 
-        var read = NoteStore.ReadWall(notes, boards);
+        var read = NoteStore.ReadWall(notes, boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         Assert.Equal((1, 1), (read.ArchivedNow, read.Restored));
         Assert.Equal(["n3", "n2", "n0"], read.Notes.Select(n => n.Id)); // newest first, as List gives them
         Assert.Equal(["n1"], read.Archived.Select(n => n.Id));
-        Assert.Equal(read.Notes.Select(n => n.Id).Order(), NoteStore.List(notes).Select(n => n.Id).Order());
-        Assert.Equal(["n1"], NoteStore.Archived(notes).Select(n => n.Id));
+        Assert.Equal(read.Notes.Select(n => n.Id).Order(), NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(n => n.Id).Order());
+        Assert.Equal(["n1"], NoteStore.Archived(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(n => n.Id));
         Assert.Equal(new HashSet<string> { done.Id, open.Id }, read.Tickets());
         Assert.Equal(2, read.Statuses.Count);
-        Assert.Equal(NoteStore.Columns(notes), read.Columns);
+        Assert.Equal(NoteStore.Columns(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance), read.Columns);
         Assert.Equal(NoteStore.DefaultWidth, read.Width);
-        Assert.Equal((0, 0), (NoteStore.ReadWall(notes, boards).ArchivedNow, NoteStore.ReadWall(notes, boards).Restored));
+        Assert.Equal((0, 0), (NoteStore.ReadWall(notes, boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance).ArchivedNow, NoteStore.ReadWall(notes, boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Restored));
     }
 
     [Theory] // a board that ends in its own Done column never uses Completed
@@ -340,28 +340,28 @@ public sealed class WallColumnTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-wallcols-").FullName;
 
-    Note Put(string id, string column, string ticket = "") => NoteStore.Save(_dir, new Note(id, "text " + id, column, "yellow", [], "2026-11-16 10:00", ticket));
+    Note Put(string id, string column, string ticket = "") => NoteStore.Save(_dir, new Note(id, "text " + id, column, "yellow", [], "2026-11-16 10:00", ticket), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
     [Fact]
     public void Column_width_defaults_clamps_and_survives_column_edits()
     {
-        Assert.Equal(NoteStore.DefaultWidth, NoteStore.ColumnWidth(_dir));
-        NoteStore.SetColumnWidth(_dir, 400);
-        Assert.Equal(400, NoteStore.ColumnWidth(_dir));
-        NoteStore.AddColumn(_dir);
-        Assert.Equal(400, NoteStore.ColumnWidth(_dir));
-        NoteStore.SetColumnWidth(_dir, 5000);
-        Assert.Equal(NoteStore.MaxWidth, NoteStore.ColumnWidth(_dir));
+        Assert.Equal(NoteStore.DefaultWidth, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        NoteStore.SetColumnWidth(_dir, 400, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal(400, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance,_dir);
+        Assert.Equal(400, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        NoteStore.SetColumnWidth(_dir, 5000, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal(NoteStore.MaxWidth, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         File.WriteAllText(Path.Combine(_dir, "wall.json"), "{\"width\":\"wide\"}");
-        Assert.Equal(NoteStore.DefaultWidth, NoteStore.ColumnWidth(_dir));
+        Assert.Equal(NoteStore.DefaultWidth, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
     public void Adding_starts_from_the_default_columns_and_numbers_new_ones()
     {
-        Assert.Equal("New column", NoteStore.AddColumn(_dir));
-        Assert.Equal("New column 2", NoteStore.AddColumn(_dir));
-        Assert.Equal([.. NoteStore.DefaultColumns, "New column", "New column 2"], NoteStore.Columns(_dir));
+        Assert.Equal("New column", NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance,_dir));
+        Assert.Equal("New column 2", NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance,_dir));
+        Assert.Equal([.. NoteStore.DefaultColumns, "New column", "New column 2"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
@@ -369,12 +369,12 @@ public sealed class WallColumnTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_dir, "wall.json"), """{"columns":["Loose","Ideas"],"other":1}""");
         Put("a", "Ideas"); Put("b", "Loose");
-        NoteStore.Save(NoteStore.ArchiveFolder(_dir), new Note("c", "old", "Ideas", "yellow", [], "2026-11-16 10:00", "WOR-0001"));
-        NoteStore.RenameColumn(_dir, "Ideas", "  Someday   maybe ");
-        Assert.Equal(["Loose", "Someday maybe"], NoteStore.Columns(_dir));
-        Assert.Equal("Someday maybe", NoteStore.List(_dir).Single(n => n.Id == "a").Column);
-        Assert.Equal("Loose", NoteStore.List(_dir).Single(n => n.Id == "b").Column);
-        Assert.Equal("Someday maybe", NoteStore.Archived(_dir).Single().Column);
+        NoteStore.Save(NoteStore.ArchiveFolder(_dir), new Note("c", "old", "Ideas", "yellow", [], "2026-11-16 10:00", "WOR-0001"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.RenameColumn(_dir, "Ideas", "  Someday   maybe ", Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal(["Loose", "Someday maybe"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal("Someday maybe", NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single(n => n.Id == "a").Column);
+        Assert.Equal("Loose", NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single(n => n.Id == "b").Column);
+        Assert.Equal("Someday maybe", NoteStore.Archived(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single().Column);
         Assert.Contains("\"other\": 1", File.ReadAllText(Path.Combine(_dir, "wall.json")));
     }
 
@@ -384,57 +384,57 @@ public sealed class WallColumnTests : IDisposable
     [InlineData("archive")]
     [InlineData("parked")] // another column's name, in any case
     public void Bad_names_are_refused(string name) =>
-        Assert.Throws<InvalidOperationException>(() => NoteStore.RenameColumn(_dir, "Loose", name));
+        Assert.Throws<InvalidOperationException>(() => NoteStore.RenameColumn(_dir, "Loose", name, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
 
     [Fact]
     public void A_case_only_rename_is_allowed()
     {
-        NoteStore.RenameColumn(_dir, "Loose", "loose");
-        Assert.Equal("loose", NoteStore.Columns(_dir)[0]);
+        NoteStore.RenameColumn(_dir, "Loose", "loose", Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal("loose", NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance)[0]);
     }
 
     [Fact]
     public void A_column_only_notes_name_joins_the_wall_when_renamed()
     {
         Put("a", "Stray");
-        NoteStore.RenameColumn(_dir, "Stray", "Kept");
-        Assert.Equal([.. NoteStore.DefaultColumns, "Kept"], NoteStore.Columns(_dir));
-        Assert.Equal("Kept", NoteStore.List(_dir).Single().Column);
+        NoteStore.RenameColumn(_dir, "Stray", "Kept", Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal([.. NoteStore.DefaultColumns, "Kept"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal("Kept", NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single().Column);
     }
 
     [Fact]
     public void Removing_sends_its_loose_notes_to_the_first_column_and_the_last_one_stays()
     {
         Put("a", "Thinking about"); Put("b", "Thinking about", "WOR-0002"); Put("c", "Loose");
-        Assert.Equal(1, NoteStore.RemoveColumn(_dir, "Thinking about")); // the ticketed one moves but isn't counted: it shows in Ticketed
-        Assert.Equal(["Loose", "Parked"], NoteStore.Columns(_dir));
-        Assert.All(NoteStore.List(_dir), n => Assert.Equal("Loose", n.Column));
-        NoteStore.RemoveColumn(_dir, "Loose");
-        Assert.Equal("Parked", NoteStore.List(_dir).Single(n => n.Id == "c").Column);
-        Assert.Throws<InvalidOperationException>(() => NoteStore.RemoveColumn(_dir, "Parked"));
+        Assert.Equal(1, NoteStore.RemoveColumn(_dir, "Thinking about", Darg.Core.Platform.Adapters.DiskFileStore.Instance)); // the ticketed one moves but isn't counted: it shows in Ticketed
+        Assert.Equal(["Loose", "Parked"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.All(NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance), n => Assert.Equal("Loose", n.Column));
+        NoteStore.RemoveColumn(_dir, "Loose", Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal("Parked", NoteStore.List(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single(n => n.Id == "c").Column);
+        Assert.Throws<InvalidOperationException>(() => NoteStore.RemoveColumn(_dir, "Parked", Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
     public void Shifting_swaps_with_a_neighbour_and_stops_at_the_ends()
     {
-        NoteStore.ShiftColumn(_dir, "Parked", -1);
-        Assert.Equal(["Loose", "Parked", "Thinking about"], NoteStore.Columns(_dir));
-        NoteStore.ShiftColumn(_dir, "Loose", -1);
-        NoteStore.ShiftColumn(_dir, "Thinking about", 1);
-        Assert.Equal(["Loose", "Parked", "Thinking about"], NoteStore.Columns(_dir));
+        NoteStore.ShiftColumn(_dir, "Parked", -1, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal(["Loose", "Parked", "Thinking about"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        NoteStore.ShiftColumn(_dir, "Loose", -1, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        NoteStore.ShiftColumn(_dir, "Thinking about", 1, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal(["Loose", "Parked", "Thinking about"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
     public void Moving_a_column_puts_it_before_another_or_last()
     {
-        var start = NoteStore.Columns(_dir).ToList();
+        var start = NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).ToList();
         Assert.Equal(3, start.Count);
-        NoteStore.MoveColumn(_dir, start[2], start[0]);
-        Assert.Equal([start[2], start[0], start[1]], NoteStore.Columns(_dir));
-        NoteStore.MoveColumn(_dir, start[2], null);
-        Assert.Equal([start[0], start[1], start[2]], NoteStore.Columns(_dir));
-        NoteStore.MoveColumn(_dir, "no such column", start[0]);
-        Assert.Equal(start, NoteStore.Columns(_dir));
+        NoteStore.MoveColumn(_dir, start[2], start[0], Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal([start[2], start[0], start[1]], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        NoteStore.MoveColumn(_dir, start[2], null, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal([start[0], start[1], start[2]], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        NoteStore.MoveColumn(_dir, "no such column", start[0], Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal(start, NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     public void Dispose() => Directory.Delete(_dir, true);
@@ -467,8 +467,8 @@ public sealed class PictureTests : IDisposable
     public void A_note_keeps_its_image_through_save_and_parse()
     {
         var notes = Directory.CreateDirectory(Path.Combine(_dir, "notes")).FullName;
-        var n = NoteStore.Save(notes, new Note("n1", "holiday", "Loose", "pink", [], "", "", "images/a.png"));
-        Assert.Equal("images/a.png", NoteStore.List(notes).Single().Image);
+        var n = NoteStore.Save(notes, new Note("n1", "holiday", "Loose", "pink", [], "", "", "images/a.png"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        Assert.Equal("images/a.png", NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single().Image);
         Assert.Equal("", NoteStore.Parse(NoteStore.Render(n with { Image = "" }), "n1")!.Image);
     }
 
@@ -480,8 +480,8 @@ public sealed class PictureTests : IDisposable
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[{"id":"c1","name":"In Progress"}],"prefix":"T","nextId":1,"order":{}}""");
         var notes = Directory.CreateDirectory(Path.Combine(_dir, "notes")).FullName;
         var img = Pictures.Add(notes, Png("shot.png"), DiskFileStore.Instance);
-        var n = NoteStore.Save(notes, new Note("n1", "fix this look", "Loose", "yellow", [], "", "", img));
-        var (_, card) = NoteStore.MakeTicket(notes, n, board);
+        var n = NoteStore.Save(notes, new Note("n1", "fix this look", "Loose", "yellow", [], "", "", img), DiskFileStore.Instance);
+        var (_, card) = NoteStore.MakeTicket(notes, n, board, DiskFileStore.Instance);
         Assert.Contains("![](images/shot.png)", card.Description);
         Assert.Single(Pictures.InDescription(board, card.Description, DiskFileStore.Instance));
     }
