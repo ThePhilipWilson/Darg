@@ -23,8 +23,8 @@ public class PlanListKeptTests : IDisposable
     public void The_same_list_comes_back_until_a_plan_file_changes()
     {
         Write("a.md", "one");
-        var first = PlanStore.ListKept(_dir);
-        Assert.Same(first, PlanStore.ListKept(_dir)); // not read and parsed again
+        var first = PlanStore.ListKept(_dir, DiskFileStore.Instance);
+        Assert.Same(first, PlanStore.ListKept(_dir, DiskFileStore.Instance)); // not read and parsed again
         Assert.Single(first);
     }
 
@@ -32,14 +32,14 @@ public class PlanListKeptTests : IDisposable
     public void An_edit_a_new_plan_and_a_delete_are_all_seen_at_once()
     {
         var a = Write("a.md", "one");
-        var first = PlanStore.ListKept(_dir);
+        var first = PlanStore.ListKept(_dir, DiskFileStore.Instance);
         Write("a.md", "one, edited and longer"); // size differs even where the write time is the same tick
-        Assert.NotSame(first, PlanStore.ListKept(_dir));
-        var second = PlanStore.ListKept(_dir);
+        Assert.NotSame(first, PlanStore.ListKept(_dir, DiskFileStore.Instance));
+        var second = PlanStore.ListKept(_dir, DiskFileStore.Instance);
         Write("b.md", "two");
-        Assert.Equal(2, PlanStore.ListKept(_dir).Count);
+        Assert.Equal(2, PlanStore.ListKept(_dir, DiskFileStore.Instance).Count);
         File.Delete(a);
-        Assert.Single(PlanStore.ListKept(_dir));
-        Assert.NotSame(second, PlanStore.ListKept(_dir));
+        Assert.Single(PlanStore.ListKept(_dir, DiskFileStore.Instance));
+        Assert.NotSame(second, PlanStore.ListKept(_dir, DiskFileStore.Instance));
     }
 }

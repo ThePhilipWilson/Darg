@@ -26,7 +26,7 @@ public static class PlanNeeds
     /// <summary>The plan's own items, in the order the strip lists them: questions, agents' choices, then cards
     /// (decisions before QA, each in the plan's order). <paramref name="decisionOf"/> reads a card's open decision
     /// question from its file (null for none); the default reads the file.</summary>
-    public static List<PlanNeed> Of(PlanDoc plan, IReadOnlyDictionary<string, BoardCard> index, Func<BoardCard, string?>? decisionOf = null, IFileStore? files = null)
+    public static List<PlanNeed> Of(PlanDoc plan, IReadOnlyDictionary<string, BoardCard> index, IFileStore files, Func<BoardCard, string?>? decisionOf = null)
     {
         if (plan.Status.Equals("dropped", StringComparison.OrdinalIgnoreCase)) return [];
         decisionOf ??= c => DecisionQuestion(c, files);
@@ -51,9 +51,9 @@ public static class PlanNeeds
     }
 
     /// <summary>A card's open decision question, read from its file; null when it has none or the file can't be read.</summary>
-    public static string? DecisionQuestion(BoardCard card, IFileStore? files = null)
+    public static string? DecisionQuestion(BoardCard card, IFileStore files)
     {
-        try { return CardDecision.Read((files ?? DiskFileStore.Instance).ReadAllText(card.File)) is { Valid: true } d ? d.Question : null; }
+        try { return CardDecision.Read(files.ReadAllText(card.File)) is { Valid: true } d ? d.Question : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 }

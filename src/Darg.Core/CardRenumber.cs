@@ -119,7 +119,7 @@ public static class CardRenumber
         var plans = new List<string>();
         foreach (var folder in project.PlanFolders.Where(Directory.Exists))
             foreach (var plan in Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories))
-                if (PlanStore.RenumberCard(plan, from, to, title)) plans.Add(plan);
+                if (PlanStore.RenumberCard(plan, from, to, title, DiskFileStore.Instance)) plans.Add(plan);
 
         var done = new CardRenumbered(from, to, title, changed.ToList(), plans) { BranchRenamed = renamed, BranchKept = kept, File = cardFile };
         Renumbered?.Invoke(project, done);

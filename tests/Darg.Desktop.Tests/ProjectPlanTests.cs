@@ -122,7 +122,7 @@ public class ProjectPlanTests
 
         // when its turn ends: the new plan's parent is the project plan, and it sits under it in the tree
         await app.Until(() => File.Exists(file) && d.Tree.Count == 1 && d.Tree[0].Children.Count == 3, "the feature plan written and under the project");
-        Assert.Equal("proj", PlanDoc.Load(file).Parent);
+        Assert.Equal("proj", PlanDoc.Load(file, DiskFileStore.Instance).Parent);
         Assert.Equal(file, d.Tree[0].Children[1].Plan.File);   // phone, search, themes: by file name
         await app.Until(() => d.Page is { } p && p.File == projFile && p.Features[2].HasPlan, "the project page reading Search's plan");
         Assert.Equal("draft · 0/1 cards done", d.Page!.Features[2].State);

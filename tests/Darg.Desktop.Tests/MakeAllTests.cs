@@ -60,7 +60,7 @@ public class MakeAllTests
         d.SelectedNode = d.Tree[0];
         var page = d.Page!;
         Assert.True(page.ShowMakeAll);
-        var features = PlanStore.List(design).Where(p => !p.IsProject).ToList();
+        var features = PlanStore.List(design, DiskFileStore.Instance).Where(p => !p.IsProject).ToList();
         var total = features.Sum(p => p.Cards.Count);
         Assert.Equal($"Make all {total} cards", page.MakeAllText);
         Assert.False(page.HasAllCant);
@@ -77,7 +77,7 @@ public class MakeAllTests
 
         page.MakeAllCommand.Execute(null);
         Assert.Contains($"Made {total} cards", d.Status);
-        features = PlanStore.List(design).Where(p => !p.IsProject).ToList();
+        features = PlanStore.List(design, DiskFileStore.Instance).Where(p => !p.IsProject).ToList();
         var all = new Dictionary<string, Card>();
         foreach (var p in features)
         {
@@ -162,7 +162,7 @@ public class MakeAllTests
         Assert.Contains("still open", d.Status);
         page.MakeCardsCommand.Execute(null);
         Assert.Contains("Made 4 cards", d.Status);
-        var spike = PlanDoc.Load(Path.Combine(design, "resume-spike.md"));
+        var spike = PlanDoc.Load(Path.Combine(design, "resume-spike.md"), DiskFileStore.Instance);
         var cards = BoardStore.ReadCards(Path.Combine(app.Boards, "Resume spike")).ToDictionary(c => c.Id);
         for (var i = 1; i < 4; i++) Assert.Equal([spike.Cards[i - 1].Id], cards[spike.Cards[i].Id].BlockedBy);
 

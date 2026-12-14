@@ -184,8 +184,8 @@ public class PlanCommitTests
         page = d.Page!;
         page.Cards.Single(c => c.Title == "Pairing in the app").Ticked = false;
         await Committed("unticking a row");
-        Assert.Equal(["Pairing in the app"], PlanDoc.Load(phone).Unticked);
-        var fresh = new DesignViewModel(app.Project.Config, design, app.Shell);
+        Assert.Equal(["Pairing in the app"], PlanDoc.Load(phone, DiskFileStore.Instance).Unticked);
+        var fresh = new DesignViewModel(app.Project.Config, design, app.Shell, DiskFileStore.Instance);
         fresh.Reload();
         await app.Until(() => fresh.Loaded, "a fresh Design section's plans read");
         Show(fresh, "phone");
@@ -196,7 +196,7 @@ public class PlanCommitTests
         // Make cards: the ticked one is made and its id committed
         page.MakeCardsCommand.Execute(null);
         await Committed("Make cards");
-        var made = PlanDoc.Load(phone);
+        var made = PlanDoc.Load(phone, DiskFileStore.Instance);
         Assert.True(made.Cards.Single(c => c.Title == "Remote access").Made);
         Assert.False(made.Cards.Single(c => c.Title == "Pairing in the app").Made);
 
@@ -206,10 +206,10 @@ public class PlanCommitTests
         page = d.Page!;
         page.Features.Single(f => f.Title == "Sounds").Ticked = false;
         await Committed("unticking a feature", "design/proj.md");
-        Assert.Equal(["Sounds"], PlanDoc.Load(Path.Combine(design, "proj.md")).UntickedFeatures);
+        Assert.Equal(["Sounds"], PlanDoc.Load(Path.Combine(design, "proj.md"), DiskFileStore.Instance).UntickedFeatures);
         page.MakeFeaturesCommand.Execute(null);
         await Committed("Draft feature plans", "design/proj.md");
-        var proj = PlanDoc.Load(Path.Combine(design, "proj.md"));
+        var proj = PlanDoc.Load(Path.Combine(design, "proj.md"), DiskFileStore.Instance);
         Assert.NotEqual("", proj.Features.Single(f => f.Title == "Themes").Link);
         Assert.Equal("", proj.Features.Single(f => f.Title == "Sounds").Link);
         Assert.Equal("", app.Crashes());
@@ -228,7 +228,7 @@ public class PlanCommitTests
         var file = Path.Combine(app.Docs, "design", "phone-app.md");
         var planner = app.Agents.PlannerFor(file)!;
         await app.Until(() => d.Page?.File == file && planner is { Working: false, SessionId: not null }, "the drafted plan open, its planner's turn over");
-        await app.Until(() => PlanDoc.Load(file).PlannerSession == planner.SessionId, "the planner's session in the plan's planner: property");
+        await app.Until(() => PlanDoc.Load(file, DiskFileStore.Instance).PlannerSession == planner.SessionId, "the planner's session in the plan's planner: property");
         Assert.Contains($"planner: {planner.SessionId}", File.ReadAllText(file));
         // the docs folder isn't a repo of its own here (it sits in Darg's ignored .shots, or in no repo): nothing to
         // commit, and nothing fails

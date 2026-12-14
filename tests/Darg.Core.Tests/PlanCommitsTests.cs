@@ -33,7 +33,7 @@ public sealed class PlanCommitsTests : IDisposable
         File.WriteAllText(Path.Combine(repo, "other.txt"), "changed\n");
         File.WriteAllText(Path.Combine(repo, "staged.txt"), "staged\n");
         Git(repo, "add", "staged.txt");
-        PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
+        PlanStore.SetSection(file, "Goals", "- Never miss a decision.", DiskFileStore.Instance);
 
         var r = PlanCommits.Commit(file, "edited Goals", null);
 
@@ -55,7 +55,7 @@ public sealed class PlanCommitsTests : IDisposable
         // WOR-0368: on a machine short of memory Windows can fail to start git (0xC0000142, nothing said); each step of the
         // commit and push is run again a second later rather than leaving the edit uncommitted
         var (repo, file) = MakeRepo();
-        PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
+        PlanStore.SetSection(file, "Goals", "- Never miss a decision.", DiskFileStore.Instance);
         var git = new FaultyGit().Die("status", 1).Die("add", 1).Die("commit", 1);
 
         var r = PlanCommits.Commit(file, "edited Goals", null, git);
@@ -69,7 +69,7 @@ public sealed class PlanCommitsTests : IDisposable
     public void A_git_that_dies_twice_says_so_rather_than_nothing()
     {
         var (_, file) = MakeRepo();
-        PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
+        PlanStore.SetSection(file, "Goals", "- Never miss a decision.", DiskFileStore.Instance);
         var r = PlanCommits.Commit(file, "edited Goals", null, new FaultyGit().Die("status", 50));
 
         Assert.Equal(PlanCommits.Outcome.Failed, r.Outcome);
@@ -95,11 +95,11 @@ public sealed class PlanCommitsTests : IDisposable
         Git(repo, "remote", "add", "origin", remote);
         Git(repo, "push", "-q", "-u", "origin", "main");
 
-        PlanStore.SetProperty(file, "status", "agreed");
+        PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance);
         Assert.Equal(PlanCommits.Outcome.Committed, PlanCommits.Commit(file, "agreed", CommitRule.Commit).Outcome);
         Assert.NotEqual(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
 
-        PlanStore.SetProperty(file, "status", "dropped");
+        PlanStore.SetProperty(file, "status", "dropped", DiskFileStore.Instance);
         var r = PlanCommits.Commit(file, "dropped", CommitRule.Push);
         Assert.Equal(PlanCommits.Outcome.Pushed, r.Outcome);
         Assert.Equal(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
@@ -116,7 +116,7 @@ public sealed class PlanCommitsTests : IDisposable
         Git(repo, "remote", "add", "origin", remote);
         Git(repo, "push", "-q", "-u", "origin", "main");
         var git = new FaultyGit().Fail("push", 1, 1, "error: unpack-objects abnormal exit\nerror: failed to push some refs");
-        PlanStore.SetProperty(file, "status", "agreed");
+        PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance);
         var r = PlanCommits.Commit(file, "agreed", CommitRule.Push, git);
 
         Assert.Equal(PlanCommits.Outcome.Pushed, r.Outcome);
@@ -128,7 +128,7 @@ public sealed class PlanCommitsTests : IDisposable
     public void Never_and_no_repo_commit_nothing()
     {
         var (repo, file) = MakeRepo();
-        PlanStore.SetProperty(file, "status", "agreed");
+        PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance);
         Assert.Equal(PlanCommits.Outcome.Never, PlanCommits.Commit(file, "x", CommitRule.Never).Outcome);
         Assert.Equal("1", Git(repo, "rev-list", "--count", "HEAD").Trim());
         var loose = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "loose")).FullName, "plan.md");
@@ -141,22 +141,22 @@ public sealed class PlanCommitsTests : IDisposable
     {
         var file = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "design")).FullName, "phone.md");
         File.WriteAllText(file, Plan);
-        Assert.True(PlanStore.SetList(file, PlanStore.UntickedKey, ["Pairing, with \"quotes\"", "Other"]));
+        Assert.True(PlanStore.SetList(file, PlanStore.UntickedKey, ["Pairing, with \"quotes\"", "Other"], DiskFileStore.Instance));
         Assert.Contains("unticked: [\"Pairing, with \\\"quotes\\\"\", \"Other\"]", File.ReadAllText(file));
-        Assert.Equal(["Pairing, with \"quotes\"", "Other"], PlanDoc.Load(file).Unticked);
+        Assert.Equal(["Pairing, with \"quotes\"", "Other"], PlanDoc.Load(file, DiskFileStore.Instance).Unticked);
         // the same list again writes nothing
-        Assert.False(PlanStore.SetList(file, PlanStore.UntickedKey, ["Pairing, with \"quotes\"", "Other"]));
-        Assert.True(PlanStore.SetList(file, PlanStore.UntickedFeaturesKey, ["Themes"]));
-        Assert.Equal(["Themes"], PlanDoc.Load(file).UntickedFeatures);
-        Assert.True(PlanStore.SetProperty(file, PlanStore.PlannerKey, "abc-123"));
-        Assert.Equal("abc-123", PlanDoc.Load(file).PlannerSession);
-        Assert.False(PlanStore.SetProperty(file, PlanStore.PlannerKey, "abc-123"));
+        Assert.False(PlanStore.SetList(file, PlanStore.UntickedKey, ["Pairing, with \"quotes\"", "Other"], DiskFileStore.Instance));
+        Assert.True(PlanStore.SetList(file, PlanStore.UntickedFeaturesKey, ["Themes"], DiskFileStore.Instance));
+        Assert.Equal(["Themes"], PlanDoc.Load(file, DiskFileStore.Instance).UntickedFeatures);
+        Assert.True(PlanStore.SetProperty(file, PlanStore.PlannerKey, "abc-123", DiskFileStore.Instance));
+        Assert.Equal("abc-123", PlanDoc.Load(file, DiskFileStore.Instance).PlannerSession);
+        Assert.False(PlanStore.SetProperty(file, PlanStore.PlannerKey, "abc-123", DiskFileStore.Instance));
         // an empty list takes the property out, and the rest of the file is as it was
-        Assert.True(PlanStore.SetList(file, PlanStore.UntickedKey, []));
-        Assert.True(PlanStore.SetList(file, PlanStore.UntickedFeaturesKey, []));
-        Assert.True(PlanStore.SetProperty(file, PlanStore.PlannerKey, null));
+        Assert.True(PlanStore.SetList(file, PlanStore.UntickedKey, [], DiskFileStore.Instance));
+        Assert.True(PlanStore.SetList(file, PlanStore.UntickedFeaturesKey, [], DiskFileStore.Instance));
+        Assert.True(PlanStore.SetProperty(file, PlanStore.PlannerKey, null, DiskFileStore.Instance));
         Assert.Equal(Plan, File.ReadAllText(file));
-        Assert.Empty(PlanDoc.Load(file).Unticked);
+        Assert.Empty(PlanDoc.Load(file, DiskFileStore.Instance).Unticked);
         // written by hand as a plain line, separated by commas
         Assert.Equal(["One", "Two"], PlanDoc.PropList("One, \"Two\""));
         Assert.Equal(["One", "Two"], PlanDoc.PropList("[One, Two]"));

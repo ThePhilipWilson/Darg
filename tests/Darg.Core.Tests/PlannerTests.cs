@@ -14,13 +14,13 @@ public class PlannerTests : IDisposable
     [Fact]
     public void A_plan_is_named_for_the_words_before_a_colon_and_numbered_past_any_taken()
     {
-        Assert.Equal(Path.Combine(_dir, "android-app.md"), Planner.FileFor(_dir, "Android app: answer agents from the phone"));
-        Assert.Equal(Path.Combine(_dir, "answer-agents-from-the-sofa-on.md"), Planner.FileFor(_dir, "Answer agents from the sofa, on my phone please"));
-        Assert.Equal(Path.Combine(_dir, "plan.md"), Planner.FileFor(_dir, "!!!"));
+        Assert.Equal(Path.Combine(_dir, "android-app.md"), Planner.FileFor(_dir, "Android app: answer agents from the phone", DiskFileStore.Instance));
+        Assert.Equal(Path.Combine(_dir, "answer-agents-from-the-sofa-on.md"), Planner.FileFor(_dir, "Answer agents from the sofa, on my phone please", DiskFileStore.Instance));
+        Assert.Equal(Path.Combine(_dir, "plan.md"), Planner.FileFor(_dir, "!!!", DiskFileStore.Instance));
         File.WriteAllText(Path.Combine(_dir, "android-app.md"), "# Android");
-        Assert.Equal(Path.Combine(_dir, "android-app-2.md"), Planner.FileFor(_dir, "Android app: again"));
+        Assert.Equal(Path.Combine(_dir, "android-app-2.md"), Planner.FileFor(_dir, "Android app: again", DiskFileStore.Instance));
         // a planner still drafting android-app-2.md holds the name though the file isn't there yet
-        Assert.Equal(Path.Combine(_dir, "android-app-3.md"), Planner.FileFor(_dir, "Android app", [Path.Combine(_dir, "android-app-2.md")]));
+        Assert.Equal(Path.Combine(_dir, "android-app-3.md"), Planner.FileFor(_dir, "Android app", DiskFileStore.Instance, [Path.Combine(_dir, "android-app-2.md")]));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class PlannerTests : IDisposable
             .Replace("A thin client.", "A thick client.").Replace("**Answer:** This (Philip, 2026-11-21)\r\n", "").Replace("# Phone", "# Phone app");
         File.WriteAllText(file, after);
 
-        var put = Planner.KeepOnly(file, before, "Goals");
+        var put = Planner.KeepOnly(file, before, "Goals", DiskFileStore.Instance);
 
         Assert.Equal(["the title and properties", "Questions", "Design"], put);
         var text = File.ReadAllText(file);
@@ -147,7 +147,7 @@ public class PlannerTests : IDisposable
         var file = Path.Combine(_dir, "phone.md");
         var after = Before.Replace("A thin client.", "A thin client over the API.");
         File.WriteAllText(file, after);
-        Assert.Empty(Planner.KeepOnly(file, Before, "Design"));
+        Assert.Empty(Planner.KeepOnly(file, Before, "Design", DiskFileStore.Instance));
         Assert.Equal(after, File.ReadAllText(file));
         Assert.Equal("A thin client over the API.", Planner.Part(after, "design"));
     }
@@ -159,17 +159,17 @@ public class PlannerTests : IDisposable
         var other = Path.Combine(_dir, "other.md");
         File.WriteAllText(file, Before.ReplaceLineEndings("\r\n"));
         File.WriteAllText(other, Before);
-        using var hold = PlanHold.Start(file, "Goals")!;
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
 
         // the planner, asked about Goals, changes Goals and tidies the Design too
         File.WriteAllText(file, File.ReadAllText(file).Replace("- Answer agents.", "- Answer agents from the sofa.").Replace("A thin client.", "A thick client."));
         // meanwhile, on the page and through the API: an answer changed, the plan agreed, a card's id written, a part added
-        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22)));
-        Assert.True(PlanStore.SetProperty(file, "status", "agreed"));
-        Assert.True(PlanStore.SetCardId(file, "First", "AND-0009"));
-        Assert.True(PlanStore.SetSection(file, "Not doing", "- Tablets."));
+        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22), DiskFileStore.Instance));
+        Assert.True(PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance));
+        Assert.True(PlanStore.SetCardId(file, "First", "AND-0009", DiskFileStore.Instance));
+        Assert.True(PlanStore.SetSection(file, "Not doing", "- Tablets.", DiskFileStore.Instance));
         // a write to another plan is nothing to this one
-        Assert.True(PlanStore.SetSection(other, "Design", "Elsewhere."));
+        Assert.True(PlanStore.SetSection(other, "Design", "Elsewhere.", DiskFileStore.Instance));
 
         var put = hold.Finish();
 
@@ -193,11 +193,11 @@ public class PlannerTests : IDisposable
     {
         var file = Path.Combine(_dir, "phone.md");
         File.WriteAllText(file, Before);
-        var hold = PlanHold.Start(file, "Design")!;
+        var hold = PlanHold.Start(file, "Design", DiskFileStore.Instance)!;
         File.WriteAllText(file, Before.Replace("A thin client.", "A thin client over the API.").Replace("# Phone", "# Phone app"));
         Assert.Equal(["the title and properties"], hold.Finish());
         Assert.Equal(Before.Replace("A thin client.", "A thin client over the API."), File.ReadAllText(file));
-        Assert.Null(PlanHold.Start(Path.Combine(_dir, "none.md"), "Goals"));
+        Assert.Null(PlanHold.Start(Path.Combine(_dir, "none.md"), "Goals", DiskFileStore.Instance));
     }
 
     [Fact]
@@ -221,9 +221,9 @@ public class PlannerTests : IDisposable
         var file = Path.Combine(_dir, "phone.md");
         var two = Before.Replace("## Design", "### Second?\n- **Yes** (recommended): y.\n- **No**: n.\n\n## Design");
         File.WriteAllText(file, two);
-        using var hold = PlanHold.Start(file, "Goals")!;
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
         File.WriteAllText(file, File.ReadAllText(file).Replace("- Answer agents.", "- Answer agents fast.").Replace("### Second?", "### Second, reworded?"));
-        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22)));
+        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22), DiskFileStore.Instance));
 
         var put = hold.Finish();
 
@@ -243,9 +243,9 @@ public class PlannerTests : IDisposable
         // WOR-0191: the answer line and the planner's lines went in at the same spot, so the page's write took both
         var file = Path.Combine(_dir, "phone.md");
         File.WriteAllText(file, Qs);
-        using var hold = PlanHold.Start(file, "Goals")!;
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
         File.WriteAllText(file, Qs.Replace("\n## Design", "### Added?\n- **Yes**: y.\n- **No**: n.\n\n## Design"));
-        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22)));
+        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22), DiskFileStore.Instance));
 
         Assert.Equal(["Questions"], hold.Finish());
         var text = File.ReadAllText(file);
@@ -258,9 +258,9 @@ public class PlannerTests : IDisposable
     {
         var file = Path.Combine(_dir, "phone.md");
         File.WriteAllText(file, Qs);
-        using var hold = PlanHold.Start(file, "Goals")!;
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
         File.WriteAllText(file, Qs.Replace("- **Other**: o.\n", "").Replace("\n## Design", "### Added?\n- **Yes**: y.\n\n## Design"));
-        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22)));
+        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22), DiskFileStore.Instance));
 
         Assert.Equal(["Questions"], hold.Finish());
         var text = File.ReadAllText(file);
@@ -274,9 +274,9 @@ public class PlannerTests : IDisposable
     {
         var file = Path.Combine(_dir, "phone.md");
         File.WriteAllText(file, Qs);
-        using var hold = PlanHold.Start(file, "Goals")!;
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
         File.WriteAllText(file, Qs.Replace("Description line.", "Description reworded."));
-        Assert.True(PlanStore.SetCardId(file, "Build it", "AND-0010"));
+        Assert.True(PlanStore.SetCardId(file, "Build it", "AND-0010", DiskFileStore.Instance));
 
         Assert.Equal(["Cards"], hold.Finish());
         var text = File.ReadAllText(file);

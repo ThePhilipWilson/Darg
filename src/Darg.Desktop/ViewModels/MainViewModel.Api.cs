@@ -541,7 +541,7 @@ public partial class MainViewModel
         var p = FindProject(a);
         if (p.Design is null) throw new ApiError($"{p.Name} has no docs folder, so no plans.");
         var want = a.Need("plan").Trim();
-        var plan = PlanStore.List(p.Design.Folder).FirstOrDefault(x =>
+        var plan = PlanStore.List(p.Design.Folder, Files).FirstOrDefault(x =>
                        x.Slug.Equals(Path.GetFileNameWithoutExtension(want), StringComparison.OrdinalIgnoreCase) || x.Title.Equals(want, StringComparison.OrdinalIgnoreCase))
                    ?? throw new ApiError($"No plan \"{want}\" in {p.Design.Folder}.");
         IReadOnlyList<string>? only = null;
@@ -559,7 +559,7 @@ public partial class MainViewModel
         var p = FindProject(a);
         if (p.Design is null) throw new ApiError($"{p.Name} has no docs folder, so no plans.");
         var want = a.Need("plan").Trim();
-        var plan = PlanStore.List(p.Design.Folder).FirstOrDefault(x =>
+        var plan = PlanStore.List(p.Design.Folder, Files).FirstOrDefault(x =>
                        x.Slug.Equals(Path.GetFileNameWithoutExtension(want), StringComparison.OrdinalIgnoreCase) || x.Title.Equals(want, StringComparison.OrdinalIgnoreCase))
                    ?? throw new ApiError($"No plan \"{want}\" in {p.Design.Folder}.");
         if (!plan.IsProject) throw new ApiError($"{Path.GetFileName(plan.File)} is a feature plan: plan-make-all is for a project plan; use plan-cards.");
@@ -591,7 +591,7 @@ public partial class MainViewModel
         var p = FindProject(a);
         if (p.Design is null) throw new ApiError($"{p.Name} has no docs folder, so no plans.");
         var want = a.Need("plan").Trim();
-        var plan = PlanStore.List(p.Design.Folder).FirstOrDefault(x =>
+        var plan = PlanStore.List(p.Design.Folder, Files).FirstOrDefault(x =>
                        x.Slug.Equals(Path.GetFileNameWithoutExtension(want), StringComparison.OrdinalIgnoreCase) || x.Title.Equals(want, StringComparison.OrdinalIgnoreCase))
                    ?? throw new ApiError($"No plan \"{want}\" in {p.Design.Folder}.");
         IReadOnlyList<string>? only = null;

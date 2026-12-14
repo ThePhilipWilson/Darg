@@ -357,7 +357,7 @@ public class DesignPageTests
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Empty(cards["Remote access"].BlockedBy);
         Assert.Equal(DargApp.Columns, BoardStore.Load(folder).Columns.Select(c => c.Name));
-        var plan = PlanDoc.Load(file);
+        var plan = PlanDoc.Load(file, DiskFileStore.Instance);
         Assert.Equal("agreed", plan.Status);
         Assert.Equal("Android app", plan.Board);
         Assert.Equal(cards.Values.Select(c => c.Id).Order(), plan.Cards.Select(c => c.Id).Order());

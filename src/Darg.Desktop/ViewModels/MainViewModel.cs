@@ -1046,6 +1046,7 @@ public partial class ProjectViewModel : ObservableObject
         Ui = ui;
         Config = config;
         Shell = shell;
+        Files = fileStore;
         Brush = Color.TryParse(config.Color, out var c) ? new SolidColorBrush(c) : Brushes.Orange;
         var baseColour = Color.TryParse(config.Color, out var bc) ? bc : Colors.Orange;
         LightBrush = new SolidColorBrush(Mix(baseColour, Colors.White, 0.35));
@@ -1080,7 +1081,7 @@ public partial class ProjectViewModel : ObservableObject
         PluginProblems = problems;
         if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore);
         if (PlanStore.FolderFor(config) is { } plans)
-            Design = new DesignViewModel(config, plans, shell)
+            Design = new DesignViewModel(config, plans, shell, fileStore)
             {
                 CardMaking = CardMaking,
                 AgentFor = id => Agents?.ForCard(id),
@@ -1330,7 +1331,7 @@ public partial class ProjectViewModel : ObservableObject
                 // the plan it was made from, and the rule for a choice the plan didn't settle (WOR-0178)
                 IReadOnlyList<string>? plan;
                 using (StallWatch.Shared.Section("CardPrompt.Plan"))
-                    plan = PlanStore.FolderFor(Config) is { } pf && PlanRules.PlanOf(PlanStore.ListKept(pf), card.Id) is { } pd ? PlanRules.Prompt(pd.File, card.Id) : null;
+                    plan = PlanStore.FolderFor(Config) is { } pf && PlanRules.PlanOf(PlanStore.ListKept(pf, Files), card.Id) is { } pd ? PlanRules.Prompt(pd.File, card.Id, Files) : null;
                 return AgentsViewModel.CardPrompt(Name, card, file, others, repo, commits, finish, blockers, plan, Config.Id);
             }
             // what picks a card agent's model profile: the card's words, type and labels, not the house rules around them

@@ -265,9 +265,8 @@ public static class PlanMaking
         return slug.Length > 0 ? slug : "plan";
     }
 
-    public static PlanStore.MadeCards Make(PlanScope scope, IReadOnlyList<Row> rows, string boardsFolder, bool confirmOpen, bool skipBlocked, string nothingLeft, IFileStore? files = null)
+    public static PlanStore.MadeCards Make(PlanScope scope, IReadOnlyList<Row> rows, string boardsFolder, bool confirmOpen, bool skipBlocked, string nothingLeft, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var plans = rows.Select(r => r.Plan).Distinct().ToList();
         var several = plans.Count > 1;
         var open = plans.SelectMany(p => p.OpenQuestions.Select(q => several ? $"{PlanScope.NameOf(p)}: {q.Question}" : q.Question)).ToList();

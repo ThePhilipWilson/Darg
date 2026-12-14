@@ -23,7 +23,7 @@ public static partial class Planner
     /// <summary>Where a new plan for <paramref name="idea"/> goes: its name (the words before a colon, else the first
     /// few) in lower-case words joined by hyphens, numbered past any plan already there or <paramref name="taken"/> by a
     /// planner still drafting one.</summary>
-    public static string FileFor(string folder, string idea, IEnumerable<string>? taken = null, IFileStore? files = null)
+    public static string FileFor(string folder, string idea, IFileStore files, IEnumerable<string>? taken = null)
     {
         var head = idea.Split('\n')[0];
         var colon = head.IndexOf(':');
@@ -38,7 +38,7 @@ public static partial class Planner
         if (slug.Length == 0) slug = "plan";
         var file = Path.Combine(folder, slug + ".md");
         var held = new HashSet<string>((taken ?? []).Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
-        for (var n = 2; (files ?? DiskFileStore.Instance).Exists(file) || held.Contains(Path.GetFullPath(file)); n++) file = Path.Combine(folder, $"{slug}-{n}.md");
+        for (var n = 2; files.Exists(file) || held.Contains(Path.GetFullPath(file)); n++) file = Path.Combine(folder, $"{slug}-{n}.md");
         return file;
     }
 
@@ -200,9 +200,8 @@ public static partial class Planner
     /// <paramref name="part"/>. Returns what was put back ("Design", "the title and properties"); empty when it kept to
     /// the part. Asked by the planner's prompt and its message, held here: a model told "only that part" still tidies
     /// next door now and then.</summary>
-    public static IReadOnlyList<string> KeepOnly(string file, string before, string part, IFileStore? files = null)
+    public static IReadOnlyList<string> KeepOnly(string file, string before, string part, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         if (!files.Exists(file)) return [];
         var after = files.ReadAllText(file);
         var changed = Changed(before, after, part);
@@ -411,6 +410,7 @@ public static partial class Planner
 public sealed class PlanHold : IDisposable
 {
     readonly string _file;
+    readonly IFileStore _files;
     readonly object _gate = new();
     string _basis;
     bool _done;
@@ -418,18 +418,19 @@ public sealed class PlanHold : IDisposable
     public string File { get; }
     public string Part { get; }
 
-    PlanHold(string file, string part, string text)
+    PlanHold(string file, string part, string text, IFileStore files)
     {
         File = file;
         Part = part;
+        _files = files;
         _file = Path.GetFullPath(file);
         _basis = text;
         PlanStore.Edited += Wrote;
     }
 
     /// <summary>Hold the planner's turn on <paramref name="file"/> to <paramref name="part"/>; null when there's no file yet.</summary>
-    public static PlanHold? Start(string file, string part, IFileStore? files = null) =>
-        (files ?? DiskFileStore.Instance).Exists(file) ? new PlanHold(file, part, (files ?? DiskFileStore.Instance).ReadAllText(file)) : null;
+    public static PlanHold? Start(string file, string part, IFileStore files) =>
+        files.Exists(file) ? new PlanHold(file, part, files.ReadAllText(file), files) : null;
 
     void Wrote(string file, string pre, string post)
     {
@@ -443,7 +444,7 @@ public sealed class PlanHold : IDisposable
         string basis;
         lock (_gate) { _done = true; basis = _basis; }
         Dispose();
-        return Planner.KeepOnly(File, basis, Part);
+        return Planner.KeepOnly(File, basis, Part, _files);
     }
 
     public void Dispose() => PlanStore.Edited -= Wrote;

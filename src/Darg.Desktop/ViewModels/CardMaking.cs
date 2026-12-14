@@ -44,10 +44,10 @@ public sealed class CardMaking
         Run(() => NoteStore.MakeTicket(notesFolder, note, boardFolder));
 
     /// <summary><see cref="PlanStore.MakeCards"/>, pulled first and synced after.</summary>
-    public Task<PlanStore.MadeCards> PlanCards(string file, string boardsFolder, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked) =>
-        Run(() => PlanStore.MakeCards(file, boardsFolder, only, confirmOpen, skipBlocked));
+    public Task<PlanStore.MadeCards> PlanCards(string file, string boardsFolder, IFileStore files, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked) =>
+        Run(() => PlanStore.MakeCards(file, boardsFolder, files, only, confirmOpen, skipBlocked));
 
     /// <summary><see cref="PlanStore.MakeAll"/>, pulled first and synced after.</summary>
-    public Task<PlanStore.MadeCards> PlanAll(string projectFile, string boardsFolder, bool confirmOpen, bool skipBlocked) =>
-        Run(() => PlanStore.MakeAll(projectFile, boardsFolder, confirmOpen, skipBlocked));
+    public Task<PlanStore.MadeCards> PlanAll(string projectFile, string boardsFolder, IFileStore files, bool confirmOpen, bool skipBlocked) =>
+        Run(() => PlanStore.MakeAll(projectFile, boardsFolder, files, confirmOpen, skipBlocked));
 }

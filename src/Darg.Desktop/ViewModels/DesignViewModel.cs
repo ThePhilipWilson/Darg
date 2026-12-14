@@ -18,6 +18,7 @@ namespace Darg.Desktop.ViewModels;
 public sealed partial class DesignViewModel : ObservableObject
 {
     readonly ProjectConfig _config;
+    readonly IFileStore _files;
     int _generation;
     bool _pending, _again;
     /// <summary>Test seam: runs on the reading thread after the files are read, before the result is applied.</summary>
@@ -56,9 +57,10 @@ public sealed partial class DesignViewModel : ObservableObject
 
     readonly IShellOpen _shell;
 
-    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell)
+    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell, IFileStore files)
     {
         _config = config;
+        _files = files;
         Folder = folder;
     }
 
@@ -210,7 +212,7 @@ public sealed partial class DesignViewModel : ObservableObject
         // planner's changes outside the part are put back
         PlanHold? hold = null;
         if (part is not null)
-            try { hold = PlanHold.Start(file, part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            try { hold = PlanHold.Start(file, part, _files); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var sent = Core.Planning.Planner.ChangeMessage(file, part, text);
         var agent = Planner;
         if (agent is null)
@@ -275,7 +277,7 @@ public sealed partial class DesignViewModel : ObservableObject
         if (agent.Plan is not { } file || agent.SessionId is not { Length: > 0 } session || !File.Exists(file)) return;
         try
         {
-            if (!PlanStore.SetProperty(file, PlanStore.PlannerKey, session)) return;
+            if (!PlanStore.SetProperty(file, PlanStore.PlannerKey, session, _files)) return;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         Commit(file, "its planner chat", quiet: true);
@@ -315,7 +317,7 @@ public sealed partial class DesignViewModel : ObservableObject
             List<PlanDoc> plans; List<BoardCard> cards; List<AgentReport> log;
             try
             {
-                plans = PlanStore.List(Folder);
+                plans = PlanStore.List(Folder, _files);
                 cards = CardIndex.Read(boards);
                 log = reports is null ? [] : ReportStore.List(reports);
             }
@@ -395,7 +397,7 @@ public sealed partial class DesignViewModel : ObservableObject
     /// <summary>What waits on the person in a plan and every plan under it (WOR-0200): its <see cref="PlanNeeds"/>
     /// and its planner, if one is asking.</summary>
     int NeedsCount(PlanStore.Node node, IReadOnlyDictionary<string, BoardCard> index) =>
-        PlanNeeds.Of(node.Plan, index).Count + (PlannerAsk(PlannerFor?.Invoke(node.Plan.File)) is null ? 0 : 1)
+        PlanNeeds.Of(node.Plan, index, _files).Count + (PlannerAsk(PlannerFor?.Invoke(node.Plan.File)) is null ? 0 : 1)
         + node.Children.Sum(c => NeedsCount(c, index));
 
     /// <summary>A plan's Needs you rows: its own items, then each plan's under it with that plan's title in front.</summary>
@@ -407,7 +409,7 @@ public sealed partial class DesignViewModel : ObservableObject
             var from = p == plan ? "" : (p.Title.Length > 0 ? p.Title : p.Slug);
             if (PlannerAsk(PlannerFor?.Invoke(p.File)) is { } ask)
                 rows.Add(new PlanNeedRow(this, new PlanNeed(PlanNeedKind.Question, p.File, ask), from, planner: true));
-            rows.AddRange(PlanNeeds.Of(p, index).Select(n => new PlanNeedRow(this, n, from)));
+            rows.AddRange(PlanNeeds.Of(p, index, _files).Select(n => new PlanNeedRow(this, n, from)));
         }
         return rows;
     }
@@ -442,7 +444,7 @@ public sealed partial class DesignViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(answer) || Page is not { } page) return;
         try
         {
-            if (!PlanStore.Answer(page.File, q.Question, answer, Environment.UserName, DateTime.Now))
+            if (!PlanStore.Answer(page.File, q.Question, answer, Environment.UserName, DateTime.Now, _files))
             { Status = $"No question \"{q.Question}\" in {Path.GetFileName(page.File)} any more: it changed on disk."; Reload(); return; }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't write the answer: {e.Message}"; return; }
@@ -466,7 +468,7 @@ public sealed partial class DesignViewModel : ObservableObject
     internal bool Save(PlanTextPart part, string text)
     {
         if (Page is not { } page) return false;
-        try { PlanStore.SetSection(page.File, part.Name, text); }
+        try { PlanStore.SetSection(page.File, part.Name, text, _files); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't save {part.Name}: {e.Message}"; return false; }
         Status = $"{part.Name} saved to {Path.GetFileName(page.File)}.";
         Commit(page.File, $"edited {part.Label}");
@@ -495,7 +497,7 @@ public sealed partial class DesignViewModel : ObservableObject
         _wroteUnticked[features ? file + "#features" : file] = new(titles, StringComparer.OrdinalIgnoreCase);
         try
         {
-            if (!PlanStore.SetList(file, features ? PlanStore.UntickedFeaturesKey : PlanStore.UntickedKey, titles)) return;
+            if (!PlanStore.SetList(file, features ? PlanStore.UntickedFeaturesKey : PlanStore.UntickedKey, titles, _files)) return;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't keep the ticks in {Path.GetFileName(file)}: {e.Message}"; return; }
         var rows = features ? "features" : "cards";
@@ -506,7 +508,7 @@ public sealed partial class DesignViewModel : ObservableObject
     /// and boards again. Open questions need a second press (<paramref name="confirmOpen"/>). Sets <see cref="Status"/> to
     /// what happened, or why nothing did.</summary>
     public Task<PlanStore.MadeCards> Make(string file, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked = false) =>
-        Making([file], boards => CardMaking.PlanCards(file, boards, only, confirmOpen, skipBlocked));
+        Making([file], boards => CardMaking.PlanCards(file, boards, _files, only, confirmOpen, skipBlocked));
 
     /// <summary>Make all (WOR-0201, <see cref="PlanStore.MakeAll"/>): every ticked card of a project plan's features' plans,
     /// each on its feature's board, in Blocked by order across them; then the plans that changed are committed.</summary>
@@ -515,12 +517,12 @@ public sealed partial class DesignViewModel : ObservableObject
         IReadOnlyList<string> files;
         try
         {
-            var plans = PlanStore.List(Folder);
-            var project = plans.FirstOrDefault(p => PlanScope.SameFile(p, PlanDoc.Load(file)));
+            var plans = PlanStore.List(Folder, _files);
+            var project = plans.FirstOrDefault(p => PlanScope.SameFile(p, PlanDoc.Load(file, _files)));
             files = project is null ? [file] : PlanStore.FeaturePlans(project, plans).Prepend(project).Select(p => p.File).ToList();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { files = [file]; }
-        return Making(files, boards => CardMaking.PlanAll(file, boards, confirmOpen, skipBlocked));
+        return Making(files, boards => CardMaking.PlanAll(file, boards, _files, confirmOpen, skipBlocked));
     }
 
     /// <summary>Run a make, then say what happened (or why nothing did) in <see cref="Status"/>, commit each plan that got
@@ -582,7 +584,7 @@ public sealed partial class DesignViewModel : ObservableObject
         MadeFeatures Stop(string problem, IReadOnlyList<string>? open = null) { Status = problem; return new([], problem, false, open ?? []); }
         if (StartFeaturePlanner is null) return Stop("Planning needs the project's agents.");
         PlanDoc plan; List<PlanDoc> plans;
-        try { plan = PlanDoc.Load(file); plans = PlanStore.List(Folder); }
+        try { plan = PlanDoc.Load(file, _files); plans = PlanStore.List(Folder, _files); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Stop($"Couldn't read {Path.GetFileName(file)}: {e.Message}"); }
         if (!plan.IsProject) return Stop($"{Path.GetFileName(file)} is a feature plan: only a project plan has features to plan.");
         if (plan.Status == "dropped") return Stop("The plan is dropped.");
@@ -606,14 +608,14 @@ public sealed partial class DesignViewModel : ObservableObject
             try
             {
                 var (agent, planFile) = StartFeaturePlanner(f.Idea, plan.Slug);
-                PlanStore.SetFeatureLink(file, f.Title, Path.GetFileName(planFile));
+                PlanStore.SetFeatureLink(file, f.Title, Path.GetFileName(planFile), _files);
                 started.Add((f.Title, planFile, agent.Id));
                 AfterTurn(agent, () => { NotePlanner(agent); Reload(); });
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
             { problem = $"Couldn't start a planner on \"{f.Title}\": {e.Message}"; break; }
         }
-        try { if (started.Count > 0 && plan.Status != "agreed") PlanStore.SetProperty(file, "status", "agreed"); }
+        try { if (started.Count > 0 && plan.Status != "agreed") PlanStore.SetProperty(file, "status", "agreed", _files); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (problem.Length == 0) problem = $"Couldn't set the plan agreed: {e.Message}"; }
         Status = (started.Count == 0 ? "" : $"Drafting {started.Count} feature {(started.Count == 1 ? "plan" : "plans")}: " +
                  string.Join(", ", started.Select(s => Path.GetFileName(s.Item2))) + $". Each shows under {(plan.Title.Length > 0 ? plan.Title : plan.Slug)} when its planner's turn ends; " +

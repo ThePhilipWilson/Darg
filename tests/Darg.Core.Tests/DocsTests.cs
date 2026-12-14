@@ -221,7 +221,7 @@ public sealed class DocsTests
     [Fact]
     public void The_android_plan_parses_with_every_card_and_its_blockers()
     {
-        var plan = PlanDoc.Load(Path.Combine(Docs(), "design", "android.md"));
+        var plan = PlanDoc.Load(Path.Combine(Docs(), "design", "android.md"), DiskFileStore.Instance);
         Assert.Equal("feature", plan.Kind);
         Assert.Equal("Android", plan.Board);
         // Card agents add the choices they make to Questions as they work, so the first five are pinned and the rest

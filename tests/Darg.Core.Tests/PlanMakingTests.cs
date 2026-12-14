@@ -60,14 +60,14 @@ public class PlanMakingTests : IDisposable
     [Fact]
     public void A_blocked_by_naming_a_heading_with_commas_or_and_is_one_entry()
     {
-        var spike = PlanDoc.Load(Copy("resume-spike"));
+        var spike = PlanDoc.Load(Copy("resume-spike"), DiskFileStore.Instance);
         Assert.Equal([[], ["Spike script: make a session, copy it under another path, resume it"], ["Run the spike on this PC and record what has to be copied"],
             ["Run the Mac step and write what the agent makes of Windows paths"]], spike.Cards.Select(c => c.BlockedBy.ToArray()));
         Assert.Empty(spike.UnknownBlockers());
         Assert.Same(spike.Cards[0], spike.Find(spike.Cards[1].BlockedBy[0]));
 
         // two headings with " and " and backticks in one line, beside a plain one
-        var leaving = PlanDoc.Load(Copy("leaving-check"));
+        var leaving = PlanDoc.Load(Copy("leaving-check"), DiskFileStore.Instance);
         Assert.Equal(["The Leaving check panel and button", "Leaving check for `.darg`"], leaving.Cards.Single(c => c.Title == "Check on close").BlockedBy);
         Assert.Empty(leaving.UnknownBlockers());
 
@@ -82,13 +82,13 @@ public class PlanMakingTests : IDisposable
     {
         var f = Copy("resume-spike");
         var boards = Boards();
-        var first = PlanStore.MakeCards(f, boards);
+        var first = PlanStore.MakeCards(f, boards, DiskFileStore.Instance);
         Assert.True(first.NeedsConfirm, first.Problem);   // three questions are open
         Assert.Empty(first.Cant);
         Assert.Equal(4, first.CanMake);
-        var r = PlanStore.MakeCards(f, boards, confirmOpen: true);
+        var r = PlanStore.MakeCards(f, boards, DiskFileStore.Instance, confirmOpen: true);
         Assert.True(r.Ok, r.Problem);
-        var plan = PlanDoc.Load(f);
+        var plan = PlanDoc.Load(f, DiskFileStore.Instance);
         Assert.Equal(plan.Cards.Select(c => c.Title), r.Made.Select(m => m.Title));   // the file's order is the Blocked by order here
         var cards = BoardStore.ReadCards(Path.Combine(boards, "Resume spike")).ToDictionary(c => c.Id);
         Assert.Equal(4, cards.Count);
@@ -105,7 +105,7 @@ public class PlanMakingTests : IDisposable
         Save("b", "---\nkind: feature\nparent: proj\n---\n# Beta\n\n## Cards\n" + Card("Shared") + Card("Beta work", "Shared, Make it, test it and ship it"));
         Save("c", "---\nkind: feature\n---\n# Gamma\n\n## Cards\n" + Card("Gamma work", "Shared, Alpha: Shared, Nope, AND-0009"));
         Save("other", "---\nkind: feature\n---\n# Other\n\n## Cards\n" + Card("Elsewhere", "Make it, test it and ship it"));
-        var plans = PlanStore.List(Design);
+        var plans = PlanStore.List(Design, DiskFileStore.Instance);
         PlanDoc P(string slug) => plans.Single(p => p.Slug == slug);
 
         var b = P("b");
@@ -134,7 +134,7 @@ public class PlanMakingTests : IDisposable
         var bf = Save("b", "---\nkind: feature\n---\n# Beta\n\n## Cards\n" + Card("Needs alpha", "Alpha base") + Card("Thin one", thin: true)
             + Card("Typo", "Nothing like it") + Card("After thin", "Thin one") + Card("Free") + Card("After free", "Free"));
         var boards = Boards();
-        var r = PlanStore.MakeCards(bf, boards);
+        var r = PlanStore.MakeCards(bf, boards, DiskFileStore.Instance);
         Assert.False(r.Ok);
         Assert.Empty(r.Made);
         Assert.Equal(2, r.CanMake);
@@ -147,16 +147,16 @@ public class PlanMakingTests : IDisposable
         Assert.Contains("4 of the 6 cards can't be made", r.Problem);
         Assert.False(Directory.Exists(Path.Combine(boards, "Beta")));
 
-        var rest = PlanStore.MakeCards(bf, boards, skipBlocked: true);
+        var rest = PlanStore.MakeCards(bf, boards, DiskFileStore.Instance, skipBlocked: true);
         Assert.True(rest.Ok, rest.Problem);
         Assert.Equal(["Free", "After free"], rest.Made.Select(m => m.Title));
         Assert.Equal(4, rest.Cant.Count);
 
         // once Alpha's card is made, Beta's waits on it by id
-        Assert.True(PlanStore.MakeCards(Path.Combine(Design, "a.md"), boards).Ok);
-        var again = PlanStore.MakeCards(bf, boards, ["Needs alpha"]);
+        Assert.True(PlanStore.MakeCards(Path.Combine(Design, "a.md"), boards, DiskFileStore.Instance).Ok);
+        var again = PlanStore.MakeCards(bf, boards, DiskFileStore.Instance, ["Needs alpha"]);
         Assert.True(again.Ok, again.Problem);
-        var alphaId = PlanDoc.Load(Path.Combine(Design, "a.md")).Cards[0].Id;
+        var alphaId = PlanDoc.Load(Path.Combine(Design, "a.md"), DiskFileStore.Instance).Cards[0].Id;
         Assert.Equal([alphaId], BoardStore.ReadCards(Path.Combine(boards, "Beta")).Single(c => c.Title == "Needs alpha").BlockedBy);
     }
 
@@ -165,13 +165,13 @@ public class PlanMakingTests : IDisposable
     {
         var project = Copy();
         var boards = Boards();
-        var first = PlanStore.MakeAll(project, boards);
+        var first = PlanStore.MakeAll(project, boards, DiskFileStore.Instance);
         Assert.True(first.NeedsConfirm, first.Problem + string.Join("\n", first.Cant.Select(c => c.Text)));
         Assert.Empty(first.Cant);
-        var r = PlanStore.MakeAll(project, boards, confirmOpen: true);
+        var r = PlanStore.MakeAll(project, boards, DiskFileStore.Instance, confirmOpen: true);
         Assert.True(r.Ok, r.Problem);
 
-        var plans = PlanStore.List(Design);
+        var plans = PlanStore.List(Design, DiskFileStore.Instance);
         var features = plans.Where(p => !p.IsProject).ToList();
         Assert.Equal(8, features.Count);
         Assert.Equal(features.Sum(p => p.Cards.Count), r.Made.Count);
@@ -202,7 +202,7 @@ public class PlanMakingTests : IDisposable
         Assert.Contains(Id("Sync now in the footer and the API"), all[Id("Connect the settings repo from Settings")].BlockedBy);
 
         // again: nothing left
-        Assert.Contains("already", PlanStore.MakeAll(project, boards, confirmOpen: true).Problem);
+        Assert.Contains("already", PlanStore.MakeAll(project, boards, DiskFileStore.Instance, confirmOpen: true).Problem);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class PlanMakingTests : IDisposable
         var at = text.IndexOf("**Blocked by:** none", text.IndexOf("### Keep both sides of a sync conflict"));
         File.WriteAllText(auto, text[..at] + "**Blocked by:** Put .darg on a darg branch and bring today's files in" + text[(at + "**Blocked by:** none".Length)..]);
         var boards = Boards();
-        var r = PlanStore.MakeAll(project, boards, confirmOpen: true);
+        var r = PlanStore.MakeAll(project, boards, DiskFileStore.Instance, confirmOpen: true);
         Assert.False(r.Ok);
         Assert.Empty(r.Made);
         var loop = r.Cant.Single(c => c.Card == "Keep both sides of a sync conflict").Reason;
