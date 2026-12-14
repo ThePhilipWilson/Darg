@@ -23,20 +23,12 @@ public sealed class PipeThreadTests
 
     /// <summary>fake claude, started as AgentSession starts claude: it answers initialize and waits for a message, so its
     /// session's reads wait on its pipes, as an idle agent's do.</summary>
-    static ProcessStartInfo FakeClaude(string cwd)
+    static AgentLaunch FakeClaude(string cwd)
     {
         var python = Environment.GetEnvironmentVariable("DARG_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3");
-        var psi = new ProcessStartInfo(python)
-        {
-            WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add(Path.Combine(Repo(), "tools", "perf", "fake_claude.py"));
-        foreach (var a in new[] { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose" }) psi.ArgumentList.Add(a);
-        psi.Environment["CLAUDE_CONFIG_DIR"] = Path.Combine(cwd, "_claude");
-        psi.Environment.Remove("FAKE_LOG");
-        return psi;
+        return new AgentLaunch(python, cwd,
+            [Path.Combine(Repo(), "tools", "perf", "fake_claude.py"), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+            new Dictionary<string, string?> { ["CLAUDE_CONFIG_DIR"] = Path.Combine(cwd, "_claude"), ["FAKE_LOG"] = null });
     }
 
     [Fact]

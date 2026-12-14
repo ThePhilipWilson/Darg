@@ -24,6 +24,9 @@ public partial class AgentsViewModel : ObservableObject
     public bool HasMissingRepo => MissingRepoText.Length > 0;
 
     /// <summary>A project's agents, with the ones saved by earlier runs listed (newest first) to carry on.</summary>
+    /// <summary>What starts every agent's claude here (WOR-0492); null: the real one. Set by <see cref="MainViewModel.AgentLauncher"/>.</summary>
+    public IAgentLauncher? Launcher { get; set; }
+
     public AgentsViewModel(ProjectConfig project)
     {
         this.project = project;
@@ -638,6 +641,7 @@ public partial class AgentsViewModel : ObservableObject
     {
         agent.StoreFolder ??= _store;
         agent.McpArgs ??= McpLaunch;
+        agent.Launcher ??= Launcher;
         agent.MistakeLogFile ??= _mistakeLog; // found once (WOR-0318: PathFor asks the disk where the project's repo is)
         agent.ProjectName ??= project.Name;
         agent.ProjectId ??= project.Id;
@@ -2054,6 +2058,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// afresh every time so a server ticked on the Context page reaches it from its next start. Never saved with it. Not set:
     /// none at all (--strict-mcp-config alone).</summary>
     public Func<IReadOnlyList<string>>? McpArgs { get; set; }
+    /// <summary>What starts this agent's claude (WOR-0492), set by whatever lists it; null: the real one.</summary>
+    public IAgentLauncher? Launcher { get; set; }
 
     /// <summary>Set for Bench's chats: turns what the person typed into what's sent (adds where they are).</summary>
     public Func<string, string>? Wrap { get; set; }
@@ -2326,7 +2332,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             _takeSpare = null;
             // a spare started with exactly these args is already past start-up: its first reply skips it (WOR-0235)
             if (take is not null && take(SpareSession.KeyFor(Cwd, args, ArtifactHost.Server?.ApiUrl, launch.Texts)) is { } spare) { session = spare; session.Retime(clock); }
-            else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock);
+            else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock, launcher: Launcher);
             _session = session;
             // a resumed process reports the totals its conversation's last clean exit wrote plus its own: its turns are told
             // from them (WOR-0249); read off the UI thread by BringIn, here only for an agent with no store folder

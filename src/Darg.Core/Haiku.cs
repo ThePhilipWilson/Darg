@@ -28,35 +28,29 @@ public static class Haiku
         catch (Exception) { return null; }
     }
 
-    /// <summary>Haiku's reply, or null when Claude isn't found, fails, or takes longer than the timeout. Never throws.</summary>
-    public static async Task<string?> Ask(string prompt, TimeSpan timeout)
+    /// <summary>Haiku's reply, or null when Claude isn't found, fails, or takes longer than the timeout. Never throws.
+    /// <paramref name="launcher"/> starts claude (WOR-0492); null: the real one.</summary>
+    public static async Task<string?> Ask(string prompt, TimeSpan timeout, IAgentLauncher? launcher = null)
     {
-        var claude = AgentSession.FindClaude();
+        launcher ??= AgentLaunchers.Real;
+        var claude = launcher.FindClaude();
         if (claude is null) return null;
-        Process? p = null;
+        IAgentProcess? p = null;
         try
         {
-            var psi = new ProcessStartInfo(claude)
-            {
-                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-                UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8,
-            };
-            foreach (var a in Args) psi.ArgumentList.Add(a);
-            if (Folder() is { } folder) psi.WorkingDirectory = folder;
-            SharedConsole.Use(psi); // WOR-0327
-
-            p = Process.Start(psi)!;
+            p = launcher.Create(new AgentLaunch(claude, Folder(), Args, OnSharedConsole: true)); // WOR-0327
+            p.Start();
             var proc = p;
             // WOR-0331: its pipes on threads of their own, never the pool's (see Pipes): a prompt written to a claude not
             // yet reading, and a read waiting for the answer, each held a pool thread for seconds
             Pipes.Start("haiku in", () =>
             {
-                try { proc.StandardInput.Write(prompt); proc.StandardInput.Close(); }
+                try { proc.Write(prompt); proc.CloseInput(); }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
             });
-            _ = Pipes.ReadToEnd(proc.StandardError, "haiku err"); // drained, so a chatty stderr can't stall it
+            _ = Pipes.ReadToEnd(proc.Error, "haiku err"); // drained, so a chatty stderr can't stall it
             var result = new TaskCompletionSource<(bool Ok, string Text)?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Pipes.ReadLines(proc.StandardOutput, l => { if (Result(l) is { } a) result.TrySetResult(a); }, "haiku out")
+            Pipes.ReadLines(proc.Output, l => { if (Result(l) is { } a) result.TrySetResult(a); }, "haiku out")
                 .ContinueWith(_ => result.TrySetResult(null), TaskScheduler.Default); // it ended without a result
             var answer = await result.Task.WaitAsync(timeout);
             Reap(p, timeout);
@@ -65,12 +59,11 @@ public static class Haiku
         }
         catch (Exception)
         {
-            try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch (Exception) { }
+            try { if (p is { HasExited: false }) p.Kill(); } catch (Exception) { }
             return null;
         }
         finally { p?.Dispose(); }
     }
-
     /// <summary>The answer in a line of claude's <c>--output-format json</c>: its result object; null for any other line.</summary>
     public static (bool Ok, string Text)? Result(string line)
     {
@@ -86,10 +79,10 @@ public static class Haiku
     }
 
     /// <summary>The answer is in: let claude finish exiting by itself, and end it if it hasn't within the timeout.</summary>
-    static void Reap(Process p, TimeSpan timeout) => _ = Task.Run(async () =>
+    static void Reap(IAgentProcess p, TimeSpan timeout) => _ = Task.Run(async () =>
     {
-        try { await p.WaitForExitAsync().WaitAsync(timeout); }
-        catch (Exception) { try { p.Kill(entireProcessTree: true); } catch (Exception) { } }
+        try { await p.WaitForExitAsync(CancellationToken.None).WaitAsync(timeout); }
+        catch (Exception) { p.Kill(); }
         finally { p.Dispose(); }
     });
 }

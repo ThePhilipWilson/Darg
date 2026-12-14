@@ -2,14 +2,12 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP003, IDISP004, IDISP006), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 2263
-# files: 174
+# total: 2159
+# files: 171
 root = false
 
 [Darg.Core/Agent.cs]
-# count IDISP003: 1
-# count RS0030: 64
-dotnet_diagnostic.IDISP003.severity = none
+# count RS0030: 13
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/AgentPictures.cs]
@@ -94,10 +92,6 @@ dotnet_diagnostic.RS0030.severity = none
 # count RS0030: 6
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Core/ChildProcesses.cs]
-# count RS0030: 19
-dotnet_diagnostic.RS0030.severity = none
-
 [Darg.Core/ClaudeDraw.cs]
 # count IDISP004: 1
 # count RS0030: 19
@@ -169,9 +163,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Haiku.cs]
-# count IDISP003: 1
-# count RS0030: 19
-dotnet_diagnostic.IDISP003.severity = none
+# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/HeldFile.cs]
@@ -248,10 +240,6 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Pictures.cs]
 # count RS0030: 5
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/Pipes.cs]
-# count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/PlanCommits.cs]
@@ -338,10 +326,6 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/SettingsSync.cs]
 # count RS0030: 1
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/SharedConsole.cs]
-# count RS0030: 12
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Shells.cs]

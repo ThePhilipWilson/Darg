@@ -325,7 +325,9 @@ public static class StreamParser
 public sealed class AgentSession : IAsyncDisposable
 {
     // its process: replaced only when one dies before it starts (WOR-0416, see Relaunch), under _writeLock
-    Process _proc;
+    IAgentProcess _proc;
+    readonly IAgentLauncher _launcher;
+    readonly AgentLaunch _launch;
     // WOR-0416: every line written while its process has said nothing, so one Windows couldn't start can be started
     // again and sent them all; null once it has written a line (from then a death is the session's, and is said)
     List<string>? _replay = [];
@@ -338,7 +340,7 @@ public sealed class AgentSession : IAsyncDisposable
     int _relaunches;
     volatile bool _relaunching;
     // what the session's process starts, watched so the heavy things it leaves running end with the session (WOR-0170)
-    ChildProcesses.ProcessGroup? _group;
+    IDisposable? _group;
 
     // Git Bash's pipeline programs that LeftBehind names. Declared before it: static fields are set in the order
     // written, and nullable analysis reads the lambda below as touching this field before it is set (CS8602, WOR-0337).
@@ -405,7 +407,7 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>When its process was started.</summary>
     public DateTime StartedAt { get; private set; } = DateTime.UtcNow;
 
-    AgentSession(Process proc, string cwd) { _proc = proc; Cwd = cwd; }
+    AgentSession(IAgentLauncher launcher, AgentLaunch launch) { _launcher = launcher; _launch = launch; _proc = launcher.Create(launch); Cwd = launch.WorkingDirectory ?? ""; }
 
     /// <summary>The token totals a resumed process carries on from (WOR-0249, <see cref="SessionCarry.CarriedTokens"/>), so
     /// its turns are told from them rather than from nothing. Call before the first message is sent.</summary>
@@ -421,61 +423,32 @@ public sealed class AgentSession : IAsyncDisposable
         timings.Note($"took spare session {was?.AgentId ?? "?"} (started {(DateTime.UtcNow - StartedAt).TotalSeconds:0.0} s ago)");
     }
 
-    /// <summary>The claude executable: CLAUDE_PATH, else claude on PATH, else ~/.local/bin/claude.</summary>
-    public static string? FindClaude()
-    {
-        var env = Environment.GetEnvironmentVariable("CLAUDE_PATH");
-        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) return env;
-        var names = OperatingSystem.IsWindows() ? new[] { "claude.exe", "claude.cmd" } : ["claude"];
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-            foreach (var n in names)
-                if (dir.Length > 0 && File.Exists(Path.Combine(dir, n))) return Path.Combine(dir, n);
-        var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", names[0]);
-        return File.Exists(local) ? local : null;
-    }
-
     /// <param name="apiUrl">The Darg API's address with the token (<see cref="ArtifactServer.ApiUrl"/>), set as DARG_API
     /// so an agent calls a command with no token to find (WOR-0138).</param>
     /// <param name="timings">The agent's clock, started when it was made (so its model pick counts); null: not timed.</param>
-    public static AgentSession Start(string cwd, string? model = null, IEnumerable<string>? extraArgs = null, string? apiUrl = null, AgentTimings? timings = null)
+    /// <param name="launcher">What starts claude (WOR-0492); null: the real one.</param>
+    public static AgentSession Start(string cwd, string? model = null, IEnumerable<string>? extraArgs = null, string? apiUrl = null, AgentTimings? timings = null, IAgentLauncher? launcher = null)
     {
-        var claude = FindClaude() ?? throw new FileNotFoundException("Couldn't find claude. Set CLAUDE_PATH or put it on PATH.");
-        var psi = new ProcessStartInfo(claude)
-        {
-            WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var a in new[] { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                                  "--include-partial-messages", "--permission-prompt-tool", "stdio" })
-            psi.ArgumentList.Add(a);
+        launcher ??= AgentLaunchers.Real;
+        var claude = launcher.FindClaude() ?? throw new FileNotFoundException("Couldn't find claude. Set CLAUDE_PATH or put it on PATH.");
+        var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                      "--include-partial-messages", "--permission-prompt-tool", "stdio" };
         // WOR-0313: PowerShell in place of Bash on Windows, so no bash, grep, head or tail is started
-        foreach (var a in AgentShell.Args) psi.ArgumentList.Add(a);
-        foreach (var (k, v) in AgentShell.Env) psi.Environment[k] = v;
-        if (model is not null) { psi.ArgumentList.Add("--model"); psi.ArgumentList.Add(model); }
-        foreach (var a in extraArgs ?? []) psi.ArgumentList.Add(a);
-        if (apiUrl is not null) psi.Environment["DARG_API"] = apiUrl;
-        NoBuildNodeReuse(psi);
-        SharedConsole.Use(psi); // WOR-0327: on Darg's one hidden console, not a conhost of its own
-        return Run(psi, timings);
+        args.AddRange(AgentShell.Args);
+        if (model is not null) { args.Add("--model"); args.Add(model); }
+        args.AddRange(extraArgs ?? []);
+        var env = new Dictionary<string, string?>();
+        foreach (var (k, v) in AgentShell.Env) env[k] = v;
+        if (apiUrl is not null) env["DARG_API"] = apiUrl;
+        return Run(new AgentLaunch(claude, cwd, args, env, OnSharedConsole: true, NoBuildNodeReuse: true), timings, launcher);
     }
 
-    /// <summary>WOR-0210: an agent's dotnet builds leave MSBuild worker nodes behind (started with /nodeReuse:true, they
-    /// outlive the build and its agent: 4 per build, 60 to 540 MB each). MSBUILDDISABLENODEREUSE=1 makes them exit
-    /// with the build; the compiler server is left alone (it idles out itself and speeds every build). Set unless the
-    /// person's own environment already says.</summary>
-    public static void NoBuildNodeReuse(ProcessStartInfo psi)
+    /// <summary>Run a session on a process that speaks stream-json (claude, as <see cref="Start"/> sets it up, or a
+    /// stand-in).</summary>
+    public static AgentSession Run(AgentLaunch launch, AgentTimings? timings = null, IAgentLauncher? launcher = null)
     {
-        if (psi.Environment.TryGetValue("MSBUILDDISABLENODEREUSE", out var v) && !string.IsNullOrEmpty(v)) return;
-        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-    }
-
-    /// <summary>Run a session on a process that speaks stream-json (claude, as <see cref="Start(string, string?, IEnumerable{string}?)"/>
-    /// sets it up, or a stand-in). Its stdin, stdout and stderr must be redirected.</summary>
-    public static AgentSession Run(ProcessStartInfo psi, AgentTimings? timings = null)
-    {
-        var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        var s = new AgentSession(proc, psi.WorkingDirectory) { Timings = timings };
+        var s = new AgentSession(launcher ?? AgentLaunchers.Real, launch) { Timings = timings };
+        var proc = s._proc;
         // WOR-0307: the process is started on a pool thread. Process.Start took 40 to 130 ms on the UI thread (more on a busy
         // machine), the largest part of what Work on held the window; what is sent meanwhile waits in the outbox, which the
         // writer only reads once the process is there
@@ -484,14 +457,14 @@ public sealed class AgentSession : IAsyncDisposable
             var spawn = Stopwatch.StartNew();
             s.StartedOnThread = Environment.CurrentManagedThreadId;
             try { proc.Start(); }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            catch (AgentStartException e)
             {
                 // said as an exit, which the agent shows, as Begin showed the exception when this ran on its thread
                 s.CouldntStart($"Couldn't start Claude: {e.Message}");
                 return false;
             }
             s.StartedAt = DateTime.UtcNow;
-            timings?.ProcessStarted(spawn.Elapsed, psi.ArgumentList.Count, psi.ArgumentList.Contains("--resume"));
+            timings?.ProcessStarted(spawn.Elapsed, launch.Args.Count, launch.HasArg("--resume"));
             s.Attach(proc);
             Pipes.Start("agent in", s.WriteLoop);
             return true;
@@ -499,7 +472,6 @@ public sealed class AgentSession : IAsyncDisposable
         s.SendRaw(new JsonObject { ["type"] = "control_request", ["request_id"] = "init", ["request"] = new JsonObject { ["subtype"] = "initialize" } });
         return s;
     }
-
     /// <summary>Its process being started (WOR-0307): true once it runs, false when it couldn't be started.</summary>
     Task<bool> _starting = Task.FromResult(false);
     /// <summary>For the tests: its start, and the thread that started the process (never the caller's).</summary>
@@ -507,17 +479,16 @@ public sealed class AgentSession : IAsyncDisposable
     internal int StartedOnThread { get; private set; }
 
     /// <summary>A started process's group and stdout and stderr readers.</summary>
-    void Attach(Process proc)
+    void Attach(IAgentProcess proc)
     {
-        _group = ChildProcesses.Leftovers(proc, LeftBehind);
-        proc.StandardInput.AutoFlush = true;
+        _group = proc.WatchLeftovers(LeftBehind);
         // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
         Pipes.Start("agent out", () => ReadLoop(proc));
-        Pipes.ReadLines(proc.StandardError, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
+        Pipes.ReadLines(proc.Error, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
     }
 
     /// <summary>Its stdout, line by line, on a thread of its own (WOR-0331).</summary>
-    void ReadLoop(Process proc)
+    void ReadLoop(IAgentProcess proc)
     {
         string? line;
         var said = false;
@@ -543,7 +514,7 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>WOR-0416: start the same command again, <see cref="StartFailure.Pauses"/> later, in place of a process that
     /// died before it ran, and send it every line the dead one was sent, before anything sent since. False (the death is
     /// said as the session's end) when tries are used up, the session is closing or the start fails.</summary>
-    bool Relaunch(Process dead)
+    bool Relaunch(IAgentProcess dead)
     {
         if (_relaunches >= Relaunches) return false;
         _relaunching = true;
@@ -552,7 +523,7 @@ public sealed class AgentSession : IAsyncDisposable
             var code = dead.ExitCode;
             Thread.Sleep(StartFailure.Pauses[_relaunches++]);
             Timings?.Note($"claude died before it started ({SyncRound.ExitText(code)}); starting it again");
-            var proc = new Process { StartInfo = dead.StartInfo, EnableRaisingEvents = true };
+            var proc = _launcher.Create(_launch);
             lock (_writeLock)
             {
                 // taken before its reader starts, which forgets the lines once it reads one
@@ -562,7 +533,7 @@ public sealed class AgentSession : IAsyncDisposable
                 {
                     if (_closing) return false;
                     try { proc.Start(); }
-                    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return false; }
+                    catch (AgentStartException) { return false; }
                     StartedAt = DateTime.UtcNow;
                     var old = _group;
                     lock (_stderr) _stderr.Clear();
@@ -570,7 +541,7 @@ public sealed class AgentSession : IAsyncDisposable
                     old?.Dispose();
                     _proc = proc;
                 }
-                try { foreach (var l in again) proc.StandardInput.WriteLine(l); }
+                try { foreach (var l in again) proc.WriteLine(l); }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // died again: its reader says
             }
             dead.Dispose();
@@ -599,9 +570,9 @@ public sealed class AgentSession : IAsyncDisposable
         catch (InvalidOperationException) { } // closing: nothing more is sent, as the channel's TryWrite refused it
     }
 
-    static string? ReadOut(Process proc)
+    static string? ReadOut(IAgentProcess proc)
     {
-        try { return proc.StandardOutput.ReadLine(); }
+        try { return proc.Output.ReadLine(); }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { return null; } // it has gone
     }
 
@@ -616,7 +587,7 @@ public sealed class AgentSession : IAsyncDisposable
                 {
                     bool kept;
                     lock (_replayLock) { _replay?.Add(line); kept = _replay is not null; }
-                    try { _proc.StandardInput.WriteLine(line); }
+                    try { _proc.WriteLine(line); }
                     // it has gone. WOR-0416: one that never said a word may be started again and sent this line then
                     catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { if (!kept) break; }
                 }
@@ -705,14 +676,14 @@ public sealed class AgentSession : IAsyncDisposable
         lock (_launchLock) _closing = true; // WOR-0416: a process that died before it ran isn't started again now
         if (!await _starting) { _proc.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
         try { await _writer.WaitAsync(TimeSpan.FromSeconds(3)); }
-        catch (TimeoutException) { try { _proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }
-        try { _proc.StandardInput.Close(); } catch (Exception e) when (e is InvalidOperationException or IOException) { }
+        catch (TimeoutException) { _proc.Kill(); }
+        try { _proc.CloseInput(); } catch (Exception e) when (e is InvalidOperationException or IOException) { }
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await _proc.WaitForExitAsync(cts.Token);
         }
-        catch (OperationCanceledException) { try { _proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }
+        catch (OperationCanceledException) { _proc.Kill(); }
         _group?.Dispose(); // the Darg copies and emulators it left running go with it
         _proc.Dispose();
     }

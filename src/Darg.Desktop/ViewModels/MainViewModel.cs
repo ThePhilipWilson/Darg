@@ -9,6 +9,20 @@ namespace Darg.Desktop.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     public ObservableCollection<ProjectViewModel> Projects { get; } = [];
+
+    IAgentLauncher? _agentLauncher;
+    /// <summary>What starts every agent's claude, Fettle's too (WOR-0492); null: the real one. A test gives it a fake so agents
+    /// run with no process. Set before an agent starts: one already started keeps the process it has.</summary>
+    public IAgentLauncher? AgentLauncher
+    {
+        get => _agentLauncher;
+        set
+        {
+            _agentLauncher = value;
+            Mascot.Launcher = value;
+            foreach (var p in Projects) if (p.Agents is { } a) a.Launcher = value;
+        }
+    }
     [ObservableProperty] public partial ProjectViewModel? Selected { get; set; }
     public string InstanceFile { get; }
     /// <summary>The size in GB past which a project's agent worktrees are warned about (WOR-0275): instance.json's
@@ -302,6 +316,7 @@ public partial class MainViewModel : ObservableObject
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
         var vm = new ProjectViewModel(p, consoles, opening);
+        if (vm.Agents is { } launching) launching.Launcher = _agentLauncher;
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);

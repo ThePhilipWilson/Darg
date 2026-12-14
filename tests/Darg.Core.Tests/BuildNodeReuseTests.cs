@@ -11,7 +11,7 @@ public sealed class BuildNodeReuseTests
     {
         var psi = new ProcessStartInfo("claude");
         psi.Environment.Remove("MSBUILDDISABLENODEREUSE");
-        AgentSession.NoBuildNodeReuse(psi);
+        ProcessAgentLauncher.NoBuildNodeReuse(psi);
         Assert.Equal("1", psi.Environment["MSBUILDDISABLENODEREUSE"]);
     }
 
@@ -20,7 +20,7 @@ public sealed class BuildNodeReuseTests
     {
         var psi = new ProcessStartInfo("claude");
         psi.Environment["MSBUILDDISABLENODEREUSE"] = "0";
-        AgentSession.NoBuildNodeReuse(psi);
+        ProcessAgentLauncher.NoBuildNodeReuse(psi);
         Assert.Equal("0", psi.Environment["MSBUILDDISABLENODEREUSE"]);
     }
 }
