@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>
 /// What the board, card, note, plan and report stores want from the filesystem (WOR-0499), in their own terms.

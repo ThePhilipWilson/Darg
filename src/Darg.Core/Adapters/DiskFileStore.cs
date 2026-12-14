@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform.Adapters;
 
 /// <summary>The one real <see cref="IFileStore"/>: the disk. The only place the board, card, note, plan and report stores' file calls are made.</summary>
 public sealed class DiskFileStore : IFileStore

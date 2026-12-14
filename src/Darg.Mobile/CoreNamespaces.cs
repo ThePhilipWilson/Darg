@@ -4,6 +4,7 @@ global using Darg.Core.Boards;
 global using Darg.Core.Git;
 global using Darg.Core.Planning;
 global using Darg.Core.Platform;
+global using Darg.Core.Platform.Adapters;
 global using Darg.Core.Projects;
 global using Darg.Core.Remote;
 global using Darg.Core.Sync;

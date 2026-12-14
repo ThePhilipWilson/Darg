@@ -78,17 +78,32 @@ public class ArchitectureTests
         return allowed.SelectMany(kv => kv.Value.Select(to => $"{kv.Key}->{to}")).Where(s => !used.Contains(s)).OrderBy(s => s).ToList();
     }
 
-    /// <summary>Types that use an adapter without being an adapter: only the composition root builds and holds the real ones.</summary>
-    internal static List<string> AdapterViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges) =>
-        edges.Where(e => IsAdapter(e.To) && !IsAdapter(e.From)).Select(e => $"{e.FromType} uses the adapter {e.ToType}").Distinct().OrderBy(s => s).ToList();
+    /// <summary>Adapter types that code outside an adapter still uses, with how many types do: WOR-0499's `files ??= DiskFileStore.Instance`
+    /// defaults. A ceiling that may only go down, as the banned-API baseline's counts do: more fails, and fewer fails until it is lowered.</summary>
+    static readonly Dictionary<string, int> AdapterUsers = new() { ["Darg.Core.Platform.Adapters.DiskFileStore"] = 39 };
 
+    /// <summary>Types that use an adapter without being one (the composition root builds the real adapters), against the ceilings in <paramref name="baseline"/>.</summary>
+    internal static List<string> AdapterViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges, Dictionary<string, int>? baseline = null)
+    {
+        baseline ??= [];
+        var bad = new List<string>();
+        foreach (var g in edges.Where(e => IsAdapter(e.To) && !IsAdapter(e.From)).GroupBy(e => e.ToType.Split('+')[0]).OrderBy(g => g.Key))
+        {
+            var users = g.Select(e => e.FromType.Split('+')[0]).Distinct().OrderBy(s => s).ToList();
+            var ceiling = baseline.GetValueOrDefault(g.Key, 0);
+            if (users.Count > ceiling) bad.AddRange(users.Select(u => $"{u} uses the adapter {g.Key} ({users.Count} users, ceiling {ceiling})"));
+            else if (users.Count < ceiling) bad.Add($"{g.Key} has {users.Count} users, below its ceiling of {ceiling}: lower AdapterUsers");
+        }
+        foreach (var k in baseline.Keys.Where(k => !edges.Any(e => e.ToType.Split('+')[0] == k && !IsAdapter(e.From))))
+            bad.Add($"{k} has no users outside adapters: take it out of AdapterUsers");
+        return bad;
+    }
     static readonly string[] AppHeads = ["Darg.Desktop", "Darg.Mobile", "Darg.Android"];
 
     /// <summary>Uses of an app head by Core's own types.</summary>
     internal static List<string> LayerViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges) =>
         edges.Where(e => AppHeads.Any(h => e.To == h || e.To.StartsWith(h + ".", StringComparison.Ordinal)))
             .Select(e => $"{e.FromType} uses {e.ToType}").Distinct().OrderBy(s => s).ToList();
-
     [Fact]
     public void Core_never_depends_on_an_app_head()
     {
@@ -142,7 +157,7 @@ public class ArchitectureTests
     [Fact]
     public void Only_an_adapter_uses_an_adapter()
     {
-        var bad = AdapterViolations(Edges());
+        var bad = AdapterViolations(Edges(), AdapterUsers);
         Assert.True(bad.Count == 0, "Types in Darg.Core that use an adapter without being one (the composition root builds adapters):\n" + string.Join("\n", bad));
     }
 
@@ -179,5 +194,20 @@ public class ArchitectureTests
         var bad = AdapterViolations(edges);
         Assert.Single(bad);
         Assert.Contains("Board uses the adapter", bad[0]);
+    }
+
+    [Fact]
+    public void The_adapter_ceiling_holds_users_to_a_count_that_only_falls()
+    {
+        var edges = new[]
+        {
+            ("Darg.Core.Boards", "Darg.Core.Boards.Board", "Darg.Core.Platform.Adapters", "Darg.Core.Platform.Adapters.DiskFileStore"),
+            ("Darg.Core.Planning", "Darg.Core.Planning.PlanStore", "Darg.Core.Platform.Adapters", "Darg.Core.Platform.Adapters.DiskFileStore"),
+        };
+        const string k = "Darg.Core.Platform.Adapters.DiskFileStore";
+        Assert.Empty(AdapterViolations(edges, new() { [k] = 2 }));
+        Assert.NotEmpty(AdapterViolations(edges, new() { [k] = 1 }));   // a new user
+        Assert.NotEmpty(AdapterViolations(edges, new() { [k] = 3 }));   // one went: lower the ceiling
+        Assert.NotEmpty(AdapterViolations(Array.Empty<(string, string, string, string)>(), new() { [k] = 1 }));
     }
 }
