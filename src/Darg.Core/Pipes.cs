@@ -9,7 +9,7 @@ namespace Darg.Core.Platform;
 /// off the UI thread queued: the API timed out, starting work took 30 s, every <c>UiIo.Within</c> became its full wait
 /// (docs/agent-cost.md, How many at once). Every child Darg reads goes through here instead: a background thread per
 /// pipe, reading synchronously, so a waiting read costs a thread that does nothing else and never the pool.</summary>
-public static class Pipes
+public static partial class Pipes
 {
     /// <summary>A pipe thread's stack. Reading lines needs little, and many sessions mean many threads.</summary>
     const int StackSize = 256 * 1024;
@@ -90,8 +90,4 @@ public static class Pipes
         });
         return done.Task;
     }
-
-    /// <summary>A process's stdout and stderr, each read whole on a thread of its own: what a run-and-wait call wants.</summary>
-    public static (Task<string> Output, Task<string> Error) ReadBoth(Process p, string name) =>
-        (ReadToEnd(p.StandardOutput, name + " out"), ReadToEnd(p.StandardError, name + " err"));
 }

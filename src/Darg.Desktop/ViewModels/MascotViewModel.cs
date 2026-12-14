@@ -338,9 +338,13 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         return ModelProfiles.StartPick(job); // off the UI thread, as in AgentsViewModel.Start
     }
 
+    /// <summary>What starts Fettle's claude (WOR-0492); null: the real one.</summary>
+    public IAgentLauncher? Launcher { get; set; }
+
     AgentViewModel Wire(AgentViewModel a)
     {
         a.Shell = shell;
+        a.Launcher ??= Launcher;
         a.Notify += (what, detail) => Notify?.Invoke(a, what, detail);
         a.AsksSettled += () => AsksSettled?.Invoke(a);
         // typed in the Agents view too, it still hears where Philip is, and an untagged chat joins the project it carries on in
@@ -623,7 +627,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             var args = SpareArgs(project, home);
             var key = args is null ? null : SpareSession.KeyFor(home, args, api);
             if (args is null || key is null || _spare?.Fits(key) == true) return (key, null);
-            return (key, SpareSession.Start(home, args, api, key));
+            return (key, SpareSession.Start(home, args, api, key, Launcher));
         }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
         {
             _spareStarting = false;

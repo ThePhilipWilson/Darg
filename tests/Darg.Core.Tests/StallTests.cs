@@ -7,17 +7,10 @@ namespace Darg.Core.Tests;
 public sealed class StallTests
 {
     /// <summary>A child that reads nothing for a few seconds, as claude reads nothing while it starts up.</summary>
-    static ProcessStartInfo SlowReader()
-    {
-        var psi = OperatingSystem.IsWindows()
-            // not ping: DevServerTests counts the ping processes started while it runs
-            ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep 3; $null = [Console]::In.ReadToEnd()"])
-            : new ProcessStartInfo("/bin/sh", ["-c", "sleep 3; cat >/dev/null"]);
-        psi.RedirectStandardInput = psi.RedirectStandardOutput = psi.RedirectStandardError = true;
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        return psi;
-    }
+    static AgentLaunch SlowReader() => OperatingSystem.IsWindows()
+        // not ping: DevServerTests counts the ping processes started while it runs
+        ? new AgentLaunch("powershell.exe", null, ["-NoProfile", "-Command", "Start-Sleep 3; $null = [Console]::In.ReadToEnd()"])
+        : new AgentLaunch("/bin/sh", null, ["-c", "sleep 3; cat >/dev/null"]);
 
     [Fact]
     public async Task Send_returns_before_the_child_reads()
@@ -35,11 +28,8 @@ public sealed class StallTests
     public async Task The_process_is_started_off_the_callers_thread_and_what_was_sent_meanwhile_still_arrives()
     {
         var psi = OperatingSystem.IsWindows()
-            ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-Command", "[Console]::Out.WriteLine([Console]::In.ReadLine()); [Console]::Out.WriteLine([Console]::In.ReadLine())"])
-            : new ProcessStartInfo("/bin/sh", ["-c", "head -n 2"]);
-        psi.RedirectStandardInput = psi.RedirectStandardOutput = psi.RedirectStandardError = true;
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
+            ? new AgentLaunch("powershell.exe", null, ["-NoProfile", "-Command", "[Console]::Out.WriteLine([Console]::In.ReadLine()); [Console]::Out.WriteLine([Console]::In.ReadLine())"])
+            : new AgentLaunch("/bin/sh", null, ["-c", "head -n 2"]);
         // a thread of its own that stays busy until the start is done, as the UI thread is: a pool thread that awaited
         // could be handed the start itself
         AgentSession? started = null;
@@ -72,10 +62,7 @@ public sealed class StallTests
     [Fact]
     public async Task A_start_that_fails_off_the_callers_thread_is_said_as_an_exit_even_to_a_late_handler()
     {
-        var psi = new ProcessStartInfo(Path.Combine(Path.GetTempPath(), $"no-such-claude-{Guid.NewGuid():N}.exe"))
-        {
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-        };
+        var psi = new AgentLaunch(Path.Combine(Path.GetTempPath(), $"no-such-claude-{Guid.NewGuid():N}.exe"), null, []);
         var s = AgentSession.Run(psi);
         s.Send("sent before the start failed: queued, never written");
         await DargWait(() => !s.Running, "the session to read as not running");

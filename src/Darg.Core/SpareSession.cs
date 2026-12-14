@@ -60,10 +60,10 @@ public sealed class SpareSession
     }
 
     /// <summary>Start one: its process starts and answers initialize; nothing more is sent until a chat takes it.</summary>
-    public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null)
+    public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null, IAgentLauncher? launcher = null)
     {
         var id = "spare-" + Guid.NewGuid().ToString("N")[..6];
-        var session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id));
+        var session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id), launcher: launcher);
         return new SpareSession(session, key ?? KeyFor(cwd, args, apiUrl), id);
     }
 
