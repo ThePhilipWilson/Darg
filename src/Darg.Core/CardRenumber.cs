@@ -95,7 +95,7 @@ public static class CardRenumber
         foreach (var f in TextFiles(darg))
             if (ReplaceIn(f, from, to)) changed.Add(Rel(f));
         foreach (var f in NoteStore.RenumberTicket(Path.Combine(darg, "notes"), from, to)) changed.Add(Rel(f));
-        foreach (var (was, now) in ReportStore.RenumberCard(Path.Combine(darg, "reports"), from, to)) { changed.Add(Rel(was)); changed.Add(Rel(now)); }
+        foreach (var (was, now) in ReportStore.RenumberCard(Path.Combine(darg, "reports"), from, to, DiskFileStore.Instance)) { changed.Add(Rel(was)); changed.Add(Rel(now)); }
         foreach (var f in AgentStore.RenumberCard(Path.Combine(darg, "agents"), from, to)) changed.Add(Rel(f));
 
         // the card's file: a new name, and lines saying where it came from (and the branch it keeps)

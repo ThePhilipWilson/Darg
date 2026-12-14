@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -94,7 +95,7 @@ public sealed class MineCopyTests : IDisposable
         var file = Path.Combine(reports, "20261201-0433-WOR-0201.md");
         File.WriteAllText(file, "---\ncard: WOR-0201\ntitle: Keep both sides\ndate: 2026-12-01 04:33\nread: false\n---\n\n## Done\n\nIt.\n");
         Mine(file, t => t.Replace("read: false", "read: true"));
-        Assert.Equal([file], ReportStore.List(reports).Select(r => r.File));
+        Assert.Equal([file], ReportStore.List(reports, DiskFileStore.Instance).Select(r => r.File));
         Assert.Single(CardIndex.ReportsFor(reports, "WOR-0201"));
 
         var story = Path.Combine(ReportArchive.Folder(reports), "Sync");
@@ -102,7 +103,7 @@ public sealed class MineCopyTests : IDisposable
         var archived = Path.Combine(story, "20261130-0900-WOR-0200.md");
         File.WriteAllText(archived, "---\ncard: WOR-0200\ntitle: Before\ndate: 2026-11-30 09:00\nread: true\n---\n");
         Mine(archived);
-        Assert.Single(ReportArchive.List(reports));
+        Assert.Single(ReportArchive.List(reports, DiskFileStore.Instance));
         Assert.Single(CardIndex.ReportsFor(reports, "WOR-0200"));
     }
 

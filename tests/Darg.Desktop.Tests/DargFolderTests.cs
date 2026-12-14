@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 
@@ -40,7 +41,7 @@ public class DargFolderTests
         Assert.False(Directory.Exists(old));
         Assert.Contains("Proj", app.Main.FooterLine);
         Assert.Contains(".darg", app.Main.FooterLine);
-        Assert.Contains(ReportStore.List(app.Project.Reports!.Folder), r => r.Title == "Old");
+        Assert.Contains(ReportStore.List(app.Project.Reports!.Folder, DiskFileStore.Instance), r => r.Title == "Old");
         Assert.Equal("", app.Crashes());
     }
 }

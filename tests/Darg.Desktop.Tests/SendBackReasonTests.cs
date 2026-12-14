@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 
@@ -26,7 +27,7 @@ public class SendBackReasonTests
         Assert.Contains("still jagged at 150% zoom", editor.QaNotesFull);
 
         // a second send-back: the box shows the new entry, the old one only under Full QA notes
-        QaNotes.Add(Path.Combine(app.BoardFolder, "items", app.Read(card.Id).File), "now the edges are fine but the shadow is wrong", DateTime.Now.AddMinutes(5));
+        QaNotes.Add(Path.Combine(app.BoardFolder, "items", app.Read(card.Id).File), "now the edges are fine but the shadow is wrong", DateTime.Now.AddMinutes(5), DiskFileStore.Instance);
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         editor = app.Board.Editor!;
         Assert.Contains("shadow is wrong", editor.SendBackText);
@@ -100,7 +101,7 @@ public class SendBackReasonTests
     {
         using var app = DargApp.Make();
         var card = app.Card("moves while open", "QA Ready", "Desc.");
-        QaNotes.Add(Path.Combine(app.BoardFolder, "items", card.File), "the reason", DateTime.Now);
+        QaNotes.Add(Path.Combine(app.BoardFolder, "items", card.File), "the reason", DateTime.Now, DiskFileStore.Instance);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         Assert.False(app.Board.Editor!.ShowSendBack);
@@ -113,7 +114,7 @@ public class SendBackReasonTests
     {
         using var app = DargApp.Make();
         var noted = app.Card("has notes, in progress", "In Progress", "Something.");
-        QaNotes.Add(Path.Combine(app.BoardFolder, "items", noted.File), "was wrong", DateTime.Now);
+        QaNotes.Add(Path.Combine(app.BoardFolder, "items", noted.File), "was wrong", DateTime.Now, DiskFileStore.Instance);
         var bare = app.Card("needs more work, no notes", "needs more work", "Something.");
         await app.Start();
 

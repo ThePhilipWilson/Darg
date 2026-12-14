@@ -1389,7 +1389,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         // the reason goes into the card first, so the decision report written on landing can quote it (WOR-0111)
         if (why.Trim().Length > 0 && Folder is not null && _board.AllCards.FirstOrDefault(c => c.Id == cardId) is { } card)
         {
-            try { QaNotes.Add(Path.GetFullPath(Path.Combine(Folder, "items", card.File)), why, DateTime.Now, QaNotes.AttentionHeading); }
+            try { QaNotes.Add(Path.GetFullPath(Path.Combine(Folder, "items", card.File)), why, DateTime.Now, QaNotes.AttentionHeading, FileStore); }
             catch (Exception e) { return $"Couldn't write the reason into the card: {e.Message}"; }
         }
         Move(cardId, col.Id);
@@ -1565,7 +1565,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var file = Path.GetFullPath(Path.Combine(Folder, "items", card.File));
         // WOR-0392: a board pass or a sync holding the file a moment failed the pick; wait that out, as the move to done does
         var now = DateTime.Now;
-        try { HeldFile.Retry(() => QaNotes.Add(file, notes, now), HeldFile.ClickWait); }
+        try { HeldFile.Retry(() => QaNotes.Add(file, notes, now, FileStore), HeldFile.ClickWait); }
         catch (Exception e) { return $"Couldn't write the notes into the card: {e.Message}"; }
         Rework(card, file, notes);
         _notice = $"Sent {card.Id} back with your notes";

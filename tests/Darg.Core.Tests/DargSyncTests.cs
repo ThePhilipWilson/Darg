@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -156,11 +157,11 @@ public sealed class DargSyncTests : SyncTestBase
             Pc.Write($"reports/20261201-12{i:00}-SYN-{i:0000}.md", $"---\nstatus: done\ncard: SYN-{i:0000}\ntitle: report {i}\ndate: 2026-12-01 12:{i:00}\nread: true\n---\n\n## Done\nx\n");
         Round(Pc);
 
-        Assert.Equal(15, ReportArchive.Archive(reports, "Main", ReportStore.List(reports)));
+        Assert.Equal(15, ReportArchive.Archive(reports, "Main", ReportStore.List(reports, DiskFileStore.Instance), DiskFileStore.Instance));
         var r = Round(Pc);
 
         Assert.Empty(r.Round.Restored);
-        Assert.Empty(ReportStore.List(reports));
+        Assert.Empty(ReportStore.List(reports, DiskFileStore.Instance));
         Assert.Equal(15, RemoteFiles("reports/archive").Count);
         Assert.Equal(15, RemoteFiles("reports").Count); // only the archived copies
     }

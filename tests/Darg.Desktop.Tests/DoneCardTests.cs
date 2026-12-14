@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
@@ -37,7 +38,7 @@ public class DoneCardTests
         await app.Until(() => !app.Agents.Agents.Contains(agent), "the agent on the done card to be forgotten");
         Assert.False(agent.Open); // its session closed too
         Assert.False(File.Exists(qa)); // the report step ran first: the QA report archived...
-        var reports = ReportStore.List(app.Project.Reports!.Folder);
+        var reports = ReportStore.List(app.Project.Reports!.Folder, DiskFileStore.Instance);
         Assert.Contains(reports, r => r.Card == card.Id && !r.Qa); // ...and the done report written
         Assert.Null(app.Board.AgentFor?.Invoke(card.Id));
         Assert.Equal("", app.Crashes());

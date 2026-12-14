@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 using Xunit;
 
@@ -23,15 +24,15 @@ public class ReportArchiveTests
         {
             Write(f, "20261117-1000-WOR-1", "done", "WOR-1");
             Write(f, "20261117-1001-WOR-2", "qa", "WOR-2");
-            var all = ReportStore.List(f);
-            Assert.Equal(1, ReportArchive.Archive(f, "Story: A/B", all)); // the QA one stays; odd characters are made safe
-            Assert.Single(ReportStore.List(f));
-            var archived = ReportArchive.List(f);
+            var all = ReportStore.List(f, DiskFileStore.Instance);
+            Assert.Equal(1, ReportArchive.Archive(f, "Story: A/B", all, DiskFileStore.Instance)); // the QA one stays; odd characters are made safe
+            Assert.Single(ReportStore.List(f, DiskFileStore.Instance));
+            var archived = ReportArchive.List(f, DiskFileStore.Instance);
             Assert.Single(archived);
             Assert.Equal("Story_ A_B", archived[0].Story);
-            Assert.Equal(1, ReportArchive.Restore(f, archived));
-            Assert.Equal(2, ReportStore.List(f).Count);
-            Assert.Empty(ReportArchive.List(f));
+            Assert.Equal(1, ReportArchive.Restore(f, archived, DiskFileStore.Instance));
+            Assert.Equal(2, ReportStore.List(f, DiskFileStore.Instance).Count);
+            Assert.Empty(ReportArchive.List(f, DiskFileStore.Instance));
             Assert.False(Directory.Exists(Path.Combine(f, "archive", "Story_ A_B")));
         }
         finally { Directory.Delete(f, true); }

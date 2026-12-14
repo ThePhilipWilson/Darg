@@ -252,7 +252,7 @@ public static class SyncConflicts
                     ? note.Text.Split('\n').Select(l => l.Trim().TrimStart('#').Trim()).FirstOrDefault(l => l.Length > 0) : null;
                 return $"note {Cut(first ?? Path.GetFileNameWithoutExtension(name))}";
             case "reports" when name.EndsWith(".md", StringComparison.OrdinalIgnoreCase):
-                if (Text() is { } rt && ReportStore.Parse(rt, name) is { } r)
+                if (Text() is { } rt && ReportStore.Parse(rt, name, DiskFileStore.Instance) is { } r)
                     return r.Card.Length > 0 && !r.Title.StartsWith(r.Card, StringComparison.OrdinalIgnoreCase) ? $"report on {r.Card} {r.Title}" : $"report {r.Title}";
                 return $"report {Path.GetFileNameWithoutExtension(name)}";
             case "agents" or "chats" when seg.Length >= 2:

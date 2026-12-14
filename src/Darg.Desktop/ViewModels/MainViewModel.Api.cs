@@ -310,7 +310,7 @@ public partial class MainViewModel
                     ["title"] = x.Title, ["path"] = x.Path, ["agent"] = x.Agent, ["modified"] = x.Modified.ToString("yyyy-MM-dd HH:mm"),
                 }).ToArray());
             if (reports is not null)
-                result["unreadReports"] = new JsonArray(ReportStore.List(reports).Where(r => !r.Read).Select(r => (JsonNode?)new JsonObject
+                result["unreadReports"] = new JsonArray(ReportStore.List(reports, Files).Where(r => !r.Read).Select(r => (JsonNode?)new JsonObject
                 {
                     ["card"] = r.Card, ["title"] = r.Title, ["kind"] = r.Kind.ToString().ToLowerInvariant(), ["date"] = r.Date, ["file"] = r.File,
                 }).ToArray());

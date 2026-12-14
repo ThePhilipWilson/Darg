@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using System.Text.Json.Nodes;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
@@ -63,7 +64,7 @@ public class CardReadTests
         var card = app.Card("pick the logo", BoardStore.AttentionName, "Which logo?");
         await app.Start();
         var file = Path.Combine(app.BoardFolder, "items", card.File);
-        QaNotes.Add(file, "the pink is too loud", new DateTime(2026, 11, 18, 9, 0, 0));
+        QaNotes.Add(file, "the pink is too loud", new DateTime(2026, 11, 18, 9, 0, 0), DiskFileStore.Instance);
         new CardDecision("Which logo goes on the header?",
             [new DecisionOption("Pink", "the loud one", DecisionAction.Done, true), new DecisionOption("Teal", "the quiet one", DecisionAction.Back, false)],
             "both are in the docs", "agent abc1234567, 2026-11-18 09:00").WriteTo(file);

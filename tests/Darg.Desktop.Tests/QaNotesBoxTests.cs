@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 
@@ -28,7 +29,7 @@ public class QaNotesBoxTests
         using var app = DargApp.Make();
         var card = app.Card("long notes", "needs more work", "Desc.");
         var lines = string.Join("\n", Enumerable.Range(1, 14).Select(i => $"- point {i}: something about the panel being wrong in this way"));
-        QaNotes.Add(Path.Combine(app.BoardFolder, "items", card.File), lines, DateTime.Now);
+        QaNotes.Add(Path.Combine(app.BoardFolder, "items", card.File), lines, DateTime.Now, DiskFileStore.Instance);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         await Task.Delay(500);
@@ -69,7 +70,7 @@ public class QaNotesBoxTests
     {
         using var app = DargApp.Make();
         var card = app.Card("moves while open", "QA Ready", "Desc.");
-        QaNotes.Add(Path.Combine(app.BoardFolder, "items", card.File), "the reason", DateTime.Now);
+        QaNotes.Add(Path.Combine(app.BoardFolder, "items", card.File), "the reason", DateTime.Now, DiskFileStore.Instance);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         Assert.False(app.Board.Editor!.ShowSendBack);

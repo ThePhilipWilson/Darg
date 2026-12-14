@@ -181,7 +181,7 @@ public static partial class CardIndex
             try
             {
                 foreach (var f in files.Files(dir, "*.md"))
-                    if (!MineCopy.Is(f) && ReportCache.MayBeFor(Path.GetFileName(f), cardId) && ReportCache.Get(f) is { } r)
+                    if (!MineCopy.Is(f) && ReportCache.MayBeFor(Path.GetFileName(f), cardId) && ReportCache.Get(f, files) is { } r)
                         all.Add(story.Length > 0 ? r with { Story = story } : r);
             }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }

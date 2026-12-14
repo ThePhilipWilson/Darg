@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using System.Collections.Concurrent;
 using Darg.Core;
 
@@ -33,7 +34,7 @@ public sealed class ReportCacheTests : IDisposable
     static List<string> Before(string reports, string card)
     {
         IEnumerable<AgentReport> In(string dir, string story) => !Directory.Exists(dir) ? []
-            : Directory.GetFiles(dir, "*.md").Select(f => ReportStore.Parse(File.ReadAllText(f), f) with { Story = story });
+            : Directory.GetFiles(dir, "*.md").Select(f => ReportStore.Parse(File.ReadAllText(f), f, DiskFileStore.Instance) with { Story = story });
         var archive = ReportArchive.Folder(reports);
         var all = In(reports, "").Concat(In(archive, ""));
         if (Directory.Exists(archive)) all = all.Concat(Directory.GetDirectories(archive).SelectMany(d => In(d, Path.GetFileName(d))));
@@ -112,18 +113,18 @@ public sealed class ReportCacheTests : IDisposable
     public void A_folder_listed_again_opens_only_the_reports_that_changed()
     {
         Fill();
-        var first = ReportStore.List(_reports);
+        var first = ReportStore.List(_reports, DiskFileStore.Instance);
         Assert.Equal(Directory.GetFiles(_reports, "*.md").Length, first.Count);
         _opened.Clear();
 
         var changed = Path.Combine(_reports, "20261126-0900-T-1.md");
-        ReportStore.SetRead(changed, true);
+        ReportStore.SetRead(changed, true, DiskFileStore.Instance);
         var added = Path.Combine(_reports, "20261126-1000-T-2.md");
         Write(added, "T-2", "2026-11-26 10:00");
         var gone = Path.Combine(_reports, "20261126-0900-AT-1.md");
         File.Delete(gone);
 
-        var second = ReportStore.List(_reports);
+        var second = ReportStore.List(_reports, DiskFileStore.Instance);
         Assert.Equal([Path.GetFullPath(changed), Path.GetFullPath(added)], _opened.Order(StringComparer.OrdinalIgnoreCase));
         Assert.True(second.Single(r => r.File == changed).Read);
         Assert.Contains(second, r => r.Card == "T-2");

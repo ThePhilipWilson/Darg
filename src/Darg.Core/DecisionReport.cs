@@ -148,7 +148,7 @@ public static partial class DecisionReport
     /// a QA report for it is that fresh already (an agent's own, or the last call).</summary>
     public static string? Write(string folder, Card card, string cardFile, string repo, DateTime now, TimeSpan within)
     {
-        var existing = ReportStore.List(folder).Where(r => r.Card == card.Id).ToList();
+        var existing = ReportStore.List(folder, DiskFileStore.Instance).Where(r => r.Card == card.Id).ToList();
         if (Recent(existing, card.Id, within, now) is not null) return null;
         string text;
         try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
@@ -169,7 +169,7 @@ public static partial class DecisionReport
     public static List<AgentReport> Archive(string folder, string card)
     {
         var moved = new List<AgentReport>();
-        foreach (var r in ReportStore.List(folder).Where(r => r.Card == card && r.Qa))
+        foreach (var r in ReportStore.List(folder, DiskFileStore.Instance).Where(r => r.Card == card && r.Qa))
         {
             try
             {
@@ -196,7 +196,7 @@ public static partial class DecisionReport
         var since = archived.Select(r => DateTime.TryParse(r.Date, out var d) ? d : (DateTime?)null).Where(d => d is not null).DefaultIfEmpty(null).Max();
         bool Counts(AgentReport r) => r.Card == card.Id && r.Kind == ReportKind.Finished
             && DateTime.TryParse(r.Date, out var d) && (since is { } s ? d >= s - TimeSpan.FromMinutes(1) : now - d <= within && now >= d - TimeSpan.FromMinutes(1));
-        if (ReportStore.List(folder).Any(Counts)) return null;
+        if (ReportStore.List(folder, DiskFileStore.Instance).Any(Counts)) return null;
         string text;
         try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
         var qa = archived.OrderByDescending(r => r.Date, StringComparer.Ordinal).FirstOrDefault();
@@ -214,7 +214,7 @@ public static partial class DecisionReport
     public static (int Archived, int Written) CleanUp(string folder, IEnumerable<(Card Card, string File)> doneCards, Func<Card, string> repoFor, DateTime now, string? docs = null)
     {
         int archived = 0, written = 0;
-        var inArchive = Directory.Exists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder)).Where(r => r.Qa).ToList() : [];
+        var inArchive = Directory.Exists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder), DiskFileStore.Instance).Where(r => r.Qa).ToList() : [];
         foreach (var (card, file) in doneCards)
         {
             var moved = Archive(folder, card.Id);

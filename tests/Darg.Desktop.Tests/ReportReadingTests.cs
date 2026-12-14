@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using System.Collections.Concurrent;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -162,7 +163,7 @@ public class ReportReadingTests
 
         using var opens = new Opens(reports.Folder);
         Write(reports.Folder, "20261126-1000-NEW-0001.md", "NEW-0001", new DateTime(2026, 11, 26, 10, 0, 0));
-        ReportStore.SetRead(Path.Combine(reports.Folder, "20261110-0101-OLD-0001.md"), false);
+        ReportStore.SetRead(Path.Combine(reports.Folder, "20261110-0101-OLD-0001.md"), false, DiskFileStore.Instance);
         await reports.ReloadAsync();
 
         Assert.Contains(reports.Reports, r => r.Report.Card == "NEW-0001");

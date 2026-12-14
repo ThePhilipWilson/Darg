@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
@@ -41,7 +42,7 @@ public class QueueGhostTests
         var rework = app.Card("back for more work", "needs more work");
         var done = app.Card("finished already", "Done");
         var sentBack = app.Card("sent back from QA", "In Progress");
-        QaNotes.Add(Path.Combine(app.BoardFolder, "items", sentBack.File), "The button does nothing.", new DateTime(2026, 12, 3, 10, 0, 0));
+        QaNotes.Add(Path.Combine(app.BoardFolder, "items", sentBack.File), "The button does nothing.", new DateTime(2026, 12, 3, 10, 0, 0), DiskFileStore.Instance);
         var inQa = app.Card("waiting for a check", "QA Ready");
         var other = app.Card("not queued", "Backlog");
         BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");

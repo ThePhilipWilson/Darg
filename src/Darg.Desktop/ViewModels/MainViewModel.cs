@@ -1070,10 +1070,10 @@ public partial class ProjectViewModel : ObservableObject
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
             Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell);
             Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell, fileStore);
-            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell);
+            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell, fileStore);
             // an agent that filed a report goes once its turn ends well: the report is what's kept of it
             Reports.Loaded += Agents.Reported;
-            Agents.Reported(ReportStore.List(Reports.Folder));
+            Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
         }
         if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells);
         var (plugins, problems) = PluginStore.For(config);

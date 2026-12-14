@@ -37,9 +37,8 @@ public static class ReportArchive
     static string Safe(string s) => FileNames.Safe(s).Trim();
 
     /// <summary>Every archived report, newest first, its story the folder it is in.</summary>
-    public static List<AgentReport> List(string reportsFolder, IFileStore? files = null)
+    public static List<AgentReport> List(string reportsFolder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var root = Folder(reportsFolder);
         if (!files.DirectoryExists(root)) return [];
         var all = new List<AgentReport>();
@@ -66,9 +65,8 @@ public static class ReportArchive
     }
 
     /// <summary>Move reports into a story's archive folder; returns how many moved. Reports that still need the person are left.</summary>
-    public static int Archive(string reportsFolder, string story, IEnumerable<AgentReport> reports, IFileStore? files = null)
+    public static int Archive(string reportsFolder, string story, IEnumerable<AgentReport> reports, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var dir = Path.Combine(Folder(reportsFolder), Safe(story.Length > 0 ? story : "No story"));
         var n = 0;
         foreach (var r in reports.Where(r => r.Archivable))
@@ -84,9 +82,8 @@ public static class ReportArchive
     }
 
     /// <summary>Move archived reports back into the main list; returns how many moved.</summary>
-    public static int Restore(string reportsFolder, IEnumerable<AgentReport> reports, IFileStore? files = null)
+    public static int Restore(string reportsFolder, IEnumerable<AgentReport> reports, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var n = 0;
         foreach (var r in reports)
         {
@@ -116,9 +113,8 @@ public static partial class ReportCache
 
     /// <summary>The report in <paramref name="file"/>, read again only if it changed since it was last read; null when it
     /// is gone or can't be read (being written: the reports watcher brings it in when it lands).</summary>
-    public static AgentReport? Get(string file, IFileStore? files = null)
+    public static AgentReport? Get(string file, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         try
         {
             if (!files.Exists(file)) { Entries.TryRemove(file, out _); return null; }
@@ -135,9 +131,8 @@ public static partial class ReportCache
     }
 
     /// <summary>Every report directly in <paramref name="folder"/>, in no order; forgets the files no longer there.</summary>
-    public static List<AgentReport> Folder(string folder, IFileStore? store = null)
+    public static List<AgentReport> Folder(string folder, IFileStore store)
     {
-        store ??= DiskFileStore.Instance;
         if (!store.DirectoryExists(folder)) return [];
         var files = store.Files(folder, "*.md").Where(f => !MineCopy.Is(f)).ToArray(); // a sync conflict's copy isn't a report (AUT-0002)
         var all = new List<AgentReport>(files.Length);
@@ -186,9 +181,8 @@ public static partial class ReportStore
         Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder), "reports");
 
     /// <summary>Every report in the folder, newest first (file names start with the date and time).</summary>
-    public static List<AgentReport> List(string folder, IFileStore? files = null)
+    public static List<AgentReport> List(string folder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         if (!files.DirectoryExists(folder)) return [];
         // read through the cache: only reports that changed since the last listing are opened (WOR-0228)
         return ReportCache.Folder(folder, files).OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
@@ -198,9 +192,8 @@ public static partial class ReportStore
     /// <paramref name="from"/> (its <c>card:</c> property, its text) names <paramref name="to"/>, and one whose file name
     /// carries the id is renamed (<c>20261202-0444-WOR-0200-qa.md</c> to <c>…-WOR-0202-qa.md</c>). Returns each file
     /// changed as it was and as it is (the same path when only its text changed).</summary>
-    public static List<(string Was, string Now)> RenumberCard(string folder, string from, string to, IFileStore? files = null)
+    public static List<(string Was, string Now)> RenumberCard(string folder, string from, string to, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var changed = new List<(string, string)>();
         if (!files.DirectoryExists(folder)) return changed;
         var token = CardRenumber.Token(from);
@@ -222,14 +215,14 @@ public static partial class ReportStore
         return changed;
     }
 
-    public static AgentReport Parse(string text, string file, IFileStore? files = null)
+    public static AgentReport Parse(string text, string file, IFileStore files)
     {
         var (fields, body) = Split(text);
         var commits = CommitRx().Matches(fields.GetValueOrDefault("commits", "")).Select(m => m.Value).Distinct().ToList();
         var date = fields.GetValueOrDefault("date", "");
         if (date.Length == 0)
         {
-            try { date = new DateTime((files ?? DiskFileStore.Instance).Stamp(file).WriteTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"); } catch (IOException) { }
+            try { date = new DateTime(files.Stamp(file).WriteTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"); } catch (IOException) { }
         }
         // a report without a title line: its first heading, else the card id
         var title = fields.GetValueOrDefault("title", "");
@@ -241,9 +234,8 @@ public static partial class ReportStore
     }
 
     /// <summary>Mark a report read or unread by rewriting its read property (added if missing); everything else stays as written.</summary>
-    public static void SetRead(string file, bool read, IFileStore? files = null)
+    public static void SetRead(string file, bool read, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var text = files.ReadAllText(file).Replace("\r\n", "\n");
         var value = read ? "true" : "false";
         string updated;
@@ -434,15 +426,14 @@ public static class QaNotes
     public const string Heading = "## QA notes";
 
     /// <summary>Add a dated entry to the card's QA notes, making the section at the end if it has none.</summary>
-    public static void Add(string file, string notes, DateTime when, IFileStore? files = null) => Add(file, notes, when, Heading, files);
+    public static void Add(string file, string notes, DateTime when, IFileStore files) => Add(file, notes, when, Heading, files);
 
     /// <summary>Why a card was sent to For Human Attention (WOR-0111): the same dated entries, under their own heading.</summary>
     public const string AttentionHeading = "## Why it needs attention";
 
     /// <summary>Add a dated entry under <paramref name="heading"/>, making the section at the end if it has none.</summary>
-    public static void Add(string file, string notes, DateTime when, string heading, IFileStore? files = null)
+    public static void Add(string file, string notes, DateTime when, string heading, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var raw = files.ReadAllText(file);
         var crlf = raw.Contains("\r\n");
         var text = raw.Replace("\r\n", "\n").TrimEnd('\n');

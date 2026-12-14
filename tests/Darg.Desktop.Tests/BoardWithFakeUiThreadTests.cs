@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 using Darg.Desktop.ViewModels;

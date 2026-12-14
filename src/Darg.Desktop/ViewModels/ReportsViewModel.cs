@@ -61,7 +61,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         if (StoryShown is not { } story) { Status = "Pick a story first."; return; }
         try
         {
-            var n = ReportArchive.Archive(Folder, story, _all.Where(r => StoryOf(r) == story));
+            var n = ReportArchive.Archive(Folder, story, _all.Where(r => StoryOf(r) == story), _fileStore);
             Status = n == 0 ? $"Nothing to archive in {story}: its reports are QA or waiting for a decision." : $"Archived {n} {story} {(n == 1 ? "report" : "reports")}.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't archive: {e.Message}"; }
@@ -76,7 +76,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         var story = StoryShown;
         try
         {
-            var n = ReportArchive.Restore(Folder, _archived.Where(r => story is null || r.Story == story));
+            var n = ReportArchive.Restore(Folder, _archived.Where(r => story is null || r.Story == story), _fileStore);
             Status = $"Restored {n} {(n == 1 ? "report" : "reports")}.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't restore: {e.Message}"; }
@@ -169,10 +169,11 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     }
 
     readonly IShellOpen _shell;
+    readonly IFileStore _fileStore;
 
-    public ReportsViewModel(string folder, IShellOpen shell, IFileWatch? watch = null)
+    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null)
     {
-        Folder = folder;
+        Folder = folder; _fileStore = fileStore;
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
         try
@@ -233,7 +234,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
                 Dictionary<string, string>? m = null;
                 try { m = new Dictionary<string, string>(storyMap?.Invoke() ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                return (ReportStore.List(folder), ReportArchive.List(folder), m);
+                return (ReportStore.List(folder, _fileStore), ReportArchive.List(folder, _fileStore), m);
             });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't read {folder}: {e.Message}"; return; }
@@ -316,7 +317,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     void SetRead(ReportRow row, bool read)
     {
-        try { ReportStore.SetRead(row.Report.File, read); }
+        try { ReportStore.SetRead(row.Report.File, read, _fileStore); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't mark {row.Report.Id}: {e.Message}"; return; }
         row.Read = read;
         // the file now says so too; keep the list's copy in step without reloading (the watcher will anyway)

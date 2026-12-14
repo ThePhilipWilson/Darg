@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -21,7 +22,7 @@ public class HeldFileTests : IDisposable
         var let = new Thread(() => { Thread.Sleep(400); held.Dispose(); }) { IsBackground = true };
         let.Start();
 
-        HeldFile.Retry(() => QaNotes.Add(FilePath, "still fails", new DateTime(2026, 12, 7, 10, 0, 0)), TimeSpan.FromSeconds(120));
+        HeldFile.Retry(() => QaNotes.Add(FilePath, "still fails", new DateTime(2026, 12, 7, 10, 0, 0), DiskFileStore.Instance), TimeSpan.FromSeconds(120));
         let.Join();
 
         var text = File.ReadAllText(FilePath);
@@ -56,7 +57,7 @@ public class HeldFileTests : IDisposable
     public void A_file_still_held_after_the_wait_throws()
     {
         using var held = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        Assert.ThrowsAny<IOException>(() => HeldFile.Retry(() => QaNotes.Add(FilePath, "x", DateTime.Now), TimeSpan.FromMilliseconds(300)));
+        Assert.ThrowsAny<IOException>(() => HeldFile.Retry(() => QaNotes.Add(FilePath, "x", DateTime.Now, DiskFileStore.Instance), TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]

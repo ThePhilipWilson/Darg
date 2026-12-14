@@ -319,7 +319,7 @@ public sealed partial class DesignViewModel : ObservableObject
             {
                 plans = PlanStore.List(Folder, _files);
                 cards = CardIndex.Read(boards);
-                log = reports is null ? [] : ReportStore.List(reports);
+                log = reports is null ? [] : ReportStore.List(reports, _files);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { plans = []; cards = []; log = []; }
             AfterRead?.Invoke();
@@ -370,7 +370,7 @@ public sealed partial class DesignViewModel : ObservableObject
         if (value is not null) IsDrafting = false;
         // picking another plan reads it fresh, with the board as it is now
         Page = value is null ? null : new PlanPage(this, value.Plan, Blockers.Index(CardIndex.Read(_config.Boards)),
-            ReportsFolder is null ? [] : ReportStore.List(ReportsFolder), _plans, value.SubPlans);
+            ReportsFolder is null ? [] : ReportStore.List(ReportsFolder, _files), _plans, value.SubPlans);
     }
 
     static IEnumerable<PlanNode> Flatten(IEnumerable<PlanNode> nodes) => nodes.SelectMany(n => Flatten(n.Children).Prepend(n));

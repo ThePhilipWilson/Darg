@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 using Xunit;
 
@@ -48,7 +49,7 @@ public sealed class ReportFlowTests : IDisposable
         return moves;
     }
 
-    List<AgentReport> Listed(string card) => ReportStore.List(_reports).Where(r => r.Card == card).ToList();
+    List<AgentReport> Listed(string card) => ReportStore.List(_reports, DiskFileStore.Instance).Where(r => r.Card == card).ToList();
     string[] Archived() => Directory.Exists(Path.Combine(_reports, "archive")) ? Directory.GetFiles(Path.Combine(_reports, "archive")) : [];
 
     [Fact]
@@ -71,7 +72,7 @@ public sealed class ReportFlowTests : IDisposable
         Assert.False(done.Read);
         var kept = Assert.Single(Archived());                            // ...and is kept in reports/archive, settled
         Assert.Equal(Path.GetFileName(qa.File), Path.GetFileName(kept));
-        Assert.Equal(DecisionReport.Approved, ReportStore.Parse(File.ReadAllText(kept), kept).Decision);
+        Assert.Equal(DecisionReport.Approved, ReportStore.Parse(File.ReadAllText(kept), kept, DiskFileStore.Instance).Decision);
 
         var again = Look();                                              // reading again changes nothing
         Assert.Empty(again.Qa); Assert.Empty(again.Done); Assert.Empty(again.Attention);
