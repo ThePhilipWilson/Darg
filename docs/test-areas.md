@@ -19,7 +19,7 @@ An area run builds the whole solution (a compile error anywhere still fails), ch
 
 ## The areas
 
-`sync`, `boards`, `agents`, `plans`, `phone`, `leaving`, `git`, `projects`, `content`, `app`. An area is a list of name prefixes in `tools/test-areas.json`: a source file (`SyncRound.cs`, `MainViewModel.Sync.cs`) and a test class (`SyncRoundTests`, `SyncPanelTests`) belong to an area when their name starts with one of its prefixes (`Name$` must match whole). A name may be in several areas; both test projects are filtered the same way.
+`sync`, `boards`, `agents`, `plans`, `phone`, `leaving`, `git`, `projects`, `content`, `app`, `seams` (the outside-call interfaces, fakes' contract tests and architecture rules). An area is a list of name prefixes in `tools/test-areas.json`: a source file (`SyncRound.cs`, `MainViewModel.Sync.cs`) and a test class (`SyncRoundTests`, `SyncPanelTests`) belong to an area when their name starts with one of its prefixes (`Name$` must match whole). A name may be in several areas; both test projects are filtered the same way.
 
 ## When it is the whole suite
 
