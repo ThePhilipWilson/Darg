@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -61,7 +61,7 @@ public partial class MainViewModel
     {
         if (_navPending) return;
         _navPending = true;
-        Dispatcher.UIThread.Post(() =>
+        Ui.Post(() =>
         {
             _navPending = false;
             if (Here() is { } place) _nav.Visit(place);

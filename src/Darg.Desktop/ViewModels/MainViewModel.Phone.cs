@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -17,7 +17,7 @@ public partial class MainViewModel
     void RegisterPhoneApi(DargApi api)
     {
         void Add(string name, string usage, Func<ApiArgs, string> run) =>
-            api.Add(name, usage, a => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => run(a)).GetTask());
+            api.Add(name, usage, a => Ui.InvokeAsync(() => run(a)));
 
         Add("phones", "phone access: whether it's on, the port, addresses and certificate fingerprint, the open pairing and the paired phones (id, name, paired, last seen).", _ => Json(Phones()));
         Add("phone-pair", "start pairing a phone, as Settings' Pair a phone does: opens Settings with the QR to scan and returns the code (good 10 minutes, once). Only when Philip asks.", _ => PhonePair());

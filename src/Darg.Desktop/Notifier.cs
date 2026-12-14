@@ -65,4 +65,4 @@ public sealed class ToastClicks
 }
 
 /// <summary>The outside systems the desktop app is built on, made once at the root (Program, a test) and handed down.</summary>
-public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts);
+public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui);

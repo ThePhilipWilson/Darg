@@ -13,7 +13,7 @@ public partial class App : Application
     public App(DesktopSeams seams) => _seams = seams;
 
     /// <summary>Only for what makes an App without saying how (Avalonia's loader); Program builds the real one.</summary>
-    public App() : this(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts())) { }
+    public App() : this(new DesktopSeams(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread())) { }
 
     public override void Initialize()
     {
@@ -28,16 +28,16 @@ public partial class App : Application
     {
         // A bug in one view must not take the whole app (and every agent and console) down: log it to
         // crash.log in the instance folder and carry on.
-        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        new Adapters.AvaloniaUiThread().OnUnhandledException(e =>
         {
             try
             {
                 var log = System.IO.Path.Combine(Darg.Core.Projects.InstanceConfig.Folder(), "crash.log");
-                System.IO.File.AppendAllText(log, $"--- {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e.Exception}\n\n");
+                System.IO.File.AppendAllText(log, $"--- {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e}\n\n");
             }
             catch (System.Exception) { }
-            e.Handled = true;
-        };
+            return true;
+        });
         // a heartbeat on the UI thread: any gap over 200 ms (a freeze) goes to stalls.log with what ran in it (WOR-0076).
         // Only when nothing set it first: the integration tests' Sandbox points it (and perf.log) into its run folder before
         // the app starts, so a test run never writes into the real instance's logs (WOR-0341)

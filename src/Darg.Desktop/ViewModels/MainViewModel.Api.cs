@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -13,10 +13,10 @@ public partial class MainViewModel
     void RegisterApi(DargApi api)
     {
         void Add(string name, string usage, Func<ApiArgs, string> run) =>
-            api.Add(name, usage, a => Dispatcher.UIThread.InvokeAsync(() => run(a)).GetTask());
+            api.Add(name, usage, a => Ui.InvokeAsync(() => run(a)));
         // a command that waits on something (making a card pulls first, AUT-0005), still started on the UI thread
         void AddAsync(string name, string usage, Func<ApiArgs, Task<string>> run) =>
-            api.Add(name, usage, a => Dispatcher.UIThread.InvokeAsync(() => run(a)));
+            api.Add(name, usage, a => Ui.InvokeAsync(() => run(a)));
 
         Add("projects", "the projects: id, name, folder, which sections each has, saved commands, and which one is on screen.", _ => Json(ProjectList()));
         Add("where", "what Philip is looking at: project, section and what's open there.", _ => Where());
@@ -27,7 +27,7 @@ public partial class MainViewModel
         void Read(string name, string usage, Func<ApiArgs, ProjectConfig, string> run) =>
             api.Add(name, usage, async a =>
             {
-                var config = await Dispatcher.UIThread.InvokeAsync(() => FindProject(a).Config);
+                var config = await Ui.InvokeAsync(() => FindProject(a).Config);
                 return await Task.Run(() => run(a, config));
             });
         Read("notes", "a project's notes wall, read only: {project}. Its columns and every note (id, column, colour, tags, created, ticket, text).",
@@ -128,7 +128,7 @@ public partial class MainViewModel
         Add("push", "phone notifications through ntfy (AND-0006): {} says how they stand; {topic: new} turns them on with a fresh secret topic " +
                     "(or {topic, server?, token?} for a given one), {off: true} turns them off. Philip subscribes to the topic in the ntfy app; a card waiting on a decision " +
                     "shows its options as buttons there. Only when Philip asks.", PushApi);
-        api.Add("push-test", "send a test notification to the phone, to check it arrives: {}.", _ => Dispatcher.UIThread.InvokeAsync(PushTest));
+        api.Add("push-test", "send a test notification to the phone, to check it arrives: {}.", _ => Ui.InvokeAsync(PushTest));
         Add("run-command", "run one of a project's saved commands in its Terminal section: {project, command} (the command's name).", RunCommand);
         // AND-0007: Fettle from the phone. The phone app calls these; Fettle itself has no use for them.
         Add("fettle-say", "for the phone app, not Fettle: send Philip's words to Fettle as if typed in its box, with what the phone shows: {project, text, chat?, section?, card?, doc?, voice?}. " +
@@ -266,7 +266,7 @@ public partial class MainViewModel
     /// thread, where they live; files and git (reports, artifacts, status, log) off it, as Home's own Load does.</summary>
     async Task<string> Overview(ApiArgs a)
     {
-        var (result, config, artifacts, reports) = await Dispatcher.UIThread.InvokeAsync(() =>
+        var (result, config, artifacts, reports) = await Ui.InvokeAsync(() =>
         {
             var p = FindProject(a);
             var o = new JsonObject { ["project"] = p.Config.Id, ["name"] = p.Name };

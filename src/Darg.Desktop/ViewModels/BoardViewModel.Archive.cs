@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -42,7 +42,7 @@ public partial class BoardViewModel
             if (Path.GetDirectoryName(file) is not { } folder || !Directory.Exists(folder)) return;
             var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); ArchivedChanged(); });
             _watchArchived = _files.Watch(folder, Path.GetFileName(file));
-            void Poke(FileChange e) => Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); });
+            void Poke(FileChange e) => Ui.Post(() => { t.Stop(); t.Start(); });
             _watchArchived.Changed += Poke;
         }
         catch (Exception) { _watchArchived = null; } // no watching: an archive made elsewhere shows at the next start

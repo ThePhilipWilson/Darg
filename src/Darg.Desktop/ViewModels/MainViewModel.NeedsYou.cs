@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -18,13 +18,13 @@ public partial class MainViewModel
         api.Add("answer", "answer an agent's question or permission ask, as its buttons do: {id, at?, answers} for a question (question text to the label picked, " +
                           "labels joined by \", \" for several, or Philip's own words), {id, at?, allow: true|false} for a tool it asks to use. at is the ask's place " +
                           "from needs-you: an ask already answered there is refused rather than answering a newer one. Only with Philip's answer.",
-            a => Dispatcher.UIThread.InvokeAsync(() => AnswerAgent(a)).GetTask());
+            a => Ui.InvokeAsync(() => AnswerAgent(a)));
     }
 
     async Task<string> NeedsYouApi(ApiArgs a)
     {
         // asks are read on the UI thread, where transcripts change; card files off it, as the phone polls this
-        var (asks, boards) = await Dispatcher.UIThread.InvokeAsync(() =>
+        var (asks, boards) = await Ui.InvokeAsync(() =>
         {
             var projects = a.Get("project") is null ? Projects.ToList() : [FindProject(a)];
             var found = new List<NeedsYouItem>();
@@ -41,7 +41,7 @@ public partial class MainViewModel
         var read = await Task.Run(() => boards.Select(b => (b.Id, b.Name, Cards: CardIndex.Read(b.Boards))).ToList());
         var decisions = await Task.Run(() => read.SelectMany(b => Decisions(b.Id, b.Name, b.Cards)).ToList());
         // AGE-0006: a decision whose answer would go to an agent running on another machine says so (decide refuses it)
-        decisions = await Dispatcher.UIThread.InvokeAsync(() => decisions.Select(d =>
+        decisions = await Ui.InvokeAsync(() => decisions.Select(d =>
             Projects.FirstOrDefault(p => p.Config.Id == d.Project)?.Agents?.AskerOf(d.Card!, CardDecision.AgentOf(d.AskedBy))?.RunningMark is { } on
                 ? d with { RunningOn = on } : d).ToList());
         var titles = read.ToDictionary(b => b.Id, b => b.Cards.GroupBy(c => c.Card.Id).ToDictionary(g => g.Key, g => g.First().Card.Title));

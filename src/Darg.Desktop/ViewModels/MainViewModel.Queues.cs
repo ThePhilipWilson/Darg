@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -11,7 +11,7 @@ public partial class MainViewModel
     void RegisterQueueApi(DargApi api)
     {
         void Add(string name, string usage, Func<ApiArgs, string> run) =>
-            api.Add(name, usage, a => Dispatcher.UIThread.InvokeAsync(() => run(a)).GetTask());
+            api.Add(name, usage, a => Ui.InvokeAsync(() => run(a)));
         Add("queues", "a project's card queues (worked one card at a time, the next starting as the one before finishes): {project}. Each: name, " +
                       "paused, why (paused), doing (what its last look said) and cards in order (id, title, state: queued, working, in QA, waits on you, " +
                       "done, failed, stopped, moved on, not on a board).", a => Json(QueuesJson(ProjectQueues(a))));

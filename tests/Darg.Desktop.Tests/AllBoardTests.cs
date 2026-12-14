@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -72,7 +72,7 @@ public class AllBoardTests
         Assert.False(board.ShowingAll);
         Assert.Equal(["Android"], board.ShownRows.Select(r => r.SelectedBoard));
         board.PickAllBoardCommand.Execute(null);
-        using var again = new BoardViewModel(app.Project.Config);
+        using var again = new BoardViewModel(app.Main.Ui, app.Project.Config);
         Assert.True(again.ShowingAll);
         Assert.Equal("", app.Crashes());
     }
@@ -109,7 +109,7 @@ public class AllBoardTests
         Assert.Equal(string.Join(",", new[] { m1.Id, w1.Id }.Order()), AllIds());
 
         // a fresh section (the app opened again on the All board) leaves it out too
-        using (var again = new BoardViewModel(app.Project.Config))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config))
         {
             await DargApp.Settle(600);
             Assert.True(again.ShowingAll);

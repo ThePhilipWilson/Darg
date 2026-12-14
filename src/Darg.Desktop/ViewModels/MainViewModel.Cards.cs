@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -94,7 +94,7 @@ public partial class MainViewModel
     /// <summary>A card command: its context on the UI thread, then <paramref name="run"/> on a pool thread.</summary>
     async Task<string> OffUi(ApiArgs a, Func<ApiArgs, CardsContext, string> run)
     {
-        var context = await Dispatcher.UIThread.InvokeAsync(() => CardContext(a));
+        var context = await Ui.InvokeAsync(() => CardContext(a));
         return await Task.Run(() => run(a, context));
     }
 

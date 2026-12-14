@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
@@ -58,7 +58,7 @@ public partial class MainViewModel
     internal async Task<List<LeavingProjectRun>> RunLeaving(Func<List<ProjectViewModel>> pick, bool push)
     {
         // agents and the project list on the UI thread, where they change; git off it
-        var inputs = await Dispatcher.UIThread.InvokeAsync(() =>
+        var inputs = await Ui.InvokeAsync(() =>
             pick().Select(x => (Project: x, x.Config, Agents: x.Agents?.LeavingAgents() ?? [], Work: CardWorkOf(x))).ToList());
         return await Task.Run(() => inputs.Select(i =>
         {

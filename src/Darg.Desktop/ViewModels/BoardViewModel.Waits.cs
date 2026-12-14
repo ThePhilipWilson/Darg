@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
@@ -76,7 +76,7 @@ public partial class BoardViewModel
         {
             var steps = CardWait.Sweep(blocked, DateTime.Now, live.Contains, root.InstalledSince);
             return steps.Count == 0 ? [] : CardWait.Apply(steps, b => boards is null ? null : Path.Combine(boards, b));
-        }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        }).ContinueWith(t => Ui.Post(() =>
         {
             root._sweeping = false;
             if (root._disposed) return;

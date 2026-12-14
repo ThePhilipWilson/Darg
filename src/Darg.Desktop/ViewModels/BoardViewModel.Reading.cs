@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -72,7 +72,7 @@ public partial class BoardViewModel
         var passAt = Volatile.Read(ref root._blockEvents); // watcher events before this are in what the pass reads
         var stamps = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
         _ = Task.Run(() => Read(rows, boards, stamps))
-            .ContinueWith(t => Dispatcher.UIThread.Post(() => root.Landed(rows, t, stamps, passAt, pass)), TaskScheduler.Default);
+            .ContinueWith(t => Ui.Post(() => root.Landed(rows, t, stamps, passAt, pass)), TaskScheduler.Default);
     }
 
     sealed class RowRead(BoardViewModel row, string folder, int gen)
@@ -110,7 +110,7 @@ public partial class BoardViewModel
         bool missed;
         lock (_stamps) { if (_stamps.Read(folder, board).Count > 0) board = BoardStore.Load(folder); missed = _stamps.Missed; }
         // WOR-0346: a stamp whose card file was held (another read had it open) is tried by the next read, so ask for one
-        if (missed) Dispatcher.UIThread.Post(() => DispatcherTimer.RunOnce(() => { if (!Root._disposed) Root.ReloadLater(); }, StampRetry));
+        if (missed) Ui.Post(() => DispatcherTimer.RunOnce(() => { if (!Root._disposed) Root.ReloadLater(); }, StampRetry));
         return board;
     }
 
@@ -155,7 +155,7 @@ public partial class BoardViewModel
         var root = Root;
         if (root._redrawPosted) return;
         root._redrawPosted = true;
-        Dispatcher.UIThread.Post(() => { root._redrawPosted = false; if (!root._disposed) root.ApplyAll(); });
+        Ui.Post(() => { root._redrawPosted = false; if (!root._disposed) root.ApplyAll(); });
     }
 
     bool _disposed;

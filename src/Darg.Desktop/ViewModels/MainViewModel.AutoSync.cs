@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darg.Core;
 
@@ -134,6 +134,6 @@ public partial class MainViewModel
     {
         FollowSync();
         SyncProjects();
-        Dispatcher.UIThread.Post(Sync.Open, DispatcherPriority.Background);
+        Ui.Post(Sync.Open, UiPriority.Background);
     }
 }

@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -37,7 +37,7 @@ public partial class MainViewModel
 
     void RegisterSyncApi(DargApi api)
     {
-        api.Add("sync-now", SyncNowUsage, a => Dispatcher.UIThread.InvokeAsync(async () =>
+        api.Add("sync-now", SyncNowUsage, a => Ui.InvokeAsync(async () =>
         {
             var p = FindProject(a);
             var (kind, text) = await RunSync(p, a.Get("confirm") is { } c && (c.Equals("true", StringComparison.OrdinalIgnoreCase) || c is "1" or "yes"));
@@ -57,7 +57,7 @@ public partial class MainViewModel
     /// read from <c>conflicts.json</c> now (so one settled since shows gone), and the last syncs the Sync panel lists.</summary>
     async Task<string> SyncApiState(ApiArgs a)
     {
-        var (p, seen, running) = await Dispatcher.UIThread.InvokeAsync(() =>
+        var (p, seen, running) = await Ui.InvokeAsync(() =>
         {
             var p = FindProject(a);
             return (p, p.LastSync, (Sync[p.Config.Id]?.Syncing ?? false) || Syncing);
@@ -134,7 +134,7 @@ public partial class MainViewModel
     /// other machine gets the settled file and the record without it.</summary>
     async Task<string> SyncKeep(ApiArgs a)
     {
-        var p = await Dispatcher.UIThread.InvokeAsync(() => FindProject(a));
+        var p = await Ui.InvokeAsync(() => FindProject(a));
         var config = p.Config;
         var raw = a.Need("path");
         var keepArg = a.Need("keep").Trim();
@@ -173,7 +173,7 @@ public partial class MainViewModel
             return $"{did}, and took the conflict off the record.";
         });
         if (!config.Syncs) return line + $" Sync is switched off for {config.Name}, so the other machine gets it once it is on again.";
-        await Dispatcher.UIThread.InvokeAsync(() => Sync.Poke(config.Id, AutoSync.Trigger.Asked));
+        await Ui.InvokeAsync(() => Sync.Poke(config.Id, AutoSync.Trigger.Asked));
         return line + " A round is syncing it.";
 
         static string Side(MachineMark? m, string otherwise) => m is null ? otherwise : m.Name.Length > 0 ? m.Name : m.Id;

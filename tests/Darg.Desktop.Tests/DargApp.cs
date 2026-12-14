@@ -239,7 +239,7 @@ public sealed class DargApp : IDisposable
         // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
         ThemeManager.ApplySaved();
-        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts)) { Width = 1400, Height = 900 };
+        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread())) { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
         _profile.Started(clock.Elapsed.TotalMilliseconds);

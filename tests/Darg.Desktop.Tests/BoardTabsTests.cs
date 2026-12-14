@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Darg.Desktop.Views;
 using Avalonia.VisualTree;
 using Avalonia.LogicalTree;
@@ -258,7 +258,7 @@ public class BoardTabsTests
         BoardStore.CreateBoard(app.Boards, "Docs", DargApp.Columns, "D");
         await app.Until(() => board.Tabs.Count == 4, "the new board's tab");
         Assert.Equal("Main,Site,Android,Docs", Names());
-        using (var again = new BoardViewModel(app.Project.Config))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config))
             Assert.Equal("Main,Site,Android,Docs", string.Join(",", again.Tabs.Select(t => t.Name)));
 
         // the buttons sort once, and the sort is what's kept
@@ -343,7 +343,7 @@ public class BoardTabsTests
         Assert.DoesNotContain(BoardStore.ReadCards(app.BoardFolder), c => c.Title.Contains("the logo is blurry"));
 
         // kept for the project: a board section opened again (a restart) has Art as the default
-        using (var again = new BoardViewModel(app.Project.Config))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config))
         {
             Assert.True(again.Tabs.Single(t => t.Name == "Art").IsDefault);
             Assert.Equal(art, again.InboxFolder);
@@ -351,7 +351,7 @@ public class BoardTabsTests
 
         // a default whose board has since gone or been renamed: back to Main by name
         DefaultBoard.Save("proj", "Artwork");
-        using (var renamed = new BoardViewModel(app.Project.Config))
+        using (var renamed = new BoardViewModel(app.Main.Ui, app.Project.Config))
         {
             Assert.Equal(app.BoardFolder, renamed.InboxFolder);
             Assert.True(renamed.Tabs.Single(t => t.Name == "Main").IsDefault);

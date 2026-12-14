@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -37,7 +37,7 @@ public partial class MainViewModel
             Dictionary<AgentsViewModel, List<Flow>>? flows = null;
             if (kinds.Contains(SyncedKind.Flows))
             {
-                var lists = await Dispatcher.UIThread.InvokeAsync(() => Projects.Select(p => p.Agents).OfType<AgentsViewModel>()
+                var lists = await Ui.InvokeAsync(() => Projects.Select(p => p.Agents).OfType<AgentsViewModel>()
                     .Select(a => (a, a.FlowProject)).ToList());
                 flows = await Task.Run(() => lists.ToDictionary(l => l.a, l =>
                 {
@@ -46,7 +46,7 @@ public partial class MainViewModel
             }
             var projects = kinds.Contains(SyncedKind.Projects);
             if (settings is null && push is null && flows is null && !projects) return;
-            Dispatcher.UIThread.Post(() => ApplySynced(settings, push, flows, projects, savesBefore));
+            Ui.Post(() => ApplySynced(settings, push, flows, projects, savesBefore));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or TaskCanceledException) { }
     }

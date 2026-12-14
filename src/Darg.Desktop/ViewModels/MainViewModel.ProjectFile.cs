@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darg.Core;
 
@@ -71,8 +71,8 @@ public partial class MainViewModel
             {
                 var watcher = _files.Watch(folder);
                 // a write goes to a temp file then a rename (ProjectFile.Write, and git's checkout too)
-                watcher.Changed += e => { if (IsSettingsFile(e.Path) || (e.OldPath is not null && IsSettingsFile(e.OldPath))) Dispatcher.UIThread.Post(() => Later(w)); };
-                watcher.Lost += () => Dispatcher.UIThread.Post(() => Later(w)); // events were lost: look anyway
+                watcher.Changed += e => { if (IsSettingsFile(e.Path) || (e.OldPath is not null && IsSettingsFile(e.OldPath))) Ui.Post(() => Later(w)); };
+                watcher.Lost += () => Ui.Post(() => Later(w)); // events were lost: look anyway
                 w.Watcher = watcher;
             }
             catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }

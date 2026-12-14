@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -49,6 +49,7 @@ public partial class BoardViewModel
     /// <summary>The All board's row.</summary>
     BoardViewModel(BoardViewModel parent, bool all)
     {
+        Ui = parent.Ui;
         _project = parent._project;
         _parent = parent;
         IsAll = all;
@@ -115,12 +116,12 @@ public partial class BoardViewModel
         if (!root.Rows.Any(r => r.SplitByState) && root._allRow?.SplitByState != true) return;
         if (root._regroupPosted) return;
         root._regroupPosted = true;
-        Dispatcher.UIThread.Post(() =>
+        Ui.Post(() =>
         {
             root._regroupPosted = false;
             foreach (var r in root.Rows.Append(root._allRow).OfType<BoardViewModel>().Where(r => r.SplitByState))
                 foreach (var l in r.Lists) l.Regroup();
-        }, DispatcherPriority.Background);
+        }, UiPriority.Background);
     }
     bool _regroupPosted;
 

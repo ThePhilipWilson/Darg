@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia;
 using System;
 using System.Linq;
@@ -109,7 +109,7 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(ViewModels.MascotViewModel.Open) && vm.Mascot.Open)
             {
                 _follow?.Reset();
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => MascotBox.Focus());
+                _vm.Ui.Post(() => MascotBox.Focus());
             }
             if (e.PropertyName == nameof(ViewModels.MascotViewModel.Items)) _follow?.Reset();
         };
@@ -288,7 +288,7 @@ public partial class MainWindow : Window
         handle.PointerCaptureLost += (_, _) => Drop();
         // after a resize, wait for layout to settle: mid-layout the box's place is still the old one
         // (opening the box widens its panel, which moved it 300px left before this waited)
-        void ClampLater() => Avalonia.Threading.Dispatcher.UIThread.Post(Clamp, Avalonia.Threading.DispatcherPriority.Background);
+        void ClampLater() => _vm.Ui.Post(Clamp, UiPriority.Background);
         box.SizeChanged += (_, _) => ClampLater();
         root.SizeChanged += (_, _) => ClampLater();
     }

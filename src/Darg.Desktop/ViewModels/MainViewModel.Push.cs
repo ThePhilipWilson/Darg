@@ -1,4 +1,4 @@
-using Darg.Core;
+﻿using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
@@ -30,8 +30,8 @@ public partial class MainViewModel
         if (config is { On: true })
         {
             _push = new PushClient(config, new PushStore());
-            _push.Answered += a => Avalonia.Threading.Dispatcher.UIThread.Post(() => FromPhone(a));
-            _push.Problem += why => Avalonia.Threading.Dispatcher.UIThread.Post(() => { PushProblem = why; PushChanged?.Invoke(); });
+            _push.Answered += a => Ui.Post(() => FromPhone(a));
+            _push.Problem += why => Ui.Post(() => { PushProblem = why; PushChanged?.Invoke(); });
             _push.Listen();
         }
         PushChanged?.Invoke();

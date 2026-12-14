@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -32,6 +32,9 @@ public partial class MainViewModel : ObservableObject
     // tokens). The app moved them already as it started, before reading the theme; this takes that line for the footer.
     public MainViewModel(DesktopSeams seams) : this(MigrateSettings(), seams) { }
 
+    /// <summary>Where this window's work goes back to the UI thread (WOR-0493); the board and project view models take it from here.</summary>
+    public IUiThread Ui { get; }
+
     /// <summary>Opens a path or link the way the desktop does (the one every view model below here is given).</summary>
     public IShellOpen Shell { get; }
     public IProcessStarter Processes { get; }
@@ -47,6 +50,7 @@ public partial class MainViewModel : ObservableObject
 
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
+        Ui = seams.Ui;
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
         _shells = new(DetectShells); // a method, not a lambda over seams: a closure here would be the target of every lambda below and Unhook couldn't tell them from this
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
@@ -83,7 +87,7 @@ public partial class MainViewModel : ObservableObject
             }
         };
         Mascot.AsksSettled += agent => Settle(MascotId, agent.Id);
-        _opened = n => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenAgent(n.ProjectId, n.AgentId, n.CardId));
+        _opened = n => Ui.Post(() => OpenAgent(n.ProjectId, n.AgentId, n.CardId));
         _toasts.Opened += _opened;
         // PER-0009: the settings repo pulled first (a few seconds at most), so the last place read next is the newest
         var startPull = PullSettingsFirst();
@@ -91,17 +95,17 @@ public partial class MainViewModel : ObservableObject
         if (ArtifactHost.Server is { } artifacts)
         {
             artifacts.Runs = new PluginRunner(Processes);
-            _reply = r => Avalonia.Threading.Dispatcher.UIThread.Post(() => FromArtifact(r));
+            _reply = r => Ui.Post(() => FromArtifact(r));
             artifacts.Reply += _reply;
-            artifacts.ListAgents = () => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ListAgents()).GetTask();
-            artifacts.Refuse = r => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => RefuseArtifact(r)).GetTask();
-            artifacts.CloseAgents = ids => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => CloseAgents(ids)).GetTask();
+            artifacts.ListAgents = () => Ui.InvokeAsync(() => ListAgents());
+            artifacts.Refuse = r => Ui.InvokeAsync(() => RefuseArtifact(r));
+            artifacts.CloseAgents = ids => Ui.InvokeAsync(() => CloseAgents(ids));
             artifacts.FindPlugin = FindPlugin;
             artifacts.Theme = () => ThemeManager.Current.Colours;
             RegisterApi(artifacts.Api);
             StartRemote(config, artifacts.Api);
         }
-        _openArtifact = file => Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenArtifact(file));
+        _openArtifact = file => Ui.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
         Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes) { PushFirst = PushBeforeClosing };
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
@@ -109,7 +113,7 @@ public partial class MainViewModel : ObservableObject
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
         ApplyStartPull(startPull); // and what the start's pull brought, which landed before the watcher
         WatchSettings(); // PRO-0010: a project.json changed by a pull or an editor reloads its project
-        _renumbered = (scope, r) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Renumbered(scope, r));
+        _renumbered = (scope, r) => Ui.Post(() => Renumbered(scope, r));
         CardRenumber.Renumbered += _renumbered; // MER-0007: live agents and a waiting decision follow a renumbered card
         DevHooks();
     }
@@ -312,7 +316,7 @@ public partial class MainViewModel : ObservableObject
     /// Darg closed wait for the person (WOR-0284).</param>
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(p, Shell, Processes, _shells, consoles, opening);
+        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, consoles, opening);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
@@ -692,7 +696,7 @@ public partial class MainViewModel : ObservableObject
                 if (Notifications[i] is { } n && n.ProjectId == projectId && n.AgentId == agentId && n.IsAsk) Notifications.RemoveAt(i);
             if (Notifications.Count == 0) ShowNotifications = false;
         }
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Remove(); else Avalonia.Threading.Dispatcher.UIThread.Post(Remove);
+        if (Ui.CheckAccess()) Remove(); else Ui.Post(Remove);
     }
 
     void Log(string projectId, string agentId, string project, string agent, string what, string detail, string? cardId = null)
@@ -702,7 +706,7 @@ public partial class MainViewModel : ObservableObject
             Notifications.Insert(0, new NotificationEntry(projectId, agentId, project, agent, what, detail, DateTime.Now, cardId));
             while (Notifications.Count > 100) Notifications.RemoveAt(Notifications.Count - 1);
         }
-        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Add(); else Avalonia.Threading.Dispatcher.UIThread.Post(Add);
+        if (Ui.CheckAccess()) Add(); else Ui.Post(Add);
     }
 
     DateTime? _inactiveSince;
@@ -729,7 +733,7 @@ public partial class MainViewModel : ObservableObject
     void HoldForPush(AwayRecap.Item item)
     {
         lock (_heldForPush) { _heldForPush.Add(item); if (_pushBatchOpen) return; _pushBatchOpen = true; }
-        _ = Task.Delay(PushBatch).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(FlushPush));
+        _ = Task.Delay(PushBatch).ContinueWith(_ => Ui.Post(FlushPush));
     }
 
     void FlushPush()
@@ -915,6 +919,7 @@ public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, 
 
 public partial class ProjectViewModel : ObservableObject
 {
+    readonly IUiThread Ui;
     public ProjectConfig Config { get; }
     public string Name => Config.Name;
     public IBrush Brush { get; }
@@ -1008,8 +1013,9 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, ConsolesViewModel? consoles = null, bool opening = false)
+    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, ConsolesViewModel? consoles = null, bool opening = false)
     {
+        Ui = ui;
         Config = config;
         Shell = shell;
         Brush = Color.TryParse(config.Color, out var c) ? new SolidColorBrush(c) : Brushes.Orange;
@@ -1020,7 +1026,7 @@ public partial class ProjectViewModel : ObservableObject
         Context = new ContextViewModel(config, shell);
         if (config.Uses(Features.Board))
         {
-            Board = new BoardViewModel(config) { CardMaking = CardMaking };
+            Board = new BoardViewModel(ui, config) { CardMaking = CardMaking };
             // the footer names the board on screen, so it follows the pick and the All board (WOR-0214)
             Board.PropertyChanged += (_, e) =>
             {
@@ -1149,7 +1155,7 @@ public partial class ProjectViewModel : ObservableObject
                     {
                         var draft = await CardDecision.Draft(card, text, column);
                         if (draft is null) return;
-                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        Ui.Post(() =>
                         {
                             try
                             {
@@ -1167,13 +1173,13 @@ public partial class ProjectViewModel : ObservableObject
             void AfterTurn(AgentViewModel? agent, Action go)
             {
                 static bool Busy(AgentViewModel a) => a.State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou;
-                if (agent is null || !Busy(agent)) { Avalonia.Threading.Dispatcher.UIThread.Post(go); return; }
+                if (agent is null || !Busy(agent)) { Ui.Post(go); return; }
                 System.ComponentModel.PropertyChangedEventHandler? ended = null;
                 ended = (_, e) =>
                 {
                     if (e.PropertyName != nameof(AgentViewModel.State) || Busy(agent)) return;
                     agent.PropertyChanged -= ended;
-                    Avalonia.Threading.Dispatcher.UIThread.Post(go);
+                    Ui.Post(go);
                 };
                 agent.PropertyChanged += ended;
             }
@@ -1221,7 +1227,7 @@ public partial class ProjectViewModel : ObservableObject
                         if (owners.Any(o => o.Card.Id == item.CardId)) { item.Close("Now shown on the card's newer agent"); continue; }
                         // posted: when Decide moved the card, this read runs inside it, and DecisionSettled, just after,
                         // closes it first saying how (approved, sent back); this is for a card moved or edited by hand
-                        Avalonia.Threading.Dispatcher.UIThread.Post(() => item.Close("Settled on the card: it has no open decision now"));
+                        Ui.Post(() => item.Close("Settled on the card: it has no open decision now"));
                     }
                 foreach (var (card, d, agent) in owners) agent?.ShowDecision(card.Id, d, Board.Decide);
             }
@@ -1229,7 +1235,7 @@ public partial class ProjectViewModel : ObservableObject
             Agents.Agents.CollectionChanged += (_, e) =>
             {
                 if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
-                    Avalonia.Threading.Dispatcher.UIThread.Post(SyncDecisions);
+                    Ui.Post(SyncDecisions);
             };
             SyncDecisions();
             Board.EnteredQa = (card, file) =>
@@ -1243,7 +1249,7 @@ public partial class ProjectViewModel : ObservableObject
                 var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card); var docs = Config.Docs;
                 // then (WOR-0131) the card's agents close and go: settled ones now, ones mid-turn once their turn ends well
                 InBackground(() => ReportFlow.EnteredDone(folder, card, file, repo, DateTime.Now, agent, docs))
-                    .ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() => Agents.CardFinished(card.Id)), TaskScheduler.Default);
+                    .ContinueWith(_ => Ui.Post(() => Agents.CardFinished(card.Id)), TaskScheduler.Default);
             };
             Board.ReportFor = id => Reports!.LatestFor(id);
             Board.OpenReport = file => { _ = Reports!.Show(file); Section = Section.Reports; };
@@ -1265,7 +1271,7 @@ public partial class ProjectViewModel : ObservableObject
                 WorktreeLine = note; // says why a worktree stayed, for a while, then the project's own line is back
                 _worktreeClear?.Cancel();
                 var clear = _worktreeClear = new CancellationTokenSource();
-                _ = Task.Delay(TimeSpan.FromSeconds(45), clear.Token).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (WorktreeLine == note) WorktreeLine = ""; }),
+                _ = Task.Delay(TimeSpan.FromSeconds(45), clear.Token).ContinueWith(_ => Ui.Post(() => { if (WorktreeLine == note) WorktreeLine = ""; }),
                     CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             };
             Agents.Forgotten += a => { if (a.CardId is { } card) Board.AgentGone(card); };
@@ -1355,7 +1361,7 @@ public partial class ProjectViewModel : ObservableObject
                     if (e.PropertyName != nameof(AgentViewModel.State) || Busy(last)) return;
                     last.PropertyChanged -= ended;
                     // after this change has been handled, as Forget is: the board may still be reading the agent's last move
-                    Avalonia.Threading.Dispatcher.UIThread.Post(Go);
+                    Ui.Post(Go);
                 };
                 last.PropertyChanged += ended;
             }
@@ -1432,7 +1438,7 @@ public partial class ProjectViewModel : ObservableObject
             var folder = Path.Combine(boards, found.Board);
             var to = BoardStore.MoveToDoneWhenFree(folder, cardId, FlowDoneWithin);
             return (Said: $"moved {cardId} to {(to == Core.Boards.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}", Ok: true);
-        }).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        }).ContinueWith(t => Ui.Post(() =>
         {
             var (said, ok) = t.IsFaulted
                 ? ($"{cardId} couldn't be moved to done: {t.Exception!.GetBaseException().Message}", false)

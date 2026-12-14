@@ -12,6 +12,8 @@ namespace Darg.Desktop.ViewModels;
 /// filter, label chips, Show completed, the card panel and the toolbar's picks are the root's.</summary>
 public partial class BoardViewModel : ObservableObject, IDisposable
 {
+    /// <summary>The UI thread (WOR-0493): the window's, taken in the constructor; further rows use the root's.</summary>
+    readonly IUiThread Ui;
     readonly ProjectConfig _project;
     readonly BoardViewModel? _parent;
     IFileWatcher? _watch;
@@ -499,7 +501,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             if (after is not null) { try { await after; } catch (Exception) { } }
             var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived);
             if (to is null) return;
-            Dispatcher.UIThread.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
+            Ui.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
         }
     }
 
@@ -559,8 +561,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Move(card, _board.Columns.LastOrDefault()?.Id ?? Board.Completed);
     }
 
-    public BoardViewModel(ProjectConfig project, IFileWatch? files = null)
+    public BoardViewModel(IUiThread ui, ProjectConfig project, IFileWatch? files = null)
     {
+        Ui = ui;
         _files = files ?? DiskFileWatch.Instance;
         _project = project;
         Rows.Add(this);
@@ -581,6 +584,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// (rows kept from the last session are made before the project sets them).</summary>
     BoardViewModel(BoardViewModel parent, string board)
     {
+        Ui = parent.Ui;
         _project = parent._project;
         _files = parent._files;
         _parent = parent;
@@ -594,13 +598,13 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (_project.Boards is null || !Directory.Exists(_project.Boards)) return;
         var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); RefreshBoards(); });
         _watchBoards = _files.Watch(_project.Boards, "board.json", subfolders: true);
-        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); }); }
+        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Ui.Post(() => { t.Stop(); t.Start(); }); }
         // WOR-0172: a card moved on any board may clear (or reopen) a blocker shown on another
         _watchBoards.Changed += e =>
         {
             if (e.Kind != FileChangeKind.Changed) { Poke(e); return; }
             NoteBoardEvent();
-            Dispatcher.UIThread.Post(() => BoardJsonChanged(e.Path));
+            Ui.Post(() => BoardJsonChanged(e.Path));
         };
     }
 
@@ -822,7 +826,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         var batches = Root._batches;
         batches.Add(press);
-        _ = press.ContinueWith(_ => Dispatcher.UIThread.Post(() => batches.Remove(press)), TaskScheduler.Default);
+        _ = press.ContinueWith(_ => Ui.Post(() => batches.Remove(press)), TaskScheduler.Default);
         return press;
     }
 
@@ -1071,7 +1075,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         root._agentChanged.Add(cardId);
         if (root._agentChangePosted) return;
         root._agentChangePosted = true;
-        Dispatcher.UIThread.Post(root.AgentsChangedPass);
+        Ui.Post(root.AgentsChangedPass);
     }
 
     readonly HashSet<string> _agentChanged = new(StringComparer.OrdinalIgnoreCase);
@@ -1795,7 +1799,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (Folder is null || !Directory.Exists(Folder)) return;
         _debounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
         _watch = _files.Watch(Folder, subfolders: true);
-        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Board"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Board"); Ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
         // WOR-0323: the Moved stamp a pass just wrote (and read back) sets off no second pass
         _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(e); };
     }
