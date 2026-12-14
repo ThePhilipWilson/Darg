@@ -43,7 +43,7 @@ public class FileWatchSeamTests
         var file = Path.Combine(folder, MistakeLog.FileName);
         var fake = new FakeFileWatch();
         var ui = new FakeUiThread();
-        var vm = new MistakesViewModel(file, "Proj", new NoShellOpen(), fake, ui);
+        var vm = new MistakesViewModel(file, "Proj", new NoShellOpen(), DiskFileStore.Instance, fake, ui);
         try
         {
             Assert.Equal(0, ui.Pending);
