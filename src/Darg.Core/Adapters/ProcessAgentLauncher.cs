@@ -34,6 +34,12 @@ public sealed class ProcessAgentLauncher : IAgentLauncher
         psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
     }
 
+    public string? ScratchFolder(string name)
+    {
+        try { return Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), name)).FullName; }
+        catch (Exception) { return null; }
+    }
+
     public string? FindClaude()
     {
         var env = Environment.GetEnvironmentVariable("CLAUDE_PATH");

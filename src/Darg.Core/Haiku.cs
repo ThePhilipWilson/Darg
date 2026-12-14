@@ -24,11 +24,7 @@ public static class Haiku
     /// with Darg's own repo around it a card placing's answer swung from 1 in 10 right to 10 in 10 (measured before
     /// <see cref="Args"/> read none of the person's settings; the folder still keeps a repo's git status out of the
     /// question). Null when it can't be made, and then claude starts where Darg is.</summary>
-    public static string? Folder()
-    {
-        try { return Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "darg-haiku")).FullName; }
-        catch (Exception) { return null; }
-    }
+    public static string? Folder(IAgentLauncher? launcher = null) => (launcher ?? AgentLaunchers.Real).ScratchFolder("darg-haiku");
 
     /// <summary>Haiku's reply, or null when Claude isn't found, fails, or takes longer than the timeout. Never throws.
     /// <paramref name="launcher"/> starts claude (WOR-0492); null: the real one.</summary>
@@ -40,7 +36,7 @@ public static class Haiku
         IAgentProcess? p = null;
         try
         {
-            p = launcher.Create(new AgentLaunch(claude, Folder(), Args, OnSharedConsole: true)); // WOR-0327
+            p = launcher.Create(new AgentLaunch(claude, Folder(launcher), Args, OnSharedConsole: true)); // WOR-0327
             p.Start();
             var proc = p;
             // WOR-0331: its pipes on threads of their own, never the pool's (see Pipes): a prompt written to a claude not

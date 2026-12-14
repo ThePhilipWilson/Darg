@@ -56,4 +56,6 @@ public interface IAgentLauncher
     IAgentProcess Create(AgentLaunch launch);
     /// <summary>The claude executable: CLAUDE_PATH, else claude on PATH, else ~/.local/bin/claude; null when not found.</summary>
     string? FindClaude();
+    /// <summary>An empty folder of this name in the machine's temp folder, made if missing (WOR-0524: Haiku's, so the file system call is the adapter's); null when it can't be made. A launcher with no disk says null.</summary>
+    string? ScratchFolder(string name) => null;
 }
