@@ -46,7 +46,7 @@ public sealed class RepoTests
         try
         {
             foreach (var args in new[] { new[] { "init", "-q", "-b", "trunk" }, ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"] })
-                Assert.True(GitRunner.Run(dir, args).Ok);
+                Assert.True(GitRunner.Default.Run(dir, args).Ok);
             File.WriteAllText(Path.Combine(dir, "new.txt"), "x");
             var s = Repo.Status(dir);
             Assert.Equal("trunk", s.Branch);

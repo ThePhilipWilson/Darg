@@ -37,14 +37,14 @@ public static class BoardSync
             var r = CardRenumber.Apply(project, c.Id, c.NewId);
             done.Add(r);
             // the old name of a file git never had (a card not yet committed) is no path to git: only those it has or had
-            var tracked = GitRunner.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            var tracked = GitRunner.Default.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
             var paths = r.Changed.Where(p => File.Exists(Path.Combine(top, p)) || tracked.Contains(p)).ToList();
             if (paths.Count > 0)
             {
-                var add = GitRunner.Run(top, ["--literal-pathspecs", "add", "-A", "--", .. paths]);
+                var add = GitRunner.Default.Run(top, ["--literal-pathspecs", "add", "-A", "--", .. paths]);
                 if (!add.Ok) throw new IOException($"couldn't stage {r.From}'s renumbering: {add.Text}");
                 string[] message = machine is null ? ["-m", r.Message] : ["-m", r.Message, "-m", SyncRound.Trailer(machine)];
-                var commit = GitRunner.Run(top, ["--literal-pathspecs", "commit", "-q", .. message, "--", .. paths]);
+                var commit = GitRunner.Default.Run(top, ["--literal-pathspecs", "commit", "-q", .. message, "--", .. paths]);
                 if (!commit.Ok) throw new IOException($"couldn't commit {r.From}'s renumbering: {commit.Text}");
                 DargSync.Committed(r.Changed.Select(p => Path.Combine(top, p)));
             }
@@ -114,7 +114,7 @@ public static class BoardSync
     /// a bad ref) throws: it says nothing about whether they share a commit.</summary>
     static string? SharedCommit(string top, string fetchedRef)
     {
-        var r = GitRunner.Run(top, TimeSpan.FromSeconds(30), "merge-base", "HEAD", fetchedRef);
+        var r = GitRunner.Default.Run(top, TimeSpan.FromSeconds(30), "merge-base", "HEAD", fetchedRef);
         if (r.Ok && r.Output.Trim() is { Length: > 0 } sha) return sha;
         if (r.Code == 1 && !r.TimedOut && r.Text.Length == 0) return null;
         throw new IOException($"git couldn't find the commit both machines share ({(r.Text.Length > 0 ? r.Text : $"exit {r.Code}")}), so no card was renumbered.");

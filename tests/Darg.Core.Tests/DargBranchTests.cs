@@ -489,7 +489,7 @@ public sealed class DargBranchTests : IDisposable
         List<(int Pid, DateTime Start, string[] Args)> processes;
         try
         {
-            r = GitRunner.Run(_dir, TimeSpan.FromSeconds(1), "-c", "alias.wait=!sleep 20", "wait");
+            r = GitRunner.Default.Run(_dir, TimeSpan.FromSeconds(1), "-c", "alias.wait=!sleep 20", "wait");
             processes = GitRunner.Processes;
         }
         finally { GitRunner.Processes = null; }
@@ -501,19 +501,19 @@ public sealed class DargBranchTests : IDisposable
 
         // what a push's credential helper reads is set for that call only
         var env = new Dictionary<string, string> { ["GITRUNNER_TEST_VALUE"] = "for this call" };
-        var said = GitRunner.RunWith(_dir, GitRunner.DefaultTimeout, env, null, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say");
+        var said = GitRunner.Default.RunWith(_dir, GitRunner.DefaultTimeout, env, null, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say");
         Assert.True(said.Ok, said.Text);
         Assert.False(said.TimedOut);
         Assert.Equal("for this call", said.Output.Trim());
-        Assert.Equal("", GitRunner.Run(_dir, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say").Output.Trim());
+        Assert.Equal("", GitRunner.Default.Run(_dir, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say").Output.Trim());
 
-        var ok = GitRunner.Run(_dir, "--version");
+        var ok = GitRunner.Default.Run(_dir, "--version");
         Assert.True(ok.Ok);
         Assert.StartsWith("git version", ok.Output);
-        Assert.Equal("4b825dc642cb6eb9a060e54bf8d69288fbee4904", GitRunner.RunWithInput(NewRepo("Tree"), GitRunner.DefaultTimeout, "", "mktree").Output.Trim());
+        Assert.Equal("4b825dc642cb6eb9a060e54bf8d69288fbee4904", GitRunner.Default.RunWithInput(NewRepo("Tree"), GitRunner.DefaultTimeout, "", "mktree").Output.Trim());
     }
 
-    static GitResult Run(string cwd, params string[] args) => GitRunner.Run(cwd, args);
+    static GitResult Run(string cwd, params string[] args) => GitRunner.Default.Run(cwd, args);
 
     /// <summary>Whether process <paramref name="pid"/>, started at <paramref name="start"/>, has ended (or ends within
     /// <paramref name="within"/>): an id taken by a later process counts as ended.</summary>
@@ -541,7 +541,7 @@ public sealed class DargBranchTests : IDisposable
 
     static string Git(string cwd, params string[] args)
     {
-        var r = GitRunner.Run(cwd, SetupWait, args);
+        var r = GitRunner.Default.Run(cwd, SetupWait, args);
         if (!r.Ok) throw new InvalidOperationException($"git {string.Join(' ', args)}: {r.Text}");
         return r.Output;
     }

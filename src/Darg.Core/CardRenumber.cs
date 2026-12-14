@@ -242,11 +242,11 @@ public static class CardRenumber
         string? renamed = null, kept = null;
         foreach (var repo in repos.Where(Repo.IsGit))
         {
-            if (!GitRunner.Run(repo, "rev-parse", "-q", "--verify", $"refs/heads/{old}").Ok) continue;
-            var pushed = GitRunner.Run(repo, "for-each-ref", "--format=%(refname)", $"refs/remotes/*/{old}").Output.Trim().Length > 0
-                         || GitRunner.Run(repo, "config", "--get", $"branch.{old}.remote").Ok;
-            if (!pushed && !GitRunner.Run(repo, "rev-parse", "-q", "--verify", $"refs/heads/{now}").Ok
-                && GitRunner.Run(repo, "branch", "-m", old, now).Ok)
+            if (!GitRunner.Default.Run(repo, "rev-parse", "-q", "--verify", $"refs/heads/{old}").Ok) continue;
+            var pushed = GitRunner.Default.Run(repo, "for-each-ref", "--format=%(refname)", $"refs/remotes/*/{old}").Output.Trim().Length > 0
+                         || GitRunner.Default.Run(repo, "config", "--get", $"branch.{old}.remote").Ok;
+            if (!pushed && !GitRunner.Default.Run(repo, "rev-parse", "-q", "--verify", $"refs/heads/{now}").Ok
+                && GitRunner.Default.Run(repo, "branch", "-m", old, now).Ok)
                 renamed = now;
             else kept = old;
         }

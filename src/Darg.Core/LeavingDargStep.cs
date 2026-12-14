@@ -122,7 +122,7 @@ public static class LeavingDargStep
     /// said on stderr then stdout; -1 when it took over 30 seconds or there is no git.</summary>
     static (int Code, string Output) Git(string folder, params string[] args)
     {
-        var r = GitRunner.Run(folder, TimeSpan.FromSeconds(30), args);
+        var r = GitRunner.Default.Run(folder, TimeSpan.FromSeconds(30), args);
         if (r.TimedOut) return (-1, "git took too long");
         if (r.Code == -1) return (-1, r.Error);
         return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);

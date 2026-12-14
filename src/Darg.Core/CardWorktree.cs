@@ -17,14 +17,14 @@ public static class CardWorktree
     /// <summary>Remove the worktree of <paramref name="branch"/> under <paramref name="repo"/> if it is safe to.</summary>
     public static Result Remove(string repo, string branch, IGit? git = null)
     {
-        var client = GitRunner.On(git);
+        var client = GitRunner.Default.With(git);
         if (!Repo.IsGit(repo)) return Result.Nothing;
         var rel = CardBranch.Worktree(branch);
         var tree = Path.GetFullPath(Path.Combine(repo, rel));
         if (!Directory.Exists(tree)) { Prune(repo, tree); return Result.Nothing; }
         if (!Repo.IsGit(tree)) return Result.Nothing; // not a worktree: not ours to delete
         // WOR-0419: on a loaded machine a git can run past its time or die before it starts (WOR-0383, WOR-0395), so every
-        // read here goes through GitRunner.Read, which runs such a one again, and a read that still fails keeps the
+        // read here goes through GitClient.Read, which runs such a one again, and a read that still fails keeps the
         // worktree: a failed status read as clean would have let --force delete uncommitted work
         var list = Read(client, repo, "worktree", "list", "--porcelain");
         if (!list.Ok) return new(false, $"{rel} stays: couldn't list the repo's worktrees ({Why(list)}).");

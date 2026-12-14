@@ -82,7 +82,7 @@ public static partial class DecisionReport
 
     static IReadOnlyList<string> GitLines(string repo, IEnumerable<string> args)
     {
-        var r = GitRunner.Run(repo, TimeSpan.FromSeconds(15), [.. args]);
+        var r = GitRunner.Default.Run(repo, TimeSpan.FromSeconds(15), [.. args]);
         if (r.TimedOut || r.Code == -1) return [];
         return r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
     }

@@ -46,7 +46,7 @@ public static class PlanCommits
     /// the commit, not for a push).</summary>
     public static Result Commit(string file, string what, CommitRule? rule, IGit? git = null)
     {
-        var client = GitRunner.On(git);
+        var client = GitRunner.Default.With(git);
         if (rule == CommitRule.Never) return new(Outcome.Never);
         var repo = RepoOf(file);
         if (repo is null) return new(Outcome.NotInGit);

@@ -297,12 +297,12 @@ public sealed class AgentWorktreesTests : IDisposable
     static string Git(string cwd, params string[] args)
     {
         string[] all = ["-c", "user.name=t", "-c", "user.email=t@example.com", .. args];
-        var r = GitRunner.Run(cwd, all);
+        var r = GitRunner.Default.Run(cwd, all);
         foreach (var pause in StartFailure.Pauses)
         {
             if (r.Ok || !r.DidNotRun || r.TimedOut) break;
             Thread.Sleep(pause);
-            r = GitRunner.Run(cwd, all);
+            r = GitRunner.Default.Run(cwd, all);
         }
         if (!r.Ok) throw new InvalidOperationException($"git {string.Join(' ', args)} (exit {r.Code}): {r.Error}");
         return r.Output;

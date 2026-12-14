@@ -26,8 +26,8 @@ public class SyncedProjectsTests : IDisposable
     string Repo(string folder, string? origin)
     {
         Directory.CreateDirectory(folder);
-        GitRunner.Run(folder, "init", "-q");
-        if (origin is not null) GitRunner.Run(folder, "remote", "add", "origin", origin);
+        GitRunner.Default.Run(folder, "init", "-q");
+        if (origin is not null) GitRunner.Default.Run(folder, "remote", "add", "origin", origin);
         return folder;
     }
 

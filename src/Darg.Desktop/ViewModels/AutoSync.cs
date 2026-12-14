@@ -365,7 +365,7 @@ public sealed class AutoSync : IDisposable
     /// them back again, and the timer round commits them once they are still.</summary>
     public static bool HasChanges(string folder, bool conversations, IGit? git = null)
     {
-        var r = GitRunner.On(git).Run(folder, TimeSpan.FromSeconds(30), "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all");
+        var r = GitRunner.Default.With(git).Run(folder, TimeSpan.FromSeconds(30), "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all");
         // a git Windows couldn't start (WOR-0351: out of memory on a loaded machine) says nothing, which is "unsure", as a git
         // that exits with an error or runs too long is: the round looks for itself. Answering false here made closing skip the
         // push of a change it hadn't looked at, so the window went with the card committed nowhere

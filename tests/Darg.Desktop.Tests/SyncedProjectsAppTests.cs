@@ -14,7 +14,7 @@ public class SyncedProjectsAppTests
     public async Task Start_and_Setup_write_the_synced_project_list_and_the_two_removes_differ()
     {
         using var app = DargApp.Make();
-        GitRunner.Run(app.Repo, "remote", "add", "origin", "https://github.com/example-studio/proj.git");
+        GitRunner.Default.Run(app.Repo, "remote", "add", "origin", "https://github.com/example-studio/proj.git");
         await app.Start();
 
         ProjectList List() => SyncedProjects.Read(app.Home) ?? new ProjectList();

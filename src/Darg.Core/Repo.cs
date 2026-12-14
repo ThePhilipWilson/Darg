@@ -220,7 +220,7 @@ public static class Repo
             env["CARD_PUSH_TOKEN"] = token;
             args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
         }
-        var r = GitRunner.On(git).RunWith(dir, wait, env, null, args);
+        var r = GitRunner.Default.With(git).RunWith(dir, wait, env, null, args);
         return r.TimedOut ? new GitReply(-1, "", "git took too long", TimedOut: true) : new GitReply(r.Code, r.Output, r.Error);
     }
 
@@ -264,7 +264,7 @@ public static class Repo
 
     static (int Code, string Output) Git(IGit? git, string root, params string[] args)
     {
-        var r = GitRunner.On(git).Read(root, TimeSpan.FromSeconds(30), args);
+        var r = GitRunner.Default.With(git).Read(root, TimeSpan.FromSeconds(30), args);
         return (r.Code, r.Output);
     }
 }

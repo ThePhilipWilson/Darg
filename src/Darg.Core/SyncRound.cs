@@ -91,7 +91,7 @@ public sealed class SyncRound
 
     SyncRound(GitClient git) { _git = git; }
 
-    public static SyncResult Run(SyncRequest r) => new SyncRound(GitRunner.On(r.Git)).RunRound(r);
+    public static SyncResult Run(SyncRequest r) => new SyncRound(GitRunner.Default.With(r.Git)).RunRound(r);
 
     SyncResult RunRound(SyncRequest r)
     {
@@ -475,7 +475,7 @@ public sealed class SyncRound
         if (commits.Count == 0) return [];
 
         // which of them track the folder at all (most don't), as the folder's tree in each: one call, ASCII only
-        var check = GitRunner.RunWithInput(f, GitRunner.DefaultTimeout, string.Concat(commits.Select(c => $"{c}:{rel}\n")), "cat-file", "--batch-check");
+        var check = GitRunner.Default.RunWithInput(f, GitRunner.DefaultTimeout, string.Concat(commits.Select(c => $"{c}:{rel}\n")), "cat-file", "--batch-check");
         if (!check.Ok) return [];
         var trees = check.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(l => l.Split(' ')).Where(p => p.Length == 3 && p[1] == "tree").Select(p => p[0]).Distinct();

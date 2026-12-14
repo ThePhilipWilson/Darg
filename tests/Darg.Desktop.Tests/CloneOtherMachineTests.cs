@@ -26,7 +26,7 @@ public sealed class CloneOtherMachineTests
 
     static void Git(string dir, params string[] args)
     {
-        var r = GitRunner.Run(dir, args);
+        var r = GitRunner.Default.Run(dir, args);
         Assert.True(r.Ok, $"git {string.Join(' ', args)}: {r.Text}");
     }
 

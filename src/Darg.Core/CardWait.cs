@@ -267,7 +267,7 @@ public static class InstalledCopy
     /// unknown there, no git).</summary>
     public static bool? Contains(string repo, string tip, string commit)
     {
-        var r = GitRunner.Run(repo, TimeSpan.FromSeconds(10), "merge-base", "--is-ancestor", commit, tip);
+        var r = GitRunner.Default.Run(repo, TimeSpan.FromSeconds(10), "merge-base", "--is-ancestor", commit, tip);
         if (r.TimedOut) return null;
         return r.Code switch { 0 => true, 1 => false, _ => null };
     }

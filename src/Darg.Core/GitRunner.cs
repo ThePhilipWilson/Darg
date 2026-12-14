@@ -28,6 +28,10 @@ public sealed class GitClient(IGit git)
 {
     public IGit Git => git;
 
+    /// <summary>This client, or one over <paramref name="other"/> when a caller hands in its own git (a test's fake);
+    /// what the optional <c>IGit? git = null</c> parameters of the static readers resolve through.</summary>
+    public GitClient With(IGit? other) => other is null || other == git ? this : new GitClient(other);
+
     public GitResult Run(string dir, params string[] args) => RunWith(dir, GitRunner.DefaultTimeout, null, null, args);
 
     public GitResult Run(string dir, TimeSpan timeout, params string[] args) => RunWith(dir, timeout, null, null, args);
@@ -73,35 +77,20 @@ public sealed class GitClient(IGit git)
 
 /// <summary>The real git through <see cref="GitClient"/>, as the statics every feature calls (DAR-0002): what Repo (its
 /// reads and its push) and LiveCopy each had a copy of. A feature a test must fake takes an <see cref="IGit"/> and asks
-/// <see cref="On"/>; nothing here is swapped by a test.</summary>
+/// <see cref="GitClient.With"/>; nothing here is swapped by a test.</summary>
 public static class GitRunner
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
-    /// <summary>How long after a git that <see cref="GitResult.DidNotRun"/> a <see cref="Read"/> runs it once more.</summary>
+    /// <summary>How long after a git that <see cref="GitResult.DidNotRun"/> a <see cref="GitClient.Read"/> runs it once more.</summary>
     public static readonly TimeSpan ReadRetry = TimeSpan.FromSeconds(1);
 
     static readonly GitClient Real = new(ProcessGit.Shared);
 
     /// <summary>The composition root's git (WOR-0525): the one place that names <see cref="ProcessGit"/>. A feature takes an
-    /// <see cref="IGit"/> or a <see cref="GitClient"/> from here when it is made and keeps it.</summary>
+    /// <see cref="IGit"/> or a <see cref="GitClient"/> from here when it is made and keeps it. The old statics that ran
+    /// git for any caller (<c>Run</c>, <c>Read</c>, <c>On</c>) are gone (WOR-0534): call them on this client.</summary>
     public static GitClient Default => Real;
-
-    /// <summary>The client over <paramref name="git"/>; the real one for null (the optional parameters of the static
-    /// readers: <see cref="Repo"/>, <see cref="PlanCommits"/>, <see cref="CardWorktree"/>, AutoSync).</summary>
-    public static GitClient On(IGit? git) => git is null || git == ProcessGit.Shared ? Real : new GitClient(git);
-
-    public static GitResult Run(string dir, params string[] args) => Real.Run(dir, args);
-
-    public static GitResult Run(string dir, TimeSpan timeout, params string[] args) => Real.Run(dir, timeout, args);
-
-    public static GitResult RunWithInput(string dir, TimeSpan timeout, string? input, params string[] args) => Real.RunWithInput(dir, timeout, input, args);
-
-    public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args) =>
-        Real.RunWith(dir, timeout, env, input, args);
-
-    public static GitResult Read(string dir, TimeSpan timeout, params string[] args) => Real.Read(dir, timeout, args);
-
     /// <summary>For the tests (WOR-0325): while set, every git started on this thread through a <see cref="GitClient"/>
     /// adds its arguments, so a test can count what a call starts.</summary>
     [ThreadStatic] internal static List<string[]>? Started;

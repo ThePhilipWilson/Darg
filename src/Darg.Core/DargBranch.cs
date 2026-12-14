@@ -55,7 +55,7 @@ public static class DargBranch
     {
         var folder = Path.Combine(repo, ProjectData.FolderName);
         if (!File.Exists(Path.Combine(folder, ".git"))) return false;
-        var head = GitRunner.Run(folder, "rev-parse", "--abbrev-ref", "HEAD");
+        var head = GitRunner.Default.Run(folder, "rev-parse", "--abbrev-ref", "HEAD");
         return head.Ok && head.Output.Trim() == Branch;
     }
 
@@ -63,11 +63,11 @@ public static class DargBranch
     /// <c>.darg/</c> (in its last commit or staged), and checking out a commit that tracks them overwrites them.</summary>
     public static string? TrackedBy(string repo)
     {
-        var staged = GitRunner.Run(repo, "ls-files", "-z", "--", ProjectData.FolderName + "/");
-        var committed = GitRunner.Run(repo, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ProjectData.FolderName + "/");
+        var staged = GitRunner.Default.Run(repo, "ls-files", "-z", "--", ProjectData.FolderName + "/");
+        var committed = GitRunner.Default.Run(repo, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ProjectData.FolderName + "/");
         var files = Paths(staged).Union(Paths(committed)).ToList();
         if (files.Count == 0) return null;
-        var branch = GitRunner.Run(repo, "rev-parse", "--abbrev-ref", "HEAD").Output.Trim();
+        var branch = GitRunner.Default.Run(repo, "rev-parse", "--abbrev-ref", "HEAD").Output.Trim();
         var which = branch is "" or "HEAD" ? "The checked-out commit" : $"The checked-out branch {branch}";
         return $"{which} tracks {files.Count} file{(files.Count == 1 ? "" : "s")} under .darg/, so .darg can't go on a branch of its own: " +
                $"a checkout of a commit that tracks them overwrites them. Take them off it first with git rm -r --cached .darg " +
@@ -109,7 +109,7 @@ public static class DargBranch
                 try { Directory.Move(folder, aside); moved = true; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    if (made.Value) GitRunner.Run(repo, "branch", "-D", Branch);
+                    if (made.Value) GitRunner.Default.Run(repo, "branch", "-D", Branch);
                     return DargAttach.Refused($"Something holds a file in {name}'s .darg open (an agent writing a report, or another copy " +
                                               $"of Darg), so nothing was moved: {e.Message} Close it and try again.");
                 }
@@ -117,7 +117,7 @@ public static class DargBranch
             }
             ProjectData.Exclude(repo);
 
-            var add = GitRunner.Run(repo, "worktree", "add", ProjectData.FolderName, Branch);
+            var add = GitRunner.Default.Run(repo, "worktree", "add", ProjectData.FolderName, Branch);
             if (!add.Ok)
             {
                 if (moved)
@@ -127,7 +127,7 @@ public static class DargBranch
                         return DargAttach.Refused($"git worktree add failed ({add.Text}), and {Aside} couldn't go back to .darg ({e.Message}): " +
                                                   $"{name}'s files are all in {aside}.");
                     }
-                if (made.Value) GitRunner.Run(repo, "branch", "-D", Branch);
+                if (made.Value) GitRunner.Default.Run(repo, "branch", "-D", Branch);
                 return DargAttach.Refused($"git worktree add .darg {Branch} failed, so {name}'s .darg is as it was: {add.Text}");
             }
         }
@@ -138,13 +138,13 @@ public static class DargBranch
         var (movedIn, same, kept, left) = BringIn(aside, folder, machine);
 
         var brought = movedIn + kept;
-        GitRunner.Run(folder, "add", "-A");
-        var staged = GitRunner.Run(folder, "diff", "--cached", "--quiet");
+        GitRunner.Default.Run(folder, "add", "-A");
+        var staged = GitRunner.Default.Run(folder, "diff", "--cached", "--quiet");
         var committed = "";
         if (staged.Code == 1)
         {
             var message = brought > 0 ? $"Darg: brought in this machine's .darg, {brought} file{(brought == 1 ? "" : "s")}" : "Darg: .gitattributes";
-            var commit = GitRunner.Run(folder, "commit", "-q", "-m", message);
+            var commit = GitRunner.Default.Run(folder, "commit", "-q", "-m", message);
             committed = commit.Ok ? "" : $" It couldn't be committed yet ({commit.Text}); the next sync commits it.";
         }
 
@@ -162,16 +162,16 @@ public static class DargBranch
     /// for the message.</summary>
     static (bool? Made, string Note) EnsureBranch(string repo, string? remote)
     {
-        if (GitRunner.Run(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + Branch).Ok) return (false, "");
+        if (GitRunner.Default.Run(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + Branch).Ok) return (false, "");
 
         var note = "";
         if (remote is { Length: > 0 })
         {
             var tracking = $"refs/remotes/{remote}/{Branch}";
-            var fetch = GitRunner.Run(repo, FetchTime, "fetch", "--quiet", remote, $"+refs/heads/{Branch}:{tracking}");
+            var fetch = GitRunner.Default.Run(repo, FetchTime, "fetch", "--quiet", remote, $"+refs/heads/{Branch}:{tracking}");
             if (fetch.Ok)
             {
-                var branch = GitRunner.Run(repo, "branch", "--quiet", Branch, tracking);
+                var branch = GitRunner.Default.Run(repo, "branch", "--quiet", Branch, tracking);
                 return branch.Ok ? (true, $" It started from {remote}'s {Branch}.") : (null, $"git branch {Branch} {tracking} failed: {branch.Text}");
             }
             note = fetch.Text.Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase)
@@ -179,11 +179,11 @@ public static class DargBranch
                 : $" {remote} couldn't be reached ({FirstLine(fetch.Text)}), so it starts a new one, which joins {remote}'s on the next sync.";
         }
 
-        var tree = GitRunner.RunWithInput(repo, GitRunner.DefaultTimeout, "", "mktree");
+        var tree = GitRunner.Default.RunWithInput(repo, GitRunner.DefaultTimeout, "", "mktree");
         if (!tree.Ok) return (null, $"git mktree failed: {tree.Text}");
-        var commit = GitRunner.Run(repo, "commit-tree", tree.Output.Trim(), "-m", "Darg: the darg branch, for Darg's own files");
+        var commit = GitRunner.Default.Run(repo, "commit-tree", tree.Output.Trim(), "-m", "Darg: the darg branch, for Darg's own files");
         if (!commit.Ok) return (null, $"git commit-tree failed, so no {Branch} branch was made: {commit.Text}");
-        var made = GitRunner.Run(repo, "branch", "--quiet", Branch, commit.Output.Trim());
+        var made = GitRunner.Default.Run(repo, "branch", "--quiet", Branch, commit.Output.Trim());
         return made.Ok ? (true, note) : (null, $"git branch {Branch} failed: {made.Text}");
     }
 
@@ -313,11 +313,11 @@ public static class DargBranch
             if (boards is not null) ProjectData.Rewrite(instanceFolder, p.Id, boardsFrom!, boards);
             if (notes is not null) ProjectData.Rewrite(instanceFolder, p.Id, notesFrom!, notes);
 
-            GitRunner.Run(darg, "add", "-A");
-            if (GitRunner.Run(darg, "diff", "--cached", "--quiet").Code == 1)
+            GitRunner.Default.Run(darg, "add", "-A");
+            if (GitRunner.Default.Run(darg, "diff", "--cached", "--quiet").Code == 1)
             {
                 var files = copied + kept;
-                var commit = GitRunner.Run(darg, "commit", "-q", "-m",
+                var commit = GitRunner.Default.Run(darg, "commit", "-q", "-m",
                     $"Darg: brought in the boards and notes from outside the repo, {files} file{(files == 1 ? "" : "s")}");
                 if (!commit.Ok) said.Add($"They couldn't be committed yet ({commit.Text}); the next sync commits them.");
             }

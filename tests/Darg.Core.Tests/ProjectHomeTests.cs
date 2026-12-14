@@ -80,9 +80,9 @@ public sealed class ProjectHomeTests
         try
         {
             var wait = TimeSpan.FromMinutes(2);
-            Assert.Equal(0, GitRunner.Run(repo, wait, "init", "-q", "-b", "main").Code);
+            Assert.Equal(0, GitRunner.Default.Run(repo, wait, "init", "-q", "-b", "main").Code);
             for (var i = 1; i <= 4; i++)
-                Assert.Equal(0, GitRunner.Run(repo, wait, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", $"commit {i}").Code);
+                Assert.Equal(0, GitRunner.Default.Run(repo, wait, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", $"commit {i}").Code);
             var read = Repo.Log(repo, 3);
             Assert.Equal(3, read.Count);
             Assert.Equal("commit 4", read[0].Subject);

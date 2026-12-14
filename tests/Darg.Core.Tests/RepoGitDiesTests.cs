@@ -7,7 +7,7 @@ namespace Darg.Core.Tests;
 /// <summary>WOR-0396: on a loaded machine a git can die before it runs (0xC0000142, saying nothing). <see cref="Repo"/>'s
 /// reads took that for an answer: <see cref="Repo.Unpushed"/> read a dead <c>rev-list</c> as "no such branch", so the
 /// leaving check left a card branch with an unpushed commit out of its findings. Its reads run such a git again
-/// (<see cref="GitRunner.Read"/>, WOR-0383 and WOR-0395); these pin it for the leaving check's reads.
+/// (<see cref="GitClient.Read"/>, WOR-0383 and WOR-0395); these pin it for the leaving check's reads.
 /// The fake git is a <see cref="FaultyGit"/>.</summary>
 public sealed class RepoGitDiesTests : IDisposable
 {

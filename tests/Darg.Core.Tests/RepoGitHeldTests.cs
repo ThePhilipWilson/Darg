@@ -51,7 +51,7 @@ public sealed class RepoGitHeldTests : IDisposable
             steps.Add(new[] { "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", $"commit {i}" });
         foreach (var args in steps)
         {
-            var r = GitRunner.Run(repo, TimeSpan.FromMinutes(2), args);
+            var r = GitRunner.Default.Run(repo, TimeSpan.FromMinutes(2), args);
             Assert.Equal(0, r.Code);
         }
         return repo;

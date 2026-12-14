@@ -104,7 +104,7 @@ public sealed class RefFilesTests : IDisposable
         catch (IOException) { }
     }
 
-    string Git(params string[] args) => GitRunner.Run(_dir, args).Output.Trim();
+    string Git(params string[] args) => GitRunner.Default.Run(_dir, args).Output.Trim();
 
     [Fact]
     public void A_branch_with_no_commit_is_sure_and_missing()

@@ -65,7 +65,7 @@ public sealed record LiveCopy(string Tree, string Branch, string Script, int? Ho
 
     static (int Code, string Output) Git(string root, params string[] args)
     {
-        var r = GitRunner.Run(root, args);
+        var r = GitRunner.Default.Run(root, args);
         return (r.Code, r.Code == -1 ? r.Error : r.Output + r.Error);
     }
 }
