@@ -540,10 +540,8 @@ public sealed class AgentSession : IAsyncDisposable
                     try { proc.Start(); }
                     catch (AgentStartException) { return false; }
                     StartedAt = DateTime.UtcNow;
-                    var old = _group;
                     lock (_stderr) _stderr.Clear();
                     Attach(proc);
-                    old?.Dispose();
                     _proc = proc;
                 }
                 try { foreach (var l in again) proc.WriteLine(l); }

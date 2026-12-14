@@ -1,4 +1,4 @@
-﻿using Avalonia;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -97,7 +97,8 @@ public static class Dictation
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 say("Downloading the speech model (about 470 MB, once)...");
                 var tmp = path + ".part";
-                using (var net = await new WhisperGgmlDownloader(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }).GetGgmlModelAsync(GgmlType.SmallEn))
+                using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+                using (var net = await new WhisperGgmlDownloader(http).GetGgmlModelAsync(GgmlType.SmallEn))
                 using (var file = File.Create(tmp))
                     await net.CopyToAsync(file);
                 File.Move(tmp, path, true);

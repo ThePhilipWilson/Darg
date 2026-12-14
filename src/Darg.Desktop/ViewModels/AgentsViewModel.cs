@@ -2293,6 +2293,12 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         _shut = true;
         End();
+        ReleasePhaseTimer();
+    }
+    void ReleasePhaseTimer()
+    {
+        _phaseTimer?.Dispose(); // the one-second phase clock
+        _phaseTimer = null;
     }
     bool _shut;
 

@@ -225,6 +225,19 @@ Nothing is switched on in the build by this card: turning a kept rule on is WOR-
 | S4275 | Sonar | 0 / 1 | 1 | Property getter that does not use its backing field: 1 site, may be a real bug |
 
 Worth acting on from the reading, none fixed here: `NotesViewModel` seeds each note's tilt from `string.GetHashCode` (MA0021), which changes on every start; `MainViewModel.ProjectFile.cs:58` uses a disposed watcher (IDISP016); `AutoSync.cs:276` blocks on `Task.Result` (CA1849); `Plugins.cs` rethrows without the inner exception (MA0054); one assembly-level `DefaultDllImportSearchPaths` attribute would probably clear CA5392's 36 hits.
+## Burning the baselines down (WOR-0489)
+
+Started 2026-12-14. Only the rules WOR-0488 put into the build are counted today: RS0030 and IDISP003, IDISP004, IDISP006. The other kept rules in the triage above are not switched on yet (no baseline file names them), so there is nothing to burn down for them until they are.
+
+| Rule | Before | After | What was done |
+|---|---|---|---|
+| IDISP004 | 22 baseline lines, 42 hits | **0** | A dropped `Process.Start` result is disposed (`?.Dispose()`, 23 sites); `StreamReader`, `SslStream`'s inner stream and `HttpClient` are now `using`; the two static `HttpClient`s own a handler made by a helper; Avalonia's `AddClassHandler` subscriptions (app-lifetime) are kept in a list; `DispatcherTimer.RunOnce` results are kept and disposed before the next. |
+| IDISP003 | 11 baseline lines, 19 hits | **0** | Watchers, timers, the old process group, the last-open saver and the picture a view shows are disposed before being replaced; the enlarged decision picture is now owned by one setter (`SetEnlarged`) that disposes what it read itself and never the box's copy; one shared hand cursor instead of one per link. |
+| IDISP006 | 16 hits | **13** | `App` (perf timer), `OpenFile` (its picture) and `CodeView` (its TextMate installation, made while on screen) now dispose what they own. |
+| RS0030 | 2,198 | 2,191 | Unchanged work: the perf timer now comes from `TimeProvider`. |
+
+Left at IDISP006 (13): `AgentsViewModel` 2, `MainViewModel` 4, `MainViewModel.Nav/Push/Synced` 3, `ArtifactsViewModel`, `DocsViewModel`, `NotesViewModel`, `PreviewViewModel` 1 each. Each is a type that owns a watcher, timer or view model but does not implement `IDisposable`; its teardown is a `Close()`/`Dispose()` the owner calls. Making `ProjectViewModel` (and so `MainViewModel`, `AgentsViewModel`) `IDisposable` was tried and reverted: the analyzer then treats every `Selected = project` style property of those types as owned, which gives 15 new IDISP003 hits on assignments that must not dispose. Making `ArtifactsViewModel`, `DocsViewModel`, `NotesViewModel` and `PreviewViewModel` disposable moves their hits onto `ProjectViewModel`'s properties (4 more in `MainViewModel.cs`) for the same reason. Clearing IDISP006 therefore needs the ownership of a project's parts settled first (who disposes a selected project), which is its own card.
+
 ## Follow-ups made from this card
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.

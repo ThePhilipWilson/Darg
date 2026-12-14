@@ -27,6 +27,7 @@ public partial class MainViewModel
         var section = last?.Section is { } s && Enum.TryParse<Section>(s, out var parsed) && Enum.IsDefined(parsed) && project?.Has(parsed) == true ? parsed : Section.Home;
         if (project is not null) project.Section = section;
         Selected = project;
+        LastOpen?.Dispose();
         LastOpen = new LastOpenSaver(project is null ? null : new LastOpen(project.Config.Id, section.ToString(), null, DateTime.UtcNow));
     }
 

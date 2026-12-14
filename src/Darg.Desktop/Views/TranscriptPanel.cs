@@ -406,7 +406,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
             {
                 gen.PrepareItemContainer(own, own, index);
                 AddInternalChild(own);
-                own.SetValue(RecycleKeyProperty, OwnContainer);
+                own.SetValue(RecycleKeyProperty, OwnContainer)?.Dispose(); // a plain value: null, nothing to dispose
                 gen.ItemContainerPrepared(own, item, index);
             }
             own.SetCurrentValue(IsVisibleProperty, true);
@@ -424,7 +424,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
             return reused;
         }
         var made = gen.CreateContainer(item, index, key);
-        made.SetValue(RecycleKeyProperty, key);
+        made.SetValue(RecycleKeyProperty, key)?.Dispose(); // a plain value: null, nothing to dispose
         gen.PrepareItemContainer(made, item, index);
         AddInternalChild(made);
         gen.ItemContainerPrepared(made, item, index);

@@ -223,12 +223,14 @@ public partial class BoardView : UserControl
 static class RenameBox
 {
     static bool _hooked;
+    static readonly List<IDisposable> Subscriptions = [];
     public static void Hook()
     {
         if (_hooked) return;
         _hooked = true;
-        Visual.IsVisibleProperty.Changed.AddClassHandler<TextBox>((box, e) => { if (e.NewValue is true) Grab(box); });
-        Control.LoadedEvent.AddClassHandler<TextBox>((box, _) => { if (box.IsVisible) Grab(box); });
+        // app-lifetime subscriptions: kept so nothing created is ignored, never disposed
+        Subscriptions.Add(Visual.IsVisibleProperty.Changed.AddClassHandler<TextBox>((box, e) => { if (e.NewValue is true) Grab(box); }));
+        Subscriptions.Add(Control.LoadedEvent.AddClassHandler<TextBox>((box, _) => { if (box.IsVisible) Grab(box); }));
     }
 
     static void Grab(TextBox box)

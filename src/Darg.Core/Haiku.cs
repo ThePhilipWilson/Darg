@@ -52,7 +52,7 @@ public static class Haiku
                 .ContinueWith(_ => result.TrySetResult(null), TaskScheduler.Default); // it ended without a result
             var answer = await result.Task.WaitAsync(timeout);
             Reap(p, timeout);
-            p = null; // Reap has it now
+            reaped = true; // Reap has it now
             return answer is { Ok: true } ok ? ok.Text : null;
         }
         catch (Exception)
@@ -60,7 +60,7 @@ public static class Haiku
             try { if (p is { HasExited: false }) p.Kill(); } catch (Exception) { }
             return null;
         }
-        finally { p?.Dispose(); }
+        finally { if (!reaped) p?.Dispose(); }
     }
     /// <summary>The answer in a line of claude's <c>--output-format json</c>: its result object; null for any other line.</summary>
     public static (bool Ok, string Text)? Result(string line)

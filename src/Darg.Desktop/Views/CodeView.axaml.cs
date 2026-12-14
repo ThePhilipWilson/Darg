@@ -9,17 +9,17 @@ namespace Darg.Desktop.Views;
 
 /// <summary>The editor is AvaloniaEdit (read-only for now) with TextMate colouring chosen by extension;
 /// the tree opens a file on a click and a folder on a click or Enter.</summary>
-public partial class CodeView : UserControl
+public sealed partial class CodeView : UserControl, IDisposable
 {
     static readonly RegistryOptions Grammars = new(ThemeName.DarkPlus);
-    readonly TextMate.Installation _textMate;
+    /// <summary>Installed while the view is on screen and let go when it leaves (an installation is disposable), so it is made on use.</summary>
+    TextMate.Installation? _textMate;
     CodeViewModel? _vm;
 
     public CodeView()
     {
         InitializeComponent();
         TabDrag.Attach(FileTabs, (from, to) => (DataContext as CodeViewModel)?.Tabs.Move(from, to));
-        _textMate = Editor.InstallTextMate(Grammars);
         Tree.AddHandler(PointerReleasedEvent, (_, e) =>
         {
             if (e.InitialPressMouseButton == MouseButton.Left && Tree.SelectedItem is TreeNode n && _vm is not null) n.Activate(_vm);
@@ -49,12 +49,30 @@ public partial class CodeView : UserControl
         base.OnAttachedToVisualTree(e);
         ThemeManager.Changed += Retheme;
         Retheme();
+        Install();
     }
 
     protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
         ThemeManager.Changed -= Retheme;
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+        _textMate?.Dispose();
+        _textMate = null;
+    }
+
+    void Install()
+    {
+        if (_textMate is not null) return;
+        _textMate?.Dispose();
+        _textMate = Editor.InstallTextMate(Grammars);
+        _light = null;
+        Retheme();
+        if (_shown is not null) _textMate.SetGrammar(Grammars.GetScopeByExtension(_shown.Extension));
     }
 
     bool? _light;
@@ -63,7 +81,7 @@ public partial class CodeView : UserControl
         var light = ThemeManager.Current.IsLight;
         if (_light == light) return;
         _light = light;
-        _textMate.SetTheme(Grammars.LoadTheme(light ? ThemeName.LightPlus : ThemeName.DarkPlus));
+        _textMate?.SetTheme(Grammars.LoadTheme(light ? ThemeName.LightPlus : ThemeName.DarkPlus));
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -93,6 +111,7 @@ public partial class CodeView : UserControl
         Editor.Text = f.Edited ?? f.Text;
         _loading = false;
         Editor.ScrollToHome();
-        _textMate.SetGrammar(Grammars.GetScopeByExtension(f.Extension)); // null: plain text
+        Install();
+        _textMate?.SetGrammar(Grammars.GetScopeByExtension(f.Extension)); // null: plain text
     }
 }

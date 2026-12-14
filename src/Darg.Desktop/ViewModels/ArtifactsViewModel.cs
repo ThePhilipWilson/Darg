@@ -161,7 +161,7 @@ public partial class ArtifactsViewModel : ObservableObject
     void ShowFile()
     {
         if (Selected is null) return;
-        try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{Selected.Artifact.Path}\""); } catch (Exception) { }
+        try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{Selected.Artifact.Path}\"")?.Dispose(); } catch (Exception) { }
     }
 }
 

@@ -4,7 +4,7 @@ using Avalonia.Markup.Xaml;
 
 namespace Darg.Desktop;
 
-public partial class App : Application
+public partial class App : Application, System.IDisposable
 {
     System.Threading.Timer? _perfTimer;
     readonly DesktopSeams _seams;

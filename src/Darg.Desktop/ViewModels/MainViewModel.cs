@@ -1309,6 +1309,7 @@ public partial class ProjectViewModel : ObservableObject
             {
                 WorktreeLine = note; // says why a worktree stayed, for a while, then the project's own line is back
                 _worktreeClear?.Cancel();
+                _worktreeClear?.Dispose();
                 var clear = _worktreeClear = new CancellationTokenSource();
                 _ = Task.Delay(TimeSpan.FromSeconds(45), clear.Token).ContinueWith(_ => Ui.Post(() => { if (WorktreeLine == note) WorktreeLine = ""; }),
                     CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
@@ -1549,6 +1550,7 @@ public partial class ProjectViewModel : ObservableObject
     public void Close()
     {
         _worktreeClear?.Cancel();
+        _worktreeClear?.Dispose();
         Home.Stop();
         Queues?.Close();
         Agents?.Close();

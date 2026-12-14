@@ -24,6 +24,8 @@ public sealed class MarkdownView : StackPanel
     public string? BaseFolder { get => GetValue(BaseFolderProperty); set => SetValue(BaseFolderProperty, value); }
 
     static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");
+    /// <summary>One hand for every link and code span: a cursor a control is given is the control's to use, not to dispose.</summary>
+    static readonly Avalonia.Input.Cursor HandCursor = new(Avalonia.Input.StandardCursorType.Hand);
     // the theme's colours, read as the blocks are built; a theme switch rebuilds them (Retheme)
     static IBrush CodeBg => ThemeManager.Brush("Sunk");
     static IBrush InlineCodeBg => ThemeManager.Brush("LabelBg");
@@ -156,7 +158,7 @@ public sealed class MarkdownView : StackPanel
                 };
             }
             ToolTip.SetTip(shown, image.Alt.Length > 0 && image.Alt != target ? $"{image.Alt}\n{target}" : target);
-            shown.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+            shown.Cursor = HandCursor;
             shown.PointerReleased += (_, e) =>
             {
                 if (e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left) return;
@@ -201,11 +203,13 @@ public sealed class MarkdownView : StackPanel
             Margin = new Thickness(0, 5, 5, 0), Opacity = 0.75,
         };
         ToolTip.SetTip(copy, "Copy to clipboard");
+        IDisposable? reset = null;
         copy.Click += async (_, _) =>
         {
             if (!await Copy(text)) return;
             copy.Content = "Copied";
-            DispatcherTimer.RunOnce(() => copy.Content = "Copy", TimeSpan.FromSeconds(1.5));
+            reset?.Dispose();
+            reset = DispatcherTimer.RunOnce(() => copy.Content = "Copy", TimeSpan.FromSeconds(1.5));
         };
         var block = new Border
         {
@@ -253,7 +257,7 @@ public sealed class MarkdownView : StackPanel
                 {
                     // a clickable link: the run inside a small text block that takes the click
                     var target = linkTo;
-                    var link = new TextBlock { Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
+                    var link = new TextBlock { Cursor = HandCursor };
                     ToolTip.SetTip(link, CardLinks.IdOf(target) is { } cardId ? $"Open {cardId}" : AgentLinks.IdOf(target) is { } agentId ? $"Open agent {agentId}" : target.StartsWith("wiki:", StringComparison.Ordinal) ? target[5..] : target);
                     link.Inlines!.Add(run);
                     // The link takes the press itself. Left to bubble, SelectableTextBlock's OnPointerPressed captures
@@ -317,20 +321,21 @@ public sealed class MarkdownView : StackPanel
             foreach (var c in codes) if (hit.TextPosition >= c.Start && hit.TextPosition < c.End) return c.Text;
             return null;
         }
-        var hand = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
         tb.PointerMoved += (_, e) =>
         {
             var over = !e.GetCurrentPoint(tb).Properties.IsLeftButtonPressed && CodeAt(e) is not null;
-            tb.Cursor = over ? hand : null;
+            tb.Cursor = over ? HandCursor : null;
             ToolTip.SetTip(tb, over ? "Click to copy" : null);
         };
+        IDisposable? tipReset = null;
         tb.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, async (_, e) =>
         {
             if (e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left || tb.SelectionStart != tb.SelectionEnd) return;
             if (CodeAt(e) is not { } text || !await Copy(text)) return;
             ToolTip.SetTip(tb, "Copied");
             ToolTip.SetIsOpen(tb, true);
-            DispatcherTimer.RunOnce(() => ToolTip.SetIsOpen(tb, false), TimeSpan.FromSeconds(1.2));
+            tipReset?.Dispose();
+            tipReset = DispatcherTimer.RunOnce(() => ToolTip.SetIsOpen(tb, false), TimeSpan.FromSeconds(1.2));
         }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
     }
 

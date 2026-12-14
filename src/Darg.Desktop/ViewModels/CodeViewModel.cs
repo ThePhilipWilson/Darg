@@ -90,6 +90,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
         var i = Tabs.IndexOf(f);
         Tabs.Remove(f);
         if (Current == f) Current = Tabs.Count == 0 ? null : Tabs[Math.Min(i, Tabs.Count - 1)];
+        f.Dispose(); // after the view has been given the next tab
     }
 
     [RelayCommand] void Reload() => Refresh();
@@ -190,8 +191,10 @@ public sealed class FileHit(CodeViewModel code, RepoTree repo, string path)
 }
 
 /// <summary>An open file: its text (or an image, or why it can't be shown).</summary>
-public sealed partial class OpenFile : ObservableObject
+public sealed partial class OpenFile : ObservableObject, IDisposable
 {
+    /// <summary>The picture, when it is one, is this file's to let go once its tab is closed.</summary>
+    public void Dispose() => Image?.Dispose();
     static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
     public RepoTree Repo { get; }
     public string Path { get; }

@@ -37,8 +37,12 @@ public sealed record ToolStatus(bool Up, string Detail);
 /// a tool that isn't running is a status, not an error.</summary>
 public static class Tools
 {
-    static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectCallback = FastRefusal.Connect }) { Timeout = TimeSpan.FromSeconds(3) };
-    static readonly HttpClient Slow = new(new SocketsHttpHandler { ConnectCallback = FastRefusal.Connect }) { Timeout = TimeSpan.FromMinutes(5) };
+    static readonly HttpClient Http = Client(TimeSpan.FromSeconds(3));
+    static readonly HttpClient Slow = Client(TimeSpan.FromMinutes(5));
+
+    /// <summary>One for the app's life: the client owns its handler and is never disposed.</summary>
+    static HttpClient Client(TimeSpan timeout) => new(Handler()) { Timeout = timeout };
+    static SocketsHttpHandler Handler() => new() { ConnectCallback = FastRefusal.Connect };
 
     static async Task<JsonNode?> Get(string url, HttpClient? client = null)
     {

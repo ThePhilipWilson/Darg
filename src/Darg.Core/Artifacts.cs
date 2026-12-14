@@ -462,7 +462,8 @@ public sealed class ArtifactServer : IDisposable
     {
         using var s = typeof(ArtifactServer).Assembly.GetManifestResourceStream("Darg.Core.Review.html")
                       ?? throw new InvalidOperationException("Review.html isn't embedded");
-        return new StreamReader(s, Encoding.UTF8).ReadToEnd();
+        using var reader = new StreamReader(s, Encoding.UTF8);
+        return reader.ReadToEnd();
     });
 
     /// <summary>The picker page for an image review's JSON. JSON that doesn't read still gives a page saying why,

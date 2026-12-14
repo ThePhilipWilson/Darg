@@ -11,13 +11,15 @@ namespace Darg.Desktop.Views;
 static class TileFit
 {
     static bool _hooked;
+    static readonly List<IDisposable> Subscriptions = [];
 
     public static void Hook()
     {
         if (_hooked) return;
         _hooked = true;
-        Control.SizeChangedEvent.AddClassHandler<Border>((b, e) => { if (e.WidthChanged) Tell(b); });
-        StyledElement.DataContextProperty.Changed.AddClassHandler<Border>((b, _) => Tell(b));
+        // app-lifetime subscriptions: kept so nothing created is ignored, never disposed
+        Subscriptions.Add(Control.SizeChangedEvent.AddClassHandler<Border>((b, e) => { if (e.WidthChanged) Tell(b); }));
+        Subscriptions.Add(StyledElement.DataContextProperty.Changed.AddClassHandler<Border>((b, _) => Tell(b)));
     }
 
     static void Tell(Border tile)

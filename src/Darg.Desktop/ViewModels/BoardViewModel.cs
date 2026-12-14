@@ -2456,8 +2456,18 @@ public partial class CardEditor : ObservableObject
     public bool HasDecisionPictures => DecisionPictures.Count > 0;
     /// <summary>WOR-0167: the decision picture clicked, read at full size and drawn over the board as big as it will
     /// go; a click on it or Escape closes it, the arrow keys step through the others.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsEnlarged), nameof(EnlargedCaption))]
-    public partial Avalonia.Media.Imaging.Bitmap? Enlarged { get; private set; }
+    public Avalonia.Media.Imaging.Bitmap? Enlarged => _enlargedShown;
+    Avalonia.Media.Imaging.Bitmap? _enlargedShown;
+    /// <summary>The picture read at its own size, which this view model owns and disposes when another is shown or it closes;
+    /// the box's copy, shown when the file can't be read, belongs to its DecisionPicture.</summary>
+    Avalonia.Media.Imaging.Bitmap? _enlargedOwned;
+    void SetEnlarged(Avalonia.Media.Imaging.Bitmap? shown, Avalonia.Media.Imaging.Bitmap? owned)
+    {
+        _enlargedOwned?.Dispose(); // on the UI thread: nothing draws between this and the change below
+        _enlargedOwned = owned;
+        _enlargedShown = shown;
+        OnPropertyChanged(nameof(Enlarged)); OnPropertyChanged(nameof(IsEnlarged)); OnPropertyChanged(nameof(EnlargedCaption));
+    }
     public bool IsEnlarged => Enlarged is not null;
     int _enlargedAt = -1;
     public string EnlargedCaption => !IsEnlarged ? "" : (DecisionPictures.Count > 1 ? $"{_enlargedAt + 1} of {DecisionPictures.Count} · ← → for the others · " : "")
@@ -2467,7 +2477,7 @@ public partial class CardEditor : ObservableObject
         var at = picture is null ? -1 : DecisionPictures.ToList().IndexOf(picture);
         if (at >= 0) ShowEnlarged(at);
     }
-    [RelayCommand] void CloseEnlarged() { Enlarged = null; _enlargedAt = -1; }
+    [RelayCommand] void CloseEnlarged() { SetEnlarged(null, null); _enlargedAt = -1; }
     /// <summary>The next (+1) or previous (-1) picture while one is enlarged, wrapping round.</summary>
     public void StepEnlarged(int by)
     {
@@ -2477,12 +2487,12 @@ public partial class CardEditor : ObservableObject
     void ShowEnlarged(int at)
     {
         var picture = DecisionPictures[at];
-        Avalonia.Media.Imaging.Bitmap full;
+        Avalonia.Media.Imaging.Bitmap? full = null;
         // the file at its own size (the box's copy is cut to 720 wide); gone or unreadable since, the box's copy
         try { using var f = File.OpenRead(picture.File); full = new Avalonia.Media.Imaging.Bitmap(f); }
-        catch (Exception) { full = picture.Picture; }
+        catch (Exception) { }
         _enlargedAt = at;
-        Enlarged = full;
+        SetEnlarged(full ?? picture.Picture, full);
     }
     public string DecisionAskedBy => Decision is null ? "" : Decision.Drafted ? "Drafted by Darg from the card: check it fits."
         : Decision.AskedBy.Length > 0 ? "Asked by " + Decision.AskedBy : "";

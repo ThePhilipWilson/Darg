@@ -133,6 +133,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         await File.WriteAllBytesAsync(file, png);
         SavedTo = file;
         using var ms = new MemoryStream(png);
+        Picture?.Dispose(); // on the UI thread: nothing draws between this and the new one
         Picture = new Bitmap(ms);
     }
 

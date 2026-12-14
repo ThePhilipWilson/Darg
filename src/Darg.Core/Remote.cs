@@ -321,7 +321,8 @@ public sealed class RemoteServer : IDisposable
         cts.CancelAfter(RequestTimeout);
         try
         {
-            await using var ssl = new SslStream(client.GetStream(), false);
+            await using var net = client.GetStream();
+            await using var ssl = new SslStream(net, false);
             await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
             {
                 ServerCertificate = _cert, ClientCertificateRequired = false,

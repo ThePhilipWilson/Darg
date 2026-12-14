@@ -45,7 +45,7 @@ public partial class BoardViewModel
             void Poke(FileChange e) => Ui.Post(() => { t.Stop(); t.Start(); });
             _watchArchived.Changed += Poke;
         }
-        catch (Exception) { _watchArchived = null; } // no watching: an archive made elsewhere shows at the next start
+        catch (Exception) { _watchArchived?.Dispose(); _watchArchived = null; } // no watching: an archive made elsewhere shows at the next start
     }
 
     /// <summary>The archived-boards file changed on disk: read it again and, when it differs from what shows (not Darg's
