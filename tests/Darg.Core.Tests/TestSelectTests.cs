@@ -73,11 +73,8 @@ public sealed class TestSelectTests
     {
         var psi = new ProcessStartInfo("pwsh") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = RepoRoot() };
         foreach (var a in new[] { "-NoProfile", "-Command", command }) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        var err = p.StandardError.ReadToEndAsync();
-        var output = p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        return (p.ExitCode, output + err.Result);
+        var (output, error, exit) = BoundedGit.Run(psi, "pwsh " + command);
+        return (exit, output + error);
     }
 
     static string RepoRoot()
