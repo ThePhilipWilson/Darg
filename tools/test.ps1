@@ -1,4 +1,4 @@
-# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
+﻿# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
 #   unit tests         tests/Darg.Core.Tests      Core, no UI
 #   integration tests  tests/Darg.Desktop.Tests   the real app headless on a throwaway instance, fake claude; the whole
 #                      suite as DARG_TEST_SHARDS processes at once (default 3; 1 for one), a -Filter run as one
@@ -10,11 +10,24 @@
 #   pwsh -File tools/test.ps1                     everything
 #   pwsh -File tools/test.ps1 -Unit               Core only (seconds)
 #   pwsh -File tools/test.ps1 -Integration -Filter Send_back
-param([switch]$Unit, [switch]$Integration, [string]$Filter, [int]$WaitMinutes = 20)
+#   pwsh -File tools/test.ps1 -Area sync,boards   only the tests of those areas (WOR-0505: tools/test-areas.json, docs/test-areas.md)
+#   pwsh -File tools/test.ps1 -Changed            the areas this branch's changes touch (against -Base, default main); the whole suite when
+#                                                 a change is to shared code, nothing when it is docs or cards only
+param([switch]$Unit, [switch]$Integration, [string]$Filter, [string[]]$Area, [switch]$Changed, [string]$Base = 'main', [int]$WaitMinutes = 20)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
 if (-not $env:NUGET_PACKAGES) { $env:NUGET_PACKAGES = 'D:/nuget/packages' }
 $both = -not $Unit -and -not $Integration
+
+# WOR-0505: -Area / -Changed pick the tests (tools/test-select.ps1). $areaFilter is a dotnet test --filter expression run in place
+# of the whole suite; null for the whole suite. Nothing to run (docs only) ends here, before any lock or build.
+$areaFilter = $null
+if ($Area -or $Changed) {
+    if ($Filter) { Write-Host '-Filter names one test; -Area and -Changed pick by area. Use one.' -ForegroundColor Red; exit 1 }
+    $sel = if ($Area) { & "$PSScriptRoot/test-select.ps1" -Area $Area } else { & "$PSScriptRoot/test-select.ps1" -Base $Base }
+    if ($sel.Mode -eq 'None') { exit 0 }
+    if ($sel.Mode -eq 'Areas') { $areaFilter = $sel.Filter }
+}
 
 # Whatever started this (the live copy's DARG_LIVE_*, a debug DARG_SECTION, DARG_HOME) stays out of the build and
 # the tests: DARG_LIVE_TREE alone pulls HotAvalonia into the build. Kept: DARG_TEST_* and DARG_LIVE (Core's live test).
@@ -43,7 +56,7 @@ while (-not $lock) {
 # builds and suites at once (a suite alone peaks near 1.6 GB), beside two emulators, until Windows ran out of memory
 # and the PC bluescreened. A run takes one of DARG_TEST_SLOTS slots (default 2), waiting for one, and then waits while
 # the machine's committed memory is above DARG_TEST_COMMIT_PCT (default 85) percent of what it can commit, as it does
-# again before the integration tests. A -Filter run takes no slot (WOR-0356): it is one process of a few tests, and QA
+# again before the integration tests. A -Filter run (and an -Area / -Changed one, WOR-0505) takes no slot (WOR-0356): it is one process of a few tests, and QA
 # agents checking one test sat up to 20 minutes behind two whole suites; it still waits on the memory and the disk.
 # Slots go first come, first served (WOR-0329): a freed slot used to go to whichever waiter polled first, and one run
 # gave up three times in a row after 20 minutes while slots kept changing hands. Each run takes a numbered ticket first
@@ -88,9 +101,9 @@ function Get-Ahead {
     $ahead
 }
 function Get-Ordinal([int]$n) { $s = switch ($n % 100) { { $_ -in 11..13 } { 'th' } default { switch ($n % 10) { 1 { 'st' } 2 { 'nd' } 3 { 'rd' } default { 'th' } } } }; "$n$s" }
-if (-not $Filter) { $ticket = Get-Ticket; $env:DARG_TEST_TICKET = "$myNumber" }
+if (-not $Filter -and -not $areaFilter) { $ticket = Get-Ticket; $env:DARG_TEST_TICKET = "$myNumber" }
 $slotUntil = (Get-Date).AddMinutes($WaitMinutes); $lastBusy = $null; $lastAhead = [int]::MaxValue
-while (-not $slot -and -not $Filter) {
+while (-not $slot -and -not $Filter -and -not $areaFilter) {
     $busy = @()
     $ahead = Get-Ahead
     $free = 0
@@ -279,7 +292,7 @@ try {
     function Invoke-Suite([string]$name, [string]$project) {
         Write-Host "`n== $name ==" -ForegroundColor Cyan
         $a = @('test', "$repo/tests/$project", '--no-build', '-nologo', '--results-directory', $results, '--logger', "trx;LogFileName=$name.trx")
-        if ($Filter) { $a += @('--filter', "FullyQualifiedName~$Filter") }
+        if ($Filter) { $a += @('--filter', "FullyQualifiedName~$Filter") } elseif ($areaFilter) { $a += @('--filter', $areaFilter) }
         & dotnet @a
         if ($LASTEXITCODE -ne 0) { $script:failed += $name }
         # how many tests ran, from the trx (none is written when the filter matched nothing)
@@ -375,17 +388,17 @@ try {
         $peers = Get-Peers
         $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } elseif ($peers -le 1) { 3 } elseif ($peers -le 4) { 2 } else { 1 }
         if (-not $env:DARG_TEST_SHARDS) { Write-Host "$peers other test runs going; $shards integration process(es)." }
-        if ($Filter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
+        if ($Filter -or $areaFilter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
         Write-Host "Integration folders and pictures: $repo/.shots/integration"
     }
 
     # No tests run is not a pass: a mistyped -Filter, or a suite that found nothing to run.
     $total = ($ran.Values | Measure-Object -Sum).Sum
-    if ($Filter -and $total -eq 0) {
-        Write-Host "`nNo test matches -Filter '$Filter' (it matches against Namespace.Class.Method, e.g. Send_back)." -ForegroundColor Red
+    if (($Filter -or $areaFilter) -and $total -eq 0) {
+        Write-Host "`nNo test matches '$(if ($Filter) { "-Filter $Filter" } else { "the areas $($sel.Areas -join ', ')" })' (-Filter matches against Namespace.Class.Method, e.g. Send_back)." -ForegroundColor Red
         exit 1
     }
-    if (-not $Filter) { foreach ($k in $ran.Keys) { if ($ran[$k] -eq 0 -and $failed -notcontains $k) { $failed += "$k (no tests ran)" } } }
+    if (-not $Filter -and -not $areaFilter) { foreach ($k in $ran.Keys) { if ($ran[$k] -eq 0 -and $failed -notcontains $k) { $failed += "$k (no tests ran)" } } }
 
     $counts = ($ran.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ', '
     if ($failed.Count) { Write-Host "`nFAILED: $($failed -join ', ') (tests run: $counts)" -ForegroundColor Red; exit 1 }
