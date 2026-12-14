@@ -34,7 +34,12 @@ public sealed class UsageMeter
     string? _file;
     Snapshot _now = new([], null);
 
-    public UsageMeter() => _writer = new BurstWriter(Save);
+    public UsageMeter(TimeProvider? clock = null)
+    {
+        _clock = clock ?? TimeProvider.System;
+        _writer = new BurstWriter(Save, clock: _clock);
+    }
+    readonly TimeProvider _clock;
 
     /// <summary>Raised (on whatever thread the agent's output is read on) when the windows change.</summary>
     public event Action? Changed;
@@ -73,7 +78,7 @@ public sealed class UsageMeter
     /// status, still marks its window full when it says the limit was hit.</summary>
     public void Report(UsageLimited e, DateTimeOffset? now = null)
     {
-        var at = now ?? DateTimeOffset.Now;
+        var at = now ?? _clock.GetLocalNow();
         Snapshot next;
         lock (_lock)
         {

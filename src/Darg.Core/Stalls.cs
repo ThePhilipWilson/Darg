@@ -16,7 +16,10 @@ public sealed class StallWatch
     /// <summary>Where stalls are appended (stalls.log in the instance folder); null: kept only in <see cref="Recent"/>.</summary>
     public string? LogFile { get; set; }
     /// <summary>The test's clock; the real one otherwise.</summary>
-    public Func<long> Now { get; init; } = Stopwatch.GetTimestamp;
+    public Func<long> Now { get => _now ?? Clock.GetTimestamp; init => _now = value; }
+    Func<long>? _now;
+    /// <summary>The clock for time stamps, the stall's wall time and <see cref="Flush"/>'s wait; a fake one moves them in a test.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
     /// <summary>Time the process has spent paused for garbage collection so far (the test's, or the runtime's).</summary>
     public Func<TimeSpan> GcPauses { get; init; } = GC.GetTotalPauseDuration;
 
@@ -191,7 +194,7 @@ public sealed class StallWatch
         Task<string?>? machine = null;
         double machineAt = 0;
         var gcNow = GcPauses();
-        var at = DateTime.Now; // the stall's time, also what a late stack names it by
+        var at = Clock.GetLocalNow().DateTime; // the stall's time, also what a late stack names it by
         var (last, gcLast, beating) = (_last, _gcAtLast, _beating);
         lock (_lock)
         {
@@ -309,17 +312,17 @@ public sealed class StallWatch
     /// <summary>Waits until everything queued for stalls.log is written (tests, and closing), up to <paramref name="limit"/> (10 s).</summary>
     public void Flush(TimeSpan? limit = null)
     {
-        var until = DateTime.UtcNow + (limit ?? TimeSpan.FromSeconds(10));
+        var until = Clock.GetUtcNow() + (limit ?? TimeSpan.FromSeconds(10));
         while (true)
         {
             Task writer;
             lock (_writes) { if (!_draining) return; writer = _writer; }
-            var left = until - DateTime.UtcNow;
+            var left = until - Clock.GetUtcNow();
             if (left <= TimeSpan.Zero || !writer.Wait(left)) return;
         }
     }
 
-    static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+    double Ms(long ticks) => ticks * 1000.0 / Clock.TimestampFrequency;
 
     public readonly struct Scope(StallWatch watch, string path, bool top, long started) : IDisposable
     {

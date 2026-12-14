@@ -63,10 +63,12 @@ public sealed class PerfLog(StallWatch watch)
 /// <summary>The process's figures at one moment: CPU time used so far, memory, collections, GC pauses, thread pool.</summary>
 public sealed record Reading(DateTime At, TimeSpan Cpu, long WorkingSet, long GcHeap, int Gen2, TimeSpan GcPaused, int Threads, long Queued)
 {
-    public static Reading Now()
+    public static Reading Now() => Now(TimeProvider.System);
+
+    public static Reading Now(TimeProvider clock)
     {
         using var p = Process.GetCurrentProcess();
-        return new Reading(DateTime.Now, p.TotalProcessorTime, p.WorkingSet64, GC.GetGCMemoryInfo().HeapSizeBytes,
+        return new Reading(clock.GetLocalNow().DateTime, p.TotalProcessorTime, p.WorkingSet64, GC.GetGCMemoryInfo().HeapSizeBytes,
             GC.CollectionCount(2), GC.GetTotalPauseDuration(), ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount);
     }
 }

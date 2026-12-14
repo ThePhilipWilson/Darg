@@ -43,18 +43,20 @@ public static class LeavingWait
     /// each time the list read differs from the one before, for a panel to redraw. Stopping through
     /// <paramref name="stop"/> returns with <see cref="LeavingWaitResult.Stopped"/>, never throws.</summary>
     public static async Task<LeavingWaitResult> Run(Func<IReadOnlyList<LeavingAgent>> agents, TimeSpan? limit = null,
-        CancellationToken stop = default, Action<IReadOnlyList<LeavingAgent>>? changed = null)
+        CancellationToken stop = default, Action<IReadOnlyList<LeavingAgent>>? changed = null, TimeProvider? clock = null)
+
     {
         var max = limit ?? Limit;
-        var started = DateTime.UtcNow;
+        clock ??= TimeProvider.System;
+        var started = clock.GetUtcNow();
         var now = agents();
         while (true)
         {
-            var waited = DateTime.UtcNow - started;
+            var waited = clock.GetUtcNow() - started;
             if (!now.Any(Holds)) return new(true, false, now, waited);
             if (stop.IsCancellationRequested) return new(false, true, now, waited);
             if (waited >= max) return new(false, false, now, waited);
-            try { await Task.Delay(Min(Every, max - waited), stop); }
+            try { await Task.Delay(Min(Every, max - waited), clock, stop); }
             catch (OperationCanceledException) { }
             var next = agents();
             if (!next.SequenceEqual(now)) changed?.Invoke(next);

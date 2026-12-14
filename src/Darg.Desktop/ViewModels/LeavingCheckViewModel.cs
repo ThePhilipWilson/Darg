@@ -13,7 +13,12 @@ public partial class LeavingCheckViewModel : ObservableObject
 {
     readonly MainViewModel _main;
 
-    public LeavingCheckViewModel(MainViewModel main) => _main = main;
+    public LeavingCheckViewModel(MainViewModel main, TimeProvider? clock = null)
+    {
+        _main = main;
+        _clock = clock ?? TimeProvider.System;
+    }
+    readonly TimeProvider _clock;
 
     /// <summary>A box per project with something left, in the check's order.</summary>
     public ObservableCollection<LeavingProjectGroup> Groups { get; } = [];
@@ -89,8 +94,8 @@ public partial class LeavingCheckViewModel : ObservableObject
         var clean = runs.Where(r => r.Findings.Count == 0).Select(r => r.Project.Name).ToList();
         CleanProjects = Clean || clean.Count == 0 ? "" : $"Nothing left in {string.Join(", ", clean)}.";
         Status = Clean
-            ? $"Checked {DateTime.Now:HH:mm}: nothing here would be missing on the other machine."
-            : $"Checked {DateTime.Now:HH:mm}: {Count(count, "thing")} won't reach the other machine"
+            ? $"Checked {_clock.GetLocalNow():HH:mm}: nothing here would be missing on the other machine."
+            : $"Checked {_clock.GetLocalNow():HH:mm}: {Count(count, "thing")} won't reach the other machine"
               + (Fixable > 0 ? $", {Fixable} of them fixable by a push." : ".");
     }
 
@@ -104,7 +109,7 @@ public partial class LeavingCheckViewModel : ObservableObject
         }
         var lines = sent.Select(x =>
             $"{(x.p.Repo.Length == 0 ? x.Project.Name : ProjectConfig.RepoName(x.p.Repo))} {x.p.Branch} → {x.p.To}, {Count(x.p.Commits, "commit")}");
-        PushedNote = $"Pushed just now ({DateTime.Now:HH:mm}): {string.Join("; ", lines)}.";
+        PushedNote = $"Pushed just now ({_clock.GetLocalNow():HH:mm}): {string.Join("; ", lines)}.";
     }
 
     static bool IsPushFailure(LeavingFinding f) =>

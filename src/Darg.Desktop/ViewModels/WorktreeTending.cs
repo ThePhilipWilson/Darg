@@ -16,8 +16,10 @@ public sealed partial class WorktreeTending : ObservableObject
     readonly Func<IReadOnlyList<string>> _repos;
     readonly Func<IReadOnlySet<string>> _busy;
     readonly SemaphoreSlim _one = new(1, 1);
-    DispatcherTimer? _timer;
-    DateTime _measured = DateTime.MinValue;
+    IUiTimer? _timer;
+    readonly TimeProvider _clock;
+    readonly IUiTimers _timers;
+    DateTimeOffset _measured = DateTimeOffset.MinValue;
     bool _stopped;
 
     public static TimeSpan FirstSweep { get; set; } = TimeSpan.FromMinutes(2);
@@ -32,8 +34,10 @@ public sealed partial class WorktreeTending : ObservableObject
 
     /// <param name="repos">The project's repos here.</param>
     /// <param name="busy">The cards an agent here is still on (read on the UI thread).</param>
-    public WorktreeTending(Func<IReadOnlyList<string>> repos, Func<IReadOnlySet<string>> busy)
+    public WorktreeTending(Func<IReadOnlyList<string>> repos, Func<IReadOnlySet<string>> busy, TimeProvider? clock = null, IUiTimers? timers = null)
     {
+        _clock = clock ?? TimeProvider.System;
+        _timers = timers ?? UiTimers.Real;
         _repos = repos;
         _busy = busy;
     }
@@ -71,7 +75,7 @@ public sealed partial class WorktreeTending : ObservableObject
     public void Start()
     {
         if (_stopped || _timer is not null) return;
-        _timer = new DispatcherTimer(FirstSweep, DispatcherPriority.Background, (_, _) =>
+        _timer = _timers.Create(FirstSweep, () =>
         {
             _timer!.Interval = Every;
             _ = SweepNow();
@@ -104,7 +108,7 @@ public sealed partial class WorktreeTending : ObservableObject
             var removed = results.Sum(r => r.Removed.Count);
             var deleted = results.Sum(r => r.LeftoversDeleted.Count);
             var held = results.Sum(r => r.LeftoversHeld.Count);
-            Note = $"Last clean-up {DateTime.Now:HH:mm}: {Count(removed, "worktree")} removed, {Count(deleted, "leftover folder")} deleted" +
+            Note = $"Last clean-up {_clock.GetLocalNow():HH:mm}: {Count(removed, "worktree")} removed, {Count(deleted, "leftover folder")} deleted" +
                    (held > 0 ? $", {held} still held by a program (tried again later)" : "") + ".";
         }, measure: true);
     }
@@ -117,7 +121,7 @@ public sealed partial class WorktreeTending : ObservableObject
     {
         for (var attempt = 0; attempt < Tries && !_stopped; attempt++)
         {
-            await Task.Delay(attempt == 0 ? AfterForget : Retry);
+            await Task.Delay(attempt == 0 ? AfterForget : Retry, _clock);
             if (_stopped || _busy().Contains(card)) return; // another agent took the card up meanwhile
             var repos = _repos();
             var held = false;
@@ -132,9 +136,9 @@ public sealed partial class WorktreeTending : ObservableObject
                 held = kept.Any(k => k.InUse);
                 var removed = results.Sum(r => r.Removed.Count);
                 if (removed > 0 || kept.Count > 0)
-                    Note = $"{card} {DateTime.Now:HH:mm}: {Count(removed, "worktree")} removed" +
+                    Note = $"{card} {_clock.GetLocalNow():HH:mm}: {Count(removed, "worktree")} removed" +
                            (kept.Count > 0 ? "; kept " + string.Join("; ", kept.Select(k => k.Text)) : "") + ".";
-            }, measure: DateTime.UtcNow - _measured > MeasureEvery);
+            }, measure: _clock.GetUtcNow() - _measured > MeasureEvery);
             if (!held) return;
         }
     }
@@ -171,7 +175,7 @@ public sealed partial class WorktreeTending : ObservableObject
             landed(result);
             if (sizeTotal is not null)
             {
-                _measured = DateTime.UtcNow;
+                _measured = _clock.GetUtcNow();
                 Size = sizeTotal;
             }
             if (Size is { } s) Warning = AgentWorktrees.Warning(s, WarnGb());

@@ -91,8 +91,8 @@ public sealed class AutoSync : IDisposable
         /// <summary>The round queued after this one was asked for (<see cref="Trigger.Asked"/>), so it commits everything.</summary>
         internal bool AgainWhole;
         internal FileSystemWatcher? Watcher;
-        internal DispatcherTimer? Quiet;
-        internal DispatcherTimer? Opening;
+        internal IUiTimer? Quiet;
+        internal IUiTimer? Opening;
         internal bool Gone;
         /// <summary>Rounds started, counting skipped ones: a waiter waits for the end of the round with its number.</summary>
         internal long Started;
@@ -114,7 +114,9 @@ public sealed class AutoSync : IDisposable
     }
 
     readonly Dictionary<string, Target> _targets = new(StringComparer.OrdinalIgnoreCase);
-    readonly DispatcherTimer _timer;
+    readonly IUiTimer _timer;
+    readonly IUiTimers _timers;
+    readonly TimeProvider _clock;
     bool _disposed;
 
     public Timings Times { get; }
@@ -134,11 +136,13 @@ public sealed class AutoSync : IDisposable
     /// <summary>A round that <see cref="Started"/> is over, however it ended (after <see cref="Ended"/> when it had a result).</summary>
     public event Action<Target>? Stopped;
 
-    public AutoSync(Timings? times = null)
+    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null)
     {
         Times = times ?? Timings.FromEnvironment();
-        // a DispatcherTimer made with its callback is started already
-        _timer = new DispatcherTimer(Times.Every, DispatcherPriority.Background, (_, _) => { foreach (var t in _targets.Values.ToList()) Run(t, Trigger.Timer); });
+        _clock = clock ?? TimeProvider.System;
+        _timers = timers ?? UiTimers.Real;
+        _timer = _timers.Create(Times.Every, () => { foreach (var t in _targets.Values.ToList()) Run(t, Trigger.Timer); });
+        _timer.Start();
     }
 
     public Target? this[string key] => _targets.GetValueOrDefault(key);
@@ -171,7 +175,7 @@ public sealed class AutoSync : IDisposable
         {
             var delay = Times.Stagger * i++;
             if (delay <= TimeSpan.Zero) { Run(t, Trigger.Open); continue; }
-            t.Opening = new DispatcherTimer(delay, DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); Run(t, Trigger.Open); });
+            t.Opening = Once(delay, () => Run(t, Trigger.Open));
         }
     }
 
@@ -199,7 +203,7 @@ public sealed class AutoSync : IDisposable
         // a round running gives way only if it will pull: a change round may end at its check for changes, having fetched
         // nothing (WOR-0368), so a trigger that wants a pull queues one more after it
         var pulling = t.Running && !t.MaySkip;
-        if (why is Trigger.Switch or Trigger.Focus && (pulling || (!t.Running && DateTimeOffset.Now - t.LastEnded < Times.Gap))) return null;
+        if (why is Trigger.Switch or Trigger.Focus && (pulling || (!t.Running && _clock.GetLocalNow() - t.LastEnded < Times.Gap))) return null;
         if (why == Trigger.Open && pulling) return null; // a focus at start got there first
         if (t.Watcher is null) Watch(t); // the folder may have been put on its branch (or connected) since
         if (t.Running)
@@ -250,7 +254,7 @@ public sealed class AutoSync : IDisposable
         }
         else wanted = t.Started;
         var round = t.EndOf(wanted);
-        return Task.WhenAny(round, Task.Delay(Times.CardWait));
+        return Task.WhenAny(round, Task.Delay(Times.CardWait, _clock));
     }
 
     /// <summary>A card was made: a round straight away, not after the quiet time (or one more after the round running now).</summary>
@@ -266,7 +270,7 @@ public sealed class AutoSync : IDisposable
     /// is its target's <see cref="Target.State"/>; one cut off keeps its commits, counted to push on the next open.</summary>
     public async Task<bool> PushBeforeClosing()
     {
-        var by = Task.Delay(Times.CloseWait);
+        var by = Task.Delay(Times.CloseWait, _clock);
         var targets = _targets.Values.Where(t => !t.Gone && ProjectData.IsSynced(t.Folder))
             .Select(t => (Target: t, Busy: t.Running || (t.State?.Ahead ?? 0) > 0)).ToList();
         if (_disposed || targets.Count == 0) return true;
@@ -285,7 +289,7 @@ public sealed class AutoSync : IDisposable
     }
 
     /// <summary>Off the UI thread: the round, or null when it was skipped (a change trigger and nothing uncommitted).</summary>
-    static SyncResult? Round(Target t, bool onlyIfChanged, bool whole, Func<string, bool, bool> changesIn, Action began)
+    SyncResult? Round(Target t, bool onlyIfChanged, bool whole, Func<string, bool, bool> changesIn, Action began)
     {
         if (onlyIfChanged && !changesIn(t.Folder, false)) return null;
         began();
@@ -299,7 +303,7 @@ public sealed class AutoSync : IDisposable
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return new SyncResult(new SyncState(SyncKind.CantPush, DateTimeOffset.Now, Reason: $"the round failed: {e.GetBaseException().Message}"), null, [], [], false);
+            return new SyncResult(new SyncState(SyncKind.CantPush, _clock.GetLocalNow(), Reason: $"the round failed: {e.GetBaseException().Message}"), null, [], [], false);
         }
     }
 
@@ -338,7 +342,7 @@ public sealed class AutoSync : IDisposable
         t.Ended();
         if (result is not null)
         {
-            t.LastEnded = DateTimeOffset.Now;
+            t.LastEnded = _clock.GetLocalNow();
             t.Rounds++;
             t.State = result.State;
             if (!t.Gone && !_disposed) Ended?.Invoke(t, result);
@@ -429,11 +433,20 @@ public sealed class AutoSync : IDisposable
         return rel == "." || !(rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel));
     }
 
+    /// <summary>A timer that runs <paramref name="run"/> once, <paramref name="after"/> from now, and can be started again.</summary>
+    IUiTimer Once(TimeSpan after, Action run)
+    {
+        IUiTimer? timer = null;
+        timer = _timers.Create(after, () => { timer!.Stop(); run(); });
+        timer.Start();
+        return timer;
+    }
+
     void Changed(Target t)
     {
         if (_disposed || t.Gone) return;
         var quiet = t.QuietFor is { } q && q < Times.Quiet ? q : Times.Quiet;
-        t.Quiet ??= new DispatcherTimer(quiet, DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); Run(t, Trigger.Changes); });
+        t.Quiet ??= Once(quiet, () => Run(t, Trigger.Changes));
         t.Quiet.Stop();
         t.Quiet.Start();
     }

@@ -13,20 +13,21 @@ public partial class UsageViewModel : ObservableObject
     /// <summary>The bar's full width in the header, in pixels.</summary>
     public const double BarWidth = 64;
     readonly UsageMeter _meter;
-    readonly DispatcherTimer _tick;
+    readonly IUiTimer _tick;
+    readonly TimeProvider _clock;
     readonly WorkTimer? _work = WorkTimer.FromConfig();
     bool _reading;
 
-    public UsageViewModel(UsageMeter? meter = null)
+    public UsageViewModel(UsageMeter? meter = null, TimeProvider? clock = null, IUiTimers? timers = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _meter = meter ?? UsageMeter.Shared;
         _meterChanged = () => Dispatcher.UIThread.Post(Refresh);
         _meter.Changed += _meterChanged;
         _meter.Attach();
         TokenLedger.Shared.Attach(); // where each agent turn's tokens are filed, for the breakdown (WOR-0249)
-        Breakdown = new TokenBreakdownViewModel(meter: _meter);
-        _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-        _tick.Tick += (_, _) => { Refresh(); ReadWork(); };
+        Breakdown = new TokenBreakdownViewModel(meter: _meter, clock: _clock);
+        _tick = (timers ?? UiTimers.Real).Create(TimeSpan.FromSeconds(20), () => { Refresh(); ReadWork(); });
         _tick.Start();
         Refresh();
         ReadWork();
@@ -66,7 +67,7 @@ public partial class UsageViewModel : ObservableObject
     {
         if (_work is null || _reading) return;
         _reading = true;
-        var now = DateTimeOffset.Now;
+        var now = _clock.GetLocalNow();
         Task.Run(() => _work.Today(now)).ContinueWith(t =>
         {
             Dispatcher.UIThread.Post(() =>
@@ -106,7 +107,7 @@ public partial class UsageViewModel : ObservableObject
     void Refresh()
     {
         using var timing = StallWatch.Shared.Section("Usage.Refresh");
-        var now = DateTimeOffset.Now;
+        var now = _clock.GetLocalNow();
         var five = _meter.Window(UsageWindow.FiveHour);
         var week = _meter.Window(UsageWindow.Week);
         Visible = five is not null || week is not null;

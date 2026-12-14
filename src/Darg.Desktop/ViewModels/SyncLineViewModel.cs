@@ -19,16 +19,18 @@ public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
         set => _tick.Interval = value;
     }
 
-    readonly DispatcherTimer _tick;
+    readonly IUiTimer _tick;
+    readonly TimeProvider _clock;
+    Func<DateTimeOffset>? _now;
     ProjectViewModel? _project;
 
     /// <summary>The clock the line reads (a test can move it on).</summary>
-    public Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.Now;
+    public Func<DateTimeOffset> Now { get => _now ?? (() => _clock.GetLocalNow()); set => _now = value; }
 
-    public SyncLineViewModel()
+    public SyncLineViewModel(TimeProvider? clock = null, IUiTimers? timers = null)
     {
-        _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-        _tick.Tick += (_, _) => Changed();
+        _clock = clock ?? TimeProvider.System;
+        _tick = (timers ?? UiTimers.Real).Create(TimeSpan.FromSeconds(20), Changed);
     }
 
     /// <summary>The project on screen, whose sync the line says.</summary>

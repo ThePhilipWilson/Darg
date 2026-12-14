@@ -5,12 +5,14 @@ namespace Darg.Core.Platform;
 /// meanwhile; an ask made while it writes makes one more write after it. Never two writes at once, so the write itself
 /// needs no lock against another of its own. Ten agents ending their turns together used to rewrite running-agents.json
 /// five times each, and usage.json from each agent's reader thread at once.</summary>
-public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
+public sealed class BurstWriter(Action write, TimeSpan? quiet = null, TimeProvider? clock = null)
 {
     /// <summary>How long a burst gathers before it is written: short, so a crash loses at most this much.</summary>
     public static readonly TimeSpan DefaultQuiet = TimeSpan.FromMilliseconds(250);
 
     readonly Action _write = write;
+    readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    long Now => (long)_clock.GetElapsedTime(0).TotalMilliseconds;
     /// <summary>Held for each write, so the loop's and a <see cref="Flush"/>'s never overlap. Taken before <see cref="_gate"/>.</summary>
     readonly object _writing = new();
     readonly object _gate = new();
@@ -27,12 +29,12 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
     /// 10 to 44 s for a pool thread to start, so a test waits on the write, not a guess.</summary>
     public bool WaitForWrites(int count, TimeSpan timeout)
     {
-        var until = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        var until = Now + (long)timeout.TotalMilliseconds;
         lock (_gate)
         {
             while (_writes < count)
             {
-                var left = until - Environment.TickCount64;
+                var left = until - Now;
                 if (left <= 0) return false;
                 Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
             }
@@ -45,12 +47,12 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
     /// apart from the burst the caller meant to put it in.</summary>
     public bool WaitSettled(TimeSpan timeout)
     {
-        var until = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        var until = Now + (long)timeout.TotalMilliseconds;
         lock (_gate)
         {
             while (_running)
             {
-                var left = until - Environment.TickCount64;
+                var left = until - Now;
                 if (left <= 0) return false;
                 Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
             }
@@ -102,8 +104,8 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null)
         {
             lock (_gate)
             {
-                var until = Environment.TickCount64 + (long)Quiet.TotalMilliseconds;
-                while (!_flushed && until - Environment.TickCount64 is var left and > 0)
+                var until = Now + (long)Quiet.TotalMilliseconds;
+                while (!_flushed && until - Now is var left and > 0)
                     Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
             }
             lock (_writing)

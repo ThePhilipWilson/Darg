@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Darg.Desktop.ViewModels;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -24,8 +25,9 @@ public sealed class MiddleScroll
     const double DragEnds = 16;
 
     readonly ScrollViewer _sv;
-    readonly DispatcherTimer _timer;
-    readonly System.Diagnostics.Stopwatch _clock = new();
+    readonly IUiTimer _timer;
+    readonly TimeProvider _clock;
+    long _frameAt;
     TopLevel? _top;
     Point _origin, _pointer;
     bool _pressed; // the middle button that started it is still down
@@ -38,15 +40,16 @@ public sealed class MiddleScroll
     public static MiddleScroll? Of(ScrollViewer sv) => All.TryGetValue(sv, out var m) ? m : null;
 
     /// <summary>Gives a viewer middle-click autoscroll (once; a second call returns the first).</summary>
-    public static MiddleScroll On(ScrollViewer sv) => All.GetValue(sv, v => new MiddleScroll(v));
+    public static MiddleScroll On(ScrollViewer sv, IUiTimers? timers = null, TimeProvider? clock = null) =>
+        All.GetValue(sv, v => new MiddleScroll(v, timers ?? UiTimers.Real, clock ?? TimeProvider.System));
 
-    MiddleScroll(ScrollViewer sv)
+    MiddleScroll(ScrollViewer sv, IUiTimers timers, TimeProvider clock)
     {
         _sv = sv;
+        _clock = clock;
         // made stopped: the constructor that takes a callback starts the timer at once, which kept every chat ticking
         // 66 times a second and its window alive after closing (QA, WOR-0310); it runs only between Start and Stop
-        _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
-        _timer.Tick += (_, _) => Tick();
+        _timer = timers.Create(TimeSpan.FromMilliseconds(15), Tick, render: true);
         sv.AddHandler(InputElement.PointerPressedEvent, Pressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         sv.DetachedFromVisualTree += (_, _) => Stop(); // WOR-0335: the viewer leaving the window (or the window closing) ends it, timer and all
     }
@@ -101,7 +104,7 @@ public sealed class MiddleScroll
         _oldCursor = _sv.Cursor;
         _sv.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
         ShowMarker(true);
-        _clock.Restart();
+        _frameAt = _clock.GetTimestamp();
         _timer.Start();
     }
 
@@ -153,8 +156,8 @@ public sealed class MiddleScroll
 
     void Tick()
     {
-        var seconds = Math.Min(0.1, _clock.Elapsed.TotalSeconds); // a stalled frame doesn't jump the view
-        _clock.Restart();
+        var seconds = Math.Min(0.1, _clock.GetElapsedTime(_frameAt).TotalSeconds); // a stalled frame doesn't jump the view
+        _frameAt = _clock.GetTimestamp();
         var speed = Speed(_pointer.Y - _origin.Y);
         if (speed == 0) return;
         var max = Math.Max(0, _sv.Extent.Height - _sv.Viewport.Height);

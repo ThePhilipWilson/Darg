@@ -1,5 +1,6 @@
 using System;
 using Avalonia.Controls;
+using Darg.Desktop.ViewModels;
 using Avalonia.Threading;
 
 namespace Darg.Desktop.Views;
@@ -17,14 +18,14 @@ public sealed class Beat
     public static readonly TimeSpan For = TimeSpan.FromMilliseconds(300);
 
     readonly Control _control;
-    readonly DispatcherTimer _timer;
-    readonly DispatcherTimer _off;
+    readonly IUiTimer _timer;
+    readonly IUiTimer _off;
 
-    Beat(Control control)
+    Beat(Control control, IUiTimers timers)
     {
         _control = control;
-        _off = new DispatcherTimer(For, DispatcherPriority.Background, (_, _) => { _off!.Stop(); _control.Classes.Remove(Class); }) { IsEnabled = false };
-        _timer = new DispatcherTimer(Every, DispatcherPriority.Background, (_, _) => Tick()) { IsEnabled = false };
+        _off = timers.Create(For, () => { _off!.Stop(); _control.Classes.Remove(Class); });
+        _timer = timers.Create(Every, Tick);
         control.AttachedToVisualTree += (_, _) => _timer.Start();
         control.DetachedFromVisualTree += (_, _) => { _timer.Stop(); _off.Stop(); _control.Classes.Remove(Class); };
         if (TopLevel.GetTopLevel(control) is not null) _timer.Start();
@@ -39,5 +40,5 @@ public sealed class Beat
     }
 
     /// <summary>Starts the beat on <paramref name="control"/>; it stops and starts with the control's place in a window.</summary>
-    public static void On(Control control) => _ = new Beat(control);
+    public static void On(Control control, IUiTimers? timers = null) => _ = new Beat(control, timers ?? UiTimers.Real);
 }

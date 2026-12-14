@@ -14,16 +14,20 @@ public static class HeldFile
     public static bool Busy(IOException e) =>
         e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException or EndOfStreamException);
 
-    public static T Retry<T>(Func<T> write, TimeSpan within, TimeSpan? every = null)
+    public static T Retry<T>(Func<T> write, TimeSpan within, TimeSpan? every = null, TimeProvider? clock = null)
     {
-        var until = DateTime.UtcNow + within;
+        clock ??= TimeProvider.System;
+        var until = clock.GetUtcNow() + within;
         while (true)
         {
             try { return write(); }
-            catch (IOException e) when (Busy(e) && DateTime.UtcNow < until) { Thread.Sleep(every ?? TimeSpan.FromMilliseconds(100)); }
+            catch (IOException e) when (Busy(e) && clock.GetUtcNow() < until) { Pause(every ?? TimeSpan.FromMilliseconds(100), clock); }
         }
     }
 
-    public static void Retry(Action write, TimeSpan within, TimeSpan? every = null) =>
-        Retry(() => { write(); return true; }, within, every);
+    public static void Retry(Action write, TimeSpan within, TimeSpan? every = null, TimeProvider? clock = null) =>
+        Retry(() => { write(); return true; }, within, every, clock);
+
+    /// <summary>Waits <paramref name="by"/> on the clock given: a blocking wait on a timer it makes, so a fake clock moves it.</summary>
+    static void Pause(TimeSpan by, TimeProvider clock) => Task.Delay(by, clock).GetAwaiter().GetResult();
 }

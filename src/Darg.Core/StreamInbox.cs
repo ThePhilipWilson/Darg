@@ -17,6 +17,7 @@ public sealed class StreamInbox
     readonly ConcurrentQueue<(AgentEvent Event, long Read)> _queue = new();
     readonly Action<Action> _post;
     readonly Action<IReadOnlyList<(AgentEvent Event, long Read)>> _deliver;
+    readonly TimeProvider _clock;
     int _later; // 1 while a delayed delivery for streamed text is on its way
 
     public TimeSpan Every { get; }
@@ -34,8 +35,9 @@ public sealed class StreamInbox
     /// <param name="post">Runs an action on the UI thread, later (Dispatcher.UIThread.Post).</param>
     /// <param name="deliver">Handles what was queued, on the UI thread: each event with the timestamp it was read at
     /// (<see cref="Stopwatch.GetTimestamp"/>), streamed pieces already merged.</param>
-    public StreamInbox(Action<Action> post, Action<IReadOnlyList<(AgentEvent Event, long Read)>> deliver, TimeSpan? every = null)
+    public StreamInbox(Action<Action> post, Action<IReadOnlyList<(AgentEvent Event, long Read)>> deliver, TimeSpan? every = null, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _post = post;
         _deliver = deliver;
         Every = every ?? DefaultEvery;
@@ -44,10 +46,10 @@ public sealed class StreamInbox
     /// <summary>An event from the reading thread.</summary>
     public void Add(AgentEvent e)
     {
-        _queue.Enqueue((e, Stopwatch.GetTimestamp()));
+        _queue.Enqueue((e, _clock.GetTimestamp()));
         if (e is not AssistantDelta) { _post(Deliver); return; }
         if (Interlocked.Exchange(ref _later, 1) == 1) return; // one is on its way and takes this too
-        _ = Task.Delay(Pace?.Invoke() ?? Every).ContinueWith(_ => _post(() => { Volatile.Write(ref _later, 0); Deliver(); }), TaskScheduler.Default);
+        _ = Task.Delay(Pace?.Invoke() ?? Every, _clock).ContinueWith(_ => _post(() => { Volatile.Write(ref _later, 0); Deliver(); }), TaskScheduler.Default);
     }
 
     void Deliver()
