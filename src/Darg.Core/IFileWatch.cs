@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>What happened to a file or folder a watcher reports.</summary>
 public enum FileChangeKind { Created, Changed, Deleted, Renamed }

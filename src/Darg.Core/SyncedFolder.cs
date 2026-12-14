@@ -220,14 +220,14 @@ public sealed class SyncedWatch : IDisposable
     bool _disposed;
 
     /// <summary>Starts watching <paramref name="folder"/> (made if it isn't there, so a first pull is seen).</summary>
-    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed, IFileWatch? watch = null)
+    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed, IFileWatch watch)
     {
         _changed = changed;
         _timer = new Timer(_ => Fire());
         try
         {
             Directory.CreateDirectory(folder);
-            _watcher = (watch ?? DiskFileWatch.Instance).Watch(folder, subfolders: true);
+            _watcher = watch.Watch(folder, subfolders: true);
             var root = folder;
             _watcher.Changed += c => { if (c.OldPath is not null) Saw(root, c.OldPath); Saw(root, c.Path); };
             _watcher.Lost += () => Note(Enum.GetValues<SyncedKind>().Where(k => k != SyncedKind.LastOpen));

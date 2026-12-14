@@ -1,4 +1,6 @@
-namespace Darg.Core;
+using Darg.Core.Platform;
+
+namespace Darg.Core.Platform.Adapters;
 
 /// <summary>The real <see cref="IFileWatch"/>, on the OS's file system watcher: the only place one is made.</summary>
 public sealed class DiskFileWatch : IFileWatch

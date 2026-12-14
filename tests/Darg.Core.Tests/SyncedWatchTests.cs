@@ -83,7 +83,7 @@ public class SyncedWatchTests
         var reports = new System.Collections.Concurrent.ConcurrentQueue<IReadOnlySet<SyncedKind>>();
         try
         {
-            using (var watch = new SyncedWatch(folder, reports.Enqueue))
+            using (var watch = new SyncedWatch(folder, reports.Enqueue, new DiskFileWatch()))
             {
                 Assert.True(watch.Watching);
                 Assert.True(Directory.Exists(folder), "the folder is made so a first pull is seen");

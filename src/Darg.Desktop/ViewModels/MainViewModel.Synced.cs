@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -24,7 +24,7 @@ public partial class MainViewModel
     /// <summary>What the last synced change applied, in a line; empty before any.</summary>
     public string SyncedApplied { get; private set; } = "";
 
-    void WatchSynced() => _syncedWatch = new SyncedWatch(SyncedFolder.Path(), kinds => _ = ReadSynced(kinds));
+    void WatchSynced() => _syncedWatch = new SyncedWatch(SyncedFolder.Path(), kinds => _ = ReadSynced(kinds), _files);
 
     /// <summary>On a pool thread: reads what changed, then applies it on the UI thread.</summary>
     async Task ReadSynced(IReadOnlySet<SyncedKind> kinds)
