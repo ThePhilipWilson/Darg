@@ -97,9 +97,11 @@ public partial class RestartViewModel : ObservableObject
     /// <param name="live">This copy as a live one (tests; else read from the environment tools/live.ps1 sets).</param>
     /// <param name="rebuild">How a live copy rebuilds the installed one (tests; else the installed copy found, settings.json's
     /// interval and the instance's log, WOR-0260).</param>
+    readonly IUiThread _ui;
     public RestartViewModel(Func<IReadOnlyList<string>> busyAgents, Action saveAll, IProcessStarter processes, string? install = null, LiveCopy? live = null,
-        RebuildSetup? rebuild = null)
+        RebuildSetup? rebuild = null, IUiThread? ui = null)
     {
+        _ui = ui ?? UiThreads.Real;
         _processes = processes;
         _busyAgents = busyAgents;
         _saveAll = saveAll;
@@ -251,7 +253,7 @@ public partial class RestartViewModel : ObservableObject
         try
         {
             error = await Updater.Build(_processes, Source, _install,
-                line => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Building) Status = line; }));
+                line => _ui.Post(() => { if (Building) Status = line; }));
         }
         catch (Exception e) { error = e.Message; }
         Building = false;

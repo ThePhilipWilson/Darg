@@ -57,8 +57,12 @@ public sealed partial class DesignViewModel : ObservableObject
 
     readonly IShellOpen _shell;
 
-    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell, IFileStore files)
+    readonly IUiThread _ui;
+
+    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell, IFileStore files, IUiThread? ui = null)
     {
+
+        _ui = ui ?? UiThreads.Real;
         _config = config;
         _files = files;
         Folder = folder;
@@ -149,7 +153,7 @@ public sealed partial class DesignViewModel : ObservableObject
         if (e.PropertyName != nameof(AgentViewModel.State) || sender is not AgentViewModel a || !_planners.TryGetValue(a, out var was)) return;
         if (was == a.NeedsYou) return;
         _planners[a] = a.NeedsYou;
-        Dispatcher.UIThread.Post(Reload);
+        _ui.Post(Reload);
     }
     public bool HasPlanner => Planner is not null;
     public bool ShowChat => CanPlan && (Planner is not null || Page is not null);
@@ -243,9 +247,9 @@ public sealed partial class DesignViewModel : ObservableObject
         });
     }
 
-    static void AfterTurn(AgentViewModel agent, Action then)
+    void AfterTurn(AgentViewModel agent, Action then)
     {
-        void Ended(bool _) { agent.TurnEnded -= Ended; Dispatcher.UIThread.Post(then); }
+        void Ended(bool _) { agent.TurnEnded -= Ended; _ui.Post(then); }
         agent.TurnEnded += Ended;
     }
 
@@ -295,7 +299,7 @@ public sealed partial class DesignViewModel : ObservableObject
     {
         var said = Status;
         var commit = LastCommit = PlanCommits.Queue(file, what, RuleFor(file));
-        commit.ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        commit.ContinueWith(t => _ui.Post(() =>
         {
             var text = t.Result.Text;
             if (text.Length == 0 || Status != said) return;
@@ -323,7 +327,7 @@ public sealed partial class DesignViewModel : ObservableObject
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { plans = []; cards = []; log = []; }
             AfterRead?.Invoke();
-            Dispatcher.UIThread.Post(() =>
+            _ui.Post(() =>
             {
                 _pending = false;
                 if (gen == _generation) Apply(plans, cards, log);

@@ -76,7 +76,7 @@ public partial class NotesView : UserControl
     void WallChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(NotesViewModel.Editor) || _wall?.Editor is not { IsNew: true }) return;
-        Dispatcher.UIThread.Post(() => PaperBox.Focus(), DispatcherPriority.Loaded);
+        UiThreads.Real.Post(() => PaperBox.Focus(), UiPriority.Loaded);
     }
 
     /// <summary>Puts a line break at the caret (over any selection); with <paramref name="backslash"/>, the

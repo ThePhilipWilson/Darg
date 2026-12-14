@@ -62,7 +62,7 @@ public partial class ConsolesView : UserControl
     /// <summary>The last n lines of the console's text, scrollback included, trailing blank lines dropped.</summary>
     static string ReadLines(TerminalControl term, int n)
     {
-        var lines = Avalonia.Threading.Dispatcher.UIThread.CheckAccess() ? Collect(term) : Avalonia.Threading.Dispatcher.UIThread.Invoke(() => Collect(term));
+        var lines = UiThreads.Real.Invoke(() => Collect(term));
         var end = lines.Count;
         while (end > 0 && lines[end - 1].Length == 0) end--;
         if (end > 1 && ConsolesViewModel.IsBarePrompt(lines[end - 1])) end--;
@@ -88,7 +88,7 @@ public partial class ConsolesView : UserControl
     void Show()
     {
         foreach (var (tab, term) in _terms) term.IsVisible = tab == _vm?.Selected;
-        if (_vm?.Selected is { } sel && _terms.TryGetValue(sel, out var t)) Avalonia.Threading.Dispatcher.UIThread.Post(() => t.Focus());
+        if (_vm?.Selected is { } sel && _terms.TryGetValue(sel, out var t)) UiThreads.Real.Post(() => t.Focus());
     }
 
     void Kill(ConsoleTab t)

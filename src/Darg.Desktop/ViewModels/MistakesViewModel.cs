@@ -26,8 +26,12 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     readonly IShellOpen _shell;
     readonly IFileStore _fileStore;
 
-    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null)
+    readonly IUiThread _ui;
+
+    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null)
     {
+
+        _ui = ui ?? UiThreads.Real;
         _fileStore = fileStore;
         File = file;
         _projectName = projectName;
@@ -39,7 +43,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
             var dir = Path.GetDirectoryName(file)!;
             Directory.CreateDirectory(dir);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(dir, MistakeLog.FileName);
-            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Mistakes"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Mistakes"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
         }
         catch (Exception e) { Status = $"Can't watch {file}: {e.Message}"; }

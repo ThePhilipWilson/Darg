@@ -27,9 +27,12 @@ public partial class ConsolesViewModel : ObservableObject
 
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
 
+    readonly IUiThread _ui;
+
     /// <param name="shells">The shells installed here, found once for the whole app (WSL's distro list takes a moment to ask for).</param>
-    public ConsolesViewModel(ProjectConfig project, Lazy<IReadOnlyList<ShellInfo>> shells)
+    public ConsolesViewModel(ProjectConfig project, Lazy<IReadOnlyList<ShellInfo>> shells, IUiThread? ui = null)
     {
+        _ui = ui ?? UiThreads.Real;
         _shells = shells;
         _project = project;
         SelectedRepo = RepoChoices.FirstOrDefault();
@@ -39,7 +42,7 @@ public partial class ConsolesViewModel : ObservableObject
         _ = Task.Run(() =>
         {
             var name = Shells.Pick(_shells.Value, SavedDefault()).Name;
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (DefaultShell.Length == 0) DefaultShell = name; });
+            _ui.Post(() => { if (DefaultShell.Length == 0) DefaultShell = name; });
         });
     }
 

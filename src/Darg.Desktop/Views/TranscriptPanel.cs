@@ -122,7 +122,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
         if (_measuring || _viewport.Height <= 0 || double.IsNaN(_width) || VisualRoot is null || !IsEffectivelyVisible) return;
         if (_measured.Count == 0 && Unmeasured(Items, 0) < 0) return;
         _measuring = true;
-        Avalonia.Threading.Dispatcher.UIThread.Post(MeasureRest, Avalonia.Threading.DispatcherPriority.Background);
+        UiThreads.Real.Post(MeasureRest, UiPriority.Background);
     }
 
     /// <summary>The first entry from <paramref name="from"/> on that isn't built and has no height known at the

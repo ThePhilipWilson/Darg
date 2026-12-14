@@ -9,7 +9,9 @@ public sealed class AvaloniaUiThread : IUiThread
     public bool CheckAccess() => Dispatcher.UIThread.CheckAccess();
 
     public void Post(Action action, UiPriority priority = UiPriority.Normal) =>
-        Dispatcher.UIThread.Post(action, priority == UiPriority.Background ? DispatcherPriority.Background : DispatcherPriority.Default);
+        Dispatcher.UIThread.Post(action, priority switch { UiPriority.Background => DispatcherPriority.Background, UiPriority.Input => DispatcherPriority.Input, UiPriority.Loaded => DispatcherPriority.Loaded, _ => DispatcherPriority.Default });
+
+    public T Invoke<T>(Func<T> func) => Dispatcher.UIThread.CheckAccess() ? func() : Dispatcher.UIThread.Invoke(func);
 
     public Task InvokeAsync(Action action) => Dispatcher.UIThread.InvokeAsync(action).GetTask();
 

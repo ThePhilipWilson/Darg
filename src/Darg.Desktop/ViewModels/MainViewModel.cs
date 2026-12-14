@@ -132,7 +132,7 @@ public partial class MainViewModel : ObservableObject
         }
         _openArtifact = file => Ui.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
-        Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes) { PushFirst = PushBeforeClosing };
+        Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes, ui: Ui) { PushFirst = PushBeforeClosing };
         StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
@@ -945,7 +945,7 @@ public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, 
 
 public partial class ProjectViewModel : ObservableObject
 {
-    readonly IUiThread Ui;
+    internal readonly IUiThread Ui;
     public ProjectConfig Config { get; }
     public string Name => Config.Name;
     public IBrush Brush { get; }
@@ -1068,20 +1068,20 @@ public partial class ProjectViewModel : ObservableObject
             Agents.ShowAgents = () => Section = Section.Agents;
             Agents.WatchDisk(); // WOR-0278
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
-            Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell);
-            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell, fileStore);
-            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell, fileStore);
+            Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell, ui: ui);
+            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell, fileStore, ui: ui);
+            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell, fileStore, ui: ui);
             // an agent that filed a report goes once its turn ends well: the report is what's kept of it
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
         }
-        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells);
+        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, ui);
         var (plugins, problems) = PluginStore.For(config);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell)).ToList();
         PluginProblems = problems;
-        if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore);
+        if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore, ui: ui);
         if (PlanStore.FolderFor(config) is { } plans)
-            Design = new DesignViewModel(config, plans, shell, fileStore)
+            Design = new DesignViewModel(config, plans, shell, fileStore, ui)
             {
                 CardMaking = CardMaking,
                 AgentFor = id => Agents?.ForCard(id),
@@ -1102,7 +1102,7 @@ public partial class ProjectViewModel : ObservableObject
             Design.StartFeaturePlanner = (idea, parent) => StartPlan(idea, PlanKind.Feature, parent, show: false);
         }
         if (config.Uses(Features.Notes) && config.NotesFolder() is { } notes)
-            Notes = new NotesViewModel(notes, fileStore, config.Boards)
+            Notes = new NotesViewModel(notes, fileStore, config.Boards, ui: ui)
             {
                 CardMaking = CardMaking,
                 // tickets land on the inbox board, and Haiku moves each to its story's board (WOR-0087)
@@ -1111,8 +1111,8 @@ public partial class ProjectViewModel : ObservableObject
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
-        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell, processes);
+        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, ui) { CardMaking = CardMaking };
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, ui);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background
         _ = Home.Load();

@@ -136,8 +136,12 @@ public partial class NotesViewModel : ObservableObject
 
     [RelayCommand] void ToggleArchive() => ShowArchive = !ShowArchive;
 
-    public NotesViewModel(string folder, IFileStore fileStore, string? boards = null, IFileWatch? watch = null)
+    readonly IUiThread _ui;
+
+    public NotesViewModel(string folder, IFileStore fileStore, string? boards = null, IFileWatch? watch = null, IUiThread? ui = null)
     {
+
+        _ui = ui ?? UiThreads.Real;
         FileStore = fileStore;
         Folder = folder;
         Boards = boards;
@@ -156,7 +160,7 @@ public partial class NotesViewModel : ObservableObject
             Directory.CreateDirectory(folder);
             var files = watch ?? DiskFileWatch.Instance;
             _watch = files.Watch(folder, "*.md");
-            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Notes"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Notes"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
             // the columns: Fettle's Organise may add some, or wall.json may be edited by hand
             _watchWall = files.Watch(folder, "wall.json");
@@ -173,7 +177,7 @@ public partial class NotesViewModel : ObservableObject
                 {
                     StallWatch.Shared.Count("Watch.NotesBoards");
                     if (!TouchesTicket(e)) return;
-                    Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); });
+                    _ui.Post(() => { _debounce.Stop(); _debounce.Start(); });
                 }
                 _watchBoards.Changed += Poke;
             }

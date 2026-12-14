@@ -8,8 +8,9 @@ namespace Darg.Desktop.ViewModels;
 
 /// <summary>The project's site, live: the dev server started (or found already running) and its pages
 /// shown in a browser inside Darg. Edits the server hot-reloads show as they land.</summary>
-public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes) : ObservableObject
+public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes, IUiThread? ui = null) : ObservableObject
 {
+    readonly IUiThread _ui = ui ?? UiThreads.Real;
     public PreviewConfig Config { get; } = config;
     DevServer? _server;
     bool _opened;
@@ -45,9 +46,9 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
         catch (Exception e) { Status = $"Couldn't start {Config.Command}: {e.Message}"; ShowLog = true; return; }
         var server = _server;
         ServerRunning = true;
-        server.Line += _ => Dispatcher.UIThread.Post(() => { if (_server == server) Log = server.Log; });
-        server.UrlFound += u => Dispatcher.UIThread.Post(async () => await ShowWhenUp(server, u));
-        server.Exited += code => Dispatcher.UIThread.Post(() =>
+        server.Line += _ => _ui.Post(() => { if (_server == server) Log = server.Log; });
+        server.UrlFound += u => _ui.Post(async () => await ShowWhenUp(server, u));
+        server.Exited += code => _ui.Post(() =>
         {
             if (_server != server) return;
             ServerRunning = false;
@@ -61,7 +62,7 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
                 for (var i = 0; i < 60 && _server == server && server.Url is null; i++)
                 {
                     await Task.Delay(1000);
-                    if (server.Url is null && await Preview.Answers(url)) { Dispatcher.UIThread.Post(() => { if (server.Url is null) Go(url); }); return; }
+                    if (server.Url is null && await Preview.Answers(url)) { _ui.Post(() => { if (server.Url is null) Go(url); }); return; }
                 }
             });
     }

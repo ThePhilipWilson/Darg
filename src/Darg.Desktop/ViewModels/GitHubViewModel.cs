@@ -15,8 +15,9 @@ public enum HubTab { Overview, Actions, Pulls, Issues, Commits, Branches, Releas
 /// diff, a release's notes and assets. Overview lists what's worth a look across them, each opening in its
 /// own tab, and says why the default branch is failing if it is. GitLab repos fill
 /// the tabs they have. Issues, pull requests and failed runs can become cards.</summary>
-public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell) : ObservableObject
+public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IUiThread? ui = null) : ObservableObject
 {
+    readonly IUiThread _ui = ui ?? UiThreads.Real;
     bool _loaded;
     int _picking;
     readonly Dictionary<string, HubDetail> _details = [];
@@ -171,7 +172,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (Tab == HubTab.Overview)
         {
             // after the list's own selection change is done, since this swaps the list under it
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => OpenInTab(value));
+            _ui.Post(() => OpenInTab(value));
             return;
         }
         _ = Pick(value, Repo);

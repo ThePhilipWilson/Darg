@@ -171,8 +171,12 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     readonly IShellOpen _shell;
     readonly IFileStore _fileStore;
 
-    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null)
+    readonly IUiThread _ui;
+
+    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null)
     {
+
+        _ui = ui ?? UiThreads.Real;
         Folder = folder; _fileStore = fileStore;
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
@@ -180,7 +184,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         {
             Directory.CreateDirectory(folder);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(folder, "*.md");
-            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Reports"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Reports"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
         }
         catch (Exception e) { Status = $"Can't watch {folder}: {e.Message}"; }

@@ -39,12 +39,12 @@ public partial class DesignView : UserControl
 
     void ShowQuestion(PlanQuestionRow question) =>
         // after layout, so a page just switched to has its questions drawn
-        Dispatcher.UIThread.Post(() =>
+        UiThreads.Real.Post(() =>
         {
             UpdateLayout();
             var box = PageParts.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("question") && b.DataContext == question);
             box?.BringIntoView();
-        }, DispatcherPriority.Loaded);
+        }, UiPriority.Loaded);
 
     void ShowChat() => _follow?.Reset();
 }

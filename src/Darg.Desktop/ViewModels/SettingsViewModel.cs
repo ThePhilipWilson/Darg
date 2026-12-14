@@ -130,7 +130,7 @@ public partial class SettingsViewModel : ObservableObject
         SyncState = SyncConnected ? Connected(now!) : "Not connected: settings stay on this machine.";
         if (SyncConnected) return;
         // the accounts gh knows, read off the UI thread (gh auth status)
-        Task.Run(() => GitHub.Accounts()).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Task.Run(() => GitHub.Accounts()).ContinueWith(t => _main.Ui.Post(() =>
         {
             if (t.IsFaulted) return;
             foreach (var a in t.Result.Where(a => !SyncAccounts.Contains(a))) SyncAccounts.Add(a);
@@ -197,7 +197,7 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>How phone notifications stand: on or off, where to subscribe, the last answer and any problem.</summary>
     [ObservableProperty] public partial string PushState { get; set; } = "";
 
-    void ShowPush() => Avalonia.Threading.Dispatcher.UIThread.Post(() => PushState = _main.PushStatus());
+    void ShowPush() => _main.Ui.Post(() => PushState = _main.PushStatus());
 
     /// <summary>A fresh secret topic, saved and on at once.</summary>
     [RelayCommand] void NewPushTopic()

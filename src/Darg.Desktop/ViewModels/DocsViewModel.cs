@@ -39,8 +39,12 @@ public partial class DocsViewModel : ObservableObject
     readonly IShellOpen _shell;
     readonly IFileStore _fileStore;
 
-    public DocsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null)
+    readonly IUiThread _ui;
+
+    public DocsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null)
     {
+
+        _ui = ui ?? UiThreads.Real;
         _fileStore = fileStore;
         Folder = folder;
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Refresh(); });
@@ -48,7 +52,7 @@ public partial class DocsViewModel : ObservableObject
         try
         {
             _watch = (watch ?? DiskFileWatch.Instance).Watch(folder, "*.md", subfolders: true);
-            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Docs"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Docs"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
         }
         catch (Exception) { }

@@ -37,6 +37,12 @@ public sealed class FakeUiThread : IUiThread
         }
     }
 
+    public T Invoke<T>(Func<T> func)
+    {
+        if (CheckAccess()) return func();
+        return InvokeAsync(func).GetAwaiter().GetResult();
+    }
+
     public Task InvokeAsync(Action action) => InvokeAsync((Func<object?>)(() => { action(); return null; }));
 
     public Task<T> InvokeAsync<T>(Func<T> func)

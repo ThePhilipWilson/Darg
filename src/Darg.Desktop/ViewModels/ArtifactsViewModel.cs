@@ -63,9 +63,11 @@ public partial class ArtifactsViewModel : ObservableObject
 
     /// <param name="agentName">An agent's name from its id (null when it's no longer in the list).</param>
     readonly IShellOpen _shell;
+    readonly IUiThread _ui;
 
-    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, IFileWatch? watch = null)
+    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, IFileWatch? watch = null, IUiThread? ui = null)
     {
+        _ui = ui ?? UiThreads.Real;
         _project = projectId;
         _agentName = agentName;
         Folder = ArtifactStore.Folder(projectId);
@@ -76,7 +78,7 @@ public partial class ArtifactsViewModel : ObservableObject
         {
             Directory.CreateDirectory(Folder);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(Folder, subfolders: true);
-            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Artifacts"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Artifacts"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
         }
         catch (Exception) { }

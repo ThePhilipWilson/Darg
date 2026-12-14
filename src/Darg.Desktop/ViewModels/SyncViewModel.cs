@@ -86,7 +86,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
         var id = project.Config.Id;
         var here = Machines.This();
         Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(folder, c, here)).ToList(), History: SyncHistory.Read(id)))
-            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            .ContinueWith(t => project.Ui.Post(() =>
             {
                 if (at != _reading) return;
                 var rows = t.IsCompletedSuccessfully ? t.Result.Conflicts : [];

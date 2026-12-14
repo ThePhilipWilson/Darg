@@ -234,6 +234,6 @@ static class RenameBox
     static void Grab(TextBox box)
     {
         if (!box.Classes.Contains("rename")) return;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (box.IsEffectivelyVisible) { box.Focus(); box.SelectAll(); } }, Avalonia.Threading.DispatcherPriority.Input);
+        UiThreads.Real.Post(() => { if (box.IsEffectivelyVisible) { box.Focus(); box.SelectAll(); } }, UiPriority.Input);
     }
 }

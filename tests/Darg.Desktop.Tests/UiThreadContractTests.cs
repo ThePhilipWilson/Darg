@@ -79,6 +79,35 @@ public abstract class UiThreadContract
     }
 
     [AvaloniaFact]
+    public void Priorities_run_loaded_then_normal_then_input_then_background()
+    {
+        var ui = Make();
+        var order = new List<string>();
+        ui.Post(() => order.Add("background"), UiPriority.Background);
+        ui.Post(() => order.Add("input"), UiPriority.Input);
+        ui.Post(() => order.Add("loaded"), UiPriority.Loaded);
+        ui.Post(() => order.Add("normal"));
+        Pump(ui);
+        Assert.Equal(["loaded", "normal", "input", "background"], order);
+    }
+
+    [AvaloniaFact]
+    public void Invoke_on_the_ui_thread_runs_inline_and_gives_back_the_result()
+    {
+        var ui = Make();
+        Assert.Equal(7, ui.Invoke(() => 7));
+    }
+
+    [AvaloniaFact]
+    public async Task Invoke_from_another_thread_waits_for_the_ui_thread()
+    {
+        var ui = Make();
+        var ran = Task.Run(() => ui.Invoke(() => Environment.CurrentManagedThreadId));
+        for (var i = 0; i < 400 && !ran.IsCompleted; i++) { Pump(ui); await Task.Delay(5); }
+        Assert.Equal(Environment.CurrentManagedThreadId, await ran);
+    }
+
+    [AvaloniaFact]
     public void CheckAccess_is_true_here_and_false_on_another_thread()
     {
         var ui = Make();

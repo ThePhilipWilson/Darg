@@ -63,14 +63,14 @@ public sealed class TranscriptFind
     {
         if (!Active || _refreshing) return;
         _refreshing = true;
-        Dispatcher.UIThread.Post(() =>
+        UiThreads.Real.Post(() =>
         {
             _refreshing = false;
             if (!Active) return;
             var current = Search.CurrentMatch;
             Search.Find(Items, Search.Query); // the same query: the current match stays put
             Show(scroll: current is null && Search.Count > 0); // only the first match arriving takes the view there
-        }, DispatcherPriority.Background);
+        }, UiPriority.Background);
     }
 
     void Show(bool scroll)
@@ -82,7 +82,7 @@ public sealed class TranscriptFind
         _follow?.Hold();
         _list.ScrollIntoView(m.Index);
         // built and placed by the next layout pass; tried once more if a guessed height put it short of the view
-        Dispatcher.UIThread.Post(() => Reveal(showing, m, again: true), DispatcherPriority.Loaded);
+        UiThreads.Real.Post(() => Reveal(showing, m, again: true), UiPriority.Loaded);
     }
 
     void Reveal(int showing, TranscriptSearch.Match m, bool again)
@@ -90,7 +90,7 @@ public sealed class TranscriptFind
         if (showing != _showing || !Active) return;
         if (_list.ContainerFromIndex(m.Index) is not { } container)
         {
-            if (again) { _list.ScrollIntoView(m.Index); Dispatcher.UIThread.Post(() => Reveal(showing, m, again: false), DispatcherPriority.Loaded); }
+            if (again) { _list.ScrollIntoView(m.Index); UiThreads.Real.Post(() => Reveal(showing, m, again: false), UiPriority.Loaded); }
             return;
         }
         Unselect();

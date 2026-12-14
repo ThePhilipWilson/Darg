@@ -37,6 +37,24 @@ public class FileWatchSeamTests
     }
 
     [AvaloniaFact]
+    public void A_watched_change_reaches_the_section_through_the_UI_thread_it_was_given()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "darg-mistakes-ui-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(folder, MistakeLog.FileName);
+        var fake = new FakeFileWatch();
+        var ui = new FakeUiThread();
+        var vm = new MistakesViewModel(file, "Proj", new NoShellOpen(), fake, ui);
+        try
+        {
+            Assert.Equal(0, ui.Pending);
+            fake.Raise(FileChangeKind.Created, file);
+            Assert.Equal(1, ui.Pending); // WOR-0494: posted to the given UI thread, not to Avalonia's dispatcher
+            ui.RunPending();
+            Assert.Equal(0, ui.Pending);
+        }
+        finally { vm.Dispose(); }
+    }
+    [AvaloniaFact]
     public void A_folder_the_watch_refuses_is_said_in_the_status()
     {
         var folder = Path.Combine(Path.GetTempPath(), "darg-mistakes-seam-" + Guid.NewGuid().ToString("N"));

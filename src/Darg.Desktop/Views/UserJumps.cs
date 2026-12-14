@@ -33,7 +33,7 @@ public sealed class UserJumps
         _settling = -1;
         if (previous is not null) previous.Click += (_, _) => Previous();
         if (next is not null) next.Click += (_, _) => Next();
-        sv.ScrollChanged += (_, _) => Dispatcher.UIThread.Post(UpdateButtons, DispatcherPriority.Background);
+        sv.ScrollChanged += (_, _) => UiThreads.Real.Post(UpdateButtons, UiPriority.Background);
         sv.LayoutUpdated += (_, _) => Settle();
     }
 
@@ -102,7 +102,7 @@ public sealed class UserJumps
         var max = Math.Max(0, _sv.Extent.Height - _sv.Viewport.Height);
         var want = Math.Clamp(panelTop + panel.TopOf(index) - Gap, 0, max);
         if (Math.Abs(_sv.Offset.Y - want) <= 0.5) { _settling = -1; return; }
-        Dispatcher.UIThread.Post(() => { if (_settling == index) ScrollTo(index); }, DispatcherPriority.Loaded);
+        UiThreads.Real.Post(() => { if (_settling == index) ScrollTo(index); }, UiPriority.Loaded);
     }
 
     void UpdateButtons()
