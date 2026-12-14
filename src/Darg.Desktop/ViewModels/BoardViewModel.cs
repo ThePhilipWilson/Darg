@@ -14,6 +14,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 {
     /// <summary>The UI thread (WOR-0493): the window's, taken in the constructor; further rows use the root's.</summary>
     readonly IUiThread Ui;
+
+    /// <summary>What starts the claude of Haiku's story placing (WOR-0492); null: the real one. The root row's is used.</summary>
+    public IAgentLauncher? Launcher { get; set; }
+
     readonly ProjectConfig _project;
     readonly BoardViewModel? _parent;
     IFileWatcher? _watch;
@@ -499,7 +503,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         async Task Run()
         {
             if (after is not null) { try { await after; } catch (Exception) { } }
-            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived);
+            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived, launcher: root.Launcher);
             if (to is null) return;
             Ui.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
         }

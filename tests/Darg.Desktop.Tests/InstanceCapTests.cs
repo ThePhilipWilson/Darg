@@ -46,13 +46,14 @@ public class InstanceCapTests
                 return app.Main.Projects.SelectMany(p => p.Agents?.Agents ?? []).First(a => id.Contains(a.Id));
             }
 
-            using var one = app.HoldTurns(name: "one");
+            var claude = new MemoryClaude(app);
+            using var one = claude.Hold();
             var first = await Start("proj", "First chat.");
             await app.Until(() => first.State == AgentState.Working, "the first agent to be at work", Slow);
-            using var two = app.HoldTurns(name: "two");
+            using var two = claude.Hold();
             var second = await Start("proj", "Second chat.");
             await app.Until(() => second.State == AgentState.Working, "the second agent to be at work", Slow);
-            using var three = app.HoldTurns(name: "three");
+            using var three = claude.Hold();
 
             // the third, in the other project (which has no cap of its own), waits on the instance's cap
             var third = await Start("other", "Third chat.");

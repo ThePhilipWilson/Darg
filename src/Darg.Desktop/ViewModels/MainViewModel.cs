@@ -20,8 +20,16 @@ public partial class MainViewModel : ObservableObject
         {
             _agentLauncher = value;
             Mascot.Launcher = value;
-            foreach (var p in Projects) if (p.Agents is { } a) a.Launcher = value;
+            foreach (var p in Projects) GiveLauncher(p);
         }
+    }
+
+    void GiveLauncher(ProjectViewModel p)
+    {
+        if (p.Agents is { } a) a.Launcher = _agentLauncher;
+        if (p.Board is { } b) b.Launcher = _agentLauncher;
+        if (p.Notes is { } n) n.Launcher = _agentLauncher;
+        if (p.Queues is { } q) q.Launcher = _agentLauncher;
     }
     [ObservableProperty] public partial ProjectViewModel? Selected { get; set; }
     public string InstanceFile { get; }
@@ -331,7 +339,7 @@ public partial class MainViewModel : ObservableObject
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
         var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, consoles, opening);
-        if (vm.Agents is { } launching) launching.Launcher = _agentLauncher;
+        GiveLauncher(vm);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
@@ -1168,7 +1176,7 @@ public partial class ProjectViewModel : ObservableObject
                     }
                     _ = Task.Run(async () =>
                     {
-                        var draft = await CardDecision.Draft(card, text, column);
+                        var draft = await CardDecision.Draft(card, text, column, launcher: Agents?.Launcher);
                         if (draft is null) return;
                         Ui.Post(() =>
                         {

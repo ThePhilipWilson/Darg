@@ -256,7 +256,7 @@ public static partial class ModelProfiles
     /// <summary>Pick a new agent's profile off the calling thread, in two steps (WOR-0233): <see cref="ProfilePicking.Waiting"/>
     /// is settled once profiles.md is read, saying whether Haiku is being asked (seconds, during which the agent's claude
     /// can start up), and <see cref="ProfilePicking.Result"/> once the pick is in.</summary>
-    public static ProfilePicking StartPick(AgentJob job, Func<ProfileSet>? load = null, TimeSpan? timeout = null)
+    public static ProfilePicking StartPick(AgentJob job, Func<ProfileSet>? load = null, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         var waiting = new TaskCompletionSource<HaikuWait?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var result = Task.Run(async () =>
@@ -268,7 +268,7 @@ public static partial class ModelProfiles
                 // a pick kept from an earlier start (WOR-0321) is there at once, so the session starts on it
                 var asks = AsksHaiku(set, job) && !PickCache.Has(set, AskPrompt(set, job));
                 waiting.TrySetResult(asks ? new HaikuWait(set.Profiles.All(p => !p.Hooks), set.Profiles.All(p => !p.Mcp)) : null);
-                return await Pick(set, job, timeout);
+                return await Pick(set, job, timeout, launcher);
             }
             finally { waiting.TrySetResult(null); }
         });
@@ -281,7 +281,7 @@ public static partial class ModelProfiles
 
     /// <summary>The profile for a job: by rule, else Haiku's pick, else Otherwise; null for the person's own
     /// settings (no profiles, or none fits). Never throws.</summary>
-    public static async Task<ProfilePick?> Pick(ProfileSet set, AgentJob job, TimeSpan? timeout = null)
+    public static async Task<ProfilePick?> Pick(ProfileSet set, AgentJob job, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         if (set.Profiles.Count == 0) return null;
         // a profile named for the job (a queue's, WOR-0246) beats the rules and Haiku; one that no longer exists falls through to them
@@ -292,7 +292,7 @@ public static partial class ModelProfiles
             var prompt = AskPrompt(set, job);
             if (PickCache.Get(set, prompt) is { } kept && ReadReply(set, kept) is { } again)
                 return again with { Why = $"{again.Why} (as picked before for this text)" };
-            var reply = await Haiku.Ask(prompt, timeout ?? PickWait);
+            var reply = await Haiku.Ask(prompt, timeout ?? PickWait, launcher);
             if (reply is not null && ReadReply(set, reply) is { } picked)
             {
                 PickCache.Put(set, prompt, reply);

@@ -208,9 +208,9 @@ public partial class AgentsViewModel : ObservableObject
     }
 
     /// <summary>Give an agent a short title (Haiku, else a guess from the words) and save it.</summary>
-    static async Task Retitle(AgentViewModel a, string firstMessage)
+    async Task Retitle(AgentViewModel a, string firstMessage)
     {
-        a.Name = await Task.Run(() => ChatTitle.Make(firstMessage)); // Haiku's process starts off the UI thread
+        a.Name = await Task.Run(() => ChatTitle.Make(firstMessage, launcher: Launcher)); // Haiku's process starts off the UI thread
         a.Save();
     }
 
@@ -1141,7 +1141,7 @@ public partial class AgentsViewModel : ObservableObject
         // what the agent does with the job (a card's QA or rework agent reads the same card text as its worker, WOR-0263)
         var forJob = job with { Project = job.Project ?? project.Id, Purpose = job.Purpose ?? purpose, FavourSonnet = project.FavourSonnet == true };
         var pick = StallWatch.Shared.Section("Agents.Pick");
-        var profile = ModelProfiles.StartPick(forJob);
+        var profile = ModelProfiles.StartPick(forJob, launcher: Launcher);
         pick.Dispose();
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)

@@ -301,7 +301,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     /// <summary>Give a chat a short title (Haiku, else a guess from the words) and save it.</summary>
     async Task Retitle(string id, string firstMessage)
     {
-        var title = await Task.Run(() => ChatTitle.Make(firstMessage)); // Haiku's process starts off the UI thread (WOR-0076)
+        var title = await Task.Run(() => ChatTitle.Make(firstMessage, launcher: Launcher)); // Haiku's process starts off the UI thread (WOR-0076)
         if (Live().FirstOrDefault(a => a.Id == id) is { } live) { live.Name = title; live.Save(); }
         else if (Saved().FirstOrDefault(r => r.Id == id) is { } r) { r.Name = title; AgentStore.Save(StoreOf(r.Project), r); }
         ListChats();
@@ -335,7 +335,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     ProfilePicking ProfileFor(string text, string? project = null)
     {
         var job = new AgentJob(JobKinds.Fettle, text, Project: project ?? ProjectId);
-        return ModelProfiles.StartPick(job); // off the UI thread, as in AgentsViewModel.Start
+        return ModelProfiles.StartPick(job, launcher: Launcher); // off the UI thread, as in AgentsViewModel.Start
     }
 
     /// <summary>What starts Fettle's claude (WOR-0492); null: the real one.</summary>
