@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 
+using Darg.Core.Agents.Adapters;
+
 namespace Darg.Core.Agents;
 
 /// <summary>One quick question to Claude Haiku: one turn, no tools, plain text back. What chat titles and

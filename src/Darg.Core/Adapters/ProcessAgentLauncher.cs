@@ -1,8 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using Darg.Core.Platform;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents.Adapters;
 
 /// <summary>The one place claude is started (WOR-0492): <see cref="IAgentLauncher"/> over <see cref="Process"/>.</summary>
 public sealed class ProcessAgentLauncher : IAgentLauncher

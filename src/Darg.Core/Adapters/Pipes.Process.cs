@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 public static partial class Pipes
 {

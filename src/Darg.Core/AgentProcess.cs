@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>What the claude process is started with (WOR-0492). The feature's own words for a start, so nothing outside
 /// the adapter names <c>ProcessStartInfo</c>: the program, where it runs, its arguments and the environment it adds
