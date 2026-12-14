@@ -13,7 +13,7 @@ namespace Darg.Core.Sync;
 /// <see cref="SyncConflicts"/> so the Sync panel lists it. <c>synced/</c> then is the clone itself, and what the merge changed
 /// is committed (counts only) and pushed, never forced. The connection (account, repo) is kept per machine in
 /// <c>settings-repo.json</c> in the instance folder, never in <c>synced/</c>. Every call runs git or gh: off the UI thread.</summary>
-public static class SettingsRepo
+public sealed class SettingsRepo
 {
     public const string FileName = "settings-repo.json";
 
@@ -52,15 +52,15 @@ public static class SettingsRepo
 
     /// <summary>Connect <paramref name="instanceFolder"/> to <paramref name="account"/>'s <paramref name="repoName"/> (see the
     /// class). Nothing here is changed when it is refused; a failure after the repo is made leaves the repo and tells so.</summary>
-    public static Result Connect(string? instanceFolder, string? account, string? repoName, IGit? git = null)
-    {
-        var before = Active.Value;
-        Active.Value = GitRunner.On(git);
-        try { return ConnectCore(instanceFolder, account, repoName); }
-        finally { Active.Value = before; }
-    }
+    public static Result Connect(string? instanceFolder, string? account, string? repoName, IGit? git = null) =>
+        new SettingsRepo(GitRunner.On(git)).ConnectCore(instanceFolder, account, repoName);
 
-    static Result ConnectCore(string? instanceFolder, string? account, string? repoName)
+    /// <summary>The git this connect runs through (WOR-0525), taken as it is made; nothing is held per async flow.</summary>
+    readonly GitClient _git;
+
+    SettingsRepo(GitClient git) { _git = git; }
+
+    Result ConnectCore(string? instanceFolder, string? account, string? repoName)
     {
         var instance = Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder());
         account = account?.Trim();
@@ -157,9 +157,6 @@ public static class SettingsRepo
 
     // ----- git that dies before it runs (WOR-0394, as WOR-0338 did for sync rounds) -----
 
-    /// <summary>The git of the <see cref="Connect"/> running in this async flow, set by it alone.</summary>
-    static readonly AsyncLocal<GitClient?> Active = new();
-
     /// <summary>A git that never ran: an exit code outside 0 to 255 and nothing said, as Windows' 0xC0000142 on a machine
     /// short of memory. A timeout says so, so it isn't one.</summary>
     internal static bool Died((int Code, string Output) r) => (r.Code < 0 || r.Code > 255) && r.Output.Trim().Length == 0;
@@ -167,8 +164,8 @@ public static class SettingsRepo
     /// <summary>git in <paramref name="folder"/>, run once more <see cref="SyncRound.DiedRetry"/> later when the first
     /// <see cref="Died"/>: one that never started changed nothing, so every step here can be run again. Given
     /// <see cref="SyncRound.GitWait"/>, as a round's git is: at 96% committed a <c>git commit</c> here outran CardTravel's 30 s.</summary>
-    static (int Code, string Output) Git(string folder, params string[] args) =>
-        Twice(args, () => CardTravel.Git(Active.Value ?? GitRunner.On(null), folder, SyncRound.GitWait, args));
+    (int Code, string Output) Git(string folder, params string[] args) =>
+        Twice(args, () => CardTravel.Git(_git, folder, SyncRound.GitWait, args));
 
     /// <summary><see cref="Git"/> talking to the remote as <paramref name="account"/>.</summary>
     static (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
@@ -193,7 +190,7 @@ public static class SettingsRepo
         Path.GetRelativePath(root, file).Split('\\', '/').FirstOrDefault() == ".git";
 
     /// <summary>Commit what the merge changed (counts only: no file or setting names go into a commit) and push the branch.</summary>
-    static (bool Pushed, string Text) Finish(string synced, string account, MachineMark machine, string branch, int came, int kept)
+    (bool Pushed, string Text) Finish(string synced, string account, MachineMark machine, string branch, int came, int kept)
     {
         string[] who = Git(synced, "config", "user.email").Output.Trim().Length > 0 ? [] : ["-c", "user.name=Darg", "-c", "user.email=darg@localhost"];
         Git(synced, "add", "-A");

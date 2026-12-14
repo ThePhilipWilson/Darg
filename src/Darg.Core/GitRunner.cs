@@ -83,7 +83,12 @@ public static class GitRunner
 
     static readonly GitClient Real = new(ProcessGit.Shared);
 
-    /// <summary>The client over <paramref name="git"/>; the real one for null.</summary>
+    /// <summary>The composition root's git (WOR-0525): the one place that names <see cref="ProcessGit"/>. A feature takes an
+    /// <see cref="IGit"/> or a <see cref="GitClient"/> from here when it is made and keeps it.</summary>
+    public static GitClient Default => Real;
+
+    /// <summary>The client over <paramref name="git"/>; the real one for null (the optional parameters of the static
+    /// readers: <see cref="Repo"/>, <see cref="PlanCommits"/>, <see cref="CardWorktree"/>, AutoSync).</summary>
     public static GitClient On(IGit? git) => git is null || git == ProcessGit.Shared ? Real : new GitClient(git);
 
     public static GitResult Run(string dir, params string[] args) => Real.Run(dir, args);

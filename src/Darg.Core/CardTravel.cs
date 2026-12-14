@@ -218,7 +218,7 @@ public static class CardTravel
 
     /// <summary>git in <paramref name="repo"/>: its output, or on failure what it said on stderr then stdout.</summary>
     static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args) =>
-        Git(GitRunner.On(null), repo, env, wait, args);
+        Git(GitRunner.Default, repo, env, wait, args);
 
     /// <summary><see cref="Git(string, TimeSpan, string[])"/> through <paramref name="client"/> (a fake in a test).</summary>
     internal static (int Code, string Output) Git(GitClient client, string repo, TimeSpan wait, params string[] args) => Git(client, repo, null, wait, args);

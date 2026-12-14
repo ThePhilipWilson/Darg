@@ -109,6 +109,20 @@ public class SeamRuleTests
         Assert.True(typeof(CompositionRootAttribute).IsSealed);
     }
 
+    /// <summary>WOR-0525: the real git is chosen in one place. SyncRound and SettingsRepo take their IGit as they are made;
+    /// no code outside GitRunner (the composition root) names ProcessGit.Shared or asks for GitRunner.On(null).</summary>
+    [Fact]
+    public void Only_the_git_composition_root_names_the_real_git()
+    {
+        var src = Path.Combine(OutsideCallRuleTests.Repo(), "src");
+        var offenders = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(f => Path.GetFileName(f) is not ("GitRunner.cs" or "ProcessGit.cs"))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"ProcessGit\.Shared|GitRunner\.On\(\s*null\s*\)"))
+            .Select(f => Path.GetRelativePath(src, f)).ToList();
+        Assert.True(offenders.Count == 0, "these reach the real git themselves: " + string.Join(", ", offenders));
+    }
+
     [Fact]
     public void The_static_hook_baseline_adds_up_names_real_files_and_only_ever_goes_down()
     {

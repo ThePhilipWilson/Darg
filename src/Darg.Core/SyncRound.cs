@@ -51,8 +51,8 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
 
     public CancellationToken Cancel { get; init; }
 
-    /// <summary>What starts this round's git (WOR-0490): null is the real one; a test hands in a fake.</summary>
-    public IGit? Git { get; init; }
+    /// <summary>What starts this round's git (WOR-0490): the real one unless a test hands in a fake (WOR-0525).</summary>
+    public IGit Git { get; init; } = GitRunner.Default.Git;
 }
 
 /// <summary>A pull changed files in a synced folder: which, relative to it with forward slashes (AUT-0003). (Merge-safe
@@ -77,7 +77,7 @@ public sealed record SyncResult(SyncState State, string? Committed, IReadOnlyLis
 /// pushes (never forced; once more after a fetch when the remote moved meanwhile), raises <see cref="Pulled"/> with what
 /// the merge changed, and answers a <see cref="SyncState"/>. Every git call runs in the folder, never in a code checkout
 /// around it. Blocking: run it off the UI thread.</summary>
-public static class SyncRound
+public sealed class SyncRound
 {
     /// <summary>A round's merge changed files. Raised after the lock is let go, on the round's thread.</summary>
     public static event Action<SyncPulled>? Pulled;
@@ -85,20 +85,15 @@ public static class SyncRound
     /// <summary>The trailer naming the machine that made a commit (the Sync panel says whose version is whose from it).</summary>
     public const string MachineTrailer = "Machine";
 
-    /// <summary>The git of the round running in this async flow (<see cref="SyncRequest.Git"/>), set by <see cref="Run"/> alone.</summary>
-    static readonly AsyncLocal<GitClient?> Active = new();
+    /// <summary>The git this round runs through (WOR-0525): taken from <see cref="SyncRequest.Git"/> as the round is made,
+    /// so no helper below reaches for one itself and nothing is held per async flow.</summary>
+    readonly GitClient _git;
 
-    static GitClient Client => Active.Value ?? GitRunner.On(null);
+    SyncRound(GitClient git) { _git = git; }
 
-    public static SyncResult Run(SyncRequest r)
-    {
-        var before = Active.Value;
-        Active.Value = GitRunner.On(r.Git);
-        try { return RunRound(r); }
-        finally { Active.Value = before; }
-    }
+    public static SyncResult Run(SyncRequest r) => new SyncRound(GitRunner.On(r.Git)).RunRound(r);
 
-    static SyncResult RunRound(SyncRequest r)
+    SyncResult RunRound(SyncRequest r)
     {
         if (!r.On) return Done(SyncState.Off("sync is switched off for this project"));
         if (!ProjectData.IsSynced(r.Folder)) return Done(SyncState.Off("this folder isn't on its own branch yet"));
@@ -119,9 +114,9 @@ public static class SyncRound
         return result;
     }
 
-    static SyncResult Done(SyncState s) => new(s, null, [], [], false);
+    SyncResult Done(SyncState s) => new(s, null, [], [], false);
 
-    static SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
+    SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
     {
         var f = r.Folder;
         // a git ended mid-write (Darg killed or the PC stopping while a round ran) leaves its lock files, and every round
@@ -200,7 +195,7 @@ public static class SyncRound
     /// tried after each of <see cref="StartFailure.Pauses"/>, a git held past <see cref="SyncRequest.NetworkWait"/> (the
     /// hard-error box of WOR-0383, which made a loaded suite's round read Offline) once more after <see cref="DiedRetry"/>.
     /// Both are safe to repeat: a fetch only reads, a push is never forced and a second one of what the first sent sends nothing.</summary>
-    static GitReply Talk(string f, string url, SyncRequest r, params string[] args)
+    GitReply Talk(string f, string url, SyncRequest r, params string[] args)
     {
         var reply = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
         if (reply.TimedOut)
@@ -218,7 +213,7 @@ public static class SyncRound
     }
 
     /// <summary>The state after a fetch or push that failed: offline for a network failure, else can't push with git's reason.</summary>
-    static SyncState Failed(SyncRequest r, GitReply reply, string url) =>
+    SyncState Failed(SyncRequest r, GitReply reply, string url) =>
         reply.TimedOut && IsLocalUrl(url)
             ? State(SyncKind.CantPush, r, "git took too long to reach a folder on this disk")
             : LeavingCheck.Outcome(reply) == LeavingCheck.PushOutcome.Offline
@@ -231,7 +226,7 @@ public static class SyncRound
 
     /// <summary>The round's end state: unsettled conflicts win over everything but off (the footer's "1 conflict"), and every
     /// count is filled in whatever the kind; <paramref name="ahead"/> when the round already knows it.</summary>
-    static SyncState State(SyncKind kind, SyncRequest r, string reason = "", int? ahead = null)
+    SyncState State(SyncKind kind, SyncRequest r, string reason = "", int? ahead = null)
     {
         var conflicts = Conflicts(r.Folder);
         var n = ahead ?? Ahead(r);
@@ -240,12 +235,12 @@ public static class SyncRound
         return new SyncState(kind, DateTimeOffset.Now, n, conflicts, reason);
     }
 
-    static int Conflicts(string folder) => SyncConflicts.List(folder).Count;
+    int Conflicts(string folder) => SyncConflicts.List(folder).Count;
 
     /// <summary>Commits on the branch the remote's copy (as last fetched) hasn't got; with none fetched, those on no remote.
     /// One git call when the remote's copy is there (rev-list refuses a range naming a ref that isn't, and then the second
     /// counts), where a rev-parse first cost one more every time (WOR-0360).</summary>
-    static int Ahead(SyncRequest r)
+    int Ahead(SyncRequest r)
     {
         var tracking = r.Remote is null ? null : $"refs/remotes/{r.Remote}/{r.Branch}";
         if (tracking is not null && Count(Git(r.Folder, "rev-list", "--count", $"{tracking}..HEAD")) is { } n) return n;
@@ -257,7 +252,7 @@ public static class SyncRound
     /// <summary>Stages everything and commits it with <see cref="Message"/> (or the request's own <paramref name="describe"/>);
     /// answers the message (null when nothing changed) or why the commit failed. A mass deletion (<see cref="Guard"/>) is put
     /// back first and never committed, and nor is a message <see cref="Refuses"/> turns down.</summary>
-    static (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored,
+    (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored,
         Func<IReadOnlyList<(char Status, string Path)>, string>? describe, TimeSpan? hold = null)
     {
         var add = Step(f, "git add", "add", "-A");
@@ -309,7 +304,7 @@ public static class SyncRound
     /// less than <paramref name="quiet"/> ago, so it waits in the folder for a later round. A deleted one (its agent
     /// forgotten) goes as usual. <paramref name="staged"/> is what the stage holds (git's status letter and path, no renames).
     /// Answers why it couldn't, if so, and the paths it took out.</summary>
-    static (string? Error, HashSet<string> Held) Hold(string f, IReadOnlyList<(char Status, string Path)> staged, TimeSpan quiet)
+    (string? Error, HashSet<string> Held) Hold(string f, IReadOnlyList<(char Status, string Path)> staged, TimeSpan quiet)
     {
         var since = DateTime.UtcNow - quiet;
         var held = staged
@@ -344,7 +339,7 @@ public static class SyncRound
     /// however few. Answers why it couldn't put them back, if so.</summary>
     /// <remarks>Also answers what the stage holds as a no-renames listing would (each move a delete and an add), read from
     /// its own listing (WOR-0374), or null when it has none to give (nothing committed yet, or it put files back).</remarks>
-    static (string? Error, List<(char Status, string Path)>? Staged) Guard(string f, List<string> restored)
+    (string? Error, List<(char Status, string Path)>? Staged) Guard(string f, List<string> restored)
     {
         // WOR-0338: a git that died is no answer. Read as "nothing committed yet" or "nothing deleted", it let the deletions
         // through unguarded; now the round commits nothing and says why. Whether there is a HEAD is read from the ref files
@@ -381,7 +376,7 @@ public static class SyncRound
     }
 
     /// <summary>The folder's branch has a commit: true or false read from the ref files, null when they can't say.</summary>
-    static bool? HasHead(string f) => RefFiles.Resolve(f, "HEAD") is { Sure: true } head ? head.Sha is not null : null;
+    bool? HasHead(string f) => RefFiles.Resolve(f, "HEAD") is { Sure: true } head ? head.Sha is not null : null;
 
     /// <summary>git's <c>--name-status --find-renames -z</c> read back as <c>--no-renames</c> would have listed it: a rename
     /// is its old path deleted and its new one added, a copy its new one added.</summary>
@@ -405,7 +400,7 @@ public static class SyncRound
     }
 
     /// <summary>The deleted files hold every file some board folder (<c>tasks/&lt;board&gt;/</c>) had in the last commit.</summary>
-    static bool AWholeBoard(string f, IReadOnlyCollection<string> lost)
+    bool AWholeBoard(string f, IReadOnlyCollection<string> lost)
     {
         var gone = lost.Where(p => p.StartsWith("tasks/", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
         foreach (var board in gone.Select(p => p.Split('/')).Where(s => s.Length > 2).Select(s => s[1]).Distinct())
@@ -420,7 +415,7 @@ public static class SyncRound
 
     /// <summary>Where the folder sits in the main checkout of the repo it is a linked worktree of (<c>.darg</c>), with forward
     /// slashes; null when it isn't a worktree inside that checkout (a repo of its own, a bare repo's worktree).</summary>
-    static string? InCodeCheckout(string f)
+    string? InCodeCheckout(string f)
     {
         // kept per folder once git has answered, as every round asks and a folder doesn't change repo; a failed call isn't kept
         var key = Path.GetFullPath(f);
@@ -440,7 +435,7 @@ public static class SyncRound
     /// <summary>Why a round can't run now, or null: the code checkout around the folder is on a commit that tracks files in it
     /// (a checkout of such a commit, or a pull or rebase stopped part way on one). Git writes such a commit's copies over the
     /// folder's files, ignored or not, and takes them away again when the checkout moves off (DAR-0008 replayed it).</summary>
-    static string? CheckoutTracking(string f)
+    string? CheckoutTracking(string f)
     {
         if (InCodeCheckout(f) is not { } rel) return null;
         // WOR-0374: a commit's tree never changes, so the answer for the commit the code checkout is on is kept, and while
@@ -468,7 +463,7 @@ public static class SyncRound
     /// checked out within <see cref="DargSync.MarkKept"/> tracks: git wrote them from that commit and took them away again on
     /// the way back (tonight's loss, DAR-0008). Read from the code checkout's reflog through the folder's own git, so nothing
     /// runs in the code checkout.</summary>
-    static List<string> TakenByCheckout(string f, IReadOnlyList<string> deleted)
+    List<string> TakenByCheckout(string f, IReadOnlyList<string> deleted)
     {
         if (InCodeCheckout(f) is not { } rel) return [];
         var log = Git(f, "log", "-g", "--format=%H %gd", "--date=unix", "-n", "1000", "main-worktree/HEAD");
@@ -498,7 +493,7 @@ public static class SyncRound
 
     /// <summary>The fetched branch <paramref name="theirs"/> is already in HEAD: true when it is HEAD or an ancestor of it,
     /// false when it isn't, null when git couldn't say (then the round merges as before).</summary>
-    static bool? UpToDate(string f, string theirs)
+    bool? UpToDate(string f, string theirs)
     {
         if (RefFiles.Same(f, "HEAD", theirs) is true) return true;
         return Git(f, "merge-base", "--is-ancestor", theirs, "HEAD").Code switch { 0 => true, 1 => false, _ => null };
@@ -506,7 +501,7 @@ public static class SyncRound
 
     sealed record MergeOutcome(IReadOnlyList<string> Changed, IReadOnlyList<SyncConflict> Kept, string? Committed, string? Error);
 
-    static MergeOutcome Merge(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
+    MergeOutcome Merge(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
     {
         var f = r.Folder;
         var theirs = $"refs/remotes/{r.Remote}/{r.Branch}";
@@ -583,7 +578,7 @@ public static class SyncRound
     }
 
     /// <summary>The machine whose commit last touched <paramref name="path"/> on <paramref name="rev"/>, from its trailer.</summary>
-    static MachineMark? MachineOf(string f, string rev, string path)
+    MachineMark? MachineOf(string f, string rev, string path)
     {
         var (code, output, _) = Git(f, "log", "-1", $"--format=%(trailers:key={MachineTrailer},valueonly)", rev, "--", path);
         return code == 0 ? ParseTrailer(output.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)) : null;
@@ -710,7 +705,7 @@ public static class SyncRound
 
     /// <summary>A step of the round's commit: run once more, <see cref="DiedRetry"/> later, when the first <see cref="Died"/>.
     /// Every step it runs reads or changes the index only, so a second run after one that never started is safe.</summary>
-    static (int Code, string Out, string Err) Step(string f, string step, params string[] args)
+    (int Code, string Out, string Err) Step(string f, string step, params string[] args)
     {
         var r = Git(f, args);
         // WOR-0446: once was not enough under a commit spike (a loaded suite's hand-deletion round committed nothing); after
@@ -788,7 +783,7 @@ public static class SyncRound
 
     // ----- git -----
 
-    static (int Code, string Out, string Err) Git(string folder, params string[] args)
+    (int Code, string Out, string Err) Git(string folder, params string[] args)
     {
         var (code, output, error) = RunGit(folder, args);
         return (code, output is null ? "" : Encoding.UTF8.GetString(output), error);
@@ -796,16 +791,16 @@ public static class SyncRound
 
     /// <summary>A blob's bytes (<c>:2:path</c> for ours, <c>:3:</c> theirs, <c>:1:</c> the ancestor); null when that stage
     /// has none (that side deleted it).</summary>
-    static byte[]? Blob(string folder, string spec)
+    byte[]? Blob(string folder, string spec)
     {
         var (code, output, _) = RunGit(folder, "cat-file", "blob", spec);
         return code == 0 ? output : null;
     }
 
-    static (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
+    (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
     {
         var started = DateTime.UtcNow.AddSeconds(-1); // file times are coarser than the clock
-        var o = Client.Bytes(folder, GitWait, null, null, args);
+        var o = _git.Bytes(folder, GitWait, null, null, args);
         if (o.TimedOut)
         {
             // it held the index (or HEAD) while it ran: its lock would refuse every round after (WOR-0334), so the
