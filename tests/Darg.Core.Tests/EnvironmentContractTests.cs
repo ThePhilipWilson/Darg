@@ -8,7 +8,7 @@ public abstract class EnvironmentContract
     /// <summary>A fresh environment in which <paramref name="name"/> is set to <paramref name="value"/> (null: not set).</summary>
     protected abstract IEnvironment Make(string name, string? value);
 
-    const string Var = "DARG_TEST_ENV_CONTRACT";
+    const string Var = "ENV_CONTRACT_TEST_VAR";
 
     [Fact]
     public void A_variable_that_is_not_set_reads_null() => Assert.Null(Make(Var, null).Variable(Var));
@@ -35,7 +35,7 @@ public sealed class SystemEnvironmentContractTests : EnvironmentContract, IDispo
         return new SystemEnvironment();
     }
 
-    public void Dispose() => Environment.SetEnvironmentVariable("DARG_TEST_ENV_CONTRACT", null);
+    public void Dispose() => Environment.SetEnvironmentVariable("ENV_CONTRACT_TEST_VAR", null);
 
     [Fact]
     public void It_is_this_process() => Assert.Equal(Environment.ProcessId, new SystemEnvironment().ProcessId);
