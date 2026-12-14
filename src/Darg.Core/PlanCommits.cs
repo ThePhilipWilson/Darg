@@ -31,11 +31,11 @@ public static class PlanCommits
     static Task _tail = Task.CompletedTask;
 
     /// <summary>Commit in the background, one after another in the order asked (two edits in a row commit in order).</summary>
-    public static Task<Result> Queue(string file, string what, CommitRule? rule)
+    public static Task<Result> Queue(string file, string what, CommitRule? rule, IGit? git = null)
     {
         lock (Gate)
         {
-            var next = _tail.ContinueWith(_ => Commit(file, what, rule), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            var next = _tail.ContinueWith(_ => Commit(file, what, rule, git), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
             _tail = next;
             return next;
         }
@@ -44,25 +44,26 @@ public static class PlanCommits
     /// <summary>Stage and commit just <paramref name="file"/>, as "Design: name.md: what", then push under the push rule.
     /// No rule commits without pushing; ask commits without pushing too (the person pressing on the page is the yes for
     /// the commit, not for a push).</summary>
-    public static Result Commit(string file, string what, CommitRule? rule)
+    public static Result Commit(string file, string what, CommitRule? rule, IGit? git = null)
     {
+        var client = GitRunner.On(git);
         if (rule == CommitRule.Never) return new(Outcome.Never);
         var repo = RepoOf(file);
         if (repo is null) return new(Outcome.NotInGit);
         var rel = Path.GetRelativePath(repo, Path.GetFullPath(file)).Replace('\\', '/');
-        var (code, output) = Git(repo, "status", "--porcelain", "--untracked-files=all", "--", rel);
+        var (code, output) = Git(client, repo, "status", "--porcelain", "--untracked-files=all", "--", rel);
         if (code != 0) return new(Outcome.Failed, Last(output));
         if (output.Trim().Length == 0) return new(Outcome.Nothing);
-        (code, output) = Git(repo, "add", "--", rel);
+        (code, output) = Git(client, repo, "add", "--", rel);
         if (code != 0) return new(Outcome.Failed, Last(output));
         // --only with the path: this file's changes and nothing else, though other files stay staged as they were
-        (code, output) = Git(repo, "commit", "-q", "--only", "-m", $"Design: {Path.GetFileName(file)}: {what}", "--", rel);
+        (code, output) = Git(client, repo, "commit", "-q", "--only", "-m", $"Design: {Path.GetFileName(file)}: {what}", "--", rel);
         if (code != 0) return new(Outcome.Failed, Last(output));
         if (rule != CommitRule.Push) return new(Outcome.Committed);
-        (code, output) = Git(repo, "push", "-q");
+        (code, output) = Git(client, repo, "push", "-q");
         // once more a moment later (WOR-0368): on a machine short of memory git's own helpers can fail partway (a local push's
         // unpack-objects did), and pushing the same commit again is harmless; a refusal just says so twice
-        if (code != 0) { Thread.Sleep(PushRetry); (code, output) = Git(repo, "push", "-q"); }
+        if (code != 0) { Thread.Sleep(PushRetry); (code, output) = Git(client, repo, "push", "-q"); }
         return code == 0 ? new(Outcome.Pushed) : new(Outcome.PushFailed, Last(output));
     }
 
@@ -80,12 +81,12 @@ public static class PlanCommits
 
     /// <summary>git with its output and errors together; another git at work in the repo (its index.lock) is waited out, and
     /// a git that died before it ran is run once more (WOR-0368, as the sync round's steps are since WOR-0338).</summary>
-    static (int Code, string Output) Git(string repo, params string[] args)
+    static (int Code, string Output) Git(GitClient client, string repo, params string[] args)
     {
         var died = false;
         for (var attempt = 0; ; attempt++)
         {
-            var (code, output) = Run(repo, args);
+            var (code, output) = Run(client, repo, args);
             if (Died(code, output) && !died) { died = true; Thread.Sleep(SyncRound.DiedRetry); continue; }
             if (code == 0 || attempt >= 10 || !output.Contains("index.lock", StringComparison.Ordinal))
                 return (code, code != 0 && output.Trim().Length == 0 ? $"git exited {SyncRound.ExitText(code)} and said nothing" : output);
@@ -100,28 +101,10 @@ public static class PlanCommits
 
     static bool Died(int code, string output) => (code < 0 || code > 255) && output.Trim().Length == 0;
 
-    /// <summary>For the tests: asked before each git (repo, arguments) in this async flow only, answering an exit code and
-    /// output in its place, or null to run git.</summary>
-    internal static readonly AsyncLocal<Func<string, string[], (int Code, string Output)?>?> StandIn = new();
-
-    static (int Code, string Output) Run(string repo, string[] args)
+    static (int Code, string Output) Run(GitClient client, string repo, string[] args)
     {
-        if (StandIn.Value?.Invoke(repo, args) is { } fake) return fake;
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";   // a push wanting a password fails rather than waiting for one
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, errors) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(60_000)) { try { p.Kill(true); } catch (InvalidOperationException) { } return (-1, "git took over a minute"); }
-            return (p.ExitCode, output.Result + errors.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return (-1, "no git on PATH"); }
+        var r = client.Run(repo, TimeSpan.FromSeconds(60), args);
+        if (r.TimedOut) return (-1, "git took over a minute");
+        return (r.Code, r.Output + r.Error);
     }
 }

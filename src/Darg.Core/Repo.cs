@@ -54,10 +54,10 @@ public static class Repo
         return list;
     }
 
-    public static RepoStatus Status(string root)
+    public static RepoStatus Status(string root, IGit? git = null)
     {
         if (!IsGit(root)) return RepoStatus.None;
-        var (code, output) = Git(root, "status", "--porcelain=v1", "-b", "-z", "--untracked-files=all");
+        var (code, output) = Git(git, root, "status", "--porcelain=v1", "-b", "-z", "--untracked-files=all");
         return code == 0 ? ParseStatus(output) : RepoStatus.None;
     }
 
@@ -95,10 +95,10 @@ public static class Repo
     }
 
     /// <summary>The last commits on the checked-out branch, newest first; none outside git or in a repo without any.</summary>
-    public static List<Commit> Log(string root, int count = 5)
+    public static List<Commit> Log(string root, int count = 5, IGit? git = null)
     {
         if (!IsGit(root)) return [];
-        var (code, output) = Git(root, "log", $"-n{count}", "--format=%h%x1f%s%x1f%an%x1f%cI%x1e");
+        var (code, output) = Git(git, root, "log", $"-n{count}", "--format=%h%x1f%s%x1f%an%x1f%cI%x1e");
         return code == 0 ? ParseLog(output) : [];
     }
 
@@ -136,10 +136,10 @@ public static class Repo
 
     /// <summary>How many commits on local branch <paramref name="branch"/> no remote has (as last fetched): 0 once every one
     /// is pushed somewhere, a merged-and-pushed branch included; null when there is no such branch or no git.</summary>
-    public static int? Unpushed(string root, string branch)
+    public static int? Unpushed(string root, string branch, IGit? git = null)
     {
         if (!IsGit(root) || string.IsNullOrWhiteSpace(branch)) return null;
-        var (code, output) = Git(root, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
+        var (code, output) = Git(git, root, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
         return code == 0 && int.TryParse(output.Trim(), out var n) ? n : null;
     }
 
@@ -155,13 +155,13 @@ public static class Repo
     /// <summary>Every file path in revision <paramref name="rev"/>'s tree under <paramref name="folder"/> (repo-relative,
     /// forward slashes; empty for the whole tree), read with <c>git ls-tree</c> without touching the working folder; null
     /// when the revision isn't there or there is no git. Blocking: call it off the UI thread.</summary>
-    public static List<string>? FilesAt(string root, string rev, string folder = "")
+    public static List<string>? FilesAt(string root, string rev, string folder = "", IGit? git = null)
     {
         if (!IsGit(root)) return null;
         string[] args = folder.Length == 0
             ? ["ls-tree", "-r", "-z", "--full-tree", "--name-only", rev]
             : ["ls-tree", "-r", "-z", "--full-tree", "--name-only", rev, "--", folder.TrimEnd('/') + "/"];
-        var (code, output) = Git(root, args);
+        var (code, output) = Git(git, root, args);
         return code == 0 ? output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim('\n')).Where(p => p.Length > 0).ToList() : null;
     }
 
@@ -207,12 +207,12 @@ public static class Repo
 
     /// <summary><see cref="Talk"/> to a remote whose URL (<c>git remote get-url</c>) the caller already read, so a sync round
     /// that fetches and pushes asks for it once rather than three times (WOR-0360).</summary>
-    internal static GitReply TalkVia(string root, string url, string? account, TimeSpan wait, params string[] args) =>
-        TalkTo(root, url, account, wait, args);
+    internal static GitReply TalkVia(IGit? git, string root, string url, string? account, TimeSpan wait, params string[] args) =>
+        TalkTo(root, url, account, wait, args, git);
 
     /// <summary>A git call in <paramref name="dir"/> that talks to <paramref name="url"/>, signed in as <see cref="Talk"/> is.
     /// The account's token is gh's for that account (<c>gh auth token --user</c>), so gh's active account is never switched.</summary>
-    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args)
+    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args, IGit? git = null)
     {
         var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never" };
         if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account) is { } token)
@@ -220,7 +220,7 @@ public static class Repo
             env["CARD_PUSH_TOKEN"] = token;
             args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
         }
-        var r = GitRunner.RunWith(dir, wait, env, null, args);
+        var r = GitRunner.On(git).RunWith(dir, wait, env, null, args);
         return r.TimedOut ? new GitReply(-1, "", "git took too long", TimedOut: true) : new GitReply(r.Code, r.Output, r.Error);
     }
 
@@ -260,9 +260,11 @@ public static class Repo
     }
 
     /// <summary>Every call through here only reads, so one git that never answered is run once more (WOR-0383).</summary>
-    static (int Code, string Output) Git(string root, params string[] args)
+    static (int Code, string Output) Git(string root, params string[] args) => Git(null, root, args);
+
+    static (int Code, string Output) Git(IGit? git, string root, params string[] args)
     {
-        var r = GitRunner.Read(root, TimeSpan.FromSeconds(30), args);
+        var r = GitRunner.On(git).Read(root, TimeSpan.FromSeconds(30), args);
         return (r.Code, r.Output);
     }
 }

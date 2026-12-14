@@ -56,14 +56,14 @@ public sealed record LeavingRepo(string Path, RepoStatus Status, IReadOnlyList<s
 {
     /// <summary>Reads a repo with git: its status, remotes, the checked-out branch's commits on no remote, and each of
     /// <paramref name="cardBranches"/> that exists here and isn't the checked-out one.</summary>
-    public static LeavingRepo Read(string path, CommitRule? rule, IEnumerable<string>? cardBranches = null)
+    public static LeavingRepo Read(string path, CommitRule? rule, IEnumerable<string>? cardBranches = null, IGit? git = null)
     {
-        var status = Repo.Status(path);
-        var head = status.Detached || status.Branch.Length == 0 ? null : Repo.Unpushed(path, status.Branch);
+        var status = Repo.Status(path, git);
+        var head = status.Detached || status.Branch.Length == 0 ? null : Repo.Unpushed(path, status.Branch, git);
         var branches = (cardBranches ?? [])
             .Where(b => !string.IsNullOrWhiteSpace(b) && b != status.Branch)
             .Distinct(StringComparer.Ordinal)
-            .Select(b => Repo.Unpushed(path, b) is { } n ? new LeavingBranch(b, n) : null)
+            .Select(b => Repo.Unpushed(path, b, git) is { } n ? new LeavingBranch(b, n) : null)
             .OfType<LeavingBranch>().ToList();
         return new LeavingRepo(path, status, Repo.Remotes(path), rule, head, branches);
     }

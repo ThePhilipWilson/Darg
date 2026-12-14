@@ -34,6 +34,7 @@
     <Compile Include="../Darg.Core.Tests/FastGit.cs" Link="FastGit.cs" />
     <Compile Include="../Darg.Core.Tests/Fakes.cs" Link="Fakes.cs" />
     <Compile Include="../Darg.Core.Tests/BoundedGit.cs" Link="BoundedGit.cs" />
+    <Compile Include="../Darg.Core.Tests/FaultyGit.cs" Link="FaultyGit.cs" />
   </ItemGroup>
 
   <ItemGroup>

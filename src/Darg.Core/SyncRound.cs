@@ -50,6 +50,9 @@ public sealed record SyncRequest(string Folder, string Branch = "darg", string? 
     public string? RemoteUrl { get; init; }
 
     public CancellationToken Cancel { get; init; }
+
+    /// <summary>What starts this round's git (WOR-0490): null is the real one; a test hands in a fake.</summary>
+    public IGit? Git { get; init; }
 }
 
 /// <summary>A pull changed files in a synced folder: which, relative to it with forward slashes (AUT-0003). (Merge-safe
@@ -82,7 +85,20 @@ public static class SyncRound
     /// <summary>The trailer naming the machine that made a commit (the Sync panel says whose version is whose from it).</summary>
     public const string MachineTrailer = "Machine";
 
+    /// <summary>The git of the round running in this async flow (<see cref="SyncRequest.Git"/>), set by <see cref="Run"/> alone.</summary>
+    static readonly AsyncLocal<GitClient?> Active = new();
+
+    static GitClient Client => Active.Value ?? GitRunner.On(null);
+
     public static SyncResult Run(SyncRequest r)
+    {
+        var before = Active.Value;
+        Active.Value = GitRunner.On(r.Git);
+        try { return RunRound(r); }
+        finally { Active.Value = before; }
+    }
+
+    static SyncResult RunRound(SyncRequest r)
     {
         if (!r.On) return Done(SyncState.Off("sync is switched off for this project"));
         if (!ProjectData.IsSynced(r.Folder)) return Done(SyncState.Off("this folder isn't on its own branch yet"));
@@ -139,7 +155,7 @@ public static class SyncRound
             // a fetch from a folder on this disk that ran out of time is a machine too loaded to answer, not a network
             // that is down (WOR-0444): once more, and if it still can't, it says so rather than reading as offline
             if (fetch.TimedOut && IsLocalUrl(url))
-                fetch = Repo.TalkVia(f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
+                fetch = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
                     $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
             var remoteHasIt = fetch.Code == 0;
             if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
@@ -186,17 +202,17 @@ public static class SyncRound
     /// Both are safe to repeat: a fetch only reads, a push is never forced and a second one of what the first sent sends nothing.</summary>
     static GitReply Talk(string f, string url, SyncRequest r, params string[] args)
     {
-        var reply = Repo.TalkVia(f, url, r.Account, r.NetworkWait, args);
+        var reply = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
         if (reply.TimedOut)
         {
             Thread.Sleep(DiedRetry);
-            return Repo.TalkVia(f, url, r.Account, r.NetworkWait, args);
+            return Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
         }
         foreach (var pause in StartFailure.Pauses)
         {
             if (!StartFailure.Is(reply.Code, reply.Output, reply.Error)) break;
             Thread.Sleep(pause);
-            reply = Repo.TalkVia(f, url, r.Account, r.NetworkWait, args);
+            reply = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
         }
         return reply;
     }
@@ -770,24 +786,6 @@ public static class SyncRound
         return cleared;
     }
 
-    sealed record GitStandIn(string? Path, TimeSpan? Wait);
-    static readonly AsyncLocal<GitStandIn?> StandIn = new();
-
-    /// <summary>For the tests: every git a round runs in this async flow is <paramref name="path"/> instead (a fake that
-    /// dies on cue), and is ended after <paramref name="wait"/> rather than <see cref="GitWait"/>, until disposed. The tests
-    /// beside it don't see it.</summary>
-    public static IDisposable UseGit(string? path, TimeSpan? wait = null)
-    {
-        var before = StandIn.Value;
-        StandIn.Value = new GitStandIn(path, wait);
-        return new PutBack(() => StandIn.Value = before);
-    }
-
-    sealed class PutBack(Action undo) : IDisposable
-    {
-        public void Dispose() => undo();
-    }
-
     // ----- git -----
 
     static (int Code, string Out, string Err) Git(string folder, params string[] args)
@@ -806,39 +804,18 @@ public static class SyncRound
 
     static (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
     {
-        GitRunner.Note(args); // a test counts what a round starts (WOR-0374)
-        var psi = new ProcessStartInfo(StandIn.Value?.Path ?? "git")
+        var started = DateTime.UtcNow.AddSeconds(-1); // file times are coarser than the clock
+        var o = Client.Bytes(folder, GitWait, null, null, args);
+        if (o.TimedOut)
         {
-            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        try
-        {
-            var started = DateTime.UtcNow.AddSeconds(-1); // file times are coarser than the clock
-            using var p = Process.Start(psi)!;
-            using var buffer = new MemoryStream();
-            var copy = Pipes.CopyTo(p.StandardOutput.BaseStream, buffer, "git out"); // WOR-0331: on threads of their own, not the pool's
-            var error = Pipes.ReadToEnd(p.StandardError, "git err");
-            if (!p.WaitForExit(StandIn.Value?.Wait ?? GitWait))
-            {
-                try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                p.WaitForExit(TimeSpan.FromSeconds(10));
-                // it held the index (or HEAD) while it ran: its lock would refuse every round after (WOR-0334), so the
-                // locks made since it started, which only it can have made with the sync lock held, go with it
-                ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started);
-                return (-1, null, "git took too long");
-            }
-            p.WaitForExit();
-            copy.Wait();
-            return (p.ExitCode, buffer.ToArray(), error.Result);
+            // it held the index (or HEAD) while it ran: its lock would refuse every round after (WOR-0334), so the
+            // locks made since it started, which only it can have made with the sync lock held, go with it
+            ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started);
+            return (-1, null, "git took too long");
         }
-        catch (System.ComponentModel.Win32Exception) { return (-1, null, "git isn't installed or isn't on PATH"); }
+        return (o.Code, o.Code == -1 && o.Stdout.Length == 0 ? null : o.Stdout, o.Stderr);
     }
 }
-
 /// <summary>Refs read from git's own files with no git process (WOR-0374: a sync round's every git process costs ~0.1 s
 /// idle and far more on a loaded machine). Answers only what the files plainly say: loose refs, <c>packed-refs</c>, a
 /// worktree's own <c>HEAD</c> and the main checkout's (<c>main-worktree/HEAD</c>); anything else (reftable, a file it

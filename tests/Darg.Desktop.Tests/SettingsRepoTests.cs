@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
+using Darg.Core.Tests;
 
 namespace Darg.Desktop.Tests;
 
@@ -124,26 +125,25 @@ public class SettingsRepoTests
             ["GIT_CONFIG_VALUE_0"] = $"https://github.com/{Account}/{name}.git",
         };
         foreach (var (k, v) in env) Environment.SetEnvironmentVariable(k, v);
-        const int died = unchecked((int)0xC0000142);
         try
         {
             // the repo is there and private, as gh would say: this test is about git, so it asks gh only for the token
             GitHub.Saw(Account, name, Account, RepoVisibility.Private);
             // B: init dies every time: refused, saying which step and how it ended
-            var inits = 0;
-            SettingsRepo.StandIn.Value = (_, args) => args[0] == "init" && ++inits > 0 ? (died, "") : null;
-            var refused = SettingsRepo.Connect(b.Home, Account, name);
+            var dying = new FaultyGit().Die("init", 50);
+            var refused = SettingsRepo.Connect(b.Home, Account, name, dying);
             Assert.False(refused.Connected);
+            var inits = dying.Calls("init");
             Assert.True(inits == 2, $"init run {inits} times (tried once more, no more): {refused.Message}");
             Assert.Contains("git init exited 0xC0000142", refused.Message);
             Assert.False(SettingsRepo.IsConnected(b.Home));
 
             // A: init dies once, then runs: connected as if nothing happened (with a file to push, as a started Darg has)
             File.WriteAllText(SyncedFolder.File("settings.json", a.Home), $"{{\"theme\":\"{Themes.Girlypop.Id}\"}}");
-            inits = 0;
-            SettingsRepo.StandIn.Value = (_, args) => args[0] == "init" && ++inits == 1 ? (died, "") : null;
-            var connected = SettingsRepo.Connect(a.Home, Account, name);
+            var dyingOnce = new FaultyGit().Die("init", 1);
+            var connected = SettingsRepo.Connect(a.Home, Account, name, dyingOnce);
             Assert.True(connected.Connected, connected.Message);
+            inits = dyingOnce.Calls("init");
             Assert.True(inits == 2, $"init run {inits} times: {connected.Message}");
             Assert.True(SettingsRepo.IsConnected(a.Home));
 
@@ -153,7 +153,6 @@ public class SettingsRepoTests
         }
         finally
         {
-            SettingsRepo.StandIn.Value = null;
             foreach (var k in env.Keys) Environment.SetEnvironmentVariable(k, null);
             b.Dispose();
             a.Dispose();

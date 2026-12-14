@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -12,9 +11,7 @@ namespace Darg.Core.Tests;
 public sealed class RepoGitHeldTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-githeld-").FullName;
-    readonly string _git;
-
-    public RepoGitHeldTests() => _git = MakeGit(_dir);
+    readonly FaultyGit _git = new();
 
     public void Dispose()
     {
@@ -28,27 +25,19 @@ public sealed class RepoGitHeldTests : IDisposable
         return d?.FullName ?? throw new InvalidOperationException("not run from inside the Darg repo");
     }
 
-    /// <summary>The fake does <paramref name="what"/> (<c>hang</c> or <c>die</c>) <paramref name="times"/> times on
-    /// <paramref name="command"/>.</summary>
-    void Rule(string command, string what, int times) =>
-        File.WriteAllText(Path.Combine(_dir, "rules.json"), JsonSerializer.Serialize(new[] { new { cmd = command, what, times } }));
-
-    int Calls(string command) =>
-        File.Exists(Path.Combine(_dir, "calls.log")) ? File.ReadAllLines(Path.Combine(_dir, "calls.log")).Count(l => l == command) : 0;
-
     [Fact]
     public void A_git_log_held_past_its_time_is_run_again_and_the_commits_come()
     {
-        Rule("log", "hang", 1);
+        _git.Hang("log", 1);
 
         // WOR-0441: a repo of three commits made here, not this checkout: the rerun gets the same 15 s as the held run,
         // and `git log` on this checkout (worktrees nested in it) outran it under a loaded suite, answering 0 commits.
         var repo = SmallRepo(3);
         List<Commit> log;
-        using (GitRunner.UseGit(_git, wait: TimeSpan.FromSeconds(15))) log = Repo.Log(repo, 3);
+        log = Repo.Log(repo, 3, git: _git);
 
         Assert.Equal(3, log.Count);
-        Assert.Equal(2, Calls("log"));
+        Assert.Equal(2, _git.Calls("log"));
     }
 
     /// <summary>A repo of one commit made here (WOR-0429): <c>git status --untracked-files=all</c> on this whole checkout,
@@ -71,29 +60,29 @@ public sealed class RepoGitHeldTests : IDisposable
     [Fact]
     public void A_git_status_that_dies_before_it_runs_is_run_again_and_has_a_branch()
     {
-        Rule("status", "die", 1);
+        _git.Die("status", 1);
 
         var repo = SmallRepo();
         RepoStatus status;
-        using (GitRunner.UseGit(_git)) status = Repo.Status(repo);
+        status = Repo.Status(repo, _git);
 
         Assert.False(string.IsNullOrEmpty(status.Branch));
         // WOR-0433: the faked death makes one run again; a genuine launch failure under load may add more (each is
         // tried again after a pause), so the count is at least 2 and within the tries a start failure gets.
-        var calls = Calls("status");
+        var calls = _git.Calls("status");
         Assert.InRange(calls, 2, 1 + StartFailure.Pauses.Length);
     }
 
     [Fact]
     public void A_git_that_keeps_dying_is_tried_after_each_pause_and_answers_nothing()
     {
-        Rule("log", "die", 9);
+        _git.Die("log", 9);
         List<string[]> started;
         // WOR-0449: counted at the start in GitRunner, not in the fake's calls.log: under load the fake's own start (cmd, then
         // python) fails too, before it writes its line, so calls.log held 2 where 4 runs were made
         List<Commit> log;
         GitRunner.Started = [];
-        try { using (GitRunner.UseGit(_git)) log = Repo.Log(ThisRepo(), 3); }
+        try { log = Repo.Log(ThisRepo(), 3, git: _git); }
         finally { started = GitRunner.Started; GitRunner.Started = null; }
 
         Assert.Empty(log);
@@ -104,10 +93,10 @@ public sealed class RepoGitHeldTests : IDisposable
     public void A_git_that_answers_with_its_own_error_is_not_run_again()
     {
         List<string>? files;
-        using (GitRunner.UseGit(_git)) files = Repo.FilesAt(ThisRepo(), "no-such-revision-wor0383");
+        files = Repo.FilesAt(ThisRepo(), "no-such-revision-wor0383", git: _git);
 
         Assert.Null(files);
-        Assert.Equal(1, Calls("ls-tree"));
+        Assert.Equal(1, _git.Calls("ls-tree"));
     }
 
     [Theory]
@@ -120,46 +109,4 @@ public sealed class RepoGitHeldTests : IDisposable
     [InlineData(-1073741523, "", "", false, true)] // 0xC000012D, the commit limit
     public void Did_not_run_is_a_time_out_or_a_death_with_nothing_said(int code, string output, string error, bool timedOut, bool didNotRun) =>
         Assert.Equal(didNotRun, new GitResult(code, output, error, timedOut).DidNotRun);
-
-    /// <summary>A git.cmd running a Python fake: logs each subcommand to calls.log, hangs or dies with 0xC0000142 as
-    /// rules.json says (counting down its times), else runs the real git with the same arguments.</summary>
-    internal static string MakeGit(string dir)
-    {
-        var python = Environment.GetEnvironmentVariable("DARG_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3");
-        File.WriteAllText(Path.Combine(dir, "rules.json"), "[]");
-        var script = Path.Combine(dir, "fake_git.py");
-        File.WriteAllText(script, """
-            import json, os, subprocess, sys, time
-            here = os.path.dirname(os.path.abspath(__file__))
-            args = sys.argv[1:]
-            rest = list(args)
-            while rest[:1] == ["-c"]:
-                rest = rest[2:]
-            cmd = rest[0] if rest else ""
-            with open(os.path.join(here, "calls.log"), "a") as f:
-                f.write(cmd + "\n")
-            rules_file = os.path.join(here, "rules.json")
-            with open(rules_file) as f:
-                rules = json.load(f)
-            for rule in rules:
-                if rule["cmd"] == cmd and rule["times"] > 0:
-                    rule["times"] -= 1
-                    with open(rules_file, "w") as f:
-                        json.dump(rules, f)
-                    if rule["what"] == "hang":
-                        time.sleep(120)
-                    sys.exit(-1073741502)
-            sys.exit(subprocess.run(["git"] + args).returncode)
-            """);
-        if (OperatingSystem.IsWindows())
-        {
-            var cmd = Path.Combine(dir, "git.cmd");
-            File.WriteAllText(cmd, $"@\"{python}\" \"{script}\" %*\r\n");
-            return cmd;
-        }
-        var sh = Path.Combine(dir, "git");
-        File.WriteAllText(sh, $"#!/bin/sh\nexec \"{python}\" \"{script}\" \"$@\"\n");
-        File.SetUnixFileMode(sh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return sh;
-    }
 }

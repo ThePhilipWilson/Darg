@@ -217,24 +217,17 @@ public static class CardTravel
     internal static (int Code, string Output) Git(string repo, TimeSpan wait, params string[] args) => Git(repo, null, wait, args);
 
     /// <summary>git in <paramref name="repo"/>: its output, or on failure what it said on stderr then stdout.</summary>
-    static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args)
+    static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args) =>
+        Git(GitRunner.On(null), repo, env, wait, args);
+
+    /// <summary><see cref="Git(string, TimeSpan, string[])"/> through <paramref name="client"/> (a fake in a test).</summary>
+    internal static (int Code, string Output) Git(GitClient client, string repo, TimeSpan wait, params string[] args) => Git(client, repo, null, wait, args);
+
+    static (int Code, string Output) Git(GitClient client, string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, string[] args)
     {
-        GitRunner.Note(args);
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, error) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(wait)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, "git took too long"); }
-            return (p.ExitCode, p.ExitCode == 0 ? output.Result : error.Result + output.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return (-1, "git isn't installed or isn't on PATH"); }
+        var r = client.RunWith(repo, wait, env, null, args);
+        if (r.TimedOut) return (-1, "git took too long");
+        if (r.Code == -1 && r.Output.Length == 0 && r.Error.Length > 0 && !r.Ok) return (-1, "git isn't installed or isn't on PATH");
+        return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
     }
 }

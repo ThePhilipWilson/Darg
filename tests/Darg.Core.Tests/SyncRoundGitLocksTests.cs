@@ -76,61 +76,25 @@ public sealed class SyncRoundGitLocksTests : IDisposable
     public void A_git_commit_ended_for_taking_too_long_takes_its_index_lock_with_it()
     {
         Pc.Write(Card, "a card");
-        var git = HangingGit(_dir);
+        // a git that takes the index lock as git does on its first commit and then never answers (ended for taking too long)
+        var hung = false;
+        var git = new FaultyGit().Hang("commit", 1, before: () => { File.WriteAllText(IndexLock, ""); hung = true; });
         // an old lock the round clears first: Windows then gives every index.lock made in the next 15 s its creation time
         // (file name tunnelling), as git add's lock already does git commit's, so a lock is told the ended git's by its
         // write time; read by creation time, the hung commit's lock was kept
         Lock("index.lock", TimeSpan.FromMinutes(10));
 
         SyncResult r;
-        // 20 s, not less: under a full suite the fake's Python took over 5 s to start and take the lock
-        using (SyncRound.UseGit(git, wait: TimeSpan.FromSeconds(20))) r = Pc.Round();
+        r = Pc.Round(with: q => q with { Git = git });
 
         Assert.Equal(SyncKind.CantPush, r.State.Kind);
         Assert.Contains("git took too long", r.State.Text);
-        Assert.True(File.Exists(Path.Combine(_dir, "hung")), "the fake git never hung, so this tested nothing");
+        Assert.True(hung, "the fake git never hung, so this tested nothing");
         Assert.False(File.Exists(IndexLock), "the ended git's index.lock is still there, refusing every round after");
 
         // the next round, git now answering, commits and pushes what the first couldn't
         var next = Pc.Round();
         Assert.Equal(SyncKind.Synced, next.State.Kind);
         Assert.NotNull(_m.OnRemote(Card));
-    }
-
-    /// <summary>A git that, on its first <c>commit</c>, takes the index lock as git does and then never answers; anything
-    /// else (and later commits) runs the real git.</summary>
-    static string HangingGit(string dir)
-    {
-        var python = Environment.GetEnvironmentVariable("DARG_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3");
-        var script = Path.Combine(dir, "hanging_git.py");
-        File.WriteAllText(script, """
-            import os, subprocess, sys, time
-            here = os.path.dirname(os.path.abspath(__file__))
-            args = sys.argv[1:]
-            rest = list(args)
-            while rest[:1] == ["-c"]:
-                rest = rest[2:]
-            hung = os.path.join(here, "hung")
-            if rest[:1] == ["commit"] and not os.path.exists(hung):
-                # the worktree's git folder from its .git file, with no git started first: the lock is taken at once
-                with open(os.path.join(os.getcwd(), ".git")) as f:
-                    git_dir = f.read().split("gitdir:", 1)[1].strip()
-                if not os.path.isabs(git_dir):
-                    git_dir = os.path.join(os.getcwd(), git_dir)
-                open(os.path.join(git_dir, "index.lock"), "w").close()
-                open(hung, "w").close()
-                time.sleep(300)
-            sys.exit(subprocess.run(["git"] + args).returncode)
-            """);
-        if (OperatingSystem.IsWindows())
-        {
-            var cmd = Path.Combine(dir, "git.cmd");
-            File.WriteAllText(cmd, $"@\"{python}\" \"{script}\" %*\r\n");
-            return cmd;
-        }
-        var sh = Path.Combine(dir, "git");
-        File.WriteAllText(sh, $"#!/bin/sh\nexec \"{python}\" \"{script}\" \"$@\"\n");
-        File.SetUnixFileMode(sh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return sh;
     }
 }

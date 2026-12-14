@@ -82,16 +82,9 @@ public static partial class DecisionReport
 
     static IReadOnlyList<string> GitLines(string repo, IEnumerable<string> args)
     {
-        var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, _) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(15_000)) { p.Kill(); return []; }
-            return output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        }
-        catch (System.ComponentModel.Win32Exception) { return []; }
+        var r = GitRunner.Run(repo, TimeSpan.FromSeconds(15), [.. args]);
+        if (r.TimedOut || r.Code == -1) return [];
+        return r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
     }
 
     /// <param name="cardText">The card file as it is now.</param>

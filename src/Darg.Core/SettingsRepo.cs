@@ -52,7 +52,15 @@ public static class SettingsRepo
 
     /// <summary>Connect <paramref name="instanceFolder"/> to <paramref name="account"/>'s <paramref name="repoName"/> (see the
     /// class). Nothing here is changed when it is refused; a failure after the repo is made leaves the repo and tells so.</summary>
-    public static Result Connect(string? instanceFolder, string? account, string? repoName)
+    public static Result Connect(string? instanceFolder, string? account, string? repoName, IGit? git = null)
+    {
+        var before = Active.Value;
+        Active.Value = GitRunner.On(git);
+        try { return ConnectCore(instanceFolder, account, repoName); }
+        finally { Active.Value = before; }
+    }
+
+    static Result ConnectCore(string? instanceFolder, string? account, string? repoName)
     {
         var instance = Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder());
         account = account?.Trim();
@@ -149,9 +157,8 @@ public static class SettingsRepo
 
     // ----- git that dies before it runs (WOR-0394, as WOR-0338 did for sync rounds) -----
 
-    /// <summary>For the tests: asked before each git (folder, arguments) in this async flow only, answering an exit code and
-    /// output in its place, or null to run git.</summary>
-    internal static readonly AsyncLocal<Func<string, string[], (int Code, string Output)?>?> StandIn = new();
+    /// <summary>The git of the <see cref="Connect"/> running in this async flow, set by it alone.</summary>
+    static readonly AsyncLocal<GitClient?> Active = new();
 
     /// <summary>A git that never ran: an exit code outside 0 to 255 and nothing said, as Windows' 0xC0000142 on a machine
     /// short of memory. A timeout says so, so it isn't one.</summary>
@@ -161,15 +168,15 @@ public static class SettingsRepo
     /// <see cref="Died"/>: one that never started changed nothing, so every step here can be run again. Given
     /// <see cref="SyncRound.GitWait"/>, as a round's git is: at 96% committed a <c>git commit</c> here outran CardTravel's 30 s.</summary>
     static (int Code, string Output) Git(string folder, params string[] args) =>
-        Twice(folder, args, () => CardTravel.Git(folder, SyncRound.GitWait, args));
+        Twice(args, () => CardTravel.Git(Active.Value ?? GitRunner.On(null), folder, SyncRound.GitWait, args));
 
     /// <summary><see cref="Git"/> talking to the remote as <paramref name="account"/>.</summary>
     static (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
-        Twice(folder, args, () => CardTravel.GitAs(folder, remote, account, args));
+        Twice(args, () => CardTravel.GitAs(folder, remote, account, args));
 
-    static (int Code, string Output) Twice(string folder, string[] args, Func<(int Code, string Output)> run)
+    static (int Code, string Output) Twice(string[] args, Func<(int Code, string Output)> run)
     {
-        (int Code, string Output) Once() => StandIn.Value?.Invoke(folder, args) ?? run();
+        (int Code, string Output) Once() => run();
         var r = Once();
         if (!Died(r)) return r;
         Thread.Sleep(SyncRound.DiedRetry);

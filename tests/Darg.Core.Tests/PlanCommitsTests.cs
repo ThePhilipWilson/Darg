@@ -56,23 +56,13 @@ public sealed class PlanCommitsTests : IDisposable
         // commit and push is run again a second later rather than leaving the edit uncommitted
         var (repo, file) = MakeRepo();
         PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
-        var died = new List<string>();
-        PlanCommits.StandIn.Value = (_, args) =>
-        {
-            var step = string.Join(' ', args.Where(a => !a.StartsWith("core.", StringComparison.Ordinal) && a != "-c").Take(1));
-            if (died.Contains(step)) return null;
-            died.Add(step);
-            return (unchecked((int)0xC0000142), "");
-        };
-        try
-        {
-            var r = PlanCommits.Commit(file, "edited Goals", null);
+        var git = new FaultyGit().Die("status", 1).Die("add", 1).Die("commit", 1);
 
-            Assert.Equal(PlanCommits.Outcome.Committed, r.Outcome);
-            Assert.Equal(["status", "add", "commit"], died);
-            Assert.Equal("Design: phone.md: edited Goals", Git(repo, "log", "-1", "--format=%s").Trim());
-        }
-        finally { PlanCommits.StandIn.Value = null; }
+        var r = PlanCommits.Commit(file, "edited Goals", null, git);
+
+        Assert.Equal(PlanCommits.Outcome.Committed, r.Outcome);
+        Assert.Equal([2, 2, 2], [git.Calls("status"), git.Calls("add"), git.Calls("commit")]); // each run once more
+        Assert.Equal("Design: phone.md: edited Goals", Git(repo, "log", "-1", "--format=%s").Trim());
     }
 
     [Fact]
@@ -80,15 +70,10 @@ public sealed class PlanCommitsTests : IDisposable
     {
         var (_, file) = MakeRepo();
         PlanStore.SetSection(file, "Goals", "- Never miss a decision.");
-        PlanCommits.StandIn.Value = (_, _) => (unchecked((int)0xC0000142), "");
-        try
-        {
-            var r = PlanCommits.Commit(file, "edited Goals", null);
+        var r = PlanCommits.Commit(file, "edited Goals", null, new FaultyGit().Die("status", 50));
 
-            Assert.Equal(PlanCommits.Outcome.Failed, r.Outcome);
-            Assert.Contains("0xC0000142", r.Detail);
-        }
-        finally { PlanCommits.StandIn.Value = null; }
+        Assert.Equal(PlanCommits.Outcome.Failed, r.Outcome);
+        Assert.Contains("0xC0000142", r.Detail);
     }
 
     [Fact]
@@ -130,19 +115,13 @@ public sealed class PlanCommitsTests : IDisposable
         Git(_dir, "init", "-q", "--bare", "-b", "main", remote);
         Git(repo, "remote", "add", "origin", remote);
         Git(repo, "push", "-q", "-u", "origin", "main");
-        var pushes = 0;
-        PlanCommits.StandIn.Value = (_, args) =>
-            args[0] == "push" && ++pushes == 1 ? (1, "error: unpack-objects abnormal exit\nerror: failed to push some refs") : null;
-        try
-        {
-            PlanStore.SetProperty(file, "status", "agreed");
-            var r = PlanCommits.Commit(file, "agreed", CommitRule.Push);
+        var git = new FaultyGit().Fail("push", 1, 1, "error: unpack-objects abnormal exit\nerror: failed to push some refs");
+        PlanStore.SetProperty(file, "status", "agreed");
+        var r = PlanCommits.Commit(file, "agreed", CommitRule.Push, git);
 
-            Assert.Equal(PlanCommits.Outcome.Pushed, r.Outcome);
-            Assert.Equal(2, pushes);
-            Assert.Equal(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
-        }
-        finally { PlanCommits.StandIn.Value = null; }
+        Assert.Equal(PlanCommits.Outcome.Pushed, r.Outcome);
+        Assert.Equal(2, git.Calls("push"));
+        Assert.Equal(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
     }
 
     [Fact]

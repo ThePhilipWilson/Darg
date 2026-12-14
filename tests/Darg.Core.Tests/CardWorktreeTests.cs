@@ -111,13 +111,10 @@ public sealed class CardWorktreeTests : IDisposable
     {
         var tree = Make(commit: true);
         File.WriteAllText(Path.Combine(tree, "half.txt"), "not yet");
-        var git = Path.Combine(_dir, "fakegit");
-        Directory.CreateDirectory(git);
-        var fake = RepoGitHeldTests.MakeGit(git);
-        FakeRules(git, ("status", 9));
+        var fake = new FaultyGit().Die("status", 9);
 
         CardWorktree.Result r;
-        using (GitRunner.UseGit(fake)) r = CardWorktree.Remove(_repo, "wor-0276");
+        r = CardWorktree.Remove(_repo, "wor-0276", fake);
 
         Assert.False(r.Removed);
         Assert.Contains("couldn't read its changes", r.Why);
@@ -130,29 +127,18 @@ public sealed class CardWorktreeTests : IDisposable
     {
         if (!OperatingSystem.IsWindows()) return;
         var tree = Make();
-        var git = Path.Combine(_dir, "fakegit");
-        Directory.CreateDirectory(git);
-        var fake = RepoGitHeldTests.MakeGit(git);
-        FakeRules(git, ("worktree", 1), ("status", 1), ("rev-parse", 1), ("for-each-ref", 1), ("rev-list", 1));
+        var fake = new FaultyGit();
+        foreach (var c in new[] { "worktree", "status", "rev-parse", "for-each-ref", "rev-list" }) fake.Die(c, 1);
 
         using (File.Open(Path.Combine(tree, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-        using (GitRunner.UseGit(fake))
         {
-            var r = CardWorktree.Remove(_repo, "wor-0276");
+            var r = CardWorktree.Remove(_repo, "wor-0276", fake);
             Assert.False(r.Removed);
             Assert.Contains("a program has a file open in it", r.Why);
         }
-        // at least twice, not exactly: on a loaded machine a real git (or the fake's python) can die or run past its time
-        // as well, and GitRunner.Read runs that one again too, which failed this once with three calls (WOR-0419)
-        var calls = File.ReadAllLines(Path.Combine(git, "calls.log"));
         foreach (var c in new[] { "worktree", "status", "rev-parse", "for-each-ref", "rev-list" })
-            Assert.True(calls.Count(l => l == c) >= 2, $"{c} ran {calls.Count(l => l == c)} times");
-        Assert.DoesNotContain("\"times\":1", File.ReadAllText(Path.Combine(git, "rules.json")).Replace(" ", ""));
+            Assert.True(fake.Calls(c) >= 2, $"{c} ran {fake.Calls(c)} times");
     }
-
-    static void FakeRules(string dir, params (string Cmd, int Times)[] rules) =>
-        File.WriteAllText(Path.Combine(dir, "rules.json"),
-            System.Text.Json.JsonSerializer.Serialize(rules.Select(r => new { cmd = r.Cmd, what = "die", times = r.Times })));
 
     [Fact]
     public void No_worktree_is_nothing()

@@ -363,29 +363,17 @@ public sealed class AutoSync : IDisposable
     /// <summary>Anything in the folder not committed (a quick status, taking no lock git could trip over). Without
     /// <paramref name="conversations"/>, agents' conversation copies don't count (WOR-0343): a change round would only hold
     /// them back again, and the timer round commits them once they are still.</summary>
-    public static bool HasChanges(string folder, bool conversations, string git = "git")
+    public static bool HasChanges(string folder, bool conversations, IGit? git = null)
     {
-        var psi = new ProcessStartInfo(git)
-        {
-            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-        };
-        foreach (var a in new[] { "-c", "core.quotepath=off", "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all" }) psi.ArgumentList.Add(a);
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, _) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(TimeSpan.FromSeconds(30))) { try { p.Kill(true); } catch (InvalidOperationException) { } return true; }
-            if (p.ExitCode != 0) return true; // unsure: let the round look
-            // "XY path" entries, NUL-separated; a rename's second path (no XY) counts as a change, which is only cautious
-            var entries = output.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-            return conversations ? entries.Length > 0 : entries.Any(e => e.Length < 4 || !SyncRound.IsConversation(e[3..]));
-        }
+        var r = GitRunner.On(git).Run(folder, TimeSpan.FromSeconds(30), "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all");
         // a git Windows couldn't start (WOR-0351: out of memory on a loaded machine) says nothing, which is "unsure", as a git
-        // that exits with an error is: the round looks for itself. Answering false here made closing skip the push of a
-        // change it hadn't looked at, so the window went with the card committed nowhere
-        catch (System.ComponentModel.Win32Exception) { return true; }
+        // that exits with an error or runs too long is: the round looks for itself. Answering false here made closing skip the
+        // push of a change it hadn't looked at, so the window went with the card committed nowhere
+        if (r.Code != 0) return true;
+        // "XY path" entries, NUL-separated; a rename's second path (no XY) counts as a change, which is only cautious
+        var entries = r.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return conversations ? entries.Length > 0 : entries.Any(e => e.Length < 4 || !SyncRound.IsConversation(e[3..]));
     }
-
     // ----- the watcher -----
 
     void Watch(Target t)

@@ -266,7 +266,7 @@ public class AutoSyncCardTests
     {
         // WOR-0351: Windows couldn't start git (a loaded machine) and the check answered "nothing changed", so closing ran no
         // round and the window went with the moved card unpushed. Unsure means the round looks for itself
-        Assert.True(AutoSync.HasChanges(Path.GetTempPath(), true, git: Path.Combine(Path.GetTempPath(), "no-such-git-WOR-0351.exe")));
+        Assert.True(AutoSync.HasChanges(Path.GetTempPath(), true, git: new Darg.Core.Tests.FaultyGit().Die("status", 1)));
     }
 
     [Fact]

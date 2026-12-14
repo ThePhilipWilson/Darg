@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Text;
 
 namespace Darg.Core.Git;
 
@@ -22,120 +20,90 @@ public sealed record GitResult(int Code, string Output, string Error, bool Timed
     public bool DidNotRun => TimedOut || StartFailure.Is(Code, Output, Error);
 }
 
-/// <summary>Runs git once and waits, at most <c>timeout</c> (DAR-0002): what Repo (its reads and its push) and LiveCopy
-/// each had a copy of.
-/// Paths come back unquoted (<c>core.quotepath=off</c>), both streams are read as they come so a big one can't block
-/// the other, git never stops to ask for a password (<c>GIT_TERMINAL_PROMPT=0</c>), and a call past its time is killed
-/// with what it started.</summary>
-public static class GitRunner
+/// <summary>The one timeout and retry policy for git (WOR-0490, DAR-0002): <see cref="Run"/> runs it once and waits at
+/// most <c>timeout</c>, <see cref="Read"/> runs a read once more when git never answered. It starts nothing itself: every
+/// call goes through an <see cref="IGit"/>, the real <see cref="ProcessGit"/> by default (<see cref="GitRunner"/>'s
+/// statics) or a fake a test hands in with <see cref="GitRunner.On"/>.</summary>
+public sealed class GitClient(IGit git)
 {
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
+    public IGit Git => git;
 
-    public static GitResult Run(string dir, params string[] args) => RunWithInput(dir, DefaultTimeout, null, args);
+    public GitResult Run(string dir, params string[] args) => RunWith(dir, GitRunner.DefaultTimeout, null, null, args);
 
-    public static GitResult Run(string dir, TimeSpan timeout, params string[] args) => RunWithInput(dir, timeout, null, args);
+    public GitResult Run(string dir, TimeSpan timeout, params string[] args) => RunWith(dir, timeout, null, null, args);
 
-    /// <summary>git <paramref name="args"/> in <paramref name="dir"/>, with <paramref name="input"/> written to its stdin
-    /// when given (closed at once otherwise, so a command that reads it never waits).</summary>
-    public static GitResult RunWithInput(string dir, TimeSpan timeout, string? input, params string[] args) =>
-        RunWith(dir, timeout, null, input, args);
+    public GitResult RunWithInput(string dir, TimeSpan timeout, string? input, params string[] args) => RunWith(dir, timeout, null, input, args);
 
-    /// <summary>As <see cref="RunWithInput"/>, with <paramref name="env"/> set for this call only (a token a credential
-    /// helper reads, say).</summary>
-    /// <summary>For the tests (WOR-0325): while set, every git process started on this thread through here or
-    /// <see cref="CardTravel"/> adds its arguments, so a test can count what a call starts.</summary>
-    [ThreadStatic] internal static List<string[]>? Started;
+    /// <summary>git <paramref name="args"/> in <paramref name="dir"/>, <paramref name="input"/> on its stdin when given,
+    /// <paramref name="env"/> set for this call only (a token a credential helper reads, say).</summary>
+    public GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args) =>
+        Bytes(dir, timeout, env, input, args).ToResult();
 
-    internal static void Note(IEnumerable<string> args) => Started?.Add([.. args]);
+    /// <summary>As <see cref="RunWith"/>, with standard output as the bytes git wrote (a blob).</summary>
+    public GitOutput Bytes(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
+    {
+        GitRunner.Note(args);
+        return git.Run(dir, args, timeout, env, input);
+    }
 
-    /// <summary>For the tests (WOR-0371): while set, every git process started on this thread through
-    /// <see cref="RunWith"/> adds its id and start time, so a test can see whether one is still running.</summary>
-    [ThreadStatic] internal static List<(int Pid, DateTime Start, string[] Args)>? Processes;
-
-    /// <summary>How long after a git that <see cref="GitResult.DidNotRun"/> a <see cref="Read"/> runs it once more.</summary>
-    public static readonly TimeSpan ReadRetry = TimeSpan.FromSeconds(1);
-
-    /// <summary>A git call that only reads (log, status, rev-parse…), run once more <see cref="ReadRetry"/> later when the
-    /// first <see cref="GitResult.DidNotRun"/> (WOR-0383): a git held by Windows' "unable to start correctly" box answered
-    /// nothing, so Home showed no commits and a status no branch. Never for a call that changes anything.</summary>
+    /// <summary>A git call that only reads (log, status, rev-parse…), run once more <see cref="GitRunner.ReadRetry"/> later
+    /// when the first <see cref="GitResult.DidNotRun"/> (WOR-0383): a git held by Windows' "unable to start correctly" box
+    /// answered nothing, so Home showed no commits and a status no branch. Never for a call that changes anything.</summary>
     /// <remarks>A start Windows refused for want of memory (<see cref="StartFailure"/>, WOR-0395: at 95% commit 13 of 250
     /// git starts at once were) is tried again after each of <see cref="StartFailure.Pauses"/> too, since a commit spike
     /// can outlast one second; a git that ran past its time is tried once, as before.</remarks>
-    public static GitResult Read(string dir, TimeSpan timeout, params string[] args)
+    public GitResult Read(string dir, TimeSpan timeout, params string[] args)
     {
-        var r = Run(dir, Wait(timeout), args);
+        var r = Run(dir, timeout, args);
         if (!r.DidNotRun) return r;
         if (r.TimedOut)
         {
-            Thread.Sleep(ReadRetry);
-            return Run(dir, Wait(timeout), args);
+            Thread.Sleep(GitRunner.ReadRetry);
+            return Run(dir, timeout, args);
         }
         foreach (var pause in StartFailure.Pauses)
         {
             Thread.Sleep(pause);
-            r = Run(dir, Wait(timeout), args);
+            r = Run(dir, timeout, args);
             if (!r.DidNotRun) break;
         }
         return r;
     }
+}
 
-    sealed record GitStandIn(string Path, TimeSpan? Wait);
-    static readonly AsyncLocal<GitStandIn?> StandIn = new();
+/// <summary>The real git through <see cref="GitClient"/>, as the statics every feature calls (DAR-0002): what Repo (its
+/// reads and its push) and LiveCopy each had a copy of. A feature a test must fake takes an <see cref="IGit"/> and asks
+/// <see cref="On"/>; nothing here is swapped by a test.</summary>
+public static class GitRunner
+{
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
-    /// <summary>For the tests: every git started through here in this async flow is <paramref name="path"/> instead (a fake
-    /// that hangs or dies on cue), ended after <paramref name="wait"/> when given, until disposed. Tests beside it don't
-    /// see it.</summary>
-    public static IDisposable UseGit(string path, TimeSpan? wait = null)
-    {
-        var before = StandIn.Value;
-        StandIn.Value = new GitStandIn(path, wait);
-        return new PutBack(() => StandIn.Value = before);
-    }
+    /// <summary>How long after a git that <see cref="GitResult.DidNotRun"/> a <see cref="Read"/> runs it once more.</summary>
+    public static readonly TimeSpan ReadRetry = TimeSpan.FromSeconds(1);
 
-    sealed class PutBack(Action undo) : IDisposable
-    {
-        public void Dispose() => undo();
-    }
+    static readonly GitClient Real = new(ProcessGit.Shared);
 
-    static TimeSpan Wait(TimeSpan timeout) => StandIn.Value?.Wait ?? timeout;
+    /// <summary>The client over <paramref name="git"/>; the real one for null.</summary>
+    public static GitClient On(IGit? git) => git is null || git == ProcessGit.Shared ? Real : new GitClient(git);
 
-    public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
-    {
-        Note(args);
-        var psi = new ProcessStartInfo(StandIn.Value?.Path ?? "git")
-        {
-            WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-            UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        foreach (var (k, v) in env ?? new Dictionary<string, string>()) psi.Environment[k] = v;
-        try
-        {
-            using var p = Process.Start(psi)!;
-            Processes?.Add((p.Id, p.StartTime, args));
-            var (output, error) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
-            try
-            {
-                if (input is not null) p.StandardInput.Write(input);
-                p.StandardInput.Close();
-            }
-            catch (IOException) { } // git ended without reading it; its exit code says why
-            if (!p.WaitForExit(timeout))
-            {
-                try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return new GitResult(-1, "", $"git {string.Join(' ', args)} took over {Describe(timeout)}", TimedOut: true);
-            }
-            p.WaitForExit(); // the streams' last lines
-            return new GitResult(p.ExitCode, output.Result, error.Result);
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
-        {
-            return new GitResult(-1, "", e.Message); // no git on PATH, or a folder that isn't there
-        }
-    }
+    public static GitResult Run(string dir, params string[] args) => Real.Run(dir, args);
 
-    static string Describe(TimeSpan t) =>
-        t.TotalSeconds < 120 ? $"{t.TotalSeconds:0} seconds" : $"{t.TotalMinutes:0} minutes";
+    public static GitResult Run(string dir, TimeSpan timeout, params string[] args) => Real.Run(dir, timeout, args);
+
+    public static GitResult RunWithInput(string dir, TimeSpan timeout, string? input, params string[] args) => Real.RunWithInput(dir, timeout, input, args);
+
+    public static GitResult RunWith(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args) =>
+        Real.RunWith(dir, timeout, env, input, args);
+
+    public static GitResult Read(string dir, TimeSpan timeout, params string[] args) => Real.Read(dir, timeout, args);
+
+    /// <summary>For the tests (WOR-0325): while set, every git started on this thread through a <see cref="GitClient"/>
+    /// adds its arguments, so a test can count what a call starts.</summary>
+    [ThreadStatic] internal static List<string[]>? Started;
+
+    internal static void Note(IEnumerable<string> args) => Started?.Add([.. args]);
+
+    /// <summary>For the tests (WOR-0371): while set, every git process <see cref="ProcessGit"/> starts on this thread adds
+    /// its id and start time, so a test can see whether one is still running.</summary>
+    [ThreadStatic] internal static List<(int Pid, DateTime Start, string[] Args)>? Processes;
 }

@@ -267,17 +267,8 @@ public static class InstalledCopy
     /// unknown there, no git).</summary>
     public static bool? Contains(string repo, string tip, string commit)
     {
-        try
-        {
-            var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var a in new[] { "merge-base", "--is-ancestor", commit, tip }) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi);
-            if (p is null) return null;
-            p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
-            if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch (Exception) { } return null; }
-            return p.ExitCode switch { 0 => true, 1 => false, _ => null };
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { return null; }
+        var r = GitRunner.Run(repo, TimeSpan.FromSeconds(10), "merge-base", "--is-ancestor", commit, tip);
+        if (r.TimedOut) return null;
+        return r.Code switch { 0 => true, 1 => false, _ => null };
     }
 }

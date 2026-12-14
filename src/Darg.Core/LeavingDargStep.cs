@@ -122,20 +122,9 @@ public static class LeavingDargStep
     /// said on stderr then stdout; -1 when it took over 30 seconds or there is no git.</summary>
     static (int Code, string Output) Git(string folder, params string[] args)
     {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, error) = Pipes.ReadBoth(p, "git"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(TimeSpan.FromSeconds(30))) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, "git took too long"); }
-            return (p.ExitCode, p.ExitCode == 0 ? output.Result : error.Result + output.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return (-1, "git isn't installed or isn't on PATH"); }
+        var r = GitRunner.Run(folder, TimeSpan.FromSeconds(30), args);
+        if (r.TimedOut) return (-1, "git took too long");
+        if (r.Code == -1) return (-1, r.Error);
+        return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
     }
 }
