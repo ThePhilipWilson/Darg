@@ -52,19 +52,19 @@ public class SystemRunningProcessContract : RunningProcessContract
     [Fact]
     public void The_variables_asked_for_reach_the_program_and_a_null_removes_one()
     {
-        var env = new Dictionary<string, string?> { ["DARG_TEST_SET_0496"] = "yes", ["DARG_TEST_GONE_0496"] = null };
-        Environment.SetEnvironmentVariable("DARG_TEST_GONE_0496", "inherited");
+        var env = new Dictionary<string, string?> { ["ZZ_TEST_SET_0496"] = "yes", ["ZZ_TEST_GONE_0496"] = null };
+        Environment.SetEnvironmentVariable("ZZ_TEST_GONE_0496", "inherited");
         try
         {
             var spec = OperatingSystem.IsWindows()
-                ? new ProcessSpec("cmd.exe", ["/d", "/c", "echo %DARG_TEST_SET_0496%/%DARG_TEST_GONE_0496%"], Env: env)
-                : new ProcessSpec("/bin/sh", ["-c", "echo $DARG_TEST_SET_0496/$DARG_TEST_GONE_0496"], Env: env);
+                ? new ProcessSpec("cmd.exe", ["/d", "/c", "echo %ZZ_TEST_SET_0496%/%ZZ_TEST_GONE_0496%"], Env: env)
+                : new ProcessSpec("/bin/sh", ["-c", "echo $ZZ_TEST_SET_0496/$ZZ_TEST_GONE_0496"], Env: env);
             using var p = Make().Start(spec);
             var output = p.Output.ReadToEnd().Trim();
             Assert.True(p.WaitForExit(20000));
-            Assert.Equal(OperatingSystem.IsWindows() ? "yes/%DARG_TEST_GONE_0496%" : "yes/", output);
+            Assert.Equal(OperatingSystem.IsWindows() ? "yes/%ZZ_TEST_GONE_0496%" : "yes/", output);
         }
-        finally { Environment.SetEnvironmentVariable("DARG_TEST_GONE_0496", null); }
+        finally { Environment.SetEnvironmentVariable("ZZ_TEST_GONE_0496", null); }
     }
 
     [Fact] public void A_running_process_has_a_name() => Assert.NotNull(Make().NameOf(Environment.ProcessId));
