@@ -44,8 +44,40 @@ public class ShellsTests
     [Fact]
     public void ThisMachineHasAShellAndPickFallsBackToIt()
     {
-        var all = Shells.Detect();
+        // wsl.exe, where there is one, is asked through the starter: here it lists no distros and ends
+        var starter = new FakeProcessStarter { Script = p => p.Exit(0) };
+        var all = Shells.Detect(starter);
         Assert.NotEmpty(all);
-        Assert.Equal(all[0].Name, Shells.Pick("no such shell").Name);
+        Assert.Equal(all[0].Name, Shells.Pick(all, "no such shell").Name);
+    }
+
+    [Fact]
+    public void Wsl_distros_come_from_what_the_starter_says_wsl_listed()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
+        var starter = new FakeProcessStarter { Script = p => { p.Say("Ubuntu"); p.Say("docker-desktop"); p.Exit(0); } };
+        var all = Shells.Detect(starter);
+        Assert.Contains(all, s => s.Name == "Ubuntu (WSL)");
+        Assert.DoesNotContain(all, s => s.Name.StartsWith("docker-desktop"));
+        var wsl = Assert.Single(starter.Started);
+        Assert.Equal(["--list", "--quiet"], wsl.Spec.Args);
+        Assert.Equal(System.Text.Encoding.Unicode, wsl.Spec.OutputEncoding);
+    }
+
+    [Fact]
+    public void A_wsl_that_cannot_start_lists_no_distros()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
+        var starter = new FakeProcessStarter { StartFails = new System.ComponentModel.Win32Exception("no wsl") };
+        Assert.DoesNotContain(Shells.Detect(starter), s => s.Name.EndsWith("(WSL)"));
+    }
+
+    [Fact]
+    public void A_wsl_that_never_answers_is_killed_after_three_seconds_and_lists_no_distros()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
+        var starter = new FakeProcessStarter(); // never says anything, never ends
+        Assert.DoesNotContain(Shells.Detect(starter), s => s.Name.EndsWith("(WSL)"));
+        Assert.True(Assert.Single(starter.Started).Killed);
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using Darg.Core;
 using System.Runtime.InteropServices;
 
 namespace Darg.Desktop;
@@ -17,7 +17,7 @@ static class CloseWitness
     }
 
     /// <summary>The program whose window is in front, as "Darg" for this one, else its exe name and id; null if unknown.</summary>
-    public static string? Front()
+    public static string? Front(IProcessStarter processes)
     {
         if (!OperatingSystem.IsWindows()) return null;
         try
@@ -26,8 +26,7 @@ static class CloseWitness
             if (w == IntPtr.Zero) return "no window";
             GetWindowThreadProcessId(w, out var pid);
             if (pid == Environment.ProcessId) return "Darg";
-            using var p = Process.GetProcessById((int)pid);
-            return $"{p.ProcessName} {pid}";
+            return processes.NameOf((int)pid) is { } name ? $"{name} {pid}" : null;
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or ArgumentException or InvalidOperationException) { return null; }
     }

@@ -110,7 +110,7 @@ public sealed class InstalledRebuildTests : IDisposable
             Assert.Equal(InstalledRebuild.Outcome.Busy, r.Outcome);
             Assert.Equal(0, _builds);
             // the installed copy's own ⟳ Update builds under the same lock
-            Assert.Contains("Another build of this copy is running", await Updater.Build(_repo, _install));
+            Assert.Contains("Another build of this copy is running", await Updater.Build(new FakeProcessStarter(), _repo, _install));
         }
         var after = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, after.Outcome);

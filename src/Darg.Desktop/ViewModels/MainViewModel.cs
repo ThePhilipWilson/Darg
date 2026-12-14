@@ -36,6 +36,7 @@ public partial class MainViewModel : ObservableObject
     public IShellOpen Shell { get; }
     public IProcessStarter Processes { get; }
     readonly IToasts _toasts;
+    readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
 
     static string MigrateSettings()
     {
@@ -46,6 +47,7 @@ public partial class MainViewModel : ObservableObject
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
+        _shells = new(() => Shells.Detect(seams.Processes));
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
         // save would split them without a word
         var settings = "";
@@ -87,6 +89,7 @@ public partial class MainViewModel : ObservableObject
         OpenWhereLast(); // the project and section open last, on this machine or the other (PER-0005)
         if (ArtifactHost.Server is { } artifacts)
         {
+            artifacts.Runs = new PluginRunner(Processes);
             _reply = r => Avalonia.Threading.Dispatcher.UIThread.Post(() => FromArtifact(r));
             artifacts.Reply += _reply;
             artifacts.ListAgents = () => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ListAgents()).GetTask();
@@ -127,6 +130,7 @@ public partial class MainViewModel : ObservableObject
         CardRenumber.Renumbered -= _renumbered;
         if (ArtifactHost.Server is { } artifacts)
         {
+            artifacts.Runs = new PluginRunner(new NoProcessStarter()); // lets go of this window's starter
             artifacts.Reply -= _reply;
             if (artifacts.ListAgents?.Target == this) artifacts.ListAgents = null;
             if (artifacts.Refuse?.Target == this) artifacts.Refuse = null;
@@ -307,7 +311,7 @@ public partial class MainViewModel : ObservableObject
     /// Darg closed wait for the person (WOR-0284).</param>
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(p, Shell, consoles, opening);
+        var vm = new ProjectViewModel(p, Shell, Processes, _shells, consoles, opening);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
         vm.CardMaking.After = () => Sync.AfterCard(vm.Config.Id);
@@ -1003,7 +1007,7 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(ProjectConfig config, IShellOpen shell, ConsolesViewModel? consoles = null, bool opening = false)
+    public ProjectViewModel(ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, ConsolesViewModel? consoles = null, bool opening = false)
     {
         Config = config;
         Shell = shell;
@@ -1035,7 +1039,7 @@ public partial class ProjectViewModel : ObservableObject
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder));
         }
-        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config);
+        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells);
         var (plugins, problems) = PluginStore.For(config);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell)).ToList();
         PluginProblems = problems;
@@ -1072,7 +1076,7 @@ public partial class ProjectViewModel : ObservableObject
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config);
         if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell);
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell, processes);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background
         _ = Home.Load();

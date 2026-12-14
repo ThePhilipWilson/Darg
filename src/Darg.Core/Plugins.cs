@@ -82,7 +82,7 @@ public sealed class PluginJob
 {
     readonly List<string> _lines = [];
     readonly StringBuilder _errors = new();
-    internal Process? Process;
+    internal IRunningProcess? Process;
     public string Id { get; } = Guid.NewGuid().ToString("N")[..12];
     public string Plugin { get; init; } = "";
     public DateTime Ended { get; private set; } = DateTime.MaxValue;
@@ -107,7 +107,7 @@ public sealed class PluginJob
 
 /// <summary>Runs plugins' commands for their pages: each call starts the command with the page's arguments in the plugin's
 /// folder (UTF-8 in and out, no window). Processes Darg starts end with it (its job), and Stop ends one sooner.</summary>
-public sealed class PluginRunner
+public sealed class PluginRunner(IProcessStarter starter)
 {
     readonly ConcurrentDictionary<string, PluginJob> _jobs = new();
     /// <summary>How long an ended job's output is kept for its page to read.</summary>
@@ -121,28 +121,22 @@ public sealed class PluginRunner
         var local = Path.Combine(plugin.Folder, exe);
         if (File.Exists(local)) exe = local;
         else if (OperatingSystem.IsWindows() && File.Exists(local + ".exe")) exe = local + ".exe";
-        var info = new ProcessStartInfo(exe)
-        {
-            WorkingDirectory = plugin.Folder, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var a in command.Skip(1).Concat(args)) info.ArgumentList.Add(a);
         // as if typed in the plugin's folder: Claude Code's shells set this, and then cmd won't run a script sitting there
-        info.Environment.Remove("NoDefaultCurrentDirectoryInExePath");
+        var spec = new ProcessSpec(exe, [.. command.Skip(1), .. args], WorkingFolder: plugin.Folder, Stdin: true,
+            Env: new Dictionary<string, string?> { ["NoDefaultCurrentDirectoryInExePath"] = null });
         var job = new PluginJob { Plugin = plugin.Id };
-        var p = new Process { StartInfo = info, EnableRaisingEvents = true };
-        try { p.Start(); }
+        IRunningProcess p;
+        try { p = starter.Start(spec); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             throw new InvalidOperationException($"{plugin.Name} couldn't start {command[0]}: {e.Message}");
         }
         job.Process = p;
         _jobs[job.Id] = job;
-        p.StandardInput.Close();
+        p.Input.Close();
         // WOR-0331: read on threads of their own, not the pool's (see Pipes)
-        var output = Pipes.ReadLines(p.StandardOutput, l => job.Line(l), "plugin out");
-        var errors = Pipes.ReadLines(p.StandardError, l => job.Error(l), "plugin err");
+        var output = Pipes.ReadLines(p.Output, l => job.Line(l), "plugin out");
+        var errors = Pipes.ReadLines(p.Error, l => job.Error(l), "plugin err");
         _ = Task.Run(async () =>
         {
             await p.WaitForExitAsync();
@@ -159,7 +153,7 @@ public sealed class PluginRunner
     public bool Stop(string id)
     {
         if (Find(id) is not { Process: { } p } job || job.Done) return false;
-        try { p.Kill(entireProcessTree: true); return true; } catch (Exception) { return false; }
+        p.Kill(entireTree: true); return true;
     }
 
     void Forget()

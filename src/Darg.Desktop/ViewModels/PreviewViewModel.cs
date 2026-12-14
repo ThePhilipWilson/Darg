@@ -8,7 +8,7 @@ namespace Darg.Desktop.ViewModels;
 
 /// <summary>The project's site, live: the dev server started (or found already running) and its pages
 /// shown in a browser inside Darg. Edits the server hot-reloads show as they land.</summary>
-public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell) : ObservableObject
+public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes) : ObservableObject
 {
     public PreviewConfig Config { get; } = config;
     DevServer? _server;
@@ -41,7 +41,7 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell) : 
         _server?.Dispose();
         Log = "";
         Status = $"Starting: {Config.Command}";
-        try { _server = new DevServer(Config.Command!, Config.Cwd ?? Environment.CurrentDirectory); }
+        try { _server = new DevServer(processes, Config.Command!, Config.Cwd ?? Environment.CurrentDirectory); }
         catch (Exception e) { Status = $"Couldn't start {Config.Command}: {e.Message}"; ShowLog = true; return; }
         var server = _server;
         ServerRunning = true;

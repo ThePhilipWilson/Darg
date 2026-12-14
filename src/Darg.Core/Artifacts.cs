@@ -184,8 +184,8 @@ public sealed class ArtifactServer : IDisposable
     public Func<string, string, PluginInfo?>? FindPlugin { get; set; }
     /// <summary>Set by the app: the theme's colours by key, handed to plugin pages as <c>darg.theme</c> and <c>--darg-Key</c> CSS variables.</summary>
     public Func<IReadOnlyDictionary<string, string>>? Theme { get; set; }
-    /// <summary>The plugin commands pages have started.</summary>
-    public PluginRunner Runs { get; } = new();
+    /// <summary>The plugin commands pages have started. The app gives it the starter it runs them with; until then none can start.</summary>
+    public PluginRunner Runs { get; set; } = new(new NoProcessStarter());
 
     /// <summary>The address a project's plugin page is shown at.</summary>
     public string PluginUrl(string project, PluginInfo p) =>

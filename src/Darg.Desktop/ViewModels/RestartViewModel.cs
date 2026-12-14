@@ -196,7 +196,7 @@ public partial class RestartViewModel : ObservableObject
         Rebuilding = true;
         try
         {
-            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), r.Log, r.InUse, r.Build));
+            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), r.Log, r.InUse, r.Build, processes: _processes));
             LastLook = result;
             if (result.Outcome == InstalledRebuild.Outcome.Rebuilt) LastRebuilt = result;
         }
@@ -250,7 +250,7 @@ public partial class RestartViewModel : ObservableObject
         string? error;
         try
         {
-            error = await Updater.Build(Source, _install,
+            error = await Updater.Build(_processes, Source, _install,
                 line => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Building) Status = line; }));
         }
         catch (Exception e) { error = e.Message; }

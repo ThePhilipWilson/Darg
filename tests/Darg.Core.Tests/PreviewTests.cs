@@ -50,7 +50,7 @@ public sealed class DevServerTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // like npm: a shell that starts another shell that starts the long-running thing
-        using var s = new DevServer("echo   Local  http://localhost:65000/ && cmd /c ping -n 60 127.0.0.1 >nul", Path.GetTempPath());
+        using var s = new DevServer(new Darg.Core.Platform.Adapters.SystemProcessStarter(), "echo   Local  http://localhost:65000/ && cmd /c ping -n 60 127.0.0.1 >nul", Path.GetTempPath());
         var found = new TaskCompletionSource<string>();
         s.UrlFound += u => found.TrySetResult(u);
         Assert.Same(found.Task, await Task.WhenAny(found.Task, Task.Delay(10000)));

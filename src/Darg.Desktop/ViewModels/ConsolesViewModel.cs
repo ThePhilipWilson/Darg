@@ -17,7 +17,7 @@ public partial class ConsolesViewModel : ObservableObject
     public event Action<ConsoleTab>? Closing;
 
     /// <summary>Every shell installed here, for the ▾ menu beside + Shell.</summary>
-    public IReadOnlyList<ShellChoice> ShellChoices => _choices ??= Shells.Available().Select(sh => new ShellChoice(this, sh)).ToList();
+    public IReadOnlyList<ShellChoice> ShellChoices => _choices ??= _shells.Value.Select(sh => new ShellChoice(this, sh)).ToList();
     IReadOnlyList<ShellChoice>? _choices;
 
     /// <summary>What + Shell opens: the shell last picked from the menu (kept in instance.json, so every
@@ -25,8 +25,12 @@ public partial class ConsolesViewModel : ObservableObject
     [ObservableProperty] public partial string DefaultShell { get; set; } = "";
     public string NewShellTip => DefaultShell.Length == 0 ? "Open a console" : $"Open a {DefaultShell} console (▾ for another shell)";
 
-    public ConsolesViewModel(ProjectConfig project)
+    readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
+
+    /// <param name="shells">The shells installed here, found once for the whole app (WSL's distro list takes a moment to ask for).</param>
+    public ConsolesViewModel(ProjectConfig project, Lazy<IReadOnlyList<ShellInfo>> shells)
     {
+        _shells = shells;
         _project = project;
         SelectedRepo = RepoChoices.FirstOrDefault();
         // only this OS's commands and those for every OS: one written for the other machine's shell would fail here (PRO-0011)
@@ -34,7 +38,7 @@ public partial class ConsolesViewModel : ObservableObject
         // WSL's distro list is slow to ask for: have the shells ready before the section opens
         _ = Task.Run(() =>
         {
-            var name = Shells.Pick(SavedDefault()).Name;
+            var name = Shells.Pick(_shells.Value, SavedDefault()).Name;
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (DefaultShell.Length == 0) DefaultShell = name; });
         });
     }
@@ -47,7 +51,7 @@ public partial class ConsolesViewModel : ObservableObject
     public void EnsureOne() { if (Tabs.Count == 0) NewShell(); }
 
     [RelayCommand]
-    void NewShell() => OpenShell(Shells.Pick(SavedDefault()));
+    void NewShell() => OpenShell(Shells.Pick(_shells.Value, SavedDefault()));
 
     string? SavedDefault()
     {
@@ -89,7 +93,7 @@ public partial class ConsolesViewModel : ObservableObject
         var cwd = c.Cwd is { Length: > 0 } d ? (Path.IsPathRooted(d) ? d : Path.Combine(_project.WorkingFolder(), d)) : _project.WorkingFolder();
         // saved commands always run in the platform's usual shell (PowerShell on Windows), the one they were
         // written for, whatever + Shell opens; the shell stays open afterwards, so the output can be read
-        var sh = Shells.Available()[0];
+        var sh = _shells.Value[0];
         Open(new ConsoleTab(this, c.Name, cwd, sh.Path, sh.RunArgs(c.Command)));
     }
 

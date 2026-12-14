@@ -92,55 +92,50 @@ public static class Updater
         OperatingSystem.IsWindows() ? "win-x64" : OperatingSystem.IsMacOS() ? "osx-arm64" : "linux-x64";
 
     /// <summary>The same publish tools/publish.ps1 runs, into <paramref name="output"/>.</summary>
-    public static ProcessStartInfo PublishCommand(string repo, string output)
+    public static ProcessSpec PublishCommand(string repo, string output)
     {
-        var psi = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = repo,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false, CreateNoWindow = true,
-        };
-        foreach (var a in new[] { "publish", Path.Combine(repo, "src", "Darg.Desktop"), "-c", "Release", "-r", RuntimeId,
-                     "--self-contained", "false", "-o", output, "-v", "q", "--nologo" })
-            psi.ArgumentList.Add(a);
+        string[] args = ["publish", Path.Combine(repo, "src", "Darg.Desktop"), "-c", "Release", "-r", RuntimeId,
+            "--self-contained", "false", "-o", output, "-v", "q", "--nologo"];
+        Dictionary<string, string?>? env = null;
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NUGET_PACKAGES")) && Directory.Exists(@"D:\nuget\packages"))
-            psi.Environment["NUGET_PACKAGES"] = @"D:\nuget\packages"; // C: is small; the cache lives on D:
-        return psi;
+            env = new() { ["NUGET_PACKAGES"] = @"D:\nuget\packages" }; // C: is small; the cache lives on D:
+        return new ProcessSpec("dotnet", args, WorkingFolder: repo, Env: env);
     }
 
     /// <summary>Build the update into the staging folder. Returns null when it built, else what went wrong
     /// (the error lines, or the tail of the output).</summary>
-    public static async Task<string?> Build(string repo, string installFolder, Action<string>? progress = null, CancellationToken ct = default)
+    public static async Task<string?> Build(IProcessStarter starter, string repo, string installFolder, Action<string>? progress = null, CancellationToken ct = default)
     {
         // the live copy's scheduled rebuild of this install (WOR-0260) and tools/publish.ps1 hold the same lock
         using var held = InstalledRebuild.TryLock(installFolder);
         if (held is null)
             return "Another build of this copy is running (the live copy's scheduled rebuild, or tools/publish.ps1). Try again in a few minutes.";
-        return await BuildInto(repo, StagingFolder(installFolder), progress, ct);
+        return await BuildInto(starter, repo, StagingFolder(installFolder), progress, ct);
     }
 
     /// <summary>Publish <paramref name="repo"/> into <paramref name="staging"/> (emptied first) and stamp it. Null when it
     /// built, else what went wrong.</summary>
-    public static async Task<string?> BuildInto(string repo, string staging, Action<string>? progress = null, CancellationToken ct = default)
+    public static async Task<string?> BuildInto(IProcessStarter starter, string repo, string staging, Action<string>? progress = null, CancellationToken ct = default)
     {
         try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't clear {staging}: {e.Message}"; }
 
         var stamp = SourceStamp(repo); // before the build, so an edit made during it still counts as new
         var output = new List<string>();
-        using var p = new Process { StartInfo = PublishCommand(repo, staging) };
         void Line(string? l)
         {
             if (string.IsNullOrWhiteSpace(l)) return;
             lock (output) output.Add(l);
             progress?.Invoke(l.Trim());
         }
-        try { p.Start(); }
+        IRunningProcess p;
+        try { p = starter.Start(PublishCommand(repo, staging)); }
         catch (Exception e) { return $"Couldn't run dotnet: {e.Message}"; }
+        using var _ = p;
         // WOR-0331: read on threads of their own, as every child's pipes are (BeginOutputReadLine held pool threads)
-        var reads = Task.WhenAll(Pipes.ReadLines(p.StandardOutput, Line, "publish out"), Pipes.ReadLines(p.StandardError, Line, "publish err"));
+        var reads = Task.WhenAll(Pipes.ReadLines(p.Output, Line, "publish out"), Pipes.ReadLines(p.Error, Line, "publish err"));
         try { await p.WaitForExitAsync(ct); await reads; }
-        catch (OperationCanceledException) { try { p.Kill(entireProcessTree: true); } catch (Exception) { } throw; }
+        catch (OperationCanceledException) { p.Kill(entireTree: true); throw; }
         if (p.ExitCode == 0 && File.Exists(Path.Combine(staging, ExeName)))
         {
             try { WriteStamp(staging, stamp); } catch (IOException) { }

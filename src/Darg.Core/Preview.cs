@@ -90,8 +90,8 @@ public static partial class Preview
 /// it ends the whole tree (npm starts node, which may start more).</summary>
 public sealed class DevServer : IDisposable
 {
-    readonly Process _process;
-    readonly ChildProcesses.ProcessGroup _group;
+    readonly IRunningProcess _process;
+    readonly IDisposable _group;
     readonly StringBuilder _log = new();
     public string? Url { get; private set; }
     public event Action<string>? Line;
@@ -102,28 +102,22 @@ public sealed class DevServer : IDisposable
     internal int ProcessId => _process.Id;
     public string Log { get { lock (_log) return _log.ToString(); } }
 
-    public DevServer(string command, string cwd)
+    public DevServer(IProcessStarter starter, string command, string cwd)
     {
-        var psi = OperatingSystem.IsWindows()
-            ? new ProcessStartInfo("cmd.exe") { ArgumentList = { "/d", "/s", "/c", command } }
-            : new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", command } };
-        psi.WorkingDirectory = cwd;
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        psi.RedirectStandardOutput = psi.RedirectStandardError = true;
-        psi.RedirectStandardInput = true; // a server that reads keys (Vite's "press h") gets no console
-        psi.StandardOutputEncoding = psi.StandardErrorEncoding = Encoding.UTF8;
-        psi.Environment["BROWSER"] = "none";   // the preview is here; no browser tab as well
-        psi.Environment["FORCE_COLOR"] = "0";
-        psi.Environment["NO_COLOR"] = "1";
-        _process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        _process.Exited += (_, _) => Exited?.Invoke(_process.ExitCode);
-        _process.Start();
-        _group = ChildProcesses.Group(_process); // straight away, before cmd gets to start npm, so all of it is caught
+        var (program, args) = OperatingSystem.IsWindows() ? ("cmd.exe", new[] { "/d", "/s", "/c", command }) : ("/bin/sh", ["-c", command]);
+        _process = starter.Start(new ProcessSpec(program, args, WorkingFolder: cwd, Stdin: true, // a server that reads keys (Vite's "press h") gets no console
+            Env: new Dictionary<string, string?>
+            {
+                ["BROWSER"] = "none",   // the preview is here; no browser tab as well
+                ["FORCE_COLOR"] = "0",
+                ["NO_COLOR"] = "1",
+            }));
+        _process.Exited += code => Exited?.Invoke(code);
+        _group = _process.EndWithTree(); // straight away, before cmd gets to start npm, so all of it is caught
         // WOR-0331: read on threads of their own; BeginOutputReadLine's reads on a synchronous pipe held two pool threads
         // for the server's whole life
-        Pipes.ReadLines(_process.StandardOutput, OnLine, "dev server out");
-        Pipes.ReadLines(_process.StandardError, OnLine, "dev server err");
+        Pipes.ReadLines(_process.Output, OnLine, "dev server out");
+        Pipes.ReadLines(_process.Error, OnLine, "dev server err");
     }
 
     void OnLine(string? line)

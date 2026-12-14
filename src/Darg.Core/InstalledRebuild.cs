@@ -90,7 +90,7 @@ public static class InstalledRebuild
     /// for the tests. Never throws; every outcome is written to <paramref name="log"/> when given.</summary>
     public static async Task<Result> Run(string? install, string? log = null, Func<string, bool>? inUse = null,
         Func<string, string, Action<string>?, CancellationToken, Task<string?>>? build = null,
-        Action<string>? progress = null, CancellationToken ct = default)
+        Action<string>? progress = null, CancellationToken ct = default, IProcessStarter? processes = null)
     {
         Result Done(Outcome o, string text)
         {
@@ -99,7 +99,7 @@ public static class InstalledRebuild
             return r;
         }
         inUse ??= InUse;
-        build ??= Updater.BuildInto;
+        build ??= (r, s, p, c) => Updater.BuildInto(processes ?? throw new ArgumentException("a starter or a build is needed", nameof(processes)), r, s, p, c);
         if (install is null || Updater.SourceRepo(install) is not { } repo)
             return Done(Outcome.NoInstall, install is null ? "no installed copy found" : $"{install} has no source.txt naming a repo");
         try

@@ -58,7 +58,7 @@ public class PluginsTests : IDisposable
         var folder = Plugin("echo", """{"name": "Echo", "command": "cmd /c run.cmd"}""");
         File.WriteAllText(Path.Combine(folder, "run.cmd"),
             "@echo off\r\nif \"%1\"==\"wait\" (echo waiting & waitfor /t 30 %2 >nul 2>&1 & exit /b 0)\r\necho first %1\r\necho second %2\r\necho oops 1>&2\r\nexit /b 3\r\n");
-        var runner = new PluginRunner();
+        var runner = new PluginRunner(new Darg.Core.Platform.Adapters.SystemProcessStarter()); // the one end-to-end run on real processes
         var plugin = PluginStore.Load(folder);
 
         var job = runner.Start(plugin, ["a", "b c"]);
@@ -85,7 +85,7 @@ public class PluginsTests : IDisposable
     [Fact]
     public void A_plugin_without_a_command_or_with_one_that_isnt_there_says_so()
     {
-        var runner = new PluginRunner();
+        var runner = new PluginRunner(new FakeProcessStarter { StartFails = new System.ComponentModel.Win32Exception("not found") });
         var pageOnly = PluginStore.Load(Plugin("page", """{"name": "Page"}"""));
         Assert.Contains("has no command", Assert.Throws<InvalidOperationException>(() => runner.Start(pageOnly, [])).Message);
         var missing = PluginStore.Load(Plugin("gone", """{"name": "Gone", "command": "no-such-program-here.exe"}"""));

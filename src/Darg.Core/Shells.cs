@@ -25,18 +25,13 @@ public sealed record ShellInfo(string Name, string Path, IReadOnlyList<string> A
 /// <summary>The shells installed on this machine, the platform's usual one first.</summary>
 public static class Shells
 {
-    static readonly Lazy<IReadOnlyList<ShellInfo>> Found = new(Detect);
-
-    /// <summary>Found once per run (WSL's distro list takes a moment to ask for).</summary>
-    public static IReadOnlyList<ShellInfo> Available() => Found.Value;
-
     /// <summary>The shell called <paramref name="name"/>, else the first one found.</summary>
-    public static ShellInfo Pick(string? name) =>
-        Available().FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? Available()[0];
+    public static ShellInfo Pick(IReadOnlyList<ShellInfo> available, string? name) =>
+        available.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? available[0];
 
-    public static IReadOnlyList<ShellInfo> Detect() => OperatingSystem.IsWindows() ? Windows() : Unix();
+    public static IReadOnlyList<ShellInfo> Detect(IProcessStarter starter) => OperatingSystem.IsWindows() ? Windows(starter) : Unix();
 
-    static List<ShellInfo> Windows()
+    static List<ShellInfo> Windows(IProcessStarter starter)
     {
         var list = new List<ShellInfo>();
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
@@ -48,7 +43,7 @@ public static class Shells
         if (GitBash(pf) is { } bash) list.Add(new("Git Bash", bash, ["--login", "-i"]));
         list.Add(new("Command Prompt", Existing(System.IO.Path.Combine(sys, "cmd.exe")) ?? "cmd.exe", []));
         if (Existing(System.IO.Path.Combine(sys, "wsl.exe")) is { } wsl)
-            foreach (var d in WslDistros(wsl)) list.Add(new($"{d} (WSL)", wsl, ["-d", d]));
+            foreach (var d in WslDistros(starter, wsl)) list.Add(new($"{d} (WSL)", wsl, ["-d", d]));
         return list;
     }
 
@@ -64,18 +59,13 @@ public static class Shells
     }
 
     /// <summary>WSL distros a person would open a shell in (Docker Desktop's own aren't).</summary>
-    static IEnumerable<string> WslDistros(string wsl)
+    static IEnumerable<string> WslDistros(IProcessStarter starter, string wsl)
     {
         try
         {
-            var psi = new ProcessStartInfo(wsl, "--list --quiet")
-            {
-                RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.Unicode, // wsl.exe writes UTF-16
-            };
-            using var p = Process.Start(psi)!;
-            var output = Pipes.ReadToEnd(p.StandardOutput, "wsl"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(3000)) { try { p.Kill(); } catch (InvalidOperationException) { } return []; }
+            using var p = starter.Start(new ProcessSpec(wsl, ["--list", "--quiet"], OutputEncoding: Encoding.Unicode)); // wsl.exe writes UTF-16
+            var output = Pipes.ReadToEnd(p.Output, "wsl"); // WOR-0331: on threads of their own, not the pool's
+            if (!p.WaitForExit(3000)) { p.Kill(entireTree: false); return []; }
             return ParseWslList(output.Result);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return []; }
