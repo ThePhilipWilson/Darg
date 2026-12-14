@@ -14,6 +14,9 @@ namespace Darg.Desktop.ViewModels;
 /// notes (after the first, a plain click picks too); picked notes can be made tickets in one go.</summary>
 public partial class NotesViewModel : ObservableObject
 {
+    /// <summary>What starts the claude of Haiku's ticket titles (WOR-0492); null: the real one.</summary>
+    public IAgentLauncher? Launcher { get; set; }
+
     /// <summary>A note's picture decoded to a width, or null when it has none or the file is missing or isn't an image.</summary>
     public static Bitmap? LoadPicture(string folder, string image, int width)
     {
@@ -412,7 +415,7 @@ public partial class NotesViewModel : ObservableObject
     /// <summary>Haiku retitles a card just made from a note, in the background (<see cref="TicketTitle"/>); the
     /// board and wall follow the file change. Then <see cref="Ticketed"/> hears of it.</summary>
     public void Retitle(string board, Card card, string noteText) =>
-        Ticketed?.Invoke(board, card.Id, TicketTitle.Retitle(board, card.Id, card.Title, noteText));
+        Ticketed?.Invoke(board, card.Id, TicketTitle.Retitle(board, card.Id, card.Title, noteText, launcher: Launcher));
 
     /// <summary>Set by the app: a ticket was made on this board, with the task retitling it (the board's story
     /// placement waits for that, WOR-0087).</summary>

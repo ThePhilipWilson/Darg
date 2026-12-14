@@ -47,9 +47,10 @@ public class DoneCardTests
     public async Task An_agent_at_work_when_its_card_reaches_done_is_left_to_finish_then_goes()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.ForCard(card.Id)!;
         await app.Until(() => agent.State == AgentState.Working, "the agent to start working");
@@ -71,9 +72,10 @@ public class DoneCardTests
         // WOR-0153: Run QA reloads the board as its agent's turn ends, which closes a QA agent that's done ("Session closed
         // by Darg"); the forget waiting for that turn then saw a closed agent, not a finished one, and it stayed listed
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var card = app.Card("check the logo", "QA Ready", "The logo.\n\n## How to check\n\nLook at the logo.\n");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         await app.Api("qa-all", new { project = "proj" });
         var qa = app.Agents.Agents.Single(a => a.CardId == card.Id && a.Purpose == AgentPurposes.Qa);
         await app.Until(() => qa.State == AgentState.Working, "the QA agent to start working");

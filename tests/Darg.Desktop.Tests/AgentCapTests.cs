@@ -13,7 +13,7 @@ public class AgentCapTests
     static CardViewModel Tile(DargApp app, string id) =>
         app.Board.Rows.SelectMany(r => r.Lists).SelectMany(l => l.Cards).First(c => c.Id == id);
 
-    static int Starts(DargApp app) => app.ClaudeCalls().Count(c => (string?)c["kind"] == "start");
+    
 
     [AvaloniaFact]
     public async Task Past_the_cap_new_agents_wait_and_start_in_order_as_others_stop()
@@ -24,7 +24,8 @@ public class AgentCapTests
         var c = app.Card("third card", "To Do", "Thin.");
         await app.Start();
         await app.Api("max-agents", new { project = "proj", max = 1 });
-        var first = app.HoldTurns(name: "first");
+        var claude = new MemoryClaude(app);
+        var first = claude.Hold();
 
         await app.Api("work-on", new { project = "proj", card = a.Id });
         await app.Api("work-on", new { project = "proj", card = b.Id });
@@ -37,7 +38,7 @@ public class AgentCapTests
         Assert.Equal("waiting to start · 1st in line", On(b.Id).StateText);
         Assert.Equal("waiting to start · 2nd in line", On(c.Id).StateText);
         Assert.Contains("most at once is 1", On(b.Id).Activity);
-        Assert.Equal(1, Starts(app)); // nothing of the waiting ones' runs yet
+        Assert.Equal(1, claude.Starts); // nothing of the waiting ones' runs yet
         // its card shows it waiting, and Work on isn't offered again
         app.Board.ReloadAll();
         await app.Until(() => Tile(app, b.Id).Agent?.IsPending == true, "the second card's tile to show its waiting agent");
@@ -52,18 +53,18 @@ public class AgentCapTests
         app.Shot("agents-waiting");
 
         // the first stops: the one asked for next starts, the last still waits
-        var second = app.HoldTurns(name: "second");
+        var second = claude.Hold();
         first.Release();
         await app.Until(() => app.Agents.Agents.FirstOrDefault(x => x.CardId == b.Id)?.State == AgentState.Working, "the second agent to start once the first stopped");
         Assert.True(On(c.Id).IsPending);
         Assert.Equal("waiting to start · 1st in line", On(c.Id).StateText);
-        await app.Until(() => app.Prompts().Any(p => p.Contains(b.Id)), "the second agent to be sent its card");
-        Assert.Equal(2, Starts(app));
-        Assert.DoesNotContain(app.Prompts(), p => p.Contains(c.Id));
+        await app.Until(() => claude.Prompts().Any(p => p.Contains(b.Id)), "the second agent to be sent its card");
+        Assert.Equal(2, claude.Starts);
+        Assert.DoesNotContain(claude.Prompts(), p => p.Contains(c.Id));
 
         second.Release();
-        await app.Until(() => app.Prompts().Any(p => p.Contains(c.Id)), "the third agent to start once the second stopped");
-        Assert.Equal(3, Starts(app));
+        await app.Until(() => claude.Prompts().Any(p => p.Contains(c.Id)), "the third agent to start once the second stopped");
+        Assert.Equal(3, claude.Starts);
         second.Dispose();
         first.Dispose();
         Assert.Equal("", app.Crashes());
@@ -77,7 +78,8 @@ public class AgentCapTests
         var cards = Enumerable.Range(1, 10).Select(i => app.Card($"card number {i}", "To Do")).ToList();
         await app.Start();
         await app.Api("max-agents", new { project = "proj", max = 3 });
-        using var hold = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        using var hold = claude.Hold();
 
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("work-all", new { project = "proj" });
@@ -88,7 +90,7 @@ public class AgentCapTests
         Assert.Equal(10, app.Agents.Agents.Count(a => a.CardId is not null));
         Assert.Equal(3, app.Agents.Agents.Count(a => a.Working));
         Assert.Equal(7, app.Agents.Pending.Count);
-        Assert.True(Starts(app) <= 3, $"{Starts(app)} claude processes started under a cap of 3");
+        Assert.True(claude.Starts <= 3, $"{claude.Starts} claude processes started under a cap of 3");
         Assert.Equal("", app.Crashes());
     }
 
@@ -100,7 +102,8 @@ public class AgentCapTests
         var b = app.Card("second card", "To Do");
         await app.Start();
         await app.Api("max-agents", new { project = "proj", max = 1 });
-        using var hold = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        using var hold = claude.Hold();
         await app.Api("work-on", new { project = "proj", card = a.Id });
         await app.Api("work-on", new { project = "proj", card = b.Id });
         Assert.Single(app.Agents.Pending);
@@ -108,7 +111,7 @@ public class AgentCapTests
         await app.Api("max-agents", new { project = "proj", max = 0 });
 
         Assert.Empty(app.Agents.Pending);
-        await app.Until(() => Starts(app) == 2, "the waiting agent to start once the cap was taken off");
+        await app.Until(() => claude.Starts == 2, "the waiting agent to start once the cap was taken off");
         var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!["projects"]![0]!;
         Assert.Null(saved["maxAgents"]);
     }
@@ -119,7 +122,8 @@ public class AgentCapTests
         using var app = DargApp.Make();
         await app.Start();
         await app.Api("max-agents", new { project = "proj", max = 1 });
-        using var hold = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        using var hold = claude.Hold();
         app.Agents.Start("one chat", purpose: AgentPurposes.Chat);
         var waiting = app.Agents.Start("another chat", purpose: AgentPurposes.Chat); // chats are held too
         Assert.True(waiting.IsPending);
@@ -128,10 +132,10 @@ public class AgentCapTests
 
         waiting.StartNowCommand.Execute(null);
 
-        await app.Until(() => app.Prompts().Contains("another chat"), "Start now to start it");
+        await app.Until(() => claude.Prompts().Contains("another chat"), "Start now to start it");
         Assert.Empty(app.Agents.Pending);
-        await app.Until(() => Starts(app) == 2, "both chats' processes to be logged"); // either may log first
-        Assert.DoesNotContain("hello?", app.Prompts());
+        await app.Until(() => claude.Starts == 2, "both chats' processes to be logged"); // either may log first
+        Assert.DoesNotContain("hello?", claude.Prompts());
     }
 
     [AvaloniaFact]
@@ -140,7 +144,8 @@ public class AgentCapTests
         using var app = DargApp.Make();
         var a = app.Card("first card", "To Do");
         await app.Start();
-        using var hold = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        using var hold = claude.Hold();
         await app.Api("work-on", new { project = "proj", card = a.Id });
         var agents = app.Agents;
         var agent = Assert.Single(agents.Agents);

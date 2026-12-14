@@ -12,6 +12,9 @@ namespace Darg.Desktop.ViewModels;
 /// filter, label chips, Show completed, the card panel and the toolbar's picks are the root's.</summary>
 public partial class BoardViewModel : ObservableObject, IDisposable
 {
+    /// <summary>What starts the claude of Haiku's story placing (WOR-0492); null: the real one. The root row's is used.</summary>
+    public IAgentLauncher? Launcher { get; set; }
+
     readonly ProjectConfig _project;
     readonly BoardViewModel? _parent;
     FileSystemWatcher? _watch;
@@ -495,7 +498,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         async Task Run()
         {
             if (after is not null) { try { await after; } catch (Exception) { } }
-            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived);
+            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived, launcher: root.Launcher);
             if (to is null) return;
             Dispatcher.UIThread.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
         }

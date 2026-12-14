@@ -15,7 +15,8 @@ public class AgentBurstTests
         using var app = DargApp.Make();
         var cards = Enumerable.Range(1, 10).Select(i => app.Card($"burst card {i}", "To Do")).ToList();
         await app.Start();
-        using var turns = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         foreach (var c in cards) await app.Api("work-on", new { project = "proj", card = c.Id });
         var agents = cards.Select(c => app.Agents.Agents.Single(a => a.CardId == c.Id)).ToList();
         await app.Until(() => agents.All(a => a.State == AgentState.Working), "all ten agents to be at work");
@@ -50,7 +51,8 @@ public class AgentBurstTests
         using var app = DargApp.Make();
         var cards = Enumerable.Range(1, 3).Select(i => app.Card($"burst card {i}", "To Do")).ToList();
         await app.Start();
-        using var turns = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         foreach (var c in cards) await app.Api("work-on", new { project = "proj", card = c.Id });
         var agents = cards.Select(c => app.Agents.Agents.Single(a => a.CardId == c.Id)).ToList();
         await app.Until(() => agents.All(a => a.State == AgentState.Working), "all three agents to be at work");

@@ -10,8 +10,6 @@ namespace Darg.Desktop.Tests;
 /// stream-json protocol through tools/perf/fake_claude.py stay for the start paths themselves.</summary>
 public class InMemoryAgentTests
 {
-    const string Init = """{"type":"system","subtype":"init","session_id":"mem-1","model":"haiku","cwd":"."}""";
-    const string Done = """{"type":"result","subtype":"success","is_error":false,"result":"all done","total_cost_usd":0.01}""";
 
     [AvaloniaFact]
     public async Task A_card_agent_is_sent_its_card_and_finishes_its_turn_with_no_claude_process()
@@ -21,21 +19,11 @@ public class InMemoryAgentTests
         await app.Start();
         var starts = app.ClaudeCalls().Count(c => (string?)c["kind"] == "start");
 
-        var fake = new FakeAgentLauncher
-        {
-            // a claude that answers the first message of its turn at once
-            OnCreate = p => p.OnLine = (q, line) =>
-            {
-                if (!line.Contains("\"type\":\"user\"", StringComparison.Ordinal)) return;
-                q.Say(Init);
-                q.Say(Done);
-            },
-        };
-        app.Main.AgentLauncher = fake;
+        var claude = new MemoryClaude(app);
         await app.Api("work-on", new { project = "proj", card = card.Id });
 
-        await app.Until(() => fake.Made.Count == 1, "the card agent's claude to be made by the launcher");
-        var process = fake.Made[0];
+        await app.Until(() => claude.Starts == 1, "the card agent's claude to be made by the launcher");
+        var process = claude.Agents[0];
         Assert.Contains("--permission-prompt-tool", process.Launch.Args);
         await app.Until(() => process.Written.Any(w => w.Contains(card.Id)), "the agent to be sent its card");
         // its turn ended well, so a work agent is forgotten (the same as with the real protocol): nothing is left on the card

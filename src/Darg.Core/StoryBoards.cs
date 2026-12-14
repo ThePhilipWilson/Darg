@@ -79,9 +79,9 @@ public static class StoryBoards
 
     /// <summary>Haiku's board for a card, or null for none (or when Claude isn't there or replies with something
     /// <see cref="Pick"/> refuses). Never throws.</summary>
-    public static async Task<string?> Suggest(Card card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)> stories, TimeSpan? timeout = null)
+    public static async Task<string?> Suggest(Card card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)> stories, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
-        var reply = await Haiku.Ask(Prompt(card, stories), timeout ?? TimeSpan.FromSeconds(60));
+        var reply = await Haiku.Ask(Prompt(card, stories), timeout ?? TimeSpan.FromSeconds(60), launcher);
         return reply is null ? null : Pick(reply, stories.Select(s => s.Name).ToList());
     }
 
@@ -100,7 +100,7 @@ public static class StoryBoards
     /// Never throws.</summary>
     public static async Task<string?> Place(string boardsFolder, string inbox, string cardId, Func<string, bool>? busy = null,
         Func<Card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>, Task<string?>>? suggest = null,
-        IReadOnlyCollection<string>? leaveOut = null)
+        IReadOnlyCollection<string>? leaveOut = null, IAgentLauncher? launcher = null)
     {
         try
         {
@@ -108,7 +108,7 @@ public static class StoryBoards
             if (stories.Count == 0) return null;
             var from = Path.Combine(boardsFolder, inbox);
             if (!Waiting(from, cardId, out var card)) return null;
-            var to = await (suggest ?? ((c, s) => Suggest(c, s)))(card, stories);
+            var to = await (suggest ?? ((c, s) => Suggest(c, s, launcher: launcher)))(card, stories);
             if (to is null) return null;
             // read again: it may have been picked up while Haiku thought
             if (!Waiting(from, cardId, out _) || busy?.Invoke(cardId) == true) return null;

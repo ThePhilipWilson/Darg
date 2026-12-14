@@ -183,7 +183,7 @@ public partial class BoardViewModel
     {
         var root = Root;
         if (_project.Boards is { } boards && InboxName is { } inbox)
-            return await StoryBoards.Place(boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, CategorySuggest, ArchivedNow());
+            return await StoryBoards.Place(boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, CategorySuggest, ArchivedNow(), root.Launcher);
         return null;
     }
 

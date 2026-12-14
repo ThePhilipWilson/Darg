@@ -45,12 +45,12 @@ public static class TicketTitle
 
     /// <summary>Haiku's title for a note, or null when Claude isn't there, is slow, or replies with something
     /// <see cref="Clean"/> refuses. Never throws.</summary>
-    public static async Task<string?> Suggest(string note, TimeSpan? timeout = null)
+    public static async Task<string?> Suggest(string note, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         await Slots.WaitAsync();
         try
         {
-            var reply = await Haiku.Ask(Prompt(note), timeout ?? TimeSpan.FromSeconds(60));
+            var reply = await Haiku.Ask(Prompt(note), timeout ?? TimeSpan.FromSeconds(60), launcher);
             return reply is null ? null : Clean(reply, note);
         }
         finally { Slots.Release(); }
@@ -60,11 +60,11 @@ public static class TicketTitle
     /// (someone renaming it meanwhile wins). A title that wasn't cut ("…") was the note's own words, so it goes
     /// to the top of the description to keep them on the card. The card as saved, or null if left alone.
     /// Never throws.</summary>
-    public static async Task<Card?> Retitle(string boardFolder, string cardId, string madeAs, string note, Func<string, Task<string?>>? suggest = null)
+    public static async Task<Card?> Retitle(string boardFolder, string cardId, string madeAs, string note, Func<string, Task<string?>>? suggest = null, IAgentLauncher? launcher = null)
     {
         try
         {
-            var title = await (suggest ?? (n => Suggest(n)))(note);
+            var title = await (suggest ?? (n => Suggest(n, launcher: launcher)))(note);
             if (title is null || title == madeAs) return null;
             var card = BoardStore.ReadCards(boardFolder).FirstOrDefault(c => c.Id == cardId);
             if (card is null || card.Title != madeAs) return null;

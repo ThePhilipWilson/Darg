@@ -267,8 +267,8 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
     }
 
     /// <summary>Ask Haiku for a draft; null when it fails or its reply is refused.</summary>
-    public static async Task<CardDecision?> Draft(Card card, string cardText, string attentionColumn, TimeSpan? timeout = null) =>
-        ParseDraft(await Haiku.Ask(DraftPrompt(card, cardText, attentionColumn), timeout ?? TimeSpan.FromSeconds(60)), DateTime.Now);
+    public static async Task<CardDecision?> Draft(Card card, string cardText, string attentionColumn, TimeSpan? timeout = null, IAgentLauncher? launcher = null) =>
+        ParseDraft(await Haiku.Ask(DraftPrompt(card, cardText, attentionColumn), timeout ?? TimeSpan.FromSeconds(60), launcher), DateTime.Now);
 
     /// <summary>Why the card is there, for the no-decision box: the newest Why it needs attention entry, else the
     /// start of How to check, else nothing.</summary>

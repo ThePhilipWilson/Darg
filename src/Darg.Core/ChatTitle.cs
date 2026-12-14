@@ -29,14 +29,14 @@ public static class ChatTitle
 
     /// <summary>A title written by a small model (Claude Haiku, one turn, no tools), or the guess if that
     /// fails or takes too long. Never throws.</summary>
-    public static async Task<string> Make(string message, TimeSpan? timeout = null)
+    public static async Task<string> Make(string message, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         var guess = Guess(message);
         var text = WithoutContext(message);
         if (text.Length > 2000) text = text[..2000];
         var prompt = "Write a title of 3 to 6 words for this request to an assistant, saying what it's about, like a task name. " +
                      "Plain words only: no quotes, no full stop, no emoji. Reply with the title and nothing else.\n\nRequest:\n" + text;
-        var output = await Haiku.Ask(prompt, timeout ?? TimeSpan.FromSeconds(45));
+        var output = await Haiku.Ask(prompt, timeout ?? TimeSpan.FromSeconds(45), launcher);
         return output is null ? guess : Clean(output) ?? guess;
     }
 

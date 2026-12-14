@@ -12,6 +12,9 @@ namespace Darg.Desktop.ViewModels;
 /// the boards off the UI thread.</summary>
 public partial class QueuesViewModel : ObservableObject
 {
+    /// <summary>What starts the claude of the QA check (WOR-0492); null: the real one.</summary>
+    public IAgentLauncher? Launcher { get; set; }
+
     readonly ProjectConfig _config;
     readonly AgentsViewModel _agents;
     readonly string _file;
@@ -34,7 +37,8 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>Open a card's panel by id (a plain lane tile, for a card whose board isn't showing).</summary>
     public Action<string>? OpenCard { get; set; }
     /// <summary>Ask the QA check (Haiku by default; tests may swap it).</summary>
-    public Func<string, Task<string?>> Ask { get; set; } = prompt => Haiku.Ask(prompt, QueueCheck.Timeout);
+    Func<string, Task<string?>>? _ask;
+    public Func<string, Task<string?>> Ask { get => _ask ?? (prompt => Haiku.Ask(prompt, QueueCheck.Timeout, Launcher)); set => _ask = value; }
 
     public ObservableCollection<QueueViewModel> Queues { get; } = [];
 
