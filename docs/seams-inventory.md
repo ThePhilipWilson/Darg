@@ -22,7 +22,7 @@ Source files with at least one outside call: Core 114 of 156, Desktop 73 of 113 
 | network | 43 (6) | 1 (1) | `RemoteHost.PortOverride`; the artifact server takes any free port; ntfy is faked by a real local server (`FakeNtfy`). |
 | environment | 80 (30) | 17 (10) | `UserHome` is the one door for `~/.claude`; `DARG_HOME` / `DARG_INSTANCE` pick the instance. `Sandbox` sets and clears variables for the whole test process. |
 | git | 217 (26) | 22 (9) | See the start-site table: eight places start git. |
-| gh / glab | 32 (6) | 2 (1) | `GitHub.UseGh` (async-local) and `GH_PATH`. `GitLab` has neither. |
+| gh / glab | 32 (6) | 2 (1) | `IHubCli` (`HubCli.cs`, adapter `Adapters/ProcessHubCli`, fake `FakeHubCli`; WOR-0497) for gh, glab and the git calls `GitHub` makes; `GH_PATH` still picks the fake program in the adapter. `GitHub.UseGh` is gone. |
 | claude | 12 (7) | 3 (2) | `CLAUDE_PATH` points at `tools/perf/fake_claude.py`; no interface. |
 | file watchers | 2 (1) | 26 (11) | None. |
 | UI dispatcher | 1 (1) | 244 (57) | None; toasts are behind `IToasts` (WOR-0496). |
@@ -55,7 +55,6 @@ Wrappers over those: `SettingsRepo.Git` / `GitAs` call `CardTravel`, and add the
 | `SyncRound.UseGit(path, wait)` | `SyncRound.cs` | async-local | git executable in a round | `SyncRoundGitDiesTests`, `SyncRoundGitLocksTests` |
 | `PlanCommits.StandIn` | `PlanCommits.cs` | async-local | one git call's result | `PlanCommitsTests` |
 | `SettingsRepo.StandIn` | `SettingsRepo.cs` | async-local | one git call's result | `SettingsRepoTests` (Desktop) |
-| `GitHub.UseGh(path, env)` | `GitHub.cs` | async-local | gh executable | `DargRemoteTests` |
 | `GitRunner.Started` / `Processes` | `GitRunner.cs` | thread-static | observe git starts | `SyncRoundGitCountTests`, `BoundedGitTests` |
 | `SyncRequest.BeforeMerge` | `SyncRound.cs`, `DargSync.cs` | per request | write a file mid-round | `SyncRoundTests`, `BoardSyncTests` |
 | `MemoryCharge.Reader` | `MemoryCharge.cs` | process-wide static | commit charge reading | `AgentCapTests` (Desktop), `Sandbox` |
@@ -702,6 +701,9 @@ Counts are **candidate tests**: tests in files that use the system today and tha
 | 7 | **gh and network** (`IGitHub`, port and listener factory) | `GitHub.UseGh`, `GH_PATH`, `GitLab`, `RemoteServer`, `ArtifactServer`, `Push` | about 25 of the 29 gh tests (Desktop `GitHubPageTests` 6, `LeakTests`, `SecondMachine`…) and about 10 of the 67 network tests | about 40 | Small and already hooked; do when seam 1 shows the shape |
 | 8 | **`IEnvironment`** for `DARG_*`, `CLAUDE_*` and the instance paths (`UserHome`, `Instance`) | 33 variable names read from 30 files | 0 dropped; removes the "a test clears DARG_ variables mid-run" class of flake | | Do last: `Sandbox` handles it today |
 | - | **Files: do not abstract** | `File.*` 907 + 142 hits | none | | 265 test files use real temp folders and that is the right level for file formats (Core 71 files / 577 tests use nothing else). The cost is the disk, not the code: the existing note on a RAM sandbox is the lever |
+
+**Seam 7 status (WOR-0497, 2026-12-14).** Done: gh, glab and the git reads `GitHub` makes (`IHubCli`), the ntfy client (`IPushHttp`), the phone server's sockets (`IRemoteListening`), the artifact server's listener (`IHttpHosting`), the model download and log of dictation (`ISpeechModelStore`) and the files and clocks of `Push`, `Remote`, `Artifacts` and `GitHub` (`IFileStore`, `TimeProvider`); `GitHub.UseGh` and `RemoteHost.PortOverride` are gone (the port and loopback come from instance.json `remotePort` and `remoteLoopback`). What is left in `MainViewModel.Push.cs`, `PhoneViewModel.cs` and `Dictation.cs` in `src/.editorconfig` is not this seam's: the `Dispatcher.UIThread` and `DispatcherTimer` calls belong to seam 4 (`IUiThread`) and the `DateTime.UtcNow` calls in `Dictation.cs` to seam 2 (the clock); the `Dictation.SourceFactory` and `AfterLoad` hooks belong to the audio seam (`ISampleSource` already exists).
+
 
 Order by cost against drop: 1 (small, about 94), 2 (medium, about 75, needed by 3), 3 (large, about 300), then 4 (large, about 155, optional once 3 lands), 5, 6, 7, 8. The seams that touch the most **source** are 2 (the 327 clock hits), 4 (the 245 dispatcher hits) and 1 (the 239 git hits across 35 files); the seam that touches the most **tests** is 3.
 

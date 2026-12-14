@@ -100,8 +100,11 @@ public sealed class RemoteDevice
 
 /// <summary>The paired phones of an instance, in remote-devices.json beside instance.json. Read on every call, so
 /// a revoke (or a hand edit) takes effect on the next request.</summary>
-public sealed class RemoteDevices(string instanceFolder)
+public sealed class RemoteDevices(string instanceFolder, IFileStore? files = null, TimeProvider? clock = null)
 {
+    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+    readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     static readonly Lock Gate = new();
 
@@ -114,14 +117,14 @@ public sealed class RemoteDevices(string instanceFolder)
 
     List<RemoteDevice> Read()
     {
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<List<RemoteDevice>>(File.ReadAllText(FilePath), Json) ?? [] : []; }
+        try { return _files.Exists(FilePath) ? JsonSerializer.Deserialize<List<RemoteDevice>>(_files.ReadAllText(FilePath), Json) ?? [] : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
 
     void Write(List<RemoteDevice> list)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(list, Json));
+        _files.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        _files.WriteAllText(FilePath, JsonSerializer.Serialize(list, Json));
     }
 
     /// <summary>Pair a device: its record, and the token to hand it (never kept).</summary>
@@ -132,7 +135,7 @@ public sealed class RemoteDevices(string instanceFolder)
         {
             Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant(),
             Name = string.IsNullOrWhiteSpace(name) ? "Phone" : name.Trim()[..Math.Min(name.Trim().Length, 60)],
-            Hash = RemoteAccess.Hash(token), Paired = now ?? DateTime.Now,
+            Hash = RemoteAccess.Hash(token), Paired = now ?? _clock.GetLocalNow().DateTime,
         };
         lock (Gate) { var list = Read(); list.Add(device); Write(list); }
         return (device, token);
@@ -160,7 +163,7 @@ public sealed class RemoteDevices(string instanceFolder)
             var list = Read();
             var device = list.FirstOrDefault(d => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(d.Hash), hash));
             if (device is null) return null;
-            var t = now ?? DateTime.Now;
+            var t = now ?? _clock.GetLocalNow().DateTime;
             if (device.LastSeen is not { } seen || t - seen > TimeSpan.FromMinutes(1))
             {
                 device.LastSeen = t;
@@ -176,16 +179,21 @@ public sealed class RemoteDevices(string instanceFolder)
 public sealed class RemotePairing
 {
     readonly Lock _gate = new();
+    readonly TimeProvider _clock;
     string? _code;
     DateTime _expires;
     int _wrong;
+
+    public RemotePairing(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
+
+    DateTime Now => _clock.GetLocalNow().DateTime;
 
     public enum Result { Paired, Wrong, NoPairing }
 
     /// <summary>Raised when a pairing starts, ends (paired, ran out, too many wrong tries) or is cancelled.</summary>
     public event Action? Changed;
 
-    public string? Code { get { lock (_gate) return Live(DateTime.Now) ? _code : null; } }
+    public string? Code { get { lock (_gate) return Live(Now) ? _code : null; } }
     public DateTime Expires { get { lock (_gate) return _expires; } }
 
     bool Live(DateTime now) => _code is not null && now < _expires;
@@ -193,7 +201,7 @@ public sealed class RemotePairing
     public string Begin(DateTime? now = null)
     {
         var code = RemoteAccess.NewCode();
-        lock (_gate) { _code = code; _expires = (now ?? DateTime.Now) + RemoteAccess.PairingLasts; _wrong = 0; }
+        lock (_gate) { _code = code; _expires = (now ?? Now) + RemoteAccess.PairingLasts; _wrong = 0; }
         Changed?.Invoke();
         return code;
     }
@@ -211,7 +219,7 @@ public sealed class RemotePairing
         bool ended;
         lock (_gate)
         {
-            if (!Live(now ?? DateTime.Now)) { _code = null; return Result.NoPairing; }
+            if (!Live(now ?? Now)) { _code = null; return Result.NoPairing; }
             var given = Encoding.ASCII.GetBytes(RemoteAccess.NormalCode(code));
             if (CryptographicOperations.FixedTimeEquals(given, Encoding.ASCII.GetBytes(_code!))) { _code = null; r = Result.Paired; }
             else { if (++_wrong >= RemoteAccess.WrongTries) _code = null; r = Result.Wrong; }
@@ -226,20 +234,22 @@ public sealed class RemotePairing
 /// the instance folder, so a paired phone's pinned fingerprint stays good across restarts.</summary>
 public static class RemoteCert
 {
-    public static X509Certificate2 LoadOrCreate(string instanceFolder)
+    public static X509Certificate2 LoadOrCreate(string instanceFolder, IEnvironment env, IFileStore? files = null, TimeProvider? clock = null)
     {
+        files ??= DiskFileStore.Instance;
+        clock ??= TimeProvider.System;
         var file = Path.Combine(instanceFolder, "remote-cert.pfx");
-        if (File.Exists(file))
-            try { return X509CertificateLoader.LoadPkcs12FromFile(file, null); }
+        if (files.Exists(file))
+            try { return X509CertificateLoader.LoadPkcs12(files.ReadAllBytes(file), null); }
             catch (CryptographicException) { }
         using var rsa = RSA.Create(2048);
-        var req = new CertificateRequest($"CN=Darg on {Environment.MachineName}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var req = new CertificateRequest($"CN=Darg on {env.MachineName}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
         req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false)); // server auth
-        using var made = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(20));
+        using var made = req.CreateSelfSigned(clock.GetUtcNow().AddDays(-1), clock.GetUtcNow().AddYears(20));
         var pfx = made.Export(X509ContentType.Pfx);
-        Directory.CreateDirectory(instanceFolder);
-        File.WriteAllBytes(file, pfx);
+        files.CreateDirectory(instanceFolder);
+        files.WriteAllBytes(file, pfx);
         // loaded back from the PFX: Schannel won't serve with the key CreateSelfSigned leaves in memory
         return X509CertificateLoader.LoadPkcs12(pfx, null);
     }
@@ -258,30 +268,34 @@ public sealed class RemoteServer : IDisposable
     const int MaxBody = 1 << 20;
     static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    readonly TcpListener _listener;
+    readonly IRemoteListener _listener;
+    readonly IFileStore _files;
+    readonly TimeProvider _clock;
     readonly X509Certificate2 _cert;
     readonly DargApi _api;
     readonly Func<string> _instance;
+    readonly IEnvironment _env;
     readonly CancellationTokenSource _stop = new();
 
     public int Port { get; }
     /// <summary>Where it listens: 127.0.0.1 only when started loopback-only, else every address.</summary>
-    public IPEndPoint LocalEndpoint => (IPEndPoint)_listener.LocalEndpoint;
+    public IPEndPoint LocalEndpoint => _listener.LocalEndpoint;
     public string Fingerprint { get; }
-    public RemotePairing Pairing { get; } = new();
+    /// <summary>The clock it reads (the pairing's too).</summary>
+    public TimeProvider Clock => _clock;
+    public RemotePairing Pairing { get; }
     /// <summary>The instance's paired devices (read from the instance folder each time).</summary>
-    public RemoteDevices Devices => new(_instance());
+    public RemoteDevices Devices => new(_instance(), _files, _clock);
     /// <summary>Raised (off the UI thread) when a phone pairs.</summary>
     public event Action<RemoteDevice>? Paired;
 
-    RemoteServer(DargApi api, X509Certificate2 cert, Func<string> instance, int port, bool loopbackOnly)
+    RemoteServer(DargApi api, X509Certificate2 cert, Func<string> instance, IEnvironment env, int port, bool loopbackOnly, IRemoteListening listening, IFileStore files, TimeProvider clock)
     {
-        _api = api; _cert = cert; _instance = instance;
+        _api = api; _cert = cert; _instance = instance; _env = env; _files = files; _clock = clock;
+        Pairing = new RemotePairing(clock);
         Fingerprint = RemoteCert.Fingerprint(cert);
-        _listener = new TcpListener(BindAddress(loopbackOnly), port);
-        if (!loopbackOnly) _listener.Server.DualMode = true;
-        _listener.Start();
-        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _listener = listening.Listen(BindAddress(loopbackOnly), port, dualMode: !loopbackOnly);
+        Port = _listener.LocalEndpoint.Port;
         _ = Task.Run(Loop);
     }
 
@@ -291,37 +305,40 @@ public sealed class RemoteServer : IDisposable
     /// <summary>Start listening: on <paramref name="port"/> if it's free (so paired phones find it), else any free one.
     /// <paramref name="loopbackOnly"/> keeps it off the network (tests: no firewall prompt).
     /// <paramref name="instance"/> gives the folder the devices are kept in; the certificate is kept in its folder now.</summary>
-    public static RemoteServer Start(DargApi api, Func<string> instance, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false)
+    public static RemoteServer Start(DargApi api, Func<string> instance, IEnvironment env, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false,
+        IRemoteListening? listening = null, IFileStore? files = null, TimeProvider? clock = null)
     {
-        var cert = RemoteCert.LoadOrCreate(instance());
-        try { return new RemoteServer(api, cert, instance, port, loopbackOnly); }
-        catch (SocketException) when (port != 0) { return new RemoteServer(api, cert, instance, 0, loopbackOnly); }
+        listening ??= TcpRemoteListening.Real;
+        files ??= DiskFileStore.Instance;
+        clock ??= TimeProvider.System;
+        var cert = RemoteCert.LoadOrCreate(instance(), env, files, clock);
+        try { return new RemoteServer(api, cert, instance, env, port, loopbackOnly, listening, files, clock); }
+        catch (SocketException) when (port != 0) { return new RemoteServer(api, cert, instance, env, 0, loopbackOnly, listening, files, clock); }
     }
 
     /// <summary>The QR's text for the pairing in progress (null when none).</summary>
     public string? PairUri(string? name = null) =>
-        Pairing.Code is { } code ? RemoteAccess.PairUri(name ?? Environment.MachineName, RemoteAccess.Hosts(), Port, code, Fingerprint) : null;
+        Pairing.Code is { } code ? RemoteAccess.PairUri(name ?? _env.MachineName, RemoteAccess.Hosts(), Port, code, Fingerprint) : null;
 
     async Task Loop()
     {
         while (!_stop.IsCancellationRequested)
         {
-            TcpClient client;
-            try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
+            IRemoteConnection client;
+            try { client = await _listener.AcceptAsync(_stop.Token); }
             catch (Exception) { if (_stop.IsCancellationRequested) return; continue; }
             _ = Task.Run(() => Serve(client));
         }
     }
 
-    async Task Serve(TcpClient client)
+    async Task Serve(IRemoteConnection client)
     {
         using var _ = client;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         cts.CancelAfter(RequestTimeout);
         try
         {
-            await using var net = client.GetStream();
-            await using var ssl = new SslStream(net, false);
+            await using var ssl = new SslStream(client.Stream, false);
             await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
             {
                 ServerCertificate = _cert, ClientCertificateRequired = false,
@@ -329,7 +346,7 @@ public sealed class RemoteServer : IDisposable
             }, cts.Token);
             var (status, type, body) = await ReadAndHandle(ssl, cts.Token);
             await Respond(ssl, status, type, body, cts.Token);
-            await CloseGently(ssl, client.Client);
+            await CloseGently(ssl, client);
         }
         catch (Exception) { } // a bad handshake, a timeout or a dropped connection: nothing to answer
     }
@@ -343,23 +360,11 @@ public sealed class RemoteServer : IDisposable
     /// loaded machine more of it arrives after the answer, so the server says it's done sending (TLS close_notify, then a
     /// FIN) and reads what is left until the client closes, for at most <see cref="LingerFor"/> and
     /// <see cref="LingerBytes"/>, before closing.</summary>
-    static async Task CloseGently(SslStream ssl, Socket socket)
+    static async Task CloseGently(SslStream ssl, IRemoteConnection connection)
     {
         try { await ssl.ShutdownAsync(); } catch (Exception) { }
-        try { socket.Shutdown(SocketShutdown.Send); } catch (Exception) { return; }
-        using var linger = new CancellationTokenSource(LingerFor);
-        var buf = new byte[16 * 1024];
-        long total = 0;
-        try
-        {
-            while (total < LingerBytes)
-            {
-                var r = await socket.ReceiveAsync(buf, SocketFlags.None, linger.Token);
-                if (r == 0) return;
-                total += r;
-            }
-        }
-        catch (Exception) { }
+        if (!connection.ShutdownSend()) return;
+        await connection.DrainAsync(LingerFor, LingerBytes);
     }
 
     async Task<(int, string, string)> ReadAndHandle(Stream s, CancellationToken ct)
@@ -412,7 +417,7 @@ public sealed class RemoteServer : IDisposable
         Paired?.Invoke(device);
         var o = new JsonObject
         {
-            ["token"] = token, ["device"] = device.Id, ["pc"] = Environment.MachineName,
+            ["token"] = token, ["device"] = device.Id, ["pc"] = _env.MachineName,
             ["commands"] = new JsonArray(RemoteAccess.Commands.Order(StringComparer.Ordinal).Select(c => (JsonNode?)c).ToArray()),
         };
         return (200, JsonType, o.ToJsonString());

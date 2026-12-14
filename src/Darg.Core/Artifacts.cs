@@ -24,10 +24,10 @@ public static class ArtifactStore
         Path.Combine(ProjectData.Root(projectId, instanceFolder), "artifacts");
 
     /// <summary>The folder one agent writes its artifacts into (made if missing, so it can be --add-dir'd).</summary>
-    public static string AgentFolder(string projectId, string agentId, string instanceFolder)
+    public static string AgentFolder(string projectId, string agentId, string instanceFolder, IFileStore? files = null)
     {
         var dir = AgentPath(projectId, agentId, instanceFolder);
-        Directory.CreateDirectory(dir);
+        (files ?? DiskFileStore.Instance).CreateDirectory(dir);
         return dir;
     }
 
@@ -36,24 +36,26 @@ public static class ArtifactStore
         Path.Combine(Folder(projectId, instanceFolder), Safe(agentId));
 
     /// <summary>Every artifact in a project, newest first.</summary>
-    public static List<Artifact> List(string projectId, string instanceFolder)
+    public static List<Artifact> List(string projectId, string instanceFolder, IFileStore? files = null)
     {
+        files ??= DiskFileStore.Instance;
         var root = Folder(projectId, instanceFolder);
         FileReads.Note("artifacts", root);
         var all = new List<Artifact>();
-        if (!Directory.Exists(root)) return all;
-        foreach (var dir in Directory.EnumerateDirectories(root))
-            foreach (var f in Directory.EnumerateFiles(dir))
-                if (IsArtifact(f) && Read(projectId, f) is { } a) all.Add(a);
+        if (!files.DirectoryExists(root)) return all;
+        foreach (var dir in files.Folders(root))
+            foreach (var f in files.Files(dir))
+                if (IsArtifact(f) && Read(projectId, f, files) is { } a) all.Add(a);
         return all.OrderByDescending(a => a.Modified).ToList();
     }
 
     /// <summary>The artifact a file is, if it sits in an agent's artifacts folder.</summary>
-    public static Artifact? Read(string projectId, string file)
+    public static Artifact? Read(string projectId, string file, IFileStore? files = null)
     {
-        if (!File.Exists(file)) return null;
+        files ??= DiskFileStore.Instance;
+        if (!files.Exists(file)) return null;
         var agent = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(file))) ?? "";
-        return new Artifact(projectId, agent, Path.GetFullPath(file), Title(file), File.GetLastWriteTime(file));
+        return new Artifact(projectId, agent, Path.GetFullPath(file), Title(file, files), files.LastWriteTime(file));
     }
 
     /// <summary>The ending of an image review: rows of pictures that Darg shows as a picker of its own
@@ -67,13 +69,13 @@ public static class ArtifactStore
     public static bool IsReview(string file) => file.EndsWith(ReviewSuffix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The page's &lt;title&gt; (a review's "title"), else its file name made readable ("art-review" → "art review").</summary>
-    public static string Title(string file)
+    public static string Title(string file, IFileStore? files = null)
     {
         if (IsReview(file))
         {
             try
             {
-                if (JsonNode.Parse(File.ReadAllText(file)) is JsonObject o && o["title"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0)
+                if (JsonNode.Parse((files ?? DiskFileStore.Instance).ReadAllText(file)) is JsonObject o && o["title"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0)
                     return Regex.Replace(t.Trim(), @"\s+", " ");
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
@@ -119,7 +121,7 @@ public static class ArtifactStore
 
     static InstanceConfig? InstanceConfigOrNull(string instance)
     {
-        try { return File.Exists(InstanceConfig.FilePath(instance)) ? InstanceConfig.Load(instance) : null; }
+        try { return DiskFileStore.Instance.Exists(InstanceConfig.FilePath(instance)) ? InstanceConfig.Load(instance) : null; }
         catch (Exception e) when (e is IOException or JsonException) { return null; }
     }
 
@@ -159,7 +161,8 @@ public sealed class ArtifactServer : IDisposable
     const int MaxReply = 1 << 20;
     static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif" };
 
-    readonly HttpListener _http = new();
+    readonly IHttpHost _http;
+    readonly IFileStore _files;
     readonly string _instance;
     readonly string _token;
     readonly CancellationTokenSource _stop = new();
@@ -191,58 +194,56 @@ public sealed class ArtifactServer : IDisposable
     public string PluginUrl(string project, PluginInfo p) =>
         $"{Root}p/{Uri.EscapeDataString(project)}/{Uri.EscapeDataString(p.Id)}/{Esc(p.Page.Replace('\\', '/'))}";
 
-    ArtifactServer(string instance, int port, string token)
+    ArtifactServer(string instance, int port, string token, IFileStore files, IHttpHosting hosting)
     {
-        _instance = instance; Port = port; _token = token;
-        _http.Prefixes.Add(Root);
-        _http.Start();
+        _instance = instance; Port = port; _token = token; _files = files;
+        _http = hosting.Start(Root);
         _ = Task.Run(Loop);
     }
 
     /// <summary>Start serving an instance's artifacts: on the usual port if it's free (so a page left open in
     /// a browser still works after a restart), else on any free one.</summary>
-    public static ArtifactServer Start(string instanceFolder, int port = PreferredPort)
+    public static ArtifactServer Start(string instanceFolder, int port = PreferredPort, IFileStore? files = null, IRemoteListening? listening = null, IHttpHosting? hosting = null)
     {
+        files ??= DiskFileStore.Instance;
+        hosting ??= ListenerHttpHosting.Real;
         var instance = instanceFolder;
-        var token = Token(instance);
-        try { return new ArtifactServer(instance, port, token); }
-        catch (HttpListenerException) { return new ArtifactServer(instance, FreePort(), token); }
+        var token = Token(instance, files);
+        try { return new ArtifactServer(instance, port, token, files, hosting); }
+        catch (HttpPortInUseException) { return new ArtifactServer(instance, FreePort(listening ?? TcpRemoteListening.Real), token, files, hosting); }
     }
 
     /// <summary>The address a browser or the web view opens an artifact at.</summary>
     public string Url(Artifact a) => $"{Root}a/{Uri.EscapeDataString(a.Project)}/{Uri.EscapeDataString(a.Agent)}/{Uri.EscapeDataString(a.File)}";
 
     /// <summary>The instance's reply token: kept in the instance folder so open pages keep working across restarts.</summary>
-    static string Token(string instance)
+    static string Token(string instance, IFileStore files)
     {
         var file = Path.Combine(instance, "artifact-token");
-        try { if (File.Exists(file) && File.ReadAllText(file).Trim() is { Length: >= 32 } t) return t; } catch (IOException) { }
+        try { if (files.Exists(file) && files.ReadAllText(file).Trim() is { Length: >= 32 } t) return t; } catch (IOException) { }
         var fresh = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        try { Directory.CreateDirectory(instance); File.WriteAllText(file, fresh); } catch (IOException) { }
+        try { files.CreateDirectory(instance); files.WriteAllText(file, fresh); } catch (IOException) { }
         return fresh;
     }
 
-    static int FreePort()
+    static int FreePort(IRemoteListening listening)
     {
-        var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        var p = ((IPEndPoint)l.LocalEndpoint).Port;
-        l.Stop();
-        return p;
+        using var l = listening.Listen(IPAddress.Loopback, 0, dualMode: false);
+        return l.LocalEndpoint.Port;
     }
 
     async Task Loop()
     {
         while (!_stop.IsCancellationRequested)
         {
-            HttpListenerContext ctx;
+            IHttpContextIn ctx;
             try { ctx = await _http.GetContextAsync(); }
             catch (Exception) { if (_stop.IsCancellationRequested || !_http.IsListening) return; continue; }
             _ = Task.Run(() => Handle(ctx));
         }
     }
 
-    async Task Handle(HttpListenerContext ctx)
+    async Task Handle(IHttpContextIn ctx)
     {
         var res = ctx.Response;
         try
@@ -278,38 +279,38 @@ public sealed class ArtifactServer : IDisposable
         finally { try { res.Close(); } catch (Exception) { } }
     }
 
-    async Task ServeArtifact(HttpListenerResponse res, string project, string agent, string rel)
+    async Task ServeArtifact(IHttpResponseOut res, string project, string agent, string rel)
     {
         var dir = Path.GetFullPath(Path.Combine(ArtifactStore.Folder(project, _instance), agent)) + Path.DirectorySeparatorChar;
         var file = Path.GetFullPath(Path.Combine(dir, rel));
         // nothing outside that agent's folder, however the path is spelled
-        if (!file.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) { res.StatusCode = 404; return; }
+        if (!file.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !_files.Exists(file)) { res.StatusCode = 404; return; }
         res.Headers["Cache-Control"] = "no-store";
         var reply = $"/reply/{_token}/{Esc(project)}/{Esc(agent)}/{Esc(Path.GetRelativePath(dir, file).Replace('\\', '/'))}";
         if (ArtifactStore.IsReview(file))
-            await Write(res, Encoding.UTF8.GetBytes(WithBridge(ReviewPage(await File.ReadAllTextAsync(file), ArtifactStore.Title(file)), reply)), "text/html; charset=utf-8");
+            await Write(res, Encoding.UTF8.GetBytes(WithBridge(ReviewPage(_files.ReadAllText(file), ArtifactStore.Title(file, _files)), reply)), "text/html; charset=utf-8");
         else if (Path.GetExtension(file).ToLowerInvariant() is ".html" or ".htm")
         {
-            var html = WithBridge(await File.ReadAllTextAsync(file), reply);
+            var html = WithBridge(_files.ReadAllText(file), reply);
             await Write(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
         }
-        else await Write(res, await File.ReadAllBytesAsync(file), ContentType(file));
+        else await Write(res, _files.ReadAllBytes(file), ContentType(file));
     }
 
-    async Task ServeImage(HttpListenerResponse res, string path)
+    async Task ServeImage(IHttpResponseOut res, string path)
     {
         // "/file/D:/x.png" arrives as "D:/x.png"; "/file/home/me/x.png" as "home/me/x.png" (put the root back)
         if (!OperatingSystem.IsWindows() && !path.StartsWith('/')) path = "/" + path;
         string full;
         try { full = Path.GetFullPath(path); } catch (Exception) { res.StatusCode = 404; return; }
-        if (!Path.IsPathRooted(path) || !ImageExts.Contains(Path.GetExtension(full)) || !File.Exists(full)) { res.StatusCode = 404; return; }
-        await Write(res, await File.ReadAllBytesAsync(full), ContentType(full));
+        if (!Path.IsPathRooted(path) || !ImageExts.Contains(Path.GetExtension(full)) || !_files.Exists(full)) { res.StatusCode = 404; return; }
+        await Write(res, _files.ReadAllBytes(full), ContentType(full));
     }
 
     bool Allowed(string token) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(token), Encoding.UTF8.GetBytes(_token));
 
     /// <summary>The agents: listed (GET), or the ids in the body closed (POST .../close). Needs the token.</summary>
-    async Task Agents(HttpListenerContext ctx, string token, string? action)
+    async Task Agents(IHttpContextIn ctx, string token, string? action)
     {
         var res = ctx.Response;
         if (!Allowed(token)) { res.StatusCode = 403; return; }
@@ -331,7 +332,7 @@ public sealed class ArtifactServer : IDisposable
     }
 
     /// <summary>An API call: the command list (no name), or a command run with the body's JSON and the query string.</summary>
-    async Task CallApi(HttpListenerContext ctx, string token, string? name)
+    async Task CallApi(IHttpContextIn ctx, string token, string? name)
     {
         var res = ctx.Response;
         if (!Allowed(token)) { res.StatusCode = 403; return; }
@@ -355,7 +356,7 @@ public sealed class ArtifactServer : IDisposable
     public static IReadOnlyList<string> Ids(string body) =>
         Regex.Matches(body, "[A-Za-z0-9_-]+").Select(m => m.Value).Distinct().ToList();
 
-    async Task TakeReply(HttpListenerContext ctx, string token, string project, string agent, string file)
+    async Task TakeReply(IHttpContextIn ctx, string token, string project, string agent, string file)
     {
         if (!Allowed(token)) { ctx.Response.StatusCode = 403; return; }
         var buf = new byte[MaxReply + 1];
@@ -376,20 +377,20 @@ public sealed class ArtifactServer : IDisposable
     }
 
     /// <summary>A file of a plugin's folder (nothing outside it); its HTML pages get the plugin bridge.</summary>
-    async Task ServePlugin(HttpListenerResponse res, string project, string plugin, string rel)
+    async Task ServePlugin(IHttpResponseOut res, string project, string plugin, string rel)
     {
         if (FindPlugin?.Invoke(project, plugin) is not { } p) { res.StatusCode = 404; return; }
         var dir = p.Folder.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
         var file = Path.GetFullPath(Path.Combine(dir, rel));
-        if (!file.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) { res.StatusCode = 404; return; }
+        if (!file.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !_files.Exists(file)) { res.StatusCode = 404; return; }
         res.Headers["Cache-Control"] = "no-store";
         if (Path.GetExtension(file).ToLowerInvariant() is ".html" or ".htm")
-            await Write(res, Encoding.UTF8.GetBytes(WithPluginBridge(await File.ReadAllTextAsync(file), project, p.Id)), "text/html; charset=utf-8");
-        else await Write(res, await File.ReadAllBytesAsync(file), ContentType(file));
+            await Write(res, Encoding.UTF8.GetBytes(WithPluginBridge(_files.ReadAllText(file), project, p.Id)), "text/html; charset=utf-8");
+        else await Write(res, _files.ReadAllBytes(file), ContentType(file));
     }
 
     /// <summary>Start a plugin's command with the body's JSON array as its arguments: answers {"job": id}.</summary>
-    async Task RunPlugin(HttpListenerContext ctx, string token, string project, string plugin)
+    async Task RunPlugin(IHttpContextIn ctx, string token, string project, string plugin)
     {
         var res = ctx.Response;
         if (!Allowed(token)) { res.StatusCode = 403; return; }
@@ -405,7 +406,7 @@ public sealed class ArtifactServer : IDisposable
     }
 
     /// <summary>A run's output from line ?from=n on: {"lines", "next", "done", "exit", "errors"}.</summary>
-    async Task ReadJob(HttpListenerContext ctx, string token, string id)
+    async Task ReadJob(IHttpContextIn ctx, string token, string id)
     {
         var res = ctx.Response;
         if (!Allowed(token)) { res.StatusCode = 403; return; }
@@ -417,7 +418,7 @@ public sealed class ArtifactServer : IDisposable
         await Json(res, 200, new JsonObject { ["lines"] = arr, ["next"] = from + lines.Count, ["done"] = done, ["exit"] = exit, ["errors"] = errors });
     }
 
-    static async Task Json(HttpListenerResponse res, int status, JsonObject o)
+    static async Task Json(IHttpResponseOut res, int status, JsonObject o)
     {
         res.StatusCode = status;
         await Write(res, Encoding.UTF8.GetBytes(o.ToJsonString()), "application/json");
@@ -485,7 +486,7 @@ public sealed class ArtifactServer : IDisposable
     static string Js(string s) => "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
     static string Esc(string s) => string.Join('/', s.Split('/').Select(Uri.EscapeDataString));
 
-    static async Task Write(HttpListenerResponse res, byte[] body, string type)
+    static async Task Write(IHttpResponseOut res, byte[] body, string type)
     {
         res.ContentType = type;
         res.ContentLength64 = body.Length;
@@ -502,6 +503,6 @@ public sealed class ArtifactServer : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        try { _http.Stop(); _http.Close(); } catch (Exception) { }
+        _http.Dispose();
     }
 }

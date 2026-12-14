@@ -18,6 +18,11 @@ public sealed class InstanceConfig
     /// <summary>Phone access (AND-0002, <see cref="RemoteServer"/>): false leaves it out of this instance altogether (a
     /// work machine), so nothing listens and no phone can pair. Not set means allowed: it still listens only once a phone is paired.</summary>
     public bool? Remote { get; set; }
+    /// <summary>The port phone access listens on instead of <see cref="RemoteAccess.PreferredPort"/> (0: any free one; WOR-0497,
+    /// in place of the tests' static port hook). Not set: DARG_REMOTE_PORT, else the preferred port.</summary>
+    public int? RemotePort { get; set; }
+    /// <summary>True keeps phone access on 127.0.0.1 (the tests: no firewall prompt); not set: every network address.</summary>
+    public bool? RemoteLoopback { get; set; }
     /// <summary>The size in GB past which a project's agent worktrees (<see cref="AgentWorktrees"/>, WOR-0275) are warned
     /// about, in Setup and the footer: this machine's disk, so it lives here. Not set: <see cref="AgentWorktrees.DefaultWarnGb"/>;
     /// 0: never.</summary>

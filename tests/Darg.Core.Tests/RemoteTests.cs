@@ -93,7 +93,7 @@ public sealed class RemoteTests : IDisposable
     [Fact]
     public async Task Over_TLS_a_request_without_a_paired_token_is_refused_and_a_paired_one_reads_projects_cards_and_agents()
     {
-        using var server = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true);
+        using var server = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), port: 0, loopbackOnly: true);
         using var http = Client(server.Fingerprint);
         var root = $"https://127.0.0.1:{server.Port}";
 
@@ -143,8 +143,8 @@ public sealed class RemoteTests : IDisposable
     {
         string fingerprint;
         int port;
-        using (var server = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true)) { fingerprint = server.Fingerprint; port = server.Port; }
-        using var again = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true);
+        using (var server = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), port: 0, loopbackOnly: true)) { fingerprint = server.Fingerprint; port = server.Port; }
+        using var again = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), port: 0, loopbackOnly: true);
         Assert.Equal(fingerprint, again.Fingerprint); // a paired phone's pin stays good
 
         // WOR-0442: the same server answers a phone with the right pin first, so a server that is only slow or dead
@@ -161,7 +161,7 @@ public sealed class RemoteTests : IDisposable
     [Fact]
     public async Task Plain_http_gets_nothing_and_an_oversized_head_is_refused()
     {
-        using var server = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true);
+        using var server = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), port: 0, loopbackOnly: true);
         using var plain = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         await Assert.ThrowsAnyAsync<Exception>(() => plain.GetStringAsync($"http://127.0.0.1:{server.Port}/hello"));
 
@@ -177,7 +177,7 @@ public sealed class RemoteTests : IDisposable
     [Fact]
     public async Task A_head_still_arriving_when_it_is_refused_still_gets_its_431()
     {
-        using var server = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true);
+        using var server = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), port: 0, loopbackOnly: true);
         using var http = Client(server.Fingerprint);
         for (var i = 0; i < 3; i++)
         {
@@ -190,7 +190,7 @@ public sealed class RemoteTests : IDisposable
     [Fact]
     public void Loopback_only_binds_127_0_0_1_and_the_default_binds_every_address()
     {
-        using (var local = RemoteServer.Start(Api(), () => _home, port: 0, loopbackOnly: true))
+        using (var local = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), port: 0, loopbackOnly: true))
             Assert.Equal(IPAddress.Loopback, local.LocalEndpoint.Address);
         // the default isn't started here: binding every address is what makes Windows ask about the firewall
         Assert.Equal(IPAddress.IPv6Any, RemoteServer.BindAddress(loopbackOnly: false));

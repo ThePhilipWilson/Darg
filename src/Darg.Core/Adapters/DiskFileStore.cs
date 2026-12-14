@@ -11,6 +11,14 @@ public sealed class DiskFileStore : IFileStore
     public bool DirectoryExists(string folder) => Directory.Exists(folder);
     public string ReadAllText(string file) => File.ReadAllText(file);
     public string[] ReadAllLines(string file) => File.ReadAllLines(file);
+    public byte[] ReadAllBytes(string file) => File.ReadAllBytes(file);
+    public DateTime LastWriteTime(string file) => File.GetLastWriteTime(file);
+
+    public void WriteAllBytes(string file, byte[] bytes)
+    {
+        MakeFolderOf(file);
+        File.WriteAllBytes(file, bytes);
+    }
 
     public void WriteAllText(string file, string text)
     {

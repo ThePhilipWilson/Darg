@@ -86,7 +86,7 @@ public sealed class SettingsRepo
         }
         if (make)
         {
-            var (code, said) = GitHub.Run(null, GitHub.Token(account), "gh", "repo", "create", $"{account}/{name}", "--private",
+            var (code, said) = GitHub.Run(ProcessHubCli.Real, null, GitHub.Token(account), "gh", "repo", "create", $"{account}/{name}", "--private",
                 "--description", "Darg's settings, synced between machines");
             if (code != 0) return Refused($"Couldn't make the private {account}/{name}: {CardTravel.FirstLine(said)}");
             GitHub.Saw(account, name, account, RepoVisibility.Private);

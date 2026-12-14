@@ -15,6 +15,7 @@ public sealed class DargRemoteTests : IDisposable
     readonly string _name = "Proj" + Guid.NewGuid().ToString("N")[..8];
     readonly string _account = "acct-" + Guid.NewGuid().ToString("N")[..8];
     readonly string _repo, _origin, _dargBare, _repos, _log, _gh;
+    IHubCli _cli = ProcessHubCli.Real;
 
     public DargRemoteTests()
     {
@@ -59,8 +60,11 @@ public sealed class DargRemoteTests : IDisposable
         if (noLogin) env["FAKE_GH_NO_LOGIN"] = "1";
         if (dies > 0) File.WriteAllText(env["FAKE_GH_DIES"] = Path.Combine(_dir, "dies"), dies.ToString());
         if (tokenDies > 0) File.WriteAllText(env["FAKE_GH_DIES_TOKEN"] = Path.Combine(_dir, "token-dies"), tokenDies.ToString());
-        return GitHub.UseGh(_gh, env);
+        _cli = new ProcessHubCli(_gh, env);
+        return new NoOp();
     }
+
+    sealed class NoOp : IDisposable { public void Dispose() { } }
 
     List<string> GhCalls() => File.Exists(_log) ? File.ReadAllLines(_log).ToList() : [];
 
@@ -74,9 +78,9 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PRIVATE"));
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.Equal("origin", target.Remote);
-        var pushed = DargRemote.Push(_repo, _account, target);
+        var pushed = DargRemote.Push(_repo, _account, target, cli: _cli);
         Assert.True(pushed.Done, pushed.Note);
         Assert.Equal(DargTip, Tip(_origin));
         Assert.Null(Tip(_dargBare));
@@ -94,7 +98,7 @@ public sealed class DargRemoteTests : IDisposable
         GitHubHas((_name, "PUBLIC"));
         var t0 = DateTime.UtcNow;
 
-        var target = DargRemote.For(_repo, _account, now: t0);
+        var target = DargRemote.For(_repo, _account, now: t0, cli: _cli);
         Assert.Equal(DargRemote.Name, target.Remote);
         Assert.Contains($"Made the private {Owner}/{_name}-darg", target.Note);
         var made = GitHubNow()[$"{Owner}/{_name}-darg"]!;
@@ -104,7 +108,7 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Equal(ssh ? $"git@github.com-thephilipwilson:{Owner}/{_name}-darg.git" : $"https://github.com/{Owner}/{_name}-darg.git",
             Git(_repo, "config", "--get", "remote.darg.url").Trim());
 
-        var pushed = DargRemote.Push(_repo, _account, target);
+        var pushed = DargRemote.Push(_repo, _account, target, cli: _cli);
         Assert.True(pushed.Done, pushed.Note);
         Assert.Equal(DargTip, Tip(_dargBare));
         Assert.Null(Tip(_origin)); // never the public one
@@ -112,7 +116,7 @@ public sealed class DargRemoteTests : IDisposable
         // the next rounds, before and after the 10 minutes are up, use the remote it made
         foreach (var later in new[] { t0.AddMinutes(1), t0.AddMinutes(11) })
         {
-            var again = DargRemote.For(_repo, _account, now: later);
+            var again = DargRemote.For(_repo, _account, now: later, cli: _cli);
             Assert.Equal((DargRemote.Name, ""), (again.Remote, again.Note));
             // WOR-0374: its URL as git itself would use it, insteadOf applied, read with the remotes in one git call
             Assert.Equal(Git(_repo, "remote", "get-url", DargRemote.Name).Trim(), again.Url);
@@ -131,7 +135,7 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         if (dargRepoThere) GitHubHas((_name, "PUBLIC"), (_name + "-darg", "PRIVATE")); else GitHubHas((_name, "PUBLIC"));
 
-        var preview = DargRemote.Preview(_repo, _account);
+        var preview = DargRemote.Preview(_repo, _account, cli: _cli);
 
         Assert.Equal(DargRemote.Name, preview.Remote);
         Assert.StartsWith(says, preview.Note);
@@ -147,7 +151,7 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PUBLIC"), (_name + "-darg", "PRIVATE"));
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.Equal(DargRemote.Name, target.Remote);
         Assert.StartsWith("Added the private", target.Note);
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
@@ -159,7 +163,7 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh: false));
         GitHubHas((_name, "PUBLIC"), (_name + "-darg", "PUBLIC"));
-        var pushed = DargRemote.Push(_repo, _account);
+        var pushed = DargRemote.Push(_repo, _account, cli: _cli);
         Assert.False(pushed.Done);
         Assert.Contains("is public too", pushed.Note);
         Assert.Null(Tip(_origin));
@@ -186,12 +190,12 @@ public sealed class DargRemoteTests : IDisposable
         if (how == Unreadable.CantSeeIt) GitHubHas();
         else GitHubHas((_name, how == Unreadable.GhFails ? "ERROR" : "PRIVATE"));
 
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.Null(target.Remote);
         Assert.Contains("committed here only", target.Note);
         if (how == Unreadable.NotGitHub) Assert.Contains("gitlab.com", target.Note);
         if (how == Unreadable.NoLogin) Assert.Contains($"no login for {_account}", target.Note);
-        var pushed = DargRemote.Push(_repo, _account, target);
+        var pushed = DargRemote.Push(_repo, _account, target, cli: _cli);
         Assert.False(pushed.Done);
         Assert.Equal(target.Note, pushed.Note);
         Assert.Null(Tip(_origin));
@@ -199,7 +203,7 @@ public sealed class DargRemoteTests : IDisposable
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
 
         // the person's "this repo is private" tick sends it to origin
-        Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true).Remote);
+        Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true, cli: _cli).Remote);
     }
 
     /// <summary>WOR-0338: a gh failing once (a loaded machine) is tried again, so the round still pushes.</summary>
@@ -210,7 +214,7 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "ERROR_ONCE"));
 
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.True(target.Remote == "origin", target.Note); // the note says why when it isn't
         Assert.Equal(2, GhCalls().Count(c => c.Contains("\"view\"") && c.Contains($"{Owner}/{_name}\"")));
     }
@@ -224,7 +228,7 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "ERROR_ONCE"));
 
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.True(target.Remote == "origin", target.Note);
         Assert.Equal("0", File.ReadAllText(Path.Combine(_dir, "dies")));
     }
@@ -237,7 +241,7 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PRIVATE"));
 
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.True(target.Remote == "origin", target.Note);
         Assert.Equal("0", File.ReadAllText(Path.Combine(_dir, "token-dies")));
     }
@@ -262,10 +266,10 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "ERROR"));
         var t0 = DateTime.UtcNow;
-        Assert.Null(DargRemote.For(_repo, _account, now: t0).Remote);
+        Assert.Null(DargRemote.For(_repo, _account, now: t0, cli: _cli).Remote);
 
         GitHubHas((_name, "PRIVATE"));
-        Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(1)).Remote);
+        Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(1), cli: _cli).Remote);
     }
 
     /// <summary>WOR-0338: a <c>gh auth token</c> that found no login isn't kept either: once gh has the login, the next
@@ -275,8 +279,8 @@ public sealed class DargRemoteTests : IDisposable
     {
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PRIVATE"));
-        using (Gh(noLogin: true)) Assert.Contains($"no login for {_account}", DargRemote.For(_repo, _account).Note);
-        using (Gh()) Assert.Equal("origin", DargRemote.For(_repo, _account).Remote);
+        using (Gh(noLogin: true)) Assert.Contains($"no login for {_account}", DargRemote.For(_repo, _account, cli: _cli).Note);
+        using (Gh()) Assert.Equal("origin", DargRemote.For(_repo, _account, cli: _cli).Remote);
     }
 
     [Fact]
@@ -285,7 +289,7 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PUBLIC"));
-        Assert.Equal(DargRemote.Name, DargRemote.For(_repo, _account, markedPrivate: true).Remote);
+        Assert.Equal(DargRemote.Name, DargRemote.For(_repo, _account, markedPrivate: true, cli: _cli).Remote);
     }
 
     [Fact]
@@ -295,7 +299,7 @@ public sealed class DargRemoteTests : IDisposable
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PRIVATE"));
         var t0 = DateTime.UtcNow;
-        Assert.True(DargRemote.Push(_repo, _account, now: t0).Done);
+        Assert.True(DargRemote.Push(_repo, _account, now: t0, cli: _cli).Done);
         var first = DargTip;
         Assert.Equal(first, Tip(_origin));
 
@@ -304,10 +308,10 @@ public sealed class DargRemoteTests : IDisposable
         Git(_repo, "branch", "-f", DargRemote.Branch, Git(_repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-p", first, "-m", "more").Trim());
 
         // within the 10 minutes the last read stands
-        Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(5)).Remote);
+        Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(5), cli: _cli).Remote);
 
         // past them it is read again: no push, and it says what to do
-        var pushed = DargRemote.Push(_repo, _account, now: t0.AddMinutes(11));
+        var pushed = DargRemote.Push(_repo, _account, now: t0.AddMinutes(11), cli: _cli);
         Assert.False(pushed.Done);
         Assert.Contains($"{Owner}/{_name} is public now and its darg branch is on origin", pushed.Note);
         Assert.Contains("delete origin's darg branch", pushed.Note);
@@ -321,7 +325,7 @@ public sealed class DargRemoteTests : IDisposable
     public void No_remote_commits_only()
     {
         using var gh = Gh();
-        var target = DargRemote.For(_repo, _account);
+        var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.Null(target.Remote);
         Assert.Contains("no remote", target.Note);
         Assert.Empty(GhCalls());

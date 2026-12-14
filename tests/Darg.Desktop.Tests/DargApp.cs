@@ -87,7 +87,7 @@ public sealed class DargApp : IDisposable
             // differently from Make's, so no path of the first machine's can pass for one here
             Repo = Path.GetFullPath(Path.Combine(Folder, "code", "clones", "repo"));
             Boards = BoardFolder = Docs = "";
-            File.WriteAllText(Path.Combine(Home, "instance.json"), new JsonObject { ["name"] = "tests", ["projects"] = new JsonArray() }
+            File.WriteAllText(Path.Combine(Home, "instance.json"), new JsonObject { ["name"] = "tests", ["remotePort"] = 0, ["remoteLoopback"] = true, ["projects"] = new JsonArray() }
                 .ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             return;
         }
@@ -101,6 +101,8 @@ public sealed class DargApp : IDisposable
         var config = new JsonObject
         {
             ["name"] = "tests",
+            // phone access on any free port, on loopback: never the real app's 47818, no firewall prompt
+            ["remotePort"] = 0, ["remoteLoopback"] = true,
             ["projects"] = new JsonArray(new JsonObject
             {
                 ["id"] = "proj", ["name"] = "Proj", ["color"] = "#e07ab8",

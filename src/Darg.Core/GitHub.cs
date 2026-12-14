@@ -37,7 +37,9 @@ public sealed record HubRun(string Name, string Branch, string Status, string Co
     public string Sha { get; init; } = "";
     /// <summary>How long it ran (to now while it still runs); zero when unknown.</summary>
     public TimeSpan Took => Started == default || Updated == DateTime.MinValue ? TimeSpan.Zero
-        : (Status == "completed" ? Updated : DateTime.UtcNow) - Started;
+        : (Status == "completed" ? Updated : Clock.GetUtcNow().UtcDateTime) - Started;
+    /// <summary>The clock a run still going is timed against.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
 }
 
 public sealed record HubCommit(string Sha, string Message, string Author, DateTime Date, string Checks, string Url)
@@ -92,9 +94,12 @@ public static class GitHub
         return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
     }
 
-    public static (string Owner, string Name)? RepoOf(string repoPath)
+    /// <summary>The program-running seam every call here goes through: the one given, else the real one.</summary>
+    static IHubCli Of(IHubCli? cli) => cli ?? ProcessHubCli.Real;
+
+    public static (string Owner, string Name)? RepoOf(string repoPath, IHubCli? cli = null)
     {
-        var (code, output) = Run(repoPath, null, "git", "remote", "get-url", "origin");
+        var (code, output) = Run(Of(cli), repoPath, null, "git", "remote", "get-url", "origin");
         return code == 0 ? ParseRemote(output) : null;
     }
 
@@ -111,18 +116,19 @@ public static class GitHub
         }}
         """;
 
-    public static HubRepo Load(string repoPath, string? account)
+    public static HubRepo Load(string repoPath, string? account, IHubCli? cli = null)
     {
-        var repo = RepoOf(repoPath);
+        cli = Of(cli);
+        var repo = RepoOf(repoPath, cli);
         if (repo is null)
         {
             // not GitHub: GitLab, if the origin is there
-            var (code, origin) = Run(repoPath, null, "git", "remote", "get-url", "origin");
-            if (code == 0 && GitLab.ParseRemote(origin) is { } lab) return GitLab.Load(repoPath, lab.Host, lab.Path) with { Folder = repoPath, IsGitLab = true };
+            var (code, origin) = Run(cli, repoPath, null, "git", "remote", "get-url", "origin");
+            if (code == 0 && GitLab.ParseRemote(origin) is { } lab) return GitLab.Load(repoPath, lab.Host, lab.Path, cli) with { Folder = repoPath, IsGitLab = true };
             return new HubRepo("", Path.GetFileName(repoPath), [], [], [], "Its origin isn't on GitHub or GitLab.") { Folder = repoPath };
         }
         var (owner, name) = repo.Value;
-        var gh = Gh.For(account);
+        var gh = Gh.For(account, cli);
         if (gh is null) return new HubRepo(owner, name, [], [], [], $"gh has no login for {account}: run gh auth login and pick that account.") { Folder = repoPath };
         var graph = gh.Graph(RepoQuery, ("owner", owner), ("name", name));
         var runs = gh.Get($"repos/{owner}/{name}/actions/runs?per_page=30")?["workflow_runs"] as JsonArray ?? [];
@@ -210,9 +216,9 @@ public static class GitHub
             ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : DateTime.MinValue;
 
     /// <summary>Mark a notification thread read. Null when it worked, else what gh said.</summary>
-    public static string? MarkRead(string? account, string threadId)
+    public static string? MarkRead(string? account, string threadId, IHubCli? cli = null)
     {
-        if (Gh.For(account) is not { } gh) return $"gh has no login for {account}.";
+        if (Gh.For(account, cli) is not { } gh) return $"gh has no login for {account}.";
         gh.Call("api", "-X", "PATCH", $"notifications/threads/{threadId}");
         return gh.Error.Length > 0 ? gh.Error : null;
     }
@@ -221,16 +227,16 @@ public static class GitHub
     /// with no account named or no login for it.</summary>
     /// <summary>The account's gh token, kept once read. A read that found none isn't kept (WOR-0338): a <c>gh auth token</c>
     /// that failed once on a loaded machine read as "no login" until Darg restarted.</summary>
-    internal static string? Token(string? account)
+    internal static string? Token(string? account, IHubCli? cli = null, TimeProvider? clock = null)
     {
         if (account is not { Length: > 0 }) return null;
         if (Tokens.TryGetValue(account, out var kept)) return kept;
-        return TokenFor(account) is { } token ? Tokens[account] = token : null;
+        return TokenFor(account, Of(cli), clock ?? TimeProvider.System) is { } token ? Tokens[account] = token : null;
     }
 
-    static string? TokenFor(string account)
+    static string? TokenFor(string account, IHubCli cli, TimeProvider clock)
     {
-        var (code, output) = RunTillItRuns(null, null, "gh", "auth", "token", "--user", account);
+        var (code, output) = RunTillItRuns(cli, clock, null, null, "gh", "auth", "token", "--user", account);
         return code == 0 && output.Trim().Length > 0 ? output.Trim() : null;
     }
 
@@ -249,14 +255,14 @@ public static class GitHub
     /// <summary><see cref="Run"/> for a read, run again while gh <see cref="NeverAnswered"/>: a read is safe to run twice, and
     /// a gh that died before running, or hung on a loaded machine, was taken for gh's answer (WOR-0382: the visibility retry
     /// test got no remote once in ten loaded runs, its one scripted failure followed by gh calls that never ran).</summary>
-    internal static (int Code, string Output) RunTillItRuns(string? cwd, string? token, string exe, params string[] args)
+    internal static (int Code, string Output) RunTillItRuns(IHubCli cli, TimeProvider clock, string? cwd, string? token, string exe, params string[] args)
     {
-        var started = DateTime.UtcNow;
-        var r = Run(cwd, token, exe, args);
-        for (var i = 0; i < NeverAnsweredTries && NeverAnswered(r) && DateTime.UtcNow - started < NeverAnsweredFor; i++)
+        var started = clock.GetUtcNow();
+        var r = Run(cli, cwd, token, exe, args);
+        for (var i = 0; i < NeverAnsweredTries && NeverAnswered(r) && clock.GetUtcNow() - started < NeverAnsweredFor; i++)
         {
             Thread.Sleep(NeverAnsweredPause);
-            r = Run(cwd, token, exe, args);
+            r = Run(cli, cwd, token, exe, args);
         }
         return r;
     }
@@ -269,19 +275,19 @@ public static class GitHub
     /// (<see cref="Repo.Clone"/>, which signs in the same way). Refused before anything runs for a target that is there and not
     /// empty; a failed clone leaves nothing behind. Blocking: call it off the UI thread. Null when it cloned, else what went
     /// wrong in gh's own words (the caller says which account it tried).</summary>
-    public static string? Clone(string url, string target, string? account, TimeSpan wait, IFileStore files)
+    public static string? Clone(string url, string target, string? account, TimeSpan wait, IFileStore files, IHubCli? cli = null)
     {
         if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
         if (ParseRemote(url) is not { } repo) return Repo.Clone(url, target, account, wait);
         string? token = null;
-        if (account is { Length: > 0 } && (token = Token(account)) is null) return $"gh has no login for {account}, so nothing was cloned as it.";
+        if (account is { Length: > 0 } && (token = Token(account, cli)) is null) return $"gh has no login for {account}, so nothing was cloned as it.";
         target = Path.GetFullPath(target).TrimEnd('\\', '/');
         var parent = Path.GetDirectoryName(target);
         if (parent is null || !files.DirectoryExists(parent)) return $"{parent ?? target} isn't there.";
         var existed = files.DirectoryExists(target) || files.Exists(target);
         if (files.Exists(target) || (files.DirectoryExists(target) && !files.IsEmpty(target)))
             return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
-        var (code, output) = RunWait(wait, parent, token, "gh", "repo", "clone", $"{repo.Owner}/{repo.Name}", target);
+        var (code, output) = RunWait(Of(cli), wait, parent, token, "gh", "repo", "clone", $"{repo.Owner}/{repo.Name}", target);
         if (code == 0 && Repo.IsGit(target)) return null;
         if (!existed) Repo.DeleteAll(target);
         var said = string.Join(Environment.NewLine, output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
@@ -293,9 +299,9 @@ public static class GitHub
     }
 
     /// <summary>The gh accounts this machine is logged in to (for Setup's choices).</summary>
-    public static List<string> Accounts()
+    public static List<string> Accounts(IHubCli? cli = null)
     {
-        var (_, output) = Run(null, null, "gh", "auth", "status");
+        var (_, output) = Run(Of(cli), null, null, "gh", "auth", "status");
         return Regex.Matches(output, @"account (\S+)").Select(m => m.Groups[1].Value).Distinct().ToList();
     }
 
@@ -304,21 +310,23 @@ public static class GitHub
     {
         readonly string? _token;
         readonly string? _account;
+        readonly IHubCli _cli;
         public string Error { get; private set; } = "";
-        Gh(string? token, string? account) { _token = token; _account = account; }
+        Gh(string? token, string? account, IHubCli cli) { _token = token; _account = account; _cli = cli; }
 
         /// <summary>Null when the account is named but gh has no login for it.</summary>
-        public static Gh? For(string? account)
+        public static Gh? For(string? account, IHubCli? cli = null)
         {
-            var token = Token(account);
-            return account is { Length: > 0 } && token is null ? null : new Gh(token, account);
+            cli = Of(cli);
+            var token = Token(account, cli);
+            return account is { Length: > 0 } && token is null ? null : new Gh(token, account, cli);
         }
 
         public string? Call(params string[] args) => Call(false, args);
 
         string? Call(bool quiet, params string[] args)
         {
-            var (code, output) = Run(null, _token, "gh", args);
+            var (code, output) = Run(_cli, null, _token, "gh", args);
             if (code == 0) return output;
             if (!quiet && Error.Length == 0)
             {
@@ -367,17 +375,19 @@ public static class GitHub
     /// An Unknown is tried again after each of <see cref="VisibilityRetries"/> and never kept (WOR-0338): a gh that failed once,
     /// slow to start or out of memory on a loaded machine, answered Unknown, and keeping that for 10 minutes stopped every
     /// round's push for 10 minutes (and failed every sync test after it in that process).</summary>
-    public static RepoVisibility Visibility(string owner, string name, string? account, DateTime? now = null)
+    public static RepoVisibility Visibility(string owner, string name, string? account, DateTime? now = null, IHubCli? cli = null, TimeProvider? clock = null)
     {
-        var at = now ?? DateTime.UtcNow;
+        cli = Of(cli);
+        clock ??= TimeProvider.System;
+        var at = now ?? clock.GetUtcNow().UtcDateTime;
         var key = $"{owner}/{name}|{account}";
         if (Seen.TryGetValue(key, out var s) && at >= s.At && at - s.At < VisibilityKept) return s.Seen;
-        var seen = ReadVisibility(owner, name, account);
+        var seen = ReadVisibility(owner, name, account, cli, clock);
         foreach (var pause in VisibilityRetries)
         {
             if (seen != RepoVisibility.Unknown) break;
             Thread.Sleep(pause);
-            seen = ReadVisibility(owner, name, account);
+            seen = ReadVisibility(owner, name, account, cli, clock);
         }
         if (seen == RepoVisibility.Unknown) Seen.TryRemove(key, out _);
         else Seen[key] = (seen, at);
@@ -389,13 +399,13 @@ public static class GitHub
 
     /// <summary>A visibility known without asking (a repo just made private), kept as a read would be.</summary>
     internal static void Saw(string owner, string name, string? account, RepoVisibility seen, DateTime? now = null) =>
-        Seen[$"{owner}/{name}|{account}"] = (seen, now ?? DateTime.UtcNow);
+        Seen[$"{owner}/{name}|{account}"] = (seen, now ?? TimeProvider.System.GetUtcNow().UtcDateTime);
 
-    static RepoVisibility ReadVisibility(string owner, string name, string? account)
+    static RepoVisibility ReadVisibility(string owner, string name, string? account, IHubCli cli, TimeProvider clock)
     {
-        var token = Token(account);
+        var token = Token(account, cli, clock);
         if (account is { Length: > 0 } && token is null) return RepoVisibility.Unknown;
-        var (code, output) = RunTillItRuns(null, token, "gh", "repo", "view", $"{owner}/{name}", "--json", "visibility", "--jq", ".visibility");
+        var (code, output) = RunTillItRuns(cli, clock, null, token, "gh", "repo", "view", $"{owner}/{name}", "--json", "visibility", "--jq", ".visibility");
         if (code != 0)
             return output.Contains("Could not resolve to a Repository", StringComparison.OrdinalIgnoreCase) ? RepoVisibility.Missing : RepoVisibility.Unknown;
         return output.Trim().ToUpperInvariant() switch
@@ -406,50 +416,9 @@ public static class GitHub
         };
     }
 
-    sealed record GhStandIn(string Path, IReadOnlyDictionary<string, string> Env);
-    static readonly AsyncLocal<GhStandIn?> StandIn = new();
-
-    /// <summary>Run every gh call made from here on in this async flow with <paramref name="path"/> instead, given
-    /// <paramref name="env"/> too: a unit test's fake (tools/perf/fake_gh.py). Unlike GH_PATH, the tests running beside it
-    /// don't see it. Disposing puts back what was there.</summary>
-    public static IDisposable UseGh(string path, IReadOnlyDictionary<string, string>? env = null)
-    {
-        var before = StandIn.Value;
-        StandIn.Value = new GhStandIn(path, env ?? new Dictionary<string, string>());
-        return new PutBack(() => StandIn.Value = before);
-    }
-
-    sealed class PutBack(Action undo) : IDisposable
-    {
-        public void Dispose() => undo();
-    }
-
-    internal static (int Code, string Output) Run(string? cwd, string? token, string exe, params string[] args) =>
-        RunWait(TimeSpan.FromSeconds(30), cwd, token, exe, args);
+    internal static (int Code, string Output) Run(IHubCli cli, string? cwd, string? token, string exe, params string[] args) =>
+        RunWait(cli, HubCall.DefaultWait, cwd, token, exe, args);
 
     /// <summary><see cref="Run"/> ended (with whatever it started) after <paramref name="wait"/>, not 30 seconds.</summary>
-    internal static (int Code, string Output) RunWait(TimeSpan wait, string? cwd, string? token, string exe, params string[] args)
-    {
-        var standIn = exe == "gh" ? StandIn.Value : null;
-        if (standIn is not null) exe = standIn.Path;
-        else if (exe == "gh" && Environment.GetEnvironmentVariable("GH_PATH") is { Length: > 0 } fake) exe = fake;
-        var psi = new ProcessStartInfo(exe)
-        {
-            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        if (cwd is not null) psi.WorkingDirectory = cwd;
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        if (token is not null) psi.Environment["GH_TOKEN"] = token;
-        psi.Environment["GH_PROMPT_DISABLED"] = "1";
-        if (standIn is not null) foreach (var (k, v) in standIn.Env) psi.Environment[k] = v;
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, err) = Pipes.ReadBoth(p, "gh"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(wait)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, TimedOut); }
-            return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return (-1, $"{exe} isn't installed or isn't on PATH."); }
-    }
-}
+    internal static (int Code, string Output) RunWait(IHubCli cli, TimeSpan wait, string? cwd, string? token, string exe, params string[] args) =>
+        cli.Run(new HubCall(exe, args, cwd, token, wait));}

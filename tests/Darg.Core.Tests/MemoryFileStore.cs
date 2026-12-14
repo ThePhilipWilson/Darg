@@ -9,6 +9,8 @@ public sealed class MemoryFileStore : IFileStore
     readonly Dictionary<string, DateTime> _created = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, long> _written = new(StringComparer.OrdinalIgnoreCase);
     long _tick;
+    readonly Dictionary<string, byte[]> _bytes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, DateTime> _modified = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> _folders = new(StringComparer.OrdinalIgnoreCase);
 
     static string Key(string p) => p.Replace('/', '\\').TrimEnd('\\');
@@ -42,8 +44,23 @@ public sealed class MemoryFileStore : IFileStore
         MakeFolders(Parent(k));
         if (!_files.ContainsKey(k)) _created[k] = DateTime.UtcNow;
         _files[k] = text;
+        _bytes.Remove(k);
+        _modified[k] = DateTime.Now;
         _written[k] = ++_tick;
     }
+
+    public byte[] ReadAllBytes(string file) =>
+        _bytes.TryGetValue(Key(file), out var b) ? b : System.Text.Encoding.UTF8.GetBytes(ReadAllText(file));
+
+    /// <summary>Kept as the bytes, with a one-character-a-byte text beside them so listings and stamps work.</summary>
+    public void WriteAllBytes(string file, byte[] bytes)
+    {
+        WriteAllText(file, System.Text.Encoding.Latin1.GetString(bytes));
+        _bytes[Key(file)] = bytes;
+    }
+
+    public DateTime LastWriteTime(string file) =>
+        _modified.TryGetValue(Key(file), out var t) ? t : throw new FileNotFoundException(file);
 
     public void WriteAllLines(string file, IEnumerable<string> lines) =>
         WriteAllText(file, string.Concat(lines.Select(l => l + Environment.NewLine)));
@@ -89,7 +106,7 @@ public sealed class MemoryFileStore : IFileStore
 
     public bool IsEmpty(string folder) => Files(folder).Count == 0 && Folders(folder).Count == 0;
 
-    public void Delete(string file) { _files.Remove(Key(file)); _created.Remove(Key(file)); }
+    public void Delete(string file) { _files.Remove(Key(file)); _created.Remove(Key(file)); _bytes.Remove(Key(file)); _modified.Remove(Key(file)); }
 
     public void Move(string from, string to, bool overwrite)
     {

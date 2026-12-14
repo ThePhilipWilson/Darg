@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -18,15 +16,16 @@ public static class GitLab
         return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
     }
 
-    public static HubRepo Load(string repoPath, string host, string path)
+    public static HubRepo Load(string repoPath, string host, string path, IHubCli? cli = null)
     {
         var name = path[(path.LastIndexOf('/') + 1)..];
         var owner = path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
         var id = Uri.EscapeDataString(path);
+        cli ??= ProcessHubCli.Real;
         string? error = null;
         JsonArray Get(string api)
         {
-            var (code, output) = Run(repoPath, host, "glab", "api", api);
+            var (code, output) = Run(cli, repoPath, host, "api", api);
             if (code != 0) { error ??= output.Trim().Split('\n')[0]; return []; }
             return JsonNode.Parse(output) as JsonArray ?? [];
         }
@@ -59,22 +58,10 @@ public static class GitLab
             DateTime.TryParse((string?)n?["updated_at"], out var d) ? d : DateTime.MinValue);
     }
 
-    static (int Code, string Output) Run(string cwd, string host, string exe, params string[] args)
+    static (int Code, string Output) Run(IHubCli cli, string cwd, string host, params string[] args)
     {
-        var psi = new ProcessStartInfo(exe)
-        {
-            WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        psi.Environment["GITLAB_HOST"] = host;
-        try
-        {
-            using var p = Process.Start(psi)!;
-            var (output, err) = Pipes.ReadBoth(p, "glab"); // WOR-0331: on threads of their own, not the pool's
-            if (!p.WaitForExit(30_000)) { p.Kill(); return (-1, "timed out"); }
-            return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
-        }
-        catch (System.ComponentModel.Win32Exception) { return (-1, "glab (GitLab's CLI) isn't installed or isn't on PATH: install it and run glab auth login."); }
+        var (code, output) = cli.Run(new HubCall("glab", args, cwd, Env: new Dictionary<string, string> { ["GITLAB_HOST"] = host }));
+        return code == -1 && output.EndsWith("isn't installed or isn't on PATH.", StringComparison.Ordinal)
+            ? (-1, "glab (GitLab's CLI) isn't installed or isn't on PATH: install it and run glab auth login.") : (code, output);
     }
 }

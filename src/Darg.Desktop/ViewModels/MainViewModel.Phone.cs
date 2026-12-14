@@ -11,6 +11,8 @@ public partial class MainViewModel
     {
         RemoteHost.Api = api;
         RemoteHost.Allowed = config.Remote is not false;
+        RemoteHost.Port = config.RemotePort;
+        RemoteHost.LoopbackOnly = config.RemoteLoopback is true;
         RemoteHost.StartIfPaired();
     }
 

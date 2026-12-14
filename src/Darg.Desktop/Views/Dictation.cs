@@ -39,8 +39,9 @@ public static class Dictation
 
     /// <summary>Quiet this long, with nothing heard yet, shows the "No sound" warning. Tests shorten it.</summary>
     public static TimeSpan QuietWarning { get; set; } = TimeSpan.FromSeconds(6);
-    /// <summary>Test seam: the folder the model is looked for in (null = %APPDATA%/Darg/models).</summary>
-    public static string? ModelFolder { get; set; }
+    /// <summary>Where the speech model is kept, downloaded to and the dictation log written (WOR-0497, in place of the
+    /// ModelFolder hook): the real one, the disk and the network.</summary>
+    public static ISpeechModelStore Models { get; } = DiskSpeechModelStore.Real;
 
     /// <summary>The status goes where it can be seen: the box's own placeholder. Also appended to dictation.log in the
     /// instance folder so a failure can be read afterwards.</summary>
@@ -49,7 +50,7 @@ public static class Dictation
         if (active != b) return;
         if (GetTarget(b) is { } box) box.PlaceholderText = text;
         ToolTip.SetTip(b, text);
-        try { if (TopLevel.GetTopLevel(b) is MainWindow { } window) File.AppendAllText(Path.Combine(window.Services.InstanceFolder, "dictation.log"), $"{DateTime.Now:HH:mm:ss} {text}\n"); } catch { }
+        if (TopLevel.GetTopLevel(b) is MainWindow { } window) Models.Log(text, window.Services.InstanceFolder);
     }
 
     static Dictation() => TargetProperty.Changed.AddClassHandler<Button>((b, e) =>
@@ -78,12 +79,11 @@ public static class Dictation
     }
 
 #if WINDOWS
-    const string ModelFile = "ggml-small.en.bin";
     static Listening? current;
     static WhisperFactory? factory;
     static readonly SemaphoreSlim loading = new(1, 1);
 
-    public static string ModelPath => Path.Combine(ModelFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Darg", "models"), ModelFile);
+    public static string ModelPath => Models.ModelPath;
 
     static async Task<WhisperFactory> LoadAsync(Action<string> say)
     {
@@ -92,16 +92,10 @@ public static class Dictation
         {
             if (factory != null) return factory;
             var path = ModelPath;
-            if (!File.Exists(path))
+            if (!Models.Exists)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 say("Downloading the speech model (about 470 MB, once)...");
-                var tmp = path + ".part";
-                using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                using (var net = await new WhisperGgmlDownloader(http).GetGgmlModelAsync(GgmlType.SmallEn))
-                using (var file = File.Create(tmp))
-                    await net.CopyToAsync(file);
-                File.Move(tmp, path, true);
+                await Models.DownloadAsync();
             }
             say("Loading the speech model (the first time after starting Darg takes a few seconds)...");
             return factory = await Task.Run(async () =>
@@ -269,6 +263,18 @@ public interface IDictationAudio
     bool Available { get; }
     /// <summary>The source to listen to, asked for once the speech model is loaded; a test makes it wait here to stand in for a slow load.</summary>
     Task<ISampleSource> Open();
+}
+
+/// <summary>Where the speech model lives and comes from, and the dictation log (WOR-0497). The one real adapter is
+/// <c>Adapters/DiskSpeechModelStore</c>.</summary>
+public interface ISpeechModelStore
+{
+    string ModelPath { get; }
+    bool Exists { get; }
+    /// <summary>Downloads the model to <see cref="ModelPath"/> (through a .part file, so a failed download leaves none).</summary>
+    Task DownloadAsync();
+    /// <summary>Adds a line to dictation.log in <paramref name="instanceFolder"/> with the time; never throws.</summary>
+    void Log(string text, string instanceFolder);
 }
 
 /// <summary>Where dictation's samples (16 kHz mono, -1..1) come from: the microphone, or a test's wave file.</summary>

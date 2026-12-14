@@ -41,25 +41,25 @@ public static class DargRemote
     /// <param name="markedPrivate">The person has said the repo is private (the visibility Question's override): a repo
     /// whose visibility can't be read pushes to origin. GitHub saying it is public still wins.</param>
     /// <param name="now">The tests' clock, for the 10 minutes a visibility read is kept.</param>
-    public static Target For(string repo, string? account, bool markedPrivate = false, DateTime? now = null) =>
-        Decide(repo, account, markedPrivate, now, make: true);
+    public static Target For(string repo, string? account, bool markedPrivate = false, DateTime? now = null, IHubCli? cli = null) =>
+        Decide(repo, account, markedPrivate, now, make: true, cli);
 
     /// <summary>Where <see cref="For"/> would send the branch, deciding the same way but making and adding nothing (the
     /// first Sync now's confirm, DAR-0006): a public repo's <c>-darg</c> repo that isn't there yet, or isn't a remote yet,
     /// comes back as <see cref="Name"/> with a <see cref="Target.Note"/> saying it would be made or added.</summary>
-    public static Target Preview(string repo, string? account, bool markedPrivate = false, DateTime? now = null) =>
-        Decide(repo, account, markedPrivate, now, make: false);
+    public static Target Preview(string repo, string? account, bool markedPrivate = false, DateTime? now = null, IHubCli? cli = null) =>
+        Decide(repo, account, markedPrivate, now, make: false, cli);
 
-    static Target Decide(string repo, string? account, bool markedPrivate, DateTime? now, bool make)
+    static Target Decide(string repo, string? account, bool markedPrivate, DateTime? now, bool make, IHubCli? cli)
     {
         // WOR-0374: one git process for what took two (`git remote`, then origin's URL), and the round a third (its URL again)
         var config = RemoteConfig.Read(repo);
-        var target = Choose(repo, account, markedPrivate, now, make, config);
+        var target = Choose(repo, account, markedPrivate, now, make, config, cli);
         return target.Remote is { } r && target.Url is null && config.Urls.TryGetValue(r, out var url) && url.Length > 0
             ? target with { Url = config.Rewrite(url) } : target;
     }
 
-    static Target Choose(string repo, string? account, bool markedPrivate, DateTime? now, bool make, RemoteConfig config)
+    static Target Choose(string repo, string? account, bool markedPrivate, DateTime? now, bool make, RemoteConfig config, IHubCli? cli)
     {
         var remotes = config.Remotes;
         if (remotes.Length == 0) return new(null, "The repo has no remote, so its darg branch is committed here only.");
@@ -70,13 +70,13 @@ public static class DargRemote
             return markedPrivate ? new("origin", "")
                 : new(null, $"Darg can't tell whether {Host(originUrl)} keeps this repo private, so its darg branch is committed here only.");
         var (owner, name) = gh;
-        if (account is { Length: > 0 } && GitHub.Token(account) is null)
+        if (account is { Length: > 0 } && GitHub.Token(account, cli) is null)
             return markedPrivate ? new("origin", "")
                 : new(null, $"gh has no login for {account}, so Darg can't tell whether {owner}/{name} is private and its darg branch is committed here only.");
-        return GitHub.Visibility(owner, name, account, now) switch
+        return GitHub.Visibility(owner, name, account, now, cli) switch
         {
             RepoVisibility.Private => new("origin", ""),
-            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, config, now, make),
+            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, config, now, make, cli),
             _ when markedPrivate => new("origin", ""),
             _ => new(null, $"Darg couldn't read whether {owner}/{name} is private as {AccountName(account)}, so its darg branch is committed here only."),
         };
@@ -85,9 +85,9 @@ public static class DargRemote
     /// <summary>Push <paramref name="repo"/>'s <c>darg</c> branch where <paramref name="target"/> says (decided now when
     /// not given). An HTTPS remote signs in with the project's account's token for this call only, an SSH one with its own
     /// key; never prompts.</summary>
-    public static Pushed Push(string repo, string? account, Target? target = null, bool markedPrivate = false, DateTime? now = null)
+    public static Pushed Push(string repo, string? account, Target? target = null, bool markedPrivate = false, DateTime? now = null, IHubCli? cli = null)
     {
-        target ??= For(repo, account, markedPrivate, now);
+        target ??= For(repo, account, markedPrivate, now, cli);
         if (target.Remote is not { } remote) return new(false, target.Note);
         if (CardTravel.Git(repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{Branch}").Code != 0)
             return new(false, "The repo has no darg branch to push.");
@@ -112,7 +112,7 @@ public static class DargRemote
     }
 
     /// <summary>A public repo: its private <c>-darg</c> repo, made and added the first time; never origin.</summary>
-    static Target Public(string repo, string? account, string originUrl, string owner, string name, RemoteConfig config, DateTime? now, bool make = true)
+    static Target Public(string repo, string? account, string originUrl, string owner, string name, RemoteConfig config, DateTime? now, bool make = true, IHubCli? cli = null)
     {
         if (OnOrigin(repo, account))
             return new(null, $"{owner}/{name} is public now and its darg branch is on origin, so Darg has stopped pushing it: "
@@ -122,7 +122,7 @@ public static class DargRemote
             var url = config.Urls.GetValueOrDefault(Name, "");
             if (GitHub.ParseRemote(url) is not { } d)
                 return new(null, $"{owner}/{name} is public and Darg can't tell whether its {Name} remote ({Host(url)}) is private, so its darg branch is committed here only.");
-            return GitHub.Visibility(d.Owner, d.Name, account, now) switch
+            return GitHub.Visibility(d.Owner, d.Name, account, now, cli) switch
             {
                 RepoVisibility.Private => new(Name, ""),
                 RepoVisibility.Public => new(null, $"{owner}/{name} is public and so is {d.Owner}/{d.Name}, its {Name} remote, so its darg branch is committed here only."),
@@ -131,7 +131,7 @@ public static class DargRemote
         }
         var darg = name + Suffix;
         var made = false;
-        switch (GitHub.Visibility(owner, darg, account, now))
+        switch (GitHub.Visibility(owner, darg, account, now, cli))
         {
             case RepoVisibility.Private: break;
             case RepoVisibility.Public:
@@ -139,7 +139,7 @@ public static class DargRemote
             case RepoVisibility.Missing when !make:
                 return new(Name, $"Makes the private {owner}/{darg} for the darg branch.");
             case RepoVisibility.Missing:
-                var (code, said) = GitHub.Run(null, GitHub.Token(account), "gh", "repo", "create", $"{owner}/{darg}", "--private",
+                var (code, said) = GitHub.Run(cli ?? ProcessHubCli.Real, null, GitHub.Token(account, cli), "gh", "repo", "create", $"{owner}/{darg}", "--private",
                     "--description", $"Darg's working files for {owner}/{name}");
                 if (code != 0) return new(null, $"{owner}/{name} is public and Darg couldn't make the private {owner}/{darg}: {CardTravel.FirstLine(said)}");
                 GitHub.Saw(owner, darg, account, RepoVisibility.Private, now);

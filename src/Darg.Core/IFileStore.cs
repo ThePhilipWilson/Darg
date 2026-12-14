@@ -12,6 +12,11 @@ public interface IFileStore
     bool DirectoryExists(string folder);
     string ReadAllText(string file);
     string[] ReadAllLines(string file);
+    byte[] ReadAllBytes(string file);
+    /// <summary>Writes the bytes as they are, making the folder first when it isn't there (WOR-0497).</summary>
+    void WriteAllBytes(string file, byte[] bytes);
+    /// <summary>When a file was last written, in local time (WOR-0497).</summary>
+    DateTime LastWriteTime(string file);
     /// <summary>Writes UTF-8 without a byte order mark, making the folder first when it isn't there.</summary>
     void WriteAllText(string file, string text);
     void WriteAllLines(string file, IEnumerable<string> lines);

@@ -24,14 +24,15 @@ public static class RemoteHost
     /// <summary>Raised (on any thread) when it starts or stops, a pairing starts or ends, or a phone pairs.</summary>
     public static event Action? Changed;
 
-    /// <summary>The port to listen on instead of 47818 (0: any free one). The integration tests set it, in code rather
-    /// than through DARG_REMOTE_PORT, since one of them clears every DARG_ variable mid-run.</summary>
-    public static int? PortOverride { get; set; }
+    /// <summary>The port to listen on, and whether to keep off the network: the instance's own settings
+    /// (<see cref="InstanceConfig.RemotePort"/>, <see cref="InstanceConfig.RemoteLoopback"/>), set with the API at launch.</summary>
+    public static int? Port { get; set; }
+    public static bool LoopbackOnly { get; set; }
 
-        /// <summary>What the app reads of the process and the machine: set as the app starts (the host is the app's one).</summary>
+    /// <summary>What the app reads of the process and the machine: set as the app starts (the host is the app's one).</summary>
     public static DesktopSeams? Services { get; set; }
 
-    static int Port() => PortOverride ?? (int.TryParse(Services?.Environment.Variable("DARG_REMOTE_PORT"), out var p) ? p : RemoteAccess.PreferredPort);
+    static int PortToUse() => Port ?? (int.TryParse(Services?.Environment.Variable("DARG_REMOTE_PORT"), out var p) ? p : RemoteAccess.PreferredPort);
 
     public static RemoteDevices Devices => _server?.Devices ?? new RemoteDevices(Services!.InstanceFolder);
 
@@ -42,7 +43,7 @@ public static class RemoteHost
         if (Api is null || !Allowed) return null;
         try
         {
-            _server = RemoteServer.Start(Api, () => Services!.InstanceFolder, port: Port(), loopbackOnly: PortOverride is not null);
+            _server = RemoteServer.Start(Api, () => Services!.InstanceFolder, Services!.Environment, port: PortToUse(), loopbackOnly: LoopbackOnly);
             _server.Pairing.Changed += () => Changed?.Invoke();
             _server.Paired += _ => Changed?.Invoke();
             Error = null;
@@ -143,7 +144,7 @@ public partial class PhoneViewModel : ObservableObject
     {
         var server = RemoteHost.Server;
         if (server?.Pairing.Code is null) { if (Qr is not null) Refresh(); return; }
-        var left = server.Pairing.Expires - DateTime.Now;
+        var left = server.Pairing.Expires - server.Clock.GetLocalNow().DateTime;
         Countdown = $"Good for {(int)left.TotalMinutes}:{left.Seconds:D2}, once.";
     }
 
