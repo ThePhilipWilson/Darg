@@ -36,7 +36,7 @@ public partial class ArtifactsViewModel : ObservableObject
 {
     readonly string _project;
     readonly Func<string, string?> _agentName;
-    readonly FileSystemWatcher? _watch;
+    readonly IFileWatcher? _watch;
     readonly DispatcherTimer _debounce;
     readonly HashSet<string> _closed = new(StringComparer.OrdinalIgnoreCase);
     readonly BackgroundRead<List<Artifact>> _read;
@@ -64,7 +64,7 @@ public partial class ArtifactsViewModel : ObservableObject
     /// <param name="agentName">An agent's name from its id (null when it's no longer in the list).</param>
     readonly IShellOpen _shell;
 
-    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell)
+    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, IFileWatch? watch = null)
     {
         _project = projectId;
         _agentName = agentName;
@@ -75,9 +75,9 @@ public partial class ArtifactsViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(Folder);
-            _watch = new FileSystemWatcher(Folder) { IncludeSubdirectories = true, EnableRaisingEvents = true };
-            void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Artifacts"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+            _watch = (watch ?? DiskFileWatch.Instance).Watch(Folder, subfolders: true);
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Artifacts"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            _watch.Changed += Poke;
         }
         catch (Exception) { }
     }

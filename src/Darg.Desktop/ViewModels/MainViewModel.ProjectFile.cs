@@ -33,13 +33,13 @@ public partial class MainViewModel
         public string Id { get; } = id;
         public string Path { get; } = path;
         public string? Seen { get; set; } = ReadText(path);
-        public FileSystemWatcher? Watcher { get; set; }
+        public IFileWatcher? Watcher { get; set; }
         /// <summary>On the UI thread, as AutoSync's quiet timer is: a System.Threading.Timer posting to the dispatcher from its
         /// own thread broke the headless tests' rendering after a project was rebuilt.</summary>
         public DispatcherTimer? Quiet { get; set; }
         public void Dispose()
         {
-            if (Watcher is { } w) { w.EnableRaisingEvents = false; w.Dispose(); }
+            Watcher?.Dispose();
             Watcher = null;
             Quiet?.Stop();
             Quiet = null;
@@ -48,6 +48,8 @@ public partial class MainViewModel
 
     /// <summary>A watch for every project with its first repo here; started for new projects, stopped for gone ones, kept for
     /// the rest (a rebuilt project's watch carries on, so what it saw stays the baseline). Run at start and after every swap.</summary>
+    readonly IFileWatch _files = DiskFileWatch.Instance;
+
     void WatchSettings()
     {
         var want = Projects.Select(p => (p.Config.Id, Path: ProjectData.SettingsFile(p.Config))).Where(x => x.Path is not null).ToList();
@@ -67,15 +69,10 @@ public partial class MainViewModel
             if (!Directory.Exists(folder)) continue; // no .darg yet: Darg's first save makes it, and the next swap watches it
             try
             {
-                var watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
-                FileSystemEventHandler changed = (_, e) => { if (IsSettingsFile(e.FullPath)) Dispatcher.UIThread.Post(() => Later(w)); };
-                watcher.Changed += changed;
-                watcher.Created += changed;
-                watcher.Deleted += changed;
+                var watcher = _files.Watch(folder);
                 // a write goes to a temp file then a rename (ProjectFile.Write, and git's checkout too)
-                watcher.Renamed += (_, e) => { if (IsSettingsFile(e.FullPath) || IsSettingsFile(e.OldFullPath)) Dispatcher.UIThread.Post(() => Later(w)); };
-                watcher.Error += (_, _) => Dispatcher.UIThread.Post(() => Later(w)); // events were lost: look anyway
-                watcher.EnableRaisingEvents = true;
+                watcher.Changed += e => { if (IsSettingsFile(e.Path) || (e.OldPath is not null && IsSettingsFile(e.OldPath))) Dispatcher.UIThread.Post(() => Later(w)); };
+                watcher.Lost += () => Dispatcher.UIThread.Post(() => Later(w)); // events were lost: look anyway
                 w.Watcher = watcher;
             }
             catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }

@@ -13,7 +13,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
 {
     public string File { get; }
     readonly string _projectName;
-    readonly FileSystemWatcher? _watch;
+    readonly IFileWatcher? _watch;
     readonly DispatcherTimer _debounce;
     List<Mistake> _all = [];
 
@@ -25,7 +25,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
 
     readonly IShellOpen _shell;
 
-    public MistakesViewModel(string file, string projectName, IShellOpen shell)
+    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileWatch? watch = null)
     {
         File = file;
         _projectName = projectName;
@@ -36,9 +36,9 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
             // agents append to it while the app runs: show each entry as it lands
             var dir = Path.GetDirectoryName(file)!;
             Directory.CreateDirectory(dir);
-            _watch = new FileSystemWatcher(dir, MistakeLog.FileName) { EnableRaisingEvents = true };
-            void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Mistakes"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+            _watch = (watch ?? DiskFileWatch.Instance).Watch(dir, MistakeLog.FileName);
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Mistakes"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            _watch.Changed += Poke;
         }
         catch (Exception e) { Status = $"Can't watch {file}: {e.Message}"; }
         Reload();

@@ -24,8 +24,9 @@ public partial class AgentsViewModel : ObservableObject
     public bool HasMissingRepo => MissingRepoText.Length > 0;
 
     /// <summary>A project's agents, with the ones saved by earlier runs listed (newest first) to carry on.</summary>
-    public AgentsViewModel(ProjectConfig project, IShellOpen shell)
+    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileWatch? files = null)
     {
+        _files = files ?? DiskFileWatch.Instance;
         this.project = project;
         Shell = shell;
         _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
@@ -60,7 +61,8 @@ public partial class AgentsViewModel : ObservableObject
 
     /// <summary>How long the folder must be quiet before it's read again (a pull writes many files, a save two events).</summary>
     public static TimeSpan FollowAfter { get; set; } = TimeSpan.FromMilliseconds(400);
-    FileSystemWatcher? _watch;
+    IFileWatcher? _watch;
+    readonly IFileWatch _files;
     DispatcherTimer? _followTimer;
     readonly BackgroundRead<(DateTime At, List<AgentRecord> Records)> _follow;
     /// <summary>Agents forgotten here, and when: a read of the folder begun before then still has them, and mustn't bring them back.</summary>
@@ -80,18 +82,17 @@ public partial class AgentsViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(_store);
-            _watch = new FileSystemWatcher(_store) { IncludeSubdirectories = true };
-            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
-            _watch.Error += (_, _) => Dispatcher.UIThread.Post(FollowSoon); // events lost: read it all again
-            _watch.EnableRaisingEvents = true;
+            _watch = _files.Watch(_store, subfolders: true);
+            _watch.Changed += Poke;
+            _watch.Lost += () => Dispatcher.UIThread.Post(FollowSoon); // events lost: read it all again
         }
         catch (Exception) { _watch?.Dispose(); _watch = null; } // no folder to watch: the list is as read at start
     }
 
     /// <summary>A record's file, or an agent's whole folder, changed (not a preview, a conversation copy or a half-written save).</summary>
-    void Poke(object? sender, FileSystemEventArgs e)
+    void Poke(FileChange e)
     {
-        if (!AgentStore.IsRecordChange(_store, e.FullPath)) return;
+        if (!AgentStore.IsRecordChange(_store, e.Path)) return;
         StallWatch.Shared.Count("Watch.Agents");
         Dispatcher.UIThread.Post(FollowSoon);
     }

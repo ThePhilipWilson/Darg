@@ -90,7 +90,7 @@ public sealed class AutoSync : IDisposable
         internal bool AgainOnlyIfChanged = true;
         /// <summary>The round queued after this one was asked for (<see cref="Trigger.Asked"/>), so it commits everything.</summary>
         internal bool AgainWhole;
-        internal FileSystemWatcher? Watcher;
+        internal IFileWatcher? Watcher;
         internal IUiTimer? Quiet;
         internal IUiTimer? Opening;
         internal bool Gone;
@@ -136,8 +136,11 @@ public sealed class AutoSync : IDisposable
     /// <summary>A round that <see cref="Started"/> is over, however it ended (after <see cref="Ended"/> when it had a result).</summary>
     public event Action<Target>? Stopped;
 
-    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null)
+    readonly IFileWatch _files;
+
+    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null)
     {
+        _files = files ?? DiskFileWatch.Instance;
         Times = times ?? Timings.FromEnvironment();
         _clock = clock ?? TimeProvider.System;
         _timers = timers ?? UiTimers.Real;
@@ -390,23 +393,15 @@ public sealed class AutoSync : IDisposable
         if (t.Watcher is not null || !Directory.Exists(t.Folder) || !ProjectData.IsSynced(t.Folder)) return;
         try
         {
-            var w = new FileSystemWatcher(t.Folder)
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            };
+            var w = _files.Watch(t.Folder, subfolders: true);
             void Poke(string path)
             {
                 if (!Counts(t.Folder, path)) return;
                 StallWatch.Shared.Count("Watch.Sync");
                 Dispatcher.UIThread.Post(() => Changed(t));
             }
-            w.Changed += (_, e) => Poke(e.FullPath);
-            w.Created += (_, e) => Poke(e.FullPath);
-            w.Deleted += (_, e) => Poke(e.FullPath);
-            w.Renamed += (_, e) => { Poke(e.FullPath); Poke(e.OldFullPath); };
-            w.Error += (_, _) => Dispatcher.UIThread.Post(() => Changed(t)); // events were lost: look anyway
-            w.EnableRaisingEvents = true;
+            w.Changed += e => { Poke(e.Path); if (e.OldPath is not null) Poke(e.OldPath); };
+            w.Lost += () => Dispatcher.UIThread.Post(() => Changed(t)); // events were lost: look anyway
             t.Watcher = w;
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
@@ -454,7 +449,7 @@ public sealed class AutoSync : IDisposable
     static void Unwatch(Target t)
     {
         t.Quiet?.Stop();
-        if (t.Watcher is { } w) { w.EnableRaisingEvents = false; w.Dispose(); }
+        t.Watcher?.Dispose();
         t.Watcher = null;
     }
 

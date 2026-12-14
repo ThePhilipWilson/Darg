@@ -14,7 +14,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 {
     readonly ProjectConfig _project;
     readonly BoardViewModel? _parent;
-    FileSystemWatcher? _watch;
+    IFileWatcher? _watch;
     DispatcherTimer? _debounce;
     Board? _board;
 
@@ -74,7 +74,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>Set by the project: start an agent reworking a card sent back from QA (passed the card's file path
     /// and the person's notes, already written into the card).</summary>
     public Action<Card, string, string>? Rework { get => _parent is null ? field : _parent.Rework; set; }
-    FileSystemWatcher? _watchBoards;
+    IFileWatcher? _watchBoards;
+    /// <summary>The door to the OS's file watching, the root's for every row.</summary>
+    readonly IFileWatch _files = DiskFileWatch.Instance;
     /// <summary>Set by the project (WOR-0092): a card has landed in the needs-attention column (passed the card and
     /// its file); the project writes its decision report.</summary>
     public Action<Card, string>? NeedsAttention { get => _parent is null ? field : _parent.NeedsAttention; set; }
@@ -557,8 +559,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Move(card, _board.Columns.LastOrDefault()?.Id ?? Board.Completed);
     }
 
-    public BoardViewModel(ProjectConfig project)
+    public BoardViewModel(ProjectConfig project, IFileWatch? files = null)
     {
+        _files = files ?? DiskFileWatch.Instance;
         _project = project;
         Rows.Add(this);
         foreach (var b in ShownBoards.Load(project.Id)) _also.Add(b);
@@ -579,6 +582,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     BoardViewModel(BoardViewModel parent, string board)
     {
         _project = parent._project;
+        _files = parent._files;
         _parent = parent;
         ShowsHeader = true;
         SelectedBoard = board;
@@ -589,11 +593,15 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (_project.Boards is null || !Directory.Exists(_project.Boards)) return;
         var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); RefreshBoards(); });
-        _watchBoards = new FileSystemWatcher(_project.Boards, "board.json") { IncludeSubdirectories = true, EnableRaisingEvents = true };
-        void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); }); }
-        _watchBoards.Created += Poke; _watchBoards.Deleted += Poke; _watchBoards.Renamed += (s, e) => Poke(s, e);
+        _watchBoards = _files.Watch(_project.Boards, "board.json", subfolders: true);
+        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); }); }
         // WOR-0172: a card moved on any board may clear (or reopen) a blocker shown on another
-        _watchBoards.Changed += (_, e) => { NoteBoardEvent(); Dispatcher.UIThread.Post(() => BoardJsonChanged(e.FullPath)); };
+        _watchBoards.Changed += e =>
+        {
+            if (e.Kind != FileChangeKind.Changed) { Poke(e); return; }
+            NoteBoardEvent();
+            Dispatcher.UIThread.Post(() => BoardJsonChanged(e.Path));
+        };
     }
 
     partial void OnSelectedBoardChanged(string? value)
@@ -1786,11 +1794,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         _watch?.Dispose();
         if (Folder is null || !Directory.Exists(Folder)) return;
         _debounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
-        _watch = new FileSystemWatcher(Folder) { IncludeSubdirectories = true, EnableRaisingEvents = true };
-        void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Board"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+        _watch = _files.Watch(Folder, subfolders: true);
+        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Board"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
         // WOR-0323: the Moved stamp a pass just wrote (and read back) sets off no second pass
-        _watch.Changed += (s, e) => { if (_stamps.Wrote(e.FullPath)) StallWatch.Shared.Count("Watch.Board own"); else Poke(s, e); };
-        _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+        _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(e); };
     }
 
     /// <summary>Reload every row (an agent ended: its card may be on any of them): the tiles are drawn again at once from the

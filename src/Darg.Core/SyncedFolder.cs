@@ -212,7 +212,7 @@ public sealed class SyncedWatch : IDisposable
     /// <summary>How long the folder must be still before a change is reported: a pull writes several files at once.</summary>
     public static TimeSpan Quiet { get; set; } = TimeSpan.FromMilliseconds(400);
 
-    readonly FileSystemWatcher? _watcher;
+    readonly IFileWatcher? _watcher;
     readonly Timer _timer;
     readonly Action<IReadOnlySet<SyncedKind>> _changed;
     readonly object _gate = new();
@@ -220,25 +220,17 @@ public sealed class SyncedWatch : IDisposable
     bool _disposed;
 
     /// <summary>Starts watching <paramref name="folder"/> (made if it isn't there, so a first pull is seen).</summary>
-    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed)
+    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed, IFileWatch? watch = null)
     {
         _changed = changed;
         _timer = new Timer(_ => Fire());
         try
         {
             Directory.CreateDirectory(folder);
-            _watcher = new FileSystemWatcher(folder)
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            };
+            _watcher = (watch ?? DiskFileWatch.Instance).Watch(folder, subfolders: true);
             var root = folder;
-            _watcher.Changed += (_, e) => Saw(root, e.FullPath);
-            _watcher.Created += (_, e) => Saw(root, e.FullPath);
-            _watcher.Deleted += (_, e) => Saw(root, e.FullPath);
-            _watcher.Renamed += (_, e) => { Saw(root, e.OldFullPath); Saw(root, e.FullPath); };
-            _watcher.Error += (_, _) => Note(Enum.GetValues<SyncedKind>().Where(k => k != SyncedKind.LastOpen));
-            _watcher.EnableRaisingEvents = true;
+            _watcher.Changed += c => { if (c.OldPath is not null) Saw(root, c.OldPath); Saw(root, c.Path); };
+            _watcher.Lost += () => Note(Enum.GetValues<SyncedKind>().Where(k => k != SyncedKind.LastOpen));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { _watcher?.Dispose(); _watcher = null; }
     }

@@ -17,7 +17,7 @@ namespace Darg.Desktop.ViewModels;
 /// chat starts another, and the list switches back to an old one (resuming its session). Each chat
 /// belongs to the project it was started in and lists only there, like a project's own agents;
 /// switching project tabs switches Bench to that project's chat, leaving the other one running.</summary>
-public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell) : ObservableObject, IPictureTarget
+public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell, IFileWatch? files = null) : ObservableObject, IPictureTarget
 {
     static readonly ObservableCollection<TranscriptItem> Nothing = [];
     /// <summary>The instance's projects (updated when Setup saves; a session already running keeps what it was given).</summary>
@@ -118,7 +118,8 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     // list, read off the UI thread once changes stop for a moment. A chat loaded here that isn't live is read again from
     // its changed record, or let go once its record is deleted; a live one is left alone, and its next save writes it back.
 
-    readonly List<FileSystemWatcher> _watches = [];
+    readonly List<IFileWatcher> _watches = [];
+    readonly IFileWatch _files = files ?? DiskFileWatch.Instance;
     bool _watching;
     DispatcherTimer? _followTimer;
     BackgroundRead<(DateTime At, Dictionary<string, List<AgentRecord>> ByFolder)>? _follow;
@@ -135,16 +136,15 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             try
             {
                 Directory.CreateDirectory(folder);
-                var w = new FileSystemWatcher(folder) { IncludeSubdirectories = true };
-                void Poke(object? s, FileSystemEventArgs e)
+                var w = _files.Watch(folder, subfolders: true);
+                void Poke(FileChange e)
                 {
-                    if (!AgentStore.IsRecordChange(folder, e.FullPath)) return;
+                    if (!AgentStore.IsRecordChange(folder, e.Path)) return;
                     StallWatch.Shared.Count("Watch.Chats");
                     Dispatcher.UIThread.Post(FollowSoon);
                 }
-                w.Changed += Poke; w.Created += Poke; w.Deleted += Poke; w.Renamed += (s, e) => Poke(s, e);
-                w.Error += (_, _) => Dispatcher.UIThread.Post(FollowSoon);
-                w.EnableRaisingEvents = true;
+                w.Changed += Poke;
+                w.Lost += () => Dispatcher.UIThread.Post(FollowSoon);
                 _watches.Add(w);
             }
             catch (Exception) { } // a folder that can't be made or watched: its chats are as last read

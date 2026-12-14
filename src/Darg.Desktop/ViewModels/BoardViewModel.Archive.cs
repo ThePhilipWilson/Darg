@@ -31,7 +31,7 @@ public partial class BoardViewModel
 
     /// <summary>The root's watcher on the archived-boards file, which lives in the project's .darg and so changes under a
     /// running Darg when a sync pulls another machine's archive or restore in (WOR-0288).</summary>
-    FileSystemWatcher? _watchArchived;
+    IFileWatcher? _watchArchived;
 
     /// <summary>Watch the archived-boards file (its folder must exist; it does once the project has a .darg or boards).</summary>
     void WatchArchived()
@@ -41,9 +41,9 @@ public partial class BoardViewModel
             var file = ArchivedBoards.FileFor(_project.Id);
             if (Path.GetDirectoryName(file) is not { } folder || !Directory.Exists(folder)) return;
             var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); ArchivedChanged(); });
-            _watchArchived = new FileSystemWatcher(folder, Path.GetFileName(file)) { EnableRaisingEvents = true };
-            void Poke(object? s, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); });
-            _watchArchived.Created += Poke; _watchArchived.Changed += Poke; _watchArchived.Deleted += Poke; _watchArchived.Renamed += (s, e) => Poke(s, e);
+            _watchArchived = _files.Watch(folder, Path.GetFileName(file));
+            void Poke(FileChange e) => Dispatcher.UIThread.Post(() => { t.Stop(); t.Start(); });
+            _watchArchived.Changed += Poke;
         }
         catch (Exception) { _watchArchived = null; } // no watching: an archive made elsewhere shows at the next start
     }

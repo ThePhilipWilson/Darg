@@ -14,7 +14,7 @@ namespace Darg.Desktop.ViewModels;
 public partial class DocsViewModel : ObservableObject
 {
     readonly List<string> _all = [];
-    readonly FileSystemWatcher? _watch;
+    readonly IFileWatcher? _watch;
     readonly DispatcherTimer _debounce;
 
     public string Folder { get; }
@@ -38,16 +38,16 @@ public partial class DocsViewModel : ObservableObject
 
     readonly IShellOpen _shell;
 
-    public DocsViewModel(string folder, IShellOpen shell)
+    public DocsViewModel(string folder, IShellOpen shell, IFileWatch? watch = null)
     {
         Folder = folder;
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Refresh(); });
         Scan();
         try
         {
-            _watch = new FileSystemWatcher(folder, "*.md") { IncludeSubdirectories = true, EnableRaisingEvents = true };
-            void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Docs"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+            _watch = (watch ?? DiskFileWatch.Instance).Watch(folder, "*.md", subfolders: true);
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Docs"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            _watch.Changed += Poke;
         }
         catch (Exception) { }
     }

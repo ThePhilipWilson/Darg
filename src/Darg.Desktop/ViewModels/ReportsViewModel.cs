@@ -11,7 +11,7 @@ namespace Darg.Desktop.ViewModels;
 public partial class ReportsViewModel : ObservableObject, IDisposable
 {
     public string Folder { get; }
-    readonly FileSystemWatcher? _watch;
+    readonly IFileWatcher? _watch;
     readonly DispatcherTimer _debounce;
 
     public ObservableCollection<ReportRow> Reports { get; } = [];
@@ -170,7 +170,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     readonly IShellOpen _shell;
 
-    public ReportsViewModel(string folder, IShellOpen shell)
+    public ReportsViewModel(string folder, IShellOpen shell, IFileWatch? watch = null)
     {
         Folder = folder;
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
@@ -178,9 +178,9 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-            _watch = new FileSystemWatcher(folder, "*.md") { EnableRaisingEvents = true };
-            void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Reports"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+            _watch = (watch ?? DiskFileWatch.Instance).Watch(folder, "*.md");
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Reports"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            _watch.Changed += Poke;
         }
         catch (Exception e) { Status = $"Can't watch {folder}: {e.Message}"; }
         Reload();

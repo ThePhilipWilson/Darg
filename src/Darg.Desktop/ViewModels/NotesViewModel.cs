@@ -58,7 +58,7 @@ public partial class NotesViewModel : ObservableObject
         return Color.FromArgb(c.A, Ch(c.R), Ch(c.G), Ch(c.B));
     }
 
-    readonly FileSystemWatcher? _watch, _watchBoards, _watchWall;
+    readonly IFileWatcher? _watch, _watchBoards, _watchWall;
     readonly DispatcherTimer _debounce;
     readonly BackgroundRead<WallRead> _read;
     /// <summary>The card IDs the notes are ticketed to, as last read: the board watcher (on its own thread)
@@ -130,7 +130,7 @@ public partial class NotesViewModel : ObservableObject
     public bool HasArchive => _archived.Count > 0;
     [RelayCommand] void ToggleArchive() => ShowArchive = !ShowArchive;
 
-    public NotesViewModel(string folder, string? boards = null)
+    public NotesViewModel(string folder, string? boards = null, IFileWatch? watch = null)
     {
         Folder = folder;
         Boards = boards;
@@ -147,12 +147,13 @@ public partial class NotesViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(folder);
-            _watch = new FileSystemWatcher(folder, "*.md") { EnableRaisingEvents = true };
-            void Poke(object? s, FileSystemEventArgs e) { StallWatch.Shared.Count("Watch.Notes"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-            _watch.Changed += Poke; _watch.Created += Poke; _watch.Deleted += Poke; _watch.Renamed += (s, e) => Poke(s, e);
+            var files = watch ?? DiskFileWatch.Instance;
+            _watch = files.Watch(folder, "*.md");
+            void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Notes"); Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+            _watch.Changed += Poke;
             // the columns: Fettle's Organise may add some, or wall.json may be edited by hand
-            _watchWall = new FileSystemWatcher(folder, "wall.json") { EnableRaisingEvents = true };
-            _watchWall.Changed += Poke; _watchWall.Created += Poke; _watchWall.Deleted += Poke; _watchWall.Renamed += (s, e) => Poke(s, e);
+            _watchWall = files.Watch(folder, "wall.json");
+            _watchWall.Changed += Poke;
         }
         catch (Exception e) { _notice = $"Can't watch {folder}: {e.Message}"; }
         // a ticket moving on the board changes its note: completed sends the note to the archive
@@ -160,14 +161,14 @@ public partial class NotesViewModel : ObservableObject
         {
             if (boards is not null && Directory.Exists(boards))
             {
-                _watchBoards = new FileSystemWatcher(boards, "*.md") { IncludeSubdirectories = true, EnableRaisingEvents = true };
-                void Poke(object? s, FileSystemEventArgs e)
+                _watchBoards = (watch ?? DiskFileWatch.Instance).Watch(boards, "*.md", subfolders: true);
+                void Poke(FileChange e)
                 {
                     StallWatch.Shared.Count("Watch.NotesBoards");
                     if (!TouchesTicket(e)) return;
                     Dispatcher.UIThread.Post(() => { _debounce.Stop(); _debounce.Start(); });
                 }
-                _watchBoards.Changed += Poke; _watchBoards.Created += Poke; _watchBoards.Deleted += Poke; _watchBoards.Renamed += (s, e) => Poke(s, e);
+                _watchBoards.Changed += Poke;
             }
         }
         catch (Exception e) { _notice = $"Can't watch {boards}: {e.Message}"; }
@@ -179,11 +180,11 @@ public partial class NotesViewModel : ObservableObject
 
     /// <summary>Whether a change on the boards is to a card a note is ticketed to (or to a file not named for a
     /// card, which might be one): only then can the wall change.</summary>
-    bool TouchesTicket(FileSystemEventArgs e)
+    bool TouchesTicket(FileChange e)
     {
         var tickets = _tickets;
         bool Hit(string? name) => name is not null && (NoteStore.CardFileId(Path.GetFileName(name)) is not { } id || tickets.Contains(id));
-        return Hit(e.Name) || e is RenamedEventArgs r && Hit(r.OldName);
+        return Hit(e.Path) || Hit(e.OldPath);
     }
 
     partial void OnFilterChanged(string value) { _notice = null; Apply(); }
