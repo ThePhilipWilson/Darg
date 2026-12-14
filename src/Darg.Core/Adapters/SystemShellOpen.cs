@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Darg.Core.Adapters;
+namespace Darg.Core.Platform.Adapters;
 
 /// <summary>The real <see cref="IShellOpen"/>: the shell's own verb for the target.</summary>
 public sealed class SystemShellOpen : IShellOpen

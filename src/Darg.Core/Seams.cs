@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 // WOR-0485: the markers the seam analyzers (tools/SeamAnalyzers, SEAM002) read. They are matched by name, so Darg.Desktop
 // uses these two as they are. docs/csharp-standards.md says where each goes.

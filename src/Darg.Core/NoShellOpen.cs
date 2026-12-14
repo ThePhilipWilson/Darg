@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>An <see cref="IShellOpen"/> that opens nothing: what a part has until the root gives it the real one.</summary>
 public sealed class NoShellOpen : IShellOpen

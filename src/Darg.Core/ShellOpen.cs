@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Platform;
 
 /// <summary>What a person's click on a file, folder or link asks of the machine: open it the way the desktop
 /// would (the default app, the browser, Explorer). Owned by every feature that has an "Open" button; the one real

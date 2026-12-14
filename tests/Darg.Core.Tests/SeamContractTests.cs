@@ -1,4 +1,4 @@
-using Darg.Core.Adapters;
+using Darg.Core.Platform.Adapters;
 using Xunit;
 
 namespace Darg.Core.Tests;
