@@ -32,7 +32,7 @@ public static class ArtifactHost
 
 /// <summary>A project's artifacts: the HTML pages its agents made, one folder per agent, shown as that
 /// tree; the open one runs in the web view, served by <see cref="ArtifactHost"/> so it can send back.</summary>
-public partial class ArtifactsViewModel : ObservableObject
+public partial class ArtifactsViewModel : ObservableObject, IDisposable
 {
     readonly string _project;
     readonly Func<string, string?> _agentName;

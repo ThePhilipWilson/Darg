@@ -6,7 +6,7 @@ using Avalonia.VisualTree;
 
 namespace Darg.Desktop;
 
-public partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDisposable
 {
     void OnMinimize(object? s, Avalonia.Interactivity.RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void OnMaximize(object? s, Avalonia.Interactivity.RoutedEventArgs e) =>
@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     bool _pushing, _pushed;
 
     readonly ViewModels.MainViewModel _vm;
+    public void Dispose() => _vm.Dispose();
     Views.StickToBottom? _follow;
 
     readonly IToasts _toasts;

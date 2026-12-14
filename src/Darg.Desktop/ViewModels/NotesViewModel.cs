@@ -12,7 +12,7 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>The notes wall: post-its in columns, filtered by text, tag and colour, edited in a side
 /// panel, kept live from disk (a note written in Obsidian shows up here). Ctrl- or Shift-click picks
 /// notes (after the first, a plain click picks too); picked notes can be made tickets in one go.</summary>
-public partial class NotesViewModel : ObservableObject
+public partial class NotesViewModel : ObservableObject, IDisposable
 {
     /// <summary>What starts the claude of Haiku's ticket titles (WOR-0492); null: the real one.</summary>
     public IAgentLauncher? Launcher { get; set; }

@@ -6,7 +6,7 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IDisposable
 {
     public ObservableCollection<ProjectViewModel> Projects { get; } = [];
 
@@ -31,7 +31,14 @@ public partial class MainViewModel : ObservableObject
         if (p.Notes is { } n) n.Launcher = _agentLauncher;
         if (p.Queues is { } q) q.Launcher = _agentLauncher;
     }
-    [ObservableProperty] public partial ProjectViewModel? Selected { get; set; }
+    /// <summary>The project on screen. A reference to one the list owns, never to dispose: it is set through SetProperty
+    /// rather than as an observable property, so the disposal analyzers do not take each assignment for an owner replacing what it owned.</summary>
+    public ProjectViewModel? Selected
+    {
+        get => _selected;
+        set { if (SetProperty(ref _selected, value)) OnSelectedChanged(value); }
+    }
+    ProjectViewModel? _selected;
     public string InstanceFile { get; }
     /// <summary>The size in GB past which a project's agent worktrees are warned about (WOR-0275): instance.json's
     /// <c>worktreeWarnGb</c>, read as the app starts; 0: never.</summary>
@@ -162,7 +169,8 @@ public partial class MainViewModel : ObservableObject
     /// artifact server's events, the API's commands, the phone notification stream), so this and every view bound to
     /// it can be collected. The app's own window closes as it exits; the integration tests open and close one per
     /// test in one process, and each closed one stayed alive, restyled by every later theme switch (WOR-0226).</summary>
-    public void Unhook()
+    public void Unhook() => Dispose();
+    public void Dispose()
     {
         _toasts.Opened -= _opened;
         ArtifactHost.OpenRequested -= _openArtifact;
@@ -909,7 +917,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnMovedChanged(string value) => OnPropertyChanged(nameof(FooterLine));
 
-    partial void OnSelectedChanged(ProjectViewModel? value)
+    void OnSelectedChanged(ProjectViewModel? value)
     {
         if (_movedShown) Moved = ""; // the first pick is the project opened at start; the next one clears the note
         SettingsNote = ""; // PRO-0010: a reload's line, set again after its own swap picks the project
@@ -952,7 +960,7 @@ public record NotificationEntry(string ProjectId, string AgentId, string Project
 
 public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, Artifacts, Mistakes, Plugin, Context, Code, GitHub, Preview, Terminal, Sync }
 
-public partial class ProjectViewModel : ObservableObject
+public partial class ProjectViewModel : ObservableObject, IDisposable
 {
     internal readonly IUiThread Ui;
     public ProjectConfig Config { get; }
@@ -1547,7 +1555,8 @@ public partial class ProjectViewModel : ObservableObject
     };
 
     /// <summary>The project is leaving the app (removed or changed in Setup): stop its agents and its watcher.</summary>
-    public void Close()
+    public void Close() => Dispose();
+    public void Dispose()
     {
         _worktreeClear?.Cancel();
         _worktreeClear?.Dispose();

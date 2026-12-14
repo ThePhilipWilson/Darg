@@ -17,7 +17,7 @@ CA1310	AnalysisMode=All	baseline	30	9	39	string.StartsWith(string) and EndsWith 
 CA5392	AnalysisMode=All	baseline	33	3	36	P/Invoke without DefaultDllImportSearchPaths (36): one assembly-level attribute probably clears all, then it can be an error
 IDISP004	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A created IDisposable ignored (new StreamReader(s).ReadToEnd(), Process.Start result dropped): real leaks, 36 sites, count down as adapters absorb them
 IDISP003	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: Disposable field reassigned without disposing the old one (Agent._group, Haiku's process): real leak class, fix with the process adapters
-IDISP006	IDisposableAnalyzers	baseline	0	15	15	A type owns a disposable field (Timer, FileSystemWatcher) but does not implement IDisposable: real, and the watcher adapters will fix most
+IDISP006	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A type owns a disposable field (Timer, FileSystemWatcher) but does not implement IDisposable: real, and the watcher adapters will fix most
 CA1001	AnalysisMode=All	baseline	0	11	11	A type owns disposable fields but is not IDisposable (App, view models): real, same class as IDISP006
 CA2000	AnalysisMode=All	baseline	4	5	9	An object created and not disposed on every path (Process, TcpListener): real, overlaps IDISP001, 9 sites
 S6580	Sonar	baseline	8	0	8	Date and time parsed without a culture: files that sync between machines, 8 sites

@@ -11,7 +11,7 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>A project's docs: the markdown in its docs folder (the Obsidian vault's, usually), read
 /// rendered, edited as text, saved back. [[Wikilinks]] open the doc they name. Changes made in
 /// Obsidian show here too.</summary>
-public partial class DocsViewModel : ObservableObject
+public partial class DocsViewModel : ObservableObject, IDisposable
 {
     readonly List<string> _all = [];
     readonly IFileWatcher? _watch;

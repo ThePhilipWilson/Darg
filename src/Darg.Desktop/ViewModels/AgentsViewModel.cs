@@ -8,7 +8,7 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-public partial class AgentsViewModel : ObservableObject
+public partial class AgentsViewModel : ObservableObject, IDisposable
 {
     readonly ProjectConfig project;
     readonly string _store;
@@ -221,7 +221,8 @@ public partial class AgentsViewModel : ObservableObject
     public ObservableCollection<AgentViewModel> Agents { get; } = [];
 
     /// <summary>The project is leaving the app: end every agent and start none from now on (<see cref="AgentViewModel.Shut"/>).</summary>
-    public void Close()
+    public void Close() => Dispose();
+    public void Dispose()
     {
         _closed = true;
         // its agents at work stop counting against the instance's cap: another project's waiting ones may start (WOR-0332)
@@ -1638,7 +1639,6 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     public static TimeSpan QuietAfter { get; set; } = TimeSpan.FromSeconds(45);
     string _phase = "";
     DateTime _phaseSince, _lastOutput; // set by SetPhase before anything reads them
-    ITimer? _phaseTimer;
     /// <summary>The clock the phase seconds and the quiet warning read, and that makes the one-second timer (a test gives it a fake).</summary>
     public TimeProvider Clock { get; set; } = TimeProvider.System;
     DateTime Now => Clock.GetUtcNow().UtcDateTime;
@@ -1647,22 +1647,22 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         _phase = phase;
         _phaseSince = _lastOutput = Now;
-        // the clock's timer ticks on the pool: each tick is posted back to the thread that set the phase (the UI's)
-        var ui = SynchronizationContext.Current;
-        void Tick()
-        {
-            if (State is not (AgentState.Starting or AgentState.Working)) { ClearPhase(); return; }
-            RefreshPhase();
-        }
-        _phaseTimer ??= Clock.CreateTimer(_ => { if (ui is null) Tick(); else ui.Post(_ => Tick(), null); }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        _phaseTimer.Change(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        PhaseClock.Start(this); // ticks once a second, on the thread that set the phase (the UI's), until the phase clears
         RefreshPhase();
+    }
+
+    /// <summary>One tick of <see cref="PhaseClock"/>: false once the turn is over and the clock may let go of it.</summary>
+    internal bool PhaseTick()
+    {
+        if (State is not (AgentState.Starting or AgentState.Working)) { ClearPhase(); return false; }
+        RefreshPhase();
+        return true;
     }
 
     void ClearPhase()
     {
         _phase = "";
-        _phaseTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        PhaseClock.Stop(this);
         RefreshPhase();
     }
 
@@ -2293,12 +2293,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         _shut = true;
         End();
-        ReleasePhaseTimer();
-    }
-    void ReleasePhaseTimer()
-    {
-        _phaseTimer?.Dispose(); // the one-second phase clock
-        _phaseTimer = null;
+        PhaseClock.Stop(this);
     }
     bool _shut;
 
