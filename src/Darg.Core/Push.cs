@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Darg.Core.Platform;
 
 namespace Darg.Core.Remote;
 
@@ -38,24 +39,23 @@ public static class NtfySettings
     public static string FilePath(string instanceFolder) => SyncedFolder.File("ntfy.json", instanceFolder);
 
     /// <summary>The saved settings, or null when off, missing or unreadable.</summary>
-    public static PushConfig? Load(string instanceFolder)
+    public static PushConfig? Load(IFileStore files, string instanceFolder)
     {
         try
         {
             var path = FilePath(instanceFolder);
-            if (!File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<PushConfig>(File.ReadAllText(path), Json) is { On: true } c ? c : null;
+            if (!files.Exists(path)) return null;
+            return JsonSerializer.Deserialize<PushConfig>(files.ReadAllText(path), Json) is { On: true } c ? c : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
     /// <summary>Writes the settings, or deletes the file for null / no topic.</summary>
-    public static void Save(PushConfig? config, string instanceFolder)
+    public static void Save(IFileStore files, PushConfig? config, string instanceFolder)
     {
         var path = FilePath(instanceFolder);
-        if (config is not { On: true }) { if (File.Exists(path)) File.Delete(path); return; }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(config, Json));
+        if (config is not { On: true }) { if (files.Exists(path)) files.Delete(path); return; }
+        files.WriteAllText(path, JsonSerializer.Serialize(config, Json));
     }
 }
 
@@ -86,6 +86,7 @@ public sealed class PushStore
     public static readonly TimeSpan Keep = TimeSpan.FromDays(7);
     public const string ReplyWord = "darg";
 
+    readonly IFileStore _files;
     readonly string _file;
     readonly object _lock = new();
     State _state;
@@ -98,10 +99,11 @@ public sealed class PushStore
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public PushStore(string instanceFolder)
+    public PushStore(IFileStore files, string instanceFolder)
     {
+        _files = files;
         _file = Path.Combine(instanceFolder, "push.json");
-        try { _state = File.Exists(_file) ? JsonSerializer.Deserialize<State>(File.ReadAllText(_file), Json) ?? new() : new(); }
+        try { _state = _files.Exists(_file) ? JsonSerializer.Deserialize<State>(_files.ReadAllText(_file), Json) ?? new() : new(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { _state = new(); }
     }
 
@@ -183,8 +185,7 @@ public sealed class PushStore
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.WriteAllText(_file, JsonSerializer.Serialize(_state, Json));
+            _files.WriteAllText(_file, JsonSerializer.Serialize(_state, Json));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* kept in memory; a restart loses unanswered keys */ }
     }
@@ -268,7 +269,8 @@ public sealed class PushClient : IDisposable
 
     /// <param name="net">The network to ntfy (WOR-0507): the real one is <see cref="Adapters.HttpNtfyTransport"/>, a test passes a fake.
     /// </param>
-    public PushClient(PushConfig config, PushStore store, INtfyTransport net) { _config = config; _store = store; _net = net; }
+    public PushClient(PushConfig config, PushStore store, INtfyTransport net, TimeProvider time) { _config = config; _store = store; _net = net; _time = time; }
+    readonly TimeProvider _time;
 
     public PushStore Store => _store;
     public PushConfig Config => _config;
@@ -297,7 +299,7 @@ public sealed class PushClient : IDisposable
     /// <summary>Sends a card's decision with its buttons, under a new key.</summary>
     public Task<string?> SendDecision(string project, string projectName, string card, string title, CardDecision d)
     {
-        var pending = _store.Add(project, card, d.Options.Select(o => o.Label), DateTime.Now);
+        var pending = _store.Add(project, card, d.Options.Select(o => o.Label), _time.GetLocalNow().DateTime);
         return Send(PushStore.DecisionMessage(_config, pending, projectName, title, d));
     }
 
@@ -337,7 +339,7 @@ public sealed class PushClient : IDisposable
                 if (why != lastProblem) Problem?.Invoke(why); // once per kind of failure, not every retry
                 lastProblem = why;
             }
-            try { await Task.Delay(Retry, _stop.Token); } catch (OperationCanceledException) { return; }
+            try { await Task.Delay(Retry, _time, _stop.Token); } catch (OperationCanceledException) { return; }
         }
     }
 

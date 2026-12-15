@@ -29,7 +29,7 @@ public partial class MainViewModel
         PushProblem = null;
         if (config is { On: true })
         {
-            _push = new PushClient(config, new PushStore(instanceFolder: Services.InstanceFolder), RealNtfy());
+            _push = new PushClient(config, new PushStore(Files, instanceFolder: Services.InstanceFolder), RealNtfy(), TimeProvider.System);
             _push.Answered += a => Ui.Post(() => FromPhone(a));
             _push.Problem += why => Ui.Post(() => { PushProblem = why; PushChanged?.Invoke(); });
             _push.Listen();
@@ -45,7 +45,7 @@ public partial class MainViewModel
     {
         try
         {
-            NtfySettings.Save(config, instanceFolder: Services.InstanceFolder);
+            NtfySettings.Save(Files, config, instanceFolder: Services.InstanceFolder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't save synced/ntfy.json: {e.Message}"; }
         StartPush(config);
@@ -77,7 +77,7 @@ public partial class MainViewModel
     /// id the phone already has, so a tap still lands and answering it still clears it.</summary>
     void PushRenumbered(ProjectViewModel project, CardRenumbered r)
     {
-        var store = _push?.Store ?? (File.Exists(Path.Combine(InstanceConfig.Folder(env: Services.Environment), "push.json")) ? new PushStore(instanceFolder: Services.InstanceFolder) : null);
+        var store = _push?.Store ?? (Files.Exists(Path.Combine(InstanceConfig.Folder(env: Services.Environment), "push.json")) ? new PushStore(Files, instanceFolder: Services.InstanceFolder) : null);
         store?.Renumber(project.Config.Id, r.From, r.To);
     }
 

@@ -154,7 +154,7 @@ public sealed class CardRenumberTests : IDisposable
     [Fact]
     public void A_decision_waiting_on_the_phone_answers_the_new_id_under_its_old_notification()
     {
-        var store = new PushStore(_dir);
+        var store = new PushStore(DiskFileStore.Instance, _dir);
         var pending = store.Add("proj", "WOR-0200", ["Yes", "No"], DateTime.Now);
 
         Assert.True(store.Renumber("proj", "WOR-0200", "WOR-0202"));
@@ -165,7 +165,7 @@ public sealed class CardRenumberTests : IDisposable
         Assert.Equal("proj-wor-0200", p.Notification);
         Assert.Equal("proj-wor-0200", (string?)PushStore.DecisionMessage(new PushConfig { Topic = "t" }, p, "Proj", "t",
             CardDecision.Parse("**Question:** q\n- **Yes** → done\n- **No** → back\n"))["sequence_id"]);
-        Assert.Equal("proj-wor-0200", new PushStore(_dir).Pending.Single().Notification); // kept across a restart
+        Assert.Equal("proj-wor-0200", new PushStore(DiskFileStore.Instance, _dir).Pending.Single().Notification); // kept across a restart
         Assert.Equal(new PushAnswer(pending.Key, "proj", "WOR-0202", "No"), store.Take(null, $"darg {pending.Key} 1"));
         Assert.False(store.Renumber("proj", "WOR-0200", "WOR-0202"));
     }

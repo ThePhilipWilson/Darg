@@ -161,7 +161,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             PushFirst = PushBeforeClosing,
             NoteExit = WriteExit,
         };
-        StartPush(NtfySettings.Load(instanceFolder: Services.InstanceFolder)); // AND-0006: phone notifications, when the instance has a topic
+        StartPush(NtfySettings.Load(Files, instanceFolder: Services.InstanceFolder)); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
         ApplyStartPull(startPull); // and what the start's pull brought, which landed before the watcher

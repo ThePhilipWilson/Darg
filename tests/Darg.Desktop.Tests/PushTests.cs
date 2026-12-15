@@ -1,5 +1,6 @@
 using Avalonia.Headless.XUnit;
 using Darg.Core;
+using Darg.Core.Platform.Adapters;
 using Darg.Core.Tests;
 
 namespace Darg.Desktop.Tests;
@@ -11,7 +12,7 @@ public class PushTests
 {
     static void PushTo(DargApp app, FakeNtfy ntfy)
     {
-        NtfySettings.Save(new PushConfig { Server = ntfy.Url, Topic = "darg-test" }, app.Home);
+        NtfySettings.Save(DiskFileStore.Instance, new PushConfig { Server = ntfy.Url, Topic = "darg-test" }, app.Home);
     }
 
     static Task<string> RaiseDecision(DargApp app, string card) =>
@@ -78,7 +79,7 @@ public class PushTests
 
         var status = await app.Api("push", new { topic = "new", server = ntfy.Url });
         Assert.Contains("subscribe to topic darg-", status);
-        Assert.StartsWith("darg-", NtfySettings.Load(app.Home)?.Topic);
+        Assert.StartsWith("darg-", NtfySettings.Load(DiskFileStore.Instance, app.Home)?.Topic);
         await app.Until(() => ntfy.StreamCount > 0, "Darg listening once turned on");
         Assert.Contains("Sent a test", await app.Api("push-test"));
         Assert.Contains(ntfy.Snapshot(), m => (string?)m["title"] == "Darg: test");
@@ -90,6 +91,6 @@ public class PushTests
         app.Main.SettingsPage.CloseCommand.Execute(null);
 
         Assert.Contains("off", await app.Api("push", new { off = "true" }));
-        Assert.Null(NtfySettings.Load(app.Home));
+        Assert.Null(NtfySettings.Load(DiskFileStore.Instance, app.Home));
     }
 }

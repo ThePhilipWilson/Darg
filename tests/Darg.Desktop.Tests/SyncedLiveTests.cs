@@ -1,5 +1,6 @@
 using Avalonia.Headless.XUnit;
 using Darg.Core;
+using Darg.Core.Platform.Adapters;
 using Darg.Core.Tests;
 using Darg.Desktop.ViewModels;
 
@@ -16,7 +17,7 @@ public class SyncedLiveTests
         using var app = DargApp.Make();
         var synced = SyncedFolder.Path(app.Home);
         Directory.CreateDirectory(synced);
-        NtfySettings.Save(new PushConfig { Server = ntfy.Url, Topic = "darg-old" }, app.Home);
+        NtfySettings.Save(DiskFileStore.Instance, new PushConfig { Server = ntfy.Url, Topic = "darg-old" }, app.Home);
         var card = app.Card("ship the thing", "QA Ready", "Ship the thing.");
         await app.Start();
         try
