@@ -50,3 +50,9 @@ public sealed class ProcessHubCli : IHubCli
         catch (System.ComponentModel.Win32Exception) { return (-1, $"{exe} isn't installed or isn't on PATH."); }
     }
 }
+
+/// <summary>The real gh seam, for the composition root and the defaults of what takes one (WOR-0508): no feature names the adapter.</summary>
+public static class HubClis
+{
+    public static readonly IHubCli Real = ProcessHubCli.Real;
+}

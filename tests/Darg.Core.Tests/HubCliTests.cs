@@ -109,4 +109,19 @@ public sealed class HubThroughFakeTests
         Assert.Equal(RepoVisibility.Unknown,
             GitHub.Visibility("o", name + "u", null, cli: new FakeHubCli(_ => (1, "boom"))));
     }
+
+    /// <summary>WOR-0508: the real adapter is named only inside Adapters; everything else takes an <see cref="IHubCli"/>.</summary>
+    [Fact]
+    public void No_src_file_outside_Adapters_names_ProcessHubCli()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "Darg.sln"))) d = d.Parent;
+        Assert.NotNull(d);
+        var sep = Path.DirectorySeparatorChar;
+        var named = Directory.EnumerateFiles(Path.Combine(d!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}") && !f.Contains($"{sep}Adapters{sep}"))
+            .Where(f => File.ReadAllText(f).Contains("ProcessHubCli"))
+            .Select(Path.GetFileName).ToList();
+        Assert.Empty(named);
+    }
 }

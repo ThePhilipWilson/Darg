@@ -98,7 +98,7 @@ public static class GitHub
 
     /// <summary>The program-running seam every call here goes through: the one given, else the real one.</summary>
     /// <summary>The real gh: the one place Core names its adapter, for callers that are not handed another.</summary>
-    public static readonly IHubCli DefaultCli = ProcessHubCli.Real;
+    public static readonly IHubCli DefaultCli = HubClis.Real;
     static IHubCli Of(IHubCli? cli) => cli ?? DefaultCli;
 
     public static (string Owner, string Name)? RepoOf(string repoPath, IHubCli? cli = null)

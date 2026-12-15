@@ -15,7 +15,9 @@ public sealed class DargRemoteTests : IDisposable
     readonly string _name = "Proj" + Guid.NewGuid().ToString("N")[..8];
     readonly string _account = "acct-" + Guid.NewGuid().ToString("N")[..8];
     readonly string _repo, _origin, _dargBare, _repos, _log, _gh;
-    IHubCli _cli = ProcessHubCli.Real;
+    readonly GhSim _sim = new();
+    IHubCli _cli;
+    bool _process; // the one end-to-end case, through tools/perf/fake_gh.py
 
     public DargRemoteTests()
     {
@@ -33,6 +35,7 @@ public sealed class DargRemoteTests : IDisposable
         _repos = Path.Combine(_dir, "repos.json");
         _log = Path.Combine(_dir, "gh.jsonl");
         _gh = MakeGh(_dir);
+        _cli = new FakeHubCli(_sim.Run);
     }
 
     string Origin(bool ssh) => ssh ? $"git@github.com-thephilipwilson:{Owner}/{_name}.git" : $"https://github.com/{Owner}/{_name}.git";
@@ -48,26 +51,84 @@ public sealed class DargRemoteTests : IDisposable
     void GitHubHas(params (string Name, string Visibility)[] repos)
     {
         var o = new JsonObject();
-        foreach (var (n, v) in repos) o[$"{Owner}/{n}"] = new JsonObject { ["visibility"] = v };
+        _sim.Repos.Clear();
+        foreach (var (n, v) in repos) { o[$"{Owner}/{n}"] = new JsonObject { ["visibility"] = v }; _sim.Repos[$"{Owner}/{n}"] = (v, ""); }
         File.WriteAllText(_repos, o.ToJsonString());
     }
 
-    JsonObject GitHubNow() => JsonNode.Parse(File.ReadAllText(_repos))!.AsObject();
+    /// <summary>The repos GitHub has now, as {name: {visibility, token}}.</summary>
+    JsonObject GitHubNow()
+    {
+        if (_process) return JsonNode.Parse(File.ReadAllText(_repos))!.AsObject();
+        var o = new JsonObject();
+        foreach (var (n, r) in _sim.Repos) o[n] = new JsonObject { ["visibility"] = r.Visibility, ["token"] = r.Token };
+        return o;
+    }
 
     IDisposable Gh(bool noLogin = false, int dies = 0, int tokenDies = 0)
     {
-        var env = new Dictionary<string, string> { ["FAKE_GH_REPOS"] = _repos, ["FAKE_GH_LOG"] = _log };
-        if (noLogin) env["FAKE_GH_NO_LOGIN"] = "1";
-        if (dies > 0) File.WriteAllText(env["FAKE_GH_DIES"] = Path.Combine(_dir, "dies"), dies.ToString());
-        if (tokenDies > 0) File.WriteAllText(env["FAKE_GH_DIES_TOKEN"] = Path.Combine(_dir, "token-dies"), tokenDies.ToString());
-        _cli = new ProcessHubCli(_gh, env);
+        _sim.NoLogin = noLogin;
+        _sim.Dies = dies;
+        _sim.TokenDies = tokenDies;
         return new NoOp();
+    }
+
+    /// <summary>The end-to-end case: the real adapter running tools/perf/fake_gh.py.</summary>
+    void GhThroughProcess()
+    {
+        _process = true;
+        _cli = new ProcessHubCli(_gh, new Dictionary<string, string> { ["FAKE_GH_REPOS"] = _repos, ["FAKE_GH_LOG"] = _log });
     }
 
     sealed class NoOp : IDisposable { public void Dispose() { } }
 
-    List<string> GhCalls() => File.Exists(_log) ? File.ReadAllLines(_log).ToList() : [];
+    List<string> GhCalls() => _process ? (File.Exists(_log) ? File.ReadAllLines(_log).ToList() : []) : _sim.Log.ToList();
 
+    /// <summary>gh as GitHub answers it, with no process: what tools/perf/fake_gh.py does for auth token, repo view and repo
+    /// create. Anything but gh (git) runs for real.</summary>
+    sealed class GhSim
+    {
+        public readonly Dictionary<string, (string Visibility, string Token)> Repos = new(StringComparer.Ordinal);
+        public readonly List<string> Log = [];
+        public bool NoLogin;
+        public int Dies, TokenDies;
+
+        public (int Code, string Output) Run(HubCall call)
+        {
+            if (call.Exe != "gh") return new ProcessHubCli().Run(call);
+            lock (Log)
+            {
+                var a = call.Args;
+                var isToken = a.Count >= 2 && a[0] == "auth" && a[1] == "token";
+                if (isToken ? TokenDies > 0 : Dies > 0)
+                {
+                    if (isToken) TokenDies--; else Dies--;
+                    return (-1073741502, ""); // 0xC0000142, said nothing, logged nothing
+                }
+                Log.Add(System.Text.Json.JsonSerializer.Serialize(a));
+                if (isToken)
+                {
+                    if (NoLogin) return (1, "no oauth token found for github.com");
+                    var i = a.ToList().IndexOf("--user");
+                    return (0, i >= 0 ? $"fake-token-{a[i + 1]}" : "fake-token");
+                }
+                if (a.Count >= 3 && a[0] == "repo" && a[1] == "view")
+                {
+                    if (!Repos.TryGetValue(a[2], out var r)) return (1, $"GraphQL: Could not resolve to a Repository with the name '{a[2]}'. (repository)");
+                    if (r.Visibility == "ERROR") return (1, "HTTP 502: Bad Gateway (https://api.github.com/graphql)");
+                    if (r.Visibility == "ERROR_ONCE") { Repos[a[2]] = ("PRIVATE", r.Token); return (1, "HTTP 502: Bad Gateway (https://api.github.com/graphql)"); }
+                    return (0, r.Visibility);
+                }
+                if (a.Count >= 3 && a[0] == "repo" && a[1] == "create")
+                {
+                    if (Repos.ContainsKey(a[2])) return (1, "GraphQL: Name already exists on this account (createRepository)");
+                    Repos[a[2]] = (a.Contains("--private") ? "PRIVATE" : a.Contains("--internal") ? "INTERNAL" : "PUBLIC", call.Token ?? "");
+                    return (0, $"https://github.com/{a[2]}\n");
+                }
+                return (1, "fake gh: unknown command " + string.Join(' ', a));
+            }
+        }
+    }
     string? Tip(string bare) => Git(bare, "branch", "--list", DargRemote.Branch).Trim().Length > 0 ? Git(bare, "rev-parse", DargRemote.Branch).Trim() : null;
 
     string DargTip => Git(_repo, "rev-parse", DargRemote.Branch).Trim();
@@ -123,6 +184,25 @@ public sealed class DargRemoteTests : IDisposable
         }
         Assert.Single(GhCalls(), c => c.Contains("\"create\""));
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"switch\""));
+    }
+
+    /// <summary>The one case that runs the real adapter against tools/perf/fake_gh.py: a public repo's private darg repo made
+    /// and pushed to, with the file of repos GitHub has and gh's log read back.</summary>
+    [Fact]
+    public void End_to_end_through_fake_gh_py_a_public_repo_gets_its_private_darg_repo()
+    {
+        GhThroughProcess();
+        SetOrigin(Origin(ssh: false));
+        GitHubHas((_name, "PUBLIC"));
+        var target = DargRemote.For(_repo, _account, cli: _cli);
+        Assert.Equal(DargRemote.Name, target.Remote);
+        Assert.Equal("PRIVATE", (string?)GitHubNow()[$"{Owner}/{_name}-darg"]!["visibility"]);
+        Assert.Equal($"fake-token-{_account}", (string?)GitHubNow()[$"{Owner}/{_name}-darg"]!["token"]);
+        var pushed = DargRemote.Push(_repo, _account, target, cli: _cli);
+        Assert.True(pushed.Done, pushed.Note);
+        Assert.Equal(DargTip, Tip(_dargBare));
+        Assert.Null(Tip(_origin));
+        Assert.Single(GhCalls(), c => c.Contains("\"create\""));
     }
 
     /// <summary>DAR-0006: the first Sync now's confirm says what would be made and added, and asking makes and adds nothing.</summary>
@@ -230,7 +310,7 @@ public sealed class DargRemoteTests : IDisposable
 
         var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.True(target.Remote == "origin", target.Note);
-        Assert.Equal("0", File.ReadAllText(Path.Combine(_dir, "dies")));
+        Assert.Equal(0, _sim.Dies);
     }
 
     /// <summary>WOR-0382: a <c>gh auth token</c> that died before it ran isn't read as no login.</summary>
@@ -243,7 +323,7 @@ public sealed class DargRemoteTests : IDisposable
 
         var target = DargRemote.For(_repo, _account, cli: _cli);
         Assert.True(target.Remote == "origin", target.Note);
-        Assert.Equal("0", File.ReadAllText(Path.Combine(_dir, "token-dies")));
+        Assert.Equal(0, _sim.TokenDies);
     }
 
     /// <summary>WOR-0382: which gh results are no answer at all.</summary>

@@ -10,7 +10,7 @@ public sealed record HubCall(string Exe, IReadOnlyList<string> Args, string? Cwd
 }
 
 /// <summary>What the GitHub and GitLab features want of the machine: run <c>gh</c>, <c>glab</c> or <c>git</c> and say how
-/// it ended. The one real adapter is <c>Adapters/ProcessHubCli</c>; tests give a fake (WOR-0497, in place of
+/// it ended. The one real adapter is the process adapter under <c>Adapters/</c>; tests give a fake (WOR-0497, in place of
 /// <c>GitHub.UseGh</c>). Blocking: call it off the UI thread.</summary>
 public interface IHubCli
 {
