@@ -8,8 +8,6 @@ namespace Darg.Desktop.Tests;
 /// of the default agent; set when making the queue or from its lane, and shown on it.</summary>
 public class QueueWithTests
 {
-    static List<string> Args(JsonObject call) => call["args"]!.AsArray().Select(a => (string)a!).ToList();
-
     static bool HooksOff(List<string> args) =>
         args.Select((a, i) => (a, i)).Any(x => x.a == "--settings" && x.i + 1 < args.Count
             && string.Equals(Path.GetFullPath(args[x.i + 1]), Path.GetFullPath(ModelProfiles.NoHooksFile), StringComparison.OrdinalIgnoreCase));
@@ -36,6 +34,8 @@ public class QueueWithTests
         Profiles(app);
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var hold = claude.Hold(); // the agent stays at work, so it is still on its card when looked at
         await app.Api("show", new { project = "proj", section = "Board" });
 
         // an unknown profile is refused, naming the real ones
@@ -51,8 +51,8 @@ public class QueueWithTests
         await app.Until(() => app.Agents.ForCard(card.Id) is not null, "the queue to start the card");
         var agent = app.Agents.ForCard(card.Id)!;
         await app.Until(() => agent.Profile == "Quiet", "the agent to be on the queue's profile, not the card rule's Plain");
-        await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "start"), "its process to start");
-        Assert.True(HooksOff(Args(app.ClaudeCalls().First(c => (string?)c["kind"] == "start"))), "Quiet has Hooks: off, Plain doesn't");
+        await app.Until(() => claude.Starts > 0, "its process to start");
+        Assert.True(HooksOff([.. claude.Agents[0].Launch.Args]), "Quiet has Hooks: off, Plain doesn't");
         Assert.Equal("", app.Crashes());
     }
 
@@ -64,6 +64,7 @@ public class QueueWithTests
         File.WriteAllText(Path.Combine(FlowStore.Folder(app.Home), "solo.md"), "# Solo\n\nMax rounds: 1\n\n## Builder\nBuild what the task says.\n");
         var card = app.Card("a thing to build", "To Do");
         await app.Start();
+        using var hold = new MemoryClaude(app).Hold(); // the stage stays at work, so it is still on its card when looked at
         await app.Api("show", new { project = "proj", section = "Board" });
         // WOR-0253: naming nothing, a new queue runs Full sweep (a starter flow, written beside the others); flow none is the plain agent
         await app.Api("queue-new", new { project = "proj", name = "Flowing" });

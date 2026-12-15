@@ -94,13 +94,14 @@ public class QueueTests
     public async Task A_queue_runs_its_cards_in_dependency_order_one_at_a_time_and_pauses_on_a_card_left_unfinished()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns(); // the first card's agent at work until its card is in QA
         {
             var second = app.Card("builds on the first", "Backlog");
             var first = app.Card("the first piece", "Backlog");
             var third = app.Card("separate work", "Backlog");
             BlockedBy(app, second, first.Id);
             await app.Start();
+            var claude = new MemoryClaude(app);
+            using var turns = claude.Hold(); // the first card's agent at work until its card is in QA
             var asked = new List<string>();
             app.Project.Queues!.Ask = prompt => { asked.Add(prompt); return Task.FromResult<string?>("NOT BLOCKING: separate pieces"); };
             await app.Api("show", new { project = "proj", section = "Board" });
@@ -124,12 +125,15 @@ public class QueueTests
             // it lands in QA: once its agent's turn is over the check is asked, says nothing waits on it, and the next starts
             BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, first.Id, app.ColumnId("QA Ready"));
             await DargApp.Settle(1000);
-            turns.Release(); // its turn ends; the cards started from here take one step
+            var secondTurn = claude.Hold(); // the second card's agent stays at work until it is looked at
+            turns.Release(); // the first one's turn ends
             await app.Until(() => Live(app, second.Id) is not null, "the second card to start once the first is in QA and the check says go", 40);
             Assert.Contains(asked, p => p.Contains(first.Id) && p.Contains(second.Id));
             Assert.Null(Live(app, third.Id));
 
             // its agent ends its turn with the card still In Progress: the queue pauses rather than carry on
+            using var thirdTurn = claude.Hold(); // the third card's agent, once Resume starts it, stays at work
+            secondTurn.Release();
             await app.Until(() => Queue(app).Paused, "the queue to pause on the unfinished card", 40);
             Assert.Contains(second.Id, Queue(app).Why);
             Assert.Null(Live(app, third.Id));
@@ -150,11 +154,11 @@ public class QueueTests
     public async Task A_batch_queue_starts_N_cards_together_and_the_next_when_one_leaves_work()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var a = app.Card("batch one", "Backlog");
         var b = app.Card("batch two", "Backlog");
         var c = app.Card("batch three", "Backlog");
         await app.Start();
+        using var turns = new MemoryClaude(app).Hold();
         var asked = new List<string>();
         app.Project.Queues!.Ask = prompt => { asked.Add(prompt); return Task.FromResult<string?>("BLOCKING: x"); };
         await app.Api("show", new { project = "proj", section = "Board" });

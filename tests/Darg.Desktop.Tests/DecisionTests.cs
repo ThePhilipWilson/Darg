@@ -253,15 +253,17 @@ public class DecisionTests
         using var app = DargApp.Make();
         var card = app.Card("voice mode", BoardStore.AttentionName, Body(Decision("0fa5c0cd01")));
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold(); // the new agent stays at work, so it is on the list when looked at
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Use Whisper instead" });
 
         Assert.Equal("In Progress", app.Read(card.Id).Status);
         var agent = Assert.Single(app.Agents.Agents);
         Assert.Equal(card.Id, agent.CardId);
-        await app.Until(() => app.Prompts().Count > 0, "the new agent to be sent its prompt");
-        Assert.Contains("My answer: Use Whisper instead", app.Prompts()[0]);
-        Assert.Contains("The question: Does dictation work for you?", app.Prompts()[0]);
+        await app.Until(() => claude.Prompts().Count > 0, "the new agent to be sent its prompt");
+        Assert.Contains("My answer: Use Whisper instead", claude.Prompts()[0]);
+        Assert.Contains("The question: Does dictation work for you?", claude.Prompts()[0]);
         Assert.Contains("**Answer:** Use Whisper instead", File.ReadAllText(FileOf(app, card)));
     }
 
@@ -271,23 +273,25 @@ public class DecisionTests
         using var app = DargApp.Make();
         var card = app.Card("voice mode", "In Progress", Body());
         await app.Start();
+        var claude = new MemoryClaude(app);
         // it writes its decision and moves the card while at work, as its rules say
-        var asker = await WorkMovingTo(app, card, () =>
+        var asker = await WorkMovingTo(app, claude, card, () =>
         {
             File.WriteAllText(FileOf(app, card), File.ReadAllText(FileOf(app, card)).Replace("## How to check", Decision(app.Agents.ForCard(card.Id)!.Id) + "\n## How to check"));
             Assert.Null(app.Board.MoveToAttention(card.Id));
         });
         // the asker goes once its turn ends, though its card waits on the person (Philip, 2026-11-22): the decision is on the card
         await app.Until(() => !app.Agents.Agents.Contains(asker), "the asker to leave the list once its turn ended");
+        using var freshTurn = claude.Hold(); // the agent the answer starts stays at work, so it is on the list when looked at
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Use Whisper instead", notes = "the small model" });
 
-        await app.Until(() => app.Prompts().Any(p => p.Contains("I have answered it")), "the answer to reach a fresh card agent");
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("I have answered it")), "the answer to reach a fresh card agent");
         var fresh = Assert.Single(app.Agents.Agents);
         Assert.NotEqual(asker.Id, fresh.Id);
         Assert.Equal(card.Id, fresh.CardId);
-        Assert.DoesNotContain(app.Prompts(), p => p.Contains("decision: you asked")); // the asker, gone, isn't resumed
-        var said = app.Prompts().Single(p => p.Contains("I have answered it"));
+        Assert.DoesNotContain(claude.Prompts(), p => p.Contains("decision: you asked")); // the asker, gone, isn't resumed
+        var said = claude.Prompts().Single(p => p.Contains("I have answered it"));
         Assert.Contains("My answer: Use Whisper instead", said);
         Assert.Contains("My notes: the small model", said);
         Assert.Equal("In Progress", app.Read(card.Id).Status);
@@ -295,9 +299,9 @@ public class DecisionTests
 
     /// <summary>The card is moved while the agent is still at work, as a card agent's rules have it. Returns once its turn
     /// has ended (a task agent then leaves the list, WOR-0183, unless Darg holds it to ask for a missing decision).</summary>
-    static async Task<AgentViewModel> WorkMovingTo(DargApp app, Card card, Action move)
+    static async Task<AgentViewModel> WorkMovingTo(DargApp app, MemoryClaude claude, Card card, Action move)
     {
-        using var turns = app.HoldTurns();
+        using var turns = claude.Hold();
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.ForCard(card.Id)!;
         await app.Until(() => agent.State == AgentState.Working, "the card agent to start working");
@@ -316,17 +320,13 @@ public class DecisionTests
     {
         var card = app.Card("voice mode", "In Progress", Body());
         await app.Start();
-        Environment.SetEnvironmentVariable("FAKE_SECONDS", "60");
-        try
-        {
-            await app.Api("work-on", new { project = "proj", card = card.Id });
-            var agent = app.Agents.ForCard(card.Id)!;
-            await app.Until(() => agent.State == AgentState.Working, "the card agent to start working");
-            File.WriteAllText(FileOf(app, card), File.ReadAllText(FileOf(app, card)).Replace("## How to check", Decision(agent.Id) + "\n## How to check"));
-            Assert.Null(app.Board.MoveToAttention(card.Id));
-            return (card, agent);
-        }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
+        new MemoryClaude(app).Hold(); // its turn goes on until the app closes
+        await app.Api("work-on", new { project = "proj", card = card.Id });
+        var agent = app.Agents.ForCard(card.Id)!;
+        await app.Until(() => agent.State == AgentState.Working, "the card agent to start working");
+        File.WriteAllText(FileOf(app, card), File.ReadAllText(FileOf(app, card)).Replace("## How to check", Decision(agent.Id) + "\n## How to check"));
+        Assert.Null(app.Board.MoveToAttention(card.Id));
+        return (card, agent);
     }
 
     [AvaloniaFact]
@@ -546,10 +546,11 @@ public class DecisionTests
         using var app = DargApp.Make();
         var card = app.Card("voice mode", "In Progress", Body());
         await app.Start();
-        var agent = await WorkMovingTo(app, card, () => Assert.Null(app.Board.MoveToAttention(card.Id)));
+        var claude = new MemoryClaude(app);
+        var agent = await WorkMovingTo(app, claude, card, () => Assert.Null(app.Board.MoveToAttention(card.Id)));
 
-        await app.Until(() => app.Prompts().Any(p => p.Contains("has no ## Decision section")), "the agent to be asked for a decision");
-        var nudge = app.Prompts().Single(p => p.Contains("has no ## Decision section"));
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("has no ## Decision section")), "the agent to be asked for a decision");
+        var nudge = claude.Prompts().Single(p => p.Contains("has no ## Decision section"));
         Assert.Contains(card.Id, nudge);
         Assert.Contains("**Question:**", nudge);
         Assert.DoesNotContain(app.Agents.Agents, a => a != agent); // it was asked, rather than a new agent started
