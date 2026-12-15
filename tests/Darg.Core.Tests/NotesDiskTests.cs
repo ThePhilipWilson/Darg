@@ -3,7 +3,7 @@ using Darg.Core;
 namespace Darg.Core.Tests;
 
 /// <summary>The notes wall on a real folder (WOR-0512): a card file really held open is the point here, and a card file renamed on disk. The rest of the note store is on a memory file store in <c>NotesTests</c>.</summary>
-public sealed class NoteDiskTests : IDisposable
+public sealed class NotesDiskTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-notedisk-").FullName;
 
