@@ -89,6 +89,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
         Services = seams;
+        AgentTimings.LogFile = () => Path.Combine(seams.InstanceFolder, "agents.log"); // this instance's, read on every line
         Usage = new UsageViewModel(seams);
         RemoteHost.Services = seams;
         ArtifactHost.Start(seams.InstanceFolder);
