@@ -6,7 +6,13 @@ namespace Darg.Desktop;
 
 public partial class App : Application, System.IDisposable
 {
-    System.Threading.Timer? _perfTimer;
+    System.Threading.ITimer? _perfTimer;
+
+    public void Dispose()
+    {
+        _perfTimer?.Dispose();
+        _perfTimer = null;
+    }
     readonly DesktopSeams _seams;
 
     /// <summary>The root: the outside systems the window and everything under it are built on.</summary>
@@ -61,12 +67,15 @@ public partial class App : Application, System.IDisposable
         catch (System.Exception) { }
         var perfEvery = int.TryParse(_seams.Environment.Variable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
         Darg.Core.Platform.PerfLog.Shared.Tick();
-        _perfTimer = new System.Threading.Timer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,
+        _perfTimer?.Dispose();
+        _perfTimer = System.TimeProvider.System.CreateTimer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,
             System.TimeSpan.FromSeconds(perfEvery), System.TimeSpan.FromSeconds(perfEvery));
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow(_seams);
+            desktop.Exit += (_, _) => Dispose();
         }
+
 
         base.OnFrameworkInitializationCompleted();
     }

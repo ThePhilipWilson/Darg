@@ -236,7 +236,7 @@ Started 2026-12-14. Only the rules WOR-0488 put into the build are counted today
 | IDISP006 | 16 hits | **0** | `App`, `OpenFile` and `CodeView` dispose what they own. `MainViewModel`, `MainWindow`, `ProjectViewModel`, `AgentsViewModel`, `ArtifactsViewModel`, `DocsViewModel`, `NotesViewModel` and `PreviewViewModel` are now `IDisposable` (their `Close` and `Unhook` call `Dispose`). `MainViewModel.Selected` is set through `SetProperty` so the analyzer does not take each `Selected = project` for an owner replacing what it owned (it gave 15 IDISP003 hits). The per-agent one-second phase timer became one shared `PhaseClock` that runs only while an agent is mid-turn: making `AgentViewModel` disposable gave 18 new hits on code that must not dispose. |
 | RS0030 | 2,198 | 2,191 | Unchanged work: the perf timer now comes from `TimeProvider`. |
 
-Final counts for the counted rules: IDISP003 0, IDISP004 0, IDISP006 0, RS0030 2,191 (172 files, all in `src/.editorconfig`). RS0030 and the other kept rules of the triage are not burnt down by this card: see the follow-ups WOR-0514 to WOR-0520 (WOR-0514, the IDISP006 one, was done here instead).
+Final counts for the counted rules: IDISP003 0, IDISP004 0, IDISP006 0, RS0030 and SEAM001 together 1,267 hits in 113 files at the rebase onto `android` on 2026-12-15 (they are lowered by the seam cards, not this one; IDISP has no section in `src/.editorconfig` and is an error in the root one). RS0030 and the other kept rules of the triage are not burnt down by this card: see the follow-ups WOR-0514 to WOR-0520 (WOR-0514, the IDISP006 one, was done here instead).
 
 ## Follow-ups made from this card
 

@@ -41,6 +41,7 @@ public partial class BoardViewModel
             var file = ArchivedBoards.FileFor(_project.Id);
             if (Path.GetDirectoryName(file) is not { } folder || !Directory.Exists(folder)) return;
             var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); ArchivedChanged(); });
+            _watchArchived?.Dispose();
             _watchArchived = _files.Watch(folder, Path.GetFileName(file));
             void Poke(FileChange e) => Ui.Post(() => { t.Stop(); t.Start(); });
             _watchArchived.Changed += Poke;

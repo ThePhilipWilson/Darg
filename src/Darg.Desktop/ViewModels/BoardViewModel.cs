@@ -607,6 +607,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (_project.Boards is null || !Directory.Exists(_project.Boards)) return;
         var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); RefreshBoards(); });
+        _watchBoards?.Dispose();
         _watchBoards = _files.Watch(_project.Boards, "board.json", subfolders: true);
         void Poke(FileChange e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Ui.Post(() => { t.Stop(); t.Start(); }); }
         // WOR-0172: a card moved on any board may clear (or reopen) a blocker shown on another

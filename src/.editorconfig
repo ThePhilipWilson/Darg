@@ -2,8 +2,8 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP003, IDISP004, IDISP006; static hooks a test swaps, SEAM001), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 1315
-# files: 118
+# total: 1267
+# files: 113
 root = false
 
 [Darg.Core/Agent.cs]
@@ -33,9 +33,7 @@ dotnet_diagnostic.SEAM001.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Artifacts.cs]
-# count IDISP004: 1
 # count RS0030: 32
-dotnet_diagnostic.IDISP004.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Board.cs]
@@ -179,9 +177,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Remote.cs]
-# count IDISP004: 1
 # count RS0030: 28
-dotnet_diagnostic.IDISP004.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Repo.cs]
@@ -253,9 +249,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Tools.cs]
-# count IDISP004: 2
-# count RS0030: 15
-dotnet_diagnostic.IDISP004.severity = none
+# count RS0030: 13
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Updater.cs]
@@ -275,11 +269,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/App.axaml.cs]
-# count IDISP003: 1
-# count IDISP006: 1
-# count RS0030: 4
-dotnet_diagnostic.IDISP003.severity = none
-dotnet_diagnostic.IDISP006.severity = none
+# count RS0030: 3
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/Program.cs]
@@ -287,12 +277,8 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/AgentsViewModel.cs]
-# count IDISP003: 1
-# count IDISP006: 2
 # count RS0030: 79
 # count SEAM001: 2
-dotnet_diagnostic.IDISP003.severity = none
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.SEAM001.severity = none
 
@@ -309,11 +295,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/ArtifactsViewModel.cs]
-# count IDISP004: 1
-# count IDISP006: 1
 # count RS0030: 9
-dotnet_diagnostic.IDISP004.severity = none
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/AutoSync.cs]
@@ -321,9 +303,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Archive.cs]
-# count IDISP003: 2
 # count RS0030: 5
-dotnet_diagnostic.IDISP003.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Blockers.cs]
@@ -331,9 +311,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.cs]
-# count IDISP003: 4
 # count RS0030: 23
-dotnet_diagnostic.IDISP003.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Reading.cs]
@@ -353,9 +331,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/CodeViewModel.cs]
-# count IDISP006: 1
 # count RS0030: 4
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/DesignViewModel.cs]
@@ -363,9 +339,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/DocsViewModel.cs]
-# count IDISP006: 1
 # count RS0030: 14
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/GitHubViewModel.cs]
@@ -389,19 +363,11 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.cs]
-# count IDISP003: 1
-# count IDISP006: 4
 # count RS0030: 24
-dotnet_diagnostic.IDISP003.severity = none
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.Nav.cs]
-# count IDISP003: 1
-# count IDISP006: 1
 # count RS0030: 1
-dotnet_diagnostic.IDISP003.severity = none
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.NeedsYou.cs]
@@ -413,16 +379,8 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.Push.cs]
-# count IDISP006: 1
 # count RS0030: 3
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/MainViewModel.Synced.cs]
-# count IDISP003: 1
-# count IDISP006: 1
-dotnet_diagnostic.IDISP003.severity = none
-dotnet_diagnostic.IDISP006.severity = none
 
 [Darg.Desktop/ViewModels/MascotViewModel.cs]
 # count RS0030: 35
@@ -433,9 +391,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/NotesViewModel.cs]
-# count IDISP006: 1
 # count RS0030: 16
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/PhoneViewModel.cs]
@@ -451,9 +407,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/PreviewViewModel.cs]
-# count IDISP006: 1
 # count RS0030: 3
-dotnet_diagnostic.IDISP006.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/ProjectViewModel.Plans.cs]
@@ -485,9 +439,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/ToolsViewModel.cs]
-# count IDISP003: 1
 # count RS0030: 5
-dotnet_diagnostic.IDISP003.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/UsageViewModel.cs]
@@ -498,27 +450,13 @@ dotnet_diagnostic.RS0030.severity = none
 # count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Desktop/Views/BoardView.axaml.cs]
-# count IDISP004: 2
-dotnet_diagnostic.IDISP004.severity = none
-
-[Darg.Desktop/Views/CodeView.axaml.cs]
-# count IDISP006: 1
-dotnet_diagnostic.IDISP006.severity = none
-
 [Darg.Desktop/Views/Dictation.cs]
-# count IDISP004: 1
 # count RS0030: 18
-dotnet_diagnostic.IDISP004.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/Views/MarkdownView.cs]
-# count IDISP003: 3
-# count IDISP004: 2
 # count RS0030: 5
 # count SEAM001: 6
-dotnet_diagnostic.IDISP003.severity = none
-dotnet_diagnostic.IDISP004.severity = none
 dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.SEAM001.severity = none
 
@@ -533,11 +471,3 @@ dotnet_diagnostic.RS0030.severity = none
 [Darg.Desktop/Views/StickToBottom.cs]
 # count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/Views/TileFit.cs]
-# count IDISP004: 2
-dotnet_diagnostic.IDISP004.severity = none
-
-[Darg.Desktop/Views/TranscriptPanel.cs]
-# count IDISP004: 2
-dotnet_diagnostic.IDISP004.severity = none

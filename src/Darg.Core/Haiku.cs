@@ -34,6 +34,7 @@ public static class Haiku
         var claude = launcher.FindClaude();
         if (claude is null) return null;
         IAgentProcess? p = null;
+        var reaped = false;
         try
         {
             p = launcher.Create(new AgentLaunch(claude, Folder(launcher), Args, OnSharedConsole: true)); // WOR-0327

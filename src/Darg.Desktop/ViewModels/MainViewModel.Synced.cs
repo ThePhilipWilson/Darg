@@ -24,7 +24,7 @@ public partial class MainViewModel
     /// <summary>What the last synced change applied, in a line; empty before any.</summary>
     public string SyncedApplied { get; private set; } = "";
 
-    void WatchSynced() => _syncedWatch = new SyncedWatch(SyncedFolder.Path(), kinds => _ = ReadSynced(kinds), _files);
+    void WatchSynced() { _syncedWatch?.Dispose(); _syncedWatch = new SyncedWatch(SyncedFolder.Path(), kinds => _ = ReadSynced(kinds), _files); }
 
     /// <summary>On a pool thread: reads what changed, then applies it on the UI thread.</summary>
     async Task ReadSynced(IReadOnlySet<SyncedKind> kinds)

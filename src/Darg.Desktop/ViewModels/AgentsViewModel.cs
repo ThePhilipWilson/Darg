@@ -89,6 +89,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         try
         {
             Directory.CreateDirectory(_store);
+            _watch?.Dispose();
             _watch = _files.Watch(_store, subfolders: true);
             _watch.Changed += Poke;
             _watch.Lost += () => Dispatcher.UIThread.Post(FollowSoon); // events lost: read it all again
