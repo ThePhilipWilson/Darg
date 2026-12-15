@@ -19,7 +19,7 @@ Source files with at least one outside call: Core 114 of 156, Desktop 73 of 113 
 | files | 907 (87) | 142 (35) | Three readers only (`DiskSpace.Reader`, `MachineLoad.Reader`, `MemoryCharge.Reader`) and four log-file paths (`AgentTimings`, `Perf`, `Stalls`, `InstalledRebuild`). Everything else is real files; tests use real temp folders. |
 | process | 92 (24) | 39 (17) | `GitRunner.UseGit` and `SyncRound.UseGit` (git only), `Agent.LeftBehind` (what to kill), `AgentsViewModel.OpenInShell`. Claude and gh are swapped by environment variable to a fake program. The 17 `UseShellExecute` opens in Desktop and Core are behind `IShellOpen` (WOR-0496). |
 | clock and timers | 142 (48) | 185 (48) | One: `AgentsViewModel.ResetClock`. Timers are real everywhere; tests poll with `Until` and shorten intervals through `DARG_*` variables read at start. |
-| network | 43 (6) | 1 (1) | `RemoteHost.PortOverride`; the artifact server takes any free port; ntfy is faked by a real local server (`FakeNtfy`). |
+| network | 43 (6) | 1 (1) | `RemoteHost.PortOverride` is gone (WOR-0497: `IRemoteListening`, `IHttpHosting`); the artifact server takes any free port; ntfy is faked by a real local server (`FakeNtfy`). |
 | environment | 80 (30) | 17 (10) | `UserHome` is the one door for `~/.claude`; `DARG_HOME` / `DARG_INSTANCE` pick the instance. `Sandbox` sets and clears variables for the whole test process. |
 | git | 217 (26) | 22 (9) | See the start-site table: eight places start git. |
 | gh / glab | 32 (6) | 2 (1) | `IHubCli` (`HubCli.cs`, adapter `Adapters/ProcessHubCli`, fake `FakeHubCli`; WOR-0497) for gh, glab and the git calls `GitHub` makes; `GH_PATH` still picks the fake program in the adapter. `GitHub.UseGh` is gone. |
@@ -66,7 +66,7 @@ Wrappers over those: `SettingsRepo.Git` / `GitAs` call `CardTravel`, and add the
 | `ChildProcesses.Reading` / `StrayLooked` | `ChildProcesses.cs` | internal static | process table | `ChildProcessesTests` |
 | `AgentTimings.LogFile`, `Perf`, `Stalls`, `InstalledRebuild` log paths | each | process-wide static | log file location | `PerfTests`, `StallTests`, `ProcessIoTests`, `Sandbox` |
 | `AgentStore.OnRead`, `BeforeWrite`, `BeforeDelete`, `OnTokens`, `BeforeAttempt` | `AgentStore.cs` | internal static | observe or interrupt a save | `AgentStoreTests` (`AgentStoreHooks`) |
-| `RemoteHost.PortOverride` | `PhoneViewModel.cs` | process-wide static | port | `Sandbox` |
+| `RemoteHost.PortOverride` (gone, WOR-0497) | `PhoneViewModel.cs` | process-wide static | port | `Sandbox` |
 | `Dictation.SourceFactory`, `AfterLoad` | `Views/Dictation.cs` | process-wide static | audio source | `DictationTests` |
 | `BoardViewModel.CategorySuggest` | `BoardViewModel.States.cs` | process-wide static | Haiku category pick | `InboxStartTests` |
 | `MarkdownView.OpenCard`, `OpenAgent`, `OpenDoc`, `FindFile`, `IsCardPrefix` | `Views/MarkdownView.cs` | process-wide static | navigation callbacks (wiring, not a test seam) | set by `MainWindow` |
@@ -617,7 +617,7 @@ Views and App files that only draw, bind or handle input are not in the table (n
 | `RunningOnTests`  | 5 | AgentStore | fakeclaude, files, network, clock | HoldTurns |
 | `RunningPipTests`  | 1 | CardViewModel (running pip) | fakeclaude, clock |  |
 | `SameIdTests`  | 2 | SameId | files, clock |  |
-| `Sandbox`  | helper | Root | git, gh, fakeclaude, files, process, clock | DiskSpace.Reader,LogFile,MemoryCharge.Reader,PortOverride |
+| `Sandbox`  | helper | Root | git, gh, fakeclaude, files, process, clock | DiskSpace.Reader,LogFile,MemoryCharge.Reader |
 | `SandboxTests`  | 6 | PerfLog | git, clock | LogFile |
 | `SavedCommandOsTests`  | 1 | SavedCommand | files |  |
 | `SecondMachineTests`  | 1 | ProjectFile (second machine) | files, clock |  |
@@ -702,7 +702,7 @@ Counts are **candidate tests**: tests in files that use the system today and tha
 | 8 | **`IEnvironment`** for `DARG_*`, `CLAUDE_*` and the instance paths (`UserHome`, `Instance`) | 33 variable names read from 30 files | 0 dropped; removes the "a test clears DARG_ variables mid-run" class of flake | | Do last: `Sandbox` handles it today |
 | - | **Files: do not abstract** | `File.*` 907 + 142 hits | none | | 265 test files use real temp folders and that is the right level for file formats (Core 71 files / 577 tests use nothing else). The cost is the disk, not the code: the existing note on a RAM sandbox is the lever |
 
-**Seam 7 status (WOR-0497, 2026-12-14).** Done: gh, glab and the git reads `GitHub` makes (`IHubCli`), the ntfy client (`IPushHttp`), the phone server's sockets (`IRemoteListening`), the artifact server's listener (`IHttpHosting`), the model download and log of dictation (`ISpeechModelStore`) and the files and clocks of `Push`, `Remote`, `Artifacts` and `GitHub` (`IFileStore`, `TimeProvider`); `GitHub.UseGh` and `RemoteHost.PortOverride` are gone (the port and loopback come from instance.json `remotePort` and `remoteLoopback`). What is left in `MainViewModel.Push.cs`, `PhoneViewModel.cs` and `Dictation.cs` in `src/.editorconfig` is not this seam's: the `Dispatcher.UIThread` and `DispatcherTimer` calls belong to seam 4 (`IUiThread`) and the `DateTime.UtcNow` calls in `Dictation.cs` to seam 2 (the clock); the `Dictation.SourceFactory` and `AfterLoad` hooks belong to the audio seam (`ISampleSource` already exists).
+**Seam 7 status (WOR-0497, on 2026-12-15).** Done: gh, glab and the git reads `GitHub` makes (`IHubCli`), the ntfy client (`INtfyTransport`, WOR-0507), the phone server's sockets (`IRemoteListening`), the artifact server's listener (`IHttpHosting`), the model download and log of dictation (`ISpeechModelStore`) and the files and clocks of `Push`, `Remote`, `Artifacts` and `GitHub` (`IFileStore`, `TimeProvider`); `GitHub.UseGh` and `RemoteHost.PortOverride` are gone (the port and loopback come from instance.json `remotePort` and `remoteLoopback`). What is left in `MainViewModel.Push.cs`, `PhoneViewModel.cs` and `Dictation.cs` in `src/.editorconfig` is not this seam's: the `Dispatcher.UIThread` and `DispatcherTimer` calls belong to seam 4 (`IUiThread`) and the `DateTime.UtcNow` calls in `Dictation.cs` to seam 2 (the clock).
 
 
 Order by cost against drop: 1 (small, about 94), 2 (medium, about 75, needed by 3), 3 (large, about 300), then 4 (large, about 155, optional once 3 lands), 5, 6, 7, 8. The seams that touch the most **source** are 2 (the 327 clock hits), 4 (the 245 dispatcher hits) and 1 (the 239 git hits across 35 files); the seam that touches the most **tests** is 3.
