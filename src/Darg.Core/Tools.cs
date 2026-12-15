@@ -41,8 +41,14 @@ public static class Tools
     static readonly HttpClient Slow = Client(TimeSpan.FromMinutes(5));
 
     /// <summary>One for the app's life: the client owns its handler and is never disposed.</summary>
-    static HttpClient Client(TimeSpan timeout) => new(Handler()) { Timeout = timeout };
-    static SocketsHttpHandler Handler() => new() { ConnectCallback = FastRefusal.Connect };
+    static HttpClient Client(TimeSpan timeout)
+    {
+#pragma warning disable CA2000 // the client owns its handler (disposeHandler) and lives as long as the app
+        var client = new HttpClient(new SocketsHttpHandler { ConnectCallback = FastRefusal.Connect }, disposeHandler: true);
+#pragma warning restore CA2000
+        client.Timeout = timeout;
+        return client;
+    }
 
     static async Task<JsonNode?> Get(string url, HttpClient? client = null)
     {
@@ -168,19 +174,20 @@ public static class FastRefusal
         Exception? last = null;
         foreach (var address in addresses)
         {
-            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+#pragma warning disable CA2000 // disposed in the finally unless the stream took it
+            Socket? socket = new(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+#pragma warning restore CA2000
             try
             {
+                socket.NoDelay = true;
                 if (IPAddress.IsLoopback(address)) NoRetries(socket);
                 await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), token);
-                return new NetworkStream(socket, ownsSocket: true);
+                var stream = new NetworkStream(socket, ownsSocket: true);
+                socket = null; // the stream owns it now
+                return stream;
             }
-            catch (Exception e) when (e is SocketException)
-            {
-                socket.Dispose();
-                last = e;
-            }
-            catch { socket.Dispose(); throw; }
+            catch (Exception e) when (e is SocketException) { last = e; }
+            finally { socket?.Dispose(); }
         }
         throw last ?? new SocketException((int)SocketError.HostNotFound);
     }

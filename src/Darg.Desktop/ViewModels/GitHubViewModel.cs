@@ -15,7 +15,7 @@ public enum HubTab { Overview, Actions, Pulls, Issues, Commits, Branches, Releas
 /// diff, a release's notes and assets. Overview lists what's worth a look across them, each opening in its
 /// own tab, and says why the default branch is failing if it is. GitLab repos fill
 /// the tabs they have. Issues, pull requests and failed runs can become cards.</summary>
-public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IUiThread? ui = null) : ObservableObject
+public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IUiThread? ui = null) : ObservableObject, IDisposable
 {
     readonly IUiThread _ui = ui ?? UiThreads.Real;
     bool _loaded;
@@ -25,7 +25,16 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
 
     /// <summary>The project or window is going (WOR-0365): a read still asking GitHub is let go, so nothing on the
     /// thread running it (its closure, its task's continuation) holds this view model, and through it the window.</summary>
-    public void Close() => _closed.Cancel();
+    public void Close() => Dispose();
+
+    bool _disposed;
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _closed.Cancel();
+        _closed.Dispose(); // a read already running asks IsCancellationRequested first, which a disposed source still answers
+    }
 
     /// <summary>Work for a pool thread, given only what it needs (never this), awaited until the read ends or
     /// <see cref="Close"/>; null once closed. The wait comes off the running task as the close fires, so a gh call

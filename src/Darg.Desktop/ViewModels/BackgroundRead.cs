@@ -7,7 +7,7 @@ namespace Darg.Desktop.ViewModels;
 /// and reads once more after, and any asks between are folded into that one, so a burst of changes reads at most
 /// twice. Every result is shown as it lands (it is newer than what shows), so a steady stream of changes never
 /// starves the view. The task a caller gets ends once what was on disk when it asked is showing.</summary>
-public sealed class BackgroundRead<T>(Func<T> read, Action<T> apply, Action<Exception> failed)
+public sealed class BackgroundRead<T>(Func<T> read, Action<T> apply, Action<Exception> failed) : IDisposable
 {
     readonly SemaphoreSlim _gate = new(1, 1);
     int _asked;
@@ -23,7 +23,8 @@ public sealed class BackgroundRead<T>(Func<T> read, Action<T> apply, Action<Exce
     async Task RunOne(int ask)
     {
         var folded = false;
-        await _gate.WaitAsync();
+        try { await _gate.WaitAsync(); }
+        catch (ObjectDisposedException) { return; } // the view has gone: nothing more to show
         try
         {
             // a newer ask is queued behind this one and will read: nothing to do here but wait for it
@@ -36,7 +37,10 @@ public sealed class BackgroundRead<T>(Func<T> read, Action<T> apply, Action<Exce
                 apply(result);
             }
         }
-        finally { _gate.Release(); }
+        finally { try { _gate.Release(); } catch (ObjectDisposedException) { } }
         if (folded) await _latest;
     }
+
+    /// <summary>The view is going: a read still running lands on nothing, and none starts.</summary>
+    public void Dispose() => _gate.Dispose();
 }

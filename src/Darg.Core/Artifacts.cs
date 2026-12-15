@@ -501,5 +501,6 @@ public sealed class ArtifactServer : IDisposable
     {
         _stop.Cancel();
         _http.Dispose();
+        _stop.Dispose();
     }
 }

@@ -234,7 +234,8 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         _watch?.Dispose();
         _followTimer?.Stop();
         _diskTimer?.Stop();
-        _worktrees?.Stop();
+        _worktrees?.Dispose();
+        _follow.Dispose();
         foreach (var a in Agents.ToList()) a.Shut();
     }
     bool _closed;

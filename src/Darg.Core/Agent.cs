@@ -506,7 +506,7 @@ public sealed class AgentSession : IAsyncDisposable
         string err; lock (_stderr) err = _stderr.ToString();
         // WOR-0416: a claude Windows couldn't start (0xC0000142 short of memory: a code outside 0 to 255, nothing said)
         // never read the conversation, so it isn't a refused resume nor the session's end: start it again
-        if (!said && StartFailure.Is(proc.ExitCode, null, err) && Relaunch(proc)) return;
+        if (!said && StartFailure.Is(proc.ExitCode, null, err) && Relaunch()) return;
         Timings?.Exited(proc.ExitCode);
         Raise(new SessionExited(proc.ExitCode, err));
     }
@@ -518,12 +518,13 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>WOR-0416: start the same command again, <see cref="StartFailure.Pauses"/> later, in place of a process that
     /// died before it ran, and send it every line the dead one was sent, before anything sent since. False (the death is
     /// said as the session's end) when tries are used up, the session is closing or the start fails.</summary>
-    bool Relaunch(IAgentProcess dead)
+    bool Relaunch()
     {
         if (_relaunches >= Relaunches) return false;
         _relaunching = true;
         try
         {
+            var dead = _proc; // the session's own, which the one made below replaces
             var code = dead.ExitCode;
             Thread.Sleep(StartFailure.Pauses[_relaunches++]);
             Timings?.Note($"claude died before it started ({SyncRound.ExitText(code)}); starting it again");
@@ -676,7 +677,7 @@ public sealed class AgentSession : IAsyncDisposable
         // what was sent goes first; a child that still hasn't read it after a while is stuck, and is ended
         _outbox.CompleteAdding();
         lock (_launchLock) _closing = true; // WOR-0416: a process that died before it ran isn't started again now
-        if (!await _starting) { _proc.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
+        if (!await _starting) { _proc.Dispose(); _outbox.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
         try { await _writer.WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) { _proc.Kill(); }
         try { _proc.CloseInput(); } catch (Exception e) when (e is InvalidOperationException or IOException) { }
@@ -688,5 +689,6 @@ public sealed class AgentSession : IAsyncDisposable
         catch (OperationCanceledException) { _proc.Kill(); }
         _group?.Dispose(); // the Darg copies and emulators it left running go with it
         _proc.Dispose();
+        _outbox.Dispose(); // the writer has finished, or its next read finds the queue disposed and ends
     }
 }

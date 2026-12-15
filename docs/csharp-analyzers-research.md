@@ -238,6 +238,23 @@ Started 2026-12-14. Only the rules WOR-0488 put into the build are counted today
 
 Final counts for the counted rules: IDISP003 0, IDISP004 0, IDISP006 0, RS0030 and SEAM001 together 1,267 hits in 113 files at the rebase onto `android` on 2026-12-15 (they are lowered by the seam cards, not this one; IDISP has no section in `src/.editorconfig` and is an error in the root one). RS0030 and the other kept rules of the triage are not burnt down by this card: see the follow-ups WOR-0514 to WOR-0520 (WOR-0514, the IDISP006 one, was done here instead).
 
+## The remaining disposal rules (WOR-0518)
+
+Counted 2026-12-15 on `android` after WOR-0489 (survey build, `tools/banned-baseline.ps1`): the triage's counts had moved with the code, 31 hits in all (IDISP001 5, IDISP007 6, IDISP008 3, CA1001 3, CA2000 9, CA2213 6; IDISP009, S2953 and S2930 already 0, since the IDISP006 work made the view models `IDisposable`). All nine are now errors with no baseline.
+
+| Rule | Hits | After | What was done |
+|---|---|---|---|
+| IDISP001 | 5 | **0** | `HttpListener` and `TcpListener` in the adapters are made in a try that lets go of them unless the host or listener took them (`l = null` once handed over); `SessionCarry`'s tail buffer is a `using`; `FastRefusal.Connect`'s socket does the same; `PictureInput` disposes the clipboard's bitmap after attaching it; `SyncLock.Take` returns the lock it got, which is the caller's. |
+| IDISP007 | 6 | **0** | `AgentSession.Relaunch` replaces the session's own process (it reads `_proc` instead of being handed it); `SpareSession` starts its session itself and so owns it (it is `IAsyncDisposable`); `AutoSync`'s `Target` lets go of its own watcher (`Target.Unwatch`); `CodeViewModel.Close` disposes the tab it holds, not the argument. Three stay with a `#pragma` and the reason (the object is handed to something that owns and closes it: `TcpRemoteListening.Connection`, `RemoteServer.Serve` and the HTTP listener's host). |
+| IDISP008 | 3 | **0** | `RemoteServer` loads its certificate itself and owns it (a failed listen disposes it, the retry loads it again); the card panel reads the enlarged picture inside `SetEnlarged` from a file path, and the box's copy is a separate field it never disposes. |
+| CA1001 | 3 | **0** | `BackgroundRead<T>`, `GitHubViewModel` and `WorktreeTending` are `IDisposable`, disposed by their owners (`AgentsViewModel`, `ArtifactsViewModel`, `NotesViewModel`, `MascotViewModel`, `MainViewModel`'s close). `CardEditor` is `IDisposable` too (it owns the enlarged picture) and `BoardViewModel.Editor` disposes the one it replaces, set through `SetProperty` as `MainViewModel.Selected` is. |
+| CA2000 | 9 | **0** | Listeners, sockets, `BoardViewModel` rows, `PictureAttachments.Attach` (`Open` returns the bitmap) and `ConsolesView`'s removed terminal. Documented `#pragma`s (four, with `SyncLock.Take`'s IDISP001) where the analyzer can't see ownership move: the two static `HttpClient`s' handler, the socket handed to a `NetworkStream`, and `SyncLock.Take`'s return. |
+| CA2213 | 6 | **0** | `AgentSession` disposes its outbox and `RemoteServer`, `ArtifactServer` and `PushClient` their stop sources and listener (`PushClient` keeps the token it took, so a call running as it is disposed still reads a cancelled one); `BoardViewModel` disposes its All row. |
+| IDISP009, S2953, S2930 | 0 | **0** | Nothing to fix; held at zero. |
+
+How they are held: IDISP001 to IDISP009 and the SDK's CA1001, CA2000 and CA2213 are errors in the root `.editorconfig` (the CA ones for `src/Darg.Core` and `src/Darg.Desktop` only, since the tests and phone projects don't take the analyzers). Sonar's S2953 and S2930 are errors there too, but SonarAnalyzer.CSharp is only added to the survey build (`BannedApiSurvey`, `banned-api.props`): in a normal build it would add about 2,000 warnings from its other rules, and `AnalysisMode`-style category switches don't work for it (its categories have spaces). So those two are held by the counted baseline check, which fails on any hit.
+
+Final counts: IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953 and S2930 all **0**. RS0030 and SEAM001 together 1,103 hits in 107 files (RS0030 for `Tools.cs` went 13 to 12 with this work).
 ## Follow-ups made from this card
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.

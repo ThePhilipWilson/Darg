@@ -56,7 +56,8 @@ public sealed class PictureInput
             try { files = await clipboard.TryGetFilesAsync(); } catch (Exception) { }
             if (files is not { Length: > 0 } || !files.Any(f => MessageImages.IsImage(f.TryGetLocalPath()) || IsBitmapFile(f.TryGetLocalPath())))
                 try { bitmap = await clipboard.TryGetBitmapAsync(); } catch (Exception) { }
-            taken = Take(a, files, bitmap);
+            try { taken = Take(a, files, bitmap); }
+            finally { bitmap?.Dispose(); } // the clipboard's picture is this method's: an attached copy was written as a PNG
         }
         if (taken == 0)
         {

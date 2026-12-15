@@ -254,6 +254,7 @@ public sealed class PushClient : IDisposable
     readonly PushStore _store;
     readonly INtfyTransport _net;
     readonly CancellationTokenSource _stop = new();
+    readonly CancellationToken _token; // taken once, so a call still running when it is disposed reads a token that stays cancelled
     Task? _listening;
 
     /// <summary>A button tap on a live decision. Raised off the UI thread.</summary>
@@ -269,7 +270,7 @@ public sealed class PushClient : IDisposable
 
     /// <param name="net">The network to ntfy (WOR-0507): the real one is <see cref="Adapters.HttpNtfyTransport"/>, a test passes a fake.
     /// </param>
-    public PushClient(PushConfig config, PushStore store, INtfyTransport net, TimeProvider time) { _config = config; _store = store; _net = net; _time = time; }
+    public PushClient(PushConfig config, PushStore store, INtfyTransport net, TimeProvider time) { _config = config; _store = store; _net = net; _time = time; _token = _stop.Token; }
     readonly TimeProvider _time;
 
     public PushStore Store => _store;
@@ -280,7 +281,7 @@ public sealed class PushClient : IDisposable
     {
         try
         {
-            var res = await _net.Post(_config.Base + "/", message.ToJsonString(), _config.Token, _stop.Token);
+            var res = await _net.Post(_config.Base + "/", message.ToJsonString(), _config.Token, _token);
             if (res.Ok) return null;
             var why = $"ntfy refused a notification: {res.Status} {Cut(res.Body)}";
             Problem?.Invoke(why);
@@ -309,7 +310,7 @@ public sealed class PushClient : IDisposable
         if (_store.Withdraw(project, card) is not { } pending) return;
         try
         {
-            await _net.Delete($"{_config.Base}/{_config.Topic.Trim()}/{pending.Notification}", _config.Token, _stop.Token);
+            await _net.Delete($"{_config.Base}/{_config.Topic.Trim()}/{pending.Notification}", _config.Token, _token);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException) { /* it clears itself once tapped or swiped */ }
     }
@@ -326,7 +327,7 @@ public sealed class PushClient : IDisposable
             {
                 // since=<id> replays taps made while Darg was closed (ntfy keeps them 12 hours); the first time, only new ones
                 var since = _store.Since is { } s ? "?since=" + Uri.EscapeDataString(s) : "";
-                await foreach (var line in _net.Stream($"{_config.Base}/{_config.ReplyTopic}/json{since}", _config.Token, _stop.Token))
+                await foreach (var line in _net.Stream($"{_config.Base}/{_config.ReplyTopic}/json{since}", _config.Token, _token))
                 {
                     lastProblem = null; // a line came, so the stream is up
                     if (Read(line) is { } answer) Answered?.Invoke(answer);
@@ -339,7 +340,7 @@ public sealed class PushClient : IDisposable
                 if (why != lastProblem) Problem?.Invoke(why); // once per kind of failure, not every retry
                 lastProblem = why;
             }
-            try { await Task.Delay(Retry, _time, _stop.Token); } catch (OperationCanceledException) { return; }
+            try { await Task.Delay(Retry, _time, _token); } catch (OperationCanceledException) { return; }
         }
     }
 
@@ -357,5 +358,6 @@ public sealed class PushClient : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
+        _stop.Dispose(); // a call still running finds the token cancelled before it reads it, or ends on the disposed source
     }
 }

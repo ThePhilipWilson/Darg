@@ -91,6 +91,13 @@ public sealed class AutoSync : IDisposable
         /// <summary>The round queued after this one was asked for (<see cref="Trigger.Asked"/>), so it commits everything.</summary>
         internal bool AgainWhole;
         internal IFileWatcher? Watcher;
+    /// <summary>Stops the quiet timer and lets the watcher go (it is this target's own: made for it in Watch).</summary>
+    internal void Unwatch()
+    {
+        Quiet?.Stop();
+        Watcher?.Dispose();
+        Watcher = null;
+    }
         internal IUiTimer? Quiet;
         internal IUiTimer? Opening;
         internal bool Gone;
@@ -434,12 +441,7 @@ public sealed class AutoSync : IDisposable
         t.Quiet.Start();
     }
 
-    static void Unwatch(Target t)
-    {
-        t.Quiet?.Stop();
-        t.Watcher?.Dispose();
-        t.Watcher = null;
-    }
+    static void Unwatch(Target t) => t.Unwatch();
 
     public void Dispose()
     {

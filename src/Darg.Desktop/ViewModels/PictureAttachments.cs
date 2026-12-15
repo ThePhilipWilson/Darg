@@ -27,21 +27,24 @@ public sealed class PictureAttachments(Func<string> pastedPath, Action<string> n
     /// wouldn't take it as it is (another kind, or too big to send). False, and a note, when it isn't a picture.</summary>
     public bool Attach(string path)
     {
-        Bitmap? image = null;
-        try { image = new Bitmap(path); }
-        catch (Exception)
+        using var image = Open(path);
+        if (image is null)
         {
             note($"Not attached: {Path.GetFileName(path)} isn't a picture.");
             return false;
         }
-        using (image)
-        {
-            long size;
-            try { size = new FileInfo(path).Length; } catch (Exception) { size = long.MaxValue; }
-            var tooBig = size > AttachedImage.MaxBytes || Math.Max(image.PixelSize.Width, image.PixelSize.Height) > AttachedImage.MaxSide;
-            if (MessageImages.IsImage(path) && !tooBig) return Add(path.Replace('\\', '/'));
-            return AttachBitmap(image);
-        }
+        long size;
+        try { size = new FileInfo(path).Length; } catch (Exception) { size = long.MaxValue; }
+        var tooBig = size > AttachedImage.MaxBytes || Math.Max(image.PixelSize.Width, image.PixelSize.Height) > AttachedImage.MaxSide;
+        if (MessageImages.IsImage(path) && !tooBig) return Add(path.Replace('\\', '/'));
+        return AttachBitmap(image);
+    }
+
+    /// <summary>The picture at <paramref name="path"/>, which the caller disposes; null when it can't be read as one.</summary>
+    static Bitmap? Open(string path)
+    {
+        try { return new Bitmap(path); }
+        catch (Exception) { return null; }
     }
 
     /// <summary>A picture written as a PNG where <paramref name="pastedPath"/> says, scaled down to what Claude reads whole,

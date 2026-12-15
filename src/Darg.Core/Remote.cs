@@ -296,12 +296,18 @@ public sealed class RemoteServer : IDisposable
     /// <summary>Raised (off the UI thread) when a phone pairs.</summary>
     public event Action<RemoteDevice>? Paired;
 
-    RemoteServer(DargApi api, X509Certificate2 cert, Func<string> instance, IEnvironment env, int port, bool loopbackOnly, IRemoteListening listening, IFileStore files, TimeProvider clock)
+    /// <summary>It loads (or makes) the certificate and owns it from here: a listen that fails lets it go again.</summary>
+    RemoteServer(DargApi api, Func<string> instance, IEnvironment env, int port, bool loopbackOnly, IRemoteListening listening, IFileStore files, TimeProvider clock)
     {
-        _api = api; _cert = cert; _instance = instance; _env = env; _files = files; _clock = clock;
+        _api = api; _instance = instance; _env = env; _files = files; _clock = clock;
         Pairing = new RemotePairing(clock);
-        Fingerprint = RemoteCert.Fingerprint(cert);
-        _listener = listening.Listen(BindAddress(loopbackOnly), port, dualMode: !loopbackOnly);
+        _cert = RemoteCert.LoadOrCreate(instance(), env, files, clock);
+        try
+        {
+            Fingerprint = RemoteCert.Fingerprint(_cert);
+            _listener = listening.Listen(BindAddress(loopbackOnly), port, dualMode: !loopbackOnly);
+        }
+        catch { _cert.Dispose(); _stop.Dispose(); throw; }
         Port = _listener.LocalEndpoint.Port;
         _ = Task.Run(Loop);
     }
@@ -317,9 +323,8 @@ public sealed class RemoteServer : IDisposable
     {
         listening ??= NetworkDefaults.Listening;
         clock ??= TimeProvider.System;
-        var cert = RemoteCert.LoadOrCreate(instance(), env, files, clock);
-        try { return new RemoteServer(api, cert, instance, env, port, loopbackOnly, listening, files, clock); }
-        catch (SocketException) when (port != 0) { return new RemoteServer(api, cert, instance, env, 0, loopbackOnly, listening, files, clock); }
+        try { return new RemoteServer(api, instance, env, port, loopbackOnly, listening, files, clock); }
+        catch (SocketException) when (port != 0) { return new RemoteServer(api, instance, env, 0, loopbackOnly, listening, files, clock); }
     }
 
     /// <summary>The QR's text for the pairing in progress (null when none).</summary>
@@ -339,8 +344,13 @@ public sealed class RemoteServer : IDisposable
 
     async Task Serve(IRemoteConnection client)
     {
+#pragma warning disable IDISP007 // the accepted connection is handed to its request, which is the one that closes it
         using var _ = client;
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+#pragma warning restore IDISP007
+        CancellationToken stop;
+        try { stop = _stop.Token; }
+        catch (ObjectDisposedException) { return; } // the server has gone
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(stop);
         cts.CancelAfter(RequestTimeout);
         try
         {
@@ -443,8 +453,9 @@ public sealed class RemoteServer : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        try { _listener.Stop(); } catch (Exception) { }
+        try { _listener.Dispose(); } catch (Exception) { }
         _cert.Dispose();
+        _stop.Dispose();
     }
 }
 

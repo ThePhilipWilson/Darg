@@ -690,6 +690,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         _closed = true;
         _spareTimer?.Stop();
         _followTimer?.Stop();
+        _follow?.Dispose();
         foreach (var w in _watches) w.Dispose();
         _watches.Clear();
         EndSpare("Darg is closing");

@@ -11,7 +11,7 @@ namespace Darg.Desktop.ViewModels;
 /// <see cref="FirstSweep"/> after the project opens and every <see cref="Every"/>, and the folder's size is measured after
 /// each, warned about past the instance's <see cref="InstanceConfig.WorktreeWarnGb"/>. Worktrees kept with work in them are
 /// listed (<see cref="Kept"/>), which Setup shows. The git and the disk walk run off the UI thread, one job at a time.</summary>
-public sealed partial class WorktreeTending : ObservableObject
+public sealed partial class WorktreeTending : ObservableObject, IDisposable
 {
     readonly Func<IReadOnlyList<string>> _repos;
     readonly Func<IReadOnlySet<string>> _busy;
@@ -90,6 +90,13 @@ public sealed partial class WorktreeTending : ObservableObject
         _timer = null;
     }
 
+    /// <summary>The project is going: its sweep timer stops and the one-job-at-a-time gate is let go.</summary>
+    public void Dispose()
+    {
+        Stop();
+        _one.Dispose();
+    }
+
     /// <summary>Clean up now (Setup's button): the same sweep, then a fresh measure.</summary>
     [RelayCommand]
     Task CleanNow() => SweepNow();
@@ -155,7 +162,8 @@ public sealed partial class WorktreeTending : ObservableObject
     async Task Run<T>(Func<T> work, Action<T> landed, bool measure)
     {
         var repos = _repos();
-        await _one.WaitAsync();
+        try { await _one.WaitAsync(); }
+        catch (ObjectDisposedException) { return; }
         try
         {
             if (_stopped) return;
@@ -189,7 +197,7 @@ public sealed partial class WorktreeTending : ObservableObject
         finally
         {
             Working = false;
-            _one.Release();
+            try { _one.Release(); } catch (ObjectDisposedException) { }
         }
     }
 

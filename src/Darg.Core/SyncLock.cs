@@ -45,7 +45,10 @@ public sealed class SyncLock : IDisposable
         var until = DateTime.UtcNow + wait;
         while (true)
         {
-            if (TryTake(file, takeOverAfter ?? TakeOverAfter) is { } got) return got;
+#pragma warning disable CA2000, IDISP001 // handed to the caller, who holds it and lets it go
+            var got = TryTake(file, takeOverAfter ?? TakeOverAfter);
+            if (got is not null) return got;
+#pragma warning restore CA2000, IDISP001
             if (DateTime.UtcNow >= until || cancel.IsCancellationRequested) return null;
             try { Task.Delay(poll ?? TimeSpan.FromMilliseconds(200), cancel).Wait(cancel); }
             catch (OperationCanceledException) { return null; }

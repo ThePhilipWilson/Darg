@@ -204,7 +204,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Sync.Dispose();
         SyncStatus.Dispose();
         Usage.Stop();
-        foreach (var p in Projects) p.Agents?.Worktrees.Stop(); // WOR-0275: their sweep timers
+        foreach (var p in Projects) p.Agents?.Worktrees.Dispose(); // WOR-0275: their sweep timers
         foreach (var p in Projects) p.Hub?.Close(); // WOR-0365: a GitHub read still running holds nothing of the window
         LastOpen?.Dispose(); // its timer, once SaveAll has written what waited
     }

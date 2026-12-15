@@ -29,11 +29,26 @@ dotnet_analyzer_diagnostic.category-IDisposableAnalyzers.severity = none
 dotnet_diagnostic.IDISP003.severity = error
 dotnet_diagnostic.IDISP004.severity = error
 dotnet_diagnostic.IDISP006.severity = error
+# WOR-0518: the rest of the disposal rules, also errors. IDISP001/007/008/009 are the IDisposableAnalyzers' ownership rules; CA1001, CA2000 and CA2213 (SDK rules, off unless asked
+# for) are set below for the app's two projects only, as the analyzers are referenced there alone; S2953 and S2930 are Sonar's, which only the survey build loads (banned-api.props, WOR-0518): its other rules would fill every build with warnings,
+# so those two are held at zero by tools/banned-baseline.ps1 -Check (run by tools/test.ps1) rather than by the compiler.
+dotnet_diagnostic.IDISP001.severity = error
+dotnet_diagnostic.IDISP007.severity = error
+dotnet_diagnostic.IDISP008.severity = error
+dotnet_diagnostic.IDISP009.severity = error
+dotnet_diagnostic.S2953.severity = error
+dotnet_diagnostic.S2930.severity = error
 
 # The seam rules (WOR-0485, tools/SeamAnalyzers): a static field or property a test can swap is a missing interface (SEAM001, counted in
 # src/.editorconfig like the others), and an [Adapter] is built only in a [CompositionRoot] (SEAM002, no baseline).
 dotnet_diagnostic.SEAM001.severity = error
 dotnet_diagnostic.SEAM002.severity = error
+
+# WOR-0518: the SDK's disposal rules, for the code the app ships (the tests and the phone projects don't take the disposal analyzers either).
+[src/{Darg.Core,Darg.Desktop}/**.cs]
+dotnet_diagnostic.CA1001.severity = error
+dotnet_diagnostic.CA2000.severity = error
+dotnet_diagnostic.CA2213.severity = error
 
 # An adapter is the one place the outside is touched.
 [**/Adapters/**.cs]

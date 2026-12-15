@@ -161,7 +161,7 @@ public static class SessionCarry
             left -= n;
         }
         // what Claude has written by now; a line it is still writing is finished by the next turn's append
-        var tail = new MemoryStream();
+        using var tail = new MemoryStream();
         source.CopyTo(tail);
         target.Seek(0, SeekOrigin.End);
         target.Write(tail.GetBuffer(), 0, (int)tail.Length);

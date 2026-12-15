@@ -18,24 +18,24 @@ CA5392	AnalysisMode=All	baseline	33	3	36	P/Invoke without DefaultDllImportSearch
 IDISP004	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A created IDisposable ignored (new StreamReader(s).ReadToEnd(), Process.Start result dropped): real leaks, 36 sites, count down as adapters absorb them
 IDISP003	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: Disposable field reassigned without disposing the old one (Agent._group, Haiku's process): real leak class, fix with the process adapters
 IDISP006	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A type owns a disposable field (Timer, FileSystemWatcher) but does not implement IDisposable: real, and the watcher adapters will fix most
-CA1001	AnalysisMode=All	baseline	0	11	11	A type owns disposable fields but is not IDisposable (App, view models): real, same class as IDISP006
-CA2000	AnalysisMode=All	baseline	4	5	9	An object created and not disposed on every path (Process, TcpListener): real, overlaps IDISP001, 9 sites
+CA1001	AnalysisMode=All	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: A type owns disposable fields but is not IDisposable (App, view models): real, same class as IDISP006
+CA2000	AnalysisMode=All	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: An object created and not disposed on every path (Process, TcpListener): real, overlaps IDISP001, 9 sites
 S6580	Sonar	baseline	8	0	8	Date and time parsed without a culture: files that sync between machines, 8 sites
-CA2213	AnalysisMode=All	baseline	5	1	6	Disposable field never disposed (Agent._outbox, Artifacts._stop): real, same class as IDISP006
+CA2213	AnalysisMode=All	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: Disposable field never disposed (Agent._outbox, Artifacts._stop): real, same class as IDISP006
 CA1806	AnalysisMode=All	baseline	4	1	5	Return code of a P/Invoke ignored (MachineLoad's PdhAddEnglishCounter): real; the TryParse hits in it are deliberate
 CA2008	AnalysisMode=All	baseline	0	5	5	Task.Run/ContinueWith without a TaskScheduler: runs on whatever scheduler is current, a real gotcha in the UI code, 5 sites
-IDISP001	IDisposableAnalyzers	baseline	4	1	5	A created IDisposable never disposed (TcpListener in Artifacts, a Process in Haiku): real handle leaks, but several sit in code that moves into adapters, so count them down
+IDISP001	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: A created IDisposable never disposed (TcpListener in Artifacts, a Process in Haiku): real handle leaks, but several sit in code that moves into adapters, so count them down
 S3168	Sonar	baseline	0	5	5	async void returning no Task: an exception there ends the process, 5 sites in Desktop to read by hand
 S1172	Sonar	baseline	3	1	4	Unused parameter: some are required by a signature, 4 sites to read by hand
-IDISP007	IDisposableAnalyzers	baseline	3	0	3	Disposing something injected or not owned (Agent.cs, Remote.cs): ownership confusion worth settling, 3 sites
-IDISP009	IDisposableAnalyzers	baseline	0	3	3	IDisposable interface missing on a type that disposes members: real, 3 sites in Desktop view models
-S2953	Sonar	baseline	0	3	3	Dispose method on a type that does not implement IDisposable (ArtifactsViewModel, DocsViewModel): callers cannot use it, 3 sites
+IDISP007	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: Disposing something injected or not owned (Agent.cs, Remote.cs): ownership confusion worth settling, 3 sites
+IDISP009	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: IDisposable interface missing on a type that disposes members: real, 3 sites in Desktop view models
+S2953	Sonar	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: Dispose method on a type that does not implement IDisposable (ArtifactsViewModel, DocsViewModel): callers cannot use it, 3 sites
 S4487	Sonar	baseline	0	3	3	Unread private field (App._perfTimer, a held reference): to read by hand, 3 sites
-IDISP008	IDisposableAnalyzers	baseline	2	0	2	A member assigned both an injected and a created disposable (Agent._proc, Remote._cert): ownership confusion, 2 sites
+IDISP008	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: A member assigned both an injected and a created disposable (Agent._proc, Remote._cert): ownership confusion, 2 sites
 S1854	Sonar	baseline	0	2	2	Useless assignment (a discard, a local named early): 2 sites to read by hand
 CA2025	AnalysisMode=All	baseline	1	0	1	A task using a disposable may outlive it (SyncRound.cs:823): needs reading by hand, 1 site
 S1871	Sonar	baseline	1	0	1	Two branches with the same body (BoardJsonMerge.cs:113): may hide a bug, 1 site
-S2930	Sonar	baseline	0	1	1	CancellationTokenSource never disposed (MainViewModel._worktreeClear): real, same class as IDISP
+S2930	Sonar	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: CancellationTokenSource never disposed (MainViewModel._worktreeClear): real, same class as IDISP
 S4275	Sonar	baseline	0	1	1	Property getter that does not use its backing field: 1 site, may be a real bug
 SA1101	StyleCop	off	1710	9439	11149	Prefix with this.: Darg's style is no this. (dotnet_style_qualification_* = false)
 SA1503	StyleCop	off	2186	1781	3967	Braces on single statements: Darg omits them on purpose

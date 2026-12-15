@@ -11,18 +11,26 @@ public sealed class ListenerHttpHosting : IHttpHosting
 
     public IHttpHost Start(string prefix)
     {
-        var l = new HttpListener();
-        l.Prefixes.Add(prefix);
-        try { l.Start(); }
-        catch (HttpListenerException e) { l.Close(); throw new HttpPortInUseException(e.Message, e); }
-        return new Host(l);
+        HttpListener? l = new();
+        try
+        {
+            l.Prefixes.Add(prefix);
+            try { l.Start(); }
+            catch (HttpListenerException e) { throw new HttpPortInUseException(e.Message, e); }
+            var host = new Host(l);
+            l = null; // the host owns it now
+            return host;
+        }
+        finally { (l as IDisposable)?.Dispose(); }
     }
 
-    sealed class Host(HttpListener l) : IHttpHost
+    sealed class Host(HttpListener listener) : IHttpHost
     {
-        public bool IsListening => l.IsListening;
-        public async Task<IHttpContextIn> GetContextAsync() => new Context(await l.GetContextAsync());
-        public void Dispose() { try { l.Stop(); l.Close(); } catch (Exception) { } }
+        public bool IsListening => listener.IsListening;
+        public async Task<IHttpContextIn> GetContextAsync() => new Context(await listener.GetContextAsync());
+#pragma warning disable IDISP007 // the listener is handed to its host, which is the one that closes it
+        public void Dispose() { try { listener.Stop(); } catch (Exception) { } ((IDisposable)listener).Dispose(); }
+#pragma warning restore IDISP007
     }
 
     sealed class Context(HttpListenerContext c) : IHttpContextIn

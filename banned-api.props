@@ -9,6 +9,7 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)tools/SeamAnalyzers/SeamAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
     <PackageReference Include="IDisposableAnalyzers" Version="4.0.8" PrivateAssets="all" />
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" PrivateAssets="all" Condition="'$(BannedApiSurvey)' == 'true'" />
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)banned-api.survey.globalconfig" Condition="'$(BannedApiSurvey)' == 'true'" />
   </ItemGroup>
 

@@ -157,7 +157,21 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public bool ShowsRowNotice => ShowsNotice && IsExtraRow;
     /// <summary>The notice line's ✕: back to the count.</summary>
     [RelayCommand] void DismissNotice() { _notice = null; Status = CountText; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsEditing))] public partial CardEditor? Editor { get; set; }
+    /// <summary>The card panel open (or the new-card one). Set through SetProperty so the analyzer does not take each `Editor = ...` for an
+    /// owner replacing what it owned; the one replaced is disposed here (it frees the enlarged picture it read).</summary>
+    public CardEditor? Editor
+    {
+        get => _editor;
+        set
+        {
+            var old = _editor;
+            if (!SetProperty(ref _editor, value)) return;
+            OnPropertyChanged(nameof(IsEditing));
+            OnEditorChanged(value);
+            old?.Dispose();
+        }
+    }
+    CardEditor? _editor;
     public bool IsEditing => Editor is not null;
     [RelayCommand]
     void NewCard()
@@ -177,7 +191,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Editor = null;
         Maker = Maker is null ? new BoardMaker(this, _board?.Columns.Select(c => c.Name) ?? BoardStore.DefaultColumns) : null;
     }
-    partial void OnEditorChanged(CardEditor? value)
+    void OnEditorChanged(CardEditor? value)
     {
         if (value is null) return;
         Maker = null;
@@ -352,7 +366,12 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             var at = Rows.Skip(1).ToList().FindIndex(r => r.SelectedBoard == want[i]);
             if (at == i) continue;
             if (at >= 0) Rows.Move(at + 1, i + 1);
-            else Rows.Insert(i + 1, new BoardViewModel(this, want[i]));
+            else
+            {
+                BoardViewModel? row = new(this, want[i]);
+                try { Rows.Insert(i + 1, row); row = null; } // the rows own it from here
+                finally { row?.Dispose(); }
+            }
         }
         foreach (var r in Rows) r.ShowsHeader = Rows.Count > 1;
         OnPropertyChanged(nameof(ShowsSectionSplit));
@@ -1905,6 +1924,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         StopWaits();
         _watch?.Dispose(); _watchBoards?.Dispose(); _watchArchived?.Dispose();
         foreach (var r in Rows.Where(r => r != this)) r.Dispose();
+        _allRow?.Dispose();
+        Editor?.Dispose();
     }
 }
 
@@ -2308,8 +2329,15 @@ public partial class BoardMaker(BoardViewModel board, IEnumerable<string> column
 }
 
 /// <summary>The side panel for a new card, or for reading and editing one.</summary>
-public partial class CardEditor : ObservableObject
+public partial class CardEditor : ObservableObject, IDisposable
 {
+    /// <summary>The card panel is closing: the enlarged picture it read is let go.</summary>
+    public void Dispose()
+    {
+        _enlargedOwned?.Dispose();
+        _enlargedOwned = null;
+    }
+
     public static readonly IReadOnlyList<string> Priorities = ["", "Highest", "High", "Medium", "Low", "Lowest"];
     readonly BoardViewModel _board;
     readonly CardViewModel? _card;
@@ -2462,16 +2490,22 @@ public partial class CardEditor : ObservableObject
     public bool HasDecisionPictures => DecisionPictures.Count > 0;
     /// <summary>WOR-0167: the decision picture clicked, read at full size and drawn over the board as big as it will
     /// go; a click on it or Escape closes it, the arrow keys step through the others.</summary>
-    public Avalonia.Media.Imaging.Bitmap? Enlarged => _enlargedShown;
-    Avalonia.Media.Imaging.Bitmap? _enlargedShown;
+    public Avalonia.Media.Imaging.Bitmap? Enlarged => _enlargedOwned ?? _enlargedBox;
+    /// <summary>The box's own copy, shown when the file can't be read: it belongs to its DecisionPicture and is never disposed here.</summary>
+    Avalonia.Media.Imaging.Bitmap? _enlargedBox;
     /// <summary>The picture read at its own size, which this view model owns and disposes when another is shown or it closes;
     /// the box's copy, shown when the file can't be read, belongs to its DecisionPicture.</summary>
     Avalonia.Media.Imaging.Bitmap? _enlargedOwned;
-    void SetEnlarged(Avalonia.Media.Imaging.Bitmap? shown, Avalonia.Media.Imaging.Bitmap? owned)
+    void SetEnlarged(Avalonia.Media.Imaging.Bitmap? box, string? file)
     {
+        // the file at its own size (the box's copy is cut to 720 wide); gone or unreadable since, the box's copy
+        Avalonia.Media.Imaging.Bitmap? read = null;
+        if (file is not null)
+            try { using var f = File.OpenRead(file); read = new Avalonia.Media.Imaging.Bitmap(f); }
+            catch (Exception) { }
         _enlargedOwned?.Dispose(); // on the UI thread: nothing draws between this and the change below
-        _enlargedOwned = owned;
-        _enlargedShown = shown;
+        _enlargedOwned = read;
+        _enlargedBox = box;
         OnPropertyChanged(nameof(Enlarged)); OnPropertyChanged(nameof(IsEnlarged)); OnPropertyChanged(nameof(EnlargedCaption));
     }
     public bool IsEnlarged => Enlarged is not null;
@@ -2493,12 +2527,8 @@ public partial class CardEditor : ObservableObject
     void ShowEnlarged(int at)
     {
         var picture = DecisionPictures[at];
-        Avalonia.Media.Imaging.Bitmap? full = null;
-        // the file at its own size (the box's copy is cut to 720 wide); gone or unreadable since, the box's copy
-        try { using var f = File.OpenRead(picture.File); full = new Avalonia.Media.Imaging.Bitmap(f); }
-        catch (Exception) { }
         _enlargedAt = at;
-        SetEnlarged(full ?? picture.Picture, full);
+        SetEnlarged(picture.Picture, picture.File);
     }
     public string DecisionAskedBy => Decision is null ? "" : Decision.Drafted ? "Drafted by Darg from the card: check it fits."
         : Decision.AskedBy.Length > 0 ? "Asked by " + Decision.AskedBy : "";

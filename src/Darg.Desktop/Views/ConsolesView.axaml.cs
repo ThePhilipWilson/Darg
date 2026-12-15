@@ -38,7 +38,7 @@ public partial class ConsolesView : UserControl
     {
         foreach (ConsoleTab t in e.NewItems ?? Array.Empty<ConsoleTab>()) Add(t);
         foreach (ConsoleTab t in e.OldItems ?? Array.Empty<ConsoleTab>())
-            if (_terms.Remove(t, out var term)) Hosts.Children.Remove(term);
+            if (_terms.Remove(t, out var term)) { Hosts.Children.Remove(term); term.Dispose(); }
         Show();
     }
 

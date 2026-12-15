@@ -11,10 +11,16 @@ public sealed class TcpRemoteListening : IRemoteListening
 
     public IRemoteListener Listen(IPAddress address, int port, bool dualMode)
     {
-        var l = new TcpListener(address, port);
-        if (dualMode) l.Server.DualMode = true;
-        l.Start();
-        return new Listener(l);
+        TcpListener? l = new(address, port);
+        try
+        {
+            if (dualMode) l.Server.DualMode = true;
+            l.Start();
+            var listener = new Listener(l);
+            l = null; // the listener owns it now
+            return listener;
+        }
+        finally { l?.Dispose(); }
     }
 
     sealed class Listener(TcpListener tcp) : IRemoteListener
@@ -51,6 +57,8 @@ public sealed class TcpRemoteListening : IRemoteListening
             catch (Exception) { }
         }
 
+#pragma warning disable IDISP007 // the accepted client is handed to its connection, which is the one that closes it
         public void Dispose() => client.Dispose();
+#pragma warning restore IDISP007
     }
 }

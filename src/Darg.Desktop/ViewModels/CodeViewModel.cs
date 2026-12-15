@@ -88,9 +88,10 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
         }
         _warned = null;
         var i = Tabs.IndexOf(f);
+        var tab = i >= 0 ? Tabs[i] : null; // the tabs own their files
         Tabs.Remove(f);
         if (Current == f) Current = Tabs.Count == 0 ? null : Tabs[Math.Min(i, Tabs.Count - 1)];
-        f.Dispose(); // after the view has been given the next tab
+        tab?.Dispose(); // after the view has been given the next tab
     }
 
     [RelayCommand] void Reload() => Refresh();

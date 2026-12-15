@@ -10,7 +10,7 @@ namespace Darg.Core.Agents;
 /// "Exactly" is <see cref="KeyFor"/>: the folder, the API address, every argument, and the contents of the files the
 /// arguments name (<see cref="FileArgs"/>): the --mcp-config and the briefing are files at fixed paths whose contents
 /// change (a server ticked on the Context page, a project added in Setup), so the args alone would match a stale spare.</summary>
-public sealed class SpareSession
+public sealed class SpareSession : IAsyncDisposable
 {
     /// <summary>Flags whose next argument is a file Claude Code reads as it starts: what's in it is part of the match.</summary>
     public static readonly IReadOnlyList<string> FileArgs = ["--mcp-config", "--append-system-prompt-file", "--settings"];
@@ -21,7 +21,12 @@ public sealed class SpareSession
     /// <summary>Its own id in agents.log until a chat takes it ("spare-…").</summary>
     public string Id { get; }
 
-    SpareSession(AgentSession session, string key, string id) { Session = session; Key = key; Id = id; }
+    /// <summary>It starts the session itself and so owns it: <see cref="End"/> (or <see cref="DisposeAsync"/>) closes it.</summary>
+    SpareSession(string cwd, IReadOnlyList<string> args, string? apiUrl, string key, string id, IAgentLauncher? launcher)
+    {
+        Key = key; Id = id;
+        Session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id), launcher: launcher);
+    }
 
     /// <summary>What a session started in <paramref name="cwd"/> with <paramref name="args"/> and the API at
     /// <paramref name="apiUrl"/> would be, as one string: two keys equal means one session can stand in for the other.</summary>
@@ -63,8 +68,7 @@ public sealed class SpareSession
     public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null, IAgentLauncher? launcher = null)
     {
         var id = "spare-" + Guid.NewGuid().ToString("N")[..6];
-        var session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id), launcher: launcher);
-        return new SpareSession(session, key ?? KeyFor(cwd, args, apiUrl), id);
+        return new SpareSession(cwd, args, apiUrl, key ?? KeyFor(cwd, args, apiUrl), id, launcher);
     }
 
     /// <summary>Whether it is still running and was started as <paramref name="key"/> says a new session would be.</summary>
@@ -77,6 +81,8 @@ public sealed class SpareSession
     public void End(string why)
     {
         Session.Timings?.Note($"spare ended: {why}");
-        _ = Session.DisposeAsync().AsTask();
+        _ = DisposeAsync().AsTask();
     }
+
+    public ValueTask DisposeAsync() => Session.DisposeAsync();
 }

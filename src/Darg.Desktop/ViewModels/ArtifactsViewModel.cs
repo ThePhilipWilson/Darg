@@ -89,7 +89,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     public Task Refresh() => _read.Run();
 
     /// <summary>The project is closing (or letting go of its .darg for a first sync, DAR-0006): stop watching.</summary>
-    public void Dispose() { _watch?.Dispose(); _debounce.Stop(); }
+    public void Dispose() { _watch?.Dispose(); _debounce.Stop(); _read.Dispose(); }
 
     void Apply(List<Artifact> all)
     {
