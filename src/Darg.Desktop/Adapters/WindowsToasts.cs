@@ -38,7 +38,7 @@ public sealed class WindowsToasts : IToasts
                 if (needsYou) toast.AddAttributionText("● " + Notifier.NeedsYouLine);
                 toast.Show();
             }
-            catch (Exception) { /* notifications off or unavailable: the tab badge still shows */ }
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"WindowsToasts: {swallowed.Message}"); /* notifications off or unavailable: the tab badge still shows */ }
         });
 #endif
     }
@@ -46,7 +46,7 @@ public sealed class WindowsToasts : IToasts
     public void Clear()
     {
 #if WINDOWS
-        try { Microsoft.Toolkit.Uwp.Notifications.ToastNotificationManagerCompat.History.Clear(); } catch (Exception) { }
+        try { Microsoft.Toolkit.Uwp.Notifications.ToastNotificationManagerCompat.History.Clear(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"WindowsToasts: {swallowed.Message}"); }
 #endif
     }
 }

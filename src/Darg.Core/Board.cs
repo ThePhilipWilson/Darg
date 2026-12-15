@@ -683,7 +683,7 @@ public static class BoardStore
                     && string.Equals((string?)json["prefix"] is { Length: > 0 } p ? p : "T", prefix, StringComparison.Ordinal))
                     high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
             }
-            catch (Exception) { } // a board.json that won't read gives no floor; its cards still count
+            catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { } // a board.json that won't read gives no floor; its cards still count
             foreach (var sub in new[] { "items", ".deleted" })
             {
                 var dir = Path.Combine(b, sub);

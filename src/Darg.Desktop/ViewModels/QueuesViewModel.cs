@@ -344,7 +344,7 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>Looks at the queues again once a card is placed (called on the UI thread, so the await returns to it).</summary>
     async Task Relook(Task placing)
     {
-        try { await placing; } catch (Exception) { } // a failed placing leaves the card where it is
+        try { await placing; } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"QueuesViewModel: {swallowed.Message}"); } // a failed placing leaves the card where it is
         if (!_closed) Look();
     }
 

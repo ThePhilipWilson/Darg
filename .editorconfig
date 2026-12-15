@@ -70,12 +70,16 @@ dotnet_diagnostic.S4487.severity = none
 dotnet_diagnostic.CA1305.severity = none
 dotnet_diagnostic.CA1310.severity = none
 dotnet_diagnostic.S6580.severity = none
+# WOR-0520: an empty catch of System.Exception swallows every failure (Roslynator, RCS1075). Narrow it to what the call throws, or log it.
+dotnet_diagnostic.RCS1075.severity = error
 
 # WOR-0518: the SDK's disposal rules, for the code the app ships (the tests and the phone projects don't take the disposal analyzers either).
 [src/{Darg.Core,Darg.Desktop}/**.cs]
 dotnet_diagnostic.CA1001.severity = error
 dotnet_diagnostic.CA2000.severity = error
 dotnet_diagnostic.CA2213.severity = error
+# WOR-0520: an empty catch of System.Exception swallows every failure (Roslynator, RCS1075). Narrow it to what the call throws, or log it.
+dotnet_diagnostic.RCS1075.severity = error
 
 # An adapter is the one place the outside is touched.
 [**/Adapters/**.cs]

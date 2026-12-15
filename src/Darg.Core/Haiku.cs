@@ -58,7 +58,7 @@ public static class Haiku
         }
         catch (Exception)
         {
-            try { if (p is { HasExited: false }) p.Kill(); } catch (Exception) { }
+            try { if (p is { HasExited: false }) p.Kill(); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
             return null;
         }
         finally { if (!reaped) p?.Dispose(); }

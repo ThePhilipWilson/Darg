@@ -50,7 +50,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         {
             foreach (var id in ids)
                 try { stores.Of(id); }
-                catch (Exception) { } // worked out again when first needed
+                catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"MascotViewModel: {swallowed.Message}"); } // worked out again when first needed
         });
         return stores;
     }
@@ -149,7 +149,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
                 w.Lost += () => Dispatcher.UIThread.Post(FollowSoon);
                 _watches.Add(w);
             }
-            catch (Exception) { } // a folder that can't be made or watched: its chats are as last read
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"MascotViewModel: {swallowed.Message}"); } // a folder that can't be made or watched: its chats are as last read
     }
 
     /// <summary>Stop watching the chats folders until <see cref="Projects"/> is set again (DAR-0006: a project's first sync
@@ -366,7 +366,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         ProjectConfig? project = null;
         if (projectId is not null)
             try { project = InstanceConfig.Load(folder: Services.InstanceFolder).Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
-            catch (Exception) { } // unreadable: no servers rather than no chat
+            catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { } // unreadable: no servers rather than no chat
         return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment));
     };
 

@@ -272,8 +272,8 @@ public sealed class ArtifactServer : IDisposable
             }
             else res.StatusCode = 404;
         }
-        catch (Exception) { try { res.StatusCode = 500; } catch (Exception) { } }
-        finally { try { res.Close(); } catch (Exception) { } }
+        catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"Artifacts: {swallowed.Message}"); try { res.StatusCode = 500; } catch (Exception swallowed2) when (swallowed2 is System.ObjectDisposedException or System.InvalidOperationException or System.Net.HttpListenerException) { } }
+        finally { try { res.Close(); } catch (Exception swallowed) when (swallowed is System.ObjectDisposedException or System.InvalidOperationException or System.Net.HttpListenerException) { } }
     }
 
     async Task ServeArtifact(IHttpResponseOut res, string project, string agent, string rel)

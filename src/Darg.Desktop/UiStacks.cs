@@ -39,9 +39,9 @@ public static class UiStacks
         new Thread(() =>
         {
             Thread.Sleep(TimeSpan.FromSeconds(20));
-            try { Take(_uiThread, env.ProcessId); } catch (Exception) { }
+            try { Take(_uiThread, env.ProcessId); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"UiStacks: {swallowed.Message}"); }
             // and the machine reading's PDH counters: 650 to 700 ms cold, about 120 ms warm (WOR-0301, QA)
-            try { readings.Load(); } catch (Exception) { }
+            try { readings.Load(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"UiStacks: {swallowed.Message}"); }
         }) { IsBackground = true, Name = "Darg stall watchdog warm-up", Priority = ThreadPriority.BelowNormal }.Start();
     }
 

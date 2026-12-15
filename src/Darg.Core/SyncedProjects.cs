@@ -180,7 +180,7 @@ public sealed class SyncedProjects
             return _queue = _queue.ContinueWith(_ =>
             {
                 try { Write(copy, instance, machine, remove, add); }
-                catch (Exception) { } // a list not written this time is written at the next save or start
+                catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { } // a list not written this time is written at the next save or start
             }, TaskScheduler.Default);
     }
 

@@ -67,7 +67,7 @@ public static class ChildProcesses
                 if (AssignProcessToJobObject(job, started.Handle)) g.Members = job;
                 else CloseHandle(job);
             }
-            catch (Exception) { } // a job refused: the watching still covers what it sees
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"ChildProcesses: {swallowed.Message}"); } // a job refused: the watching still covers what it sees
         return g;
     }
 
@@ -251,7 +251,7 @@ public static class ChildProcesses
                         }
                 }
             }
-            if (_ends is null) try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch (Exception) { }
+            if (_ends is null) try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
             Dictionary<int, (long Start, int Parent, string Name)> seen;
             lock (_seen) { _disposed = true; seen = new(_seen); _seen.Clear(); }
             HashSet<int> chosen = _ends is null ? [.. seen.Keys] : [.. seen.Where(s => s.Key != _root && _ends(s.Value.Name)).Select(s => s.Key)];
@@ -333,7 +333,7 @@ public static class ChildProcesses
                     }
                 }
             }
-            catch (Exception) { } // a timer thread throwing would end the app; the next tick tries again
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"ChildProcesses: {swallowed.Message}"); } // a timer thread throwing would end the app; the next tick tries again
         }
 
         static int _looking; // a stray look is running
@@ -426,7 +426,7 @@ public static class ChildProcesses
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = System.Diagnostics.Process.Start(psi)!;
             var (output, _) = Pipes.ReadBoth(p, "ps"); // WOR-0331: never a pool thread held on a pipe
-            if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch (Exception) { } return null; }
+            if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { } return null; }
             return p.ExitCode == 0 ? output.Result : null;
         }
         catch (Exception) { return null; }

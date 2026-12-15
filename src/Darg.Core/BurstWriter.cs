@@ -128,7 +128,7 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null, TimeProvid
     void WriteOnce()
     {
         try { _write(); }
-        catch (Exception) { /* the writer says what it can't write; one failing must not stop every later write */ }
+        catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"BurstWriter: {swallowed.Message}"); /* the writer says what it can't write; one failing must not stop every later write */ }
         lock (_gate)
         {
             Interlocked.Increment(ref _writes);

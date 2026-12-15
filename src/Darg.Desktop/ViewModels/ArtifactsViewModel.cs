@@ -82,7 +82,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
             void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Artifacts"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
         }
-        catch (Exception) { }
+        catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"ArtifactsViewModel: {swallowed.Message}"); }
     }
 
     /// <summary>Read the folder again, off the UI thread (WOR-0231), then show it keeping what's open and which
@@ -162,7 +162,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     void ShowFile()
     {
         if (Selected is null) return;
-        try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{Selected.Artifact.Path}\"")?.Dispose(); } catch (Exception) { }
+        try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{Selected.Artifact.Path}\"")?.Dispose(); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
     }
 }
 

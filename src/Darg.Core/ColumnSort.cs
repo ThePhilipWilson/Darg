@@ -56,7 +56,7 @@ public static class ColumnSorts
                     all[p[0]] = new ColumnSort(by, p.Length > 2 && p[2] == "reversed");
             }
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         return all;
     }
 
@@ -69,7 +69,7 @@ public static class ColumnSorts
             File.WriteAllLines(file, sorts.Where(s => !s.Value.IsManual).OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(s => $"{s.Key}\t{s.Value.By}\t{(s.Value.Reversed ? "reversed" : "")}"));
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 }
 

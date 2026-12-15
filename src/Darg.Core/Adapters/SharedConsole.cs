@@ -60,8 +60,8 @@ public static class SharedConsole
             }
             finally
             {
-                try { holder.StandardInput.Close(); } catch (Exception) { }
-                try { if (!holder.WaitForExit(2000)) holder.Kill(); } catch (Exception) { }
+                try { holder.StandardInput.Close(); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
+                try { if (!holder.WaitForExit(2000)) holder.Kill(); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
             }
         }
         catch (Exception e) { Why = e.Message; return false; }

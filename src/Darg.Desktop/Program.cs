@@ -25,7 +25,7 @@ class Program
                 System.IO.Directory.CreateDirectory(folder);
                 System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{refusal}\n\n");
             }
-            catch (Exception) { }
+            catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             env.Exit(3);
         }
         // how this run began and ends goes to exits.log, and a crash off the UI thread to crash.log (WOR-0258: a close
@@ -35,7 +35,7 @@ class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             try { System.IO.File.AppendAllText(System.IO.Path.Combine(instance, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss} (off the UI thread; Darg ends)\n{e.ExceptionObject}\n\n"); }
-            catch (Exception) { }
+            catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             var ex = e.ExceptionObject as Exception;
             Darg.Core.Platform.ExitLog.Write(instance, $"crashed: {ex?.GetType().Name ?? "unknown"}: {ex?.Message.Split('\n')[0]} (crash.log has the stack)", env);
         };

@@ -105,7 +105,7 @@ public static class BoardViews
                     else if (p[0].Trim() == "split" && p.Length > 1 && p[1].Trim().Length > 0) split.Add(p[1].Trim());
                 }
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         return new View(all, split);
     }
 
@@ -117,6 +117,6 @@ public static class BoardViews
             files.WriteAllLines(file, (view.All ? ["all"] : Array.Empty<string>())
                 .Concat(view.Split.Order(StringComparer.OrdinalIgnoreCase).Select(b => "split\t" + b)));
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 }

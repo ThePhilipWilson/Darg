@@ -176,7 +176,7 @@ public static class BoardSync
                     && string.Equals((string?)json["prefix"] is { Length: > 0 } bp ? bp : "T", prefix, StringComparison.Ordinal))
                     high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
             }
-            catch (Exception) { } // a board.json that won't read gives no floor
+            catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { } // a board.json that won't read gives no floor
         }
         return high;
     }

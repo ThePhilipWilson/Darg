@@ -56,7 +56,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
             void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Docs"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
         }
-        catch (Exception) { }
+        catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"DocsViewModel: {swallowed.Message}"); }
     }
 
     /// <summary>The project is closing (or letting go of its folders for a first sync, DAR-0006): stop watching.</summary>

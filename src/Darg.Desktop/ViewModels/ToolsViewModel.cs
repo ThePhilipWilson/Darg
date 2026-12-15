@@ -88,7 +88,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
             Recent.Clear();
             foreach (var url in await Tools.ComfyRecent(Tool.Url, 6))
                 if (await Tools.Fetch(url) is { } bytes)
-                    try { using var ms = new MemoryStream(bytes); Recent.Add(Bitmap.DecodeToHeight(ms, 160)); } catch (Exception) { }
+                    try { using var ms = new MemoryStream(bytes); Recent.Add(Bitmap.DecodeToHeight(ms, 160)); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"ToolsViewModel: {swallowed.Message}"); }
         }
     }
 

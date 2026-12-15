@@ -49,7 +49,7 @@ public static class ColumnWidths
                     all[line[..tab].Trim()] = Clamp(w);
             }
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         return all;
     }
 
@@ -61,7 +61,7 @@ public static class ColumnWidths
             files.WriteAllLines(file, widths.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(p => $"{p.Key}\t{Clamp(p.Value).ToString(CultureInfo.InvariantCulture)}"));
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 }
 

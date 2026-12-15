@@ -25,7 +25,7 @@ public static partial class Pipes
     internal static void Fail(string name, Exception e)
     {
         Trace.WriteLine($"Pipe {name}: {e}");
-        try { Failed?.Invoke(name, e); } catch (Exception) { }
+        try { Failed?.Invoke(name, e); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"Pipes: {swallowed.Message}"); }
     }
 
     /// <summary>Run <paramref name="body"/> on a background thread of its own named <paramref name="name"/>. What it

@@ -27,7 +27,7 @@ public sealed class TcpRemoteListening : IRemoteListening
     {
         public IPEndPoint LocalEndpoint => (IPEndPoint)tcp.LocalEndpoint;
         public async Task<IRemoteConnection> AcceptAsync(CancellationToken ct) => new Connection(await tcp.AcceptTcpClientAsync(ct));
-        public void Stop() { try { tcp.Stop(); } catch (Exception) { } }
+        public void Stop() { try { tcp.Stop(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { } }
         public void Dispose() => Stop();
     }
 
@@ -54,7 +54,7 @@ public sealed class TcpRemoteListening : IRemoteListening
                     total += r;
                 }
             }
-            catch (Exception) { }
+            catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { }
         }
 
 #pragma warning disable IDISP007 // the accepted client is handed to its connection, which is the one that closes it

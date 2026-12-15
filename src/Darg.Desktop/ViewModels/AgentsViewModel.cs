@@ -989,7 +989,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public void ReloadFlows()
     {
         List<Flow> read = [];
-        try { read = FlowStore.ForProject(FlowProject, _fileStore, Services.InstanceFolder); } catch (Exception) { }
+        try { read = FlowStore.ForProject(FlowProject, _fileStore, Services.InstanceFolder); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
         ShowFlows(read);
     }
 
@@ -1019,10 +1019,10 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         var sharedFolder = FlowStore.Folder(instanceFolder: Services.InstanceFolder);
         var own = FlowStore.ProjectFolder(FlowProject, instanceFolder: Services.InstanceFolder);
-        try { Directory.CreateDirectory(shared ? sharedFolder : own); } catch (Exception) { }
+        try { Directory.CreateDirectory(shared ? sharedFolder : own); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         List<string> others = [sharedFolder, .. Directory.Exists(own) ? [own] : Array.Empty<string>()];
         List<ToolConfig> tools = [];
-        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(); } catch (Exception) { }
+        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
         var prompt = FlowGenerator.Prompt(project.Name, kind, description, shared ? sharedFolder : own, shared, others, tools);
         var what = (kind == FlowKind.Art ? "art flow" : "flow") + (shared ? " for all projects" : "");
         var a = Start(prompt, Folder, name: description.Trim().Length > 0 ? $"New {what}: {ChatTitle.Guess(description)}" : $"New {what}",
@@ -1202,7 +1202,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         // from the repos as last looked at, and looked at again off the UI thread for the next start (WOR-0318)
         if (Interlocked.Exchange(ref _reposLooking, 1) == 0)
-            _ = Task.Run(() => { try { _repos = project.ExistingRepos(); } catch (Exception) { } finally { _reposLooking = 0; } });
+            _ = Task.Run(() => { try { _repos = project.ExistingRepos(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); } finally { _reposLooking = 0; } });
         try { return ProjectConfig.OthersOf(_repos, cwd).SelectMany(r => new[] { "--add-dir", r }).ToList(); }
         catch (Exception) { return []; }
     }
@@ -1923,7 +1923,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             State = AgentState.Starting;
             Activity = "Picking a model…"; SetPhase("picking a model");
             HaikuWait? wait = null;
-            try { wait = await picking.Waiting; } catch (Exception) { }
+            try { wait = await picking.Waiting; } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             if (wait is not null && !_ended && !_shut && !picking.Result.IsCompleted) await Prepared();
             if (wait is not null && !_ended && !_shut && !picking.Result.IsCompleted)
             {
@@ -1935,7 +1935,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 Activity = "Picking a model…";
             }
         }
-        try { pick = await picking.Result; } catch (Exception) { }
+        try { pick = await picking.Result; } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
         clock?.PickEnded(pick?.Profile.Name, pick?.Why);
         var held = _whilePicking ?? [];
         _whilePicking = null;
@@ -2006,17 +2006,17 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         Task.Run(async () =>
         {
             IReadOnlyList<string>? flags = null;
-            if (ready is not null) try { flags = await ready.ConfigureAwait(false); } catch (Exception) { }
-            if (flags is null && mcp is not null) try { flags = mcp(); } catch (Exception) { }
+            if (ready is not null) try { flags = await ready.ConfigureAwait(false); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
+            if (flags is null && mcp is not null) try { flags = mcp(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             flags ??= McpServers.LaunchArgs(null, services.InstanceFolder, McpServers.Sources.Here(services.Environment));
             List<string>? made = null;
-            if (args is not null) try { made = args().ToList(); } catch (Exception) { }
+            if (args is not null) try { made = args().ToList(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs() : []; // its file checked here, so Begin only names it
             var texts = spare ? SpareSession.FileTexts([.. made ?? argsNow, .. flags, .. hooks]) : null;
             bool here;
             try { here = Directory.Exists(cwd); } catch (Exception) { here = false; }
             string? model = null;
-            try { model = AgentChoices.DefaultModelKept(cwd, services.Environment); } catch (Exception) { }
+            try { model = AgentChoices.DefaultModelKept(cwd, services.Environment); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
             return new Launch(flags, made, here, texts, model);
         });
 
@@ -2026,7 +2026,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         if (_prepared is not { IsCompleted: false } p) return;
         if (State != AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; SetPhase("starting Claude"); }
-        try { await p; } catch (Exception) { }
+        try { await p; } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
     }
 
     /// <summary>Start its first session with the first message, then what was sent while its model was picked.</summary>
@@ -2552,7 +2552,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             _machine ??= _here; // a record from before machines were marked was this machine's (AGE-0006)
             AgentStore.SaveLater(StoreFolder, Record(Items.Select(ToRecord).OfType<ItemRecord>().ToList()));
         }
-        catch (Exception) { /* a failed save must never take the agent down */ }
+        catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); /* a failed save must never take the agent down */ }
     }
 
     /// <summary>Its record as saved, holding <paramref name="items"/> as its transcript.</summary>
@@ -3245,7 +3245,7 @@ public sealed partial class ToolItem : TranscriptItem
                 File.WriteAllBytes(file, bytes);
                 AddPreview(file);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         }
         // images the result or the call names (not ones only searched for: a Glob's list of matches isn't a picture to show)
         if (Name is "Glob" or "Grep") return;
@@ -3297,7 +3297,7 @@ public sealed partial class ToolItem : TranscriptItem
                 }
                 done(copy);
             }
-            catch (Exception) { /* no copy: it shows where the original is, as before */ }
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); /* no copy: it shows where the original is, as before */ }
         });
         lock (Copying) { Copying.RemoveAll(t => t.IsCompleted); Copying.Add(task); }
     }
@@ -3470,7 +3470,7 @@ public sealed partial class QuestionItem : TranscriptItem, IPending
             var about = text + "\n" + string.Join("\n", (q?["options"] as JsonArray ?? []).Select(o => (string?)o?["label"] + "\n" + (string?)o?["description"]));
             foreach (var path in ImagePaths.Find(about, cwd, _agent.FileStore, 4))
                 try { using var f = File.OpenRead(path); group.Pictures.Add(new DecisionPicture(Bitmap.DecodeToWidth(f, 720), path)); }
-                catch (Exception) { }
+                catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             Questions.Add(group);
         }
     }

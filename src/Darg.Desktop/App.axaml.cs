@@ -45,14 +45,14 @@ public partial class App : Application, System.IDisposable
                 var log = System.IO.Path.Combine(_seams.InstanceFolder, "crash.log");
                 System.IO.File.AppendAllText(log, $"--- {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e}\n\n");
             }
-            catch (System.Exception) { }
+            catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             return true;
         });
         // a heartbeat on the UI thread: any gap over 200 ms (a freeze) goes to stalls.log with what ran in it (WOR-0076).
         // Only when nothing set it first: the integration tests' Sandbox points it (and perf.log) into its run folder before
         // the app starts, so a test run never writes into the real instance's logs (WOR-0341)
         try { Darg.Core.Platform.StallWatch.Shared.LogFile ??= System.IO.Path.Combine(_seams.InstanceFolder, "stalls.log"); }
-        catch (System.Exception) { }
+        catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
         // DARG_STALL_MS: a lower threshold, to look at smaller hitches
         if (int.TryParse(_seams.Environment.Variable("DARG_STALL_MS"), out var ms) && ms > 0)
             Darg.Core.Platform.StallWatch.Shared.Threshold = System.TimeSpan.FromMilliseconds(ms);
@@ -64,7 +64,7 @@ public partial class App : Application, System.IDisposable
         // app was busy with (CPU, memory, GC, sections, file watchers, API calls) goes to perf.log (WOR-0161)
         UiStacks.Start(_seams.Environment, _seams.Readings);
         try { Darg.Core.Platform.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(_seams.InstanceFolder, "perf.log"); }
-        catch (System.Exception) { }
+        catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
         var perfEvery = int.TryParse(_seams.Environment.Variable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
         Darg.Core.Platform.PerfLog.Shared.Tick();
         _perfTimer?.Dispose();

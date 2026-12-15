@@ -36,7 +36,7 @@ public static class MachineLoad
                 parts.Add($"{(double)i.PhysicalAvailable * i.PageSize / (1L << 30):0.0} GB RAM free");
             }
         }
-        catch (Exception) { }
+        catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"MachineLoad: {swallowed.Message}"); }
         double busiest = 0;
         try { if (Disks(out busiest) is { } d) parts.Add(d); }
         catch (Exception e) { parts.Add($"disk counters failed: {e.GetType().Name}"); }

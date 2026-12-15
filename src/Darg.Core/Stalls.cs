@@ -284,12 +284,12 @@ public sealed class StallWatch
                 // still being read when the stall ended: wait for it here, off the UI thread
                 if (stall.Machine is null && stall.MachinePending is { } pending)
                 {
-                    try { if (pending.Wait(MachineWait)) stall = stall with { Machine = pending.Result }; } catch (Exception) { }
+                    try { if (pending.Wait(MachineWait)) stall = stall with { Machine = pending.Result }; } catch (Exception swallowed) when (swallowed is System.AggregateException or System.OperationCanceledException) { }
                 }
                 // the watchdog didn't read the machine for it (it was held, busy or off): read it now, saying so
                 else if (stall.Machine is null && stall.NoStack is not null && Machine is { } machine)
                 {
-                    try { stall = stall with { Machine = machine(), MachineAtEnd = true }; } catch (Exception) { }
+                    try { stall = stall with { Machine = machine(), MachineAtEnd = true }; } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"Stalls: {swallowed.Message}"); }
                 }
                 next = (null, stall);
             }
@@ -300,7 +300,7 @@ public sealed class StallWatch
                 if (LogFile is not { } file) continue;
                 LogKeep.Append(file, text);
             }
-            catch (Exception) { }
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"Stalls: {swallowed.Message}"); }
         }
         WriterDone?.Invoke(); // the tests' way into the gap between the writer's last look and its task ending
     }

@@ -219,7 +219,7 @@ public static class ShownBoards
             var file = FileFor(projectId, instanceFolder);
             files.WriteAllLines(file, boards);
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 }
 
@@ -279,7 +279,7 @@ public static class BoardOrder
             var file = FileFor(projectId, instanceFolder);
             files.WriteAllLines(file, boards);
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 
     /// <summary>The boards in the kept order: those named in <paramref name="saved"/> first, as there, then the rest
@@ -356,7 +356,7 @@ public static class BoardRowHeights
                     heights[line[..tab].Trim()] = h;
             }
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         return heights;
     }
 
@@ -368,6 +368,6 @@ public static class BoardRowHeights
             files.WriteAllLines(file, heights.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(p => $"{p.Key}\t{Math.Round(p.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 }

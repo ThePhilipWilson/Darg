@@ -12,8 +12,8 @@ IDISP002	IDisposableAnalyzers	error	0	1	1	A disposable member never disposed (Bo
 IDISP016	IDisposableAnalyzers	error	0	1	1	Use of a disposed instance (MainViewModel.ProjectFile.cs:58): a certain defect, 1 site, fix then hold at zero
 MA0021	Meziantou	error	0	1	1	string.GetHashCode is randomised per run, so NotesViewModel's note tilt changes every start: a real defect, 1 site, fix then hold at zero
 CA1305	AnalysisMode=All	error	70	44	114	Culture-sensitive ToString and parse of numbers and dates: files that sync between machines can change with the locale: fixed to zero and an error (WOR-0516)
-RCS1075	Roslynator	baseline	40	44	84	Empty catch of Exception: swallowed errors, 84 sites; the best-effort style is deliberate, so ratchet only
 CA1310	AnalysisMode=All	error	30	9	39	string.StartsWith(string) and EndsWith are culture-sensitive, a real behaviour and speed difference: fixed to zero and an error (WOR-0516)
+RCS1075	Roslynator	error	40	44	84	Empty catch of Exception: swallowed errors, 84 sites; burned down to zero in WOR-0520 (narrowed to what the call throws, or traced), so error
 CA5392	AnalysisMode=All	baseline	33	3	36	P/Invoke without DefaultDllImportSearchPaths (36): one assembly-level attribute probably clears all, then it can be an error
 IDISP004	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A created IDisposable ignored (new StreamReader(s).ReadToEnd(), Process.Start result dropped): real leaks, 36 sites, count down as adapters absorb them
 IDISP003	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: Disposable field reassigned without disposing the old one (Agent._group, Haiku's process): real leak class, fix with the process adapters

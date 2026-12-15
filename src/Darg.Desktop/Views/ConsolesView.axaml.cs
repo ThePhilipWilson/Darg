@@ -93,6 +93,6 @@ public partial class ConsolesView : UserControl
 
     void Kill(ConsoleTab t)
     {
-        if (_terms.TryGetValue(t, out var term)) try { term.Kill(); } catch (Exception) { }
+        if (_terms.TryGetValue(t, out var term)) try { term.Kill(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"ConsolesView: {swallowed.Message}"); }
     }
 }

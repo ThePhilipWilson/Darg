@@ -108,13 +108,13 @@ public static class Commits
     /// <summary>A path with forward slashes and no trailing one, in its own case.</summary>
     static string Slashed(string folder)
     {
-        try { folder = Path.GetFullPath(folder); } catch (Exception) { }
+        try { folder = Path.GetFullPath(folder); } catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
         return folder.Replace('\\', '/').TrimEnd('/');
     }
 
     static string Norm(string folder)
     {
-        try { folder = Path.GetFullPath(folder); } catch (Exception) { }
+        try { folder = Path.GetFullPath(folder); } catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
         return folder.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
     }
 

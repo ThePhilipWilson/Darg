@@ -132,7 +132,7 @@ public sealed class InstanceConfig
                 { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
             p?.WaitForExit(5000);
         }
-        catch (Exception) { }
+        catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
     }
 
     public static string FilePath(string folder) => Path.Combine(folder, "instance.json");
