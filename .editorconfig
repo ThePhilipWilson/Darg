@@ -85,10 +85,26 @@ dotnet_diagnostic.CA2213.severity = error
 # WOR-0520: an empty catch of System.Exception swallows every failure (Roslynator, RCS1075). Narrow it to what the call throws, or log it.
 dotnet_diagnostic.RCS1075.severity = error
 
+# WOR-0515: the nine analyzer rules decided error (src/analyzer-rules.tsv), at zero hits with no baseline.
+dotnet_diagnostic.S1481.severity = error
+dotnet_diagnostic.MA0054.severity = error
+dotnet_diagnostic.S1144.severity = error
+dotnet_diagnostic.S2178.severity = error
+dotnet_diagnostic.CA1849.severity = error
+dotnet_diagnostic.CA2101.severity = error
+dotnet_diagnostic.IDISP002.severity = error
+dotnet_diagnostic.IDISP016.severity = error
+dotnet_diagnostic.MA0021.severity = error
+
 # An adapter is the one place the outside is touched.
 [**/Adapters/**.cs]
 dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.SEAM001.severity = none
+
+# CA1849 is for the app, which keeps its UI thread free (the rule's one hit was a Task.Result in AutoSync); a test awaiting a few ms of File.ReadAllText
+# in an async method blocks nothing that matters, and 157 such calls are not defects (WOR-0515 found them only when the tests built).
+[tests/**.cs]
+dotnet_diagnostic.CA1849.severity = none
 
 # Analyzer rules decided off (WOR-0487, src/analyzer-rules.tsv has the reason for each). None of these packs is in the build yet, so this
 # only keeps them quiet if one is added; tools/analyzer-rules.ps1 -Check fails when this block and the list disagree.

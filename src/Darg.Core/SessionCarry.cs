@@ -266,7 +266,7 @@ public static class SessionCarry
 
     static string? UnixRealPath(string path)
     {
-        var p = realpath(path, IntPtr.Zero);
+        var p = realpath(Encoding.UTF8.GetBytes(path + "\0"), IntPtr.Zero);
         if (p == IntPtr.Zero) return null;
         try { return Marshal.PtrToStringUTF8(p); }
         finally { free(p); }
@@ -279,7 +279,7 @@ public static class SessionCarry
     static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle handle, StringBuilder path, uint size, uint flags);
 
     [DllImport("libc", EntryPoint = "realpath")]
-    static extern IntPtr realpath([MarshalAs(UnmanagedType.LPUTF8Str)] string path, IntPtr resolved);
+    static extern IntPtr realpath(byte[] path, IntPtr resolved);   // a NUL-ended UTF-8 string
 
     [DllImport("libc", EntryPoint = "free")]
     static extern void free(IntPtr p);

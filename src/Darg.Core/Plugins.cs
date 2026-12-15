@@ -26,7 +26,7 @@ public static class PluginStore
         JsonObject o;
         try { o = JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
                   ?? throw new InvalidDataException($"{file} isn't a JSON object."); }
-        catch (JsonException e) { throw new InvalidDataException($"{file} doesn't read: {e.Message}"); }
+        catch (JsonException e) { throw new InvalidDataException($"{file} doesn't read: {e.Message}", e); }
         string? Str(string key) => o.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value?.GetValue<string>();
         var name = Str("name") is { Length: > 0 } n ? n : Path.GetFileName(full);
         var page = Str("page") is { Length: > 0 } p ? p : "index.html";
@@ -129,7 +129,7 @@ public sealed class PluginRunner(IProcessStarter starter)
         try { p = starter.Start(spec); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            throw new InvalidOperationException($"{plugin.Name} couldn't start {command[0]}: {e.Message}");
+            throw new InvalidOperationException($"{plugin.Name} couldn't start {command[0]}: {e.Message}", e);
         }
         job.Process = p;
         _jobs[job.Id] = job;

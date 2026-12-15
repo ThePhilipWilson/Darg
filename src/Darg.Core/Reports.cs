@@ -410,8 +410,6 @@ public static partial class ReportStore
         return (fields, body.TrimStart('\n'));
     }
 
-    static string Safe(string s) => FileNames.Safe(s);
-
     [GeneratedRegex(@"\b[0-9a-f]{7,40}\b")]
     private static partial Regex CommitRx();
 

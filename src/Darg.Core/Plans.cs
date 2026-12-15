@@ -413,7 +413,7 @@ public static class PlanStore
                 if (!m.Success) continue;
                 var line = m.Groups[2].Value;
                 // the title as the parser reads it; what follows it (the description, its own links) stays as written
-                var (head, rest) = PlanDoc.SplitFeature(line);
+                var (head, _) = PlanDoc.SplitFeature(line);
                 var name = Regex.Replace(head.Trim().Trim('*').Trim(), @"^\[([^\]]+)\]\([^)]*\)$", "$1");
                 if (!name.Equals(title.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
                 var stars = Regex.Match(head.Trim(), @"^(\**)").Groups[1].Value;

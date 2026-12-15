@@ -258,7 +258,7 @@ public static class Markdown
                 i += url.Length - 1;
                 continue;
             }
-            if ((c == '*' || c == '_') && i + 1 < s.Length && s[i + 1] == c && s.IndexOf(new string(c, 2), i + 2, StringComparison.Ordinal) > 0 | bold)
+            if ((c == '*' || c == '_') && i + 1 < s.Length && s[i + 1] == c && (s.IndexOf(new string(c, 2), i + 2, StringComparison.Ordinal) > 0 || bold))
             {
                 Emit(); bold = !bold; i++; continue;
             }

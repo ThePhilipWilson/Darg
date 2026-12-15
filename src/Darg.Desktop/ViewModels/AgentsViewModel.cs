@@ -125,7 +125,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         if (_closed) return;
         using var timing = StallWatch.Shared.Section("Agents.Follow");
-        foreach (var (id, at) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id); // the read is past them
+        foreach (var (id, _) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id); // the read is past them
         var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder));
         if (changes.None) return;
         // AGE-0006: one live here whose record now names another machine was taken over there: its session here ends
@@ -1217,7 +1217,6 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         made = Task.CompletedTask;
         try
         {
-            var projectId = project.Id.Length > 0 ? project.Id : "default";
             var dir = Path.Combine(_artifacts, FileNames.Safe(agentId)); // ArtifactStore.AgentPath, from the folder found once
             var logPath = _mistakeLog;
             var reportsFolder = _reports;

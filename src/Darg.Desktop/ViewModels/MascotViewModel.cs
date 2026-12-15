@@ -191,7 +191,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         if (_closed) return;
         using var timing = StallWatch.Shared.Section("Fettle.Follow");
-        foreach (var (id, at) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id);
+        foreach (var (id, _) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id);
         var all = read.ByFolder.Values.SelectMany(l => l).GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).ToList();
         // the chats loaded on the desktop (on screen, or kept for another project) may follow; the phone's and the ones
         // finishing a turn count as live

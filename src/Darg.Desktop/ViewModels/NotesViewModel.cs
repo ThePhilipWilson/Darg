@@ -547,7 +547,15 @@ public sealed partial class NoteViewModel(Note note, NotesViewModel wall, string
     public bool HasTicket => Note.Ticket.Length > 0;
     public IRelayCommand GoToTicketCommand { get; } = new RelayCommand(() => wall.OpenTicket?.Invoke(note.Ticket));
     /// <summary>A small tilt, the same for a note every time it is drawn.</summary>
-    public double Angle { get; } = (Math.Abs(note.Id.GetHashCode() % 7) - 3) * 0.55;
+    public double Angle { get; } = TiltFor(note.Id);
+    /// <summary>The tilt for a note id: -3 to 3 steps of 0.55. FNV-1a over the characters, because string.GetHashCode (and
+    /// StringComparer.Ordinal's) is seeded per process, which made every note jump to a new angle at each start.</summary>
+    public static double TiltFor(string id)
+    {
+        uint h = 2166136261;
+        foreach (var c in id) h = (h ^ c) * 16777619;
+        return ((int)(h % 7) - 3) * 0.55;
+    }
     public void Edit() => wall.Edit(Note);
 }
 

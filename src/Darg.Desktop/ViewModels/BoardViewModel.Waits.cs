@@ -63,7 +63,6 @@ public partial class BoardViewModel
         if (blocked.Count == 0) { root._waitTimer?.Stop(); return; }
         // what is live is the UI thread's to say; the sweep itself (git for an installed wait, the file writes) runs off it
         var live = blocked.Where(c => AgentFor?.Invoke(c.Card.Id) is not null).Select(c => c.Card.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var repos = _project.Repos.ToList();
         var boards = _project.Boards;
         root._sweeping = true;
         root._sweepAgain = false;

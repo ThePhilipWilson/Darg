@@ -49,7 +49,7 @@ public sealed class ApiArgs
     {
         JsonArray a => a.Select(x => x?.ToString().Trim() ?? "").Where(x => x.Length > 0).ToList(),
         null => [],
-        var n => (Get(name) ?? "").Split([' ', ',', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).ToList(),
+        _ => (Get(name) ?? "").Split([' ', ',', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).ToList(),
     };
 }
 

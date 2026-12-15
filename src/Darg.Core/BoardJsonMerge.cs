@@ -163,7 +163,7 @@ public static class BoardJsonMerge
         {
             var olds = Distinct(bCols.TryGetValue(id, out var bc) ? NameOf(bc) : null, oCols.TryGetValue(id, out var oc) ? NameOf(oc) : null,
                 tCols.TryGetValue(id, out var tc) ? NameOf(tc) : null).Where(n => !Same(n, names[id])).ToList();
-            foreach (var (from, to) in dropped.Where(d => d.Value == id))
+            foreach (var (from, _) in dropped.Where(d => d.Value == id))
                 if (oCols.TryGetValue(from, out var gone) && !Same(NameOf(gone), names[id])) olds.Add(NameOf(gone));
             if (olds.Count > 0) renamed.Add(new ColumnChange(id, names[id], olds));
         }

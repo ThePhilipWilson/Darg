@@ -287,7 +287,7 @@ public sealed class AutoSync : IDisposable
         var look = Task.Run(() => targets.Where(x => x.Busy || ChangesIn(x.Target.Folder, true)).Select(x => x.Target).ToList());
         if (await Task.WhenAny(look, by) != look) return false;
         var rounds = new List<Task>();
-        foreach (var t in look.Result)
+        foreach (var t in await look)
         {
             if (_disposed || t.Gone) continue;
             var round = t.Started + 1; // the one asked for here: run now, or after the one running

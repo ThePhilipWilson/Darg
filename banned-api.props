@@ -9,7 +9,9 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)tools/SeamAnalyzers/SeamAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
     <PackageReference Include="IDisposableAnalyzers" Version="4.0.8" PrivateAssets="all" />
+    <!-- WOR-0515: the Sonar and Meziantou rules decided error in src/analyzer-rules.tsv (the rest are off or still waiting for their own card). -->
     <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" PrivateAssets="all" />
+    <PackageReference Include="Meziantou.Analyzer" Version="3.0.354" PrivateAssets="all" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" />
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)banned-api.survey.globalconfig" Condition="'$(BannedApiSurvey)' == 'true'" />
   </ItemGroup>

@@ -312,7 +312,7 @@ public static class ChildProcesses
                 // a group none of whose processes ran has started nothing, so it needs no look, unless its look for strays
                 // is due (WOR-0330: an expired Monitor's tail -f sits still, so its group reads as quiet)
                 var at = DateTime.UtcNow;
-                groups = [.. groups.Where(g => !g.Quiet() | (g.LooksForStrays && at >= g.NextStrayLook))];
+                groups = [.. groups.Where(g => !g.Quiet() || (g.LooksForStrays && at >= g.NextStrayLook))];
                 if (groups.Length == 0) return;
                 var snapshot = Snapshot();
                 foreach (var g in groups) g.Learn(snapshot);

@@ -1,16 +1,16 @@
 # Analyzer rule triage (WOR-0487, from SEA-0001; docs/csharp-analyzers-research.md). One row per rule that fired on Darg.Core or Darg.Desktop.
 # decision: error = a defect class with few hits: fix them, then hold at zero | baseline = a real class with too many to fix now: a counted baseline that may only go down | off = set to none in the root .editorconfig.
-# core/desktop/total = hits on 2026-12-13 at 77df11f (tools/perf/analyzer-counts.ps1 recounts from a trial sweep). Tab separated. Nothing here is switched on in the build yet; a rule marked error or baseline is what an adopting card turns on.
+# core/desktop/total = hits on 2026-12-13 at 77df11f (tools/perf/analyzer-counts.ps1 recounts from a trial sweep). Tab separated. The nine error rules are on in the build (WOR-0515, banned-api.props adds the Sonar and Meziantou packs; their counts here are now 0); a rule marked error or baseline that does not say ON is what an adopting card turns on.
 rule	pack	decision	core	desktop	total	reason
-S1481	Sonar	error	3	4	7	Unused local (var n pattern, an unused deconstructed name): trivially fixed, 7 sites, fix then hold at zero
-MA0054	Meziantou	error	2	0	2	Exception rethrown without the inner exception (Plugins.cs:29,138): loses the cause, 2 sites, fix then hold at zero
-S1144	Sonar	error	2	0	2	Unused private method (Mistakes.Safe, Reports.Safe): dead code, 2 sites, delete then hold at zero
-S2178	Sonar	error	2	0	2	Non-short-circuit | where || was meant (ChildProcesses.cs:315, Markdown.cs:260): fix or comment, then hold at zero
-CA1849	AnalysisMode=All	error	0	1	1	Task.Result blocks (AutoSync.cs:276): Darg keeps the UI thread free, 1 site, fix then hold at zero
-CA2101	AnalysisMode=All	error	1	0	1	P/Invoke string marshalling unspecified: 1 site, add CharSet or MarshalAs then hold at zero
-IDISP002	IDisposableAnalyzers	error	0	1	1	A disposable member never disposed (BoardViewModel._allRow): a single real leak, fix then hold at zero
-IDISP016	IDisposableAnalyzers	error	0	1	1	Use of a disposed instance (MainViewModel.ProjectFile.cs:58): a certain defect, 1 site, fix then hold at zero
-MA0021	Meziantou	error	0	1	1	string.GetHashCode is randomised per run, so NotesViewModel's note tilt changes every start: a real defect, 1 site, fix then hold at zero
+S1481	Sonar	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 7 hits). Unused local (var n pattern, an unused deconstructed name): trivially fixed, 7 sites, fix then hold at zero
+MA0054	Meziantou	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 2 hits). Exception rethrown without the inner exception (Plugins.cs:29,138): loses the cause, 2 sites, fix then hold at zero
+S1144	Sonar	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 2 hits). Unused private method (Mistakes.Safe, Reports.Safe): dead code, 2 sites, delete then hold at zero
+S2178	Sonar	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 2 hits). Non-short-circuit | where || was meant (ChildProcesses.cs:315, Markdown.cs:260): fix or comment, then hold at zero
+CA1849	AnalysisMode=All	error	0	0	0	ON as an error in src since WOR-0515, 0 hits, no baseline (was 1 hits); off for tests/**.cs in .editorconfig, where 157 sync File.ReadAllText/WriteAllText calls in async tests block nothing that matters. Task.Result blocks (AutoSync.cs:276): Darg keeps the UI thread free, 1 site, fix then hold at zero
+CA2101	AnalysisMode=All	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 1 hits). P/Invoke string marshalling unspecified: 1 site, add CharSet or MarshalAs then hold at zero
+IDISP002	IDisposableAnalyzers	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 1 hits). A disposable member never disposed (BoardViewModel._allRow): a single real leak, fix then hold at zero
+IDISP016	IDisposableAnalyzers	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 1 hits). Use of a disposed instance (MainViewModel.ProjectFile.cs:58): a certain defect, 1 site, fix then hold at zero
+MA0021	Meziantou	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline (was 1 hits). string.GetHashCode is randomised per run, so NotesViewModel's note tilt changes every start: a real defect, 1 site, fix then hold at zero
 CA1305	AnalysisMode=All	error	70	44	114	Culture-sensitive ToString and parse of numbers and dates: files that sync between machines can change with the locale: fixed to zero and an error (WOR-0516)
 CA1310	AnalysisMode=All	error	30	9	39	string.StartsWith(string) and EndsWith are culture-sensitive, a real behaviour and speed difference: fixed to zero and an error (WOR-0516)
 RCS1075	Roslynator	error	40	44	84	Empty catch of Exception: swallowed errors, 84 sites; burned down to zero in WOR-0520 (narrowed to what the call throws, or traced), so error

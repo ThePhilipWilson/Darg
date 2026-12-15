@@ -50,16 +50,20 @@ public partial class MainViewModel
     /// the rest (a rebuilt project's watch carries on, so what it saw stays the baseline). Run at start and after every swap.</summary>
     readonly IFileWatch _files = DiskFileWatch.Instance;
 
+    /// <summary>Takes a watch out and lets it go, in a method of its own so each one is disposed once, not as the loop carries on.</summary>
+    void Unwatch(string id, SettingsWatch w)
+    {
+        _settingsWatch.Remove(id);
+        w.Dispose();
+    }
+
     void WatchSettings()
     {
         var want = Projects.Select(p => (p.Config.Id, Path: ProjectData.SettingsFile(p.Config))).Where(x => x.Path is not null).ToList();
         foreach (var (id, w) in _settingsWatch.ToList())
             // one set up before its .darg existed is made again, so a folder Darg's first save made is watched from then on
             if (w.Watcher is null || !want.Any(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Path, w.Path, StringComparison.OrdinalIgnoreCase)))
-            {
-                w.Dispose();
-                _settingsWatch.Remove(id);
-            }
+                Unwatch(id, w);
         foreach (var (id, path) in want)
         {
             if (_settingsWatch.ContainsKey(id)) continue;
