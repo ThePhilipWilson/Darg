@@ -137,12 +137,14 @@
                         Command="{Binding $parent[UserControl].((vm:AgentsViewModel)DataContext).ForgetCommand}" CommandParameter="{Binding}"
                         ToolTip.Tip="Forget this agent (Claude Code keeps its own history)" AutomationProperties.Name="Forget agent"/>
                 <StackPanel Spacing="2">
-                  <TextBlock Classes="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Ellipse Classes="dot" Width="7" Height="7" VerticalAlignment="Center"/>
-                    <TextBlock Classes="state small" Text="{Binding StateLine}"/>
-                  </StackPanel>
-                  <TextBlock Classes="dim small" Text="{Binding Activity}" TextTrimming="CharacterEllipsis"
+                  <!-- WOR-0504: one trimmed line each, so a long name, state or activity (a prompt with line breaks, a pasted
+                       command) never runs on under the × or onto the line below -->
+                  <TextBlock Classes="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                  <DockPanel>
+                    <Ellipse DockPanel.Dock="Left" Classes="dot" Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Classes="state small" Text="{Binding StateLine}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                  </DockPanel>
+                  <TextBlock Classes="dim small" Text="{Binding Activity}" TextTrimming="CharacterEllipsis" MaxLines="1"
                              IsVisible="{Binding Activity, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding Activity}"/>
                 </StackPanel>
               </DockPanel>
@@ -184,7 +186,7 @@
         <DockPanel IsVisible="{Binding InFlow}">
           <Button DockPanel.Dock="Right" Content="Stop flow" Command="{Binding Flow.StopFlowCommand, FallbackValue={x:Null}}" Padding="8,2"
                   IsVisible="{Binding Flow.Running, FallbackValue=False}" ToolTip.Tip="Nothing more is handed on; the agent at work finishes its turn"/>
-          <TextBlock Classes="dim small" Foreground="{DynamicResource Accent}" Text="{Binding Flow.Status, StringFormat='Flow · {0}', FallbackValue=''}" VerticalAlignment="Center"/>
+          <TextBlock Classes="dim small" Foreground="{DynamicResource Accent}" Text="{Binding Flow.Status, StringFormat='Flow · {0}', FallbackValue=''}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"/>
         </DockPanel>
         <!-- waiting to start under the project's cap (WOR-0245): it starts by itself as others stop, or now past the cap -->
         <DockPanel IsVisible="{Binding IsPending}">
@@ -233,24 +235,27 @@
             <ComboBox ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding ModeChoice}" FontSize="12" MinHeight="0" Padding="8,3"
                       ToolTip.Tip="Permission mode" AutomationProperties.Name="Permission mode"/>
           </StackPanel>
-          <!-- a DockPanel, not a StackPanel, so the folder (last) gets only the room left and trims instead of running under the pickers -->
+          <!-- WOR-0504: the name (the one part that can be any length) is the DockPanel's last child, so it gets only the room
+               the pickers and the state line leave and trims; the state line trims at a width of its own. Each was a
+               left-docked child that kept its whole width and ran under the pickers and the Stop and Close buttons. -->
           <DockPanel>
-            <TextBlock DockPanel.Dock="Left" Margin="0,0,12,0" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            <StackPanel DockPanel.Dock="Left" Margin="0,0,12,0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                        Classes="agentstate" Classes.working="{Binding Working}" Classes.needs="{Binding NeedsYou}"
-                        Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}">
-              <Ellipse Classes="dot" Width="7" Height="7" VerticalAlignment="Center"/>
-              <TextBlock Classes="state small" Text="{Binding StateLine}" VerticalAlignment="Center"/>
-            </StackPanel>
-            <Button DockPanel.Dock="Left" Margin="0,0,12,0" Padding="6,1" MinHeight="0" FontSize="11" Background="Transparent"
+            <TextBlock DockPanel.Dock="Right" Margin="12,0,0,0" Classes="dim small" Text="{Binding Billing}" VerticalAlignment="Center"/>
+            <TextBlock DockPanel.Dock="Right" Margin="12,0,0,0" Classes="dim small mono" Text="{Binding Model}" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" Margin="12,0,0,0" Padding="6,1" MinHeight="0" FontSize="11" Background="Transparent"
                     Content="{Binding CardLabel}" IsVisible="{Binding HasCard}" Command="{Binding ShowCardCommand}"
                     ToolTip.Tip="Show this agent's card on the board" AutomationProperties.Name="Show card"/>
-            <TextBlock DockPanel.Dock="Left" Margin="0,0,12,0" Classes="dim small mono" Text="{Binding Model}" VerticalAlignment="Center"/>
-            <TextBlock DockPanel.Dock="Left" Margin="0,0,12,0" Classes="dim small" Text="{Binding Billing}" VerticalAlignment="Center"/>
-            <TextBlock Classes="dim small mono" Text="{Binding Cwd}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="{Binding Cwd}"/>
+            <DockPanel DockPanel.Dock="Right" Margin="12,0,0,0" MaxWidth="320" VerticalAlignment="Center"
+                       Classes="agentstate" Classes.working="{Binding Working}" Classes.needs="{Binding NeedsYou}"
+                       Classes.done="{Binding IsDone}" Classes.failed="{Binding IsFailed}">
+              <Ellipse DockPanel.Dock="Left" Classes="dot" Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"/>
+              <TextBlock Classes="state small" Text="{Binding StateLine}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
+                         ToolTip.Tip="{Binding StateLine}"/>
+            </DockPanel>
+            <TextBlock x:Name="HeaderName" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
+                       ToolTip.Tip="{Binding Name}"/>
           </DockPanel>
         </DockPanel>
+        <TextBlock Classes="dim small mono" Text="{Binding Cwd}" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding Cwd}"/>
         </StackPanel>
       </Border>
 
