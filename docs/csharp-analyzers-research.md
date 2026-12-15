@@ -254,7 +254,7 @@ Counted 2026-12-15 on `android` after WOR-0489 (survey build, `tools/banned-base
 
 How they are held: IDISP001 to IDISP009 and the SDK's CA1001, CA2000 and CA2213 are errors in the root `.editorconfig` (the CA ones for `src/Darg.Core` and `src/Darg.Desktop` only, since the tests and phone projects don't take the analyzers). Sonar's S2953 and S2930 are errors there too, but SonarAnalyzer.CSharp is only added to the survey build (`BannedApiSurvey`, `banned-api.props`): in a normal build it would add about 2,000 warnings from its other rules, and `AnalysisMode`-style category switches don't work for it (its categories have spaces). So those two are held by the counted baseline check, which fails on any hit.
 
-Final counts: IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953 and S2930 all **0**. RS0030 and SEAM001 together 1,103 hits in 107 files (RS0030 for `Tools.cs` went 13 to 12 with this work).
+Final counts: IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953 and S2930 all **0**. RS0030 and SEAM001 together 1,090 hits in 106 files (after the rebase onto `android`) (RS0030 for `Tools.cs` went 13 to 12 with this work).
 ## Follow-ups made from this card
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.
