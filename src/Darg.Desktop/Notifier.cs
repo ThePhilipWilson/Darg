@@ -72,6 +72,12 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
     /// pool, never the UI thread. A test gives a slow one (WOR-0339).</summary>
     public Func<ProjectConfig, string[]>? DiskPaths { get; init; }
 
+    /// <summary>The clock the footer's sync line reads (a test moves it on).</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    /// <summary>The timers view models tick on (a test fires them by hand).</summary>
+    public Darg.Desktop.ViewModels.IUiTimers Timers { get; init; } = Darg.Desktop.ViewModels.UiTimers.Real;
+
     /// <summary>The instance's folder (DARG_HOME, else the app data folder's Darg/&lt;instance&gt;), read from the environment here
     /// and nowhere else (WOR-0509).</summary>
     public string InstanceFolder => InstanceConfig.Folder(Environment);

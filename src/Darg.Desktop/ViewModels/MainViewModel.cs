@@ -92,7 +92,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
-        Services = seams;
+        Services = seams; SyncStatus = new SyncLineViewModel(seams.Clock, seams.Timers);
         AgentTimings.LogFile = AgentsLogIn(seams.InstanceFolder); // this instance's, read on every line
         Usage = new UsageViewModel(seams);
         RemoteHost.Services = seams;

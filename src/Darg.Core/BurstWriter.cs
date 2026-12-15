@@ -34,9 +34,8 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null, TimeProvid
         {
             while (_writes < count)
             {
-                var left = until - Now;
-                if (left <= 0) return false;
-                Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
+                if (until - Now <= 0) return false;
+                WaitFor(until);
             }
             return true;
         }
@@ -52,12 +51,19 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null, TimeProvid
         {
             while (_running)
             {
-                var left = until - Now;
-                if (left <= 0) return false;
-                Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
+                if (until - Now <= 0) return false;
+                WaitFor(until);
             }
             return true;
         }
+    }
+
+    /// <summary>Waits on <see cref="_gate"/> (held by the caller) for a pulse or until the clock reaches <paramref name="until"
+    /// (ms): the deadline is a timer of the clock, not Monitor's own timeout, so a fake clock moves it on. Callers loop.</summary>
+    void WaitFor(long until)
+    {
+        using var due = _clock.CreateTimer(_ => { lock (_gate) Monitor.PulseAll(_gate); }, null, TimeSpan.FromMilliseconds(Math.Max(1, until - Now)), Timeout.InfiniteTimeSpan);
+        Monitor.Wait(_gate);
     }
 
     /// <summary>Something changed: write it with whatever else changes in the next <see cref="Quiet"/>.</summary>
@@ -105,8 +111,7 @@ public sealed class BurstWriter(Action write, TimeSpan? quiet = null, TimeProvid
             lock (_gate)
             {
                 var until = Now + (long)Quiet.TotalMilliseconds;
-                while (!_flushed && until - Now is var left and > 0)
-                    Monitor.Wait(_gate, (int)Math.Min(left, int.MaxValue));
+                while (!_flushed && until - Now > 0) WaitFor(until);
             }
             lock (_writing)
             {

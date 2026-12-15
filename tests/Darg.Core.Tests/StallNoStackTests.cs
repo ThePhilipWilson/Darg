@@ -35,7 +35,7 @@ public sealed class StallNoStackTests : IDisposable
         using var release = new ManualResetEventSlim();
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Clock = new TickClock(() => Interlocked.Read(ref now)), LogFile = Log,
             Sampler = () => { entered.Set(); release.Wait(); return "System.IO.FileSystem.CreateDirectory\nDarg.Core.Slow.Thing\n"; },
         };
         watch.Beat();
@@ -67,7 +67,7 @@ public sealed class StallNoStackTests : IDisposable
     public void Every_line_written_while_the_writer_is_finishing_still_reaches_the_log()
     {
         long now = 0;
-        var watch = new StallWatch { Now = () => Interlocked.Read(ref now), LogFile = Log };
+        var watch = new StallWatch { Clock = new TickClock(() => Interlocked.Read(ref now)), LogFile = Log };
         using var second = new ManualResetEventSlim();
         var once = 0;
         // the second stall is logged from inside the first writer's last moment, on another thread, as the watchdog's
@@ -94,7 +94,7 @@ public sealed class StallNoStackTests : IDisposable
     public void A_stall_the_watchdog_slept_through_says_the_whole_process_was_held_and_reads_the_machine_as_it_logs()
     {
         long now = 0;
-        var watch = new StallWatch { Now = () => now, LogFile = Log, Sampler = () => "x\n", Machine = () => "commit 97%, disk 1 D: queue 14 busy 100%" };
+        var watch = new StallWatch { Clock = new TickClock(() => now), LogFile = Log, Sampler = () => "x\n", Machine = () => "commit 97%, disk 1 D: queue 14 busy 100%" };
         watch.Beat();
         now = 300 * Tick;
         watch.Watch(); // too early for a stack; the watchdog's last step
@@ -114,7 +114,7 @@ public sealed class StallNoStackTests : IDisposable
         long now = 0;
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        var watch = new StallWatch { Now = () => Interlocked.Read(ref now), Sampler = () => { entered.Set(); release.Wait(); return "x\n"; } };
+        var watch = new StallWatch { Clock = new TickClock(() => Interlocked.Read(ref now)), Sampler = () => { entered.Set(); release.Wait(); return "x\n"; } };
         watch.Beat();
         Interlocked.Exchange(ref now, 1000 * Tick);
         var watchdog = OnOwnThread(watch.Watch);
@@ -136,7 +136,7 @@ public sealed class StallNoStackTests : IDisposable
         var reads = 0;
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = Log,
+            Clock = new TickClock(() => Interlocked.Read(ref now)), LogFile = Log,
             Machine = () => { Interlocked.Increment(ref reads); return "commit 60%, 2.0 GB RAM free"; },
             Sampler = () => { Interlocked.Add(ref now, 700 * Tick); return "Wait\n"; }, // a snapshot that takes 0.7 s
         };
@@ -165,7 +165,7 @@ public sealed class StallNoStackTests : IDisposable
         var asked = 0;
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = Log, MachineWait = Patience,
+            Clock = new TickClock(() => Interlocked.Read(ref now)), LogFile = Log, MachineWait = Patience,
             Machine = () => { reading.Set(); release.Wait(); return "commit 70%, disk 0 D: queue 9 busy 100%"; },
             Sampler = () => { Interlocked.Increment(ref asked); return "System.IO.File.ReadAllText\nDarg.Core.Slow.Read\n"; },
         };
@@ -195,7 +195,7 @@ public sealed class StallNoStackTests : IDisposable
         using var release = new ManualResetEventSlim();
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = Log, MachineWait = Patience,
+            Clock = new TickClock(() => Interlocked.Read(ref now)), LogFile = Log, MachineWait = Patience,
             Machine = () => { release.Wait(); return "commit 95%"; },
             Sampler = () => { inSampler.Set(); release.Wait(); return "x\n"; },
         };
@@ -217,7 +217,7 @@ public sealed class StallNoStackTests : IDisposable
     public void Only_a_sampler_that_answered_nothing_is_blamed_for_giving_none()
     {
         long now = 0;
-        var watch = new StallWatch { Now = () => now, Sampler = () => null };
+        var watch = new StallWatch { Clock = new TickClock(() => now), Sampler = () => null };
         watch.Beat();
         now = 1100 * Tick;
         watch.Watch();
@@ -231,7 +231,7 @@ public sealed class StallNoStackTests : IDisposable
     public void A_stall_that_ends_just_past_the_look_gets_no_note()
     {
         long now = 0;
-        var watch = new StallWatch { Now = () => now, Sampler = () => "x\n" };
+        var watch = new StallWatch { Clock = new TickClock(() => now), Sampler = () => "x\n" };
         watch.Beat();
         now = 900 * Tick;
         watch.Watch();
@@ -251,7 +251,7 @@ public sealed class StallNoStackTests : IDisposable
         long now = 0;
         var beatThread = Environment.CurrentManagedThreadId;
         var readOn = 0;
-        var watch = new StallWatch { Now = () => now, LogFile = Log, Machine = () => { readOn = Environment.CurrentManagedThreadId; return "commit 50%"; } };
+        var watch = new StallWatch { Clock = new TickClock(() => now), LogFile = Log, Machine = () => { readOn = Environment.CurrentManagedThreadId; return "commit 50%"; } };
         watch.Beat();
         now = 5000 * Tick;
         var stall = watch.Beat()!;

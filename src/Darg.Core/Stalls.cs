@@ -15,11 +15,9 @@ public sealed class StallWatch
     public TimeSpan Interval { get; init; } = TimeSpan.FromMilliseconds(50);
     /// <summary>Where stalls are appended (stalls.log in the instance folder); null: kept only in <see cref="Recent"/>.</summary>
     public string? LogFile { get; set; }
-    /// <summary>The test's clock; the real one otherwise.</summary>
-    public Func<long> Now { get => _now ?? Clock.GetTimestamp; init => _now = value; }
-    Func<long>? _now;
     /// <summary>The clock for time stamps, the stall's wall time and <see cref="Flush"/>'s wait; a fake one moves them in a test.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
+    long Now() => Clock.GetTimestamp();
     /// <summary>Time the process has spent paused for garbage collection so far (the test's, or the runtime's).</summary>
     public Func<TimeSpan> GcPauses { get; init; } = GC.GetTotalPauseDuration;
 

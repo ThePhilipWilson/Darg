@@ -89,7 +89,7 @@ public sealed class StallTests
     {
         long now = 0;
         var tick = Stopwatch.Frequency / 1000; // a millisecond
-        var watch = new StallWatch { Now = () => now };
+        var watch = new StallWatch { Clock = new TickClock(() => now) };
         watch.Beat();
         now += 50 * tick;
         Assert.Null(watch.Beat()); // a normal beat
@@ -157,7 +157,7 @@ public sealed class StallTests
         try
         {
             long now = 0;
-            var watch = new StallWatch { Now = () => now, LogFile = Path.Combine(dir, "stalls.log") };
+            var watch = new StallWatch { Clock = new TickClock(() => now), LogFile = Path.Combine(dir, "stalls.log") };
             watch.Beat();
             now += Stopwatch.Frequency; // a second
             watch.Beat();

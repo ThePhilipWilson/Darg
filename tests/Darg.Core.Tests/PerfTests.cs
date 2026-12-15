@@ -13,7 +13,7 @@ public sealed class PerfTests
     {
         long now = 0;
         var stacks = new Queue<string>(["Wait\nBoard.Reload\n", "Wait\nBoard.Reload\n", "Layout\n"]);
-        var watch = new StallWatch { Now = () => Interlocked.Read(ref now), Sampler = () => stacks.Dequeue() };
+        var watch = new StallWatch { Clock = new TickClock(() => Interlocked.Read(ref now)), Sampler = () => stacks.Dequeue() };
         watch.Beat();
         now += 500 * Tick;
         watch.Watch(); // half a second: not yet
@@ -44,11 +44,11 @@ public sealed class PerfTests
     {
         long now = 0;
         var calls = 0;
-        var watch = new StallWatch { Now = () => now, Sampler = () => { calls++; return "x"; } };
+        var watch = new StallWatch { Clock = new TickClock(() => now), Sampler = () => { calls++; return "x"; } };
         now += 5000 * Tick;
         watch.Watch(); // no beat yet: the app is still starting
         Assert.Equal(0, calls);
-        var none = new StallWatch { Now = () => now };
+        var none = new StallWatch { Clock = new TickClock(() => now) };
         none.Beat();
         now += 5000 * Tick;
         none.Watch();
@@ -63,7 +63,7 @@ public sealed class PerfTests
         {
             long now = 0;
             var log = Path.Combine(dir, "stalls.log");
-            var watch = new StallWatch { Now = () => now, LogFile = log, Sampler = () => "System.Threading.Monitor.Wait\nDarg.Core.Thing.Slow\n" };
+            var watch = new StallWatch { Clock = new TickClock(() => now), LogFile = log, Sampler = () => "System.Threading.Monitor.Wait\nDarg.Core.Thing.Slow\n" };
             watch.Beat();
             now += 1500 * Tick;
             watch.Watch();
@@ -85,7 +85,7 @@ public sealed class PerfTests
         try
         {
             long now = 0;
-            var watch = new StallWatch { Now = () => now };
+            var watch = new StallWatch { Clock = new TickClock(() => now) };
             var t0 = new DateTime(2026, 11, 20, 5, 0, 0);
             var readings = new Queue<Reading>([
                 new Reading(t0, TimeSpan.FromSeconds(10), 400L << 20, 100L << 20, 2, TimeSpan.FromMilliseconds(50), 20, 0),

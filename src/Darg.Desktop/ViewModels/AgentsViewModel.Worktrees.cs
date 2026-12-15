@@ -10,7 +10,7 @@ public partial class AgentsViewModel
 
     /// <summary>Removes a card's worktrees once its last agent goes, sweeps the rest and measures the folder.</summary>
     public WorktreeTending Worktrees => _worktrees ??= new WorktreeTending(
-        () => project.Repos.Where(Directory.Exists).ToList(), BusyCards);
+        () => project.Repos.Where(Directory.Exists).ToList(), BusyCards, Services.Clock, Services.Timers);
 
     /// <summary>The cards an agent here is still on: running, waiting on the person, waiting to start or carrying on after a
     /// usage reset, or with its session open (an idle agent may yet be sent more). A saved agent with its session closed

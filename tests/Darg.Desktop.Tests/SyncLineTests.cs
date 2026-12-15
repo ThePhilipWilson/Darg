@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using Darg.Core;
 using Darg.Desktop.ViewModels;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Darg.Desktop.Tests;
 
@@ -58,6 +59,9 @@ public class SyncLineTests
     public async Task Synced_says_how_long_ago_and_ticks()
     {
         using var app = DargApp.Make();
+        var clock = new FakeTimeProvider(DateTimeOffset.Now);
+        var timers = new FakeUiTimers();
+        app.Services = app.Services with { Clock = clock, Timers = timers };
         using var s = await AutoSyncTests.Make(app, FocusSyncs);
         await s.Opened();
         await DargApp.Settle();
@@ -68,10 +72,9 @@ public class SyncLineTests
         app.Shot("sync-line-synced");
 
         // two minutes on: the line says so by itself, with nothing else changing
-        var line = app.Main.SyncStatus;
-        line.TickEvery = TimeSpan.FromMilliseconds(100);
-        var at = DateTimeOffset.Now;
-        line.Now = () => at + TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(5);
+        // from when the round ended (stamped by the real clock, possibly long after the fake one was made), not from when the fake began
+        clock.SetUtcNow(s.Proj.LastSync!.When + TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(5));
+        timers.Fire();
         await app.Until(() => Drawn(app) == "synced 2 min ago", "the line to tick on to 2 min ago");
         app.Shot("sync-line-synced-2-min");
         Assert.Equal("", app.Crashes());

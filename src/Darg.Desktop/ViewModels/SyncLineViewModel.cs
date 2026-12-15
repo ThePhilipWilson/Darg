@@ -12,20 +12,12 @@ namespace Darg.Desktop.ViewModels;
 /// notifies nothing (the plan's answer: footer and rail only).</summary>
 public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
 {
-    /// <summary>How often "synced n min ago" is said again (20 s; a test shortens it).</summary>
-    public TimeSpan TickEvery
-    {
-        get => _tick.Interval;
-        set => _tick.Interval = value;
-    }
-
     readonly IUiTimer _tick;
     readonly TimeProvider _clock;
-    Func<DateTimeOffset>? _now;
     ProjectViewModel? _project;
 
-    /// <summary>The clock the line reads (a test can move it on).</summary>
-    public Func<DateTimeOffset> Now { get => _now ?? (() => _clock.GetLocalNow()); set => _now = value; }
+    /// <summary>The time the line says "n min ago" against, from the clock it was made with.</summary>
+    public DateTimeOffset Now() => _clock.GetLocalNow();
 
     public SyncLineViewModel(TimeProvider? clock = null, IUiTimers? timers = null)
     {

@@ -78,7 +78,7 @@ public sealed class ProcessIoTests : IDisposable
         var log = Path.Combine(_dir, "stalls.log");
         var watch = new StallWatch
         {
-            Now = () => Interlocked.Read(ref now), LogFile = log, Sampler = () => "Wait\n",
+            Clock = new TickClock(() => Interlocked.Read(ref now)), LogFile = log, Sampler = () => "Wait\n",
             Machine = () => "commit 80%, disk 1 D: queue 14 busy 100%\ndisk I/O over 0.3 s: MsMpEng (4120) read 210 MB/s, write 0 KB/s",
         };
         watch.Beat();

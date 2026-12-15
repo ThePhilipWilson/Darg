@@ -22,12 +22,12 @@ public sealed partial class WorktreeTending : ObservableObject
     DateTimeOffset _measured = DateTimeOffset.MinValue;
     bool _stopped;
 
-    public static TimeSpan FirstSweep { get; set; } = TimeSpan.FromMinutes(2);
-    public static TimeSpan Every { get; set; } = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan FirstSweep = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan Every = TimeSpan.FromMinutes(30);
     /// <summary>How long after an agent is forgotten its card's worktrees are looked at: its process is still ending.</summary>
-    public static TimeSpan AfterForget { get; set; } = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan AfterForget = TimeSpan.FromSeconds(3);
     /// <summary>A worktree still held after a forget is tried again this long after, <see cref="Tries"/> times in all.</summary>
-    public static TimeSpan Retry { get; set; } = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan Retry = TimeSpan.FromSeconds(20);
     public const int Tries = 3;
     /// <summary>The size is measured again after a card's clean-up only when the last measure is older than this.</summary>
     public static readonly TimeSpan MeasureEvery = TimeSpan.FromMinutes(5);

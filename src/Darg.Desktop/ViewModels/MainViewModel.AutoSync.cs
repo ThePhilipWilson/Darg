@@ -16,7 +16,7 @@ public partial class MainViewModel
     readonly Dictionary<string, ProjectViewModel> _synced = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The footer's sync line (AUT-0006): the project on screen's state, from the rounds' ends below.</summary>
-    public SyncLineViewModel SyncStatus { get; } = new();
+    public SyncLineViewModel SyncStatus { get; }
 
     /// <summary>Each round's start and end land on its project, which the footer's line and the tab's conflict dot read.</summary>
     void FollowSync()
