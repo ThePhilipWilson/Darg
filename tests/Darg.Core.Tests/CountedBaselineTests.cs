@@ -114,7 +114,7 @@ public class CountedBaselineTests
         {
             Line("src/Darg.Core/Notes/Adapters/RealFiles.cs", 3, "RS0030"),
             Line("src/Darg.Core/Board.cs", 60, "CS8602"),
-            Line("src/Darg.Core/Board.cs", 61, "IDISP001"),
+            Line("src/Darg.Core/Board.cs", 61, "IDISP012"), // an IDisposableAnalyzers rule nobody counts
         }).ToArray());
         Assert.True(exit == 0, o);
     }
