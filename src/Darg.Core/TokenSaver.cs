@@ -8,7 +8,6 @@ namespace Darg.Core.Agents;
 public static class TokenSaver
 {
     static volatile bool _on;
-    static bool _loaded;
 
     /// <summary>Whether it is on. Set from settings.json as the app starts (Load).</summary>
     public static bool On
@@ -26,14 +25,12 @@ public static class TokenSaver
     public static void Load(AppSettings settings)
     {
         _on = settings.OptimiseTokens;
-        _loaded = true;
     }
 
     /// <summary>Turn it on or off and save that; null when saved, else why it wasn't (it is switched all the same).</summary>
     public static string? Set(bool on, string instanceFolder)
     {
         _on = on;
-        _loaded = true;
         var settings = AppSettings.Load(instanceFolder);
         if (settings.OptimiseTokens == on) return null;
         settings.OptimiseTokens = on;

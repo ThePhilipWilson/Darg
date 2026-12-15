@@ -1841,7 +1841,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         using (StallWatch.Shared.Section("Agent.FirstItem")) Items.Add(new UserItem(visible, FileStore));
         using var starting = StallWatch.Shared.Section("Agent.Starting");
         if (profile is null && _slot is null) Begin(prompt, resume: false);
-        else StartOnProfile(profile ?? ProfilePicking.Of(Task.FromResult<ProfilePick?>(null)), prompt);
+        else _ = StartOnProfile(profile ?? ProfilePicking.Of(Task.FromResult<ProfilePick?>(null)), prompt);
     }
 
     // ---- Pending (WOR-0245): its project had as many agents at work as its cap allows when it was asked for. It waits,
@@ -1881,7 +1881,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     }
 
     /// <summary>A pending agent loaded from an earlier run: it waits again, then sends what it was to start with.</summary>
-    async void WaitAgain(string message)
+    async Task WaitAgain(string message)
     {
         if (!await WaitForSlot(message)) return;
         Begin(message, resume: false);
@@ -1907,7 +1907,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// so the start-up overlaps the pick and the picked model and effort are sent ahead of the held message. A rule's
     /// pick (known once profiles.md is read) starts it on the profile's own command line as before, so a spare session
     /// (WOR-0235) still fits and Hooks: off (WOR-0236) is on it from the start.</summary>
-    async void StartOnProfile(ProfilePicking picking, string prompt)
+    async Task StartOnProfile(ProfilePicking picking, string prompt)
     {
         ProfilePick? pick = null;
         var clock = _firstClock; // Begin hands it to the session
@@ -1962,7 +1962,6 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             Items.Add(new NoteItem(NoHooks != earlyNoHooks
                 ? (NoHooks ? "Started again without hooks, as its profile says." : "Started again with hooks, as its profile says.")
                 : (NoMcp ? "Started again without MCP servers, as its profile says." : "Started again with its project's MCP servers, as its profile says."), false));
-            early = null;
             _firstClock = clock;
             BeginWith(prompt, held);
         }
@@ -2219,7 +2218,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         {
             if (!mine) { _foreignPending = first; Activity = $"Waiting to start on {OtherMachine}."; return; }
             _slot = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            WaitAgain(first);
+            _ = WaitAgain(first);
             return;
         }
         // it was waiting for the usage limit to reset when Darg closed: it still is (or carries on now)

@@ -72,7 +72,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
     [ObservableProperty] public partial string Status { get; set; } = "";
     public string Account => project.GitHub is { Length: > 0 } a ? $"as {a}" : "as gh's active account";
 
-    public async void Load()
+    public async Task Load()
     {
         if (_loaded) return;
         _loaded = true;
@@ -92,7 +92,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         Status = repos.Count == 0 ? "This project has no repos set." : $"Read {DateTime.Now:HH:mm} {Account}";
     }
 
-    [RelayCommand] void Refresh() { _loaded = false; Load(); }
+    [RelayCommand] void Refresh() { _loaded = false; _ = Load(); }
 
     partial void OnRepoChanged(HubRepoView? value)
     {

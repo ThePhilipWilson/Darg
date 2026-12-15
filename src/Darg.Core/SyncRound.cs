@@ -255,7 +255,7 @@ public sealed class SyncRound
     (string? Message, string? Error) Commit(string f, MachineMark machine, List<string> restored,
         Func<IReadOnlyList<(char Status, string Path)>, string>? describe, TimeSpan? hold = null)
     {
-        var add = Step(f, "git add", "add", "-A");
+        var add = Step(f, "add", "-A");
         if (add.Code != 0) return (null, Why("git add", add));
         // WOR-0374: the guard's own listing of the stage, its moves split back into a delete and an add, is what is staged
         // unless it put files back; the hold and the message read it rather than each listing the stage again
@@ -264,7 +264,7 @@ public sealed class SyncRound
         var staged = guardListed;
         if (staged is null)
         {
-            var listed = Step(f, "git diff", "diff", "--cached", "--name-status", "--no-renames", "-z");
+            var listed = Step(f, "diff", "--cached", "--name-status", "--no-renames", "-z");
             if (listed.Code != 0) return (null, $"couldn't list what is staged: {Why("git diff", listed)}");
             staged = Changes(listed.Out);
         }
@@ -277,7 +277,7 @@ public sealed class SyncRound
         if (staged.Count == 0) return (null, null);
         var message = describe is null ? Message(staged) : describe(staged);
         if (Refuses(message) is { } refused) return (null, refused);
-        var commit = Step(f, "git commit", "commit", "-q", "-m", message, "-m", Trailer(machine));
+        var commit = Step(f, "commit", "-q", "-m", message, "-m", Trailer(machine));
         if (commit.Code != 0) return (null, Why("git commit", commit));
         DargSync.Committed(staged.Where(c => c.Status == 'D').Select(c => Path.Combine(f, c.Path)));
         return (message, null);
@@ -311,9 +311,9 @@ public sealed class SyncRound
             .Where(c => c.Status != 'D' && IsConversation(c.Path) && WrittenSince(Path.Combine(f, c.Path), since))
             .Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
         if (held.Count == 0) return (null, held);
-        var hasHead = HasHead(f) ?? Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD").Code == 0;
+        var hasHead = HasHead(f) ?? Step(f, "rev-parse", "-q", "--verify", "HEAD").Code == 0;
         string[] unstage = hasHead ? ["--literal-pathspecs", "reset", "-q", "--"] : ["--literal-pathspecs", "rm", "--cached", "-q", "--"];
-        var back = Step(f, "git reset", [.. unstage, .. held]);
+        var back = Step(f, [.. unstage, .. held]);
         return back.Code == 0 ? (null, held) : ($"couldn't hold back {held.Count} conversation copies: {Why("git reset", back)}", []);
 
         static bool WrittenSince(string file, DateTime since)
@@ -346,12 +346,12 @@ public sealed class SyncRound
         // where they read (WOR-0374), so no process can die there
         if (HasHead(f) is not { } hasHead)
         {
-            var head = Step(f, "git rev-parse", "rev-parse", "-q", "--verify", "HEAD");
+            var head = Step(f, "rev-parse", "-q", "--verify", "HEAD");
             if (Died(head)) return (Why("git rev-parse", head), null);
             hasHead = head.Code == 0;
         }
         if (!hasHead) return (null, null); // nothing committed yet: nothing to lose
-        var diff = Step(f, "git diff", "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD");
+        var diff = Step(f, "diff", "--cached", "--name-status", "--find-renames", "-z", "HEAD");
         if (diff.Code != 0) return ($"couldn't read what the stage deletes: {Why("git diff", diff)}", null);
         var staged = Split(diff.Out);
         var deleted = Changes(diff.Out, renames: true)
@@ -705,7 +705,7 @@ public sealed class SyncRound
 
     /// <summary>A step of the round's commit: run once more, <see cref="DiedRetry"/> later, when the first <see cref="Died"/>.
     /// Every step it runs reads or changes the index only, so a second run after one that never started is safe.</summary>
-    (int Code, string Out, string Err) Step(string f, string step, params string[] args)
+    (int Code, string Out, string Err) Step(string f, params string[] args)
     {
         var r = Git(f, args);
         // WOR-0446: once was not enough under a commit spike (a loaded suite's hand-deletion round committed nothing); after

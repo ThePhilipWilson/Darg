@@ -137,7 +137,7 @@ public partial class SettingsViewModel : ObservableObject
             if (t.IsFaulted) return;
             foreach (var a in t.Result.Where(a => !SyncAccounts.Contains(a))) SyncAccounts.Add(a);
             SyncAccount ??= SyncAccounts.FirstOrDefault();
-        }));
+        }), TaskScheduler.Default);
     }
 
     /// <summary>Connect the settings repo (<see cref="SettingsRepo.Connect"/>), off the UI thread; the answer is the state line.</summary>

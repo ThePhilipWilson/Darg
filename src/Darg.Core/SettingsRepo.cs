@@ -164,13 +164,13 @@ public sealed class SettingsRepo
     /// <see cref="Died"/>: one that never started changed nothing, so every step here can be run again. Given
     /// <see cref="SyncRound.GitWait"/>, as a round's git is: at 96% committed a <c>git commit</c> here outran CardTravel's 30 s.</summary>
     (int Code, string Output) Git(string folder, params string[] args) =>
-        Twice(args, () => CardTravel.Git(_git, folder, SyncRound.GitWait, args));
+        Twice(() => CardTravel.Git(_git, folder, SyncRound.GitWait, args));
 
     /// <summary><see cref="Git"/> talking to the remote as <paramref name="account"/>.</summary>
     static (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
-        Twice(args, () => CardTravel.GitAs(folder, remote, account, args));
+        Twice(() => CardTravel.GitAs(folder, remote, account, args));
 
-    static (int Code, string Output) Twice(string[] args, Func<(int Code, string Output)> run)
+    static (int Code, string Output) Twice(Func<(int Code, string Output)> run)
     {
         (int Code, string Output) Once() => run();
         var r = Once();

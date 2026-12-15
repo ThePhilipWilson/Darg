@@ -25,8 +25,7 @@ public sealed class ProcessGit : IGit
         {
             using var p = Process.Start(psi)!;
             GitRunner.Processes?.Add((p.Id, p.StartTime, [.. args]));
-            using var buffer = new MemoryStream();
-            var copy = Pipes.CopyTo(p.StandardOutput.BaseStream, buffer, "git out"); // WOR-0331: on threads of their own, not the pool's
+            var copy = Pipes.ReadBytes(p.StandardOutput.BaseStream, "git out"); // WOR-0331: on threads of their own, not the pool's
             var error = Pipes.ReadToEnd(p.StandardError, "git err");
             try
             {
@@ -42,7 +41,7 @@ public sealed class ProcessGit : IGit
             }
             p.WaitForExit(); // the streams' last lines
             copy.Wait();
-            return new GitOutput(p.ExitCode, buffer.ToArray(), error.Result);
+            return new GitOutput(p.ExitCode, copy.Result, error.Result);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
         {

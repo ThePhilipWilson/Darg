@@ -44,6 +44,16 @@ dotnet_diagnostic.S2930.severity = error
 dotnet_diagnostic.SEAM001.severity = error
 dotnet_diagnostic.SEAM002.severity = error
 
+# WOR-0519: the async and unused-code rules, fixed by hand and held at zero. CA2008 and CA2025 are the SDK's analyzers (switched on by name); the S rules are SonarAnalyzer.CSharp's.
+dotnet_diagnostic.CA2008.severity = error
+dotnet_diagnostic.CA2025.severity = error
+dotnet_diagnostic.S3168.severity = error
+dotnet_diagnostic.S1172.severity = error
+dotnet_diagnostic.S4487.severity = error
+dotnet_diagnostic.S1854.severity = error
+dotnet_diagnostic.S1871.severity = error
+dotnet_diagnostic.S4275.severity = error
+
 # WOR-0516: the culture-sensitive rules fail the build. CA1305 (a number, date or string format without a culture), CA1310 (StartsWith/EndsWith without a
 # StringComparison) and S6580 (a date parsed without a culture) mean a file two machines share can read differently by locale: pass
 # CultureInfo.InvariantCulture or StringComparison.Ordinal where the text is written to a file or sent, CultureInfo.CurrentCulture only for what the screen shows.
@@ -51,18 +61,12 @@ dotnet_diagnostic.CA1305.severity = error
 dotnet_diagnostic.CA1310.severity = error
 dotnet_diagnostic.S6580.severity = error
 
-# SonarAnalyzer.CSharp is in the build for S6580 alone: its other rules are off (the ones that fire here; src/analyzer-rules.tsv has the triage).
+# SonarAnalyzer.CSharp is in the build for S6580 and the six rules above: its other rules are off (the ones that fire here; src/analyzer-rules.tsv has the triage).
 dotnet_diagnostic.S1144.severity = none
-dotnet_diagnostic.S1172.severity = none
 dotnet_diagnostic.S1481.severity = none
-dotnet_diagnostic.S1854.severity = none
-dotnet_diagnostic.S1871.severity = none
 dotnet_diagnostic.S2178.severity = none
-dotnet_diagnostic.S3168.severity = none
 dotnet_diagnostic.S3459.severity = none
 dotnet_diagnostic.S3928.severity = none
-dotnet_diagnostic.S4275.severity = none
-dotnet_diagnostic.S4487.severity = none
 
 # WOR-0516: the culture rules guard what the app writes to files that sync and what it sends; test code writes neither, so the test projects are left out
 # (their strings are fixtures in the culture the test host has, and a rule that fails 90 test lines would only be satisfied by noise).

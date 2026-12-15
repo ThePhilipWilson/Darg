@@ -633,11 +633,11 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); RefreshBoards(); });
         _watchBoards?.Dispose();
         _watchBoards = _files.Watch(_project.Boards, "board.json", subfolders: true);
-        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Ui.Post(() => { t.Stop(); t.Start(); }); }
+        void Poke() { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Ui.Post(() => { t.Stop(); t.Start(); }); }
         // WOR-0172: a card moved on any board may clear (or reopen) a blocker shown on another
         _watchBoards.Changed += e =>
         {
-            if (e.Kind != FileChangeKind.Changed) { Poke(e); return; }
+            if (e.Kind != FileChangeKind.Changed) { Poke(); return; }
             NoteBoardEvent();
             Ui.Post(() => BoardJsonChanged(e.Path));
         };
@@ -912,7 +912,6 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var line = _notice;
         // the pass after the moves draws every row (its tiles' agents, the status line, a redraw held back meanwhile), so it
         // is the batch's one redraw, not one here and another as it lands (WOR-0318), spread over frames (Spread)
-        if (Root._batching == 0) Root._redrawHeld = false;
         await Spread(NextPass);
         return line;
     }
@@ -1834,9 +1833,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (Folder is null || !Directory.Exists(Folder)) return;
         _debounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
         _watch = _files.Watch(Folder, subfolders: true);
-        void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Board"); Ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
+        void Poke() { StallWatch.Shared.Count("Watch.Board"); Ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
         // WOR-0323: the Moved stamp a pass just wrote (and read back) sets off no second pass
-        _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(e); };
+        _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(); };
     }
 
     /// <summary>Reload every row (an agent ended: its card may be on any of them): the tiles are drawn again at once from the
@@ -1844,14 +1843,12 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// off the UI thread.</summary>
     public void ReloadAll()
     {
-        if (Root._batching > 0) Root._redrawHeld = true; // drawn once when the batch has started (WOR-0318)
-        else ApplyAll();
+        if (Root._batching == 0) ApplyAll(); // while a batch starts, its one pass draws it (WOR-0318)
         ReloadLater();
     }
 
-    /// <summary>The root's: Work on N batches starting their agents now, and whether a redraw was asked for meanwhile.</summary>
+    /// <summary>The root's: Work on N batches starting their agents now.</summary>
     int _batching;
-    bool _redrawHeld;
 
     // ---- Spreading a batch's redraw (WOR-0318). Every card a Work on N started has a new tile (its column, its agent), and
     // laying ten new tiles out in one frame held the window 380 to 430 ms on a busy machine, though Darg's own code took under
@@ -2097,7 +2094,7 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     public void Resize(double width, bool save) => Board.SetWidth(this, width, save);
     /// <summary>Its edge double-clicked: back to the usual width.</summary>
     [RelayCommand] void ResetWidth() => Board.SetWidth(this, null, save: true);
-    public void WidthChanged() { if (Width != _width) { _width = Width; OnPropertyChanged(nameof(Width)); } }
+    public void WidthChanged() { if (Width != _shownWidth) { _shownWidth = Width; OnPropertyChanged(nameof(Width)); } }
 
     /// <summary>The sub-columns made again from the cards' states now (or none, when the board isn't split).</summary>
     public void Regroup()
@@ -2121,7 +2118,7 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
         WidthChanged();
         OnPropertyChanged(nameof(CanResize));
     }
-    double _width = ColumnWidths.Default;
+    double _shownWidth = ColumnWidths.Default;
     /// <summary>The board's last column, its done column: the one that can be wrapped up into stories.</summary>
     public bool IsDoneColumn => IsColumn && Board.Columns.LastOrDefault()?.Id == Id;
     [RelayCommand] void WrapUp() => Board.WrapUp();

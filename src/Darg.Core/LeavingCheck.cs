@@ -105,7 +105,7 @@ public static class LeavingCheck
         var there = string.IsNullOrWhiteSpace(state.OtherMachine) ? "the other machine" : state.OtherMachine.Trim();
         var list = new List<LeavingFinding>();
         foreach (var repo in state.Repos) list.AddRange(ForRepo(state.Project, repo, there));
-        foreach (var agent in state.Agents ?? []) list.Add(ForAgent(state.Project, agent, there));
+        foreach (var agent in state.Agents ?? []) list.Add(ForAgent(state.Project, agent));
         if (state.Darg is { } darg) list.AddRange(ForDarg(state.Project, darg, there));
         return list;
     }
@@ -313,7 +313,7 @@ public static class LeavingCheck
                ?? lines.FirstOrDefault() ?? "git gave no reason";
     }
 
-    static LeavingFinding ForAgent(string project, LeavingAgent a, string there)
+    static LeavingFinding ForAgent(string project, LeavingAgent a)
     {
         var on = AgentWhere(a);
         var sentence = a.State switch

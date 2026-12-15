@@ -789,7 +789,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void HoldForPush(AwayRecap.Item item)
     {
         lock (_heldForPush) { _heldForPush.Add(item); if (_pushBatchOpen) return; _pushBatchOpen = true; }
-        _ = Task.Delay(PushBatch).ContinueWith(_ => Ui.Post(FlushPush));
+        _ = Task.Delay(PushBatch).ContinueWith(_ => Ui.Post(FlushPush), TaskScheduler.Default);
     }
 
     void FlushPush()
@@ -1532,8 +1532,8 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         if (value == Section.Board) Board?.SeeAttention(); // WOR-0264: the boards showing are seen
         if (value == Section.Home) _ = Home.Load();
         if (value == Section.Terminal) { TerminalStarted = true; Consoles?.EnsureOne(); }
-        if (value == Section.Code) Code?.Load();
-        if (value == Section.GitHub) Hub?.Load();
+        if (value == Section.Code) _ = Code?.Load();
+        if (value == Section.GitHub) _ = Hub?.Load();
         if (value == Section.Artifacts) _ = Artifacts?.Refresh();
         if (value == Section.Mistakes) Mistakes?.Reload();
         foreach (var p in Plugins) p.Showing = value == Section.Plugin && p == ShownPlugin;

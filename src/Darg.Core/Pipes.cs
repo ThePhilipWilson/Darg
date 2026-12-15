@@ -70,6 +70,19 @@ public static partial class Pipes
         return done.Task;
     }
 
+    /// <summary>Every byte <paramref name="from"/> gives until it ends, on a thread of its own, in a buffer the task owns (so no stream the
+    /// caller must dispose is handed to a task that may outlive it, CA2025).</summary>
+    public static Task<byte[]> ReadBytes(Stream from, string name = "pipe")
+    {
+        var done = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Start(name, () =>
+        {
+            try { using var buffer = new MemoryStream(); from.CopyTo(buffer); done.SetResult(buffer.ToArray()); }
+            catch (Exception e) { done.SetException(e); }
+        });
+        return done.Task;
+    }
+
     /// <summary>Each line <paramref name="reader"/> gives, handed to <paramref name="line"/> on a thread of its own, in
     /// order; the task ends when the pipe does (or a read fails: the child has gone). A line whose handler throws is
     /// passed (<see cref="Failed"/>) and reading goes on, so the child never blocks on a pipe nobody reads.</summary>

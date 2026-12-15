@@ -27,7 +27,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
     public string MissingText { get; } = MissingRepos.Say(MissingRepos.Of(project, fileStore));
     public bool HasMissing => MissingText.Length > 0;
 
-    public async void Load()
+    public async Task Load()
     {
         if (_loaded) return;
         _loaded = true;
@@ -46,7 +46,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
     {
         _loaded = false;
         Roots.Clear(); _all.Clear(); Hits.Clear();
-        Load();
+        _ = Load();
     }
 
     partial void OnFindChanged(string value) => Search();

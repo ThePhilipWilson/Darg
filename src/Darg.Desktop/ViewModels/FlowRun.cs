@@ -43,7 +43,7 @@ public sealed partial class FlowRun : ObservableObject
     string Where => $"{_flow.Stages[_stage].Role} · stage {_stage + 1} of {_flow.Stages.Count}" + (_round > 0 ? $" · round {_round + 1}" : "");
 
     /// <summary>Start a stage, or if it already has an agent (after a send-back), tell it what changed.</summary>
-    void Run(int stage, string? sentBy = null)
+    void Run(int stage)
     {
         _stage = stage;
         var s = _flow.Stages[stage];

@@ -128,6 +128,7 @@ public sealed class PipeThreadTests
         using var to = new MemoryStream();
         await Pipes.CopyTo(new MemoryStream([1, 2, 3]), to);
         Assert.Equal([1, 2, 3], to.ToArray());
+        Assert.Equal([4, 5], await Pipes.ReadBytes(new MemoryStream([4, 5])).WaitAsync(TimeSpan.FromMinutes(5)));
     }
 
     /// <summary>The rule in CLAUDE.md, held: no code reads a child's pipe through the pool. Every shape it was found in:

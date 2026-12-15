@@ -643,7 +643,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             else if (_closed) { made.End("Darg is closing"); return; }
             else { EndSpare("replaced"); _spare = made; }
             if (asked != _spareAsked) MakeSpare(); // the project or briefing changed while it started
-        }));
+        }), TaskScheduler.Default);
     }
 
     /// <summary>The args a new chat in <paramref name="project"/> would start with, as Begin makes them; null when its model

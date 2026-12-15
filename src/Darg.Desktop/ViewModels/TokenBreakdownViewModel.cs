@@ -72,7 +72,7 @@ public partial class TokenBreakdownViewModel : ObservableObject
             Loading = false;
             if (!t.IsCompletedSuccessfully) { Summary = "Couldn't read the token ledger."; return; }
             Show(t.Result.entries, t.Result.groups, since, now);
-        }));
+        }), TaskScheduler.Default);
     }
 
     void Show(List<TokenEntry> entries, List<(string by, List<TokenRow> rows)> groups, DateTimeOffset since, DateTimeOffset now)

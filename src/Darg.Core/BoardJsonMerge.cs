@@ -109,9 +109,8 @@ public static class BoardJsonMerge
                 continue;
             }
             if (no is null) names[id] = nt!;
-            else if (nt is null) { names[id] = no; fromOurs.Add(id); }
-            else if (Same(no, nt) || Same(no, nb)) names[id] = nt;
-            else if (Same(nt, nb)) { names[id] = no; fromOurs.Add(id); }
+            else if (nt is not null && (Same(no, nt) || Same(no, nb))) names[id] = nt;
+            else if (nt is null || Same(nt, nb)) { names[id] = no; fromOurs.Add(id); }
             else
             {
                 names[id] = nt;

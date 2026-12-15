@@ -50,11 +50,11 @@ public sealed partial class PlanScope
 
     /// <summary>The card's Blocked by entries, each tied to what it names.</summary>
     public IReadOnlyList<PlanRef> BlockersOf(PlanDoc from, PlanCard card) =>
-        Split(card.BlockedByText, Known(from)).Select(r => Resolve(from, r)).ToList();
+        Split(card.BlockedByText, Known()).Select(r => Resolve(from, r)).ToList();
 
-    /// <summary>Every way a card in scope can be named from <paramref name="from"/>: headings, made ids, and
+    /// <summary>Every way a card in scope can be named: headings, made ids, and
     /// <c>Plan: heading</c> for another plan's cards.</summary>
-    Func<string, bool> Known(PlanDoc from)
+    Func<string, bool> Known()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in Plans)

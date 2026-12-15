@@ -9,7 +9,6 @@ public static class IdleClose
     public const int DefaultMinutes = 10;
 
     static TimeSpan? _limit;
-    static bool _loaded;
 
     /// <summary>The idle time that closes an agent's session; <see cref="TimeSpan.Zero"/> means never.</summary>
     public static TimeSpan Limit
@@ -18,7 +17,7 @@ public static class IdleClose
         {
             return _limit ?? TimeSpan.FromMinutes(DefaultMinutes);
         }
-        set { _limit = value; _loaded = true; }
+        set { _limit = value; }
     }
 
     /// <summary>Read the instance's setting (again); the app does this as it starts.</summary>
@@ -28,7 +27,6 @@ public static class IdleClose
     public static void Load(AppSettings settings)
     {
         _limit = TimeSpan.FromMinutes(Math.Max(0, settings.IdleCloseMinutes));
-        _loaded = true;
     }
 
     /// <summary>The limit in whole minutes, as Settings shows it (0: never).</summary>

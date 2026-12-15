@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window, IDisposable
             Activate();
             Topmost = true; Topmost = false; // Windows won't always let a background app take focus; this at least raises it
         };
-        Closing += (_, e) =>
+        Closing += (sender, e) =>
         {
             if (_pushing) { _pushed = true; return; } // closed again while pushing: close now, as asked; the commits stay to push
             // what asked the window to close goes to exits.log first, so a close that hangs still says (WOR-0258); the close

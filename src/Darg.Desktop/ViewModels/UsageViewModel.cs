@@ -77,7 +77,7 @@ public partial class UsageViewModel : ObservableObject
                 _reading = false;
                 if (t.IsCompletedSuccessfully) ShowWork(t.Result, now);
             });
-        });
+        }, TaskScheduler.Default);
     }
 
     void ShowWork(WorkDay d, DateTimeOffset now)

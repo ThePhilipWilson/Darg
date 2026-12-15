@@ -35,7 +35,6 @@ public static class ArtifactHost
 /// tree; the open one runs in the web view, served by <see cref="ArtifactHost"/> so it can send back.</summary>
 public partial class ArtifactsViewModel : ObservableObject, IDisposable
 {
-    readonly string _project;
     readonly Func<string, string?> _agentName;
     readonly IFileWatcher? _watch;
     readonly DispatcherTimer _debounce;
@@ -69,7 +68,6 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, DesktopSeams services, IFileWatch? watch = null, IUiThread? ui = null)
     {
         _ui = ui ?? UiThreads.Real;
-        _project = projectId;
         _agentName = agentName;
         Folder = ArtifactStore.Folder(projectId, services.InstanceFolder);
         _read = new(() => ArtifactStore.List(projectId, services.InstanceFolder, services.Files), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");

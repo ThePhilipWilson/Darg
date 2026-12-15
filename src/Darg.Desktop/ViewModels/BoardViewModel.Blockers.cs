@@ -213,12 +213,12 @@ public partial class CardEditor
         if (_card is null) return;
         BlockedByText = Blockers.Format(_card.Card.BlockedBy);
         MakeBlockerLinks();
-        if (_board.BlockersStale) RefreshLinksAfterPass();
+        if (_board.BlockersStale) _ = RefreshLinksAfterPass();
     }
 
     /// <summary>The lookup was behind the disk as the panel opened (WOR-0305): once a pass has read the boards off the UI
     /// thread, the Blocked by, Blocks and story lists are made again, if this panel is still open.</summary>
-    async void RefreshLinksAfterPass()
+    async Task RefreshLinksAfterPass()
     {
         try { await _board.BlockersFresh(); }
         catch (Exception e) { Error = e.Message; return; }
