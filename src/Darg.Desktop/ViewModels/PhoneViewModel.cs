@@ -84,7 +84,8 @@ public static class RemoteHost
 /// <summary>Settings' Phone part (AND-0002): pair a phone by QR, see the paired ones and revoke them.</summary>
 public partial class PhoneViewModel : ObservableObject
 {
-    readonly DispatcherTimer _tick;
+    readonly IUiTimer _tick;
+    readonly IUiThread _ui;
 
     public ObservableCollection<PhoneDevice> Devices { get; } = [];
     [ObservableProperty] public partial string State { get; set; } = "";
@@ -98,14 +99,15 @@ public partial class PhoneViewModel : ObservableObject
     public bool Allowed => RemoteHost.Allowed;
     public bool NoDevices => Devices.Count == 0;
 
-    public PhoneViewModel()
+    public PhoneViewModel(IUiThread ui, IUiTimers? timers = null)
     {
-        _tick = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Tick());
+        _ui = ui;
+        _tick = (timers ?? UiTimers.Real).Create(TimeSpan.FromSeconds(1), Tick);
         RemoteHost.Changed += OnChanged;
         Refresh();
     }
 
-    void OnChanged() => Dispatcher.UIThread.Post(Refresh);
+    void OnChanged() => _ui.Post(Refresh);
 
     /// <summary>Settings closed: stop listening for changes.</summary>
     public void Detach()

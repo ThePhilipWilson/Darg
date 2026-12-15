@@ -13,12 +13,13 @@ public partial class SettingsViewModel : ObservableObject
     internal DesktopSeams Services => _main.Services;
     public IReadOnlyList<ThemeChoice> Themes { get; }
     /// <summary>Pairing a phone and the paired ones (AND-0002).</summary>
-    public PhoneViewModel Phone { get; } = new();
+    public PhoneViewModel Phone { get; }
     [ObservableProperty] public partial string? Status { get; set; }
 
     public SettingsViewModel(MainViewModel main)
     {
         _main = main;
+        Phone = new PhoneViewModel(main.Ui);
         Themes = [.. Core.Platform.Themes.All.Select(t => new ThemeChoice(t, new RelayCommand(() => Pick(t))))];
         Mark();
         PushTopic = main.PushConfig?.Topic ?? "";
