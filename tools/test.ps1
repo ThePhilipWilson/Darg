@@ -392,8 +392,12 @@ try {
         # what they wait on, and twelve suites made 37 tests time out that passed alone. So each wait is stretched by one
         # for every two other runs (cap 8), unless DARG_TEST_WAIT_SCALE says otherwise (1 for none).
         if (-not $env:DARG_TEST_WAIT_SCALE) { $env:DARG_TEST_WAIT_SCALE = [string](1 + [math]::Min(7, [math]::Floor($peers / 2))); if ($peers -gt 1) { Write-Host "Test waits stretched x$($env:DARG_TEST_WAIT_SCALE) (DARG_TEST_WAIT_SCALE)." } }
+# And the sandboxes leave the hard disk: with another run going they go under %LOCALAPPDATA%\Darg\test-sandboxes (the system
+# drive, an SSD here; DARG_TEST_ROOT names another place, "none" keeps them in .shots), a folder per repo folder inside.
+if (-not $env:DARG_TEST_ROOT -and $peers -ge 1) { $env:DARG_TEST_ROOT = Join-Path $env:LOCALAPPDATA 'Darg\test-sandboxes'; Write-Host "Integration sandboxes on $env:DARG_TEST_ROOT (DARG_TEST_ROOT)." }
+if ($env:DARG_TEST_ROOT -eq 'none') { Remove-Item Env:DARG_TEST_ROOT }
         if ($Filter -or $areaFilter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
-        Write-Host "Integration folders and pictures: $repo/.shots/integration"
+        Write-Host "Integration folders and pictures: $(if ($env:DARG_TEST_ROOT) { $env:DARG_TEST_ROOT } else { "$repo/.shots/integration" })"
     }
 
     # No tests run is not a pass: a mistyped -Filter, or a suite that found nothing to run.
