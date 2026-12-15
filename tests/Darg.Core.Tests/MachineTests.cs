@@ -18,10 +18,11 @@ public class MachineTests : IDisposable
     [Fact]
     public void This_machine_has_one_id_kept_in_the_instance_folder()
     {
-        var first = Machines.This(_dir);
+        var env = new FakeEnvironment { MachineName = "DESKTOP-Z" };
+        var first = Machines.This(env, _dir);
         Assert.Equal(first.Id, File.ReadAllText(Path.Combine(_dir, Machines.FileName)).Trim());
-        Assert.Equal(first, Machines.This(_dir));
-        Assert.Equal(Environment.MachineName, first.Name);
+        Assert.Equal(first, Machines.This(env, _dir));
+        Assert.Equal("DESKTOP-Z", first.Name);
         Assert.Equal(Machines.Os, first.Os);
     }
 

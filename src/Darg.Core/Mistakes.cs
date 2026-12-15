@@ -22,7 +22,7 @@ public static partial class MistakeLog
     public const int GateAt = 3;
 
     /// <summary>In a folder of its own, so an agent can be given that folder (--add-dir) and not the board and notes beside it.</summary>
-    public static string PathFor(string projectId, string? instanceFolder = null) =>
+    public static string PathFor(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder), "mistakes", FileName);
 
     /// <summary>The categories the log starts with; an agent may add one when none fits.</summary>

@@ -59,7 +59,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // PER-0001: the settings that travel with the person (theme, Optimise tokens, profiles, shared flows) move into synced/
     // as an argument here, since a this(...) call's arguments run before the fields' initializers (Usage reads Optimise
     // tokens). The app moved them already as it started, before reading the theme; this takes that line for the footer.
-    public MainViewModel(DesktopSeams seams) : this(MigrateSettings(), seams) { }
+    public MainViewModel(DesktopSeams seams) : this(MigrateSettings(seams), seams) { }
+
+    /// <summary>What the app reads of the process and the machine, handed to the views that need it (WOR-0498, WOR-0509).</summary>
+    internal DesktopSeams Services { get; }
 
     /// <summary>Where this window's work goes back to the UI thread (WOR-0493); the board and project view models take it from here.</summary>
     public IUiThread Ui { get; }
@@ -75,16 +78,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
     IReadOnlyList<ShellInfo> DetectShells() => Shells.Detect(Processes);
-    void WriteExit(string what) => ExitLog.Write(InstanceConfig.Folder(), what, Env);
+    void WriteExit(string what) => ExitLog.Write(Services.InstanceFolder, what, Env);
 
-    static string MigrateSettings()
+    static string MigrateSettings(DesktopSeams services)
     {
-        try { return SyncedFolder.TakeMigrated(); }
+        try { return SyncedFolder.TakeMigrated(services.InstanceFolder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
+        Services = seams;
+        Usage = new UsageViewModel(seams);
+        RemoteHost.Services = seams;
+        ArtifactHost.Start(seams.InstanceFolder);
         Ui = seams.Ui;
         Files = seams.Files;
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
@@ -93,22 +100,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // first: each project's own settings out of instance.json into its .darg/project.json (PRO-0004), before Migrate's
         // save would split them without a word
         var settings = "";
-        try { settings = ProjectData.MoveSettings(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { settings = ProjectData.MoveSettings(instanceFolder: Services.InstanceFolder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // before anything opens a path: a project's working files move into .darg in its repo (WOR-0144)
-        try { Moved = ProjectData.Migrate(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Moved = string.Join(" ", new[] { settings, Moved, settingsMoved }.Where(s => s.Length > 0));
         // WOR-0259: what the last run left running (a crash or close) becomes each project's "was running" list
-        RunningAgents.Start();
-        var config = InstanceConfig.Load();
+        RunningAgents.Start(instanceFolder: Services.InstanceFolder);
+        var config = InstanceConfig.Load(folder: Services.InstanceFolder);
         // PER-0003: a project another machine removed everywhere goes from here too, then the synced project list is
         // written from what this machine has (off the UI thread: it reads each repo's origin)
-        try { if (SyncedProjects.DropRemoved(config) is { Length: > 0 } dropped) Moved = string.Join(" ", new[] { Moved, dropped }.Where(s => s.Length > 0)); }
+        try { if (SyncedProjects.DropRemoved(config, instanceFolder: Services.InstanceFolder) is { Length: > 0 } dropped) Moved = string.Join(" ", new[] { Moved, dropped }.Where(s => s.Length > 0)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        SyncedProjects.WriteLater(config);
-        InstanceFile = InstanceConfig.FilePath();
+        SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name);
+        InstanceFile = InstanceConfig.FilePath(folder: Services.InstanceFolder);
         WorktreeWarnGb = config.WorktreeWarnGb ?? AgentWorktrees.DefaultWarnGb;
         foreach (var p in config.Projects) Projects.Add(Make(p, opening: true));
-        Mascot = new MascotViewModel(config.Projects, Shell, Files) { Context = Where };
+        Mascot = new MascotViewModel(config.Projects, Shell, Files, seams) { Context = Where };
         Mascot.Restore();
         Usage.OptimiseChanged = on => { if (!_optimiseFromDisk) SetOptimiseTokens(on); };
         Usage.Breakdown.OpenAgent = OpenSpender; // the bar's breakdown opens the agent or card a row names (WOR-0249)
@@ -144,12 +151,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         _openArtifact = file => Ui.Post(() => OpenArtifact(file));
         ArtifactHost.OpenRequested += _openArtifact;
-        Restart = new RestartViewModel(BusyAgents, SaveAll, seams.Processes, ui: Ui)
+        Restart = new RestartViewModel(seams, BusyAgents, SaveAll, seams.Processes, ui: Ui)
         {
             PushFirst = PushBeforeClosing,
             NoteExit = WriteExit,
         };
-        StartPush(NtfySettings.Load()); // AND-0006: phone notifications, when the instance has a topic
+        StartPush(NtfySettings.Load(instanceFolder: Services.InstanceFolder)); // AND-0006: phone notifications, when the instance has a topic
         StartSync(); // AUT-0004: each project's .darg synced by itself
         WatchSynced(); // PER-0007: settings another machine changed show without a restart
         ApplyStartPull(startPull); // and what the start's pull brought, which landed before the watcher
@@ -201,14 +208,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public RestartViewModel Restart { get; }
 
     /// <summary>The header's usage bar and timer (WOR-0069).</summary>
-    public UsageViewModel Usage { get; } = new();
+    public UsageViewModel Usage { get; }
 
     /// <summary>The header's Optimise tokens toggle (WOR-0159): saved, shown, and every agent open now switches
     /// (from its next turn); null when saved, else why it wasn't.</summary>
     public string? SetOptimiseTokens(bool on)
     {
         Interlocked.Increment(ref _optimiseSaves);
-        var why = TokenSaver.Set(on);
+        var why = TokenSaver.Set(on, instanceFolder: Services.InstanceFolder);
         if (Usage.OptimiseTokens != on) Usage.OptimiseTokens = on; // comes back here, which does no harm
         SwitchAgentsToTokenSaver();
         return why;
@@ -218,7 +225,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// idle-close, WOR-0291): saved, and every agent idle now takes it at once. Null when saved, else why it wasn't.</summary>
     public string? SetIdleClose(int minutes)
     {
-        var why = IdleClose.Set(minutes);
+        var why = IdleClose.Set(minutes, instanceFolder: Services.InstanceFolder);
         IdleLimitChanged();
         return why;
     }
@@ -227,7 +234,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// are looked at again now. Null when saved, else why it wasn't.</summary>
     public string? SetMemoryHold(int percent)
     {
-        var why = MemoryCharge.Set(percent);
+        var why = MemoryCharge.Set(percent, instanceFolder: Services.InstanceFolder);
         MemoryHoldChanged();
         return why;
     }
@@ -236,7 +243,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// project): saved, and every project's waiting agents are looked at again now. Null when saved, else why it wasn't.</summary>
     public string? SetInstanceMax(int max)
     {
-        var why = AgentCap.SetInstance(max);
+        var why = AgentCap.SetInstance(max, instanceFolder: Services.InstanceFolder);
         MemoryHoldChanged();
         return why;
     }
@@ -284,7 +291,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void FromArtifact(ArtifactReply r)
     {
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
-        var file = Path.Combine(ArtifactStore.Folder(r.Project), r.Agent, r.File);
+        var file = Path.Combine(ArtifactStore.Folder(r.Project, instanceFolder: Services.InstanceFolder), r.Agent, r.File);
         var title = File.Exists(file) ? ArtifactStore.Title(file) : r.File;
         if (project?.Agents?.Find(r.Agent) is not { } agent)
         {
@@ -302,7 +309,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
         if (project?.Agents?.Find(r.Agent) is not { RunningOn: { } on } agent) return null;
-        var file = Path.Combine(ArtifactStore.Folder(r.Project), r.Agent, r.File);
+        var file = Path.Combine(ArtifactStore.Folder(r.Project, instanceFolder: Services.InstanceFolder), r.Agent, r.File);
         var why = ArtifactRefusal(File.Exists(file) ? ArtifactStore.Title(file) : r.File, agent, on);
         project.Artifacts?.Tell(why);
         return why;
@@ -346,7 +353,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Show an artifact: its project's tab, the Artifacts section, that page.</summary>
     void OpenArtifact(string file)
     {
-        if (ArtifactStore.Owner(file) is not { } owner) return;
+        if (ArtifactStore.Owner(file, instanceFolder: Services.InstanceFolder) is not { } owner) return;
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, owner.Project, StringComparison.OrdinalIgnoreCase));
         if (project?.Artifacts is null) return;
         Selected = project;
@@ -358,7 +365,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// Darg closed wait for the person (WOR-0284).</param>
     ProjectViewModel Make(ProjectConfig p, ConsolesViewModel? consoles = null, bool opening = false)
     {
-        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, Files, _readings, consoles, opening);
+        var vm = new ProjectViewModel(Ui, p, Shell, Processes, _shells, Files, _readings, Services, consoles, opening);
         GiveLauncher(vm);
         // AUT-0005: a card is made after a pull and synced straight after
         vm.CardMaking.Before = () => Sync.BeforeCard(vm.Config.Id);
@@ -540,7 +547,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s.Append($", the {plugin.Name} plugin's page (its folder {plugin.Info.Folder})");
                 break;
             case Section.Context:
-                s.Append($", context page (CLAUDE.md files and memory for {p.Config.WorkingFolder()})");
+                s.Append($", context page (CLAUDE.md files and memory for {p.Config.WorkingFolder(home: Services.Home)})");
                 break;
             case Section.GitHub:
                 s.Append($", repos {string.Join(", ", p.Config.Repos)}");
@@ -549,7 +556,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s.Append($", showing {p.Preview.Address}");
                 break;
             case Section.Terminal:
-                s.Append($", consoles in {p.Config.WorkingFolder()}");
+                s.Append($", consoles in {p.Config.WorkingFolder(home: Services.Home)}");
                 break;
             case Section.Sync:
                 s.Append($", sync of {p.SyncPanel.Folder}" + (p.LastSync is { } st ? $", {st.Text}" : "") + $" (conflicts listed in {SyncConflicts.FileIn(p.SyncPanel.Folder)})");
@@ -561,7 +568,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Save every agent (on closing, so nothing since the last turn is lost).</summary>
     public void SaveAll()
     {
-        RunningAgents.For().Freeze(); // WOR-0259: agents ending as the app goes stay on record as running, as after a crash
+        RunningAgents.For(instanceFolder: Services.InstanceFolder).Freeze(); // WOR-0259: agents ending as the app goes stay on record as running, as after a crash
         LastOpen?.Flush(); // PER-0005: the place, if a change is still waiting out its 30 seconds
         foreach (var p in Projects) p.Agents?.SaveAll();
         Mascot.SaveAll();
@@ -571,12 +578,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     // ---------------------------------------------------------------- Setup
     [ObservableProperty] public partial SetupViewModel? Setup { get; set; }
-    [RelayCommand] void OpenSetup() => Setup = new SetupViewModel(this, InstanceConfig.Load());
+    [RelayCommand] void OpenSetup() => Setup = new SetupViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder));
     public void CloseSetup() => Setup = null;
 
     // ---------------------------------------------------------------- Tools
     [ObservableProperty] public partial ToolsViewModel? ToolsPage { get; set; }
-    [RelayCommand] void OpenTools() => ToolsPage = new ToolsViewModel(this, InstanceConfig.Load().ToolsOrDefaults());
+    [RelayCommand] void OpenTools() => ToolsPage = new ToolsViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults());
     public void CloseTools() => ToolsPage = null;
 
     // ---------------------------------------------------------------- Settings
@@ -592,9 +599,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         ThemeManager.Apply(theme);
         OnPropertyChanged(nameof(Mark));
-        var settings = AppSettings.Load();
+        var settings = AppSettings.Load(instanceFolder: Services.InstanceFolder);
         settings.Theme = theme.Id;
-        return settings.Save() is { } why ? $"Showing {theme.Name}, but couldn't save it: {why}" : null;
+        return settings.Save(instanceFolder: Services.InstanceFolder) is { } why ? $"Showing {theme.Name}, but couldn't save it: {why}" : null;
     }
 
     /// <summary>A project's cap on agents at once (WOR-0245), set and saved to instance.json; its waiting agents start now if
@@ -605,11 +612,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         p.Agents?.CapChanged();
         try
         {
-            var config = InstanceConfig.Load();
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
             if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Config.Id, StringComparison.OrdinalIgnoreCase)) is { } saved)
             {
                 saved.MaxAgents = p.Config.MaxAgents;
-                config.Save();
+                config.Save(folder: Services.InstanceFolder);
             }
             return null;
         }
@@ -623,10 +630,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void MoveProject(int from, int to)
     {
         Projects.Move(from, to);
-        var config = InstanceConfig.Load();
+        var config = InstanceConfig.Load(folder: Services.InstanceFolder);
         var order = Projects.Select((p, i) => (p.Config.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.OrdinalIgnoreCase);
         config.Projects = config.Projects.OrderBy(c => order.GetValueOrDefault(c.Id, int.MaxValue)).ToList();
-        try { config.Save(); } catch (IOException) { } // the order still holds for this run
+        try { config.Save(folder: Services.InstanceFolder); } catch (IOException) { } // the order still holds for this run
         Mascot.Projects = config.Projects;
     }
 
@@ -963,6 +970,7 @@ public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, 
 public partial class ProjectViewModel : ObservableObject, IDisposable
 {
     internal readonly IUiThread Ui;
+    internal DesktopSeams Services { get; }
     public ProjectConfig Config { get; }
     public string Name => Config.Name;
     public IBrush Brush { get; }
@@ -1017,7 +1025,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
     /// <summary>A QA worktree that stayed when its agent ended (WOR-0277), named in the footer until the next one is cleared.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StatusLine))] public partial string QaNote { get; set; } = "";
 
-    public string StatusLine => WorktreeLine.Length > 0 ? WorktreeLine : $"{Name} · {Config.WorkingFolder()}" + (Board switch
+    public string StatusLine => WorktreeLine.Length > 0 ? WorktreeLine : $"{Name} · {Config.WorkingFolder(home: Services.Home)}" + (Board switch
     {
         { ShowingAll: true } => " · all boards",
         { SelectedBoard: { } b } => $" · board {b}",
@@ -1058,9 +1066,10 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
 
     /// <param name="consoles">The consoles of the project this one replaces (its first sync's reopen, DAR-0006): they hold no
     /// .darg watcher, so the open shells carry across instead of being left running with nothing showing them.</param>
-    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, IFileStore fileStore, IMachineReadings readings, ConsolesViewModel? consoles = null, bool opening = false)
+    public ProjectViewModel(IUiThread ui, ProjectConfig config, IShellOpen shell, IProcessStarter processes, Lazy<IReadOnlyList<ShellInfo>> shells, IFileStore fileStore, IMachineReadings readings, DesktopSeams services, ConsolesViewModel? consoles = null, bool opening = false)
     {
         Ui = ui;
+        Services = services;
         Config = config;
         Shell = shell;
         CardMaking = new CardMaking(fileStore);
@@ -1070,10 +1079,10 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         LightBrush = new SolidColorBrush(Mix(baseColour, Colors.White, 0.35));
         DarkBrush = new SolidColorBrush(Mix(baseColour, Colors.Black, 0.25));
         ShavingBrush = new SolidColorBrush(Mix(baseColour, Colors.Black, 0.4));
-        Context = new ContextViewModel(config, shell, fileStore);
+        Context = new ContextViewModel(config, shell, fileStore, services);
         if (config.Uses(Features.Board))
         {
-            Board = new BoardViewModel(ui, config, fileStore) { CardMaking = CardMaking };
+            Board = new BoardViewModel(ui, config, fileStore, services) { CardMaking = CardMaking };
             // the footer names the board on screen, so it follows the pick and the All board (WOR-0214)
             Board.PropertyChanged += (_, e) =>
             {
@@ -1082,18 +1091,18 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         }
         if (config.Uses(Features.Agents))
         {
-            Agents = new AgentsViewModel(config, shell, fileStore, readings);
+            Agents = new AgentsViewModel(config, shell, fileStore, readings, services);
             Agents.ShowAgents = () => Section = Section.Agents;
             Agents.WatchDisk(); // WOR-0278
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
-            Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell, ui: ui);
-            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id), config.Name, shell, fileStore, ui: ui);
-            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id), shell, fileStore, ui: ui);
+            Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell, services, ui: ui);
+            Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id, instanceFolder: Services.InstanceFolder), config.Name, shell, fileStore, ui: ui);
+            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id, instanceFolder: Services.InstanceFolder), shell, fileStore, ui: ui);
             // an agent that filed a report goes once its turn ends well: the report is what's kept of it
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
         }
-        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, ui);
+        if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, services, ui);
         var (plugins, problems) = PluginStore.For(config);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell)).ToList();
         PluginProblems = problems;
@@ -1130,7 +1139,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
         if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, ui) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, ui);
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config, home: Services.Home) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, ui);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background
         _ = Home.Load();
@@ -1504,7 +1513,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
 
     /// <summary>Where a card's agent starts: the repo the card names ("repo:Workspace" label, "Repo: Workspace"
     /// line), else the project's first repo. The other repos are given to it either way.</summary>
-    string CardFolder(Card card) =>Config.RepoFor(card.Labels, card.Description) ?? Config.WorkingFolder();
+    string CardFolder(Card card) =>Config.RepoFor(card.Labels, card.Description) ?? Config.WorkingFolder(home: Services.Home);
 
     static bool SameFolder(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);

@@ -132,31 +132,31 @@ public static class AgentStore
     public const string NoProject = "~bench";
 
     /// <summary>What a store folder holds, so its paths can be tokenised and its file named without parsing the path.</summary>
-    public sealed record Place(string Instance, string? ProjectId, bool Chats);
+    public sealed record Place(string Instance, string? ProjectId, bool Chats, string? Home = null);
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Place> Places = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A project's saved agents: <c>&lt;project's .darg&gt;/agents</c>.</summary>
-    public static string Folder(string projectId, string? instanceFolder = null)
+    public static string Folder(string projectId, string instanceFolder, string? home = null)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
-        return Known(Path.Combine(ProjectData.Root(projectId, instance), "agents"), new Place(instance, projectId, false));
+        var instance = instanceFolder;
+        return Known(Path.Combine(ProjectData.Root(projectId, instance), "agents"), new Place(instance, projectId, false, home));
     }
 
     /// <summary>Fettle's chats of a project (<c>&lt;project's .darg&gt;/chats</c>), or of none
     /// (<c>&lt;instance&gt;/synced/chats</c>, PER-0006: the person's, so they travel with the settings; their paths are
     /// tokens, so a chat saved on one machine reads on another).</summary>
-    public static string ChatsFolder(string? projectId, string? instanceFolder = null)
+    public static string ChatsFolder(string? projectId, string instanceFolder, string? home = null)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         var folder = projectId is null ? SyncedFolder.File("chats", instance) : Path.Combine(ProjectData.Root(projectId, instance), "chats");
-        return Known(folder, new Place(instance, projectId, true));
+        return Known(folder, new Place(instance, projectId, true, home));
     }
 
     /// <summary>Every folder Fettle's chats can be in: each project's, then the one for chats of no project.</summary>
-    public static List<string> ChatFolders(IEnumerable<string> projectIds, string? instanceFolder = null)
+    public static List<string> ChatFolders(IEnumerable<string> projectIds, string instanceFolder, string? home = null)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
-        return projectIds.Select(id => ChatsFolder(id, instance)).Append(ChatsFolder(null, instance))
+        var instance = instanceFolder;
+        return projectIds.Select(id => ChatsFolder(id, instance, home)).Append(ChatsFolder(null, instance, home))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -167,12 +167,12 @@ public static class AgentStore
 
     /// <summary>Where saved agents were before AGE-0003: flat <c>&lt;id&gt;.json</c> files in <c>&lt;instance&gt;/agents/&lt;project id&gt;</c>
     /// (Fettle's chats: <c>~bench</c>). Only <see cref="ProjectData.Migrate"/> reads it.</summary>
-    public static string LegacyFolder(string projectId, string? instanceFolder = null) =>
-        Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "agents", projectId);
+    public static string LegacyFolder(string projectId, string instanceFolder) =>
+        Path.Combine(instanceFolder, "agents", projectId);
 
     static string Known(string folder, Place place)
     {
-        Places[Key(folder)] = place;
+        Places[Key(folder)] = place.Home is null && Places.TryGetValue(Key(folder), out var had) ? place with { Home = had.Home } : place; // a call without it keeps the home already known
         return folder;
     }
 

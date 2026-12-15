@@ -10,6 +10,7 @@ namespace Darg.Desktop.ViewModels;
 public partial class SettingsViewModel : ObservableObject
 {
     readonly MainViewModel _main;
+    internal DesktopSeams Services => _main.Services;
     public IReadOnlyList<ThemeChoice> Themes { get; }
     /// <summary>Pairing a phone and the paired ones (AND-0002).</summary>
     public PhoneViewModel Phone { get; } = new();
@@ -121,7 +122,7 @@ public partial class SettingsViewModel : ObservableObject
 
     void ShowSync()
     {
-        var instance = InstanceConfig.Folder();
+        var instance = InstanceConfig.Folder(env: Services.Environment);
         var now = SettingsRepo.Read(instance);
         SyncConnected = SettingsRepo.IsConnected(instance);
         SyncRepo = now?.Repo ?? SettingsRepo.DefaultName(instance);
@@ -144,10 +145,10 @@ public partial class SettingsViewModel : ObservableObject
         if (SyncBusy) return;
         SyncBusy = true;
         SyncState = "Connecting…";
-        var (instance, account, repo) = (InstanceConfig.Folder(), SyncAccount, SyncRepo);
+        var (instance, account, repo) = (InstanceConfig.Folder(env: Services.Environment), SyncAccount, SyncRepo);
         try
         {
-            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo, GitRunner.Default.Git));
+            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo, GitRunner.Default.Git, machine: Services.Machine));
             SyncConnected = SettingsRepo.IsConnected(instance);
             SyncState = result.Message;
             _connectSaid = SyncConnected ? result.Message : null;
@@ -161,7 +162,7 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>A settings round started or ended (PER-0009): the line says how it stands.</summary>
     void SyncChanged()
     {
-        if (!SyncConnected || SettingsRepo.Read(InstanceConfig.Folder()) is not { } now) return;
+        if (!SyncConnected || SettingsRepo.Read(InstanceConfig.Folder(env: Services.Environment)) is not { } now) return;
         SyncState = Connected(now);
     }
 

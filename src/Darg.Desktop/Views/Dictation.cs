@@ -49,7 +49,7 @@ public static class Dictation
         if (active != b) return;
         if (GetTarget(b) is { } box) box.PlaceholderText = text;
         ToolTip.SetTip(b, text);
-        try { File.AppendAllText(Path.Combine(InstanceConfig.Folder(), "dictation.log"), $"{DateTime.Now:HH:mm:ss} {text}\n"); } catch { }
+        try { if (TopLevel.GetTopLevel(b) is MainWindow { } window) File.AppendAllText(Path.Combine(window.Services.InstanceFolder, "dictation.log"), $"{DateTime.Now:HH:mm:ss} {text}\n"); } catch { }
     }
 
     static Dictation() => TargetProperty.Changed.AddClassHandler<Button>((b, e) =>

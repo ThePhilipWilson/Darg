@@ -92,7 +92,7 @@ public class RunningOnTests
         await app.Until(() => agent.State == AgentState.Idle, "the turn to end");
         AgentStore.Flush();
         var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home)))!;
-        Assert.Equal(Machines.This(app.Home).Id, saved.Machine?.Id); // this machine's now
+        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id); // this machine's now
         Assert.Null(saved.TurnStarted); // and its turn here has ended
         Assert.Equal("", app.Crashes());
     }
@@ -117,7 +117,7 @@ public class RunningOnTests
         Assert.Contains(agent.Items, i => i is NoteItem n && n.Text.StartsWith("Taken over from the Mac", StringComparison.Ordinal));
         AgentStore.Flush();
         var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home)))!;
-        Assert.Equal(Machines.This(app.Home).Id, saved.Machine?.Id); // the Mac sees it moved, and ends its session
+        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id); // the Mac sees it moved, and ends its session
         Assert.Null(saved.TurnStarted);
 
         await app.Api("say", new { id = "macagent", text = "carry on here" });
@@ -137,7 +137,7 @@ public class RunningOnTests
         var store = AgentStore.Folder("proj", app.Home);
         AgentStore.Flush();
         var mine = AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store))!;
-        Assert.Equal(Machines.This(app.Home).Id, mine.Machine?.Id); // marked as it started
+        Assert.Equal(Machines.This(app.Env, app.Home).Id, mine.Machine?.Id); // marked as it started
         Assert.NotNull(mine.TurnStarted);
 
         // the Mac took it over, and the sync brought its record

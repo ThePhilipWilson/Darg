@@ -136,7 +136,7 @@ public partial class MainViewModel
         _settingsHeld.Remove(w.Id);
         // PRO-0009's kept copy follows what this machine now runs with, as a read at start would make it
         var keep = new ProjectConfig { Id = w.Id, Repos = [.. vm.Config.Repos] };
-        var instance = InstanceConfig.Folder();
+        var instance = InstanceConfig.Folder(env: Services.Environment);
         _ = Task.Run(() => ProjectData.ReadSettings(keep, instance));
         var inPlace = SetupViewModel.SameButCap(vm.Config, change.Config);
         Swap(Projects.Select(p => p == vm ? change.Config : p.Config).ToList());

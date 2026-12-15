@@ -62,10 +62,10 @@ public static class AgentChoices
     /// <summary><see cref="DefaultModelKept"/> without ever reading the disk here (WOR-0342: a folder's first ask, on the UI
     /// thread, held it 20 s with the drive saturated): false when the folder has no kept answer yet, so the caller reads it
     /// on the pool. A kept answer is read again on the pool, as DefaultModelKept does.</summary>
-    public static bool TryDefaultModelKept(string? cwd, out string? model)
+    public static bool TryDefaultModelKept(string? cwd, IEnvironment environment, out string? model)
     {
-        var env = Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") + "|" + Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
-        if (Kept.TryGetValue(cwd ?? "", out var kept) && kept.Env == env) { model = DefaultModelKept(cwd); return true; }
+        var env = environment.Variable("ANTHROPIC_MODEL") + "|" + environment.Variable("CLAUDE_CONFIG_DIR");
+        if (Kept.TryGetValue(cwd ?? "", out var kept) && kept.Env == env) { model = DefaultModelKept(cwd, environment); return true; }
         model = null;
         return false;
     }
@@ -74,20 +74,20 @@ public static class AgentChoices
     /// a new agent's constructor read up to three settings files on the UI thread, 100 ms each on a busy drive, ten at once
     /// when a flow's stages started together). Only a folder's first ask reads there and then. For a label: a change to the
     /// settings shows from the next agent on.</summary>
-    public static string? DefaultModelKept(string? cwd)
+    public static string? DefaultModelKept(string? cwd, IEnvironment environment)
     {
         var key = cwd ?? "";
-        var env = Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") + "|" + Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        var env = environment.Variable("ANTHROPIC_MODEL") + "|" + environment.Variable("CLAUDE_CONFIG_DIR");
         if (!Kept.TryGetValue(key, out var kept) || kept.Env != env)
         {
-            var read = DefaultModel(cwd);
+            var read = DefaultModel(cwd, environment);
             Kept[key] = (env, read);
             return read;
         }
         if (Rereading.TryAdd(key, 0))
             _ = Task.Run(() =>
             {
-                try { Kept[key] = (env, DefaultModel(cwd)); }
+                try { Kept[key] = (env, DefaultModel(cwd, environment)); }
                 finally { Rereading.TryRemove(key, out _); }
             });
         return kept.Model;
@@ -100,11 +100,10 @@ public static class AgentChoices
     /// picks it: ANTHROPIC_MODEL, else "model" in the project's .claude/settings.local.json, its
     /// .claude/settings.json, then the person's own settings.json. Null when none says (the account's default,
     /// which only a running session reports).</summary>
-    public static string? DefaultModel(string? cwd, string? home = null)
+    public static string? DefaultModel(string? cwd, IEnvironment env, string? home = null)
     {
-        if (Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") is { Length: > 0 } env) return env;
-        home ??= Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir
-            : UserHome.Claude;
+        if (env.Variable("ANTHROPIC_MODEL") is { Length: > 0 } model) return model;
+        home ??= UserHome.ClaudeConfig(env);
         var files = new List<string>();
         if (!string.IsNullOrEmpty(cwd))
         {

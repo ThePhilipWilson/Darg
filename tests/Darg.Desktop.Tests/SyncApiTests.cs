@@ -75,7 +75,7 @@ public class SyncApiTests
         Assert.Contains(s.CardFile, (string?)sync["text"]);
         // the last syncs, as the Sync panel lists them: the sync-now round that met the conflict first (written in the
         // background, so it may land a moment after the round's answer)
-        await app.Until(() => SyncHistory.Read("proj") is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs", DargApp.GitWorkSeconds);
+        await app.Until(() => SyncHistory.Read("proj", instanceFolder: app.Home) is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs", DargApp.GitWorkSeconds);
         sync = Sync(await app.Api("sync", new { project = "proj" }));
         var newest = sync["last"]!.AsArray()[0]!;
         Assert.Equal("conflict", (string?)newest["kind"]);
@@ -119,7 +119,7 @@ public class SyncApiTests
         Assert.Contains("synced", line);
         Assert.Contains("pushed", line);
         Assert.Equal(card, s.Machines.OnRemote(s.CardFile)?.Replace("\r", ""));
-        await app.Until(() => SyncHistory.Read("proj") is [{ Pushed: true }, ..], "the pushed round in the last syncs", DargApp.GitWorkSeconds);
+        await app.Until(() => SyncHistory.Read("proj", instanceFolder: app.Home) is [{ Pushed: true }, ..], "the pushed round in the last syncs", DargApp.GitWorkSeconds);
         var sync = Sync(await app.Api("sync", new { project = "proj" }));
         Assert.Equal("synced", (string?)sync["state"]!["kind"]);
         Assert.True((bool)sync["last"]![0]!["pushed"]!);

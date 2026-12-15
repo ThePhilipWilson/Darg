@@ -136,11 +136,11 @@ public static class StoryBoards
 /// once the board it names is gone or renamed, <see cref="StoryBoards.Inbox"/> goes back to the name guess.</summary>
 public static class DefaultBoard
 {
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
+    public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "default-board");
 
     /// <summary>The board set as default, or null for none.</summary>
-    public static string? Load(IFileStore files, string projectId, string? instanceFolder = null)
+    public static string? Load(IFileStore files, string projectId, string instanceFolder)
     {
         try
         {
@@ -151,7 +151,7 @@ public static class DefaultBoard
     }
 
     /// <summary>Set the default board; null or blank clears it. False when the file couldn't be written.</summary>
-    public static bool Save(IFileStore files, string projectId, string? board, string? instanceFolder = null)
+    public static bool Save(IFileStore files, string projectId, string? board, string instanceFolder)
     {
         try
         {
@@ -169,10 +169,10 @@ public static class DefaultBoard
 /// and Obsidian read.</summary>
 public static class ShownBoards
 {
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
+    public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ReportStore.FolderFor(projectId, instanceFolder))!, "shown-boards");
 
-    public static List<string> Load(IFileStore files, string projectId, string? instanceFolder = null)
+    public static List<string> Load(IFileStore files, string projectId, string instanceFolder)
     {
         lock (Gate) if (Waiting.TryGetValue((projectId, instanceFolder), out var waiting)) return [.. waiting.Distinct(StringComparer.OrdinalIgnoreCase)];
         try
@@ -192,7 +192,7 @@ public static class ShownBoards
     static Task _writer = Task.CompletedTask;
 
     /// <summary>Save without waiting for the disk: <see cref="Load"/> gives this list at once.</summary>
-    public static void SaveLater(IFileStore files, string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static void SaveLater(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
     {
         var key = (projectId, instanceFolder);
         var list = boards.ToArray();
@@ -212,7 +212,7 @@ public static class ShownBoards
     /// <summary>Wait for the saves in the background (tests, closing).</summary>
     public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
-    public static void Save(IFileStore files, string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static void Save(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
     {
         try
         {
@@ -229,10 +229,10 @@ public static class ShownBoards
 /// file with no board is left out. A sort writes the whole order, so dragging afterwards carries on from it.</summary>
 public static class BoardOrder
 {
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
+    public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "board-order");
 
-    public static List<string> Load(IFileStore files, string projectId, string? instanceFolder = null)
+    public static List<string> Load(IFileStore files, string projectId, string instanceFolder)
     {
         lock (Gate) if (Waiting.TryGetValue((projectId, instanceFolder), out var waiting)) return [.. waiting.Distinct(StringComparer.OrdinalIgnoreCase)];
         try
@@ -252,7 +252,7 @@ public static class BoardOrder
     static Task _writer = Task.CompletedTask;
 
     /// <summary>Save without waiting for the disk: <see cref="Load"/> gives this list at once.</summary>
-    public static void SaveLater(IFileStore files, string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static void SaveLater(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
     {
         var key = (projectId, instanceFolder);
         var list = boards.ToArray();
@@ -272,7 +272,7 @@ public static class BoardOrder
     /// <summary>Wait for the saves in the background (tests, closing).</summary>
     public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
-    public static void Save(IFileStore files, string projectId, IEnumerable<string> boards, string? instanceFolder = null)
+    public static void Save(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
     {
         try
         {
@@ -339,10 +339,10 @@ public static class BoardRowHeights
         return heights;
     }
 
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
+    public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "board-heights");
 
-    public static Dictionary<string, double> Load(IFileStore files, string projectId, string? instanceFolder = null)
+    public static Dictionary<string, double> Load(IFileStore files, string projectId, string instanceFolder)
     {
         var heights = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         try
@@ -360,7 +360,7 @@ public static class BoardRowHeights
         return heights;
     }
 
-    public static void Save(IFileStore files, string projectId, IReadOnlyDictionary<string, double> heights, string? instanceFolder = null)
+    public static void Save(IFileStore files, string projectId, IReadOnlyDictionary<string, double> heights, string instanceFolder)
     {
         try
         {

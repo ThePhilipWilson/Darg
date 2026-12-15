@@ -73,7 +73,7 @@ public class SharedSettingsTests : IDisposable
     public void An_untouched_setting_is_taken_from_the_file_and_an_edited_one_stands()
     {
         var opened = Project();
-        Assert.True(ProjectData.WriteSettings(opened));
+        Assert.True(ProjectData.WriteSettings(opened, _root));
         // the other machine changes the name and the commands in the file
         var path = ProjectData.SettingsFile(opened)!;
         var file = ProjectFile.Read(path).File!;
@@ -83,7 +83,7 @@ public class SharedSettingsTests : IDisposable
 
         var edited = Project();
         edited.Name = "Renamed here"; // the person's own change
-        var taken = SharedSettings.TakeUnchanged(edited, opened);
+        var taken = SharedSettings.TakeUnchanged(edited, opened, _root);
 
         Assert.Equal(["commands"], taken);
         Assert.Equal("Renamed here", edited.Name);
@@ -95,9 +95,9 @@ public class SharedSettingsTests : IDisposable
     {
         var opened = Project();
         var edited = Project();
-        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened));
-        Assert.True(ProjectData.WriteSettings(Project("other")));
-        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened));
+        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened, _root));
+        Assert.True(ProjectData.WriteSettings(Project("other"), _root));
+        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened, _root));
         Assert.Equal("npm run dev", edited.Commands[0].Command);
     }
 
@@ -110,7 +110,7 @@ public class SharedSettingsTests : IDisposable
         Assert.Null(before.File);
         Assert.Contains("written there when you save", before.Line);
 
-        ProjectData.WriteSettings(p);
+        ProjectData.WriteSettings(p, _root);
         var after = SharedSettings.Place(p);
         Assert.Equal(ProjectData.SettingsFile(p), after.File);
 

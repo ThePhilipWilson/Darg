@@ -29,7 +29,7 @@ public class NewInAttentionTabsTests
         Assert.Equal(0, board.Tabs.Single(t => t.Name == "Side").NewCount);
         app.Shot("flagged");
         // what was seen is this machine's: kept in the instance folder, never the synced .darg
-        var kept = NewInAttention.FileFor("proj");
+        var kept = NewInAttention.FileFor("proj", instanceFolder: app.Home);
         await app.Until(() => File.Exists(kept), $"{kept} to be written (in the background)");
         Assert.DoesNotContain(".darg", kept);
 

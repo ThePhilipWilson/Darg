@@ -99,7 +99,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>The sort picked for a list (WOR-0146), kept per project beside the shown boards, by <see cref="ListViewModel.Key"/>.</summary>
     public ColumnSort SortOf(string key) =>
-        (Root._sorts ??= ColumnSorts.Load(_project.Id)).GetValueOrDefault(key, ColumnSort.Manual);
+        (Root._sorts ??= ColumnSorts.Load(_project.Id, instanceFolder: Services.InstanceFolder)).GetValueOrDefault(key, ColumnSort.Manual);
 
     public void OrderByNumber(ListViewModel list)
     {
@@ -113,26 +113,26 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     public void SetSort(ListViewModel list, ColumnSort sort)
     {
-        var all = Root._sorts ??= ColumnSorts.Load(_project.Id);
+        var all = Root._sorts ??= ColumnSorts.Load(_project.Id, instanceFolder: Services.InstanceFolder);
         if (sort.IsManual) all.Remove(list.Key); else all[list.Key] = sort;
-        ColumnSorts.Save(_project.Id, all);
+        ColumnSorts.Save(_project.Id, all, instanceFolder: Services.InstanceFolder);
         Root.ApplyAll();
     }
     Dictionary<string, double>? _widths;
 
     /// <summary>A list's width as its edge was dragged (WOR-0257), kept per project beside the sorts, by <see cref="ListViewModel.Key"/>.</summary>
     public double WidthOf(string key) =>
-        (Root._widths ??= ColumnWidths.Load(_project.Id, FileStore)).GetValueOrDefault(key, ColumnWidths.Default);
+        (Root._widths ??= ColumnWidths.Load(_project.Id, FileStore, instanceFolder: Services.InstanceFolder)).GetValueOrDefault(key, ColumnWidths.Default);
 
     /// <summary>A list's edge dragged (or double-clicked, <paramref name="width"/> null: the usual width again). Written to
     /// the file once <paramref name="save"/>, as the drag lets go.</summary>
     public void SetWidth(ListViewModel list, double? width, bool save)
     {
-        var all = Root._widths ??= ColumnWidths.Load(_project.Id, FileStore);
+        var all = Root._widths ??= ColumnWidths.Load(_project.Id, FileStore, instanceFolder: Services.InstanceFolder);
         if (width is { } w && ColumnWidths.Clamp(w) != ColumnWidths.Default) all[list.Key] = ColumnWidths.Clamp(w);
         else if (!all.Remove(list.Key) && !save) return;
         list.WidthChanged();
-        if (save) ColumnWidths.Save(_project.Id, all, FileStore);
+        if (save) ColumnWidths.Save(_project.Id, all, FileStore, instanceFolder: Services.InstanceFolder);
     }
     /// <summary>Set by the project: the newest report written for a card (its file), or null.</summary>
     public Func<string, string?>? ReportFor { get => _parent is null ? field : _parent.ReportFor; set; }
@@ -218,7 +218,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var cards = Stories.ToWrap(inColumn, busy);
         if (cards.Count == 0) { _notice = $"Nothing in {done.Name} to wrap up: only stories are there."; Apply(); return; }
         var stories = Directory.Exists(_project.Docs) ? Stories.Folder(_project) : null;
-        string? reports = ReportStore.FolderFor(_project.Id);
+        string? reports = ReportStore.FolderFor(_project.Id, instanceFolder: Services.InstanceFolder);
         if (!Directory.Exists(reports)) reports = null;
         var planFiles = PlanStore.FolderFor(_project) is { } pf
             ? PlanStore.List(pf, FileStore).Where(p => cards.Any(c => PlanRules.PlanOf([p], c.Id) is not null)).Select(p => p.File).ToList() : [];
@@ -267,7 +267,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>The boards in the folder, re-read (an agent or Tatty may have made one); the shown one stays.</summary>
     void RefreshBoards()
     {
-        var now = BoardOrder.Arrange(ShowingOnDisk(), _order ??= BoardOrder.Load(FileStore, _project.Id));
+        var now = BoardOrder.Arrange(ShowingOnDisk(), _order ??= BoardOrder.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder));
         // the picked board stays listed even once gone from disk, where it was, so the pick isn't lost under it
         if (SelectedBoard is { } keep && !now.Contains(keep) && Boards.IndexOf(keep) is var was and >= 0) now.Insert(Math.Min(was, now.Count), keep);
         ArrangeBoards(now);
@@ -323,7 +323,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void KeepOrder()
     {
         _order = [.. Boards];
-        BoardOrder.Save(FileStore, _project.Id, _order);
+        BoardOrder.Save(FileStore, _project.Id, _order, instanceFolder: Services.InstanceFolder);
         SyncRows(); // the rows below the picked one follow the tabs' order
     }
 
@@ -373,7 +373,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var root = Root;
         if (root._rowsSpace <= 0) return;
         if (root._allRow is { } all) all.RowHeight = Math.Max(root._rowsSpace, BoardRowHeights.Min);
-        var heights = root._heights ??= BoardRowHeights.Load(FileStore, _project.Id);
+        var heights = root._heights ??= BoardRowHeights.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder);
         var fit = BoardRowHeights.Fit(root._rowsSpace,
             root.Rows.Select(r => r.SelectedBoard is { } b && heights.TryGetValue(b, out var h) ? h : (double?)null).ToList());
         for (var i = 0; i < fit.Length; i++) root.Rows[i].RowHeight = fit[i];
@@ -385,10 +385,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (SelectedBoard is not { } board) return;
         var root = Root;
-        var heights = root._heights ??= BoardRowHeights.Load(FileStore, _project.Id);
+        var heights = root._heights ??= BoardRowHeights.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder);
         heights[board] = Math.Max(BoardRowHeights.Min, Math.Round(height));
         FitRows();
-        if (save) BoardRowHeights.Save(FileStore, _project.Id, heights);
+        if (save) BoardRowHeights.Save(FileStore, _project.Id, heights, instanceFolder: Services.InstanceFolder);
     }
 
     /// <summary>A divider double-clicked: its row goes back to sharing the space with the others.</summary>
@@ -396,17 +396,17 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void ResetRowHeight()
     {
         if (SelectedBoard is not { } board) return;
-        var heights = Root._heights ??= BoardRowHeights.Load(FileStore, _project.Id);
+        var heights = Root._heights ??= BoardRowHeights.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder);
         if (!heights.Remove(board)) return;
         FitRows();
-        BoardRowHeights.Save(FileStore, _project.Id, heights);
+        BoardRowHeights.Save(FileStore, _project.Id, heights, instanceFolder: Services.InstanceFolder);
     }
 
     /// <summary>Show a board as a row of its own beside the picked one, or stop showing it.</summary>
     public void SetShown(string board, bool shown)
     {
         if (shown ? !_also.Add(board) : !_also.Remove(board)) return;
-        ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase), instanceFolder: Services.InstanceFolder);
         SyncRows();
     }
 
@@ -419,7 +419,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (!additive)
         {
             _also.Clear();
-            ShownBoards.SaveLater(FileStore, _project.Id, []);
+            ShownBoards.SaveLater(FileStore, _project.Id, [], instanceFolder: Services.InstanceFolder);
             if (SelectedBoard == board) SyncRows(); else SelectedBoard = board; // the change syncs
             return;
         }
@@ -428,7 +428,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             var next = Boards.FirstOrDefault(_also.Contains);
             if (next is null) return;
             _also.Remove(next);
-            ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+            ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase), instanceFolder: Services.InstanceFolder);
             SelectedBoard = next;
 
             return;
@@ -441,7 +441,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void ShowAllBoards()
     {
         foreach (var b in Boards) _also.Add(b);
-        ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase), instanceFolder: Services.InstanceFolder);
         SyncRows();
     }
 
@@ -450,7 +450,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void ShowOneBoard()
     {
         _also.Clear();
-        ShownBoards.SaveLater(FileStore, _project.Id, []);
+        ShownBoards.SaveLater(FileStore, _project.Id, [], instanceFolder: Services.InstanceFolder);
         SyncRows();
     }
 
@@ -480,7 +480,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void SetDefaultBoard(string board)
     {
         var root = Root;
-        if (!DefaultBoard.Save(FileStore, _project.Id, board)) { root._notice = $"Couldn't keep {board} as the default board."; root.Apply(); return; }
+        if (!DefaultBoard.Save(FileStore, _project.Id, board, instanceFolder: Services.InstanceFolder)) { root._notice = $"Couldn't keep {board} as the default board."; root.Apply(); return; }
         root._defaultBoard = board;
         root.MarkDefault();
         root._notice = $"{board} is the default board: new cards land there, and stay unless Haiku is sure of their story.";
@@ -568,17 +568,21 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         Move(card, _board.Columns.LastOrDefault()?.Id ?? Board.Completed);
     }
 
-    public BoardViewModel(IUiThread ui, ProjectConfig project, IFileStore fileStore, IFileWatch? files = null)
+    /// <summary>What the app reads of the process and the machine (WOR-0509).</summary>
+    internal DesktopSeams Services { get; }
+
+    public BoardViewModel(IUiThread ui, ProjectConfig project, IFileStore fileStore, DesktopSeams services, IFileWatch? files = null)
     {
         Ui = ui;
         FileStore = fileStore;
         CardMaking = new CardMaking(fileStore);
         _files = files ?? DiskFileWatch.Instance;
         _project = project;
+        Services = services;
         Rows.Add(this);
-        foreach (var b in ShownBoards.Load(FileStore, project.Id)) _also.Add(b);
-        _defaultBoard = DefaultBoard.Load(FileStore, project.Id);
-        foreach (var b in BoardOrder.Arrange(ShowingOnDisk(), _order = BoardOrder.Load(FileStore, project.Id))) Boards.Add(b);
+        foreach (var b in ShownBoards.Load(FileStore, project.Id, instanceFolder: Services.InstanceFolder)) _also.Add(b);
+        _defaultBoard = DefaultBoard.Load(FileStore, project.Id, instanceFolder: Services.InstanceFolder);
+        foreach (var b in BoardOrder.Arrange(ShowingOnDisk(), _order = BoardOrder.Load(FileStore, project.Id, instanceFolder: Services.InstanceFolder))) Boards.Add(b);
         Boards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowsBoardSort));
         if (Views.All && Boards.Count > 1) { _allRow = new BoardViewModel(this, all: true); _allRows.Add(_allRow); ShowingAll = true; }
         SelectedBoard = Boards.FirstOrDefault();
@@ -594,6 +598,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     BoardViewModel(BoardViewModel parent, string board)
     {
         Ui = parent.Ui;
+        Services = parent.Services;
         FileStore = parent.FileStore;
         _project = parent._project;
         _files = parent._files;

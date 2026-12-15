@@ -27,6 +27,15 @@ public sealed class DargApp : IDisposable
     /// <summary>.shots/integration/&lt;test&gt;.</summary>
     public string Folder { get; }
     public string Home { get; }
+    /// <summary>What this app reads of the process: its own instance folder and the sandbox's home folder (WOR-0509).</summary>
+    public AppEnvironment Env { get; }
+    /// <summary>What the app is started with: <see cref="Env"/> and <see cref="Readings"/>.</summary>
+    public DesktopSeams Services
+    {
+        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, Env, Readings);
+        set => _services = value;
+    }
+    DesktopSeams? _services;
 
     /// <summary>What the app reads of the machine: plenty of disk and a low commit charge (WOR-0498), unless a test sets its own,
     /// so the real drive running low or busy never holds an agent. The environment is the real one: a test that asks where
@@ -68,6 +77,7 @@ public sealed class DargApp : IDisposable
         Directory.CreateDirectory(Folder);
         _profile = new TestProfile(name, Folder);
         Home = Directory.CreateDirectory(Path.Combine(Folder, "home")).FullName;
+        Env = new AppEnvironment(Home);
         // where settings.json, profiles.md and the shared flows live (PER-0001), there to write into before Start
         Directory.CreateDirectory(SyncedFolder.Path(Home));
         ClaudeLog = Path.Combine(Folder, "fake-claude.jsonl");
@@ -236,7 +246,7 @@ public sealed class DargApp : IDisposable
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Be();
-        Sandbox.Check();
+        Sandbox.Check(Home);
         if (!OldInstanceJson) ProjectData.MoveSettings(Home);
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         // the shared usage meter outlives a test: it starts empty, as a new process does, and reads this instance's usage.json
@@ -245,19 +255,18 @@ public sealed class DargApp : IDisposable
         ModelProfiles.PickCache.Clear();
         // and so does the theme: this instance's saved one (Dark unless it saved another), not whichever an earlier test
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
-        ThemeManager.ApplySaved();
-        _window = new MainWindow(new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, new Darg.Core.Platform.Adapters.SystemEnvironment(), Readings)) { Width = 1400, Height = 900 };
+        ThemeManager.ApplySaved(Home);
+        _window = new MainWindow(Services) { Width = 1400, Height = 900 };
         _window.Show();
         await Settle();
         _profile.Started(clock.Elapsed.TotalMilliseconds);
     }
 
-    /// <summary>Make this the instance the process is (DARG_HOME) and the log fake claude writes to (FAKE_LOG), as Start does.
-    /// A test with two apps open at once (TwoMachinesTests: the PC and the Mac) calls it before each one acts, since what
-    /// is read or started then (a machine's id, an agent's process) takes the instance from these.</summary>
+    /// <summary>Make this the app whose agent processes log to FAKE_LOG, as Start does. A test with two apps open at once
+    /// (TwoMachinesTests: the PC and the Mac) calls it before each one acts, since the agent process started then takes its log
+    /// from it (the instance is each app's own <see cref="Env"/>, no longer the process's DARG_HOME).</summary>
     public void Be()
     {
-        Environment.SetEnvironmentVariable("DARG_HOME", Home);
         Environment.SetEnvironmentVariable("FAKE_LOG", ClaudeLog);
     }
 

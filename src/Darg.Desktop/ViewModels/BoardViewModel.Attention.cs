@@ -11,7 +11,7 @@ public partial class BoardViewModel
 {
     /// <summary>The root's: what is new, kept per project.</summary>
     NewInAttention? _fresh;
-    NewInAttention Fresh => Root._fresh ??= NewInAttention.Load(_project.Id, FileStore);
+    NewInAttention Fresh => Root._fresh ??= NewInAttention.Load(_project.Id, FileStore, instanceFolder: Services.InstanceFolder);
 
     /// <summary>Set by the project: whether the Board section is on screen, in the project showing, in a window the person
     /// is at. Only then does a board showing count as seen.</summary>

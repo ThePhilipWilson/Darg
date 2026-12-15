@@ -20,12 +20,8 @@ namespace Darg.Core.Agents;
 /// is kept, as "thinking", since when thinking began is all the summary reads from them.</summary>
 public sealed class AgentTimings
 {
-    /// <summary>Where lines go: agents.log in the instance folder, read on every line (a test changes DARG_HOME); null: nowhere.</summary>
-    public static Func<string?> LogFile { get; set; } = () =>
-    {
-        try { return Path.Combine(InstanceConfig.Folder(), "agents.log"); }
-        catch (Exception) { return null; }
-    };
+    /// <summary>Where lines go: agents.log in the instance folder, set by the app from its instance folder (WOR-0509); null: nowhere.</summary>
+    public static Func<string?> LogFile { get; set; } = () => null;
 
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly object _lock = new();

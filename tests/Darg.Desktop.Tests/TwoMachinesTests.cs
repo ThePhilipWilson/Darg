@@ -106,8 +106,8 @@ public class TwoMachinesTests
         using var _mac = mac;
         var pcStore = AgentStore.Folder("proj", pc.Home);
         var macStore = AgentStore.Folder("proj", mac.Home);
-        var pcHere = Machines.This(pc.Home);
-        var macHere = Machines.This(mac.Home);
+        var pcHere = Machines.This(pc.Env, pc.Home);
+        var macHere = Machines.This(mac.Env, mac.Home);
         Assert.NotEqual(pcHere.Id, macHere.Id);
 
         // the PC: a turn under way, marked as running there
@@ -160,7 +160,7 @@ public class TwoMachinesTests
         var picture = onMac.Items.OfType<ToolItem>().Single(t => t.Name == Screenshot).Gallery.Single().File;
         Assert.True(AgentPictures.Under(picture, Path.Combine(mac.Repo, ".darg", "agents", id, "previews")), $"the preview from the Mac's own .darg: {picture}");
         Assert.Equal(Png, File.ReadAllBytes(picture));
-        Assert.False(File.Exists(SessionCarry.ConversationFile(SessionCarry.Projects, mac.Repo, session)), "Claude on the Mac hasn't got the conversation yet");
+        Assert.False(File.Exists(SessionCarry.ConversationFile(SessionCarry.Projects(mac.Env), mac.Repo, session)), "Claude on the Mac hasn't got the conversation yet");
         Assert.True(File.Exists(kept), "the conversation came over with .darg");
         var keptLength = new FileInfo(kept).Length;
 
@@ -254,7 +254,7 @@ public class TwoMachinesTests
         Assert.Contains(onMac.Items, i => i is NoteItem n && n.Text.StartsWith("Couldn't resume: ", StringComparison.Ordinal));
         var record = Saved(macStore, id)!;
         Assert.Equal(onMac.SessionId, record.SessionId);
-        Assert.Equal(Machines.This(mac.Home).Id, record.Machine?.Id);
+        Assert.Equal(Machines.This(mac.Env, mac.Home).Id, record.Machine?.Id);
         Assert.Equal("", pc.Crashes());
         Assert.Equal("", mac.Crashes());
     }

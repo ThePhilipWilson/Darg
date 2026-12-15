@@ -29,7 +29,7 @@ public class ContextFilesTests
             File.WriteAllText(Path.Combine(memory, "MEMORY.md"), "index");
             var project = new ProjectConfig { Id = "p", Name = "P", Repos = [repo] };
 
-            var items = ContextFiles.List(project, DiskFileStore.Instance, home, Path.Combine(root, "inst"));
+            var items = ContextFiles.List(project, DiskFileStore.Instance, home, Path.Combine(root, "inst"), new McpServers.Sources(home, Path.Combine(home, ".claude.json")));
 
             Assert.Equal("User: CLAUDE.md", items[0].Name);
             Assert.Contains(items, i => i.Group == ContextFiles.InstructionsGroup && i.Name == "repo: CLAUDE.md");

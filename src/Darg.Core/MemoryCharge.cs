@@ -17,7 +17,7 @@ public static class MemoryCharge
     /// <summary>The percent above which new agents wait; 0 means never.</summary>
     public static int HoldAbovePercent
     {
-        get => _hold ??= Math.Clamp(AppSettings.Load().MemoryHoldPercent, 0, 100);
+        get => _hold ?? DefaultPercent; // the app loads the setting as it starts (Load)
         set => _hold = value;
     }
 
@@ -25,7 +25,7 @@ public static class MemoryCharge
     public static void Load(AppSettings settings) => _hold = Math.Clamp(settings.MemoryHoldPercent, 0, 100);
 
     /// <summary>Set it and save it to settings.json; null when saved, else why not (it holds for this run all the same).</summary>
-    public static string? Set(int percent, string? instanceFolder = null)
+    public static string? Set(int percent, string instanceFolder)
     {
         percent = Math.Clamp(percent, 0, 100);
         HoldAbovePercent = percent;

@@ -77,7 +77,7 @@ public partial class MainViewModel
     /// agents on its cards. What they read from disk (every board's card files, the card's text, its reports) is read on a
     /// pool thread (WOR-0340: cards, called 54 times in one log, read every board on the UI thread, which held it 86 s
     /// while the disk was busy).</summary>
-    sealed record CardsContext(string Id, string Name, string Boards, IReadOnlyList<CardAgent> Agents, IFileStore Files)
+    sealed record CardsContext(string Id, string Name, string Boards, IReadOnlyList<CardAgent> Agents, IFileStore Files, string InstanceFolder)
     {
         public List<CardAgent> On(string cardId) => Agents.Where(x => string.Equals(x.CardId, cardId, StringComparison.OrdinalIgnoreCase)).ToList();
     }
@@ -88,7 +88,7 @@ public partial class MainViewModel
         if (p.Config.Boards is null) throw new ApiError($"{p.Name} has no boards.");
         var agents = (p.Agents?.Agents ?? []).Where(x => !string.IsNullOrEmpty(x.CardId))
             .Select(x => new CardAgent(x.Id, x.CardId, x.StateText, x.Purpose, x.IsLiveOnCard, x.Name, x.Activity, x.Open, x.Flow?.Status)).ToList();
-        return new CardsContext(p.Config.Id, p.Name, p.Config.Boards, agents, Files);
+        return new CardsContext(p.Config.Id, p.Name, p.Config.Boards, agents, Files, Services.InstanceFolder);
     }
 
     /// <summary>A card command: its context on the UI thread, then <paramref name="run"/> on a pool thread.</summary>
@@ -166,7 +166,7 @@ public partial class MainViewModel
             }).ToArray()),
         } : null;
         row["qaNotes"] = CardIndex.QaNotesOf(text);
-        row["reports"] = new JsonArray(CardIndex.ReportsFor(p.Files, ReportStore.FolderFor(p.Id), c.Card.Id).Select(r => (JsonNode?)new JsonObject
+        row["reports"] = new JsonArray(CardIndex.ReportsFor(p.Files, ReportStore.FolderFor(p.Id, p.InstanceFolder), c.Card.Id).Select(r => (JsonNode?)new JsonObject
         {
             ["file"] = r.File, ["title"] = r.Title, ["date"] = r.Date, ["kind"] = r.Kind.ToString().ToLowerInvariant(),
             ["decision"] = r.Decision.Length > 0 ? r.Decision : null, ["agent"] = r.Agent.Length > 0 ? r.Agent : null,

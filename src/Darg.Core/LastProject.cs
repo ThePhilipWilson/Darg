@@ -24,17 +24,17 @@ public sealed record LastOpen(
 /// applied while the app runs.</summary>
 public static class LastProject
 {
-    public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "last-project");
+    public static string FilePath(string instanceFolder) => Path.Combine(instanceFolder, "last-project");
 
     /// <summary>The synced file's name in <see cref="SyncedFolder"/>.</summary>
     public const string SyncedName = "last-open.json";
 
-    public static string SyncedPath(string? instanceFolder = null) => SyncedFolder.File(SyncedName, instanceFolder);
+    public static string SyncedPath(string instanceFolder) => SyncedFolder.File(SyncedName, instanceFolder);
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>This machine's last place, timed by the file's last write; null when there is none or it can't be read.</summary>
-    public static LastOpen? ReadHere(string? instanceFolder = null)
+    public static LastOpen? ReadHere(string instanceFolder)
     {
         try
         {
@@ -50,7 +50,7 @@ public static class LastProject
     }
 
     /// <summary>The synced file's place; null when there is none, it can't be read or names no project.</summary>
-    public static LastOpen? ReadSynced(string? instanceFolder = null)
+    public static LastOpen? ReadSynced(string instanceFolder)
     {
         try
         {
@@ -63,7 +63,7 @@ public static class LastProject
     }
 
     /// <summary>The newer of this machine's place and the synced one (the synced one on a tie); null with neither.</summary>
-    public static LastOpen? Newest(string? instanceFolder = null)
+    public static LastOpen? Newest(string instanceFolder)
     {
         var here = ReadHere(instanceFolder);
         var synced = ReadSynced(instanceFolder);
@@ -73,15 +73,15 @@ public static class LastProject
     }
 
     /// <summary>The project id of <see cref="Newest"/>, or null.</summary>
-    public static string? Read(string? instanceFolder = null) => Newest(instanceFolder)?.Project;
+    public static string? Read(string instanceFolder) => Newest(instanceFolder)?.Project;
 
     /// <summary>Notes this machine's project, with no section.</summary>
-    public static void Write(string? projectId, string? instanceFolder = null) => WritePlace(projectId, null, instanceFolder);
+    public static void Write(string? projectId, string instanceFolder) => WritePlace(projectId, null, instanceFolder);
 
     /// <summary>Notes this machine's place. The file's write time is when the person got there, so a place the file
     /// already holds is stamped now too: else coming back to it after a start opened the other machine's place would leave
     /// this one looking older than it is.</summary>
-    public static void WritePlace(string? projectId, string? section, string? instanceFolder = null)
+    public static void WritePlace(string? projectId, string? section, string instanceFolder)
     {
         if (string.IsNullOrWhiteSpace(projectId)) return;
         try
@@ -97,7 +97,7 @@ public static class LastProject
     }
 
     /// <summary>Writes the synced file. False when it couldn't be written.</summary>
-    public static bool WriteSynced(LastOpen place, string? instanceFolder = null)
+    public static bool WriteSynced(LastOpen place, string instanceFolder)
     {
         try
         {
@@ -114,7 +114,7 @@ public static class LastProject
 
     /// <summary>The project among <paramref name="projects"/> that was on screen last (<see cref="Newest"/>; ids compare
     /// ignoring case), else the first one; null when there are none.</summary>
-    public static T? Pick<T>(IReadOnlyList<T> projects, Func<T, string> id, string? instanceFolder = null) where T : class =>
+    public static T? Pick<T>(IReadOnlyList<T> projects, Func<T, string> id, string instanceFolder) where T : class =>
         Find(projects, id, Read(instanceFolder)) ?? projects.FirstOrDefault();
 
     /// <summary>The project with this id (ignoring case), or null.</summary>
@@ -130,7 +130,7 @@ public sealed class LastOpenSaver : IDisposable
 {
     public static readonly TimeSpan DefaultEvery = TimeSpan.FromSeconds(30);
 
-    readonly string? _instance;
+    readonly string _instance;
     readonly string _machine;
     readonly object _lock = new();
     readonly Timer _timer;
@@ -145,10 +145,10 @@ public sealed class LastOpenSaver : IDisposable
     public int Writes { get; private set; }
 
     /// <param name="startedOn">Where the app opened: not a change, so not written until the person moves.</param>
-    public LastOpenSaver(LastOpen? startedOn, string? instanceFolder = null, TimeSpan? every = null)
+    public LastOpenSaver(LastOpen? startedOn, string instanceFolder, string machineName, TimeSpan? every = null)
     {
         _instance = instanceFolder;
-        _machine = Machines.This(instanceFolder).Name;
+        _machine = machineName;
         _written = startedOn;
         Every = every ?? DefaultEvery;
         _timer = new Timer(_ => WriteWaiting());

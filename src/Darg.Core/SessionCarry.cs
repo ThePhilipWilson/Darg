@@ -16,7 +16,7 @@ public static class SessionCarry
     public const string FolderName = "session";
 
     /// <summary>Where Claude Code keeps its conversations on this machine.</summary>
-    public static string Projects => Path.Combine(UserHome.ClaudeConfig, "projects");
+    public static string Projects(IEnvironment env) => Path.Combine(UserHome.ClaudeConfig(env), "projects");
 
     /// <summary>An agent's <c>session/</c>, given its own folder (<see cref="AgentStore.AgentFolder"/>).</summary>
     public static string SessionFolder(string agentFolder) => Path.Combine(agentFolder, FolderName);

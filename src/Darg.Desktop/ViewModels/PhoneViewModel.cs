@@ -28,9 +28,12 @@ public static class RemoteHost
     /// than through DARG_REMOTE_PORT, since one of them clears every DARG_ variable mid-run.</summary>
     public static int? PortOverride { get; set; }
 
-    static int Port() => PortOverride ?? (int.TryParse(Environment.GetEnvironmentVariable("DARG_REMOTE_PORT"), out var p) ? p : RemoteAccess.PreferredPort);
+        /// <summary>What the app reads of the process and the machine: set as the app starts (the host is the app's one).</summary>
+    public static DesktopSeams? Services { get; set; }
 
-    public static RemoteDevices Devices => _server?.Devices ?? new RemoteDevices(InstanceConfig.Folder());
+    static int Port() => PortOverride ?? (int.TryParse(Services?.Environment.Variable("DARG_REMOTE_PORT"), out var p) ? p : RemoteAccess.PreferredPort);
+
+    public static RemoteDevices Devices => _server?.Devices ?? new RemoteDevices(Services!.InstanceFolder);
 
     /// <summary>The server, started if it isn't (null when not allowed or it failed: see <see cref="Error"/>).</summary>
     public static RemoteServer? Ensure()
@@ -39,7 +42,7 @@ public static class RemoteHost
         if (Api is null || !Allowed) return null;
         try
         {
-            _server = RemoteServer.Start(Api, port: Port(), loopbackOnly: PortOverride is not null);
+            _server = RemoteServer.Start(Api, () => Services!.InstanceFolder, port: Port(), loopbackOnly: PortOverride is not null);
             _server.Pairing.Changed += () => Changed?.Invoke();
             _server.Paired += _ => Changed?.Invoke();
             Error = null;

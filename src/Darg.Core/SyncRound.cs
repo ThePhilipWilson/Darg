@@ -7,7 +7,7 @@ namespace Darg.Core.Sync;
 /// remote it goes to (null: none, so the round only commits; the <c>.darg</c> feature's <c>DargRemote</c> picks it, never
 /// this), the machine committing, and the GitHub account an HTTPS remote signs in as. <see cref="On"/> false (the project's
 /// switch in Setup) makes the round do nothing but say so.</summary>
-public sealed record SyncRequest(string Folder, string Branch = "darg", string? Remote = null, MachineMark? Machine = null, string? Account = null)
+public sealed record SyncRequest(string Folder, MachineMark Machine, string Branch = "darg", string? Remote = null, string? Account = null)
 {
     public bool On { get; init; } = true;
 
@@ -97,7 +97,7 @@ public sealed class SyncRound
     {
         if (!r.On) return Done(SyncState.Off("sync is switched off for this project"));
         if (!DiskProjectData.IsSynced(r.Folder)) return Done(SyncState.Off("this folder isn't on its own branch yet"));
-        var machine = r.Machine ?? Machines.This();
+        var machine = r.Machine;
 
         SyncResult result;
         using (var held = SyncLock.Take(r.Folder, r.LockWait, r.TakeOverAfter, cancel: r.Cancel))

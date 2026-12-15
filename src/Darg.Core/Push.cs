@@ -35,10 +35,10 @@ public static class NtfySettings
         PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File("ntfy.json", instanceFolder);
+    public static string FilePath(string instanceFolder) => SyncedFolder.File("ntfy.json", instanceFolder);
 
     /// <summary>The saved settings, or null when off, missing or unreadable.</summary>
-    public static PushConfig? Load(string? instanceFolder = null)
+    public static PushConfig? Load(string instanceFolder)
     {
         try
         {
@@ -50,7 +50,7 @@ public static class NtfySettings
     }
 
     /// <summary>Writes the settings, or deletes the file for null / no topic.</summary>
-    public static void Save(PushConfig? config, string? instanceFolder = null)
+    public static void Save(PushConfig? config, string instanceFolder)
     {
         var path = FilePath(instanceFolder);
         if (config is not { On: true }) { if (File.Exists(path)) File.Delete(path); return; }
@@ -98,9 +98,9 @@ public sealed class PushStore
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    public PushStore(string? instanceFolder = null)
+    public PushStore(string instanceFolder)
     {
-        _file = Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "push.json");
+        _file = Path.Combine(instanceFolder, "push.json");
         try { _state = File.Exists(_file) ? JsonSerializer.Deserialize<State>(File.ReadAllText(_file), Json) ?? new() : new(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { _state = new(); }
     }

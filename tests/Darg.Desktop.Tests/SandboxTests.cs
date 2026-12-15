@@ -22,8 +22,8 @@ public class SandboxTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        Assert.StartsWith(Path.GetFullPath(Sandbox.Root), Path.GetFullPath(UserHome.Folder), StringComparison.OrdinalIgnoreCase);
-        Assert.Null(WorkTimer.FromConfig()); // what the header's UsageViewModel reads: null hides "today"
+        Assert.StartsWith(Path.GetFullPath(Sandbox.Root), Path.GetFullPath(Sandbox.UserFolder), StringComparison.OrdinalIgnoreCase);
+        Assert.Null(WorkTimer.FromConfig(home: app.Env.UserProfileFolder)); // what the header's UsageViewModel reads: null hides "today"
         await DargApp.Settle(500);
         Assert.Equal("", app.Main.Usage.Today);
     }
@@ -64,24 +64,25 @@ public class SandboxTests
     [AvaloniaFact]
     public void A_log_outside_the_sandbox_refuses_the_test()
     {
+        var home = Path.Combine(Sandbox.RunFolder, "_app");
         var stalls = StallWatch.Shared.LogFile;
         var perf = PerfLog.Shared.LogFile;
         var real = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Darg", "home");
         try
         {
             StallWatch.Shared.LogFile = Path.Combine(real, "stalls.log");
-            Assert.Contains("stalls.log, outside", Assert.Throws<InvalidOperationException>(Sandbox.Check).Message);
+            Assert.Contains("stalls.log, outside", Assert.Throws<InvalidOperationException>(() => Sandbox.Check(home)).Message);
             StallWatch.Shared.LogFile = stalls;
             PerfLog.Shared.LogFile = Path.Combine(real, "perf.log");
-            Assert.Contains("perf.log, outside", Assert.Throws<InvalidOperationException>(Sandbox.Check).Message);
+            Assert.Contains("perf.log, outside", Assert.Throws<InvalidOperationException>(() => Sandbox.Check(home)).Message);
             PerfLog.Shared.LogFile = null;
-            Assert.Contains("(nowhere set)", Assert.Throws<InvalidOperationException>(Sandbox.Check).Message);
+            Assert.Contains("(nowhere set)", Assert.Throws<InvalidOperationException>(() => Sandbox.Check(home)).Message);
             // a folder that only starts with the run folder's name is outside it too
             PerfLog.Shared.LogFile = Sandbox.RunFolder.TrimEnd(Path.DirectorySeparatorChar) + "x" + Path.DirectorySeparatorChar + "perf.log";
-            Assert.Throws<InvalidOperationException>(Sandbox.Check);
+            Assert.Throws<InvalidOperationException>(() => Sandbox.Check(home));
         }
         finally { StallWatch.Shared.LogFile = stalls; PerfLog.Shared.LogFile = perf; }
-        Sandbox.Check();
+        Sandbox.Check(home);
     }
 
     [AvaloniaFact]

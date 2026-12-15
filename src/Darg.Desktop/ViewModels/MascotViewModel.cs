@@ -17,32 +17,33 @@ namespace Darg.Desktop.ViewModels;
 /// chat starts another, and the list switches back to an old one (resuming its session). Each chat
 /// belongs to the project it was started in and lists only there, like a project's own agents;
 /// switching project tabs switches Bench to that project's chat, leaving the other one running.</summary>
-public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell, IFileStore fileStore, IFileWatch? files = null) : ObservableObject, IPictureTarget
+public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShellOpen shell, IFileStore fileStore, DesktopSeams services, IFileWatch? files = null) : ObservableObject, IPictureTarget
 {
+    internal DesktopSeams Services { get; } = services;
     static readonly ObservableCollection<TranscriptItem> Nothing = [];
     /// <summary>The instance's projects (updated when Setup saves; a session already running keeps what it was given).</summary>
     public IReadOnlyList<ProjectConfig> Projects
     {
         get => _projects;
-        set { _projects = value; _stores = KeepStores(value); PlanSpare(); if (_watching) WatchChats(); } // the briefing lists them: a spare started before is stale
+        set { _projects = value; _stores = KeepStores(value, Services.InstanceFolder, Services.Home); PlanSpare(); if (_watching) WatchChats(); } // the briefing lists them: a spare started before is stale
     }
     IReadOnlyList<ProjectConfig> _projects = projects;
     /// <summary>Each project's chats folder (key "" for none), worked out once per project list (WOR-0361): <see cref="AgentStore.ChatsFolder"/>
     /// reads instance.json's stamp and every repo's folder, which every chat's save asked for on the UI thread. Filled on the
     /// pool as the list is set; a folder asked for before that is worked out there and then, once.</summary>
-    ChatStores _stores = KeepStores(projects);
+    ChatStores _stores = KeepStores(projects, services.InstanceFolder, services.Home);
 
-    sealed class ChatStores(string instance)
+    sealed class ChatStores(string instance, string home)
     {
         readonly ConcurrentDictionary<string, string> _byProject = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Chats of no project: a plain path under the instance, no file read.</summary>
-        public string None { get; } = AgentStore.ChatsFolder(null, instance);
-        public string Of(string project) => _byProject.GetOrAdd(project, p => AgentStore.ChatsFolder(p, instance));
+        public string None { get; } = AgentStore.ChatsFolder(null, instance, home);
+        public string Of(string project) => _byProject.GetOrAdd(project, p => AgentStore.ChatsFolder(p, instance, home));
     }
 
-    static ChatStores KeepStores(IReadOnlyList<ProjectConfig> list)
+    static ChatStores KeepStores(IReadOnlyList<ProjectConfig> list, string instance, string home)
     {
-        var stores = new ChatStores(InstanceConfig.Folder()); // the instance as the list is set, not whichever a later call sees
+        var stores = new ChatStores(instance, home); // the instance as the list is set, not whichever a later call sees
         var ids = list.Select(p => p.Id).ToList();
         _ = Task.Run(() =>
         {
@@ -93,7 +94,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     /// <summary>The saved chats, newest first: every project's, or one project's and those of none.</summary>
     public List<AgentRecord> Saved(string? project = null) =>
-        AgentStore.ListAll(project is null ? Folders() : [StoreOf(project), AgentStore.ChatsFolder(null)]);
+        AgentStore.ListAll(project is null ? Folders() : [StoreOf(project), AgentStore.ChatsFolder(null, Services.InstanceFolder, Services.Home)]);
 
     /// <summary>Tidy the saved chats at start-up. Chats with no real title yet (older ones were "Bench" or a
     /// cut-off first message) get one. Chats from before chats had a project get the one whose name they
@@ -195,7 +196,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         // finishing a turn count as live
         var held = _phone.Values.Concat(_finishing).ToHashSet();
         var listed = Live().Where(a => !a.Gone).Select(a => held.Contains(a) ? a.Listed() with { Live = true } : a.Listed());
-        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt, Machines.This());
+        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder));
         // a file that's there but wouldn't read (a pull writing it now) isn't gone: its write brings another read
         foreach (var id in changes.Removed.Where(id => !read.ByFolder.Keys.Any(f => File.Exists(AgentStore.PathOf(f, id)))))
         {
@@ -208,7 +209,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         {
             var old = Live().FirstOrDefault(a => a.Id == r.Id);
             if (old is null) continue;
-            var fresh = Wire(new AgentViewModel(r, StoreOf(r.Project), fileStore) { Compose = old.Compose });
+            var fresh = Wire(new AgentViewModel(Services, r, StoreOf(r.Project), fileStore) { Compose = old.Compose });
             fresh.ArrivedFromDisk();
             old.Gone = true; // the old copy never saves over the new one
             old.End();
@@ -219,7 +220,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             if (changes.TakenOver.Contains(r)) fresh.NoteTakenOver();
             ChatReloaded?.Invoke(fresh);
         }
-        var shown = new[] { StoreOf(ProjectId), AgentStore.ChatsFolder(null) }.Distinct(StringComparer.OrdinalIgnoreCase)
+        var shown = new[] { StoreOf(ProjectId), AgentStore.ChatsFolder(null, Services.InstanceFolder, Services.Home) }.Distinct(StringComparer.OrdinalIgnoreCase)
             .SelectMany(f => read.ByFolder.TryGetValue(f, out var l) ? l : []);
         ShowChats(shown.GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).Where(r => Mine(r.Project)));
     }
@@ -267,7 +268,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     public void SaveAll() { foreach (var a in Live()) a.Save(); }
 
     /// <summary>A saved chat as an agent: the live one if it's already open somewhere (an untagged chat lists in every project).</summary>
-    AgentViewModel Load(AgentRecord r) => Live().FirstOrDefault(a => a.Id == r.Id) ?? Wire(new AgentViewModel(r, StoreOf(r.Project), fileStore));
+    AgentViewModel Load(AgentRecord r) => Live().FirstOrDefault(a => a.Id == r.Id) ?? Wire(new AgentViewModel(Services, r, StoreOf(r.Project), fileStore));
 
     /// <summary>The chats running or open now: the one on screen, each other project's, and those finishing a turn.</summary>
     public IEnumerable<AgentViewModel> Live() => _open.Values.Append(Agent).Concat(_finishing).Concat(_phone.Values).OfType<AgentViewModel>().Distinct();
@@ -335,7 +336,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     ProfilePicking ProfileFor(string text, string? project = null)
     {
         var job = new AgentJob(JobKinds.Fettle, text, Project: project ?? ProjectId);
-        return ModelProfiles.StartPick(job, launcher: Launcher); // off the UI thread, as in AgentsViewModel.Start
+        return ModelProfiles.StartPick(job, () => ModelProfiles.Load(Services.InstanceFolder), launcher: Launcher); // off the UI thread, as in AgentsViewModel.Start
     }
 
     /// <summary>What starts Fettle's claude (WOR-0492); null: the real one.</summary>
@@ -359,13 +360,13 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     /// <summary>A chat's MCP flags (WOR-0208): the servers ticked for its project, read from instance.json as it starts
     /// (the Context page saves there; Projects may be an older copy); none for a chat of no project.</summary>
-    static Func<IReadOnlyList<string>> McpFor(string? projectId) => () =>
+    Func<IReadOnlyList<string>> McpFor(string? projectId) => () =>
     {
         ProjectConfig? project = null;
         if (projectId is not null)
-            try { project = InstanceConfig.Load().Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
+            try { project = InstanceConfig.Load(folder: Services.InstanceFolder).Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
             catch (Exception) { } // unreadable: no servers rather than no chat
-        return McpServers.LaunchArgs(project);
+        return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment));
     };
 
     string WithContext(string text)
@@ -419,9 +420,9 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         if (Busy) return false;
         Fresh();
-        var home = InstanceConfig.Folder();
+        var home = InstanceConfig.Folder(env: Services.Environment);
         Directory.CreateDirectory(home);
-        Agent = Wire(new AgentViewModel(fileStore, home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+        Agent = Wire(new AgentViewModel(Services, fileStore, home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
         Agent.Save();
         ListChats();
         Open = true;
@@ -441,7 +442,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         try
         {
-            var folder = Path.Combine(InstanceConfig.Folder(), "shots");
+            var folder = Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots");
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, $"fettle-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png").Replace('\\', '/');
             save(path);
@@ -466,7 +467,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     PictureAttachments MakePictures()
     {
         // a pasted picture goes with the chat open (AGE-0004), else into the instance's shots folder, where Fettle works
-        var p = new PictureAttachments(() => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now, fileStore),
+        var p = new PictureAttachments(() => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, fileStore),
             why => AttachNote = why);
         p.Changed += () => { AttachNote = null; OnPropertyChanged(nameof(HasAttachments)); };
         return p;
@@ -491,10 +492,10 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         // no session to carry on (never began, or saved without one): a new chat, not a message into the void (WOR-0133)
         if (Agent is null || (Agent.State is AgentState.Exited or AgentState.Saved && Agent.SessionId is null))
         {
-            var home = InstanceConfig.Folder();
+            var home = InstanceConfig.Folder(env: Services.Environment);
             Directory.CreateDirectory(home);
             // a quick title from the words now, a better one from Haiku a few seconds later
-            Agent = Wire(new AgentViewModel(fileStore, home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
+            Agent = Wire(new AgentViewModel(Services, fileStore, home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
             ListChats();
             _ = Retitle(Agent.Id, words); // titled by its words, not its pictures' paths
@@ -515,9 +516,9 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (chat is { NeedsYou: true }) throw new ApiError($"Fettle is waiting on an answer in \"{chat.Name}\"; answer it with fettle-answer.");
         if (chat is null || (chat.State is AgentState.Exited or AgentState.Saved && chat.SessionId is null))
         {
-            var home = InstanceConfig.Folder();
+            var home = InstanceConfig.Folder(env: Services.Environment);
             Directory.CreateDirectory(home);
-            chat = Wire(new AgentViewModel(fileStore, home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
+            chat = Wire(new AgentViewModel(Services, fileStore, home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
                 { StoreFolder = StoreOf(projectId), Project = projectId });
             chat.Save();
             _ = Retitle(chat.Id, text);
@@ -549,7 +550,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         foreach (var d in dirs) { yield return "--add-dir"; yield return d; }
         // WOR-0138: the briefing, with the whole command list, is far past what a .cmd shim's command line takes
         // (8191 characters), so it goes in a file; claude reads it whole
-        var file = Path.Combine(InstanceConfig.Folder(), "fettle-briefing.md");
+        var file = Path.Combine(InstanceConfig.Folder(env: Services.Environment), "fettle-briefing.md");
         WriteBriefing(file, Briefing());
         yield return "--append-system-prompt-file";
         yield return file;
@@ -622,7 +623,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         // reading profiles.md and instance.json and writing the briefing and MCP files, and the process start: off the UI thread
         Task.Run<(string? Key, SpareSession? Made)>(() =>
         {
-            var home = InstanceConfig.Folder();
+            var home = InstanceConfig.Folder(env: Services.Environment);
             Directory.CreateDirectory(home);
             var args = SpareArgs(project, home);
             var key = args is null ? null : SpareSession.KeyFor(home, args, api);
@@ -648,16 +649,16 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     /// depends on what is asked (Haiku picks), so no spare could match.</summary>
     List<string>? SpareArgs(string? project, string home)
     {
-        if (!ModelProfiles.PickWithoutText(ModelProfiles.Load(), new AgentJob(JobKinds.Fettle, "", Project: project), out var pick)) return null;
+        if (!ModelProfiles.PickWithoutText(ModelProfiles.Load(instanceFolder: Services.InstanceFolder), new AgentJob(JobKinds.Fettle, "", Project: project), out var pick)) return null;
         string? model = pick is null || pick.Profile.Model == AgentChoices.Default ? null : pick.Profile.Model;
         string? effort = pick is null || pick.Profile.Effort == AgentChoices.Default ? null : pick.Profile.Effort;
-        var (runModel, runEffort) = TokenSaver.Running(model, effort, AgentChoices.DefaultModel(home));
+        var (runModel, runEffort) = TokenSaver.Running(model, effort, AgentChoices.DefaultModel(home, env: Services.Environment));
         List<string> args = [.. Args(), .. AgentChoices.LaunchArgs(runModel, runEffort, AgentChoices.NewAgentMode)];
         if (pick is { Profile.Mcp: false }) args.AddRange(ModelProfiles.NoMcpArgs); // WOR-0467, where Begin puts them
         else
         {
             try { args.AddRange(McpFor(project)()); }
-            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null)); }
+            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment))); }
         }
         if (pick is { Profile.Hooks: false }) args.AddRange(ModelProfiles.NoHooksArgs()); // WOR-0236, where Begin puts them
         return args;

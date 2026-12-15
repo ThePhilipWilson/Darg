@@ -82,10 +82,10 @@ public static class SharedSettings
     /// as it was is taken from its project.json as it is now, so a change the other machine made meanwhile (a pull) isn't
     /// written over with what Setup read before it; what the person changed stands. No file, one that won't read or
     /// another project's: nothing is taken. Returns the keys taken that differed.</summary>
-    public static List<string> TakeUnchanged(ProjectConfig edited, ProjectConfig opened)
+    public static List<string> TakeUnchanged(ProjectConfig edited, ProjectConfig opened, string instanceFolder)
     {
         var disk = new ProjectConfig { Id = edited.Id, Repos = [.. edited.Repos] };
-        if (!ProjectData.ReadSettings(disk)) return [];
+        if (!ProjectData.ReadSettings(disk, instanceFolder)) return [];
         var (was, now, there) = (Shared(opened), Shared(edited), Shared(disk));
         var taken = new List<string>();
         foreach (var key in ProjectData.SharedKeys)

@@ -149,10 +149,10 @@ public sealed class AppSettings
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001), so it travels with the person.</summary>
-    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File("settings.json", instanceFolder);
+    public static string FilePath(string instanceFolder) => SyncedFolder.File("settings.json", instanceFolder);
 
     /// <summary>The saved settings, or the defaults when there are none or the file can't be read.</summary>
-    public static AppSettings Load(string? instanceFolder = null)
+    public static AppSettings Load(string instanceFolder)
     {
         try
         {
@@ -163,7 +163,7 @@ public sealed class AppSettings
     }
 
     /// <summary>Saves; null when it worked, else why not.</summary>
-    public string? Save(string? instanceFolder = null)
+    public string? Save(string instanceFolder)
     {
         try
         {

@@ -38,13 +38,13 @@ public static class Machines
 
     /// <summary>This machine: the id kept in <paramref name="instanceFolder"/> (the instance's own folder if not given), made
     /// once and read after that, with its name and operating system.</summary>
-    public static MachineMark This(string? instanceFolder = null)
+    public static MachineMark This(IEnvironment env, string instanceFolder)
     {
-        var folder = Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder());
-        return Known.GetOrAdd(folder, f => new MachineMark(IdIn(f), Environment.MachineName, Os));
+        var folder = Path.GetFullPath(instanceFolder);
+        return Known.GetOrAdd(folder, f => new MachineMark(IdIn(f, env.MachineName), env.MachineName, Os));
     }
 
-    static string IdIn(string folder)
+    static string IdIn(string folder, string machineName)
     {
         var file = Path.Combine(folder, FileName);
         try
@@ -57,7 +57,7 @@ public static class Machines
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return "unsaved-" + Environment.MachineName; // the folder can't be written: stable for this name at least
+            return "unsaved-" + machineName; // the folder can't be written: stable for this name at least
         }
     }
 

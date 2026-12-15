@@ -29,9 +29,8 @@ public sealed class WorkTimer
     public WorkTimer(string folder, TimeSpan breakAfter) { _folder = folder; _break = breakAfter; }
 
     /// <summary>The timer as claude-code-timer is set up here; null when it isn't installed (no timings folder).</summary>
-    public static WorkTimer? FromConfig(string? home = null)
+    public static WorkTimer? FromConfig(string home)
     {
-        home ??= UserHome.Folder;
         var folder = Path.Combine(home, ".claude", "stats", "timings");
         var breakAfter = DefaultBreak;
         try

@@ -46,8 +46,8 @@ public class DictationTests : IDisposable
         public void Dispose() => stop = true;
     }
 
-    static string Log => File.Exists(Path.Combine(InstanceConfig.Folder(), "dictation.log"))
-        ? File.ReadAllText(Path.Combine(InstanceConfig.Folder(), "dictation.log")) : "";
+    static string LogOf(DargApp app) => File.Exists(Path.Combine(app.Home, "dictation.log"))
+        ? File.ReadAllText(Path.Combine(app.Home, "dictation.log")) : "";
 
     static void NeedModel() => Assert.SkipUnless(File.Exists(Dictation.ModelPath),
         $"the speech model isn't at {Dictation.ModelPath}; click the mic once in Darg to download it");
@@ -80,9 +80,9 @@ public class DictationTests : IDisposable
         await app.Until(() => (box.Text ?? "").Contains("board", StringComparison.OrdinalIgnoreCase), "the phrase typed into the box", 90);
         await source.Played.Task;
 
-        Assert.DoesNotContain("No sound", Log);
-        Assert.Contains("Listening:", Log);
-        Assert.Contains("Typed:", Log);
+        Assert.DoesNotContain("No sound", LogOf(app));
+        Assert.Contains("Listening:", LogOf(app));
+        Assert.Contains("Typed:", LogOf(app));
     }
 
     [AvaloniaFact]
@@ -98,13 +98,13 @@ public class DictationTests : IDisposable
         app.Audio.Source = source;
 
         Click(mic);
-        await app.Until(() => Log.Contains("Listening:"), "dictation listening", 90);
+        await app.Until(() => LogOf(app).Contains("Listening:"), "dictation listening", 90);
         await source.Played.Task;
         Click(mic); // stop: flushes whatever was being heard, which is nothing
         await DargApp.Settle(1500);
 
         Assert.Equal("", box.Text ?? "");
-        Assert.DoesNotContain("Typed:", Log);
+        Assert.DoesNotContain("Typed:", LogOf(app));
     }
 
     [AvaloniaFact]
@@ -121,7 +121,7 @@ public class DictationTests : IDisposable
         app.Audio.Source = source;
 
         Click(mic);
-        await app.Until(() => Log.Contains("Listening:"), "dictation listening", 90);
+        await app.Until(() => LogOf(app).Contains("Listening:"), "dictation listening", 90);
         await source.Played.Task;
         await DargApp.Settle(300);
         Assert.Equal("", box.Text ?? ""); // no pause yet, so nothing has been cut

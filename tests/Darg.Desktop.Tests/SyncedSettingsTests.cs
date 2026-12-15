@@ -34,7 +34,7 @@ public class SyncedSettingsTests
             Assert.Contains("\"optimiseTokens\": false", File.ReadAllText(Path.Combine(synced, "settings.json")));
 
             // the theme: the one the app applies as it starts, and the one a switch saves
-            ThemeManager.ApplySaved();
+            ThemeManager.ApplySaved(app.Home);
             Assert.Same(Themes.Girlypop, ThemeManager.Current);
             await app.Api("theme", new { theme = "light" });
             Assert.Contains("\"theme\": \"light\"", File.ReadAllText(Path.Combine(synced, "settings.json")));

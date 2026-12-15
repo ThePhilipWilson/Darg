@@ -37,7 +37,7 @@ public class ColumnSortTests
         Assert.Equal("gamma | alpha | beta", Titles(list));
 
         // kept: a fresh read of the file the sort is saved in, and the same order after a reload
-        var kept = ColumnSorts.Load("proj");
+        var kept = ColumnSorts.Load("proj", instanceFolder: app.Home);
         Assert.Equal(new ColumnSort(SortBy.Newest), kept[list.Key]);
         app.Board.Reload();
         Assert.Equal("gamma | alpha | beta", Titles(list));
@@ -57,7 +57,7 @@ public class ColumnSortTests
 
         list.SortManualCommand.Execute(null);
         Assert.Equal("beta | alpha | gamma | delta", Titles(list)); // the drag order comes back
-        Assert.False(ColumnSorts.Load("proj").ContainsKey(list.Key));
+        Assert.False(ColumnSorts.Load("proj", instanceFolder: app.Home).ContainsKey(list.Key));
         Assert.Equal("", app.Crashes());
     }
 
@@ -79,7 +79,7 @@ public class ColumnSortTests
         list.SortByNumberCommand.Execute(null);
 
         Assert.Equal("beta | alpha | gamma", Titles(list));
-        Assert.False(ColumnSorts.Load("proj").ContainsKey(list.Key)); // manual again: the saved order shows
+        Assert.False(ColumnSorts.Load("proj", instanceFolder: app.Home).ContainsKey(list.Key)); // manual again: the saved order shows
         app.Board.Reload();
         Assert.Equal("beta | alpha | gamma", Titles(list));
         Assert.Equal("delta", Titles(progress));

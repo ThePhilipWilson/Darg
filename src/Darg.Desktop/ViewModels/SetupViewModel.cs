@@ -15,12 +15,13 @@ public partial class SetupViewModel : ObservableObject
 {
     public static readonly IReadOnlyList<string> Palette = ["#e0a84a", "#6aa5e8", "#a784e0", "#5fbf7f", "#e06464", "#e07ab8", "#4fc1c1", "#c9c9c9"];
     readonly MainViewModel _main;
+    internal DesktopSeams Services => _main.Services;
 
     public ObservableCollection<ProjectSetup> Projects { get; } = [];
     [ObservableProperty] public partial ProjectSetup? Selected { get; set; }
     [ObservableProperty] public partial string InstanceName { get; set; }
     [ObservableProperty] public partial string Error { get; set; } = "";
-    public string InstanceFile => InstanceConfig.FilePath();
+    public string InstanceFile => InstanceConfig.FilePath(folder: Services.InstanceFolder);
     /// <summary>Asks for a folder (title, folder to start in), null when none is picked: the view's folder picker, a test's
     /// stand-in. Clone (PRO-0008) asks it where a repo goes.</summary>
     public Func<string, string?, Task<string?>>? PickFolder { get; set; }
@@ -53,7 +54,7 @@ public partial class SetupViewModel : ObservableObject
     /// <summary>The "On your other machine" list, worked out again from the projects as they stand here now.</summary>
     internal void RefreshOtherMachine()
     {
-        var listed = SyncedProjects.Read() is { } list
+        var listed = SyncedProjects.Read(instanceFolder: Services.InstanceFolder) is { } list
             ? SyncedProjects.For(list, new InstanceConfig { Projects = Projects.Select(p => p.ToConfig()).ToList() }).Missing : [];
         if (listed.Select(l => l.Id).SequenceEqual(OtherMachine.Select(r => r.Listed.Id))) return;
         foreach (var gone in OtherMachine.Where(r => !listed.Any(l => l.Id == r.Listed.Id)).ToList()) OtherMachine.Remove(gone);
@@ -67,11 +68,11 @@ public partial class SetupViewModel : ObservableObject
     internal async Task<string?> CloneParent(IEnumerable<string> repos, string remote, string what)
     {
         if (CloneLocation.Beside(repos, _main.Files) is { } beside) return beside;
-        if (CloneLocation.Root(_main.Files) is { } root) return root;
+        if (CloneLocation.Root(_main.Files, Services.InstanceFolder) is { } root) return root;
         if (PickFolder is not { } pick) return null;
-        var start = CloneLocation.Suggest(InstanceConfig.Load(), GitHub.ParseRemote(remote)?.Owner, _main.Files);
+        var start = CloneLocation.Suggest(InstanceConfig.Load(folder: Services.InstanceFolder), GitHub.ParseRemote(remote)?.Owner, _main.Files);
         if (await pick($"Pick the folder to clone {what} into (kept as this machine's clone folder)", start) is not { Length: > 0 } picked) return null;
-        CloneLocation.SaveRoot(picked, _main.Files);
+        CloneLocation.SaveRoot(picked, _main.Files, Services.InstanceFolder);
         return picked;
     }
 
@@ -103,11 +104,11 @@ public partial class SetupViewModel : ObservableObject
         if (cloned.Count == 0) { row.Error = failed!; return; }
         try
         {
-            var config = InstanceConfig.Load();
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
             if (!config.Projects.Any(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase)))
                 config.Projects.Add(new ProjectConfig { Id = listed.Id, Name = listed.Name, Color = listed.Color ?? Palette[config.Projects.Count % Palette.Count], GitHub = listed.Account, Repos = cloned });
-            config.Save();
-            SyncedProjects.WriteLater(config);
+            config.Save(folder: Services.InstanceFolder);
+            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name);
             _main.Apply(config, closeSetup: false);
             var added = config.Projects.First(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase));
             _had.Add(added.Id);
@@ -148,7 +149,7 @@ public partial class SetupViewModel : ObservableObject
         }
         try
         {
-            var detected = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(), InstanceConfig.Folder());
+            var detected = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(), InstanceConfig.Folder(env: Services.Environment));
             if (detected.Existing is { } same)
             {
                 Selected = Projects[existing.IndexOf(same)];
@@ -193,14 +194,14 @@ public partial class SetupViewModel : ObservableObject
         }
         // a shared setting left as it was is taken from project.json as it is now, so a pull since Setup opened isn't undone
         foreach (var (setup, c) in Projects.Zip(configs))
-            if (setup.Opened.Id.Length > 0) SharedSettings.TakeUnchanged(c, setup.Opened);
+            if (setup.Opened.Id.Length > 0) SharedSettings.TakeUnchanged(c, setup.Opened, instanceFolder: Services.InstanceFolder);
         var config = new InstanceConfig { Name = InstanceName.Trim().Length > 0 ? InstanceName.Trim() : "home", Projects = configs };
-        try { config.Save(); }
+        try { config.Save(folder: Services.InstanceFolder); }
         catch (Exception e) { Error = $"Couldn't save: {e.Message}"; return; }
         // PER-0003: the synced project list follows: a project removed here only stays on it, one removed everywhere leaves it,
         // and one added here (back) is listed again
         var ids = configs.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        SyncedProjects.WriteLater(config, _everywhere.Where(id => !ids.Contains(id)), ids.Where(id => !_had.Contains(id)));
+        SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name, _everywhere.Where(id => !ids.Contains(id)), ids.Where(id => !_had.Contains(id)));
         _main.Apply(config);
     }
 
@@ -215,11 +216,11 @@ public partial class SetupViewModel : ObservableObject
         if (p.Id.Length == 0) return (false, null);
         try
         {
-            var config = InstanceConfig.Load();
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
             if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Id, StringComparison.OrdinalIgnoreCase)) is not { } saved) return (false, null);
             saved.Repos = repos;
-            config.Save();
-            SyncedProjects.WriteLater(config); // PER-0003: the clone's remote reaches the synced project list
+            config.Save(folder: Services.InstanceFolder);
+            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name); // PER-0003: the clone's remote reaches the synced project list
             _main.Apply(config, closeSetup: false);
             return (true, null);
         }
@@ -352,7 +353,7 @@ public partial class ProjectSetup : ObservableObject
         DefaultFlowText = p.DefaultFlow ?? "";
         _keep = p;
         _file = MissingRepos.FileOf(p);
-        _listed = p.Id.Length > 0 ? SyncedProjects.Read()?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
+        _listed = p.Id.Length > 0 ? SyncedProjects.Read(_setup.Services.InstanceFolder)?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
         FindMissing();
         foreach (var f in Core.Projects.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();

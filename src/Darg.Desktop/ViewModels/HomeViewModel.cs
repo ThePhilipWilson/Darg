@@ -57,7 +57,7 @@ public partial class HomeViewModel : ObservableObject
     {
         _project = project;
         var repos = project.Config.ExistingRepos();
-        Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder();
+        Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder(project.Services.Home);
         if (project.Board is not null) project.Board.Reloaded += () => { if (Shown) Glance(); };
         // agents change state on their own: while Home is on screen, look again every few seconds
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { if (Shown) Glance(); });
@@ -207,7 +207,7 @@ public partial class HomeViewModel : ObservableObject
         if (link.Contains("://", StringComparison.Ordinal) || link.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) { Shell(link); return; }
         if (link.StartsWith('#')) return; // a heading on this page
         string full;
-        try { full = Path.GetFullPath(Path.Combine(ReadmeFolder ?? _project.Config.WorkingFolder(), Uri.UnescapeDataString(link.Split('#')[0]).TrimStart('/', '\\'))); }
+        try { full = Path.GetFullPath(Path.Combine(ReadmeFolder ?? _project.Config.WorkingFolder(_project.Services.Home), Uri.UnescapeDataString(link.Split('#')[0]).TrimStart('/', '\\'))); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException) { Status = $"Can't open {link}"; return; }
         if (!File.Exists(full) && !Directory.Exists(full)) { Status = $"Nothing at {full}"; return; }
         if (full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && _project.Docs?.Show(full) == true)

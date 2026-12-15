@@ -83,8 +83,8 @@ public static class SyncHistory
     static readonly object Gate = new();
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
-        Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "sync-history", ProjectData.Safe(projectId) + ".json");
+    public static string FileFor(string projectId, string instanceFolder) =>
+        Path.Combine(instanceFolder, "sync-history", ProjectData.Safe(projectId) + ".json");
 
     /// <summary>A round's result as an entry. What came in leaves out the conflict record and copies the round wrote here
     /// for the conflicts it met, which "1 conflict met" already says.</summary>
@@ -111,7 +111,7 @@ public static class SyncHistory
     }
 
     /// <summary>The project's rounds, newest first; none when there is no file or it doesn't read.</summary>
-    public static List<SyncHistoryEntry> Read(string projectId, string? instanceFolder = null)
+    public static List<SyncHistoryEntry> Read(string projectId, string instanceFolder)
     {
         var file = FileFor(projectId, instanceFolder);
         lock (Gate)
@@ -129,7 +129,7 @@ public static class SyncHistory
 
     /// <summary>Add a round, keeping the newest <see cref="Keep"/>; one that moved nothing and ended as the newest did is
     /// folded into it (<see cref="SyncHistoryEntry.Folds"/>). Answers the list as written, newest first.</summary>
-    public static List<SyncHistoryEntry> Add(string projectId, SyncHistoryEntry entry, string? instanceFolder = null)
+    public static List<SyncHistoryEntry> Add(string projectId, SyncHistoryEntry entry, string instanceFolder)
     {
         var file = FileFor(projectId, instanceFolder);
         lock (Gate)

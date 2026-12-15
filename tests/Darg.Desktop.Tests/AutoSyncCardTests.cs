@@ -198,7 +198,7 @@ public class AutoSyncCardTests
         sync.Add(new AutoSync.Target("slow", s.Machines.Pc.Darg, DargRemote.Branch, () =>
         {
             release.Wait(TimeSpan.FromMinutes(15));
-            return (SyncRound.Run(new SyncRequest(s.Machines.Pc.Darg, DargRemote.Branch) { On = false }), "");
+            return (SyncRound.Run(new SyncRequest(s.Machines.Pc.Darg, s.Machines.Pc.Mark, DargRemote.Branch) { On = false }), "");
         }));
         var making = new CardMaking(DiskFileStore.Instance) { Before = () => sync.BeforeCard("slow"), After = () => sync.AfterCard("slow") };
 

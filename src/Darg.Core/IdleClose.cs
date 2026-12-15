@@ -15,14 +15,13 @@ public static class IdleClose
     {
         get
         {
-            if (!_loaded) Load();
             return _limit ?? TimeSpan.FromMinutes(DefaultMinutes);
         }
         set { _limit = value; _loaded = true; }
     }
 
     /// <summary>Read the instance's setting (again); the app does this as it starts.</summary>
-    public static void Load(string? instanceFolder = null) => Load(AppSettings.Load(instanceFolder));
+    public static void Load(string instanceFolder) => Load(AppSettings.Load(instanceFolder));
 
     /// <summary>Take the setting from settings already read (PER-0007: a synced change).</summary>
     public static void Load(AppSettings settings)
@@ -39,7 +38,7 @@ public static class IdleClose
 
     /// <summary>Set the limit and save it to settings.json (WOR-0291); null when saved, else why it wasn't (it holds for this
     /// run all the same). Minutes outside 0 to <see cref="MaxMinutes"/> are brought inside.</summary>
-    public static string? Set(int minutes, string? instanceFolder = null)
+    public static string? Set(int minutes, string instanceFolder)
     {
         minutes = Math.Clamp(minutes, 0, MaxMinutes);
         Limit = TimeSpan.FromMinutes(minutes);

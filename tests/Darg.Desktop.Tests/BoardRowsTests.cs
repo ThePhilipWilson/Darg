@@ -58,7 +58,7 @@ public class BoardRowsTests
         top.MouseUp(at + new Point(0, 200), MouseButton.Left);
         Settle();
         Assert.Equal(before + 200, main.RowHeight, 1);
-        Assert.Equal(before + 200, BoardRowHeights.Load(DiskFileStore.Instance, "proj")["Main"], 1);
+        Assert.Equal(before + 200, BoardRowHeights.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home)["Main"], 1);
         Assert.All(board.Rows.Skip(1), r => Assert.True(r.RowHeight >= BoardRowHeights.FitMin));
 
         // now taller than the screen: the rows scroll
@@ -83,7 +83,7 @@ public class BoardRowsTests
         // a double-click on the divider shares the height again (the headless pointer never counts a second click, so its command)
         board.Rows[0].ResetRowHeightCommand.Execute(null);
         Settle();
-        Assert.False(BoardRowHeights.Load(DiskFileStore.Instance, "proj").ContainsKey("Main"));
+        Assert.False(BoardRowHeights.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).ContainsKey("Main"));
         Assert.Equal(board.Rows[0].RowHeight, board.Rows[1].RowHeight, 1);
     }
 }

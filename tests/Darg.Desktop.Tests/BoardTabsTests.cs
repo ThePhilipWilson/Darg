@@ -51,7 +51,7 @@ public class BoardTabsTests
         CtrlClick("Main");
         board.Tabs.Single(t => t.Name == "Android").PickCommand.Execute(null);
         Assert.Equal("Android", Rows(board));
-        Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "proj"));
+        Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home));
     }
 
     [AvaloniaFact]
@@ -240,7 +240,7 @@ public class BoardTabsTests
         Assert.Equal("Main,Site,Android", Names());
         Assert.Equal("Main,Site,Android", string.Join(",", board.Boards));
         Assert.Equal("Android", Rows(board)); // a drag, not a click: what shows is as it was
-        Assert.Equal(["Main", "Site", "Android"], BoardOrder.Load(DiskFileStore.Instance, "proj"));
+        Assert.Equal(["Main", "Site", "Android"], BoardOrder.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home));
         app.Shot("board-tab-dragged");
 
         // a plain click on a tab still picks it
@@ -258,7 +258,7 @@ public class BoardTabsTests
         BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Docs", DargApp.Columns, "D");
         await app.Until(() => board.Tabs.Count == 4, "the new board's tab");
         Assert.Equal("Main,Site,Android,Docs", Names());
-        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files, app.Services))
             Assert.Equal("Main,Site,Android,Docs", string.Join(",", again.Tabs.Select(t => t.Name)));
 
         // the buttons sort once, and the sort is what's kept
@@ -268,10 +268,10 @@ public class BoardTabsTests
         Assert.True(byAge.IsEffectivelyVisible);
         byAge.Command!.Execute(null);
         Assert.Equal("Site,Main,Android,Docs", Names());
-        Assert.Equal(["Site", "Main", "Android", "Docs"], BoardOrder.Load(DiskFileStore.Instance, "proj"));
+        Assert.Equal(["Site", "Main", "Android", "Docs"], BoardOrder.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home));
         board.SortBoardsByNameCommand.Execute(null);
         Assert.Equal("Android,Docs,Main,Site", Names());
-        Assert.Equal(["Android", "Docs", "Main", "Site"], BoardOrder.Load(DiskFileStore.Instance, "proj"));
+        Assert.Equal(["Android", "Docs", "Main", "Site"], BoardOrder.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home));
         board.MoveBoard(3, 0);
         Assert.Equal("Site,Android,Docs,Main", Names());
         app.Shot("board-tabs-sorted");
@@ -311,7 +311,7 @@ public class BoardTabsTests
         await DargApp.Settle();
         Assert.True(Tab("Art").IsDefault);
         Assert.False(Tab("Main").IsDefault);
-        Assert.Equal("Art", DefaultBoard.Load(DiskFileStore.Instance, "proj"));
+        Assert.Equal("Art", DefaultBoard.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home));
         Assert.Equal(art, board.InboxFolder);
         // opened again, the menu marks it
         Avalonia.Headless.HeadlessWindowExtensions.MouseDown(app.Window, at, Avalonia.Input.MouseButton.Right);
@@ -343,15 +343,15 @@ public class BoardTabsTests
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Title.Contains("the logo is blurry"));
 
         // kept for the project: a board section opened again (a restart) has Art as the default
-        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files, app.Services))
         {
             Assert.True(again.Tabs.Single(t => t.Name == "Art").IsDefault);
             Assert.Equal(art, again.InboxFolder);
         }
 
         // a default whose board has since gone or been renamed: back to Main by name
-        DefaultBoard.Save(DiskFileStore.Instance, "proj", "Artwork");
-        using (var renamed = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
+        DefaultBoard.Save(DiskFileStore.Instance, "proj", "Artwork", instanceFolder: app.Home);
+        using (var renamed = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files, app.Services))
         {
             Assert.Equal(app.BoardFolder, renamed.InboxFolder);
             Assert.True(renamed.Tabs.Single(t => t.Name == "Main").IsDefault);

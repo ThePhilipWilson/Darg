@@ -144,7 +144,7 @@ public class InstanceTests : IDisposable
         Assert.Equal(".", file.Preview!.Cwd);
         var back = InstanceConfig.Load(_instance).Projects[0];
         Assert.Equal(Path.GetFullPath(Path.Combine(_repo, "src", "app")),
-            Path.GetFullPath(Path.Combine(back.WorkingFolder(), back.Commands[0].Cwd!)));
+            Path.GetFullPath(Path.Combine(back.WorkingFolder(_instance), back.Commands[0].Cwd!)));
     }
 
     [Fact]

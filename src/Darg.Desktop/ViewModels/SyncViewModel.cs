@@ -14,7 +14,7 @@ namespace Darg.Desktop.ViewModels;
 /// version beside it and press Done), each settling starting a round, and the last syncs on this machine.</summary>
 public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
 {
-    public string Folder { get; } = ProjectData.Root(project.Config.Id);
+    public string Folder { get; } = ProjectData.Root(project.Config.Id, project.Services.InstanceFolder);
 
     public ObservableCollection<SyncConflictRow> Conflicts { get; } = [];
 
@@ -84,8 +84,8 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
         var at = ++_reading;
         var folder = Folder;
         var id = project.Config.Id;
-        var here = Machines.This();
-        Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(folder, c, here)).ToList(), History: SyncHistory.Read(id)))
+        var here = project.Services.Machine;
+        Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(folder, c, here)).ToList(), History: SyncHistory.Read(id, project.Services.InstanceFolder)))
             .ContinueWith(t => project.Ui.Post(() =>
             {
                 if (at != _reading) return;

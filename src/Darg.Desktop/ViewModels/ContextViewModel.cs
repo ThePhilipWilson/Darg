@@ -8,8 +8,9 @@ namespace Darg.Desktop.ViewModels;
 /// <summary>The Context section (WOR-0145): the instructions (CLAUDE.md files), memory and Darg's own additions a new agent in
 /// this project starts with, each readable here; Open sends a file to the app markdown files open in. And the MCP servers its
 /// agents start (WOR-0208), a tick each, saved in instance.json as the project's <c>mcp</c>.</summary>
-public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore) : ObservableObject
+public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, DesktopSeams services) : ObservableObject
 {
+    internal DesktopSeams Services { get; } = services;
     public ObservableCollection<ContextItem> Items { get; } = [];
     [ObservableProperty] public partial ContextItem? Selected { get; set; }
     [ObservableProperty] public partial string Text { get; set; } = "";
@@ -18,26 +19,24 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
     /// <summary>The MCP servers its agents could start, ticked or not.</summary>
     public ObservableCollection<McpTick> Servers { get; } = [];
     [ObservableProperty] public partial string ServersNote { get; set; } = "";
-    /// <summary>Where the picks are saved: the instance folder (null: the usual one).</summary>
-    public string? InstanceFolder { get; init; }
 
     public void Reload()
     {
         var keep = Selected;
-        var items = ContextFiles.List(project, fileStore);
+        var items = ContextFiles.List(project, fileStore, userHome: Services.Home, instanceFolder: Services.InstanceFolder, mcpSources: McpServers.Sources.Here(Services.Environment));
         Items.Clear();
         foreach (var i in items) Items.Add(i);
         Selected = Items.FirstOrDefault(i => keep is not null && i.Path == keep.Path && i.Name == keep.Name) ?? Items.FirstOrDefault();
         var n = Items.Count(i => i.Group == ContextFiles.InstructionsGroup);
         var m = Items.Count(i => i.Group == ContextFiles.MemoryGroup);
-        Status = $"{n} instruction file{(n == 1 ? "" : "s")}, {m} memory file{(m == 1 ? "" : "s")} for {project.WorkingFolder()}";
+        Status = $"{n} instruction file{(n == 1 ? "" : "s")}, {m} memory file{(m == 1 ? "" : "s")} for {project.WorkingFolder(home: Services.Home)}";
         ReloadServers();
     }
 
     void ReloadServers()
     {
         List<McpServers.Row> rows;
-        try { rows = McpServers.Rows(project); }
+        try { rows = McpServers.Rows(project, McpServers.Sources.Here(Services.Environment)); }
         catch (Exception e) { rows = []; ServersNote = $"Couldn't read the MCP servers: {e.Message}"; }
         Servers.Clear();
         foreach (var r in rows) Servers.Add(new McpTick(this, r));
@@ -58,11 +57,11 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
         McpServers.Tick(project, tick.Server, tick.On);
         try
         {
-            var config = InstanceConfig.Load(InstanceFolder);
+            var config = InstanceConfig.Load(Services.InstanceFolder);
             if (config.Projects.FirstOrDefault(p => string.Equals(p.Id, project.Id, StringComparison.OrdinalIgnoreCase)) is { } saved)
             {
                 saved.Mcp = project.Mcp;
-                config.Save(InstanceFolder);
+                config.Save(Services.InstanceFolder);
             }
             Count();
         }

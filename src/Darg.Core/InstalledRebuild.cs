@@ -45,7 +45,7 @@ public static class InstalledRebuild
         };
     }
 
-    public static string LogFile(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "installed-rebuild.log");
+    public static string LogFile(string instanceFolder) => Path.Combine(instanceFolder, "installed-rebuild.log");
     public static string LockFile(string install) => Path.TrimEndingDirectorySeparator(install) + ".lock";
     public static string StagingFolder(string install) => Path.TrimEndingDirectorySeparator(install) + ".rebuild";
 

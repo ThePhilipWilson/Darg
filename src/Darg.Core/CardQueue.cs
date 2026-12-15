@@ -539,7 +539,7 @@ public static class QueueStore
 
     sealed class Saved { public List<CardQueue> Queues { get; set; } = []; }
 
-    public static string PathFor(string projectId, string? instanceFolder = null) =>
+    public static string PathFor(string projectId, string instanceFolder) =>
         System.IO.Path.Combine(ProjectData.Root(projectId, instanceFolder), FileName);
 
     /// <summary>The queues in the file, or none when it's missing or unreadable.</summary>

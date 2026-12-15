@@ -23,13 +23,13 @@ public sealed class SettingsRepo
     /// <summary>How a <see cref="Connect"/> went: whether it did, what to say, and the files it kept both sides of.</summary>
     public sealed record Result(bool Connected, string Message, IReadOnlyList<SyncConflict> Conflicts);
 
-    public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), FileName);
+    public static string FilePath(string instanceFolder) => Path.Combine(instanceFolder, FileName);
 
     /// <summary>The repo an instance's settings go to unless the person names another: <c>darg-settings-home</c> for home.</summary>
-    public static string DefaultName(string? instanceFolder = null) =>
-        "darg-settings-" + Path.GetFileName(Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder()).TrimEnd('\\', '/'));
+    public static string DefaultName(string instanceFolder) =>
+        "darg-settings-" + Path.GetFileName(Path.GetFullPath(instanceFolder).TrimEnd('\\', '/'));
 
-    public static Connection? Read(string? instanceFolder = null)
+    public static Connection? Read(string instanceFolder)
     {
         try
         {
@@ -45,24 +45,24 @@ public sealed class SettingsRepo
         File.WriteAllText(FilePath(instance), new JsonObject { ["account"] = c.Account, ["repo"] = c.Repo }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
     /// <summary>Connected: the connection is kept and <c>synced/</c> is a git clone of it.</summary>
-    public static bool IsConnected(string? instanceFolder = null) =>
+    public static bool IsConnected(string instanceFolder) =>
         Read(instanceFolder) is not null && Directory.Exists(Path.Combine(SyncedFolder.Path(instanceFolder), ".git"));
 
     static string UrlFor(string owner, string name) => $"https://github.com/{owner}/{name}.git";
 
     /// <summary>Connect <paramref name="instanceFolder"/> to <paramref name="account"/>'s <paramref name="repoName"/> (see the
     /// class). Nothing here is changed when it is refused; a failure after the repo is made leaves the repo and tells so.</summary>
-    public static Result Connect(string? instanceFolder, string? account, string? repoName, IGit git) =>
-        new SettingsRepo(GitRunner.Default.With(git)).ConnectCore(instanceFolder, account, repoName);
+    public static Result Connect(string instanceFolder, string? account, string? repoName, IGit git, MachineMark machine) =>
+        new SettingsRepo(GitRunner.Default.With(git)).ConnectCore(instanceFolder, account, repoName, machine);
 
     /// <summary>The git this connect runs through (WOR-0525), taken as it is made; nothing is held per async flow.</summary>
     readonly GitClient _git;
 
     SettingsRepo(GitClient git) { _git = git; }
 
-    Result ConnectCore(string? instanceFolder, string? account, string? repoName)
+    Result ConnectCore(string instanceFolder, string? account, string? repoName, MachineMark machine)
     {
-        var instance = Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder());
+        var instance = Path.GetFullPath(instanceFolder);
         account = account?.Trim();
         var name = repoName?.Trim() is { Length: > 0 } n ? n : DefaultName(instance);
         if (account is not { Length: > 0 }) return Refused("Pick the gh account the settings repo is under.");
@@ -122,8 +122,7 @@ public sealed class SettingsRepo
                 Git(temp, "symbolic-ref", "HEAD", $"refs/heads/{branch}");
 
             // their side: what the repo has; mine: what is in synced/ now
-            var machine = Machines.This(instance);
-            var conflicts = new List<SyncConflict>();
+                    var conflicts = new List<SyncConflict>();
             int came = 0;
             foreach (var file in Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories).Where(f => !InGit(temp, f)))
             {

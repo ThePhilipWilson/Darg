@@ -21,8 +21,9 @@ public partial class RestartViewModel : ObservableObject
     /// <summary>Where "restart asked" goes (exits.log, WOR-0258); set by the main view model, which owns the environment.</summary>
     public Action<string>? NoteExit { get; set; }
     readonly string _install;
-    static string FailedFile => Path.Combine(InstanceConfig.Folder(), "update-failed.txt");
-    static string HelperFile => Path.Combine(InstanceConfig.Folder(), "restart.ps1");
+    readonly DesktopSeams _services;
+    string FailedFile => Path.Combine(_services.InstanceFolder, "update-failed.txt");
+    string HelperFile => Path.Combine(_services.InstanceFolder, "restart.ps1");
 
     /// <summary>The repo this copy was published from; null for a copy that can only restart.</summary>
     public string? Source { get; }
@@ -101,10 +102,11 @@ public partial class RestartViewModel : ObservableObject
     /// <param name="rebuild">How a live copy rebuilds the installed one (tests; else the installed copy found, settings.json's
     /// interval and the instance's log, WOR-0260).</param>
     readonly IUiThread _ui;
-    public RestartViewModel(Func<IReadOnlyList<string>> busyAgents, Action saveAll, IProcessStarter processes, string? install = null, LiveCopy? live = null,
+    public RestartViewModel(DesktopSeams services, Func<IReadOnlyList<string>> busyAgents, Action saveAll, IProcessStarter processes, string? install = null, LiveCopy? live = null,
         RebuildSetup? rebuild = null, IUiThread? ui = null)
     {
         _ui = ui ?? UiThreads.Real;
+        _services = services;
         _processes = processes;
         _busyAgents = busyAgents;
         _saveAll = saveAll;
@@ -125,7 +127,7 @@ public partial class RestartViewModel : ObservableObject
         }
         // a live copy keeps the installed one from drifting behind the repo: it looks every minute whether a rebuild is due (WOR-0260)
         _rebuild = rebuild ?? (install is null && Live is not null
-            ? new RebuildSetup(InstalledCopy.Folder, InstalledRebuild.LogFile(), AppSettings.Load().InstalledRebuildMinutes) : null);
+            ? new RebuildSetup(InstalledCopy.Folder, InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder).InstalledRebuildMinutes) : null);
         if (_rebuild is not null)
         {
             var looks = InstalledRebuild.Read(_rebuild.Log);

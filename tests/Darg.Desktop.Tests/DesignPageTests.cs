@@ -196,7 +196,7 @@ public class DesignPageTests
         var agentsAnswer = $"**Answer:** Tailscale (decided by agent, {second.Id}, 2026-11-20)";
         File.WriteAllText(file, File.ReadAllText(file).TrimEnd() + "\n\n## Questions\n\n### Which relay?\n- **Tailscale** (recommended): none\n- **Own server**: more work\n\n" + agentsAnswer + "\n");
         // a finished card's report is in the Log
-        var reports = ReportStore.FolderFor("proj");
+        var reports = ReportStore.FolderFor("proj", instanceFolder: app.Home);
         Directory.CreateDirectory(reports);
         File.WriteAllText(Path.Combine(reports, $"20261120-1200-{second.Id}.md"),
             $"---\ncard: {second.Id}\ntitle: Pairing in the app\nagent: a1\ncommits: abc1234\ndate: 2026-11-20 12:00\nread: false\n---\n## Asked\nx\n## Done\ny\n## Left\nNone\n");

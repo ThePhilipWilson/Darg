@@ -18,7 +18,7 @@ public class PictureHomeKeptTests
         var b = Directory.CreateTempSubdirectory("wb-home-b-").FullName;
         try
         {
-            var agent = new AgentViewModel(new AgentRecord { Id = "p1", Name = "x", Cwd = a }, a, DiskFileStore.Instance);
+            var agent = new AgentViewModel(TestServices.In(a), new AgentRecord { Id = "p1", Name = "x", Cwd = a }, a, DiskFileStore.Instance);
             var first = agent.PictureHome();
             Assert.NotNull(first);
             Assert.Same(first, agent.PictureHome()); // not made again per step

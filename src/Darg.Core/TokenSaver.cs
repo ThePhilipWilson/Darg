@@ -10,18 +10,17 @@ public static class TokenSaver
     static volatile bool _on;
     static bool _loaded;
 
-    /// <summary>Whether it is on. Read from settings.json the first time it's asked.</summary>
+    /// <summary>Whether it is on. Set from settings.json as the app starts (Load).</summary>
     public static bool On
     {
         get
         {
-            if (!_loaded) Load();
             return _on;
         }
     }
 
     /// <summary>Read the instance's setting (again): the app does this as it starts, so a test's instance starts as its settings say.</summary>
-    public static void Load(string? instanceFolder = null) => Load(AppSettings.Load(instanceFolder));
+    public static void Load(string instanceFolder) => Load(AppSettings.Load(instanceFolder));
 
     /// <summary>Take the setting from settings already read (PER-0007: a synced change, read off the UI thread).</summary>
     public static void Load(AppSettings settings)
@@ -31,7 +30,7 @@ public static class TokenSaver
     }
 
     /// <summary>Turn it on or off and save that; null when saved, else why it wasn't (it is switched all the same).</summary>
-    public static string? Set(bool on, string? instanceFolder = null)
+    public static string? Set(bool on, string instanceFolder)
     {
         _on = on;
         _loaded = true;

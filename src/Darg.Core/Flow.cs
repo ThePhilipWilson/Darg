@@ -40,17 +40,21 @@ public enum Verdict { None, Pass, Fail }
 public static partial class FlowStore
 {
     /// <summary>The shared flows, in the instance's <see cref="SyncedFolder"/> (PER-0001).</summary>
-    public static string Folder(string? instanceFolder = null) => SyncedFolder.File("flows", instanceFolder);
+    public static string Folder(string instanceFolder) => SyncedFolder.File("flows", instanceFolder);
 
     /// <summary>One project's own flows (WOR-0077), beside its artifacts and reports; not made until a flow is written there.</summary>
-    public static string ProjectFolder(string projectId, string? instanceFolder = null) =>
+    public static string ProjectFolder(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId, instanceFolder), "flows");
+
+    /// <summary><see cref="ForProject(string, IFileStore, string, string)"/> in the instance's own folders.</summary>
+    public static List<Flow> ForProject(string projectId, IFileStore files, string instanceFolder) =>
+        ForProject(projectId, files, Folder(instanceFolder), ProjectFolder(projectId, instanceFolder));
 
     /// <summary>The flows a project can run: the shared ones and its own, by name. A project's flow with the
     /// same name as a shared one stands in for it there.</summary>
-    public static List<Flow> ForProject(string projectId, IFileStore files, string? sharedFolder = null, string? projectFolder = null)
+    public static List<Flow> ForProject(string projectId, IFileStore files, string sharedFolder, string projectFolder)
     {
-        var own = Read(projectFolder ?? ProjectFolder(projectId), files).Select(f => f with { Project = projectId }).ToList();
+        var own = Read(projectFolder, files).Select(f => f with { Project = projectId }).ToList();
         return List(files, sharedFolder).Where(s => !own.Any(o => Same(o.Name, s.Name))).Concat(own)
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -58,9 +62,8 @@ public static partial class FlowStore
     /// <summary>The flows on file, by name. Each starter flow (<see cref="Starters"/>) is written there once, the first
     /// time the folder is read without it, so there is always one to run and one to copy; one deleted afterwards stays
     /// deleted (the starters written are listed in <see cref="StartersFile"/>).</summary>
-    public static List<Flow> List(IFileStore files, string? folder = null)
+    public static List<Flow> List(IFileStore files, string folder)
     {
-        folder ??= Folder();
         WriteStarters(folder, files);
         return Read(folder, files).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }

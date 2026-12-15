@@ -180,7 +180,7 @@ public sealed class TwoMachines : IDisposable
         /// (WOR-0338). A remote that is gone (<see cref="Offline"/>) still fails at once.</summary>
         public SyncResult Round(Func<SyncRequest, SyncRequest>? with = null)
         {
-            var r = new SyncRequest(Darg, Branch, "origin", Mark) { NetworkWait = TimeSpan.FromMinutes(2), LockWait = TimeSpan.FromSeconds(60) };
+            var r = new SyncRequest(Darg, Mark, Branch, "origin") { NetworkWait = TimeSpan.FromMinutes(2), LockWait = TimeSpan.FromSeconds(60) };
             return SyncRound.Run(with is null ? r : with(r));
         }
 

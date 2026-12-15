@@ -39,10 +39,10 @@ public readonly record struct ColumnSort(SortBy By, bool Reversed = false)
 /// reads): one line per column, <c>board/listId&lt;TAB&gt;by&lt;TAB&gt;reversed</c>.</summary>
 public static class ColumnSorts
 {
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
+    public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ReportStore.FolderFor(projectId, instanceFolder))!, "column-sorts");
 
-    public static Dictionary<string, ColumnSort> Load(string projectId, string? instanceFolder = null)
+    public static Dictionary<string, ColumnSort> Load(string projectId, string instanceFolder)
     {
         var all = new Dictionary<string, ColumnSort>();
         try
@@ -60,7 +60,7 @@ public static class ColumnSorts
         return all;
     }
 
-    public static void Save(string projectId, IReadOnlyDictionary<string, ColumnSort> sorts, string? instanceFolder = null)
+    public static void Save(string projectId, IReadOnlyDictionary<string, ColumnSort> sorts, string instanceFolder)
     {
         try
         {

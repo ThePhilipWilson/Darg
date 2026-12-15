@@ -29,14 +29,14 @@ public sealed class PreviewTests : IDisposable
     public void A_project_without_a_dev_script_has_no_preview()
     {
         File.WriteAllText(Path.Combine(_dir, "package.json"), """{ "scripts": { "build": "tsc" } }""");
-        Assert.Null(Preview.For(new ProjectConfig { Repos = [_dir] }));
+        Assert.Null(Preview.For(new ProjectConfig { Repos = [_dir] }, _dir));
     }
 
     [Fact]
     public void A_set_preview_wins_and_its_folder_is_under_the_repo()
     {
         File.WriteAllText(Path.Combine(_dir, "package.json"), """{ "scripts": { "dev": "vite" } }""");
-        var p = Preview.For(new ProjectConfig { Repos = [_dir], Preview = new PreviewConfig { Command = "dotnet watch", Cwd = "web", Url = "http://localhost:5000" } })!;
+        var p = Preview.For(new ProjectConfig { Repos = [_dir], Preview = new PreviewConfig { Command = "dotnet watch", Cwd = "web", Url = "http://localhost:5000" } }, _dir)!;
         Assert.Equal(("dotnet watch", Path.Combine(_dir, "web")), (p.Command, p.Cwd));
     }
 

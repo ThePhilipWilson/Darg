@@ -11,11 +11,11 @@ public static class SyncedFolder
     public const string Name = "synced";
 
     /// <summary>The synced folder of an instance (this one's by default).</summary>
-    public static string Path(string? instanceFolder = null) =>
-        System.IO.Path.Combine(instanceFolder ?? InstanceConfig.Folder(), Name);
+    public static string Path(string instanceFolder) =>
+        System.IO.Path.Combine(instanceFolder, Name);
 
     /// <summary>A file or folder in it.</summary>
-    public static string File(string name, string? instanceFolder = null) => System.IO.Path.Combine(Path(instanceFolder), name);
+    public static string File(string name, string instanceFolder) => System.IO.Path.Combine(Path(instanceFolder), name);
 
     /// <summary>What <see cref="Migrate"/> moves in from the instance folder, by name: files, then folders.</summary>
     public static readonly IReadOnlyList<string> Files = ["settings.json", "profiles.md"];
@@ -26,9 +26,9 @@ public static class SyncedFolder
     /// go, one that differs stays and the old one goes beside it as its <see cref="MineCopy"/> (<c>settings.mine.json</c>),
     /// which no reader takes. A flows folder's <c>.starters</c> list is merged, not copied beside. Nothing is left behind,
     /// so a second run moves nothing. An entry held open stays for the next start. Returns what moved, in a line, or "".</summary>
-    public static string Migrate(string? instanceFolder = null)
+    public static string Migrate(string instanceFolder)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         var synced = Path(instance);
         var what = new List<string>();
         var kept = 0;
@@ -62,7 +62,7 @@ public static class SyncedFolder
 
     /// <summary><see cref="Migrate"/> run before the app reads its first setting (the theme, as the app starts), keeping what
     /// it says for <see cref="TakeMigrated"/> to put in the footer once the main view model is made.</summary>
-    public static void MigrateEarly(string? instanceFolder = null)
+    public static void MigrateEarly(string instanceFolder)
     {
         var instance = Full(instanceFolder);
         if (Migrate(instance) is { Length: > 0 } line) Early[instance] = line;
@@ -70,7 +70,7 @@ public static class SyncedFolder
 
     /// <summary>What moved, for the footer: any line <see cref="MigrateEarly"/> kept for this instance (taken, so it shows
     /// once), then <see cref="Migrate"/> again, which moves what it didn't (a held file, or an instance it never saw).</summary>
-    public static string TakeMigrated(string? instanceFolder = null)
+    public static string TakeMigrated(string instanceFolder)
     {
         var instance = Full(instanceFolder);
         Early.TryRemove(instance, out var early);
@@ -78,7 +78,7 @@ public static class SyncedFolder
         return string.Join(" ", new[] { early ?? "", now }.Where(s => s.Length > 0));
     }
 
-    static string Full(string? instanceFolder) => System.IO.Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder()).TrimEnd('\\', '/');
+    static string Full(string instanceFolder) => System.IO.Path.GetFullPath(instanceFolder).TrimEnd('\\', '/');
 
     /// <summary>PER-0002: instance.json's <c>push</c> (the ntfy server, topic and token) into <c>synced/ntfy.json</c>, and out of
     /// instance.json. A different <c>ntfy.json</c> already there stays, the old setting beside it as its .mine copy.</summary>

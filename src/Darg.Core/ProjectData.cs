@@ -17,9 +17,9 @@ public static class ProjectData
 
     /// <summary>The project's folder for working files: <c>&lt;first repo&gt;/.darg</c>, else the old data folder.
     /// A repo's .darg is made, and put in .git/info/exclude, the first time it's asked for.</summary>
-    public static string Root(string projectId, string? instanceFolder = null)
+    public static string Root(string projectId, string instanceFolder)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         FileReads.Note("project root", instance); // instance.json's stamp, each repo's folder and .darg: keep it off the UI thread (WOR-0361)
         if (RepoOf(projectId, instance) is { } repo) return Ensure(repo);
         return LegacyRoot(projectId, instance);
@@ -31,8 +31,8 @@ public static class ProjectData
         files.Exists(Path.Combine(dargFolder, ".git")) || files.DirectoryExists(Path.Combine(dargFolder, ".git"));
 
     /// <summary>The old place: <c>&lt;instance&gt;/projects/&lt;id&gt;</c>.</summary>
-    public static string LegacyRoot(string projectId, string? instanceFolder = null) =>
-        Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "projects", Safe(projectId));
+    public static string LegacyRoot(string projectId, string instanceFolder) =>
+        Path.Combine(instanceFolder, "projects", Safe(projectId));
 
     public static string Safe(string id) => FileNames.Safe(id);
 
@@ -86,7 +86,7 @@ public static class ProjectData
     /// and with no repo here the kept copy stands in for it, so the project still opens with its commands, features and
     /// account. Once the repo is here the copy is never read: the file's next read replaces it. Returns whether settings
     /// were read (from the file or the copy).</summary>
-    public static bool ReadSettings(ProjectConfig p, string? instanceFolder = null)
+    public static bool ReadSettings(ProjectConfig p, string instanceFolder)
     {
         var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
         if (SettingsFile(p) is { } path)
@@ -143,7 +143,7 @@ public static class ProjectData
     /// the settings in instance.json. Given the instance folder, the kept copy (PRO-0009) is made to say what the file says;
     /// with no repo here, a kept copy takes the settings instead, so an edit made in Setup meanwhile still shows on the next
     /// start, and nothing is written to any repo.</summary>
-    public static bool WriteSettings(ProjectConfig p, string? instanceFolder = null)
+    public static bool WriteSettings(ProjectConfig p, string instanceFolder)
     {
         var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
         if (FirstRepo(p) is not { } repo)
@@ -306,9 +306,9 @@ public static class ProjectData
     /// <summary>Moves what's in each project's old data folder into its repo's .darg, once: run at start, before anything
     /// opens a path (a live agent would hold the old ones). A board or notes folder that was in the old folder is
     /// repointed in the config; one set elsewhere (the vault's Tatty) stays. Returns what moved, in a line, or "".</summary>
-    public static string Migrate(string? instanceFolder = null)
+    public static string Migrate(string instanceFolder)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         InstanceConfig config;
         try { config = InstanceConfig.Load(instance); } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return ""; }
         var moved = new List<string>();
@@ -354,9 +354,9 @@ public static class ProjectData
     /// settings in instance.json and is listed. Ids are never touched. Returns what moved, in a line, or "" when no project
     /// with a repo here still has a setting in instance.json, in which case nothing is written (so a second run changes
     /// nothing, and a project left for want of a repo isn't named on every start).</summary>
-    public static string MoveSettings(string? instanceFolder = null)
+    public static string MoveSettings(string instanceFolder)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         var path = InstanceConfig.FilePath(instance);
         if (!File.Exists(path)) return "";
         var before = Unsplit(path);

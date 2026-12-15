@@ -291,9 +291,8 @@ public sealed class RemoteServer : IDisposable
     /// <summary>Start listening: on <paramref name="port"/> if it's free (so paired phones find it), else any free one.
     /// <paramref name="loopbackOnly"/> keeps it off the network (tests: no firewall prompt).
     /// <paramref name="instance"/> gives the folder the devices are kept in; the certificate is kept in its folder now.</summary>
-    public static RemoteServer Start(DargApi api, Func<string>? instance = null, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false)
+    public static RemoteServer Start(DargApi api, Func<string> instance, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false)
     {
-        instance ??= () => InstanceConfig.Folder();
         var cert = RemoteCert.LoadOrCreate(instance());
         try { return new RemoteServer(api, cert, instance, port, loopbackOnly); }
         catch (SocketException) when (port != 0) { return new RemoteServer(api, cert, instance, 0, loopbackOnly); }

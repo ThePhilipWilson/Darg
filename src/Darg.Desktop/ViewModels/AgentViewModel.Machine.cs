@@ -11,7 +11,7 @@ namespace Darg.Desktop.ViewModels;
 /// following the disk (AGE-0007, <see cref="StoreFollow"/>) reads it again from the other machine's record.</summary>
 public partial class AgentViewModel
 {
-    readonly MachineMark _here = Machines.This();
+    MachineMark _here => Services.Machine;
     MachineMark? _machine;
     DateTimeOffset? _turnStarted;
     /// <summary>Another machine's agent waiting to start under its cap: its first message, kept so saving here doesn't lose it.</summary>

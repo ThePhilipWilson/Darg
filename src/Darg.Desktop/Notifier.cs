@@ -66,4 +66,19 @@ public sealed class ToastClicks
 }
 
 /// <summary>The outside systems the desktop app is built on, made once at the root (Program, a test) and handed down.</summary>
-public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui, IFileStore Files, IDictationAudio Audio, IEnvironment Environment, IMachineReadings Readings);
+public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui, IFileStore Files, IDictationAudio Audio, IEnvironment Environment, IMachineReadings Readings)
+{
+    /// <summary>The folders whose drives are looked at for a project (null: its working folder and its .darg), worked out on the
+    /// pool, never the UI thread. A test gives a slow one (WOR-0339).</summary>
+    public Func<ProjectConfig, string[]>? DiskPaths { get; init; }
+
+    /// <summary>The instance's folder (DARG_HOME, else the app data folder's Darg/&lt;instance&gt;), read from the environment here
+    /// and nowhere else (WOR-0509).</summary>
+    public string InstanceFolder => InstanceConfig.Folder(Environment);
+
+    /// <summary>The person's home folder.</summary>
+    public string Home => UserHome.Folder(Environment);
+
+    /// <summary>This machine, as agents' records name it.</summary>
+    public MachineMark Machine => Machines.This(Environment, InstanceFolder);
+}

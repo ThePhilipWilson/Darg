@@ -49,7 +49,7 @@ public class RenumberSyncTests
 
         var project = app.Project;
         var raised = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        Action<RenumberScope, CardRenumbered> seen = (s, r) => raised.Enqueue($"{r.From}->{r.To} in {s.Darg}, root {ProjectData.Root("proj")}");
+        Action<RenumberScope, CardRenumbered> seen = (s, r) => raised.Enqueue($"{r.From}->{r.To} in {s.Darg}, root {ProjectData.Root("proj", instanceFolder: app.Home)}");
         CardRenumber.Renumbered += seen;
         string line;
         try { line = await app.Api("sync-now", new { project = "proj" }); }

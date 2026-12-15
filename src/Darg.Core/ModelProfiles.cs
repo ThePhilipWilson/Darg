@@ -93,11 +93,11 @@ public sealed record HaikuWait(bool NoHooks, bool NoMcp = false);
 public static partial class ModelProfiles
 {
     /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001).</summary>
-    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File("profiles.md", instanceFolder);
+    public static string FilePath(string instanceFolder) => SyncedFolder.File("profiles.md", instanceFolder);
 
     /// <summary>The profiles on file; the starter set is written there the first time. Never throws: a file
     /// that can't be read means no profiles, and agents start on the person's own settings as before.</summary>
-    public static ProfileSet Load(string? instanceFolder = null)
+    public static ProfileSet Load(string instanceFolder)
     {
         try
         {
@@ -256,14 +256,14 @@ public static partial class ModelProfiles
     /// <summary>Pick a new agent's profile off the calling thread, in two steps (WOR-0233): <see cref="ProfilePicking.Waiting"/>
     /// is settled once profiles.md is read, saying whether Haiku is being asked (seconds, during which the agent's claude
     /// can start up), and <see cref="ProfilePicking.Result"/> once the pick is in.</summary>
-    public static ProfilePicking StartPick(AgentJob job, Func<ProfileSet>? load = null, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
+    public static ProfilePicking StartPick(AgentJob job, Func<ProfileSet> load, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         var waiting = new TaskCompletionSource<HaikuWait?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var result = Task.Run(async () =>
         {
             try
             {
-                var set = (load ?? (() => Load()))();
+                var set = load();
                 // a session started while Haiku picks can't take --settings later: without hooks only when every profile is;
                 // a pick kept from an earlier start (WOR-0321) is there at once, so the session starts on it
                 var asks = AsksHaiku(set, job) && !PickCache.Has(set, AskPrompt(set, job));

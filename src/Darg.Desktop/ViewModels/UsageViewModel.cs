@@ -15,25 +15,27 @@ public partial class UsageViewModel : ObservableObject
     readonly UsageMeter _meter;
     readonly IUiTimer _tick;
     readonly TimeProvider _clock;
-    readonly WorkTimer? _work = WorkTimer.FromConfig();
+    readonly WorkTimer? _work;
     bool _reading;
 
-    public UsageViewModel(UsageMeter? meter = null, TimeProvider? clock = null, IUiTimers? timers = null)
+    public UsageViewModel(DesktopSeams services, UsageMeter? meter = null, TimeProvider? clock = null, IUiTimers? timers = null)
     {
+        _work = WorkTimer.FromConfig(services.Home);
+        var instance = services.InstanceFolder;
         _clock = clock ?? TimeProvider.System;
         _meter = meter ?? UsageMeter.Shared;
         _meterChanged = () => Dispatcher.UIThread.Post(Refresh);
         _meter.Changed += _meterChanged;
-        _meter.Attach();
-        TokenLedger.Shared.Attach(); // where each agent turn's tokens are filed, for the breakdown (WOR-0249)
+        _meter.Attach(instance);
+        TokenLedger.Shared.Attach(instance); // where each agent turn's tokens are filed, for the breakdown (WOR-0249)
         Breakdown = new TokenBreakdownViewModel(meter: _meter, clock: _clock);
         _tick = (timers ?? UiTimers.Real).Create(TimeSpan.FromSeconds(20), () => { Refresh(); ReadWork(); });
         _tick.Start();
         Refresh();
         ReadWork();
-        TokenSaver.Load();
-        IdleClose.Load();
-        AgentCap.LoadInstance(); // the instance's most agents at work (WOR-0332)
+        TokenSaver.Load(instance);
+        IdleClose.Load(instance);
+        AgentCap.LoadInstance(instance); // the instance's most agents at work (WOR-0332)
         OptimiseTokens = TokenSaver.On; // before anyone listens: nothing to switch yet
     }
 

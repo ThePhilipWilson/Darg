@@ -65,7 +65,7 @@ public partial class MainViewModel
         var config = p.Config;
         return await Task.Run(() =>
         {
-            var instance = InstanceConfig.Folder();
+            var instance = InstanceConfig.Folder(env: Services.Environment);
             var folder = ProjectData.Root(config.Id, instance);
             var onBranch = DiskProjectData.IsSynced(folder);
             var last = SyncHistory.Read(config.Id, instance);
@@ -147,7 +147,7 @@ public partial class MainViewModel
         };
         var line = await Task.Run(() =>
         {
-            var folder = ProjectData.Root(config.Id);
+            var folder = ProjectData.Root(config.Id, instanceFolder: Services.InstanceFolder);
             var rows = DiskProjectData.IsSynced(folder) ? SyncConflicts.List(folder) : [];
             var listed = rows.Count == 0 ? $"{config.Name} has no sync conflicts." : $"Its conflicts: {string.Join(", ", rows.Select(r => r.Path))}.";
             string path;
@@ -236,9 +236,9 @@ public partial class MainViewModel
         var id = p.Config.Id;
         try
         {
-            var instance = InstanceConfig.Folder();
+            var instance = InstanceConfig.Folder(env: Services.Environment);
             var config = p.Config;
-            var machine = Machines.This();
+            var machine = Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder);
             var plan = await Task.Run(() => SyncNowCore.Plan(instance, config));
             if (plan.Ready)
             {
@@ -246,7 +246,7 @@ public partial class MainViewModel
                 p.SyncRunning = true;
                 try
                 {
-                    var done = await Task.Run(() => DargSync.Round(Files, plan.Repo!, config.GitHub, machine: machine));
+                    var done = await Task.Run(() => DargSync.Round(Files, plan.Repo!, machine, config.GitHub));
                     p.NoteSync(AutoSync.WithNote(done.Round, done.Note));
                     return Said(SyncOutcome.Done, SyncNowCore.Line(config.Name, done));
                 }
@@ -288,7 +288,7 @@ public partial class MainViewModel
     /// notes may now be in .darg), in the same place among the tabs, and Fettle watching the chats folders again.</summary>
     void Reopen(ProjectViewModel old)
     {
-        var config = InstanceConfig.Load();
+        var config = InstanceConfig.Load(folder: Services.InstanceFolder);
         var c = config.Projects.FirstOrDefault(x => string.Equals(x.Id, old.Config.Id, StringComparison.OrdinalIgnoreCase)) ?? old.Config;
         var vm = Make(c, old.Consoles);
         vm.Section = old.Section; // back where the person was, not on Home

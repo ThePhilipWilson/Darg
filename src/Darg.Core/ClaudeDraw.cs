@@ -68,9 +68,9 @@ public static class ClaudeDraw
     public static void Open(IShellOpen shell) => shell.Open(Url);
 
     /// <summary>The daemon script, wherever claude-draw is installed: as a skills folder, or as a plugin.</summary>
-    public static string? DaemonScript()
+    public static string? DaemonScript(IEnvironment env)
     {
-        var claude = UserHome.Claude;
+        var claude = UserHome.Claude(env);
         var skill = Path.Combine(claude, "skills", "claude-draw", "server", "daemon.js");
         if (File.Exists(skill)) return skill;
         var plugins = Path.Combine(claude, "plugins");
@@ -88,8 +88,8 @@ public static class ClaudeDraw
     /// <summary>Start the daemon the way the plugin does (node daemon.js). Like everything Darg starts it
     /// closes with Darg; any session that needs it afterwards starts it again on its own. False if
     /// claude-draw or node can't be found.</summary>
-    public static bool Start(IProcessStarter starter) =>
-        DaemonScript() is { } script
+    public static bool Start(IProcessStarter starter, IEnvironment env) =>
+        DaemonScript(env) is { } script
         && starter.Launch(new ProcessSpec("node", [script, "--port", Port.ToString()], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
 
     /// <summary>What the Draw button in an agent's compose bar sends: the agent asks through its own

@@ -131,7 +131,7 @@ public class SettingsRepoTests
             GitHub.Saw(Account, name, Account, RepoVisibility.Private);
             // B: init dies every time: refused, saying which step and how it ended
             var dying = new FaultyGit().Die("init", 50);
-            var refused = SettingsRepo.Connect(b.Home, Account, name, dying);
+            var refused = SettingsRepo.Connect(b.Home, Account, name, dying, b.Services.Machine);
             Assert.False(refused.Connected);
             var inits = dying.Calls("init");
             Assert.True(inits == 2, $"init run {inits} times (tried once more, no more): {refused.Message}");
@@ -141,7 +141,7 @@ public class SettingsRepoTests
             // A: init dies once, then runs: connected as if nothing happened (with a file to push, as a started Darg has)
             File.WriteAllText(SyncedFolder.File("settings.json", a.Home), $"{{\"theme\":\"{Themes.Girlypop.Id}\"}}");
             var dyingOnce = new FaultyGit().Die("init", 1);
-            var connected = SettingsRepo.Connect(a.Home, Account, name, dyingOnce);
+            var connected = SettingsRepo.Connect(a.Home, Account, name, dyingOnce, a.Services.Machine);
             Assert.True(connected.Connected, connected.Message);
             inits = dyingOnce.Calls("init");
             Assert.True(inits == 2, $"init run {inits} times: {connected.Message}");

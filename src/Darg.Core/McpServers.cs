@@ -39,9 +39,9 @@ public static class McpServers
     {
         /// <summary>CLAUDE_CONFIG_DIR and the .claude.json in it when that's set (where Claude Code then keeps it), else
         /// ~/.claude and ~/.claude.json.</summary>
-        public static Sources Here() => Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d
+        public static Sources Here(IEnvironment env) => env.Variable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d
             ? new(d, Path.Combine(d, ".claude.json"))
-            : new(UserHome.Claude, Path.Combine(UserHome.Folder, ".claude.json"));
+            : new(UserHome.Claude(env), Path.Combine(UserHome.Folder(env), ".claude.json"));
     }
 
     /// <summary>A Unity project: one of its repos has a ProjectSettings folder.</summary>
@@ -61,9 +61,8 @@ public static class McpServers
 
     /// <summary>Every server the project could tick, one per name, in the order Claude Code ranks them (this machine's for
     /// the project's folders, the project's .mcp.json, the person's, then plugins'): a name taken earlier is left out later.</summary>
-    public static List<McpServer> Offered(ProjectConfig project, Sources? from = null)
+    public static List<McpServer> Offered(ProjectConfig project, Sources from)
     {
-        from ??= Sources.Here();
         var list = new List<McpServer>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unity = IsUnityProject(project);
@@ -101,7 +100,7 @@ public static class McpServers
     public sealed record Row(McpServer Server, bool On, bool Kept);
 
     /// <summary>What the Context page lists: every offered server with its tick, then the ticked ones only Darg still has.</summary>
-    public static List<Row> Rows(ProjectConfig project, Sources? from = null)
+    public static List<Row> Rows(ProjectConfig project, Sources from)
     {
         var offered = Offered(project, from);
         var rows = offered.Select(s => new Row(s, Ticked(s, project.Mcp), false)).ToList();
@@ -127,7 +126,7 @@ public static class McpServers
     }
 
     /// <summary>The ticked servers, by name, with the definition each starts with: where it's defined now, else Darg's copy.</summary>
-    public static Dictionary<string, JsonObject> Chosen(ProjectConfig project, Sources? from = null)
+    public static Dictionary<string, JsonObject> Chosen(ProjectConfig project, Sources from)
     {
         var chosen = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in Rows(project, from))
@@ -144,8 +143,8 @@ public static class McpServers
     }
 
     /// <summary>Where a project's --mcp-config file is written: the instance's mcp folder, a file per project.</summary>
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
-        Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "mcp", FileNames.Safe(projectId.Length > 0 ? projectId : "default") + ".json");
+    public static string FileFor(string projectId, string instanceFolder) =>
+        Path.Combine(instanceFolder, "mcp", FileNames.Safe(projectId.Length > 0 ? projectId : "default") + ".json");
 
     /// <summary>What a new (or resumed) agent of the project starts with: <c>--strict-mcp-config</c>, and when anything is
     /// ticked, <c>--mcp-config</c> naming a file written now with just those servers. No project (a Fettle chat that
@@ -153,13 +152,12 @@ public static class McpServers
     /// Every start and resume asks, so the answer is kept (WOR-0319): per project file, with the stamps (exists, size,
     /// write time) of every file and folder the last working-out looked at, and the project's repos and ticks; while all
     /// of those are as they were, the next start only stats them. The file is written only when its text would change.</summary>
-    public static List<string> LaunchArgs(ProjectConfig? project, string? instanceFolder = null, Sources? from = null)
+    public static List<string> LaunchArgs(ProjectConfig? project, string instanceFolder, Sources from)
     {
         List<string> args = ["--strict-mcp-config"];
         if (project is null) return args;
         try
         {
-            from ??= Sources.Here();
             var file = FileFor(project.Id, instanceFolder);
             var text = KeptText(project, file, from);
             if (text is null) return args;

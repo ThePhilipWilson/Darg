@@ -269,7 +269,7 @@ public class QueueTests
         queues.Queues[0].Cards[0].DownCommand.Execute(null);
         Assert.Equal([b.Id, a.Id], Queue(app).Cards);
         Assert.Null(app.Agents.ForCard(a.Id));
-        Assert.True(File.Exists(Path.Combine(ProjectData.Root("proj"), QueueStore.FileName)));
+        Assert.True(File.Exists(Path.Combine(ProjectData.Root("proj", instanceFolder: app.Home), QueueStore.FileName)));
     }
 
     /// <summary>The lanes of the window's board: each queue's boxed lane, top to bottom.</summary>
@@ -353,7 +353,7 @@ public class QueueTests
         await app.Api("queue-new", new { project = "proj", name = "One", cards = a.Id });
         await app.Api("queue-new", new { project = "proj", name = "Two", cards = $"{b.Id} {done.Id}" });
         var queues = app.Project.Queues!;
-        var file = QueueStore.PathFor("proj");
+        var file = QueueStore.PathFor("proj", instanceFolder: app.Home);
         string Names() => string.Join(",", queues.All.Select(q => q.Name));
 
         // rename: another queue's name is refused, a free one is kept on disk

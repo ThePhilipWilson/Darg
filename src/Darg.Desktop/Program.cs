@@ -21,7 +21,7 @@ class Program
             Console.Error.WriteLine(refusal);
             try
             {
-                var folder = Darg.Core.Projects.InstanceConfig.Folder();
+                var folder = seams.InstanceFolder;
                 System.IO.Directory.CreateDirectory(folder);
                 System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{refusal}\n\n");
             }
@@ -30,7 +30,7 @@ class Program
         }
         // how this run began and ends goes to exits.log, and a crash off the UI thread to crash.log (WOR-0258: a close
         // nobody could explain was taken for a crash, and only the UI thread's exceptions were logged)
-        var instance = Darg.Core.Projects.InstanceConfig.Folder();
+        var instance = seams.InstanceFolder;
         Darg.Core.Platform.ExitLog.Begin(instance, env.ProcessPath ?? "", env);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {

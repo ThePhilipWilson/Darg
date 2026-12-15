@@ -38,9 +38,9 @@ public partial class MainViewModel
                     "for each link in the text (wiki:Name for [[Name]], else the URL) where it goes: doc (ask for that path next), external, elsewhere or missing.",
             (a, c) => Json(ReadViews.Doc(c.Docs ?? throw new ApiError("That project has no docs folder."), a.Need("path"), Files)));
         Read("reports", "a project's finished-agent reports, newest first, read only: {project, unread?: true}. Each: id, card, title, kind (finished, investigation, qa), date, read, commits.",
-            (a, c) => Json(ReadViews.ReportList(ReportStore.FolderFor(c.Id), Files, a.Get("unread") == "true")));
+            (a, c) => Json(ReadViews.ReportList(ReportStore.FolderFor(c.Id, instanceFolder: Services.InstanceFolder), Files, a.Get("unread") == "true")));
         Read("report", "one report, read only: {project, id} (from reports). Its details and the markdown body.",
-            (a, c) => Json(ReadViews.Report(ReportStore.FolderFor(c.Id), a.Need("id"), Files)));
+            (a, c) => Json(ReadViews.Report(ReportStore.FolderFor(c.Id, instanceFolder: Services.InstanceFolder), a.Need("id"), Files)));
         Add("show", "bring something up on screen. {project, section?, card?, doc?, agent?, artifact?}: section is one of " +
                     string.Join(", ", Enum.GetNames<Section>()) + "; card an ID (opens its panel), doc a path or name in the project's docs, " +
                     "agent an agent id, artifact a file path. With only project, switches to its tab.", Show);
@@ -251,7 +251,7 @@ public partial class MainViewModel
             foreach (var s in Enum.GetValues<Section>()) if (p.Has(s)) sections.Add(s.ToString());
             list.Add(new JsonObject
             {
-                ["id"] = p.Config.Id, ["name"] = p.Name, ["folder"] = p.Config.WorkingFolder(), ["onScreen"] = p == Selected,
+                ["id"] = p.Config.Id, ["name"] = p.Name, ["folder"] = p.Config.WorkingFolder(home: Services.Home), ["onScreen"] = p == Selected,
                 ["section"] = p.Section.ToString(), ["sections"] = sections,
                 ["board"] = p.Board?.SelectedBoard, ["boardsFolder"] = p.Config.Boards is null ? null : Path.GetFullPath(p.Config.Boards),
                 ["notes"] = p.Config.NotesFolder(), ["docs"] = p.Config.Docs,
@@ -305,7 +305,7 @@ public partial class MainViewModel
         return await Task.Run(() =>
         {
             if (artifacts)
-                result["artifacts"] = new JsonArray(ArtifactStore.List(config.Id).Take(5).Select(x => (JsonNode?)new JsonObject
+                result["artifacts"] = new JsonArray(ArtifactStore.List(config.Id, instanceFolder: Services.InstanceFolder).Take(5).Select(x => (JsonNode?)new JsonObject
                 {
                     ["title"] = x.Title, ["path"] = x.Path, ["agent"] = x.Agent, ["modified"] = x.Modified.ToString("yyyy-MM-dd HH:mm"),
                 }).ToArray());
@@ -372,7 +372,7 @@ public partial class MainViewModel
         }
         if (a.Get("artifact") is { } file)
         {
-            if (!File.Exists(file) || ArtifactStore.Owner(file) is null) throw new ApiError($"\"{file}\" isn't an artifact.");
+            if (!File.Exists(file) || ArtifactStore.Owner(file, instanceFolder: Services.InstanceFolder) is null) throw new ApiError($"\"{file}\" isn't an artifact.");
             OpenArtifact(file);
             done.Add($"artifact {Path.GetFileName(file)} open");
         }
@@ -697,7 +697,7 @@ public partial class MainViewModel
         var boards = new JsonArray();
         var all = CardIndex.Read(p.Files, p.Boards);
         var index = Blockers.Index(all);
-        foreach (var b in BoardLayouts.Read(p.Files, p.Boards, DefaultBoard.Load(p.Files, p.Id)))
+        foreach (var b in BoardLayouts.Read(p.Files, p.Boards, DefaultBoard.Load(p.Files, p.Id, p.InstanceFolder)))
             boards.Add(new JsonObject
             {
                 ["name"] = b.Name, ["inbox"] = b.Inbox,
@@ -830,7 +830,7 @@ public partial class MainViewModel
     JsonArray FlowList(ProjectViewModel? p)
     {
         var list = new JsonArray();
-        foreach (var f in p is null ? FlowStore.List(Files) : FlowStore.ForProject(p.Config.Id.Length > 0 ? p.Config.Id : "default", Files))
+        foreach (var f in p is null ? FlowStore.List(Files, FlowStore.Folder(Services.InstanceFolder)) : FlowStore.ForProject(p.Config.Id.Length > 0 ? p.Config.Id : "default", Files, Services.InstanceFolder))
             list.Add(new JsonObject
             {
                 ["name"] = f.Name, ["maxRounds"] = f.MaxRounds,

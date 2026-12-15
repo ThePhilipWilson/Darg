@@ -32,7 +32,7 @@ public class McpPickTests
         using var app = DargApp.Make();
         // the project's own .mcp.json (ticked unless unticked) and one of the person's (offered, not ticked)
         File.WriteAllText(Path.Combine(app.Repo, ".mcp.json"), """{ "mcpServers": { "repo-tool": { "command": "node", "args": ["tool.js"] } } }""");
-        var claudeJson = McpServers.Sources.Here().ClaudeJson; // the sandbox's, never the real ~/.claude.json
+        var claudeJson = McpServers.Sources.Here(env: app.Env).ClaudeJson; // the sandbox's, never the real ~/.claude.json
         Assert.StartsWith(Path.GetFullPath(Sandbox.Root), Path.GetFullPath(claudeJson), StringComparison.OrdinalIgnoreCase);
         File.WriteAllText(claudeJson, """{ "mcpServers": { "design-tool": { "command": "npx", "args": ["-y", "example-design-mcp"] } } }""");
         try

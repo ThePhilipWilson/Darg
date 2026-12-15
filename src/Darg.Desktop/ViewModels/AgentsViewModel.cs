@@ -28,26 +28,29 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public IAgentLauncher? Launcher { get; set; }
 
     readonly IFileStore _fileStore;
+    /// <summary>What the app reads of the process and the machine (WOR-0498, WOR-0509).</summary>
+    internal DesktopSeams Services { get; }
 
-    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IMachineReadings readings, IFileWatch? files = null)
+    public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IMachineReadings readings, DesktopSeams services, IFileWatch? files = null)
     {
+        Services = services;
         _fileStore = fileStore;
         _files = files ?? DiskFileWatch.Instance;
         this.project = project;
         Shell = shell;
         _readings = readings;
-        _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default");
-        _reports = ReportStore.FolderFor(project.Id);
+        _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder: Services.InstanceFolder);
+        _reports = ReportStore.FolderFor(project.Id, instanceFolder: Services.InstanceFolder);
         // worked out once, as the reports folder is (WOR-0318): each asks the disk whether the project's repo is there, and
         // two of them per agent start held the UI thread over a second when five QA stages started on a busy drive
-        _artifacts = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default");
-        _mistakeLog = MistakeLog.PathFor(project.Id);
+        _artifacts = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder: Services.InstanceFolder);
+        _mistakeLog = MistakeLog.PathFor(project.Id, instanceFolder: Services.InstanceFolder);
         _repos = project.ExistingRepos();
         MissingRepoText = MissingRepos.Say(MissingRepos.Of(project, _fileStore));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
         lock (Open) Open.Add(new(this)); // the instance's cap counts every project's agents (WOR-0332)
-        foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(r, _store, _fileStore), select: false);
+        foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(Services, r, _store, _fileStore), select: false);
         LoadWasRunning(); // WOR-0259: what was running when Darg last stopped, to restart
         // agents waiting to start when Darg last closed wait again, first asked first (WOR-0245)
         // once the agents cut off mid-turn have resumed (RefreshCards, as the boards are read), so they count; a project
@@ -123,7 +126,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (_closed) return;
         using var timing = StallWatch.Shared.Section("Agents.Follow");
         foreach (var (id, at) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id); // the read is past them
-        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt, Machines.This());
+        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder));
         if (changes.None) return;
         // AGE-0006: one live here whose record now names another machine was taken over there: its session here ends
         foreach (var r in changes.TakenOver)
@@ -139,7 +142,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             if (Find(r.Id) is { } old) Replace(old, r);
         foreach (var r in changes.Added.OrderBy(r => r.Updated))
         {
-            var agent = new AgentViewModel(r, _store, _fileStore);
+            var agent = new AgentViewModel(Services, r, _store, _fileStore);
             agent.ArrivedFromDisk();
             Wire(agent);
             var at = Agents.TakeWhile(a => a.SavedUpdated > r.Updated).Count(); // newest first, as at start
@@ -196,7 +199,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     /// <summary>Its record changed elsewhere: the same agent read again from it, in its place in the list, still shown if it was.</summary>
     void Replace(AgentViewModel old, AgentRecord r)
     {
-        var fresh = new AgentViewModel(r, _store, _fileStore) { Compose = old.Compose, Unseen = old.Unseen };
+        var fresh = new AgentViewModel(Services, r, _store, _fileStore) { Compose = old.Compose, Unseen = old.Unseen };
         fresh.KeepAttachments(old); // pictures waiting in the box stay too (WOR-0400)
         fresh.ArrivedFromDisk();
         Wire(fresh);
@@ -749,7 +752,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     /// <summary>Asked to show the Agents section, so a started flow can be watched there.</summary>
     public Action? ShowAgents { get; set; }
     /// <summary>Where a new agent from the box starts: the project's first repo unless another is picked.</summary>
-    public string Folder => SelectedRepo?.Path ?? project.WorkingFolder();
+    public string Folder => SelectedRepo?.Path ?? project.WorkingFolder(home: Services.Home);
     /// <summary>The project's repos, for the box's folder picker (shown when there's more than one).</summary>
     public IReadOnlyList<RepoChoice> RepoChoices => _repoChoices ??= project.ExistingRepos().Select(r => new RepoChoice(r)).ToList();
     IReadOnlyList<RepoChoice>? _repoChoices;
@@ -899,7 +902,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
 
     /// <summary>The folders whose drives are looked at, worked out on the pool (<see cref="ReadDiskLater"/>), never the UI
     /// thread. Tests replace it with a slow one (WOR-0339).</summary>
-    public static Func<ProjectConfig, string[]> DiskPaths { get; set; } = p => [p.WorkingFolder(), ProjectData.Root(p.Id)];
+    Func<ProjectConfig, string[]> DiskPaths => Services.DiskPaths ?? (p => [p.WorkingFolder(Services.Home), ProjectData.Root(p.Id, Services.InstanceFolder)]);
 
     void ShowDisk()
     {
@@ -985,7 +988,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public void ReloadFlows()
     {
         List<Flow> read = [];
-        try { read = FlowStore.ForProject(FlowProject, _fileStore); } catch (Exception) { }
+        try { read = FlowStore.ForProject(FlowProject, _fileStore, Services.InstanceFolder); } catch (Exception) { }
         ShowFlows(read);
     }
 
@@ -1013,12 +1016,12 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     /// <summary>Start the agent that writes a new flow; the Flow list reads the folders again when its turn ends.</summary>
     public AgentViewModel GenerateFlow(FlowKind kind, bool shared, string description)
     {
-        var sharedFolder = FlowStore.Folder();
-        var own = FlowStore.ProjectFolder(FlowProject);
+        var sharedFolder = FlowStore.Folder(instanceFolder: Services.InstanceFolder);
+        var own = FlowStore.ProjectFolder(FlowProject, instanceFolder: Services.InstanceFolder);
         try { Directory.CreateDirectory(shared ? sharedFolder : own); } catch (Exception) { }
         List<string> others = [sharedFolder, .. Directory.Exists(own) ? [own] : Array.Empty<string>()];
         List<ToolConfig> tools = [];
-        try { tools = InstanceConfig.Load().ToolsOrDefaults(); } catch (Exception) { }
+        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(); } catch (Exception) { }
         var prompt = FlowGenerator.Prompt(project.Name, kind, description, shared ? sharedFolder : own, shared, others, tools);
         var what = (kind == FlowKind.Art ? "art flow" : "flow") + (shared ? " for all projects" : "");
         var a = Start(prompt, Folder, name: description.Trim().Length > 0 ? $"New {what}: {ChatTitle.Guess(description)}" : $"New {what}",
@@ -1050,7 +1053,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         if (_closed) return null;
         var id = NewId();
-        var folder = project.WorkingFolder();
+        var folder = project.WorkingFolder(home: Services.Home);
         var now = DateTime.Now;
         var record = new AgentRecord
         {
@@ -1058,7 +1061,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             Args = [.. ArtifactArgs(id), .. RepoArgs(folder), .. dirs.SelectMany(d => new[] { "--add-dir", d })],
             Items = [new ItemRecord { Kind = "note", Text = $"The planner chat {Path.GetFileName(file)} names (session {sessionId}). Send a message to carry it on." }],
         };
-        var agent = new AgentViewModel(record, _store, _fileStore);
+        var agent = new AgentViewModel(Services, record, _store, _fileStore);
         Add(agent, select: false);
         agent.Save();
         return agent;
@@ -1070,7 +1073,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     void EditFlows()
     {
         ReloadFlows();
-        var folder = SelectedFlow?.File is { } f ? Path.GetDirectoryName(f) ?? FlowStore.Folder() : FlowStore.Folder();
+        var folder = SelectedFlow?.File is { } f ? Path.GetDirectoryName(f) ?? FlowStore.Folder(instanceFolder: Services.InstanceFolder) : FlowStore.Folder(instanceFolder: Services.InstanceFolder);
         Shell.Open(folder);
     }
 
@@ -1079,8 +1082,8 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     void EditProfiles()
     {
-        ModelProfiles.Load();
-        Shell.Open(ModelProfiles.FilePath());
+        ModelProfiles.Load(instanceFolder: Services.InstanceFolder);
+        Shell.Open(ModelProfiles.FilePath(instanceFolder: Services.InstanceFolder));
     }
 
     [RelayCommand]
@@ -1138,7 +1141,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         {
             // asked by work still queued when the project closed: an agent that never starts, listed nowhere
             var gate = new TaskCompletionSource<ProfilePick?>();
-            var never = new AgentViewModel(_fileStore, project.WorkingFolder(), prompt, cardId, name ?? ChatTitle.Guess(prompt), id: id, profile: ProfilePicking.Of(gate.Task)) { Purpose = purpose };
+            var never = new AgentViewModel(Services, _fileStore, project.WorkingFolder(home: Services.Home), prompt, cardId, name ?? ChatTitle.Guess(prompt), id: id, profile: ProfilePicking.Of(gate.Task)) { Purpose = purpose };
             never.Shut();
             gate.SetResult(null);
             return never;
@@ -1148,9 +1151,9 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         // what the agent does with the job (a card's QA or rework agent reads the same card text as its worker, WOR-0263)
         var forJob = job with { Project = job.Project ?? project.Id, Purpose = job.Purpose ?? purpose, FavourSonnet = project.FavourSonnet == true };
         var pick = StallWatch.Shared.Section("Agents.Pick");
-        var profile = ModelProfiles.StartPick(forJob, launcher: Launcher);
+        var profile = ModelProfiles.StartPick(forJob, () => ModelProfiles.Load(Services.InstanceFolder), launcher: Launcher);
         pick.Dispose();
-        var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder() : cwd;
+        var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder(home: Services.Home) : cwd;
         // the project's cap reached, or others already waiting: it waits its turn (WOR-0245)
         using (StallWatch.Shared.Section("Agents.Checks")) { CheckDisk(); CheckMemory(); }
         var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending))
@@ -1165,7 +1168,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             prepared = folders.ContinueWith(_ => McpPrepared(), TaskScheduler.Default);
         }
         var made = StallWatch.Shared.Section("Agents.New");
-        var agent = new AgentViewModel(_fileStore, folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
+        var agent = new AgentViewModel(Services, _fileStore, folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
             args: args, id: id, profile: profile, mcp: McpLaunch,
             pending: wait, prepared: prepared)
             { StoreFolder = _store, Purpose = purpose };
@@ -1184,7 +1187,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public static string NewId() => Guid.NewGuid().ToString("N")[..10];
 
     /// <summary>The MCP servers ticked on this project's Context page, as flags (WOR-0208): read when each session starts.</summary>
-    IReadOnlyList<string> McpLaunch() => McpServers.LaunchArgs(project);
+    IReadOnlyList<string> McpLaunch() => McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment));
 
     /// <summary><see cref="McpLaunch"/> on the pool for a new agent's first session (WOR-0318); null: ask again as it starts.</summary>
     IReadOnlyList<string>? McpPrepared()
@@ -1291,6 +1294,9 @@ public enum AgentState { Starting, Working, NeedsYou, Idle, Exited, Saved, Pendi
 /// the UI thread.</summary>
 public partial class AgentViewModel : ObservableObject, IPictureTarget
 {
+    /// <summary>What the app reads of the process and the machine (WOR-0509).</summary>
+    internal DesktopSeams Services { get; }
+
     static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
     readonly Dictionary<string, ToolItem> _tools = [];
     AgentSession? _session;
@@ -1531,8 +1537,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// it from its <see cref="Launch"/>, so Optimise tokens knows it before a session starts.</summary>
     void NameDefaultModelSoon(string cwd)
     {
-        if (AgentChoices.TryDefaultModelKept(cwd, out var kept)) { NameDefaultModel(kept); return; }
-        Task.Run(() => AgentChoices.DefaultModelKept(cwd)).ContinueWith(t =>
+        if (AgentChoices.TryDefaultModelKept(cwd, Services.Environment, out var kept)) { NameDefaultModel(kept); return; }
+        Task.Run(() => AgentChoices.DefaultModelKept(cwd, environment: Services.Environment)).ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully && t.Result is { } model) Dispatcher.UIThread.Post(() => { if (_defaultModel is null) NameDefaultModel(model); });
         }, TaskScheduler.Default);
@@ -1805,17 +1811,18 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// session already started with exactly those (a spare, Fettle's), or null to start one as ever.</param>
     /// <param name="argsLater">Its arguments, made on the pool before its first session starts (WOR-0342: a Fettle chat's
     /// look at every project's folders and write its briefing file), in place of <paramref name="args"/>.</param>
-    public AgentViewModel(IFileStore fileStore, string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
+    public AgentViewModel(DesktopSeams services, IFileStore fileStore, string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
         ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, AgentSession?>? spare = null,
         bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null)
     {
+        Services = services;
         FileStore = fileStore;
         if (id is not null) Id = id;
         // its first session's disk work starts on the pool now, so Begin finds it done (WOR-0318, WOR-0342)
         _args = args?.ToList() ?? [];
         // named in parts (WOR-0391: one Agents.New held the UI a second under load, Begin 5 ms of it, and nothing said where)
         using (StallWatch.Shared.Section("Agent.Prepare"))
-            _prepared = PrepareLaunch(cwd, prepared, mcp, argsLater, [.. _args], spare is not null, noHooks: false);
+            _prepared = PrepareLaunch(services, cwd, prepared, mcp, argsLater, [.. _args], spare is not null, noHooks: false);
         if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
         McpArgs = mcp;
         _takeSpare = spare;
@@ -1993,14 +2000,14 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// <param name="DefaultModel">What "default" runs on in its folder (<see cref="AgentChoices.DefaultModelKept"/>), for Optimise tokens.</param>
     internal sealed record Launch(IReadOnlyList<string> Mcp, List<string>? Args, bool FolderHere, IReadOnlyDictionary<string, string>? Texts, string? DefaultModel = null);
 
-    static Task<Launch> PrepareLaunch(string cwd, Task<IReadOnlyList<string>?>? ready, Func<IReadOnlyList<string>>? mcp,
+    static Task<Launch> PrepareLaunch(DesktopSeams services, string cwd, Task<IReadOnlyList<string>?>? ready, Func<IReadOnlyList<string>>? mcp,
         Func<IEnumerable<string>>? args, List<string> argsNow, bool spare, bool noHooks) =>
         Task.Run(async () =>
         {
             IReadOnlyList<string>? flags = null;
             if (ready is not null) try { flags = await ready.ConfigureAwait(false); } catch (Exception) { }
             if (flags is null && mcp is not null) try { flags = mcp(); } catch (Exception) { }
-            flags ??= McpServers.LaunchArgs(null);
+            flags ??= McpServers.LaunchArgs(null, services.InstanceFolder, McpServers.Sources.Here(services.Environment));
             List<string>? made = null;
             if (args is not null) try { made = args().ToList(); } catch (Exception) { }
             IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs() : []; // its file checked here, so Begin only names it
@@ -2008,7 +2015,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             bool here;
             try { here = Directory.Exists(cwd); } catch (Exception) { here = false; }
             string? model = null;
-            try { model = AgentChoices.DefaultModelKept(cwd); } catch (Exception) { }
+            try { model = AgentChoices.DefaultModelKept(cwd, services.Environment); } catch (Exception) { }
             return new Launch(flags, made, here, texts, model);
         });
 
@@ -2185,8 +2192,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     }
 
     /// <summary>An agent from an earlier run of Darg: its transcript, and its session to resume.</summary>
-    public AgentViewModel(AgentRecord r, string storeFolder, IFileStore fileStore)
+    public AgentViewModel(DesktopSeams services, AgentRecord r, string storeFolder, IFileStore fileStore)
     {
+        Services = services;
         FileStore = fileStore;
         Id = r.Id; Name = r.Name; Cwd = r.Cwd; CardId = r.CardId; Purpose = r.Purpose; SessionId = r.SessionId; Project = r.Project; Plan = r.Plan;
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
@@ -2309,13 +2317,13 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         // what it starts with that needs the disk is worked out on the pool, never here (WOR-0342): wait for it if it isn't in
         if (_prepared is not { IsCompleted: true } prepared)
         {
-            _prepared ??= PrepareLaunch(Cwd, null, McpArgs, resume && SessionId is not null ? FreshArgs : null, [.. _args],
+            _prepared ??= PrepareLaunch(Services, Cwd, null, McpArgs, resume && SessionId is not null ? FreshArgs : null, [.. _args],
                 spare: !resume && _takeSpare is not null, noHooks: NoHooks);
             AwaitLaunch(message, resume);
             return;
         }
         _prepared = null;
-        var launch = prepared.IsCompletedSuccessfully ? prepared.Result : new Launch(McpServers.LaunchArgs(null), null, true, null);
+        var launch = prepared.IsCompletedSuccessfully ? prepared.Result : new Launch(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment)), null, true, null);
         _broughtIn = false;
         if (!launch.FolderHere && FolderMissing()) return; // AGE-0002: says which repo or worktree is missing, and starts nothing
         Resting = false;
@@ -2345,7 +2353,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             _session = session;
             // a resumed process reports the totals its conversation's last clean exit wrote plus its own: its turns are told
             // from them (WOR-0249); read off the UI thread by BringIn, here only for an agent with no store folder
-            if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(SessionCarry.Projects, Cwd, resumed));
+            if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(SessionCarry.Projects(Services.Environment), Cwd, resumed));
             _resumeTokens = null;
             (_runModel, _runEffort) = (runModel, runEffort);
             // a session closed on request still reports its last events and its exit: they're not news. Streamed text comes
@@ -2411,11 +2419,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         var folder = AgentStore.AgentFolder(store, Id);
         var branchOf = CardBranchOf;
         var ending = _ending;
-        SessionCarry.BringLater(SessionCarry.Projects, cwd, sessionId, folder).ContinueWith(t =>
+        SessionCarry.BringLater(SessionCarry.Projects(Services.Environment), cwd, sessionId, folder).ContinueWith(t =>
         {
             // the totals its process will carry on from, once the last one has written them as it exits (WOR-0249)
             try { ending.Wait(TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
-            var carried = SessionCarry.CarriedTokens(SessionCarry.Projects, cwd, sessionId);
+            var carried = SessionCarry.CarriedTokens(SessionCarry.Projects(Services.Environment), cwd, sessionId);
             // its card branch too, after any push of the turn before (AGE-0008): checked out where its history names it
             var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at)] : []).Result;
             Dispatcher.UIThread.Post(() =>
@@ -2496,7 +2504,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     void KeepConversation()
     {
         if (StoreFolder is not { } store || SessionId is not { } sid || Gone) return;
-        SessionCarry.KeepLater(SessionCarry.Projects, Cwd, sid, AgentStore.AgentFolder(store, Id), () => !Gone);
+        SessionCarry.KeepLater(SessionCarry.Projects(Services.Environment), Cwd, sid, AgentStore.AgentFolder(store, Id), () => !Gone);
     }
 
     /// <summary>Forgotten: off the list and its file deleted. Nothing saves it again (the session's exit, which comes after
@@ -2626,11 +2634,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// <summary>Opens a file the way the desktop does; the agents list that owns this agent sets it (nothing opens until then).</summary>
     public IShellOpen Shell { get; set; } = NoShellOpen.Instance;
 
-    static TranscriptItem FromRecord(ItemRecord r, IFileStore files) => r.Kind switch
+    TranscriptItem FromRecord(ItemRecord r, IFileStore files) => r.Kind switch
     {
         "user" => new UserItem(r.Text, files),
         "text" => new TextItem(r.Text),
-        "tool" => ToolItem.Restore(r),
+        "tool" => ToolItem.Restore(Services, r),
         _ => new NoteItem(r.Text, r.Bad),
     };
 
@@ -2699,7 +2707,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 break;
             case ToolCall c:
                 ToolItem item;
-                using (StallWatch.Shared.Section("ToolItem.From")) item = ToolItem.From(c, PictureHome());
+                using (StallWatch.Shared.Section("ToolItem.From")) item = ToolItem.From(Services, c, PictureHome());
                 item.ShellSource = () => Shell;
                 _tools[c.Id] = item;
                 using (StallWatch.Shared.Section("Items.Add")) Items.Add(item);
@@ -2885,7 +2893,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(() => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(), "shots"), DateTime.Now, FileStore),
+        var p = new PictureAttachments(() => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, FileStore),
             why => Items.Add(new NoteItem(why, true)));
         p.Changed += () => OnPropertyChanged(nameof(HasAttachments));
         return p;
@@ -3180,7 +3188,7 @@ public sealed partial class ToolItem : TranscriptItem
     public string? Preview { get; init; }
     public bool HasImage => Image is not null;
     /// <summary>The machine the step ran on: the one holding the originals of the copies it keeps (AGE-0004).</summary>
-    public MachineMark? Machine { get; init; } = Machines.This();
+    public MachineMark? Machine { get; init; }
     /// <summary>A copy of <see cref="ImagePath"/> kept with the agent, once made (set off the UI thread).</summary>
     public string? ImageCopy { get => Volatile.Read(ref _imageCopy); private set => Volatile.Write(ref _imageCopy, value); }
     string? _imageCopy;
@@ -3323,7 +3331,7 @@ public sealed partial class ToolItem : TranscriptItem
         foreach (var g in Gallery) g.File = AgentPictures.Rebase(g.File, from, to);
     }
 
-    public static ToolItem From(ToolCall c, PictureHome? home = null)
+    public static ToolItem From(DesktopSeams services, ToolCall c, PictureHome? home = null)
     {
         string? S(string k) => (string?)c.Input[k];
         var path = S("file_path") ?? S("notebook_path") ?? S("path");
@@ -3341,7 +3349,7 @@ public sealed partial class ToolItem : TranscriptItem
         }
         if (c.Name == "Write" && image is null) preview = Clip(S("content"));
         var item = new ToolItem { Name = c.Name, Summary = summary, Image = image, ImagePath = image is null ? null : path,
-            Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path),
+            Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path, services.InstanceFolder), Machine = services.Machine,
             ReadsPicture = c.Name == "Read" && image is not null }; // one that won't load here still shows from the bytes
         if (image is not null && home is not null) KeepCopy(home, path!, image, copy => item.ImageCopy = copy);
         return item;
@@ -3349,7 +3357,7 @@ public sealed partial class ToolItem : TranscriptItem
 
     /// <summary>A tool line from a saved transcript: each picture read again from disk if it's still there, else from the
     /// copy kept with the agent (AGE-0004), saying where the original is.</summary>
-    public static ToolItem Restore(ItemRecord r)
+    public static ToolItem Restore(DesktopSeams services, ItemRecord r)
     {
         var fromCopies = new List<string>();
         Bitmap? image = null;
@@ -3362,7 +3370,7 @@ public sealed partial class ToolItem : TranscriptItem
         {
             Name = r.Name ?? "", Summary = r.Summary ?? "", Image = image, ImagePath = r.ImagePath, Machine = r.Machine,
             Removed = r.Removed, Added = r.Added, Preview = r.Preview, Result = r.Result, IsError = r.Bad, Done = true,
-            ArtifactPath = ArtifactIn(r.Name, r.Summary), // a file step's summary is its path
+            ArtifactPath = ArtifactIn(r.Name, r.Summary, services.InstanceFolder), // a file step's summary is its path
         };
         item.ImageCopy = r.ImageCopy;
         var images = r.Images ?? [];
@@ -3370,11 +3378,11 @@ public sealed partial class ToolItem : TranscriptItem
         {
             var picture = new StepPicture(images[i], r.ImageCopies is { } cs && i < cs.Count ? cs[i] : null);
             if (File.Exists(picture.Original)) { if (item.Show(picture, picture.Original, null) is null) item.Keep(picture); }
-            else if (picture.Copy is { } copy && File.Exists(copy) && item.Show(picture, copy, item.WhereOriginal([picture.Original])) is not null)
+            else if (picture.Copy is { } copy && File.Exists(copy) && item.Show(picture, copy, item.WhereOriginal([picture.Original], services.Machine)) is not null)
                 fromCopies.Add(picture.Original);
             else item.Keep(picture); // on no machine here: kept for the one that has it
         }
-        item.CopyNote = fromCopies.Count == 0 ? null : item.WhereOriginal(fromCopies);
+        item.CopyNote = fromCopies.Count == 0 ? null : item.WhereOriginal(fromCopies, services.Machine);
         return item;
     }
 
@@ -3384,19 +3392,18 @@ public sealed partial class ToolItem : TranscriptItem
     }
 
     /// <summary>Where the originals of pictures shown from copies are: on the machine the step ran on, or gone from this one.</summary>
-    string WhereOriginal(IReadOnlyList<string> originals)
+    string WhereOriginal(IReadOnlyList<string> originals, MachineMark here)
     {
         var one = originals.Count == 1;
         var lead = one ? "Shown from a copy kept with the agent: the original" : "Shown from copies kept with the agent: the originals";
-        var here = Machines.This();
         if (Machine is not { } there || Machines.IsThis(there, here))
             return one ? $"{lead}, {originals[0]}, isn't on this machine any more." : $"{lead} aren't on this machine any more.";
         var where = Machines.Label(there, here);
         return one ? $"{lead} is on {where}, at {originals[0]}." : $"{lead} are on {where}.";
     }
 
-    static string? ArtifactIn(string? tool, string? path) =>
-        tool is "Write" or "Edit" or "MultiEdit" && path is not null && ArtifactStore.Owner(path) is not null ? path : null;
+    static string? ArtifactIn(string? tool, string? path, string instanceFolder) =>
+        tool is "Write" or "Edit" or "MultiEdit" && path is not null && ArtifactStore.Owner(path, instanceFolder) is not null ? path : null;
 
     static string? Clip(string? s)
     {

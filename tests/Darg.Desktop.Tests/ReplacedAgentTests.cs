@@ -160,7 +160,7 @@ public class ReplacedAgentTests
         SeedSaved(app, card, store);
         AgentStore.Flush();
         // read as a restart reads them, but kept off the list (which takes them at once): what Clear finished would take
-        var agents = AgentStore.List(store).Select(r => new AgentViewModel(r, store, DiskFileStore.Instance)).ToList();
+        var agents = AgentStore.List(store).Select(r => new AgentViewModel(app.Services, r, store, DiskFileStore.Instance)).ToList();
         Assert.Equal(Saved.Length + 1, agents.Count);
         var finished = agents.Where(app.Agents.IsFinished).Select(a => a.Id).Order().ToList();
         // a work or rework agent cut off mid-turn isn't finished until its card's place is known (WOR-0221): off the list

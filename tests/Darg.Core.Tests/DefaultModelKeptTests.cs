@@ -15,17 +15,17 @@ public class DefaultModelKeptTests
         try
         {
             File.WriteAllText(settings, """{ "model": "opus" }""");
-            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd)); // the first ask reads there and then
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment())); // the first ask reads there and then
 
             File.WriteAllText(settings, """{ "model": "sonnet" }""");
-            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd)); // answered from what was kept, read again behind it
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment())); // answered from what was kept, read again behind it
 
             var deadline = DateTime.UtcNow.AddSeconds(10);
             string? now = "opus";
             while (now != "sonnet" && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(50);
-                now = AgentChoices.DefaultModelKept(cwd);
+                now = AgentChoices.DefaultModelKept(cwd, new FakeEnvironment());
             }
             Assert.Equal("sonnet", now);
         }
@@ -43,12 +43,12 @@ public class DefaultModelKeptTests
         try
         {
             File.WriteAllText(settings, """{ "model": "opus" }""");
-            Assert.False(AgentChoices.TryDefaultModelKept(cwd, out var none));
+            Assert.False(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out var none));
             Assert.Null(none);
-            Assert.False(AgentChoices.TryDefaultModelKept(cwd, out _)); // asking didn't read it either
+            Assert.False(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out _)); // asking didn't read it either
 
-            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd)); // the pool's read
-            Assert.True(AgentChoices.TryDefaultModelKept(cwd, out var kept));
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment())); // the pool's read
+            Assert.True(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out var kept));
             Assert.Equal("opus", kept);
         }
         finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }

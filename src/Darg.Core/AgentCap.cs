@@ -47,18 +47,18 @@ public static class AgentCap
     /// <summary>The most agents at work at once across every project; 0 means no limit.</summary>
     public static int InstanceMax
     {
-        get => _instance ??= Math.Max(0, AppSettings.Load().MaxAgentsAtWork);
+        get => _instance ?? InstanceDefault; // the app loads the setting as it starts (LoadInstance)
         set => _instance = Math.Max(0, value);
     }
 
     /// <summary>Take the setting from <c>settings.json</c> (the app at start).</summary>
-    public static void LoadInstance(string? instanceFolder = null) => LoadInstance(AppSettings.Load(instanceFolder));
+    public static void LoadInstance(string instanceFolder) => LoadInstance(AppSettings.Load(instanceFolder));
 
     /// <summary>Take the setting from settings already read (a synced change).</summary>
     public static void LoadInstance(AppSettings settings) => _instance = Math.Max(0, settings.MaxAgentsAtWork);
 
     /// <summary>Set it and save it to settings.json; null when saved, else why not (it holds for this run all the same).</summary>
-    public static string? SetInstance(int max, string? instanceFolder = null)
+    public static string? SetInstance(int max, string instanceFolder)
     {
         max = Math.Max(0, max);
         InstanceMax = max;

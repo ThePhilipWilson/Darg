@@ -17,7 +17,7 @@ public static class ThemeManager
     public static event Action? Changed;
 
     /// <summary>Applies the theme kept in the instance's settings (<see cref="AppSettings"/>, in <c>synced/</c>), as the app starts.</summary>
-    public static void ApplySaved(string? instanceFolder = null) => Apply(Themes.Get(AppSettings.Load(instanceFolder).Theme));
+    public static void ApplySaved(string instanceFolder) => Apply(Themes.Get(AppSettings.Load(instanceFolder).Theme));
 
     public static void Apply(Theme theme)
     {

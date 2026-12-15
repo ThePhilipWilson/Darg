@@ -34,12 +34,12 @@ public sealed class InstanceConfig
 
     /// <summary>The instance's folder: DARG_HOME, else the user's app data folder / Darg / the
     /// instance name (DARG_INSTANCE, default "home").</summary>
-    public static string Folder()
+    public static string Folder(IEnvironment env)
     {
-        var home = Env("DARG_HOME");
+        var home = Env(env, "DARG_HOME");
         if (home is not null) return home;
-        var name = Env("DARG_INSTANCE") ?? "home";
-        return FolderIn(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
+        var name = Env(env, "DARG_INSTANCE") ?? "home";
+        return FolderIn(env.AppDataFolder, name);
     }
 
     static readonly object FolderGate = new();
@@ -70,10 +70,10 @@ public sealed class InstanceConfig
     }
 
     /// <summary>A setting by its Darg name, else its old Workbench name (the app was renamed, WOR-0055).</summary>
-    static string? Env(string name)
+    static string? Env(IEnvironment env, string name)
     {
-        var v = Environment.GetEnvironmentVariable(name);
-        if (string.IsNullOrWhiteSpace(v)) v = Environment.GetEnvironmentVariable("WORKBENCH_" + name["DARG_".Length..]);
+        var v = env.Variable(name);
+        if (string.IsNullOrWhiteSpace(v)) v = env.Variable("WORKBENCH_" + name["DARG_".Length..]);
         return string.IsNullOrWhiteSpace(v) ? null : v;
     }
 
@@ -130,14 +130,14 @@ public sealed class InstanceConfig
         catch (Exception) { }
     }
 
-    public static string FilePath(string? folder = null) => Path.Combine(folder ?? Folder(), "instance.json");
+    public static string FilePath(string folder) => Path.Combine(folder, "instance.json");
 
     /// <summary>The instance's settings, or an empty instance (written out, so there is a file to edit)
     /// when there are none yet. Each project's own settings come from <c>.darg/project.json</c> in its first repo here
     /// (PRO-0002, <see cref="ProjectData.ReadSettings"/>), winning over any left in instance.json; a project with no file
     /// (or one that won't read) is as instance.json has it. With the first repo not on this machine, the copy of its project.json
     /// kept in the instance folder when it was last read stands in for it (PRO-0009, <see cref="ProjectData.KeptCopy"/>).</summary>
-    public static InstanceConfig Load(string? folder = null)
+    public static InstanceConfig Load(string folder)
     {
         var path = FilePath(folder);
         if (!File.Exists(path))
@@ -156,7 +156,7 @@ public sealed class InstanceConfig
     /// (<see cref="ProjectData.WriteSettings"/>) and only what is about this machine kept in instance.json; one with no repo
     /// here, or whose project.json couldn't be written, stays whole in instance.json. The first time a project is split
     /// out, the instance.json before it is kept as instance.json.bak (if there isn't one).</summary>
-    public void Save(string? folder = null)
+    public void Save(string folder)
     {
         var path = FilePath(folder);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -258,9 +258,9 @@ public sealed class ProjectConfig
     public List<string>? Plugins { get; set; }
 
     /// <summary>Where agents and terminals start: the first repo, else the boards folder, else home.</summary>
-    public string WorkingFolder() =>
+    public string WorkingFolder(string home) =>
         Repos.FirstOrDefault(Directory.Exists) ?? (Boards is not null && Directory.Exists(Boards) ? Boards
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            : home);
 
     /// <summary>The repos that are on this machine, in the order set.</summary>
     public List<string> ExistingRepos() => Repos.Where(Directory.Exists).ToList();

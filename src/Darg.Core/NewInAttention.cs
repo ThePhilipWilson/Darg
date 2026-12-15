@@ -47,10 +47,10 @@ public sealed class NewInAttention
     /// since what the person has seen is this machine's (and a file changing on every board move would leave <c>.darg</c>
     /// always with something to commit), nor <c>projects/&lt;id&gt;/</c>, which <see cref="ProjectData.Migrate"/> takes for
     /// old data and moves into <c>.darg</c>.</summary>
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
-        Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "attention-new", ProjectData.Safe(projectId) + ".json");
+    public static string FileFor(string projectId, string instanceFolder) =>
+        Path.Combine(instanceFolder, "attention-new", ProjectData.Safe(projectId) + ".json");
 
-    public static NewInAttention Load(string projectId, IFileStore files, string? instanceFolder = null) => new(files, FileFor(projectId, instanceFolder), later: true);
+    public static NewInAttention Load(string projectId, IFileStore files, string instanceFolder) => new(files, FileFor(projectId, instanceFolder), later: true);
 
     sealed record Kept(Dictionary<string, List<string>> Known, Dictionary<string, List<string>> New);
 

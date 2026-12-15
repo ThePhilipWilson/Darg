@@ -8,10 +8,10 @@ public static class CloneLocation
 {
     public const string FileName = "clone-root";
 
-    public static string FilePath(string? instance = null) => Path.Combine(instance ?? InstanceConfig.Folder(), FileName);
+    public static string FilePath(string instance) => Path.Combine(instance, FileName);
 
     /// <summary>The clone folder set on this machine; null when none is, or the folder it names is gone.</summary>
-    public static string? Root(IFileStore files, string? instance = null)
+    public static string? Root(IFileStore files, string instance)
     {
         try
         {
@@ -21,7 +21,7 @@ public static class CloneLocation
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static void SaveRoot(string folder, IFileStore files, string? instance = null)
+    public static void SaveRoot(string folder, IFileStore files, string instance)
     {
         try
         {

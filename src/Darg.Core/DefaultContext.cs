@@ -9,7 +9,7 @@ public static class DefaultContext
     /// <summary>The folder and file names are shown as they would be for a real agent, with a placeholder for its id.</summary>
     const string AgentPlaceholder = "<agent id>";
 
-    public static string Build(ProjectConfig project, string folder, IFileStore files, string? userHome = null, string? instanceFolder = null)
+    public static string Build(ProjectConfig project, string folder, IFileStore files, string userHome, string instanceFolder, McpServers.Sources mcpSources)
     {
         var artifactsDir = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder)
             .Replace('\\', '/') + "/" + AgentPlaceholder;
@@ -27,7 +27,7 @@ public static class DefaultContext
         sb.AppendLine($"- `--add-dir {Path.GetDirectoryName(mistakes)!.Replace('\\', '/')}`: the project's mistake log folder, so it can append to the log.");
         sb.AppendLine($"- `--add-dir {ReportStore.FolderFor(project.Id, instanceFolder).Replace('\\', '/')}`: the project's reports folder, where a card agent files its report when it finishes.");
         Dictionary<string, System.Text.Json.Nodes.JsonObject> mcp;
-        try { mcp = McpServers.Chosen(project); } catch (Exception) { mcp = []; }
+        try { mcp = McpServers.Chosen(project, mcpSources); } catch (Exception) { mcp = []; }
         sb.AppendLine(mcp.Count == 0
             ? "- `--strict-mcp-config`: no MCP servers (none is ticked on the Context page; the person's, plugins' and the repo's .mcp.json are left out)."
             : $"- `--strict-mcp-config --mcp-config {McpServers.FileFor(project.Id, instanceFolder).Replace('\\', '/')}`: only the MCP servers ticked on the Context page ({string.Join(", ", mcp.Keys)}).");
@@ -53,10 +53,10 @@ public static class DefaultContext
 
     /// <summary>The CLAUDE.md and CLAUDE.local.md files (and the .claude/CLAUDE.md variants) that exist for a folder,
     /// in the order Claude Code reads them: the user's file, then each ancestor from the root down to the folder.</summary>
-    public static List<string> ClaudeFiles(string folder, IFileStore files, string? userHome = null)
+    public static List<string> ClaudeFiles(string folder, IFileStore files, string userHome)
     {
         var found = new List<string>();
-        var home = userHome ?? UserHome.Folder;
+        var home = userHome;
         var user = Path.Combine(home, ".claude", "CLAUDE.md");
         if (files.Exists(user)) found.Add(user);
 
@@ -74,11 +74,11 @@ public static class DefaultContext
     }
 
     /// <summary>Writes the report to default-context.md in the instance folder and returns its path.</summary>
-    public static string Write(ProjectConfig project, string folder, IFileStore files, string? instanceFolder = null)
+    public static string Write(ProjectConfig project, string folder, IFileStore files, string instanceFolder, string userHome, McpServers.Sources mcpSources)
     {
-        var dir = instanceFolder ?? InstanceConfig.Folder();
+        var dir = instanceFolder;
         var path = Path.Combine(dir, "default-context.md");
-        files.WriteAllText(path, Build(project, folder, instanceFolder: instanceFolder, files: files));
+        files.WriteAllText(path, Build(project, folder, files, userHome, instanceFolder, mcpSources));
         return path;
     }
 }

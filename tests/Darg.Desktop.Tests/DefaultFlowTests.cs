@@ -34,7 +34,7 @@ public class DefaultFlowTests
         await app.Until(() => app.Agents.ForCard(plain.Id) is not null, "the plain agent");
         Assert.Null(app.Agents.ForCard(plain.Id)!.Flow);
         // another flow by name
-        var named = FlowStore.ForProject(app.Project.Config.Id, app.Main.Files).First(f => !f.Name.Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase)).Name;
+        var named = FlowStore.ForProject(app.Project.Config.Id, app.Main.Files, app.Home).First(f => !f.Name.Equals(FlowStore.FullSweepName, StringComparison.OrdinalIgnoreCase)).Name;
         app.Project.Config.DefaultFlow = named;
         await app.Api("work-on", new { project = "proj", card = other.Id });
         await app.Until(() => app.Agents.ForCard(other.Id)?.Flow is not null, "the named flow");

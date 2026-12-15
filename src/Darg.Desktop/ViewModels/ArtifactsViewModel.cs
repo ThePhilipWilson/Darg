@@ -14,15 +14,15 @@ public static class ArtifactHost
     static bool _failed;
 
     /// <summary>Started on first use; null if it couldn't start (then pages open from disk, without send()).</summary>
-    public static ArtifactServer? Server
+    public static ArtifactServer? Server => _server;
+
+    /// <summary>Starts it for this instance folder (the first call only); a start that fails leaves pages opening from disk,
+    /// without send().</summary>
+    public static void Start(string instanceFolder)
     {
-        get
-        {
-            if (_server is null && !_failed)
-                try { _server = ArtifactServer.Start(); }
-                catch (Exception) { _failed = true; }
-            return _server;
-        }
+        if (_server is null && !_failed)
+            try { _server = ArtifactServer.Start(instanceFolder); }
+            catch (Exception) { _failed = true; }
     }
 
     /// <summary>Raised with an artifact's file when a transcript asks to open it.</summary>
@@ -65,13 +65,13 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     readonly IShellOpen _shell;
     readonly IUiThread _ui;
 
-    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, IFileWatch? watch = null, IUiThread? ui = null)
+    public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, DesktopSeams services, IFileWatch? watch = null, IUiThread? ui = null)
     {
         _ui = ui ?? UiThreads.Real;
         _project = projectId;
         _agentName = agentName;
-        Folder = ArtifactStore.Folder(projectId);
-        _read = new(() => ArtifactStore.List(projectId), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");
+        Folder = ArtifactStore.Folder(projectId, services.InstanceFolder);
+        _read = new(() => ArtifactStore.List(projectId, services.InstanceFolder), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); _ = Refresh(); });
         _ = Refresh();
         try

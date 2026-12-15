@@ -65,7 +65,7 @@ public sealed class SyncedProjects
     SyncedProjects(List<SyncedProject> missing, List<RepoMissing> repos, List<ProjectConfig> removed) =>
         (Missing, ReposMissing, RemovedElsewhere) = (missing, repos, removed);
 
-    public static string FilePath(string? instanceFolder = null) => SyncedFolder.File(FileName, instanceFolder);
+    public static string FilePath(string instanceFolder) => SyncedFolder.File(FileName, instanceFolder);
 
     static readonly JsonSerializerOptions Json = new()
     {
@@ -76,7 +76,7 @@ public sealed class SyncedProjects
 
     /// <summary>The list: empty when there is no file yet, null when there is one that won't read (half written by a sync, or
     /// edited badly), which <see cref="Write"/> then leaves alone rather than lose the other machine's projects.</summary>
-    public static ProjectList? Read(string? instanceFolder = null)
+    public static ProjectList? Read(string instanceFolder)
     {
         var path = FilePath(instanceFolder);
         try
@@ -137,16 +137,16 @@ public sealed class SyncedProjects
     /// <paramref name="added"/>, the projects just added in Setup, which takes it off the removed list. The file is written
     /// only when what it holds changes, so a start with nothing new makes no change to sync. Returns whether it wrote; a list
     /// that won't read is left as it is.</summary>
-    public static bool Write(InstanceConfig config, string? instanceFolder = null, IEnumerable<string>? removeEverywhere = null,
-        IEnumerable<string>? added = null, Func<string, string?>? originOf = null, string? machine = null)
+    public static bool Write(InstanceConfig config, string instanceFolder, string machine, IEnumerable<string>? removeEverywhere = null,
+        IEnumerable<string>? added = null, Func<string, string?>? originOf = null)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         lock (Gate)
         {
             var old = Read(instance);
             if (old is null) return false;
             var next = Build(old, config.Projects, removeEverywhere ?? [], added ?? [], originOf ?? ProjectData.RemoteOf,
-                machine ?? Machines.This(instance).Name, DateTimeOffset.Now);
+                machine, DateTimeOffset.Now);
             var path = FilePath(instance);
             var text = JsonSerializer.Serialize(next, Json);
             try
@@ -167,9 +167,8 @@ public sealed class SyncedProjects
 
     /// <summary><see cref="Write"/> on a pool thread (it runs git per repo), after any write queued before it; the projects are
     /// copied now, so later changes to <paramref name="config"/> don't reach it. Never throws.</summary>
-    public static Task WriteLater(InstanceConfig config, IEnumerable<string>? removeEverywhere = null, IEnumerable<string>? added = null)
+    public static Task WriteLater(InstanceConfig config, string instance, string machine, IEnumerable<string>? removeEverywhere = null, IEnumerable<string>? added = null)
     {
-        var instance = InstanceConfig.Folder();
         var copy = new InstanceConfig
         {
             Name = config.Name,
@@ -180,7 +179,7 @@ public sealed class SyncedProjects
         lock (Gate)
             return _queue = _queue.ContinueWith(_ =>
             {
-                try { Write(copy, instance, remove, add); }
+                try { Write(copy, instance, machine, remove, add); }
                 catch (Exception) { } // a list not written this time is written at the next save or start
             }, TaskScheduler.Default);
     }
@@ -236,9 +235,9 @@ public sealed class SyncedProjects
     /// <summary>Takes the projects another machine removed everywhere off this one: out of <paramref name="config"/> and, when
     /// any went, instance.json saved without them (their boards, notes and repos stay as they are). Returns a line for the
     /// footer, or "".</summary>
-    public static string DropRemoved(InstanceConfig config, string? instanceFolder = null)
+    public static string DropRemoved(InstanceConfig config, string instanceFolder)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         if (Read(instance) is not { Removed.Count: > 0 } list) return "";
         var drop = config.Projects.Where(p => list.Removed.Any(r => r.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))).ToList();
         if (drop.Count == 0) return "";

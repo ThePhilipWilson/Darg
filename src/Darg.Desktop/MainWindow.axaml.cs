@@ -33,8 +33,12 @@ public sealed partial class MainWindow : Window, IDisposable
 
     readonly IToasts _toasts;
 
+    readonly DesktopSeams _seams;
+    internal DesktopSeams Services => _seams;
+
     public MainWindow(DesktopSeams seams)
     {
+        _seams = seams;
         InitializeComponent();
         _toasts = seams.Toasts;
         Views.Dictation.SetAudio(this, seams.Audio);
@@ -61,7 +65,7 @@ public sealed partial class MainWindow : Window, IDisposable
             // what asked the window to close goes to exits.log first, so a close that hangs still says (WOR-0258); the close
             // that follows the push below was asked for already
             if (!_pushed)
-                Darg.Core.Platform.ExitLog.Write(Darg.Core.Projects.InstanceConfig.Folder(), Darg.Core.Platform.ExitLog.Why(_byButton, e.CloseReason.ToString(),
+                Darg.Core.Platform.ExitLog.Write(_seams.InstanceFolder, Darg.Core.Platform.ExitLog.Why(_byButton, e.CloseReason.ToString(),
                     e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front(vm.Processes, vm.Env)), vm.Env);
             _byButton = false;
             vm.SaveAll();

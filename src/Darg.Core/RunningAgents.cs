@@ -77,11 +77,11 @@ public sealed class RunningAgents
     public string RunningFile => Path.Combine(_folder, FileName);
     public string WasFile => Path.Combine(_folder, WasFileName);
 
-    static string Key(string? instanceFolder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(instanceFolder ?? InstanceConfig.Folder()));
+    static string Key(string instanceFolder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(instanceFolder));
 
     /// <summary>Darg is starting: what the last run left in the running file (it crashed or closed with them running) joins
     /// those not yet seen to, and this run's record starts empty.</summary>
-    public static RunningAgents Start(string? instanceFolder = null, TimeSpan? quiet = null)
+    public static RunningAgents Start(string instanceFolder, TimeSpan? quiet = null)
     {
         var folder = Key(instanceFolder);
         if (Opened.TryGetValue(folder, out var old)) old.Freeze(); // a reopen in the same process: the old one writes no more
@@ -105,7 +105,7 @@ public sealed class RunningAgents
     }
 
     /// <summary>This run's record for the instance, started on first use.</summary>
-    public static RunningAgents For(string? instanceFolder = null)
+    public static RunningAgents For(string instanceFolder)
     {
         var folder = Key(instanceFolder);
         return Opened.TryGetValue(folder, out var log) ? log : Start(folder);

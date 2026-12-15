@@ -24,7 +24,7 @@ public partial class MainViewModel
     /// <summary>What the last synced change applied, in a line; empty before any.</summary>
     public string SyncedApplied { get; private set; } = "";
 
-    void WatchSynced() { _syncedWatch?.Dispose(); _syncedWatch = new SyncedWatch(SyncedFolder.Path(), kinds => _ = ReadSynced(kinds), _files); }
+    void WatchSynced() { _syncedWatch?.Dispose(); _syncedWatch = new SyncedWatch(SyncedFolder.Path(instanceFolder: Services.InstanceFolder), kinds => _ = ReadSynced(kinds), _files); }
 
     /// <summary>On a pool thread: reads what changed, then applies it on the UI thread.</summary>
     async Task ReadSynced(IReadOnlySet<SyncedKind> kinds)
@@ -32,8 +32,8 @@ public partial class MainViewModel
         try
         {
             var savesBefore = Volatile.Read(ref _optimiseSaves);
-            var settings = kinds.Contains(SyncedKind.Settings) ? AppSettings.Load() : null;
-            var push = kinds.Contains(SyncedKind.Ntfy) ? new PushRead(NtfySettings.Load()) : null;
+            var settings = kinds.Contains(SyncedKind.Settings) ? AppSettings.Load(instanceFolder: Services.InstanceFolder) : null;
+            var push = kinds.Contains(SyncedKind.Ntfy) ? new PushRead(NtfySettings.Load(instanceFolder: Services.InstanceFolder)) : null;
             Dictionary<AgentsViewModel, List<Flow>>? flows = null;
             if (kinds.Contains(SyncedKind.Flows))
             {
@@ -41,7 +41,7 @@ public partial class MainViewModel
                     .Select(a => (a, a.FlowProject)).ToList());
                 flows = await Task.Run(() => lists.ToDictionary(l => l.a, l =>
                 {
-                    try { return FlowStore.ForProject(l.FlowProject, Files); } catch (Exception) { return new List<Flow>(); }
+                    try { return FlowStore.ForProject(l.FlowProject, Files, Services.InstanceFolder); } catch (Exception) { return new List<Flow>(); }
                 }));
             }
             var projects = kinds.Contains(SyncedKind.Projects);

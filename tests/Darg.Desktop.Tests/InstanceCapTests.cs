@@ -38,7 +38,7 @@ public class InstanceCapTests
             var proj = Agents("proj");
             var other = Agents("other");
             Assert.Contains("at most 2 agents at once", await app.Api("max-agents", new { max = 2 }));
-            Assert.Equal(2, AppSettings.Load().MaxAgentsAtWork); // saved in synced/settings.json
+            Assert.Equal(2, AppSettings.Load(instanceFolder: app.Home).MaxAgentsAtWork); // saved in synced/settings.json
 
             async Task<AgentViewModel> Start(string project, string prompt)
             {

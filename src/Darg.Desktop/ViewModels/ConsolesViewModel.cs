@@ -28,13 +28,15 @@ public partial class ConsolesViewModel : ObservableObject
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
 
     readonly IUiThread _ui;
+    internal DesktopSeams Services { get; }
 
     /// <param name="shells">The shells installed here, found once for the whole app (WSL's distro list takes a moment to ask for).</param>
-    public ConsolesViewModel(ProjectConfig project, Lazy<IReadOnlyList<ShellInfo>> shells, IUiThread? ui = null)
+    public ConsolesViewModel(ProjectConfig project, Lazy<IReadOnlyList<ShellInfo>> shells, DesktopSeams services, IUiThread? ui = null)
     {
         _ui = ui ?? UiThreads.Real;
         _shells = shells;
         _project = project;
+        Services = services;
         SelectedRepo = RepoChoices.FirstOrDefault();
         // only this OS's commands and those for every OS: one written for the other machine's shell would fail here (PRO-0011)
         Commands = SavedCommand.Here(project.Commands).Select(c => new CommandButton(c)).ToList();
@@ -58,13 +60,13 @@ public partial class ConsolesViewModel : ObservableObject
 
     string? SavedDefault()
     {
-        try { return InstanceConfig.Load().Shell; } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
+        try { return InstanceConfig.Load(folder: Services.InstanceFolder).Shell; } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
     }
 
     void OpenShell(ShellInfo sh)
     {
         DefaultShell = sh.Name;
-        var folder = SelectedRepo?.Path ?? _project.WorkingFolder();
+        var folder = SelectedRepo?.Path ?? _project.WorkingFolder(home: Services.Home);
         // in a project with several repos the tab says which one it's in
         var name = HasRepoChoice && SelectedRepo is { } r ? $"{sh.Name} · {r.Name}" : sh.Name;
         Open(new ConsoleTab(this, name, folder, sh.Path, sh.Args));
@@ -83,17 +85,17 @@ public partial class ConsolesViewModel : ObservableObject
         OpenShell(sh);
         try
         {
-            var config = InstanceConfig.Load();
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
             if (config.Shell == sh.Name) return;
             config.Shell = sh.Name;
-            config.Save();
+            config.Save(folder: Services.InstanceFolder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { } // still opened; just not remembered
     }
 
     public void Run(SavedCommand c)
     {
-        var cwd = c.Cwd is { Length: > 0 } d ? (Path.IsPathRooted(d) ? d : Path.Combine(_project.WorkingFolder(), d)) : _project.WorkingFolder();
+        var cwd = c.Cwd is { Length: > 0 } d ? (Path.IsPathRooted(d) ? d : Path.Combine(_project.WorkingFolder(home: Services.Home), d)) : _project.WorkingFolder(home: Services.Home);
         // saved commands always run in the platform's usual shell (PowerShell on Windows), the one they were
         // written for, whatever + Shell opens; the shell stays open afterwards, so the output can be read
         var sh = _shells.Value[0];

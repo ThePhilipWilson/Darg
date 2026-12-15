@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -21,14 +21,14 @@ public partial class MainViewModel
     /// the project shows it, its section (else Home). Only here: a newer file arriving while Darg runs moves nothing.</summary>
     void OpenWhereLast()
     {
-        var last = LastProject.Newest();
+        var last = LastProject.Newest(instanceFolder: Services.InstanceFolder);
         var project = LastProject.Find(Projects, p => p.Config.Id, last?.Project);
         if (project is null) { last = null; project = Projects.FirstOrDefault(); }
         var section = last?.Section is { } s && Enum.TryParse<Section>(s, out var parsed) && Enum.IsDefined(parsed) && project?.Has(parsed) == true ? parsed : Section.Home;
         if (project is not null) project.Section = section;
         Selected = project;
         LastOpen?.Dispose();
-        LastOpen = new LastOpenSaver(project is null ? null : new LastOpen(project.Config.Id, section.ToString(), null, DateTime.UtcNow));
+        LastOpen = new LastOpenSaver(project is null ? null : new LastOpen(project.Config.Id, section.ToString(), null, DateTime.UtcNow), Services.InstanceFolder, Services.Machine.Name);
     }
 
     /// <summary>The project on screen or its section changed.</summary>

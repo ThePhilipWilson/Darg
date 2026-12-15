@@ -15,17 +15,17 @@ public static class ContextFiles
     public const string DargGroup = "Added by Darg";
 
     /// <summary>Where Claude Code keeps a folder's memory: ~/.claude/projects/&lt;the folder with every character that isn't a letter or digit made a dash&gt;/memory.</summary>
-    public static string MemoryFolder(string folder, string? userHome = null)
+    public static string MemoryFolder(string folder, string userHome)
     {
-        var home = userHome ?? UserHome.Folder;
+        var home = userHome;
         var key = Regex.Replace(Path.GetFullPath(folder).TrimEnd('\\', '/'), "[^A-Za-z0-9]", "-");
         return Path.Combine(home, ".claude", "projects", key, "memory");
     }
 
-    public static List<ContextItem> List(ProjectConfig project, IFileStore files, string? userHome = null, string? instanceFolder = null)
+    public static List<ContextItem> List(ProjectConfig project, IFileStore files, string userHome, string instanceFolder, McpServers.Sources mcpSources)
     {
         var items = new List<ContextItem>();
-        var folder = project.WorkingFolder();
+        var folder = project.WorkingFolder(userHome);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in DefaultContext.ClaudeFiles(folder, files, userHome))
             if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
@@ -39,13 +39,13 @@ public static class ContextFiles
             foreach (var f in files.Files(memory, "*.md").OrderBy(f => !Path.GetFileName(f).Equals("MEMORY.md", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
                 items.Add(new ContextItem(MemoryGroup, Path.GetFileName(f), f));
 
-        items.Add(new ContextItem(DargGroup, "Default context", "", DefaultContext.Build(project, folder, files, userHome, instanceFolder)));
+        items.Add(new ContextItem(DargGroup, "Default context", "", DefaultContext.Build(project, folder, files, userHome, instanceFolder, mcpSources)));
         return items;
     }
 
-    static string Label(string file, string? userHome)
+    static string Label(string file, string userHome)
     {
-        var claude = Path.Combine(userHome ?? UserHome.Folder, ".claude");
+        var claude = Path.Combine(userHome, ".claude");
         if (file.StartsWith(claude, StringComparison.OrdinalIgnoreCase)) return "User: " + Path.GetFileName(file);
         var dir = Path.GetDirectoryName(file)!;
         if (Path.GetFileName(dir) == ".claude") dir = Path.GetDirectoryName(dir)!;

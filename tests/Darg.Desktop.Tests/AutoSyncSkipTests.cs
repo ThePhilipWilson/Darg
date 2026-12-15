@@ -23,7 +23,7 @@ public class AutoSyncSkipTests
         sync.Add(new AutoSync.Target("proj", m.Pc.Darg, DargRemote.Branch, () =>
         {
             Interlocked.Increment(ref rounds);
-            return (SyncRound.Run(new SyncRequest(m.Pc.Darg, DargRemote.Branch) { On = false }), "");
+            return (SyncRound.Run(new SyncRequest(m.Pc.Darg, m.Pc.Mark, DargRemote.Branch) { On = false }), "");
         }));
         return (sync, () => Volatile.Read(ref rounds));
     }
@@ -65,7 +65,7 @@ public class AutoSyncSkipTests
         sync.Add(new AutoSync.Target("proj", m.Pc.Darg, DargRemote.Branch, () =>
         {
             if (Interlocked.Increment(ref calls) <= throws) throw new IOException("a file is held");
-            return (SyncRound.Run(new SyncRequest(m.Pc.Darg, DargRemote.Branch) { On = false }), "");
+            return (SyncRound.Run(new SyncRequest(m.Pc.Darg, m.Pc.Mark, DargRemote.Branch) { On = false }), "");
         }));
 
         sync.Poke("proj", AutoSync.Trigger.Focus);

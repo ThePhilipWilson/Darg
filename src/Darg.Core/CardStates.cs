@@ -87,10 +87,10 @@ public static class BoardViews
         public HashSet<string> Split { get; } = split;
     }
 
-    public static string FileFor(string projectId, string? instanceFolder = null) =>
+    public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "board-views");
 
-    public static View Load(IFileStore files, string projectId, string? instanceFolder = null)
+    public static View Load(IFileStore files, string projectId, string instanceFolder)
     {
         var split = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var all = false;
@@ -109,7 +109,7 @@ public static class BoardViews
         return new View(all, split);
     }
 
-    public static void Save(IFileStore files, string projectId, View view, string? instanceFolder = null)
+    public static void Save(IFileStore files, string projectId, View view, string instanceFolder)
     {
         try
         {

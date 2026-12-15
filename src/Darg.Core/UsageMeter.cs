@@ -49,7 +49,7 @@ public sealed class UsageMeter
     public DateTimeOffset? SeenAt { get { lock (_lock) return _now.SeenAt; } }
     public UsageWindow? Window(string kind) => Windows.FirstOrDefault(w => w.Kind == kind);
 
-    public static string FilePath(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), "usage.json");
+    public static string FilePath(string instanceFolder) => Path.Combine(instanceFolder, "usage.json");
 
     /// <summary>Forgets what it has heard and stops saving, as a new process starts: the integration tests start each app
     /// this way, since <see cref="Shared"/> outlives a test (one test's reading showed the bar in every later test's header).</summary>
@@ -60,7 +60,7 @@ public sealed class UsageMeter
     }
 
     /// <summary>Reads what was saved last and saves from here on.</summary>
-    public void Attach(string? instanceFolder = null)
+    public void Attach(string instanceFolder)
     {
         var path = FilePath(instanceFolder);
         Snapshot? saved = null;

@@ -144,14 +144,14 @@ public sealed class StreamParserTests
         var project = Directory.CreateTempSubdirectory("wb-proj-").FullName;
         try
         {
-            Assert.Null(AgentChoices.DefaultModel(project, home));
+            Assert.Null(AgentChoices.DefaultModel(project, new FakeEnvironment(), home));
             File.WriteAllText(Path.Combine(home, "settings.json"), """{ "model": "opus[1m]" }""");
-            Assert.Equal("opus[1m]", AgentChoices.DefaultModel(project, home));
+            Assert.Equal("opus[1m]", AgentChoices.DefaultModel(project, new FakeEnvironment(), home));
             Directory.CreateDirectory(Path.Combine(project, ".claude"));
             File.WriteAllText(Path.Combine(project, ".claude", "settings.json"), """{ "model": "sonnet" }""");
-            Assert.Equal("sonnet", AgentChoices.DefaultModel(project, home));
+            Assert.Equal("sonnet", AgentChoices.DefaultModel(project, new FakeEnvironment(), home));
             File.WriteAllText(Path.Combine(project, ".claude", "settings.local.json"), "not json");
-            Assert.Equal("sonnet", AgentChoices.DefaultModel(project, home));
+            Assert.Equal("sonnet", AgentChoices.DefaultModel(project, new FakeEnvironment(), home));
         }
         finally { Directory.Delete(home, true); Directory.Delete(project, true); }
     }

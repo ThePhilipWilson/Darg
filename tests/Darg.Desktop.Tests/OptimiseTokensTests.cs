@@ -112,7 +112,7 @@ public class OptimiseTokensTests
         try
         {
             var record = new AgentRecord { Id = "h1", Name = "x", Cwd = dir, Model = "opus", Effort = "high", ModelByHand = true };
-            var agent = new AgentViewModel(record, dir, DiskFileStore.Instance);
+            var agent = new AgentViewModel(TestServices.In(dir), record, dir, DiskFileStore.Instance);
             agent.Save();
             var saved = AgentStore.List(dir).Single();
             Assert.True(saved.ModelByHand);

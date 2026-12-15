@@ -236,21 +236,22 @@ public class DiskHoldTests
     [AvaloniaFact]
     public async Task A_slow_folder_read_never_holds_starting_an_agent()
     {
-        var was = (DiskSpace.Every, AgentsViewModel.DiskPaths);
+        var was = DiskSpace.Every;
         using var gate = new ManualResetEventSlim(false);
         var onUi = 0;
         var asked = 0;
         DiskSpace.Every = TimeSpan.FromHours(1); // only the open and the start look
-        AgentsViewModel.DiskPaths = p =>
+        Func<ProjectConfig, string[]> slow = p =>
         {
             Interlocked.Increment(ref asked);
             if (Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref onUi);
             gate.Wait(TimeSpan.FromSeconds(60)); // a drive that doesn't answer
-            return [p.WorkingFolder()];
+            return [p.WorkingFolder(Sandbox.UserFolder)];
         };
         try
         {
             using var app = DargApp.Make();
+            app.Services = app.Services with { DiskPaths = slow };
             app.Readings.Free = _ => 2 * DiskSpace.Gb;
             var card = app.Card("slow folder card", "To Do");
             await app.Start();
@@ -270,7 +271,7 @@ public class DiskHoldTests
             Assert.True(app.Agents.Agents.First(a => a.CardId == card2.Id).IsPending);
             Assert.Equal(0, onUi);
         }
-        finally { gate.Set(); (DiskSpace.Every, AgentsViewModel.DiskPaths) = was; }
+        finally { gate.Set(); DiskSpace.Every = was; }
     }
 }
 

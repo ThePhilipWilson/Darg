@@ -20,7 +20,7 @@ public class SessionCarryTests
         AgentStore.Flush();
 
         var sid = Assert.IsType<string>(agent.SessionId);
-        var claudes = SessionCarry.ConversationFile(SessionCarry.Projects, agent.Cwd, sid);
+        var claudes = SessionCarry.ConversationFile(SessionCarry.Projects(app.Env), agent.Cwd, sid);
         Assert.StartsWith(Path.GetFullPath(Sandbox.RunFolder), Path.GetFullPath(claudes), StringComparison.OrdinalIgnoreCase); // never the real ~/.claude
         Assert.True(File.Exists(claudes), "fake claude wrote its conversation under the sandbox's Claude folder");
         var kept = Path.Combine(AgentStore.AgentFolder(AgentStore.Folder("proj", app.Home), agent.Id), "session", sid + ".jsonl");
@@ -48,7 +48,7 @@ public class SessionCarryTests
         Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
         File.WriteAllText(saved, "{\"type\":\"user\",\"message\":{\"content\":\"look at the docs\"},\"cwd\":\"D:\\\\elsewhere\"}\n");
         var length = new FileInfo(saved).Length;
-        var local = SessionCarry.ConversationFile(SessionCarry.Projects, app.Repo, sid);
+        var local = SessionCarry.ConversationFile(SessionCarry.Projects(app.Env), app.Repo, sid);
         Assert.False(File.Exists(local));
 
         await app.Start();

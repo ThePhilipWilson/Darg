@@ -13,7 +13,7 @@ public partial class BoardViewModel
 {
     /// <summary>The root's: the archived boards' names, read as the section opens.</summary>
     HashSet<string>? _archivedNames;
-    HashSet<string> ArchivedNames => Root._archivedNames ??= new(ArchivedBoards.Load(_project.Id, FileStore), StringComparer.OrdinalIgnoreCase);
+    HashSet<string> ArchivedNames => Root._archivedNames ??= new(ArchivedBoards.Load(_project.Id, FileStore, instanceFolder: Services.InstanceFolder), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The archived boards that are still on disk, A to Z, for the Archived list.</summary>
     public ObservableCollection<ArchivedBoard> Archived { get; } = [];
@@ -38,7 +38,7 @@ public partial class BoardViewModel
     {
         try
         {
-            var file = ArchivedBoards.FileFor(_project.Id);
+            var file = ArchivedBoards.FileFor(_project.Id, instanceFolder: Services.InstanceFolder);
             if (Path.GetDirectoryName(file) is not { } folder || !Directory.Exists(folder)) return;
             var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); ArchivedChanged(); });
             _watchArchived?.Dispose();
@@ -54,10 +54,10 @@ public partial class BoardViewModel
     void ArchivedChanged()
     {
         if (_disposed || _parent is not null) return;
-        var now = new HashSet<string>(ArchivedBoards.Load(_project.Id, FileStore), StringComparer.OrdinalIgnoreCase);
+        var now = new HashSet<string>(ArchivedBoards.Load(_project.Id, FileStore, instanceFolder: Services.InstanceFolder), StringComparer.OrdinalIgnoreCase);
         if (_archivedNames is { } had && had.SetEquals(now)) return;
         _archivedNames = now;
-        if (_also.RemoveWhere(now.Contains) > 0) ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        if (_also.RemoveWhere(now.Contains) > 0) ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase), instanceFolder: Services.InstanceFolder);
         if (SelectedBoard is { } picked && now.Contains(picked) && Boards.FirstOrDefault(b => !now.Contains(b)) is { } next)
         {
             _keepAll = true;
@@ -87,8 +87,8 @@ public partial class BoardViewModel
 
         var names = root.ArchivedNames;
         names.Add(board);
-        if (!ArchivedBoards.Save(_project.Id, names, FileStore)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
-        if (root._also.Remove(board)) ShownBoards.SaveLater(FileStore, _project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
+        if (!ArchivedBoards.Save(_project.Id, names, FileStore, instanceFolder: Services.InstanceFolder)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
+        if (root._also.Remove(board)) ShownBoards.SaveLater(FileStore, _project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase), instanceFolder: Services.InstanceFolder);
         // the picked board moves on first: RefreshBoards keeps the picked one listed whatever the folder says
         // (WOR-0288: on the All board, the pick moving on stays on the All board, which then leaves the archived one out)
         if (board.Equals(root.SelectedBoard, StringComparison.OrdinalIgnoreCase))
@@ -112,7 +112,7 @@ public partial class BoardViewModel
         var root = Root;
         var names = root.ArchivedNames;
         if (!names.Remove(board)) return;
-        if (!ArchivedBoards.Save(_project.Id, names, FileStore)) { names.Add(board); root._notice = $"Couldn't restore {board}."; root.Apply(); return; }
+        if (!ArchivedBoards.Save(_project.Id, names, FileStore, instanceFolder: Services.InstanceFolder)) { names.Add(board); root._notice = $"Couldn't restore {board}."; root.Apply(); return; }
         root.RefreshBoards();
         if (root.Boards.Contains(board)) root.PickBoard(board, false);
         root._notice = $"Restored {board}.";

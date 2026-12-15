@@ -35,6 +35,9 @@ public static class Sandbox
         Environment.SetEnvironmentVariable("FAKE_HOLD", null);
     }
 
+    /// <summary>The home folder the apps under test are given instead of the person's (no real ~/.claude read, WOR-0127).</summary>
+    public static string UserFolder { get; private set; } = "";
+
     static bool _done;
     static bool _set;
     static Exception? _failed;
@@ -61,15 +64,16 @@ public static class Sandbox
         TakeFolder();
         ClearInherited();
         var appHome = Directory.CreateDirectory(Path.Combine(RunFolder, "_app")).FullName;
-        Environment.SetEnvironmentVariable("DARG_HOME", appHome);
         // the app's stalls.log and perf.log, set here rather than left to App to work out from DARG_HOME: test stalls
         // (LeakTests, DargApp.Settle, TwoMachines.Git) landed in the real instance's stalls.log and skewed analyze.ps1 (WOR-0341)
         StallWatch.Shared.LogFile = Path.Combine(appHome, "stalls.log");
         PerfLog.Shared.LogFile = Path.Combine(appHome, "perf.log");
 
         // the person's own ~/.claude stays out of it: no real timings in the header, settings or CLAUDE.md read
-        UserHome.Folder = Directory.CreateDirectory(Path.Combine(RunFolder, "_user")).FullName;
-        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Directory.CreateDirectory(Path.Combine(UserHome.Folder, ".claude")).FullName);
+        // (the apps are handed it through their own environment, DargApp.Environment; no process-wide DARG_HOME or home
+        // folder: WOR-0509). CLAUDE_CONFIG_DIR stays a process variable, since the fake claude processes read it
+        UserFolder = Directory.CreateDirectory(Path.Combine(RunFolder, "_user")).FullName;
+        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Directory.CreateDirectory(Path.Combine(UserFolder, ".claude")).FullName);
         // nor the machine's installed copy of Darg (its record file, Darg.lnk shortcuts, default folder: WOR-0248)
         var install = Directory.CreateDirectory(Path.Combine(RunFolder, "_install")).FullName;
         InstalledCopy.RecordFile = Path.Combine(install, "installed-copy.txt");
@@ -189,10 +193,10 @@ public static class Sandbox
 
     /// <summary>Throws unless the sandbox was set up whole and the app's instance folder, stalls.log and perf.log are inside
     /// it: a test must never reach the real instance.</summary>
-    public static void Check()
+    public static void Check(string instanceFolder)
     {
         if (!_set) throw new InvalidOperationException("The test sandbox wasn't set up" + (_failed is null ? "." : ": " + _failed.Message) + " Refusing to run.");
-        var folder = Path.GetFullPath(InstanceConfig.Folder());
+        var folder = Path.GetFullPath(instanceFolder);
         if (!folder.StartsWith(Path.GetFullPath(Root), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The instance folder is {folder}, outside the test sandbox {Root}. Refusing to run.");
         if ((Outside(StallWatch.Shared.LogFile) ?? Outside(PerfLog.Shared.LogFile)) is { } log)

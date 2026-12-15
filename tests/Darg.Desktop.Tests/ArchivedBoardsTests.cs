@@ -34,7 +34,7 @@ public class ArchivedBoardsTests
         Art().ArchiveCommand.Execute(null);
         Assert.Equal("Art,Main,Site", Tabs(board));
         Assert.Contains("not done", board.Status);
-        Assert.Empty(ArchivedBoards.Load("proj", DiskFileStore.Instance));
+        Assert.Empty(ArchivedBoards.Load("proj", DiskFileStore.Instance, instanceFolder: app.Home));
         Assert.False(board.HasArchived);
 
         // all done: archived, out of the tabs, the All board and Move to board, and listed under Archived
@@ -46,7 +46,7 @@ public class ArchivedBoardsTests
         Assert.DoesNotContain("Art", board.Boards);
         Assert.NotEqual("Art", board.SelectedBoard);
         Assert.DoesNotContain("Art", board.OtherBoards);
-        Assert.Equal(["Art"], ArchivedBoards.Load("proj", DiskFileStore.Instance));
+        Assert.Equal(["Art"], ArchivedBoards.Load("proj", DiskFileStore.Instance, instanceFolder: app.Home));
         Assert.Equal(["Art"], board.Archived.Select(a => a.Name));
         Assert.Equal("2 cards", board.Archived[0].Detail);
         Assert.Equal("Archived (1)", board.ArchivedButtonText);
@@ -65,7 +65,7 @@ public class ArchivedBoardsTests
         board.Archived[0].RestoreCommand.Execute(null);
         Assert.Equal("Art,Main,Site", Tabs(board));
         Assert.Equal("Art", board.SelectedBoard);
-        Assert.Empty(ArchivedBoards.Load("proj", DiskFileStore.Instance));
+        Assert.Empty(ArchivedBoards.Load("proj", DiskFileStore.Instance, instanceFolder: app.Home));
         Assert.Empty(board.Archived);
         Assert.False(board.HasArchived);
     }
@@ -81,7 +81,7 @@ public class ArchivedBoardsTests
         await app.Until(() => main.CanArchive, "Main read with every card done");
         main.ArchiveCommand.Execute(null);
         Assert.Equal("Main", Tabs(board));
-        Assert.Empty(ArchivedBoards.Load("proj", DiskFileStore.Instance));
+        Assert.Empty(ArchivedBoards.Load("proj", DiskFileStore.Instance, instanceFolder: app.Home));
         Assert.Contains("only board", board.Status);
     }
 }

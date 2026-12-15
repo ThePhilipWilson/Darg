@@ -92,7 +92,7 @@ public partial class QueuesViewModel : ObservableObject
         }
     }
     string _newWith = QueueWith.Default;
-    public IReadOnlyList<string> ProfileNames() => ModelProfiles.Load().Profiles.Select(p => p.Name).ToList();
+    public IReadOnlyList<string> ProfileNames() => ModelProfiles.Load(_agents.Services.InstanceFolder).Profiles.Select(p => p.Name).ToList();
     public IReadOnlyList<string> FlowNames() { _agents.ReloadFlows(); return _agents.Flows.Select(f => f.Name).ToList(); } // the files are edited outside
     public void RefreshChoices() => SyncChoices(QueueWith.Choices(ProfileNames(), FlowNames()));
 
@@ -117,7 +117,7 @@ public partial class QueuesViewModel : ObservableObject
         _fileStore = fileStore;
         _config = config;
         _agents = agents;
-        _file = file ?? QueueStore.PathFor(config.Id);
+        _file = file ?? QueueStore.PathFor(config.Id, agents.Services.InstanceFolder);
         _queues = QueueStore.Load(_fileStore, _file);
         SyncChoices([QueueWith.Default]); // each queue's own, so its box shows it before the files are read (as a box opens)
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => Look());

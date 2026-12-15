@@ -21,11 +21,11 @@ public static partial class Preview
 {
     /// <summary>The preview for a project: its own setting, else the first repo whose package.json has a
     /// "dev" script (with the framework's usual port), else none.</summary>
-    public static PreviewConfig? For(ProjectConfig p)
+    public static PreviewConfig? For(ProjectConfig p, string home)
     {
         if (p.Preview is { } set && (set.Command is { Length: > 0 } || set.Url is { Length: > 0 }))
         {
-            var root = p.Repos.FirstOrDefault(Directory.Exists) ?? p.WorkingFolder();
+            var root = p.Repos.FirstOrDefault(Directory.Exists) ?? p.WorkingFolder(home);
             return new PreviewConfig
             {
                 Command = set.Command, Url = set.Url,

@@ -13,15 +13,16 @@ namespace Darg.Desktop.ViewModels;
 public partial class ToolsViewModel : ObservableObject
 {
     readonly MainViewModel _main;
+    internal DesktopSeams Services => _main.Services;
     public ObservableCollection<ToolCard> Cards { get; } = [];
 
     public ToolsViewModel(MainViewModel main, IEnumerable<ToolConfig> tools)
     {
         _main = main;
-        foreach (var t in tools) Cards.Add(new ToolCard(t, main.Shell, main.Processes));
+        foreach (var t in tools) Cards.Add(new ToolCard(t, main.Shell, main.Processes, main.Services));
         // claude-draw is a plugin every agent already has, not a tool someone lists: it is always here
         if (!Cards.Any(c => c.IsDraw))
-            Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url }, main.Shell, main.Processes));
+            Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url }, main.Shell, main.Processes, main.Services));
         RefreshCommand.Execute(null);
     }
 
@@ -31,7 +32,7 @@ public partial class ToolsViewModel : ObservableObject
     [RelayCommand] void Close() => _main.CloseTools();
 }
 
-public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter processes) : ObservableObject
+public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter processes, DesktopSeams services) : ObservableObject
 {
     public ToolConfig Tool { get; } = tool;
     public string Name => Tool.Name;
@@ -40,7 +41,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     public bool IsOllama => Tool.Kind == "ollama";
     public bool IsComfy => Tool.Kind == "comfyui";
     public bool IsDraw => Tool.Kind == "claude-draw";
-    public bool CanStart => IsDraw ? ClaudeDraw.DaemonScript() is not null : Tool.Start is not null;
+    public bool CanStart => IsDraw ? ClaudeDraw.DaemonScript(services.Environment) is not null : Tool.Start is not null;
     public ObservableCollection<string> Models { get; } = [];
     public ObservableCollection<Bitmap> Recent { get; } = [];
 
@@ -93,7 +94,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     [RelayCommand]
     async Task Start()
     {
-        if (IsDraw) Detail = ClaudeDraw.Start(processes) ? "starting…" : "couldn't start it (is node on PATH?)";
+        if (IsDraw) Detail = ClaudeDraw.Start(processes, env: services.Environment) ? "starting…" : "couldn't start it (is node on PATH?)";
         else if (Tool.Start is null) return;
         else Detail = Tools.Launch(processes, Tool.Start) ? "starting…" : "couldn't start it";
         for (var i = 0; i < 20 && !Up; i++) { await Task.Delay(1500); await Check(); }
@@ -127,7 +128,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         Busy = false;
         if (png is null) { Error = error; return; }
         // keep every image: they go in the instance's folder, by date
-        var dir = Path.Combine(InstanceConfig.Folder(), "forge", DateTime.Now.ToString("yyyy-MM-dd"));
+        var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", DateTime.Now.ToString("yyyy-MM-dd"));
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"{DateTime.Now:HHmmss}.png");
         await File.WriteAllBytesAsync(file, png);

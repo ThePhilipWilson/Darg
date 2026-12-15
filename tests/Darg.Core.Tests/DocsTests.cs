@@ -52,7 +52,7 @@ public sealed class DocsTests
         var bad = CurrentDocs()
             .SelectMany(md => name.Matches(File.ReadAllText(md)).Select(m => (doc: Path.GetFileName(md), text: m.Value)))
             // an old WORKBENCH_ name works only where InstanceConfig.Env, which falls back to it, reads the DARG_ one
-            .Where(x => !(x.text.StartsWith("WORKBENCH_") ? src.Contains("Env(\"DARG_" + x.text["WORKBENCH_".Length..] + "\")") : src.Contains(x.text)))
+            .Where(x => !(x.text.StartsWith("WORKBENCH_") ? src.Contains("Env(env, \"DARG_" + x.text["WORKBENCH_".Length..] + "\")") : src.Contains(x.text)))
             .Select(x => $"{x.doc}: {x.text}").Distinct().ToList();
         Assert.True(bad.Count == 0, "named in the docs but read nowhere: " + string.Join(", ", bad));
     }

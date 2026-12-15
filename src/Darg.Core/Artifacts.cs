@@ -20,11 +20,11 @@ public sealed record Artifact(string Project, string Agent, string Path, string 
 public static class ArtifactStore
 {
     /// <summary>A project's artifacts folder (one subfolder per agent).</summary>
-    public static string Folder(string projectId, string? instanceFolder = null) =>
+    public static string Folder(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId, instanceFolder), "artifacts");
 
     /// <summary>The folder one agent writes its artifacts into (made if missing, so it can be --add-dir'd).</summary>
-    public static string AgentFolder(string projectId, string agentId, string? instanceFolder = null)
+    public static string AgentFolder(string projectId, string agentId, string instanceFolder)
     {
         var dir = AgentPath(projectId, agentId, instanceFolder);
         Directory.CreateDirectory(dir);
@@ -32,11 +32,11 @@ public static class ArtifactStore
     }
 
     /// <summary>Where <see cref="AgentFolder"/> is, without making it (WOR-0279: making it can wait on a busy drive).</summary>
-    public static string AgentPath(string projectId, string agentId, string? instanceFolder = null) =>
+    public static string AgentPath(string projectId, string agentId, string instanceFolder) =>
         Path.Combine(Folder(projectId, instanceFolder), Safe(agentId));
 
     /// <summary>Every artifact in a project, newest first.</summary>
-    public static List<Artifact> List(string projectId, string? instanceFolder = null)
+    public static List<Artifact> List(string projectId, string instanceFolder)
     {
         var root = Folder(projectId, instanceFolder);
         FileReads.Note("artifacts", root);
@@ -94,12 +94,12 @@ public static class ArtifactStore
 
     /// <summary>Whether a path is an artifact (an .html file inside a project's artifacts folder):
     /// returns (project, agent) when it is.</summary>
-    public static (string Project, string Agent)? Owner(string path, string? instanceFolder = null)
+    public static (string Project, string Agent)? Owner(string path, string instanceFolder)
     {
         string full;
         try { full = Path.GetFullPath(path); } catch (Exception) { return null; }
         if (!IsArtifact(full)) return null;
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         // a project with a repo keeps its artifacts in <repo>/.darg/artifacts/<agent>/<file>
         if (InstanceConfigOrNull(instance) is { } config)
             foreach (var p in config.Projects)
@@ -201,9 +201,9 @@ public sealed class ArtifactServer : IDisposable
 
     /// <summary>Start serving an instance's artifacts: on the usual port if it's free (so a page left open in
     /// a browser still works after a restart), else on any free one.</summary>
-    public static ArtifactServer Start(string? instanceFolder = null, int port = PreferredPort)
+    public static ArtifactServer Start(string instanceFolder, int port = PreferredPort)
     {
-        var instance = instanceFolder ?? InstanceConfig.Folder();
+        var instance = instanceFolder;
         var token = Token(instance);
         try { return new ArtifactServer(instance, port, token); }
         catch (HttpListenerException) { return new ArtifactServer(instance, FreePort(), token); }

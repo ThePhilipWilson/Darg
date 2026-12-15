@@ -15,7 +15,7 @@ public class BoardWithFakeUiThreadTests
         using var app = DargApp.Make();
         app.Be();
         var ui = new FakeUiThread();
-        using var board = new BoardViewModel(ui, new ProjectConfig { Id = "proj", Name = "Proj", Boards = app.Boards }, DiskFileStore.Instance);
+        using var board = new BoardViewModel(ui, new ProjectConfig { Id = "proj", Name = "Proj", Boards = app.Boards }, DiskFileStore.Instance, app.Services);
 
         board.ReloadLater();
         for (var i = 0; i < 400 && ui.Pending == 0; i++) await Task.Delay(25);

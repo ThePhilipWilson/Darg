@@ -139,12 +139,12 @@ public sealed class TokenLedger
     // writes go one after another, off the caller's thread (a turn ends on the UI thread)
     Task _tail = Task.CompletedTask;
 
-    public static string PathFor(string? instanceFolder = null) => Path.Combine(instanceFolder ?? InstanceConfig.Folder(), FileName);
+    public static string PathFor(string instanceFolder) => Path.Combine(instanceFolder, FileName);
 
     static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>Writes to the instance's file from here on, dropping entries past <see cref="Keep"/> once (off the caller's thread).</summary>
-    public void Attach(string? instanceFolder = null, DateTimeOffset? now = null)
+    public void Attach(string instanceFolder, DateTimeOffset? now = null)
     {
         var path = PathFor(instanceFolder);
         var cutoff = (now ?? DateTimeOffset.Now) - Keep;

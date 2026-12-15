@@ -60,11 +60,11 @@ public class AllBoardTests
         Assert.Equal("Backlog", app.Read(m1.Id).Status);
 
         // a board's tab leaves the All board; it is kept, so the app opens to it again
-        Assert.True(BoardViews.Load(DiskFileStore.Instance, "proj").All);
+        Assert.True(BoardViews.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).All);
         board.Tabs.Single(t => t.Name == "Main").PickCommand.Execute(null);
         Assert.False(board.ShowingAll);
         Assert.Equal(["Main"], board.ShownRows.Select(r => r.SelectedBoard));
-        Assert.False(BoardViews.Load(DiskFileStore.Instance, "proj").All);
+        Assert.False(BoardViews.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).All);
         board.PickAllBoardCommand.Execute(null);
         Assert.True(board.ShowingAll);
         // a board picked another way (Design's link to a plan's board) shows that board
@@ -72,7 +72,7 @@ public class AllBoardTests
         Assert.False(board.ShowingAll);
         Assert.Equal(["Android"], board.ShownRows.Select(r => r.SelectedBoard));
         board.PickAllBoardCommand.Execute(null);
-        using var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files);
+        using var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files, app.Services);
         Assert.True(again.ShowingAll);
         Assert.Equal("", app.Crashes());
     }
@@ -109,7 +109,7 @@ public class AllBoardTests
         Assert.Equal(string.Join(",", new[] { m1.Id, w1.Id }.Order()), AllIds());
 
         // a fresh section (the app opened again on the All board) leaves it out too
-        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
+        using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files, app.Services))
         {
             await DargApp.Settle(600);
             Assert.True(again.ShowingAll);
@@ -143,7 +143,7 @@ public class AllBoardTests
 
         // the picked board among them: it moves on, and the All board stays
         var picked = board.SelectedBoard!;
-        Assert.True(ArchivedBoards.Save("proj", [picked, "Android"], DiskFileStore.Instance));
+        Assert.True(ArchivedBoards.Save("proj", [picked, "Android"], DiskFileStore.Instance, instanceFolder: app.Home));
         var byBoard = new Dictionary<string, string> { ["Main"] = m1.Id, ["Android"] = a1.Id, ["Web"] = w1.Id };
         var left = string.Join(",", byBoard.Where(kv => kv.Key != picked && kv.Key != "Android").Select(kv => kv.Value).Order());
         await app.Until(() => AllIds() == left && !board.Boards.Contains("Android"), "the boards archived elsewhere off the All board and the tabs");
@@ -151,7 +151,7 @@ public class AllBoardTests
         Assert.NotEqual(picked, board.SelectedBoard);
         Assert.DoesNotContain(board.Rows, r => r.SelectedBoard == "Android" || r.SelectedBoard == picked);
 
-        Assert.True(ArchivedBoards.Save("proj", [], DiskFileStore.Instance));
+        Assert.True(ArchivedBoards.Save("proj", [], DiskFileStore.Instance, instanceFolder: app.Home));
         await app.Until(() => AllIds() == every && board.Boards.Contains("Android"), "the restored boards back on the All board");
         Assert.Equal("", app.Crashes());
     }
@@ -327,7 +327,7 @@ public class AllBoardTests
             app.Shot("split-by-state");
 
             // kept for that board only
-            Assert.Contains("Main", BoardViews.Load(DiskFileStore.Instance, "proj").Split);
+            Assert.Contains("Main", BoardViews.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).Split);
             board.Tabs.Single(t => t.Name == "Android").PickCommand.Execute(null);
             Assert.False(board.ActiveSplit);
             Assert.All(board.Lists, l => Assert.False(l.IsSplit));
@@ -341,7 +341,7 @@ public class AllBoardTests
             Assert.False(board.ActiveSplit);
             board.ActiveSplit = true;
             Assert.Equal($"Blocked: {waits.Id} | Ready to go: {free.Id}", Groups(List(board.AllRow!, "Backlog")));
-            Assert.Contains(BoardViews.AllKey, BoardViews.Load(DiskFileStore.Instance, "proj").Split);
+            Assert.Contains(BoardViews.AllKey, BoardViews.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).Split);
             app.Shot("all-split");
             Assert.Equal("", app.Crashes());
         }

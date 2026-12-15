@@ -139,9 +139,9 @@ public class FettleSpareTests
         Assert.Contains("--mcp-config", spare["args"]!.AsArray().Select(a => (string)a!)); // repo-tool, ticked by default
 
         // repo-tool unticked on the Context page, which only writes instance.json: the spare was started with it
-        var config = InstanceConfig.Load();
+        var config = InstanceConfig.Load(folder: app.Home);
         config.Projects[0].Mcp = new McpChoice { Off = ["repo-tool"] };
-        config.Save();
+        config.Save(folder: app.Home);
 
         fettle.Compose = "what's on the board?";
         fettle.SendCommand.Execute(null);
@@ -166,7 +166,7 @@ public class FettleSpareTests
         var first = Pid(Starts(app)[0]);
 
         // a project added in Setup: the briefing lists it, so the spare started before is stale
-        var config = InstanceConfig.Load();
+        var config = InstanceConfig.Load(folder: app.Home);
         var extra = Directory.CreateDirectory(Path.Combine(app.Folder, "other")).FullName;
         fettle.Projects = [.. config.Projects, new ProjectConfig { Id = "other", Name = "Other Thing", Repos = [extra] }];
         await app.Until(() => !Alive(first) && fettle.Spare is not null && Starts(app).Count == 2, "the spare to be replaced");
