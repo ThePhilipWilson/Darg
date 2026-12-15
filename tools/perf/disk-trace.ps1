@@ -28,7 +28,7 @@ try {
             try { $f.Write([byte[]]::new(2000), 0, 2000) } finally { $f.Dispose() }
         }
         1..20 | ForEach-Object { [IO.File]::Delete("$dir/p$_") }
-        $probes += [pscustomobject]@{ Start = $start; Seconds = [math]::Round($sw.Elapsed.TotalSeconds, 2) }
+        $probes += [pscustomobject]@{ Start = $start.ToString('o'); Seconds = [math]::Round($sw.Elapsed.TotalSeconds, 2) }
         Start-Sleep -Seconds 2
     }
 } finally {
@@ -36,6 +36,7 @@ try {
     try { [IO.Directory]::Delete($dir, $true) } catch { }
 }
 $probes | Export-Csv (Join-Path $Out 'probes.csv')
-$probes | ForEach-Object { '{0:HH:mm:ss.fff} probe {1} s' -f $_.Start, $_.Seconds } | Tee-Object (Join-Path $Out 'summary.txt')
+$probes | ForEach-Object { '{0:HH:mm:ss.fff} probe {1} s' -f [datetime]$_.Start, $_.Seconds } | Tee-Object (Join-Path $Out 'summary.txt')
 & tracerpt $etl -of CSV -o (Join-Path $env:TEMP 'disk-trace-events.csv') -summary (Join-Path $Out 'tracerpt-summary.txt') -y | Out-Null
 "etl: $etl ($([math]::Round((Get-Item $etl).Length / 1MB)) MB); events.csv written; run tools/perf/disk-trace-summary.ps1 -Out $Out"
+
