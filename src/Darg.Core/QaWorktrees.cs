@@ -71,7 +71,7 @@ public static class QaWorktrees
     static string? Unsafe(string tree)
     {
         if (!Repo.IsGit(tree)) return null; // already gone from disk: prune takes it
-        var changed = Repo.Status(tree).Changed.Count;
+        var changed = Repo.Status(tree, GitRunner.Default.Git).Changed.Count;
         if (changed > 0) return $"{changed} uncommitted {(changed == 1 ? "change" : "changes")}";
         var held = CardTravel.Git(tree, "for-each-ref", "--contains", "HEAD", "--count=1", "--format=%(refname)", "refs/heads", "refs/remotes");
         return held.Code == 0 && held.Output.Trim().Length > 0 ? null : "its commits are on no branch";

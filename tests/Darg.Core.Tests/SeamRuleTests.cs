@@ -110,7 +110,7 @@ public class SeamRuleTests
     }
 
     /// <summary>WOR-0525: the real git is chosen in one place. SyncRound and SettingsRepo take their IGit as they are made;
-    /// no code outside GitRunner (the composition root) names ProcessGit.Shared or calls the old GitRunner.On / Run / Read statics (WOR-0534).</summary>
+    /// no code outside GitRunner (the composition root) names ProcessGit.Shared or calls the old GitRunner.On / Run / Read statics (WOR-0534), and no parameter is an optional IGit that falls back to the real one (WOR-0525): every git caller is handed an IGit.</summary>
     [Fact]
     public void Only_the_git_composition_root_names_the_real_git()
     {
@@ -118,7 +118,7 @@ public class SeamRuleTests
         var offenders = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .Where(f => Path.GetFileName(f) is not ("GitRunner.cs" or "ProcessGit.cs"))
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"ProcessGit\.Shared|GitRunner\.(On|Run|Read|RunWith|RunWithInput)\b"))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"ProcessGit\.Shared|GitRunner\.(On|Run|Read|RunWith|RunWithInput)\b|IGit\?\s+\w+|IGit\s+\w+\s*=\s*null"))
             .Select(f => Path.GetRelativePath(src, f)).ToList();
         Assert.True(offenders.Count == 0, "these reach the real git themselves: " + string.Join(", ", offenders));
     }

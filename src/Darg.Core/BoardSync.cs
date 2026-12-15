@@ -48,7 +48,7 @@ public static class BoardSync
                 if (!commit.Ok) throw new IOException($"couldn't commit {r.From}'s renumbering: {commit.Text}");
                 DargSync.Committed(r.Changed.Select(p => Path.Combine(top, p)));
             }
-            foreach (var plan in r.Plans) PlanCommits.Commit(plan, $"{r.From} renumbered to {r.To}", null);
+            foreach (var plan in r.Plans) PlanCommits.Commit(plan, $"{r.From} renumbered to {r.To}", null, GitRunner.Default.Git);
         }
         return done;
     }
@@ -71,7 +71,7 @@ public static class BoardSync
             throw new ArgumentException($"The boards folder {boardsFolder} isn't inside {repo}.", nameof(boardsFolder));
         if (relative == ".") relative = "";
 
-        var theirs = Repo.FilesAt(top, fetchedRef, relative);
+        var theirs = Repo.FilesAt(top, fetchedRef, GitRunner.Default.Git, relative);
         if (theirs is null) return []; // nothing fetched: the remote has no such branch yet
         var theirCards = CardsIn(theirs, relative);
         if (theirCards.Count == 0) return [];
@@ -81,7 +81,7 @@ public static class BoardSync
         // with no cards", it made every card the remote already had from this machine a clash, renumbered and pushed (seen
         // on a loaded machine). So either answer must be read, or the round stops before the merge and the next one asks again.
         var shared = SharedCommit(top, fetchedRef);
-        var known = shared is null ? [] : CardsIn(Repo.FilesAt(top, shared, relative)
+        var known = shared is null ? [] : CardsIn(Repo.FilesAt(top, shared, GitRunner.Default.Git, relative)
                 ?? throw new IOException($"git couldn't list the cards in the commit both machines share ({shared[..Math.Min(7, shared.Length)]}), so no card was renumbered."), relative)
             .Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var theirIds = theirCards.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);

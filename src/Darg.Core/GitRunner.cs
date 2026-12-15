@@ -29,8 +29,8 @@ public sealed class GitClient(IGit git)
     public IGit Git => git;
 
     /// <summary>This client, or one over <paramref name="other"/> when a caller hands in its own git (a test's fake);
-    /// what the optional <c>IGit? git = null</c> parameters of the static readers resolve through.</summary>
-    public GitClient With(IGit? other) => other is null || other == git ? this : new GitClient(other);
+    /// what the static readers' <c>IGit git</c> parameters resolve through.</summary>
+    public GitClient With(IGit other) => other == git ? this : new GitClient(other);
 
     public GitResult Run(string dir, params string[] args) => RunWith(dir, GitRunner.DefaultTimeout, null, null, args);
 

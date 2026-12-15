@@ -42,9 +42,9 @@ public static class LeavingDargStep
     static LeavingDarg ReadHeld(string folder)
     {
         if (!ProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
-        var status = Repo.Status(folder);
+        var status = Repo.Status(folder, GitRunner.Default.Git);
         var branch = BranchOf(status);
-        return new LeavingDarg(folder, Synced: true, status.Changed.Count, Repo.Unpushed(folder, branch) ?? 0, RemoteFor(folder, branch) is not null);
+        return new LeavingDarg(folder, Synced: true, status.Changed.Count, Repo.Unpushed(folder, branch, GitRunner.Default.Git) ?? 0, RemoteFor(folder, branch) is not null);
     }
 
     /// <summary>The remote the <c>.darg</c> branch goes to, and the ref there: its upstream if it has one, else a remote
@@ -54,7 +54,7 @@ public static class LeavingDargStep
     public static (string Remote, string Ref)? RemoteFor(string folder, string? branch = null)
     {
         if (!ProjectData.IsSynced(folder)) return null;
-        branch ??= BranchOf(Repo.Status(folder));
+        branch ??= BranchOf(Repo.Status(folder, GitRunner.Default.Git));
         if (Repo.UpstreamOf(folder, branch) is { } up) return up;
         foreach (var r in Repo.Remotes(folder).OrderBy(r => r == DargRemoteName ? 0 : r == "origin" ? 1 : 2))
             if (Git(folder, "rev-parse", "--verify", "--quiet", $"refs/remotes/{r}/{branch}").Code == 0)
@@ -87,7 +87,7 @@ public static class LeavingDargStep
     static LeavingDargPushed PushHeld(string folder, string? account, TimeSpan? wait)
     {
         var before = ReadHeld(folder);
-        var branch = BranchOf(Repo.Status(folder));
+        var branch = BranchOf(Repo.Status(folder, GitRunner.Default.Git));
         if (RemoteFor(folder, branch) is not { } target)
             return new(false, ".darg's branch has never been pushed anywhere, so Darg won't pick a remote for it.", before, branch);
         var to = $"{target.Remote}/{target.Ref["refs/heads/".Length..]}";
@@ -99,7 +99,7 @@ public static class LeavingDargStep
             var commit = add.Code == 0 ? Git(folder, "commit", "-q", "-m", Message(before.Changed)) : add;
             if (commit.Code != 0) return new(false, $"Couldn't commit .darg: {FirstLine(commit.Output)}", ReadHeld(folder), branch, to);
         }
-        var commits = Repo.Unpushed(folder, branch) ?? before.Unpushed;
+        var commits = Repo.Unpushed(folder, branch, GitRunner.Default.Git) ?? before.Unpushed;
         var reply = Repo.Push(folder, target.Remote, branch, target.Ref, account, wait ?? LeavingCheck.PushWait);
         var outcome = LeavingCheck.Outcome(reply);
         var after = ReadHeld(folder);

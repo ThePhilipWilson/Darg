@@ -35,7 +35,7 @@ public sealed class PlanCommitsTests : IDisposable
         Git(repo, "add", "staged.txt");
         PlanStore.SetSection(file, "Goals", "- Never miss a decision.", DiskFileStore.Instance);
 
-        var r = PlanCommits.Commit(file, "edited Goals", null);
+        var r = PlanCommits.Commit(file, "edited Goals", null, GitRunner.Default.Git);
 
         Assert.Equal(PlanCommits.Outcome.Committed, r.Outcome);
         Assert.Equal("docs/design/phone.md", Git(repo, "show", "--name-only", "--format=", "HEAD").Trim());
@@ -45,7 +45,7 @@ public sealed class PlanCommitsTests : IDisposable
         Assert.Contains("A  staged.txt", status);
         Assert.DoesNotContain("phone.md", status);
         // nothing changed since: nothing to commit, no empty commit
-        Assert.Equal(PlanCommits.Outcome.Nothing, PlanCommits.Commit(file, "again", null).Outcome);
+        Assert.Equal(PlanCommits.Outcome.Nothing, PlanCommits.Commit(file, "again", null, GitRunner.Default.Git).Outcome);
         Assert.Equal("2", Git(repo, "rev-list", "--count", "HEAD").Trim());
     }
 
@@ -82,7 +82,7 @@ public sealed class PlanCommitsTests : IDisposable
         var (repo, _) = MakeRepo();
         var file = Path.Combine(repo, "docs", "design", "new.md");
         File.WriteAllText(file, Plan);
-        Assert.Equal(PlanCommits.Outcome.Committed, PlanCommits.Commit(file, "its planner chat", CommitRule.Commit).Outcome);
+        Assert.Equal(PlanCommits.Outcome.Committed, PlanCommits.Commit(file, "its planner chat", CommitRule.Commit, GitRunner.Default.Git).Outcome);
         Assert.Equal("docs/design/new.md", Git(repo, "show", "--name-only", "--format=", "HEAD").Trim());
     }
 
@@ -96,11 +96,11 @@ public sealed class PlanCommitsTests : IDisposable
         Git(repo, "push", "-q", "-u", "origin", "main");
 
         PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance);
-        Assert.Equal(PlanCommits.Outcome.Committed, PlanCommits.Commit(file, "agreed", CommitRule.Commit).Outcome);
+        Assert.Equal(PlanCommits.Outcome.Committed, PlanCommits.Commit(file, "agreed", CommitRule.Commit, GitRunner.Default.Git).Outcome);
         Assert.NotEqual(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
 
         PlanStore.SetProperty(file, "status", "dropped", DiskFileStore.Instance);
-        var r = PlanCommits.Commit(file, "dropped", CommitRule.Push);
+        var r = PlanCommits.Commit(file, "dropped", CommitRule.Push, GitRunner.Default.Git);
         Assert.Equal(PlanCommits.Outcome.Pushed, r.Outcome);
         Assert.Equal(Git(repo, "rev-parse", "HEAD"), Git(remote, "rev-parse", "main"));
         Assert.Equal("Committed and pushed.", r.Text);
@@ -129,11 +129,11 @@ public sealed class PlanCommitsTests : IDisposable
     {
         var (repo, file) = MakeRepo();
         PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance);
-        Assert.Equal(PlanCommits.Outcome.Never, PlanCommits.Commit(file, "x", CommitRule.Never).Outcome);
+        Assert.Equal(PlanCommits.Outcome.Never, PlanCommits.Commit(file, "x", CommitRule.Never, GitRunner.Default.Git).Outcome);
         Assert.Equal("1", Git(repo, "rev-list", "--count", "HEAD").Trim());
         var loose = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "loose")).FullName, "plan.md");
         File.WriteAllText(loose, Plan);
-        Assert.Equal(PlanCommits.Outcome.NotInGit, PlanCommits.Commit(loose, "x", null).Outcome);
+        Assert.Equal(PlanCommits.Outcome.NotInGit, PlanCommits.Commit(loose, "x", null, GitRunner.Default.Git).Outcome);
     }
 
     [Fact]

@@ -88,7 +88,7 @@ public static class CardTravel
     {
         var tree = Path.Combine(repo, CardBranch.Worktree(branch));
         if (!Repo.IsGit(tree)) return null;
-        var changed = Repo.Status(tree).Changed.Count;
+        var changed = Repo.Status(tree, GitRunner.Default.Git).Changed.Count;
         return changed == 0 ? null
             : $"{changed} uncommitted {(changed == 1 ? "change" : "changes")} in {CardBranch.Worktree(branch)} {(changed == 1 ? "stays" : "stay")} on this machine: only commits travel.";
     }

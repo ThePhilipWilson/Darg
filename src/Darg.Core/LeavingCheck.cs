@@ -56,7 +56,7 @@ public sealed record LeavingRepo(string Path, RepoStatus Status, IReadOnlyList<s
 {
     /// <summary>Reads a repo with git: its status, remotes, the checked-out branch's commits on no remote, and each of
     /// <paramref name="cardBranches"/> that exists here and isn't the checked-out one.</summary>
-    public static LeavingRepo Read(string path, CommitRule? rule, IEnumerable<string>? cardBranches = null, IGit? git = null)
+    public static LeavingRepo Read(string path, CommitRule? rule, IGit git, IEnumerable<string>? cardBranches = null)
     {
         var status = Repo.Status(path, git);
         var head = status.Detached || status.Branch.Length == 0 ? null : Repo.Unpushed(path, status.Branch, git);
@@ -207,7 +207,7 @@ public static class LeavingCheck
                     $"{name}: card branch {b.Name} has {Count(b.Unpushed, "commit")} on no remote, and Darg didn't push it: {why}.", false, b.Name));
             }
 
-            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
+            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, GitRunner.Default.Git, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
         }
 
         // .darg (LEA-0003): committed and pushed where its branch has gone before, or by auto-sync's push-now when handed in;

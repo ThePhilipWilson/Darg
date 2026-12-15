@@ -34,7 +34,7 @@ public sealed class RepoGitHeldTests : IDisposable
         // and `git log` on this checkout (worktrees nested in it) outran it under a loaded suite, answering 0 commits.
         var repo = SmallRepo(3);
         List<Commit> log;
-        log = Repo.Log(repo, 3, git: _git);
+        log = Repo.Log(repo, _git, 3);
 
         Assert.Equal(3, log.Count);
         Assert.Equal(2, _git.Calls("log"));
@@ -82,7 +82,7 @@ public sealed class RepoGitHeldTests : IDisposable
         // python) fails too, before it writes its line, so calls.log held 2 where 4 runs were made
         List<Commit> log;
         GitRunner.Started = [];
-        try { log = Repo.Log(ThisRepo(), 3, git: _git); }
+        try { log = Repo.Log(ThisRepo(), _git, 3); }
         finally { started = GitRunner.Started; GitRunner.Started = null; }
 
         Assert.Empty(log);
@@ -93,7 +93,7 @@ public sealed class RepoGitHeldTests : IDisposable
     public void A_git_that_answers_with_its_own_error_is_not_run_again()
     {
         List<string>? files;
-        files = Repo.FilesAt(ThisRepo(), "no-such-revision-wor0383", git: _git);
+        files = Repo.FilesAt(ThisRepo(), "no-such-revision-wor0383", _git);
 
         Assert.Null(files);
         Assert.Equal(1, _git.Calls("ls-tree"));

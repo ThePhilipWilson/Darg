@@ -147,7 +147,7 @@ public partial class SettingsViewModel : ObservableObject
         var (instance, account, repo) = (InstanceConfig.Folder(), SyncAccount, SyncRepo);
         try
         {
-            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo));
+            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo, GitRunner.Default.Git));
             SyncConnected = SettingsRepo.IsConnected(instance);
             SyncState = result.Message;
             _connectSaid = SyncConnected ? result.Message : null;

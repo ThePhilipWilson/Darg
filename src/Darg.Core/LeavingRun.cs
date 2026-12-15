@@ -17,7 +17,7 @@ public static class LeavingRun
     {
         var work = (cardWork ?? []).ToList();
         var repos = project.ExistingRepos().Where(Repo.IsGit)
-            .Select(path => LeavingRepo.Read(path, LeavingCheck.RuleFor(project, path),
+            .Select(path => LeavingRepo.Read(path, LeavingCheck.RuleFor(project, path), GitRunner.Default.Git,
                 work.Where(w => Same(w.Repo, path)).Select(w => w.Branch)))
             .ToList();
         var darg = project.ExistingRepos().FirstOrDefault() is { } first ? LeavingDarg.Read(Path.Combine(first, ProjectData.FolderName)) : null;

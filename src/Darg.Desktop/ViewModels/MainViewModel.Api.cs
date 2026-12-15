@@ -317,12 +317,12 @@ public partial class MainViewModel
             var repos = new JsonArray();
             foreach (var root in config.ExistingRepos().Where(Repo.IsGit))
             {
-                var status = Repo.Status(root);
+                var status = Repo.Status(root, GitRunner.Default.Git);
                 repos.Add(new JsonObject
                 {
                     ["name"] = ProjectConfig.RepoName(root), ["path"] = root, ["branch"] = status.Branch,
                     ["uncommitted"] = status.Changed.Count, ["ahead"] = status.Ahead, ["behind"] = status.Behind,
-                    ["commits"] = new JsonArray(Repo.Log(root, 5).Select(c => (JsonNode?)new JsonObject
+                    ["commits"] = new JsonArray(Repo.Log(root, GitRunner.Default.Git, 5).Select(c => (JsonNode?)new JsonObject
                     {
                         ["hash"] = c.Hash, ["subject"] = c.Subject, ["author"] = c.Author, ["when"] = c.When.ToString("yyyy-MM-dd HH:mm"),
                     }).ToArray()),

@@ -231,7 +231,7 @@ public sealed class LeavingCheckTests
             Git(pc, "add", "."); Git(pc, "commit", "-q", "-m", "three");
             File.WriteAllText(Path.Combine(pc, "d.txt"), "loose");
 
-            var repo = LeavingRepo.Read(pc, CommitRule.Commit, ["lea-0001", "main", "no-such-branch"]);
+            var repo = LeavingRepo.Read(pc, CommitRule.Commit, GitRunner.Default.Git, ["lea-0001", "main", "no-such-branch"]);
             Assert.Equal(["origin"], repo.Remotes);
             Assert.Equal(("main", "origin/main", 1), (repo.Status.Branch, repo.Status.Upstream, repo.Status.Ahead));
             Assert.Equal(1, repo.HeadUnpushed);
@@ -242,8 +242,8 @@ public sealed class LeavingCheckTests
             Assert.All(findings, f => Assert.False(f.FixableByPush));
 
             Git(pc, "push", "-q", "origin", "lea-0001");
-            Assert.Equal(0, Darg.Core.Git.Repo.Unpushed(pc, "lea-0001"));
-            Assert.Null(Darg.Core.Git.Repo.Unpushed(pc, "no-such-branch"));
+            Assert.Equal(0, Darg.Core.Git.Repo.Unpushed(pc, "lea-0001", GitRunner.Default.Git));
+            Assert.Null(Darg.Core.Git.Repo.Unpushed(pc, "no-such-branch", GitRunner.Default.Git));
             Assert.Empty(Darg.Core.Git.Repo.Remotes(dir));
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }

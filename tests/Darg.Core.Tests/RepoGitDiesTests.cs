@@ -50,7 +50,7 @@ public sealed class RepoGitDiesTests : IDisposable
     {
         _git.Die("rev-list", 1, "refs/heads/t-0001");
         LeavingRepo repo;
-        repo = LeavingRepo.Read(_repo, null, ["t-0001"], _git);
+        repo = LeavingRepo.Read(_repo, null, _git, ["t-0001"]);
         var branch = Assert.Single(repo.CardBranches!);
         Assert.Equal(("t-0001", 1), (branch.Name, branch.Unpushed));
     }

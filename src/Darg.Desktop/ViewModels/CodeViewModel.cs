@@ -33,7 +33,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
         _loaded = true;
         Status = "Reading the repos…";
         var repos = project.Repos.Where(Directory.Exists).ToList();
-        var built = await Task.Run(() => repos.Select(r => new RepoTree(r, Repo.Files(r), Repo.Status(r))).ToList());
+        var built = await Task.Run(() => repos.Select(r => new RepoTree(r, Repo.Files(r), Repo.Status(r, GitRunner.Default.Git))).ToList());
         foreach (var r in built)
         {
             Roots.Add(r.Root);

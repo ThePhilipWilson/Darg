@@ -52,7 +52,7 @@ public sealed class SettingsRepo
 
     /// <summary>Connect <paramref name="instanceFolder"/> to <paramref name="account"/>'s <paramref name="repoName"/> (see the
     /// class). Nothing here is changed when it is refused; a failure after the repo is made leaves the repo and tells so.</summary>
-    public static Result Connect(string? instanceFolder, string? account, string? repoName, IGit? git = null) =>
+    public static Result Connect(string? instanceFolder, string? account, string? repoName, IGit git) =>
         new SettingsRepo(GitRunner.Default.With(git)).ConnectCore(instanceFolder, account, repoName);
 
     /// <summary>The git this connect runs through (WOR-0525), taken as it is made; nothing is held per async flow.</summary>

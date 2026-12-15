@@ -299,7 +299,7 @@ public sealed partial class DesignViewModel : ObservableObject
     void Commit(string file, string what, bool quiet = false)
     {
         var said = Status;
-        var commit = LastCommit = PlanCommits.Queue(file, what, RuleFor(file));
+        var commit = LastCommit = PlanCommits.Queue(file, what, RuleFor(file), GitRunner.Default.Git);
         commit.ContinueWith(t => _ui.Post(() =>
         {
             var text = t.Result.Text;

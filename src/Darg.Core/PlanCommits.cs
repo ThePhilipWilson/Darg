@@ -31,7 +31,7 @@ public static class PlanCommits
     static Task _tail = Task.CompletedTask;
 
     /// <summary>Commit in the background, one after another in the order asked (two edits in a row commit in order).</summary>
-    public static Task<Result> Queue(string file, string what, CommitRule? rule, IGit? git = null)
+    public static Task<Result> Queue(string file, string what, CommitRule? rule, IGit git)
     {
         lock (Gate)
         {
@@ -44,7 +44,7 @@ public static class PlanCommits
     /// <summary>Stage and commit just <paramref name="file"/>, as "Design: name.md: what", then push under the push rule.
     /// No rule commits without pushing; ask commits without pushing too (the person pressing on the page is the yes for
     /// the commit, not for a push).</summary>
-    public static Result Commit(string file, string what, CommitRule? rule, IGit? git = null)
+    public static Result Commit(string file, string what, CommitRule? rule, IGit git)
     {
         var client = GitRunner.Default.With(git);
         if (rule == CommitRule.Never) return new(Outcome.Never);

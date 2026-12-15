@@ -54,7 +54,7 @@ public static class Repo
         return list;
     }
 
-    public static RepoStatus Status(string root, IGit? git = null)
+    public static RepoStatus Status(string root, IGit git)
     {
         if (!IsGit(root)) return RepoStatus.None;
         var (code, output) = Git(git, root, "status", "--porcelain=v1", "-b", "-z", "--untracked-files=all");
@@ -95,7 +95,7 @@ public static class Repo
     }
 
     /// <summary>The last commits on the checked-out branch, newest first; none outside git or in a repo without any.</summary>
-    public static List<Commit> Log(string root, int count = 5, IGit? git = null)
+    public static List<Commit> Log(string root, IGit git, int count = 5)
     {
         if (!IsGit(root)) return [];
         var (code, output) = Git(git, root, "log", $"-n{count}", "--format=%h%x1f%s%x1f%an%x1f%cI%x1e");
@@ -136,7 +136,7 @@ public static class Repo
 
     /// <summary>How many commits on local branch <paramref name="branch"/> no remote has (as last fetched): 0 once every one
     /// is pushed somewhere, a merged-and-pushed branch included; null when there is no such branch or no git.</summary>
-    public static int? Unpushed(string root, string branch, IGit? git = null)
+    public static int? Unpushed(string root, string branch, IGit git)
     {
         if (!IsGit(root) || string.IsNullOrWhiteSpace(branch)) return null;
         var (code, output) = Git(git, root, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
@@ -155,7 +155,7 @@ public static class Repo
     /// <summary>Every file path in revision <paramref name="rev"/>'s tree under <paramref name="folder"/> (repo-relative,
     /// forward slashes; empty for the whole tree), read with <c>git ls-tree</c> without touching the working folder; null
     /// when the revision isn't there or there is no git. Blocking: call it off the UI thread.</summary>
-    public static List<string>? FilesAt(string root, string rev, string folder = "", IGit? git = null)
+    public static List<string>? FilesAt(string root, string rev, IGit git, string folder = "")
     {
         if (!IsGit(root)) return null;
         string[] args = folder.Length == 0
@@ -203,16 +203,16 @@ public static class Repo
     /// token for this call only (an SSH one with its own key, as its URL's host alias picks). It never prompts, in the
     /// terminal or in a credential manager's window, and is ended (with whatever it started) after <paramref name="wait"/>.</summary>
     internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, params string[] args) =>
-        TalkTo(root, Git(root, "remote", "get-url", remote).Output.Trim(), account, wait, args);
+        TalkTo(root, Git(root, "remote", "get-url", remote).Output.Trim(), account, wait, args, GitRunner.Default.Git);
 
     /// <summary><see cref="Talk"/> to a remote whose URL (<c>git remote get-url</c>) the caller already read, so a sync round
     /// that fetches and pushes asks for it once rather than three times (WOR-0360).</summary>
-    internal static GitReply TalkVia(IGit? git, string root, string url, string? account, TimeSpan wait, params string[] args) =>
+    internal static GitReply TalkVia(IGit git, string root, string url, string? account, TimeSpan wait, params string[] args) =>
         TalkTo(root, url, account, wait, args, git);
 
     /// <summary>A git call in <paramref name="dir"/> that talks to <paramref name="url"/>, signed in as <see cref="Talk"/> is.
     /// The account's token is gh's for that account (<c>gh auth token --user</c>), so gh's active account is never switched.</summary>
-    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args, IGit? git = null)
+    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args, IGit git)
     {
         var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never" };
         if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account) is { } token)
@@ -238,7 +238,7 @@ public static class Repo
         var existed = Directory.Exists(target) || File.Exists(target);
         if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
             return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
-        var r = TalkTo(parent, url, account, wait, ["clone", "--", url, target]);
+        var r = TalkTo(parent, url, account, wait, ["clone", "--", url, target], GitRunner.Default.Git);
         if (r.Code == 0 && IsGit(target)) return null;
         if (!existed) DeleteAll(target);
         // git's own reason, without its "Cloning into '…'..." line
@@ -260,9 +260,9 @@ public static class Repo
     }
 
     /// <summary>Every call through here only reads, so one git that never answered is run once more (WOR-0383).</summary>
-    static (int Code, string Output) Git(string root, params string[] args) => Git(null, root, args);
+    static (int Code, string Output) Git(string root, params string[] args) => Git(GitRunner.Default.Git, root, args);
 
-    static (int Code, string Output) Git(IGit? git, string root, params string[] args)
+    static (int Code, string Output) Git(IGit git, string root, params string[] args)
     {
         var r = GitRunner.Default.With(git).Read(root, TimeSpan.FromSeconds(30), args);
         return (r.Code, r.Output);

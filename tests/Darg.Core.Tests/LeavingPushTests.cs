@@ -42,7 +42,7 @@ public sealed class LeavingPushTests : IDisposable
     string Head(string branch) => Git(_pc, "rev-parse", $"refs/heads/{branch}").Trim();
 
     LeavingState State(CommitRule? rule, params string[] cards) =>
-        new("site", [LeavingRepo.Read(_pc, rule, cards)], OtherMachine: "the Mac");
+        new("site", [LeavingRepo.Read(_pc, rule, GitRunner.Default.Git, cards)], OtherMachine: "the Mac");
 
     [Fact]
     public void A_push_repo_is_pushed_and_its_findings_go()

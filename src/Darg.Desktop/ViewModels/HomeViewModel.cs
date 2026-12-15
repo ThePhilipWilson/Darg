@@ -87,7 +87,7 @@ public partial class HomeViewModel : ObservableObject
                 body = read ?? $"Couldn't show {Path.GetFileName(path)}: {why}";
             }
             var repos = config.ExistingRepos().Where(Repo.IsGit).ToList();
-            var log = repos.SelectMany(r => Repo.Log(r, CommitsPerRepo).Select(c => (Repo: ProjectConfig.RepoName(r), Commit: c)))
+            var log = repos.SelectMany(r => Repo.Log(r, GitRunner.Default.Git, CommitsPerRepo).Select(c => (Repo: ProjectConfig.RepoName(r), Commit: c)))
                 .OrderByDescending(x => x.Commit.When).ToList();
             return (path, body, log);
         });

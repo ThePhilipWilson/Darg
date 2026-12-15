@@ -15,7 +15,7 @@ public static class CardWorktree
     }
 
     /// <summary>Remove the worktree of <paramref name="branch"/> under <paramref name="repo"/> if it is safe to.</summary>
-    public static Result Remove(string repo, string branch, IGit? git = null)
+    public static Result Remove(string repo, string branch, IGit git)
     {
         var client = GitRunner.Default.With(git);
         if (!Repo.IsGit(repo)) return Result.Nothing;

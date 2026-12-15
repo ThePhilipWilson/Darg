@@ -124,7 +124,7 @@ public sealed class AutoSync : IDisposable
     /// <summary>Whether a folder has anything uncommitted, asked off the UI thread by a change round before it syncs and by
     /// closing (folder, whether conversation copies count): git's status. A test replaces it to hold a change round at that
     /// check (WOR-0368).</summary>
-    public Func<string, bool, bool> ChangesIn { get; init; } = (folder, conversations) => HasChanges(folder, conversations);
+    public Func<string, bool, bool> ChangesIn { get; init; } = (folder, conversations) => HasChanges(folder, conversations, GitRunner.Default.Git);
 
     /// <summary>A round ended (on the UI thread): its target and how it went. The footer's sync line hangs on this.</summary>
     public event Action<Target, SyncResult>? Ended;
@@ -363,7 +363,7 @@ public sealed class AutoSync : IDisposable
     /// <summary>Anything in the folder not committed (a quick status, taking no lock git could trip over). Without
     /// <paramref name="conversations"/>, agents' conversation copies don't count (WOR-0343): a change round would only hold
     /// them back again, and the timer round commits them once they are still.</summary>
-    public static bool HasChanges(string folder, bool conversations, IGit? git = null)
+    public static bool HasChanges(string folder, bool conversations, IGit git)
     {
         var r = GitRunner.Default.With(git).Run(folder, TimeSpan.FromSeconds(30), "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all");
         // a git Windows couldn't start (WOR-0351: out of memory on a loaded machine) says nothing, which is "unsure", as a git

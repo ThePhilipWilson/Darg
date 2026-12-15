@@ -186,7 +186,7 @@ public partial class AgentsViewModel : ObservableObject
             var branch = card is null ? cardId.ToLowerInvariant() : CardBranch.Own(card);
             foreach (var repo in repos)
             {
-                var r = CardWorktree.Remove(repo, branch);
+                var r = CardWorktree.Remove(repo, branch, GitRunner.Default.Git);
                 if (!r.Removed && r.Why.Length > 0) Dispatcher.UIThread.Post(() => WorktreeNote?.Invoke(r.Why));
             }
         });
