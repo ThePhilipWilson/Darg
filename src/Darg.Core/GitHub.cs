@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darg.Core.Git.Adapters;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -56,7 +57,7 @@ public sealed record HubRelease(string Tag, string Name, string Author, DateTime
 public sealed record HubNotice(string Id, string Title, string Type, string Reason, DateTime Updated, bool Unread, string Subject)
 {
     /// <summary>The pull request or issue number the notice is about, when it's one.</summary>
-    public int Number => Regex.Match(Subject, @"/(?:pulls|issues)/(\d+)$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
+    public int Number => Regex.Match(Subject, @"/(?:pulls|issues)/(\d+)$") is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
 }
 
 public sealed record HubRepo(string Owner, string Name, IReadOnlyList<HubItem> Pulls, IReadOnlyList<HubItem> Issues, IReadOnlyList<HubRun> Runs, string Error)
@@ -215,7 +216,7 @@ public static class GitHub
 
     /// <summary>A date from the API as UTC (MinValue when missing).</summary>
     internal static DateTime Date(JsonNode? n) =>
-        DateTime.TryParse((string?)n, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d)
+        DateTime.TryParse((string?)n, CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d)
             ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : DateTime.MinValue;
 
     /// <summary>Mark a notification thread read. Null when it worked, else what gh said.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Darg.Core.Platform;
@@ -53,13 +54,13 @@ public sealed record LiveCopy(string Tree, string Branch, string Script, int? Ho
     {
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var sb = new StringBuilder();
-        sb.AppendLine($"try {{ Wait-Process -Id {pid} -Timeout 120 -ErrorAction Stop }} catch {{ }}");
-        if (Host is { } host) sb.AppendLine($"try {{ Wait-Process -Id {host} -Timeout 60 -ErrorAction Stop }} catch {{ }}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"try {{ Wait-Process -Id {pid} -Timeout 120 -ErrorAction Stop }} catch {{ }}");
+        if (Host is { } host) sb.AppendLine(CultureInfo.InvariantCulture, $"try {{ Wait-Process -Id {host} -Timeout 60 -ErrorAction Stop }} catch {{ }}");
         foreach (var v in new[] { TreeVar, BranchVar, ScriptVar, HostVar, "DOTNET_WATCH", "DOTNET_WATCH_ITERATION", "DOTNET_MODIFIABLE_ASSEMBLIES", "DARG_AGENT", "DARG_AGENT_CWD", "DARG_ADD_FOLDER" })
-            sb.AppendLine($"Remove-Item -LiteralPath 'Env:{v}' -ErrorAction SilentlyContinue");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"Remove-Item -LiteralPath 'Env:{v}' -ErrorAction SilentlyContinue");
         var window = OperatingSystem.IsWindows() ? " -WindowStyle Normal" : "";
         var pwsh = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
-        sb.AppendLine($"Start-Process -FilePath {Q(pwsh)} -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', {Q("\"" + Script + "\"")}, '-Branch', {Q(Branch)}, '-Tree', {Q("\"" + Tree + "\"")}){window}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Start-Process -FilePath {Q(pwsh)} -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', {Q("\"" + Script + "\"")}, '-Branch', {Q(Branch)}, '-Tree', {Q("\"" + Tree + "\"")}){window}");
         return sb.ToString();
     }
 

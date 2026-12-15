@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia.Threading;
@@ -1199,7 +1200,7 @@ public sealed partial class PlanLogRow(DesignViewModel owner, AgentReport report
 public static class PlanText
 {
     public static bool Has(string text, string part) =>
-        text.Replace("\r\n", "\n").Split('\n').Any(l => l.StartsWith("## ") && Heading(l).Equals(part, StringComparison.OrdinalIgnoreCase));
+        text.Replace("\r\n", "\n").Split('\n').Any(l => l.StartsWith("## ", StringComparison.Ordinal) && Heading(l).Equals(part, StringComparison.OrdinalIgnoreCase));
 
     static string Heading(string line) => line[3..].Trim().TrimEnd('#').Trim();
 
@@ -1209,7 +1210,7 @@ public static class PlanText
         var start = -1;
         for (var i = 0; i < lines.Length; i++)
         {
-            if (!lines[i].StartsWith("## ")) continue;
+            if (!lines[i].StartsWith("## ", StringComparison.Ordinal)) continue;
             if (start >= 0) return string.Join("\n", lines[start..i]).Trim();
             if (Heading(lines[i]).Equals(part, StringComparison.OrdinalIgnoreCase)) start = i + 1;
         }

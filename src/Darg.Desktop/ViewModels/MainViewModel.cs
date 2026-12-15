@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -434,7 +435,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Setup = null; ToolsPage = null; SettingsPage = null;
         // the project whose docs hold it (the deepest folder wins), else the one on screen
         var owner = order.Select(p => (p, rel: Path.GetRelativePath(Path.GetFullPath(p.Docs!.Folder), full)))
-            .Where(x => x.rel != ".." && !x.rel.StartsWith(".." + Path.DirectorySeparatorChar) && !x.rel.StartsWith("../") && !Path.IsPathRooted(x.rel))
+            .Where(x => x.rel != ".." && !x.rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !x.rel.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(x.rel))
             .OrderByDescending(x => x.p.Docs!.Folder.Length).Select(x => x.p).FirstOrDefault() ?? order[0];
         Selected = owner;
         owner.OpenCommand.Execute(nameof(Section.Docs));
@@ -491,7 +492,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var owner = Projects.Where(p => p != from && p.Docs is not null)
             .Select(p => (p, rel: Path.GetRelativePath(Path.GetFullPath(p.Docs!.Folder), full)))
-            .Where(x => x.rel != ".." && !x.rel.StartsWith(".." + Path.DirectorySeparatorChar) && !x.rel.StartsWith("../") && !Path.IsPathRooted(x.rel))
+            .Where(x => x.rel != ".." && !x.rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !x.rel.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(x.rel))
             .OrderByDescending(x => x.p.Docs!.Folder.Length)
             .Select(x => x.p).FirstOrDefault();
         if (owner is null) return false;
@@ -516,52 +517,52 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s.Append(p.Home.ReadmePath is { } readme ? $", its home page showing {readme}" : ", its home page (no README)");
                 break;
             case Section.Board when p.Board is not null:
-                s.Append($", board {p.Board.SelectedBoard} in {p.Board.Folder}");
-                if (p.Board.Filter.Length > 0) s.Append($", filtered by \"{p.Board.Filter}\"");
+                s.Append(CultureInfo.InvariantCulture, $", board {p.Board.SelectedBoard} in {p.Board.Folder}");
+                if (p.Board.Filter.Length > 0) s.Append(CultureInfo.InvariantCulture, $", filtered by \"{p.Board.Filter}\"");
                 if (p.Board.Editor is { IsNew: false } card) s.Append($", card {card.Heading} ({card.Title}) open, in column {card.Status}" + (card.FilePath is { } cf ? $", file {cf}" : ""));
                 break;
             case Section.Notes when p.Notes is not null:
-                s.Append($", notes wall in {p.Notes.Folder}");
+                s.Append(CultureInfo.InvariantCulture, $", notes wall in {p.Notes.Folder}");
                 break;
             case Section.Docs when p.Docs is not null:
-                s.Append($", docs folder {p.Docs.Folder}");
-                if (p.Docs.Selected is { } doc) s.Append($", doc {doc.Path} open");
+                s.Append(CultureInfo.InvariantCulture, $", docs folder {p.Docs.Folder}");
+                if (p.Docs.Selected is { } doc) s.Append(CultureInfo.InvariantCulture, $", doc {doc.Path} open");
                 break;
             case Section.Design when p.Design is not null:
-                s.Append($", plans folder {p.Design.Folder}");
-                if (p.Design.Page is { } plan) s.Append($", plan \"{plan.Title}\" open ({plan.File})");
+                s.Append(CultureInfo.InvariantCulture, $", plans folder {p.Design.Folder}");
+                if (p.Design.Page is { } plan) s.Append(CultureInfo.InvariantCulture, $", plan \"{plan.Title}\" open ({plan.File})");
                 break;
             case Section.Code when p.Code is not null:
-                s.Append($", repos {string.Join(", ", p.Config.Repos)}");
-                if (p.Code.Current is { } f) s.Append($", file {f.FullPath} open");
+                s.Append(CultureInfo.InvariantCulture, $", repos {string.Join(", ", p.Config.Repos)}");
+                if (p.Code.Current is { } f) s.Append(CultureInfo.InvariantCulture, $", file {f.FullPath} open");
                 break;
             case Section.Agents when p.Agents?.Shown is { } a:
-                s.Append($", agent \"{a.Name}\" (id {a.Id}{(a.CardId is { } c ? $", on card {c}" : "")}, {a.StateText}), its folder {a.Cwd}"); // "working in" read as its state
+                s.Append(CultureInfo.InvariantCulture, $", agent \"{a.Name}\" (id {a.Id}{(a.CardId is { } c ? $", on card {c}" : "")}, {a.StateText}), its folder {a.Cwd}"); // "working in" read as its state
                 break;
             case Section.Reports when p.Reports is not null:
                 s.Append($", reports folder {p.Reports.Folder}" + (p.Reports.Selected is { } r ? $", report \"{r.Heading}\" ({r.Report.File})" : ""));
                 break;
             case Section.Artifacts when p.Artifacts is not null:
-                s.Append($", artifacts folder {p.Artifacts.Folder}");
-                if (p.Artifacts.Selected is { } art) s.Append($", artifact \"{art.Title}\" open ({art.Artifact.Path}; {p.Artifacts.Owner})");
+                s.Append(CultureInfo.InvariantCulture, $", artifacts folder {p.Artifacts.Folder}");
+                if (p.Artifacts.Selected is { } art) s.Append(CultureInfo.InvariantCulture, $", artifact \"{art.Title}\" open ({art.Artifact.Path}; {p.Artifacts.Owner})");
                 break;
             case Section.Mistakes when p.Mistakes is not null:
-                s.Append($", mistake log {p.Mistakes.File}");
+                s.Append(CultureInfo.InvariantCulture, $", mistake log {p.Mistakes.File}");
                 break;
             case Section.Plugin when p.ShownPlugin is { } plugin:
-                s.Append($", the {plugin.Name} plugin's page (its folder {plugin.Info.Folder})");
+                s.Append(CultureInfo.InvariantCulture, $", the {plugin.Name} plugin's page (its folder {plugin.Info.Folder})");
                 break;
             case Section.Context:
-                s.Append($", context page (CLAUDE.md files and memory for {p.Config.WorkingFolder(home: Services.Home)})");
+                s.Append(CultureInfo.InvariantCulture, $", context page (CLAUDE.md files and memory for {p.Config.WorkingFolder(home: Services.Home)})");
                 break;
             case Section.GitHub:
-                s.Append($", repos {string.Join(", ", p.Config.Repos)}");
+                s.Append(CultureInfo.InvariantCulture, $", repos {string.Join(", ", p.Config.Repos)}");
                 break;
             case Section.Preview when p.Preview is not null:
-                s.Append($", showing {p.Preview.Address}");
+                s.Append(CultureInfo.InvariantCulture, $", showing {p.Preview.Address}");
                 break;
             case Section.Terminal:
-                s.Append($", consoles in {p.Config.WorkingFolder(home: Services.Home)}");
+                s.Append(CultureInfo.InvariantCulture, $", consoles in {p.Config.WorkingFolder(home: Services.Home)}");
                 break;
             case Section.Sync:
                 s.Append($", sync of {p.SyncPanel.Folder}" + (p.LastSync is { } st ? $", {st.Text}" : "") + $" (conflicts listed in {SyncConflicts.FileIn(p.SyncPanel.Folder)})");

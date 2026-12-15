@@ -31,7 +31,7 @@ public class OutsideCallRuleTests
         return (code, o + e);
     }
 
-    const string Clean = "namespace Feature; public class Report { public string Title(TimeProvider clock) => clock.GetUtcNow().ToString(\"d\"); }\n";
+    const string Clean = "namespace Feature; public class Report { public string Title(TimeProvider clock) => clock.GetUtcNow().ToString(\"d\", System.Globalization.CultureInfo.InvariantCulture); }\n";
     const string Dirty = "namespace Feature; public class Report { public string Title() => File.ReadAllText(\"x\") + DateTime.UtcNow; }\n";
 
     [Fact]

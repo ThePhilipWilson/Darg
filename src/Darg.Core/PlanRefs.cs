@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Darg.Core.Planning;
@@ -130,8 +131,8 @@ public sealed partial class PlanScope
         {
             var before = s;
             s = s.Trim();
-            if (s.StartsWith("**") && s.EndsWith("**") && s.Length >= 4) s = s[2..^2];
-            if (s.EndsWith('.') && !s.EndsWith("..")) s = s[..^1];
+            if (s.StartsWith("**", StringComparison.Ordinal) && s.EndsWith("**", StringComparison.Ordinal) && s.Length >= 4) s = s[2..^2];
+            if (s.EndsWith('.') && !s.EndsWith("..", StringComparison.Ordinal)) s = s[..^1];
             if (s.Length >= 2 && (s[0], s[^1]) is ('`', '`') or ('"', '"') or ('\'', '\'') or ('“', '”') or ('*', '*') or ('_', '_')) s = s[1..^1];
             changed = s != before;
         }

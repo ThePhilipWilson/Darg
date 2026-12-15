@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -131,7 +132,7 @@ public sealed class OverflowRow : Panel
     /// <summary>A name with the freshpip the tabs wear, so a count reads the same in the menu and on the more button.</summary>
     static StackPanel WithPip(string text, int count, string tip)
     {
-        var pip = new Border { Classes = { "freshpip" }, Child = new TextBlock { Text = count.ToString() } };
+        var pip = new Border { Classes = { "freshpip" }, Child = new TextBlock { Text = count.ToString(CultureInfo.InvariantCulture) } };
         ToolTip.SetTip(pip, tip);
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }, pip } };
     }

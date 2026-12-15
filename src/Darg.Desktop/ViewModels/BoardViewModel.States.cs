@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -267,7 +268,7 @@ public sealed partial class StateGroup(ListViewModel list, CardState state) : Ob
     public string Key => List.Key;
     public string Name => CardStates.Label(State, List.Kind);
     public ObservableCollection<CardViewModel> Cards { get; } = [];
-    public string Count => Cards.Count.ToString();
+    public string Count => Cards.Count.ToString(CultureInfo.InvariantCulture);
     public bool IsBlocked => State == CardState.Blocked;
     public bool IsWorking => State is CardState.Working or CardState.RunningQa;
     public bool IsNeeds => State == CardState.NeedsYou;

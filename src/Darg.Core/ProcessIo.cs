@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -54,7 +55,7 @@ public static class ProcessIo
             $"{Name(r.P)} read {Rate(r.Read)}, write {Rate(r.Write)}" + (r.Faults >= 1 ? $", {r.Faults:0} hard faults/s" : ""))));
         if (rates.OrderByDescending(r => r.Faults).FirstOrDefault() is { P: not null } most
             && most.Faults >= HardFaultsWorthNaming && !top.Any(t => t.P == most.P))
-            sb.Append($"; most hard faults: {Name(most.P)} {most.Faults:0}/s");
+            sb.Append(CultureInfo.InvariantCulture, $"; most hard faults: {Name(most.P)} {most.Faults:0}/s");
         return sb.ToString();
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -416,7 +417,7 @@ public sealed class HubRepoView
         if (t == DateTime.MinValue) return "";
         var d = DateTime.Now - t.ToLocalTime();
         return d.TotalMinutes < 60 ? $"{Math.Max(1, (int)d.TotalMinutes)}m ago" : d.TotalHours < 24 ? $"{(int)d.TotalHours}h ago"
-            : d.TotalDays < 30 ? $"{(int)d.TotalDays}d ago" : t.ToLocalTime().ToString("d MMM yyyy");
+            : d.TotalDays < 30 ? $"{(int)d.TotalDays}d ago" : t.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
     }
 }
 
@@ -496,5 +497,5 @@ public sealed class DiffLine(string text)
     public string Text { get; } = text;
     public bool Add => text.StartsWith('+');
     public bool Del => text.StartsWith('-');
-    public bool Hunk => text.StartsWith("@@") || text.StartsWith("── ");
+    public bool Hunk => text.StartsWith("@@", StringComparison.Ordinal) || text.StartsWith("── ", StringComparison.Ordinal);
 }

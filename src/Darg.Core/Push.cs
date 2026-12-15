@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -216,7 +217,7 @@ public sealed class PushStore
         var buttons = Buttons(d);
         var text = new StringBuilder(d.Question);
         if (d.Context.Trim().Length > 0) text.Append("\n\n").Append(d.Context.Trim());
-        if (d.Options.Count > buttons.Count) text.Append("\n\n").Append($"Also: {string.Join(", ", d.Options.Except(buttons).Select(o => o.Label))} (answer on the desktop).");
+        if (d.Options.Count > buttons.Count) text.Append("\n\n").Append(CultureInfo.InvariantCulture, $"Also: {string.Join(", ", d.Options.Except(buttons).Select(o => o.Label))} (answer on the desktop).");
         var actions = new JsonArray();
         foreach (var o in buttons)
         {

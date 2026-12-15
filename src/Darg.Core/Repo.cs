@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Darg.Core.Git;
@@ -71,19 +72,19 @@ public static class Repo
         {
             var e = entries[i];
             if (e.Length < 3) continue;
-            if (e.StartsWith("## "))
+            if (e.StartsWith("## ", StringComparison.Ordinal))
             {
                 var head = e[3..];
                 var dots = head.IndexOf("...", StringComparison.Ordinal);
                 var bracket = head.IndexOf(" [", StringComparison.Ordinal);
                 branch = dots >= 0 ? head[..dots] : bracket >= 0 ? head[..bracket] : head;
                 if (dots >= 0) upstream = bracket > dots ? head[(dots + 3)..bracket] : head[(dots + 3)..];
-                if (branch.StartsWith("No commits yet on ")) branch = branch["No commits yet on ".Length..];
+                if (branch.StartsWith("No commits yet on ", StringComparison.Ordinal)) branch = branch["No commits yet on ".Length..];
                 if (bracket >= 0)
                     foreach (var part in head[(bracket + 2)..].TrimEnd(']').Split(", "))
                     {
-                        if (part.StartsWith("ahead ")) int.TryParse(part[6..], out ahead);
-                        if (part.StartsWith("behind ")) int.TryParse(part[7..], out behind);
+                        if (part.StartsWith("ahead ", StringComparison.Ordinal)) int.TryParse(part[6..], out ahead);
+                        if (part.StartsWith("behind ", StringComparison.Ordinal)) int.TryParse(part[7..], out behind);
                     }
                 continue;
             }
@@ -109,7 +110,7 @@ public static class Repo
         foreach (var record in output.Split('\x1e', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var f = record.Split('\x1f');
-            if (f.Length < 4 || !DateTimeOffset.TryParse(f[3], out var when)) continue;
+            if (f.Length < 4 || !DateTimeOffset.TryParse(f[3], CultureInfo.InvariantCulture, DateTimeStyles.None, out var when)) continue;
             list.Add(new Commit(f[0], f[1], f[2], when));
         }
         return list;

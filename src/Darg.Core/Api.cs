@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -72,7 +73,7 @@ public sealed class DargApi
     public string Help()
     {
         var sb = new StringBuilder();
-        foreach (var c in _commands.Values.OrderBy(c => c.Name, StringComparer.Ordinal)) sb.AppendLine($"{c.Name}: {c.Usage}");
+        foreach (var c in _commands.Values.OrderBy(c => c.Name, StringComparer.Ordinal)) sb.AppendLine(CultureInfo.InvariantCulture, $"{c.Name}: {c.Usage}");
         return sb.ToString();
     }
 

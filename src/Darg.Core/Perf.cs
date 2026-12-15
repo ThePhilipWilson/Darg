@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Text;
 
@@ -47,15 +48,15 @@ public sealed class PerfLog(StallWatch watch)
     {
         var secs = Math.Max(0.001, (b.At - a.At).TotalSeconds);
         var sb = new StringBuilder($"{b.At:yyyy-MM-dd HH:mm:ss} perf {secs:0} s");
-        sb.Append($" · CPU {(b.Cpu - a.Cpu).TotalSeconds / secs:0.00} cores");
-        sb.Append($" · {b.WorkingSet / 1048576} MB working set, {b.GcHeap / 1048576} MB GC heap, {b.Gen2 - a.Gen2} gen2");
-        sb.Append($" · GC paused {(b.GcPaused - a.GcPaused).TotalMilliseconds:0} ms");
-        sb.Append($" · pool {b.Threads} threads, {b.Queued} queued");
+        sb.Append(CultureInfo.InvariantCulture, $" · CPU {(b.Cpu - a.Cpu).TotalSeconds / secs:0.00} cores");
+        sb.Append(CultureInfo.InvariantCulture, $" · {b.WorkingSet / 1048576} MB working set, {b.GcHeap / 1048576} MB GC heap, {b.Gen2 - a.Gen2} gen2");
+        sb.Append(CultureInfo.InvariantCulture, $" · GC paused {(b.GcPaused - a.GcPaused).TotalMilliseconds:0} ms");
+        sb.Append(CultureInfo.InvariantCulture, $" · pool {b.Threads} threads, {b.Queued} queued");
         sb.Append(stalls.Count == 0 ? " · UI never held" : $" · UI held {stalls.Sum(s => s.Ms) / 1000:0.0} s in {stalls.Count} stalls");
         var shown = tally.Take(15).ToList();
         if (shown.Count > 0)
             sb.Append(" · ").Append(string.Join(", ", shown.Select(t => t.Ms >= 1 ? $"{t.Name} {t.Ms:0} ms (x{t.Count})" : $"{t.Name} (x{t.Count})")));
-        if (tally.Count > shown.Count) sb.Append($", +{tally.Count - shown.Count} more");
+        if (tally.Count > shown.Count) sb.Append(CultureInfo.InvariantCulture, $", +{tally.Count - shown.Count} more");
         return sb.ToString();
     }
 }

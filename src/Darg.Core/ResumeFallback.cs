@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -69,8 +70,8 @@ public static class ResumeFallback
     {
         var sb = new StringBuilder();
         sb.Append("# ").Append(name).Append("\n\n");
-        sb.Append($"Agent {id}, working in {cwd}").Append(cardId is null ? "" : $", on card {cardId}").Append(".\n");
-        sb.Append($"Its Claude conversation{(oldSession is null ? "" : $" (session {oldSession})")} couldn't be resumed on {at:yyyy-MM-dd HH:mm}, ")
+        sb.Append(CultureInfo.InvariantCulture, $"Agent {id}, working in {cwd}").Append(cardId is null ? "" : $", on card {cardId}").Append(".\n");
+        sb.Append(CultureInfo.InvariantCulture, $"Its Claude conversation{(oldSession is null ? "" : $" (session {oldSession})")} couldn't be resumed on {at:yyyy-MM-dd HH:mm}, ")
           .Append("so this is what Darg kept of it: the person's messages, the agent's replies, a line per tool step (not the tool's output) and Darg's notes.\n");
         string? last = null;
         foreach (var i in items)

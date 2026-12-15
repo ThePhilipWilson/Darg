@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Text;
 
@@ -176,7 +177,7 @@ public sealed class StallWatch
     public static string LateStack(DateTime stallLogged, double askedAtMs, double tookMs, string stack)
     {
         var sb = new StringBuilder();
-        sb.Append($"    late stack for the stall logged at {stallLogged:yyyy-MM-dd HH:mm:ss.fff}: UI thread at {askedAtMs / 1000:0.0} s, the snapshot took {tookMs / 1000:0.0} s:").AppendLine();
+        sb.Append(CultureInfo.InvariantCulture, $"    late stack for the stall logged at {stallLogged:yyyy-MM-dd HH:mm:ss.fff}: UI thread at {askedAtMs / 1000:0.0} s, the snapshot took {tookMs / 1000:0.0} s:").AppendLine();
         foreach (var frame in stack.Split('\n', StringSplitOptions.RemoveEmptyEntries)) sb.Append("      ").AppendLine(frame.TrimEnd());
         return sb.ToString();
     }
@@ -373,7 +374,7 @@ public sealed record Stall(DateTime At, double Ms, IReadOnlyList<Timed> Sections
         foreach (var s in Stacks)
         {
             sb.Append("    UI thread at ").Append(string.Join(", ", s.At.Select(a => $"{a / 1000:0.0} s")));
-            if (s.TookMs >= 500) sb.Append($" (the snapshot took {s.TookMs / 1000:0.0} s)");
+            if (s.TookMs >= 500) sb.Append(CultureInfo.InvariantCulture, $" (the snapshot took {s.TookMs / 1000:0.0} s)");
             sb.AppendLine(":");
             foreach (var frame in s.Stack.Split('\n', StringSplitOptions.RemoveEmptyEntries)) sb.Append("      ").AppendLine(frame.TrimEnd());
         }
@@ -389,9 +390,9 @@ public sealed record Stall(DateTime At, double Ms, IReadOnlyList<Timed> Sections
         var sb = new StringBuilder($"{At:yyyy-MM-dd HH:mm:ss.fff} stall {Ms:0} ms");
         var shown = Sections.Take(12).ToList();
         if (shown.Count > 0) sb.Append(": ").Append(string.Join(", ", shown.Select(s => s.Count > 1 ? $"{s.Name} {s.Ms:0} (x{s.Count})" : $"{s.Name} {s.Ms:0}")));
-        if (Sections.Count > shown.Count) sb.Append($", +{Sections.Count - shown.Count} more");
-        sb.Append($" · {Unaccounted:0} ms in no section");
-        if (GcMs >= 1) sb.Append($" · GC paused {GcMs:0} ms");
+        if (Sections.Count > shown.Count) sb.Append(CultureInfo.InvariantCulture, $", +{Sections.Count - shown.Count} more");
+        sb.Append(CultureInfo.InvariantCulture, $" · {Unaccounted:0} ms in no section");
+        if (GcMs >= 1) sb.Append(CultureInfo.InvariantCulture, $" · GC paused {GcMs:0} ms");
         return sb.ToString();
     }
 }

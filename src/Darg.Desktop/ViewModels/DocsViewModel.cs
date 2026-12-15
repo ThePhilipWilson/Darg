@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text;
@@ -256,7 +257,7 @@ public sealed partial class DocNode : ObservableObject
 
     public DocNode(DocsViewModel docs, string name, string path, bool isDir, int count)
     {
-        _docs = docs; Name = name; Path = path; IsDir = isDir; Count = isDir ? count.ToString() : "";
+        _docs = docs; Name = name; Path = path; IsDir = isDir; Count = isDir ? count.ToString(CultureInfo.InvariantCulture) : "";
         if (isDir) Children.Add(new DocNode(docs, "…", "", false, 0)); // a placeholder so it shows an arrow
     }
 

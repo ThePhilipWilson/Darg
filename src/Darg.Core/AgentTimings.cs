@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -240,7 +241,7 @@ public sealed class AgentTimings
         var byStatus = servers.OfType<JsonObject>().GroupBy(s => Str(s["status"]) ?? "?").ToDictionary(g => g.Key, g => g.Select(s => Str(s["name"]) ?? "?").ToList());
         var sb = new StringBuilder($" · {servers.Count} mcp");
         foreach (var (status, names) in byStatus.Where(k => k.Key != "connected").OrderBy(k => k.Key))
-            sb.Append($" · {status}: {string.Join(", ", names)}");
+            sb.Append(CultureInfo.InvariantCulture, $" · {status}: {string.Join(", ", names)}");
         return sb.ToString();
     }
 

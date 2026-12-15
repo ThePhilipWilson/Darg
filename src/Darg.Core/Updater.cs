@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -65,7 +66,7 @@ public static class Updater
     }
 
     public static void WriteStamp(string folder, long stamp) =>
-        File.WriteAllText(Path.Combine(folder, StampFile), stamp.ToString());
+        File.WriteAllText(Path.Combine(folder, StampFile), stamp.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>Is there anything in the repo this install doesn't have? Null when it can't be told (an install
     /// from before builds were stamped), so the caller offers the update without claiming either way.</summary>
@@ -164,17 +165,17 @@ public static class Updater
         static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var sb = new StringBuilder();
         sb.AppendLine("$ErrorActionPreference = 'Stop'");
-        sb.AppendLine($"try {{ Wait-Process -Id {pid} -Timeout 120 }} catch {{ }}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"try {{ Wait-Process -Id {pid} -Timeout 120 }} catch {{ }}");
         // dev hooks would start their agent or open Setup a second time
         sb.AppendLine("foreach ($v in 'DARG_AGENT', 'DARG_AGENT_CWD', 'DARG_ADD_FOLDER') { Remove-Item -LiteralPath \"Env:$v\" -ErrorAction SilentlyContinue }");
         if (staging is not null)
         {
-            sb.AppendLine($"$staging = {Q(staging)}; $install = {Q(install)}; $err = $null");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"$staging = {Q(staging)}; $install = {Q(install)}; $err = $null");
             sb.AppendLine("for ($i = 0; $i -lt 10; $i++) {");
             sb.AppendLine("  try { Copy-Item -Path (Join-Path ([WildcardPattern]::Escape($staging)) '*') -Destination $install -Recurse -Force; $err = $null; break }");
             sb.AppendLine("  catch { $err = $_; Start-Sleep -Seconds 1 }");
             sb.AppendLine("}");
-            sb.AppendLine($"if ($err) {{ Set-Content -LiteralPath {Q(failedFile)} -Value \"The new build was made but couldn't be copied into $install, so this may be the old build, or a mix of the two: run tools/publish.ps1 from a terminal to be sure.`n$err\" }}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"if ($err) {{ Set-Content -LiteralPath {Q(failedFile)} -Value \"The new build was made but couldn't be copied into $install, so this may be the old build, or a mix of the two: run tools/publish.ps1 from a terminal to be sure.`n$err\" }}");
             sb.AppendLine("else { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }");
         }
         var argList = args.Count == 0 ? "" : " -ArgumentList @(" + string.Join(", ", args.Select(a => Q(a.Contains(' ') ? $"\"{a}\"" : a))) + ")";
@@ -183,9 +184,9 @@ public static class Updater
         // die before it runs (an NTSTATUS exit code such as 0xC000012D within moments; see StartFailure): try again
         // after each pause, so the app isn't left closed. An app that ends by itself with its own code is left be.
         var pauses = string.Join(", ", StartFailure.Pauses.Select(p => ((int)p.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        sb.AppendLine($"foreach ($pause in @(0, {pauses})) {{");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"foreach ($pause in @(0, {pauses})) {{");
         sb.AppendLine("  Start-Sleep -Seconds $pause");
-        sb.AppendLine($"  try {{ $app = Start-Process -FilePath {Q(exe)}{argList} -WorkingDirectory {Q(Path.GetDirectoryName(exe) ?? install)}{window} -PassThru }} catch {{ continue }}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  try {{ $app = Start-Process -FilePath {Q(exe)}{argList} -WorkingDirectory {Q(Path.GetDirectoryName(exe) ?? install)}{window} -PassThru }} catch {{ continue }}");
         // its handle taken at once, or a process that has already ended has no exit code to read
         // 30 s: the helper is hidden and outlives Darg anyway, and a Store pwsh took over 5 s just to start on a loaded machine
         sb.AppendLine("  try { $null = $app.Handle; $died = $app.WaitForExit(30000) -and ($app.ExitCode -lt 0 -or $app.ExitCode -gt 255) } catch { $died = $false }");

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -38,7 +39,7 @@ public static class GitLab
 
     public static HubItem Item(JsonNode? n, string number, string url) => new(
         (int?)n?[number] ?? 0, (string?)n?["title"] ?? "", (string?)n?["author"]?["username"] ?? "", (string?)n?[url] ?? "",
-        DateTime.TryParse((string?)n?["updated_at"], out var d) ? d : DateTime.MinValue,
+        DateTime.TryParse((string?)n?["updated_at"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.MinValue,
         (n?["labels"] as JsonArray ?? []).Select(l => (string?)l).OfType<string>().ToList(), (string?)n?["description"] ?? "");
 
     /// <summary>A pipeline as a run: GitLab's statuses mapped onto GitHub's words (success, failure, in_progress…).</summary>
@@ -55,7 +56,7 @@ public static class GitLab
             _ => (status, ""), // created, pending, manual, scheduled…
         };
         return new HubRun($"pipeline #{(int?)n?["id"] ?? 0}", (string?)n?["ref"] ?? "", s, c, (string?)n?["web_url"] ?? "",
-            DateTime.TryParse((string?)n?["updated_at"], out var d) ? d : DateTime.MinValue);
+            DateTime.TryParse((string?)n?["updated_at"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.MinValue);
     }
 
     static (int Code, string Output) Run(IHubCli cli, string cwd, string host, params string[] args)

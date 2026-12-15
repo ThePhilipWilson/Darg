@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Darg.Core.Projects;
 
 /// <summary>What a project's Home page is made from (WOR-0054): its README, found where people keep one, and
@@ -40,6 +41,6 @@ public static class ProjectHome
         var days = (now.LocalDateTime.Date - when.LocalDateTime.Date).Days;
         if (days <= 1) return "yesterday";
         if (days < 7) return $"{days} days ago";
-        return when.LocalDateTime.ToString(when.Year == now.Year ? "d MMM" : "d MMM yyyy");
+        return when.LocalDateTime.ToString(when.Year == now.Year ? "d MMM" : "d MMM yyyy", CultureInfo.CurrentCulture);
     }
 }

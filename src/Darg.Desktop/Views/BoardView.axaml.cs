@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -46,7 +47,7 @@ public partial class BoardView : UserControl
             // each row is a board: a card dropped on another row's list goes to that board
             drop: (items, list, before) =>
             {
-                if (list.StartsWith("queue:") && DataContext is BoardViewModel qb)
+                if (list.StartsWith("queue:", StringComparison.Ordinal) && DataContext is BoardViewModel qb)
                     qb.Queues?.DropOnKey(list, items.OfType<CardViewModel>().Select(c => c.Id).ToList(), (before as CardViewModel)?.Id);
                 else if (DataContext is BoardViewModel board && board.ListByKey(list) is { } l)
                 {

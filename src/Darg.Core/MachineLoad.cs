@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -66,7 +67,7 @@ public static class MachineLoad
             var queue = Values(_queue);
             var idle = Values(_idle);
             var sb = new StringBuilder();
-            if (Values(_pageReads).FirstOrDefault() is { Name: not null } pr) sb.Append($"{pr.Value:0} page reads/s");
+            if (Values(_pageReads).FirstOrDefault() is { Name: not null } pr) sb.Append(CultureInfo.InvariantCulture, $"{pr.Value:0} page reads/s");
             var disks = queue.Where(q => q.Name != "_Total").ToList();
             foreach (var d in idle.Where(x => x.Name is not null and not "_Total")) busiest = Math.Max(busiest, Math.Clamp(100 - d.Value, 0, 100));
             if (disks.Count > 0)

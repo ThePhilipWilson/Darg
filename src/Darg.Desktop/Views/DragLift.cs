@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -131,7 +132,7 @@ public sealed class DragLift
             {
                 Background = ThemeManager.Brush("Accent"), CornerRadius = new CornerRadius(10), Padding = new Thickness(7, 1),
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -8, -8, 0),
-                Child = new TextBlock { Text = _carry.Count.ToString(), Foreground = ThemeManager.Brush("OnAccent"), FontWeight = FontWeight.Bold, FontSize = 12 },
+                Child = new TextBlock { Text = _carry.Count.ToString(CultureInfo.InvariantCulture), Foreground = ThemeManager.Brush("OnAccent"), FontWeight = FontWeight.Bold, FontSize = 12 },
             });
             _ghost = grid;
         }

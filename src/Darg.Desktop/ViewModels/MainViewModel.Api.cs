@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
@@ -307,7 +308,7 @@ public partial class MainViewModel
             if (artifacts)
                 result["artifacts"] = new JsonArray(ArtifactStore.List(config.Id, Services.InstanceFolder, Services.Files).Take(5).Select(x => (JsonNode?)new JsonObject
                 {
-                    ["title"] = x.Title, ["path"] = x.Path, ["agent"] = x.Agent, ["modified"] = x.Modified.ToString("yyyy-MM-dd HH:mm"),
+                    ["title"] = x.Title, ["path"] = x.Path, ["agent"] = x.Agent, ["modified"] = x.Modified.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                 }).ToArray());
             if (reports is not null)
                 result["unreadReports"] = new JsonArray(ReportStore.List(reports, Files).Where(r => !r.Read).Select(r => (JsonNode?)new JsonObject
@@ -324,7 +325,7 @@ public partial class MainViewModel
                     ["uncommitted"] = status.Changed.Count, ["ahead"] = status.Ahead, ["behind"] = status.Behind,
                     ["commits"] = new JsonArray(Repo.Log(root, GitRunner.Default.Git, 5).Select(c => (JsonNode?)new JsonObject
                     {
-                        ["hash"] = c.Hash, ["subject"] = c.Subject, ["author"] = c.Author, ["when"] = c.When.ToString("yyyy-MM-dd HH:mm"),
+                        ["hash"] = c.Hash, ["subject"] = c.Subject, ["author"] = c.Author, ["when"] = c.When.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                     }).ToArray()),
                 });
             }

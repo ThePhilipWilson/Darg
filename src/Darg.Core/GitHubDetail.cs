@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -145,8 +146,8 @@ public static class GitHubDetail
                     (string?)a?["path"] is { Length: > 0 } p && p != ".github" ? $"{p}:{(int?)a?["start_line"]}" : "", (string?)a?["annotation_level"] ?? ""))
                 .ToList();
             if (said.Count > 0) parts.Add(new HubPart("What GitHub says", HubPartKind.Lines, Lines: said));
-            excerpt.AppendLine($"Job {(string?)j?["name"]} failed.");
-            foreach (var a in said.Where(a => a.State == "failure")) excerpt.AppendLine($"- {a.Text}");
+            excerpt.AppendLine(CultureInfo.InvariantCulture, $"Job {(string?)j?["name"]} failed.");
+            foreach (var a in said.Where(a => a.State == "failure")) excerpt.AppendLine(CultureInfo.InvariantCulture, $"- {a.Text}");
             if (log is not null)
             {
                 var clean = CleanLog(log);
@@ -176,7 +177,7 @@ public static class GitHubDetail
         var diff = new StringBuilder();
         foreach (var f in files)
         {
-            diff.AppendLine($"── {(string?)f?["filename"]}");
+            diff.AppendLine(CultureInfo.InvariantCulture, $"── {(string?)f?["filename"]}");
             diff.AppendLine((string?)f?["patch"] is { Length: > 0 } patch ? patch : "(no text diff: binary, or too big for GitHub to show)");
             diff.AppendLine();
         }
@@ -211,7 +212,7 @@ public static class GitHubDetail
         foreach (var raw in log.TrimStart('﻿').Split('\n'))
         {
             var line = Regex.Replace(raw.TrimEnd('\r'), @"^\d{4}-\d\d-\d\dT[\d:.]+Z ?", "");
-            if (line.StartsWith("##[endgroup]")) continue;
+            if (line.StartsWith("##[endgroup]", StringComparison.Ordinal)) continue;
             line = line.Replace("##[group]", "▸ ").Replace("##[error]", "✗ ").Replace("##[warning]", "⚠ ");
             sb.Append(line).Append('\n');
         }
@@ -248,7 +249,7 @@ public static class GitHubDetail
     {
         var lines = log.Split('\n');
         var keep = new bool[lines.Length];
-        var end = Array.FindLastIndex(lines, l => l.StartsWith("✗ "));
+        var end = Array.FindLastIndex(lines, l => l.StartsWith("✗ ", StringComparison.Ordinal));
         if (end < 0) end = lines.Length - 1;
         var hits = 0;
         for (var i = 0; i <= end && hits < 25; i++)
@@ -325,7 +326,7 @@ public static class GitHubDetail
     };
 
     static string Lower(string? s) => (s ?? "").ToLowerInvariant();
-    static string Day(DateTime t) => t == DateTime.MinValue ? "" : t.ToLocalTime().ToString("d MMM yyyy HH:mm");
+    static string Day(DateTime t) => t == DateTime.MinValue ? "" : t.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.CurrentCulture);
     static string Join(IEnumerable<string> bits) => string.Join(" · ", bits.Where(b => b.Length > 0));
     static string FirstLines(string s, int n) => string.Join("\n", s.Split('\n').Take(n)) + (s.Split('\n').Length > n ? "\n…" : "");
     static string Cap(string s, int lines) => s.Split('\n') is var l && l.Length > lines ? string.Join('\n', l.Take(lines)) + $"\n… {l.Length - lines} more lines: Open ↗ for the rest" : s;

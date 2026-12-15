@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -36,8 +37,8 @@ public static class Markdown
     // ![alt](src "title") and [![alt](src)](link); READMEs also centre pictures with HTML <img src="..." alt="...">
     const string Target = @"\(\s*<?(?<{0}>[^)\s>]+)>?(?:\s+""[^""]*"")?\s*\)";
     static readonly Regex MdImg = new(
-        @"\[!\[(?<alt>[^\]]*)\]" + string.Format(Target, "src") + @"\]" + string.Format(Target, "link")
-        + @"|!\[(?<alt>[^\]]*)\]" + string.Format(Target, "src"));
+        @"\[!\[(?<alt>[^\]]*)\]" + string.Format(CultureInfo.InvariantCulture, Target, "src") + @"\]" + string.Format(CultureInfo.InvariantCulture, Target, "link")
+        + @"|!\[(?<alt>[^\]]*)\]" + string.Format(CultureInfo.InvariantCulture, Target, "src"));
     // only the tags READMEs wrap pictures in, so <https://…>, List<string> or a lone <T> in a transcript stays text
     static readonly Regex HtmlTag = new(@"</?(?:a|img|p|div|br|center|picture|source|span|sub|sup)(?:\s[^>]*)?/?>", RegexOptions.IgnoreCase);
     static readonly Regex Attr = new(@"\b(?<name>src|alt|href|width|align)\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)'|(?<v>[^\s>]+))", RegexOptions.IgnoreCase);
@@ -47,7 +48,7 @@ public static class Markdown
     public static string StripProperties(string text)
     {
         var t = text.Replace("\r\n", "\n");
-        if (!t.StartsWith("---\n")) return t;
+        if (!t.StartsWith("---\n", StringComparison.Ordinal)) return t;
         var end = t.IndexOf("\n---", 4, StringComparison.Ordinal);
         return end < 0 ? t : t[(end + 4)..].TrimStart('\n');
     }
@@ -67,12 +68,12 @@ public static class Markdown
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            if (line.TrimStart().StartsWith("```"))
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
             {
                 Flush();
                 var lang = line.Trim()[3..].Trim();
                 var code = new StringBuilder();
-                for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith("```"); i++) code.Append(lines[i]).Append('\n');
+                for (i++; i < lines.Length && !lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal); i++) code.Append(lines[i]).Append('\n');
                 blocks.Add(new MdCode(lang, code.ToString().TrimEnd('\n')));
                 continue;
             }
@@ -117,7 +118,7 @@ public static class Markdown
             {
                 Flush();
                 var ordered = num.Success && !bullet.Success;
-                var start = ordered ? int.Parse(num.Groups[1].Value) : 1;
+                var start = ordered ? int.Parse(num.Groups[1].Value, CultureInfo.InvariantCulture) : 1;
                 var items = new List<string>();
                 for (; i < lines.Length; i++)
                 {

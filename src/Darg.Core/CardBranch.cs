@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Darg.Core.Agents;
@@ -28,7 +29,7 @@ public static partial class CardBranch
 
     // git's own naming rules
     static bool Valid(string b) =>
-        b.Length > 0 && !b.EndsWith(".lock") &&!b.EndsWith('/') && !b.Contains("..") && !b.StartsWith('-') &&
+        b.Length > 0 && !b.EndsWith(".lock", StringComparison.Ordinal) &&!b.EndsWith('/') && !b.Contains("..") && !b.StartsWith('-') &&
         b.IndexOfAny([':', '?', '*', '[', '\\', '^', '~']) < 0;
 
     /// <summary>The new branch a card gets when it names none: its id, lower case (wor-0035).</summary>

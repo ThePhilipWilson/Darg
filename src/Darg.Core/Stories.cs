@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Darg.Core.Boards;
 
 /// <summary>Wrapping up a board's done column into stories (WOR-0074), so done isn't every card ever finished.
@@ -34,7 +35,7 @@ public static class Stories
         IReadOnlyList<string> busy, string? storiesFolder, string? reportsFolder, IReadOnlyList<string> repos,
         CommitRule? boardCommits = null, CommitRule? docsCommits = null, IReadOnlyList<string>? plans = null, TimeProvider? clock = null)
     {
-        var today = (clock ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd");
+        var today = (clock ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var lines = new List<string>
         {
             $"Wrap up the {done.Name} column of the {projectName} board in {boardFolder} (your working folder) into stories, " +

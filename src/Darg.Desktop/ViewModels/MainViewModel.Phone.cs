@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Nodes;
+﻿using System.Globalization;
+using System.Text.Json.Nodes;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -31,12 +32,12 @@ public partial class MainViewModel
         var server = RemoteHost.Server;
         var devices = new JsonArray();
         foreach (var d in RemoteHost.Devices.All())
-            devices.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["paired"] = d.Paired.ToString("yyyy-MM-dd HH:mm"), ["lastSeen"] = d.LastSeen?.ToString("yyyy-MM-dd HH:mm") });
+            devices.Add(new JsonObject { ["id"] = d.Id, ["name"] = d.Name, ["paired"] = d.Paired.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), ["lastSeen"] = d.LastSeen?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) });
         return new JsonObject
         {
             ["allowed"] = RemoteHost.Allowed, ["listening"] = server is not null, ["port"] = server?.Port, ["fingerprint"] = server?.Fingerprint,
             ["hosts"] = new JsonArray(RemoteAccess.Hosts().Select(h => (JsonNode?)h).ToArray()),
-            ["pairing"] = server?.Pairing.Code is { } code ? new JsonObject { ["code"] = RemoteHost.Shown(code), ["expires"] = server.Pairing.Expires.ToString("HH:mm:ss") } : null,
+            ["pairing"] = server?.Pairing.Code is { } code ? new JsonObject { ["code"] = RemoteHost.Shown(code), ["expires"] = server.Pairing.Expires.ToString("HH:mm:ss", CultureInfo.InvariantCulture) } : null,
             ["devices"] = devices, ["error"] = RemoteHost.Error,
         };
     }
@@ -49,7 +50,7 @@ public partial class MainViewModel
         var server = RemoteHost.Server ?? throw new ApiError($"Phone access couldn't start: {RemoteHost.Error}");
         return Json(new JsonObject
         {
-            ["code"] = RemoteHost.Shown(server.Pairing.Code ?? ""), ["expires"] = server.Pairing.Expires.ToString("HH:mm:ss"),
+            ["code"] = RemoteHost.Shown(server.Pairing.Code ?? ""), ["expires"] = server.Pairing.Expires.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
             ["uri"] = server.PairUri(), ["shown"] = "Settings is open with the QR.",
         });
     }

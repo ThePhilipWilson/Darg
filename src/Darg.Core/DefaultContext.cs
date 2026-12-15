@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Darg.Core.Agents;
@@ -14,18 +15,18 @@ public static class DefaultContext
         var artifactsDir = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder)
             .Replace('\\', '/') + "/" + AgentPlaceholder;
         var sb = new StringBuilder();
-        sb.AppendLine($"# Default Claude context: {project.Name}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"# Default Claude context: {project.Name}");
         sb.AppendLine();
-        sb.AppendLine($"Every new agent in this project starts in `{folder}`, with these added by Darg:");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Every new agent in this project starts in `{folder}`, with these added by Darg:");
         sb.AppendLine();
         sb.AppendLine("## Command-line arguments");
         sb.AppendLine();
-        sb.AppendLine($"- `--add-dir {artifactsDir}`: the agent's own artifacts folder, so it can write pages there.");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {artifactsDir}`: the agent's own artifacts folder, so it can write pages there.");
         foreach (var r in project.OtherRepos(folder))
-            sb.AppendLine($"- `--add-dir {r}`: the project's {ProjectConfig.RepoName(r)} repo, so it can work there too.");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {r}`: the project's {ProjectConfig.RepoName(r)} repo, so it can work there too.");
         var mistakes = MistakeLog.PathFor(project.Id, instanceFolder).Replace('\\', '/');
-        sb.AppendLine($"- `--add-dir {Path.GetDirectoryName(mistakes)!.Replace('\\', '/')}`: the project's mistake log folder, so it can append to the log.");
-        sb.AppendLine($"- `--add-dir {ReportStore.FolderFor(project.Id, instanceFolder).Replace('\\', '/')}`: the project's reports folder, where a card agent files its report when it finishes.");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {Path.GetDirectoryName(mistakes)!.Replace('\\', '/')}`: the project's mistake log folder, so it can append to the log.");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {ReportStore.FolderFor(project.Id, instanceFolder).Replace('\\', '/')}`: the project's reports folder, where a card agent files its report when it finishes.");
         Dictionary<string, System.Text.Json.Nodes.JsonObject> mcp;
         try { mcp = McpServers.Chosen(project, mcpSources); } catch (Exception) { mcp = []; }
         sb.AppendLine(mcp.Count == 0
@@ -46,7 +47,7 @@ public static class DefaultContext
         foreach (var file in found)
         {
             var lines = files.ReadAllLines(file).Length;
-            sb.AppendLine($"- `{file}` ({lines} lines)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"- `{file}` ({lines} lines)");
         }
         return sb.ToString();
     }

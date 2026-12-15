@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darg.Core.Remote.Adapters;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -485,7 +486,7 @@ internal sealed class HttpRequest
         }
         var lines = Encoding.ASCII.GetString(buf, 0, end).Split("\r\n");
         var first = lines[0].Split(' ');
-        if (first.Length != 3 || !first[2].StartsWith("HTTP/1.")) return null;
+        if (first.Length != 3 || !first[2].StartsWith("HTTP/1.", StringComparison.Ordinal)) return null;
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in lines.Skip(1))
             if (line.IndexOf(':') is > 0 and var i) headers[line[..i].Trim()] = line[(i + 1)..].Trim();

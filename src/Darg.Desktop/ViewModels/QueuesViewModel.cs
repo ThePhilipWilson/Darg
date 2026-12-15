@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -637,7 +638,7 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
         var states = Queue.Cards.Select(id => (Id: id, Card: owner.Card(id), State: QueueRun.StateOf(Queue, id, owner.Card(id), owner.AgentOf(id)))).ToList();
         var done = states.Count(s => s.State == "done");
         Summary = $"{done} of {Queue.Cards.Count} done" + (Queue.Batch > 1 ? $" · {Queue.Batch} at once" : "");
-        if (BatchText != Queue.Batch.ToString()) BatchText = Queue.Batch.ToString();
+        if (BatchText != Queue.Batch.ToString(CultureInfo.InvariantCulture)) BatchText = Queue.Batch.ToString(CultureInfo.InvariantCulture);
         if (Queue.Paused && Doing.Length == 0) Doing = QueueRun.HeldText(Queue);
         ListSync.Sync(Cards, states.Select((s, i) =>
         {

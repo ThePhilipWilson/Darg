@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Darg.Core.Agents;
 
 /// <summary>A project's cap on agents at work at once (WOR-0245, <see cref="ProjectConfig.MaxAgents"/>). A new agent of the
@@ -31,7 +32,7 @@ public static class AgentCap
         : "Waiting to start.";
 
     /// <summary>The setting as Setup's box shows it: empty for no cap.</summary>
-    public static string Render(int? max) => Of(max)?.ToString() ?? "";
+    public static string Render(int? max) => Of(max)?.ToString(CultureInfo.InvariantCulture) ?? "";
 
     /// <summary>Setup's box read back: a whole number over 0, else no cap (empty, 0, words).</summary>
     public static int? Parse(string? text) => int.TryParse(text?.Trim(), out var n) && n > 0 ? n : null;

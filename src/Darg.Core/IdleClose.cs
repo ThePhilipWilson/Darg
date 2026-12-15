@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace Darg.Core.Agents;
 
 /// <summary>How long an agent may sit idle before Darg gives its claude process back (WOR-0209). Each process holds about
@@ -52,8 +53,8 @@ public static class IdleClose
     public static int? Parse(string? text)
     {
         var t = text?.Trim().ToLowerInvariant() ?? "";
-        if (t.EndsWith(" minutes")) t = t[..^8].Trim();
-        else if (t.EndsWith(" min")) t = t[..^4].Trim();
+        if (t.EndsWith(" minutes", StringComparison.Ordinal)) t = t[..^8].Trim();
+        else if (t.EndsWith(" min", StringComparison.Ordinal)) t = t[..^4].Trim();
         if (t is "never" or "off" or "none") return 0;
         return int.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
     }

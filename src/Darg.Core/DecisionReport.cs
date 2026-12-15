@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -28,7 +29,7 @@ public static partial class DecisionReport
     /// <summary>A QA report for the card dated within <paramref name="within"/> of now, if any: a card an agent just
     /// handed over with its own QA report needs no second one.</summary>
     public static AgentReport? Recent(IEnumerable<AgentReport> reports, string card, TimeSpan within, DateTime now) =>
-        reports.Where(r => r.Card == card && r.Qa && DateTime.TryParse(r.Date, out var d) && now - d <= within && now >= d - TimeSpan.FromMinutes(1))
+        reports.Where(r => r.Card == card && r.Qa && DateTime.TryParse(r.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && now - d <= within && now >= d - TimeSpan.FromMinutes(1))
             .OrderByDescending(r => r.Date, StringComparer.Ordinal).FirstOrDefault();
 
     /// <summary>The body of a <c>## Heading</c> section of a card file or report, or "" (up to the next ## heading).</summary>
@@ -103,13 +104,13 @@ public static partial class DecisionReport
         var ids = commits.Count > 0 ? commits : agentReport?.Commits ?? [];
         var sb = new StringBuilder();
         sb.Append("---\nstatus: qa\n")
-          .Append($"decision: {Pending}\n")
-          .Append($"card: {card.Id}\n")
-          .Append($"title: {card.Title}\n")
-          .Append($"agent: {agentReport?.Agent}\n")
-          .Append($"commits: {string.Join(' ', ids)}\n")
-          .Append($"repo: {(repo.Length > 0 ? repo : agentReport?.Repo)}\n")
-          .Append($"date: {now:yyyy-MM-dd HH:mm}\n")
+          .Append(CultureInfo.InvariantCulture, $"decision: {Pending}\n")
+          .Append(CultureInfo.InvariantCulture, $"card: {card.Id}\n")
+          .Append(CultureInfo.InvariantCulture, $"title: {card.Title}\n")
+          .Append(CultureInfo.InvariantCulture, $"agent: {agentReport?.Agent}\n")
+          .Append(CultureInfo.InvariantCulture, $"commits: {string.Join(' ', ids)}\n")
+          .Append(CultureInfo.InvariantCulture, $"repo: {(repo.Length > 0 ? repo : agentReport?.Repo)}\n")
+          .Append(CultureInfo.InvariantCulture, $"date: {now:yyyy-MM-dd HH:mm}\n")
           .Append("read: false\n---\n\n");
         sb.Append("## Asked\n\n").Append(Or(description, "The card has no description.")).Append("\n\n");
         if (why.Length > 0) sb.Append("## Why it needs attention\n\n").Append(why).Append("\n\n");
@@ -177,7 +178,7 @@ public static partial class DecisionReport
                 var archive = Path.Combine(folder, ArchiveFolder);
                 Directory.CreateDirectory(archive);
                 var to = Path.Combine(archive, Path.GetFileName(r.File));
-                if (System.IO.File.Exists(to)) to = Path.Combine(archive, DateTime.Now.ToString("HHmmssfff") + "-" + Path.GetFileName(r.File));
+                if (System.IO.File.Exists(to)) to = Path.Combine(archive, DateTime.Now.ToString("HHmmssfff", CultureInfo.InvariantCulture) + "-" + Path.GetFileName(r.File));
                 DargSync.Deleting(r.File);
                 System.IO.File.Move(r.File, to);
                 moved.Add(r with { File = to });
@@ -193,9 +194,9 @@ public static partial class DecisionReport
     /// its last step, so a finished report dated since the newest archived QA report (else within <paramref name="within"/>) stands.</summary>
     public static string? WriteDone(IFileStore files, string folder, Card card, string cardFile, string repo, DateTime now, IReadOnlyList<AgentReport> archived, TimeSpan within, string? docs = null)
     {
-        var since = archived.Select(r => DateTime.TryParse(r.Date, out var d) ? d : (DateTime?)null).Where(d => d is not null).DefaultIfEmpty(null).Max();
+        var since = archived.Select(r => DateTime.TryParse(r.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : (DateTime?)null).Where(d => d is not null).DefaultIfEmpty(null).Max();
         bool Counts(AgentReport r) => r.Card == card.Id && r.Kind == ReportKind.Finished
-            && DateTime.TryParse(r.Date, out var d) && (since is { } s ? d >= s - TimeSpan.FromMinutes(1) : now - d <= within && now >= d - TimeSpan.FromMinutes(1));
+            && DateTime.TryParse(r.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && (since is { } s ? d >= s - TimeSpan.FromMinutes(1) : now - d <= within && now >= d - TimeSpan.FromMinutes(1));
         if (ReportStore.List(folder, files).Any(Counts)) return null;
         string text;
         try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
@@ -237,12 +238,12 @@ public static partial class DecisionReport
         var notes = Section(cardText, "QA notes");
         var sb = new StringBuilder();
         sb.Append("---\n")
-          .Append($"card: {card.Id}\n")
-          .Append($"title: {card.Title}\n")
-          .Append($"agent: {qa?.Agent}\n")
-          .Append($"commits: {string.Join(' ', commits)}\n")
-          .Append($"repo: {(repo.Length > 0 ? repo : qa?.Repo)}\n")
-          .Append($"date: {now:yyyy-MM-dd HH:mm}\n")
+          .Append(CultureInfo.InvariantCulture, $"card: {card.Id}\n")
+          .Append(CultureInfo.InvariantCulture, $"title: {card.Title}\n")
+          .Append(CultureInfo.InvariantCulture, $"agent: {qa?.Agent}\n")
+          .Append(CultureInfo.InvariantCulture, $"commits: {string.Join(' ', commits)}\n")
+          .Append(CultureInfo.InvariantCulture, $"repo: {(repo.Length > 0 ? repo : qa?.Repo)}\n")
+          .Append(CultureInfo.InvariantCulture, $"date: {now:yyyy-MM-dd HH:mm}\n")
           .Append("read: false\n---\n\n");
         sb.Append("## Asked\n\n").Append(Or(asked, "The card has no description.")).Append("\n\n");
         sb.Append("## Done\n\n").Append(Or(changed, commits.Count > 0 ? $"Commits naming {card.Id}: {string.Join(", ", commits)}." : "Nothing recorded: no QA report and no commit names this card."));

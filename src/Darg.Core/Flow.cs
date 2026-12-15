@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -139,11 +140,11 @@ public static partial class FlowStore
 
         foreach (var line in lines)
         {
-            if (line.StartsWith("## ")) { EndStage(); role = line[3..].Trim(); continue; }
+            if (line.StartsWith("## ", StringComparison.Ordinal)) { EndStage(); role = line[3..].Trim(); continue; }
             if (role is null)
             {
-                if (line.StartsWith("# ")) name = line[2..].Trim();
-                else if (RoundsLine().Match(line) is { Success: true } m) rounds = int.Parse(m.Groups[1].Value);
+                if (line.StartsWith("# ", StringComparison.Ordinal)) name = line[2..].Trim();
+                else if (RoundsLine().Match(line) is { Success: true } m) rounds = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
                 else if (OnPassLine().Match(line) is { Success: true } op) doneOnPass = op.Groups[1].Value.Contains("done", StringComparison.OrdinalIgnoreCase);
                 else if (line.Trim().Length > 0) description.Add(line.Trim());
                 continue;
@@ -193,7 +194,7 @@ public static partial class FlowStore
                       "(the task or the briefs contradict each other, or what's needed is outside every stage's reach), end your message " +
                       "with a line reading `FLOW: STOP` and say why: the flow stops there instead of going round again.");
         sb.AppendLine();
-        sb.AppendLine($"## Your brief ({s.Role})");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"## Your brief ({s.Role})");
         sb.AppendLine(s.Brief);
         if (s.Checks)
         {
@@ -207,7 +208,7 @@ public static partial class FlowStore
         foreach (var (role, report) in handoffs)
         {
             sb.AppendLine();
-            sb.AppendLine($"## Handed on by the {role}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"## Handed on by the {role}");
             sb.AppendLine(report.Trim());
         }
         return sb.ToString().TrimEnd();

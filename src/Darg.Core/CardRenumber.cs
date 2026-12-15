@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
@@ -99,7 +100,7 @@ public static class CardRenumber
         foreach (var f in AgentStore.RenumberCard(Path.Combine(darg, "agents"), from, to)) changed.Add(Rel(f));
 
         // the card's file: a new name, and lines saying where it came from (and the branch it keeps)
-        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd");
+        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var cardFile = "";
         foreach (var f in cards)
         {
@@ -153,7 +154,7 @@ public static class CardRenumber
         var boards = BoardsOf(cardFile);
         if (CardFiles(files, boards, to).Count > 0) throw new ArgumentException($"{to} is already a card's id.", nameof(to));
         Recent[to] = (from, DateTime.UtcNow);
-        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd");
+        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var text = Replace(files.ReadAllText(cardFile).Replace("\r\n", "\n"), from, to);
         text = WithProperty(text, $"- **{Field}:** {from} ({date})");
         var name = Path.GetFileName(cardFile);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -118,7 +119,7 @@ public sealed class MistakeEntry(Mistake m)
     public string Title { get; } = m.Title;
     public string Meta { get; } = string.Join(" · ", new[]
     {
-        m.Date?.ToString("yyyy-MM-dd") ?? "",
+        m.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
         m.CaughtBy.Length > 0 ? $"caught by {m.CaughtBy}" : "",
         string.Join(", ", m.Categories),
     }.Where(s => s.Length > 0));

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia.Media.Imaging;
@@ -128,7 +129,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         Busy = false;
         if (png is null) { Error = error; return; }
         // keep every image: they go in the instance's folder, by date
-        var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", DateTime.Now.ToString("yyyy-MM-dd"));
+        var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"{DateTime.Now:HHmmss}.png");
         await File.WriteAllBytesAsync(file, png);

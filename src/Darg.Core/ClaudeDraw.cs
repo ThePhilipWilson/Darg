@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -78,7 +79,7 @@ public static class ClaudeDraw
         try
         {
             return Directory.EnumerateFiles(plugins, "daemon.js", SearchOption.AllDirectories)
-                .Where(f => f.Replace('\\', '/').Contains("claude-draw") && f.Replace('\\', '/').EndsWith("server/daemon.js"))
+                .Where(f => f.Replace('\\', '/').Contains("claude-draw") && f.Replace('\\', '/').EndsWith("server/daemon.js", StringComparison.Ordinal))
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault();
         }
@@ -90,7 +91,7 @@ public static class ClaudeDraw
     /// claude-draw or node can't be found.</summary>
     public static bool Start(IProcessStarter starter, IEnvironment env) =>
         DaemonScript(env) is { } script
-        && starter.Launch(new ProcessSpec("node", [script, "--port", Port.ToString()], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
+        && starter.Launch(new ProcessSpec("node", [script, "--port", Port.ToString(CultureInfo.InvariantCulture)], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
 
     /// <summary>What the Draw button in an agent's compose bar sends: the agent asks through its own
     /// claude-draw tools, so the drawing comes back to that conversation and nobody has to say which.</summary>

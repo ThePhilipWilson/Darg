@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -104,9 +105,9 @@ public static partial class MistakeLog
         foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
         {
             var line = raw.TrimEnd();
-            if (line.TrimStart().StartsWith("```") || line.TrimStart().StartsWith("~~~")) fence = !fence;
-            if (!fence && line.StartsWith("### ")) { Flush(); heading = line[4..].Trim(); continue; }
-            if (!fence && (line.StartsWith("# ") || line.StartsWith("## "))) { Flush(); continue; }
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal) || line.TrimStart().StartsWith("~~~", StringComparison.Ordinal)) fence = !fence;
+            if (!fence && line.StartsWith("### ", StringComparison.Ordinal)) { Flush(); heading = line[4..].Trim(); continue; }
+            if (!fence && (line.StartsWith("# ", StringComparison.Ordinal) || line.StartsWith("## ", StringComparison.Ordinal))) { Flush(); continue; }
             if (heading is not null) body.Add(line);
         }
         Flush();
@@ -118,7 +119,7 @@ public static partial class MistakeLog
         DateOnly? date = null;
         var title = heading;
         var m = HeadingRx().Match(heading);
-        if (m.Success && DateOnly.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd", out var d))
+        if (m.Success && DateOnly.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
         {
             date = d;
             title = m.Groups[2].Value.Trim();

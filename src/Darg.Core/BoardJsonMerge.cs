@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -226,7 +227,7 @@ public static class BoardJsonMerge
     static string FreeId(HashSet<string> taken)
     {
         var n = 1 + taken.Select(id => Regex.Match(id, @"^c(\d+)$")).Where(m => m.Success)
-            .Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).DefaultIfEmpty(0).Max();
         return $"c{n}";
     }
 

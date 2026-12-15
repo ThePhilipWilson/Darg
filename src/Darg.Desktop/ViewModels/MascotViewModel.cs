@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Text;
@@ -716,11 +717,11 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         sb.AppendLine("The projects open in this Darg:");
         foreach (var p in Projects)
         {
-            sb.Append($"- {p.Name} (id {p.Id})");
-            if (p.Boards is not null) sb.Append($"; boards in {Path.GetFullPath(p.Boards)}");
-            if (p.NotesFolder() is { } n) sb.Append($"; notes in {n}");
-            if (p.Docs is { } d) sb.Append($"; docs in {d}");
-            if (p.Repos.Count > 0) sb.Append($"; repos: {string.Join(", ", p.Repos)}");
+            sb.Append(CultureInfo.InvariantCulture, $"- {p.Name} (id {p.Id})");
+            if (p.Boards is not null) sb.Append(CultureInfo.InvariantCulture, $"; boards in {Path.GetFullPath(p.Boards)}");
+            if (p.NotesFolder() is { } n) sb.Append(CultureInfo.InvariantCulture, $"; notes in {n}");
+            if (p.Docs is { } d) sb.Append(CultureInfo.InvariantCulture, $"; docs in {d}");
+            if (p.Repos.Count > 0) sb.Append(CultureInfo.InvariantCulture, $"; repos: {string.Join(", ", p.Repos)}");
             sb.AppendLine();
         }
         sb.AppendLine($$"""
@@ -739,7 +740,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
                           " Anywhere else, never commit or push.");
         else sb.AppendLine("Never commit or push.");
         if (ArtifactHost.Server is { } server)
-            sb.AppendLine($$"""
+            sb.AppendLine(CultureInfo.InvariantCulture, $$"""
                 Darg API: for anything that isn't a file edit (showing Philip a card, doc, section or agent, questions about the board (cards lists cards by column, label or text with the agent on each; card reads one whole, so don't grep card files for that), listing agents and reading their transcripts, starting an agent or putting one on a card, sending an agent a message, closing agents, running a flow or a saved command, reading what his terminal shows with terminal), use the API with curl. The environment variable DARG_API is the API's address with its token in it: run a command with POST $DARG_API/NAME and its arguments as a JSON object in the body (curl -s -X POST "$DARG_API/NAME" -d '{"project":"x"}'). Don't read the token file or fetch a list first; the commands are below, and only these exist. A 400 answer says what was wrong; correct it and try again.
                 The commands, each as name: what it does and takes:
                 {{server.Api.Help().TrimEnd()}}
@@ -753,6 +754,6 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
 public sealed record ChatEntry(string Id, string Name, DateTime Updated)
 {
-    public string When => Updated.Date == DateTime.Today ? Updated.ToString("HH:mm") : Updated.ToString("d MMM");
+    public string When => Updated.Date == DateTime.Today ? Updated.ToString("HH:mm", CultureInfo.InvariantCulture) : Updated.ToString("d MMM", CultureInfo.CurrentCulture);
     public override string ToString() => $"{Name} · {When}";
 }

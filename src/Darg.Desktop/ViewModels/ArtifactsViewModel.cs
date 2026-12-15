@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -180,7 +181,7 @@ public sealed class ArtifactEntry(Artifact artifact)
 {
     public Artifact Artifact { get; } = artifact;
     public string Title => Artifact.Title;
-    public string When => Artifact.Modified.Date == DateTime.Today ? Artifact.Modified.ToString("HH:mm") : Artifact.Modified.ToString("d MMM");
+    public string When => Artifact.Modified.Date == DateTime.Today ? Artifact.Modified.ToString("HH:mm", CultureInfo.InvariantCulture) : Artifact.Modified.ToString("d MMM", CultureInfo.CurrentCulture);
     public IEnumerable<ArtifactEntry> Children => [];
     public bool IsExpanded { get; set; }
 }

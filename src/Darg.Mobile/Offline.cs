@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -42,7 +43,7 @@ public sealed class PhoneData(string folder)
     public static string When(DateTimeOffset at, DateTimeOffset now)
     {
         var l = at.ToLocalTime(); var n = now.ToLocalTime();
-        return l.Date == n.Date ? l.ToString("HH:mm") : (n - l).TotalDays < 6 ? l.ToString("ddd HH:mm") : l.ToString("d MMM HH:mm");
+        return l.Date == n.Date ? l.ToString("HH:mm", CultureInfo.CurrentCulture) : (n - l).TotalDays < 6 ? l.ToString("ddd HH:mm", CultureInfo.CurrentCulture) : l.ToString("d MMM HH:mm", CultureInfo.CurrentCulture);
     }
 }
 

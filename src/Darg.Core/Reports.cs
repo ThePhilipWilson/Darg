@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -222,7 +223,7 @@ public static partial class ReportStore
         var date = fields.GetValueOrDefault("date", "");
         if (date.Length == 0)
         {
-            try { date = new DateTime(files.Stamp(file).WriteTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"); } catch (IOException) { }
+            try { date = new DateTime(files.Stamp(file).WriteTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture); } catch (IOException) { }
         }
         // a report without a title line: its first heading, else the card id
         var title = fields.GetValueOrDefault("title", "");
@@ -239,7 +240,7 @@ public static partial class ReportStore
         var text = files.ReadAllText(file).Replace("\r\n", "\n");
         var value = read ? "true" : "false";
         string updated;
-        if (text.StartsWith("---\n") && text.IndexOf("\n---", 3, StringComparison.Ordinal) is var end and > 0)
+        if (text.StartsWith("---\n", StringComparison.Ordinal) && text.IndexOf("\n---", 3, StringComparison.Ordinal) is var end and > 0)
         {
             var props = end > 3 ? text[4..end] : "";
             var rx = ReadLineRx();
@@ -385,7 +386,7 @@ public static partial class ReportStore
     {
         text = text.Replace("\r\n", "\n");
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (!text.StartsWith("---\n")) return (fields, text);
+        if (!text.StartsWith("---\n", StringComparison.Ordinal)) return (fields, text);
         var end = text.IndexOf("\n---", 3, StringComparison.Ordinal);
         if (end < 0) return (fields, text);
         string? listKey = null;

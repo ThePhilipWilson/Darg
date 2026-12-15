@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -82,7 +83,7 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
         foreach (var raw in body.Replace("\r\n", "\n").Split('\n'))
         {
             var line = raw.TrimEnd();
-            if (line.TrimStart().StartsWith("#")) { inContext = false; continue; }
+            if (line.TrimStart().StartsWith("#", StringComparison.Ordinal)) { inContext = false; continue; }
             if (FieldRx().Match(line) is { Success: true } f)
             {
                 var value = f.Groups[2].Value.Trim();
@@ -113,7 +114,7 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
     {
         text = text.Trim();
         string label, rest;
-        if (text.StartsWith("**") && text.IndexOf("**", 2, StringComparison.Ordinal) is var close and > 2)
+        if (text.StartsWith("**", StringComparison.Ordinal) && text.IndexOf("**", 2, StringComparison.Ordinal) is var close and > 2)
         {
             label = text[2..close];
             rest = text[(close + 2)..];

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -310,7 +311,7 @@ public static class BoardStore
         name = ColumnName(json, name);
         var cols = ColumnsOf(json);
         var n = 1 + cols.Select(c => (string?)c?["id"] ?? "").Select(id => Regex.Match(id, @"^c(\d+)$"))
-            .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
+            .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).DefaultIfEmpty(0).Max();
         var id = $"c{n}";
         cols.Insert(Math.Clamp(index ?? cols.Count, 0, cols.Count), new JsonObject { ["id"] = id, ["name"] = name });
         WriteJson(folder, json, files);
@@ -567,7 +568,7 @@ public static class BoardStore
         var done = Load(files, folder).Columns.LastOrDefault()?.Id ?? Board.Completed;
         Move(files, folder, cardId, done);
         if (done != Board.Completed && ReadCards(files, folder).FirstOrDefault(c => c.Id == cardId) is { } card)
-            RewriteFields(folder, card, files, t => SetField(t, "Done", DateTime.Now.ToString("yyyy-MM-dd")));
+            RewriteFields(folder, card, files, t => SetField(t, "Done", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         return done;
     }
 
@@ -608,7 +609,7 @@ public static class BoardStore
         {
             text = SetField(text, "Status", status);
             if (PlaceOf(card.Status, columns) != toList) text = StampMoved(text, now);
-            if (toList == Board.Completed) text = SetField(text, "Done", now.ToString("yyyy-MM-dd"));
+            if (toList == Board.Completed) text = SetField(text, "Done", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             else if (card.Status.Equals("completed", StringComparison.OrdinalIgnoreCase)) text = SetField(text, "Done", "");
             return text;
         });
