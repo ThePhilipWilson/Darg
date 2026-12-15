@@ -2,7 +2,7 @@ namespace Darg.Core.Platform;
 
 /// <summary>
 /// What the board, card, note, plan and report stores want from the filesystem (WOR-0499), in their own terms.
-/// A store takes one as an optional trailing parameter (null: the disk, <see cref="DiskFileStore.Instance"/>), so a
+/// A store takes one as a required first parameter, handed down from the composition root (the one place that names <see cref="DiskFileStore.Instance"/>), so a
 /// test passes a fake and needs no folder. Paths are as the caller names them; a missing file or folder is never an
 /// exception from <see cref="Exists"/>, <see cref="DirectoryExists"/> or the listings (an empty list).
 /// </summary>
