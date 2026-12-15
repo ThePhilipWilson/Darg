@@ -95,8 +95,9 @@ public sealed class MemoryFileStore : IFileStore
         for (var d = Parent(file); !string.IsNullOrEmpty(d); d = Parent(d)) yield return d;
     }
 
+    /// <summary>The wildcards Directory.GetFiles takes: * for any run, ? for one character (WOR-0512: T-0001* was matched only as a name).</summary>
     static bool Matches(string name, string pattern) =>
-        pattern == "*" || (pattern.StartsWith("*.") && name.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)) || name.Equals(pattern, StringComparison.OrdinalIgnoreCase);
+        pattern == "*" || System.Text.RegularExpressions.Regex.IsMatch(name, "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     public void DeleteFolder(string folder)
     {

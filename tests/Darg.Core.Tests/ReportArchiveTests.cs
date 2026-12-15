@@ -1,4 +1,3 @@
-using Darg.Core.Platform.Adapters;
 using Darg.Core;
 using Xunit;
 
@@ -6,36 +5,30 @@ namespace Darg.Core.Tests;
 
 public class ReportArchiveTests
 {
-    static string Folder()
-    {
-        var d = Path.Combine(Path.GetTempPath(), "darg-reports-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(d);
-        return d;
-    }
+    static string Folder() => Path.Combine(Path.GetTempPath(), "darg-mem-reports-" + Guid.NewGuid().ToString("N"));
 
-    static void Write(string folder, string name, string status, string card) =>
-        File.WriteAllText(Path.Combine(folder, name + ".md"), $"---\nstatus: {status}\ncard: {card}\ntitle: t\ndate: 2026-11-17 10:00\nread: true\n---\n\n## Done\nx\n");
+    static void Write(MemoryFileStore files, string folder, string name, string status, string card) =>
+        files.WriteAllText(Path.Combine(folder, name + ".md"), $"---\nstatus: {status}\ncard: {card}\ntitle: t\ndate: 2026-11-17 10:00\nread: true\n---\n\n## Done\nx\n");
 
     [Fact]
     public void ArchivesDoneReportsOutOfTheMainListAndRestoresThem()
     {
+        var files = new MemoryFileStore();
         var f = Folder();
-        try
         {
-            Write(f, "20261117-1000-WOR-1", "done", "WOR-1");
-            Write(f, "20261117-1001-WOR-2", "qa", "WOR-2");
-            var all = ReportStore.List(f, DiskFileStore.Instance);
-            Assert.Equal(1, ReportArchive.Archive(f, "Story: A/B", all, DiskFileStore.Instance)); // the QA one stays; odd characters are made safe
-            Assert.Single(ReportStore.List(f, DiskFileStore.Instance));
-            var archived = ReportArchive.List(f, DiskFileStore.Instance);
+            Write(files, f, "20261117-1000-WOR-1", "done", "WOR-1");
+            Write(files, f, "20261117-1001-WOR-2", "qa", "WOR-2");
+            var all = ReportStore.List(f, files);
+            Assert.Equal(1, ReportArchive.Archive(f, "Story: A/B", all, files)); // the QA one stays; odd characters are made safe
+            Assert.Single(ReportStore.List(f, files));
+            var archived = ReportArchive.List(f, files);
             Assert.Single(archived);
             Assert.Equal("Story_ A_B", archived[0].Story);
-            Assert.Equal(1, ReportArchive.Restore(f, archived, DiskFileStore.Instance));
-            Assert.Equal(2, ReportStore.List(f, DiskFileStore.Instance).Count);
-            Assert.Empty(ReportArchive.List(f, DiskFileStore.Instance));
-            Assert.False(Directory.Exists(Path.Combine(f, "archive", "Story_ A_B")));
+            Assert.Equal(1, ReportArchive.Restore(f, archived, files));
+            Assert.Equal(2, ReportStore.List(f, files).Count);
+            Assert.Empty(ReportArchive.List(f, files));
+            Assert.False(files.DirectoryExists(Path.Combine(f, "archive", "Story_ A_B")));
         }
-        finally { Directory.Delete(f, true); }
     }
 
     // WOR-0261: a link to a report lands on Reports only for a file the section lists; the report flow's flat archive

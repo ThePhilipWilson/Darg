@@ -5,6 +5,8 @@ namespace Darg.Core.Tests;
 
 public class ReportStoreTests
 {
+    readonly MemoryFileStore _files = new();
+
     const string Report = """
         ---
         card: WOR-0061
@@ -28,7 +30,7 @@ public class ReportStoreTests
     [Fact]
     public void Parses_properties_and_body()
     {
-        var r = ReportStore.Parse(Report, "x/20261116-2240-WOR-0061.md", DiskFileStore.Instance);
+        var r = ReportStore.Parse(Report, "x/20261116-2240-WOR-0061.md", _files);
         Assert.Equal("WOR-0061", r.Card);
         Assert.Equal("Finished agent reports", r.Title);
         Assert.Equal("abc1234567", r.Agent);
@@ -47,7 +49,7 @@ public class ReportStoreTests
     [InlineData("commits: 1a2b3c4, 5d6e7f8 (rebased)")]
     public void Commits_read_in_any_list_shape(string line)
     {
-        var r = ReportStore.Parse($"---\ncard: WOR-1\n{line}\nread: true\n---\nbody", "r.md", DiskFileStore.Instance);
+        var r = ReportStore.Parse($"---\ncard: WOR-1\n{line}\nread: true\n---\nbody", "r.md", _files);
         Assert.Equal(["1a2b3c4", "5d6e7f8"], r.Commits);
         Assert.True(r.Read);
     }
@@ -55,7 +57,7 @@ public class ReportStoreTests
     [Fact]
     public void No_properties_is_unread_and_titled_by_its_heading()
     {
-        var r = ReportStore.Parse("# Fixed the thing\n\nIt works.", "r.md", DiskFileStore.Instance);
+        var r = ReportStore.Parse("# Fixed the thing\n\nIt works.", "r.md", _files);
         Assert.False(r.Read);
         Assert.Equal("Fixed the thing", r.Heading);
     }
@@ -63,40 +65,36 @@ public class ReportStoreTests
     [Fact]
     public void SetRead_rewrites_only_the_read_property()
     {
-        var dir = Directory.CreateTempSubdirectory("darg-reports").FullName;
-        try
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-reports");
         {
             var file = Path.Combine(dir, "a.md");
-            File.WriteAllText(file, Report);
-            ReportStore.SetRead(file, true, DiskFileStore.Instance);
-            var r = ReportStore.Parse(File.ReadAllText(file), file, DiskFileStore.Instance);
+            _files.WriteAllText(file, Report);
+            ReportStore.SetRead(file, true, _files);
+            var r = ReportStore.Parse(_files.ReadAllText(file), file, _files);
             Assert.True(r.Read);
             Assert.Equal(["1a2b3c4", "5d6e7f8"], r.Commits);
             Assert.StartsWith("## Asked", r.Body);
-            ReportStore.SetRead(file, false, DiskFileStore.Instance);
-            Assert.False(ReportStore.Parse(File.ReadAllText(file), file, DiskFileStore.Instance).Read);
+            ReportStore.SetRead(file, false, _files);
+            Assert.False(ReportStore.Parse(_files.ReadAllText(file), file, _files).Read);
 
             // a report written without the property gets it
             var bare = Path.Combine(dir, "b.md");
-            File.WriteAllText(bare, "---\ncard: WOR-2\n---\nbody");
-            ReportStore.SetRead(bare, true, DiskFileStore.Instance);
-            Assert.True(ReportStore.Parse(File.ReadAllText(bare), bare, DiskFileStore.Instance).Read);
-            Assert.Equal("WOR-2", ReportStore.Parse(File.ReadAllText(bare), bare, DiskFileStore.Instance).Card);
+            _files.WriteAllText(bare, "---\ncard: WOR-2\n---\nbody");
+            ReportStore.SetRead(bare, true, _files);
+            Assert.True(ReportStore.Parse(_files.ReadAllText(bare), bare, _files).Read);
+            Assert.Equal("WOR-2", ReportStore.Parse(_files.ReadAllText(bare), bare, _files).Card);
         }
-        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]
     public void List_is_newest_first()
     {
-        var dir = Directory.CreateTempSubdirectory("darg-reports").FullName;
-        try
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-reports");
         {
-            File.WriteAllText(Path.Combine(dir, "20261115-0900-WOR-1.md"), "---\ncard: WOR-1\ndate: 2026-11-15 09:00\n---\n");
-            File.WriteAllText(Path.Combine(dir, "20261116-0900-WOR-2.md"), "---\ncard: WOR-2\ndate: 2026-11-16 09:00\n---\n");
-            Assert.Equal(["WOR-2", "WOR-1"], ReportStore.List(dir, DiskFileStore.Instance).Select(r => r.Card));
+            _files.WriteAllText(Path.Combine(dir, "20261115-0900-WOR-1.md"), "---\ncard: WOR-1\ndate: 2026-11-15 09:00\n---\n");
+            _files.WriteAllText(Path.Combine(dir, "20261116-0900-WOR-2.md"), "---\ncard: WOR-2\ndate: 2026-11-16 09:00\n---\n");
+            Assert.Equal(["WOR-2", "WOR-1"], ReportStore.List(dir, _files).Select(r => r.Card));
         }
-        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]
@@ -138,9 +136,9 @@ public class ReportStoreTests
     [Fact]
     public void Reports_divide_into_finished_investigation_and_qa()
     {
-        Assert.Equal(ReportKind.Finished, ReportStore.Parse(Report, "x.md", DiskFileStore.Instance).Kind);
-        Assert.Equal(ReportKind.Investigation, ReportStore.Parse(Report.Replace("card: WOR-0061", "status: Investigation\ncard: WOR-0061"), "x.md", DiskFileStore.Instance).Kind);
-        Assert.Equal(ReportKind.Qa, ReportStore.Parse(Report.Replace("card: WOR-0061", "status: qa\ncard: WOR-0061"), "x.md", DiskFileStore.Instance).Kind);
+        Assert.Equal(ReportKind.Finished, ReportStore.Parse(Report, "x.md", _files).Kind);
+        Assert.Equal(ReportKind.Investigation, ReportStore.Parse(Report.Replace("card: WOR-0061", "status: Investigation\ncard: WOR-0061"), "x.md", _files).Kind);
+        Assert.Equal(ReportKind.Qa, ReportStore.Parse(Report.Replace("card: WOR-0061", "status: qa\ncard: WOR-0061"), "x.md", _files).Kind);
         var card = new Card("WOR-0091", "Split", "In Progress", "", "Task", [], "x.md", "");
         Assert.Contains("status: investigation", ReportStore.Rules("r", card, "QA", "a1"));
     }
@@ -162,11 +160,11 @@ public class ReportStoreTests
         Assert.DoesNotContain("\"", rules);
         foreach (var c in "<>&|") Assert.DoesNotContain(c, rules);
 
-        var r = ReportStore.Parse(Report.Replace("card: WOR-0061", "status: CNR\ncard: WOR-0061"), "x.md", DiskFileStore.Instance);
+        var r = ReportStore.Parse(Report.Replace("card: WOR-0061", "status: CNR\ncard: WOR-0061"), "x.md", _files);
         Assert.True(r.Cnr);
         Assert.Equal(ReportKind.Investigation, r.Kind); // nothing changed: it's a finding
-        Assert.False(ReportStore.Parse(Report, "x.md", DiskFileStore.Instance).Cnr);
-        Assert.False(ReportStore.Parse(Report.Replace("card: WOR-0061", "status: investigation\ncard: WOR-0061"), "x.md", DiskFileStore.Instance).Cnr);
+        Assert.False(ReportStore.Parse(Report, "x.md", _files).Cnr);
+        Assert.False(ReportStore.Parse(Report.Replace("card: WOR-0061", "status: investigation\ncard: WOR-0061"), "x.md", _files).Cnr);
     }
 
     [Fact]
@@ -186,25 +184,23 @@ public class ReportStoreTests
         // with no QA column there's still a QA report
         Assert.Contains("status: qa", ReportStore.Rules("r", card, null, null));
 
-        var r = ReportStore.Parse(Report.Replace("card: WOR-0061", "status: qa\ncard: WOR-0061"), "x/20261117-0100-WOR-0061-qa.md", DiskFileStore.Instance);
+        var r = ReportStore.Parse(Report.Replace("card: WOR-0061", "status: qa\ncard: WOR-0061"), "x/20261117-0100-WOR-0061-qa.md", _files);
         Assert.True(r.Qa);
         Assert.Equal("WOR-0061", r.Card);
-        Assert.True(ReportStore.Parse(Report.Replace("read: false", "read: false\nstatus: \"QA\""), "x.md", DiskFileStore.Instance).Qa);
-        Assert.False(ReportStore.Parse(Report, "x.md", DiskFileStore.Instance).Qa);
+        Assert.True(ReportStore.Parse(Report.Replace("read: false", "read: false\nstatus: \"QA\""), "x.md", _files).Qa);
+        Assert.False(ReportStore.Parse(Report, "x.md", _files).Qa);
     }
 
     [Fact]
     public void Qa_notes_go_in_a_section_of_their_own_one_dated_entry_per_send_back()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "darg-qanotes-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(Path.Combine(dir, "items"));
-        try
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-qanotes");
         {
             var file = Path.Combine(dir, "items", "WOR-0001 - X.md");
-            File.WriteAllText(file, "# WOR-0001: X\r\n\r\n- **Status:** QA Ready\r\n\r\n## Description\r\n\r\nDo it.\r\n\r\n## How to check\r\n\r\nRun it.\r\n");
-            QaNotes.Add(file, "The button is grey.\n", new DateTime(2026, 11, 17, 9, 5, 0), DiskFileStore.Instance);
-            QaNotes.Add(file, "Still grey.", new DateTime(2026, 11, 17, 10, 0, 0), DiskFileStore.Instance);
-            var text = File.ReadAllText(file);
+            _files.WriteAllText(file, "# WOR-0001: X\r\n\r\n- **Status:** QA Ready\r\n\r\n## Description\r\n\r\nDo it.\r\n\r\n## How to check\r\n\r\nRun it.\r\n");
+            QaNotes.Add(file, "The button is grey.\n", new DateTime(2026, 11, 17, 9, 5, 0), _files);
+            QaNotes.Add(file, "Still grey.", new DateTime(2026, 11, 17, 10, 0, 0), _files);
+            var text = _files.ReadAllText(file);
             Assert.DoesNotContain("\n\n\n", text.Replace("\r\n", "\n"));
             Assert.Contains("\r\n", text); // the file's line endings are kept
             var t = text.Replace("\r\n", "\n");
@@ -216,25 +212,22 @@ public class ReportStoreTests
             Assert.Equal("Do it.", card.Description);
 
             // a section after the notes stays after them
-            File.WriteAllText(file, "# WOR-0001: X\n\n## Description\n\nDo it.\n\n## QA notes\n\n### old\n\nA.\n\n## How to check\n\nRun it.\n");
-            QaNotes.Add(file, "B.", new DateTime(2026, 11, 17, 11, 0, 0), DiskFileStore.Instance);
-            t = File.ReadAllText(file);
+            _files.WriteAllText(file, "# WOR-0001: X\n\n## Description\n\nDo it.\n\n## QA notes\n\n### old\n\nA.\n\n## How to check\n\nRun it.\n");
+            QaNotes.Add(file, "B.", new DateTime(2026, 11, 17, 11, 0, 0), _files);
+            t = _files.ReadAllText(file);
             Assert.Contains("### old\n\nA.\n\n### 2026-11-17 11:00\n\nB.\n\n## How to check\n\nRun it.\n", t);
         }
-        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]
     public void Attention_reason_goes_into_the_card_and_the_decision_report()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "darg-attn-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(dir);
-        try
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-attn");
         {
             var file = Path.Combine(dir, "WOR-0001 - X.md");
-            File.WriteAllText(file, "# WOR-0001: X\n\n- **Status:** QA Ready\n\n## Description\n\nDo it.\n\n## How to check\n\nRun it.\n");
-            QaNotes.Add(file, "Needs a decision on the colour.", new DateTime(2026, 11, 17, 9, 5, 0), QaNotes.AttentionHeading, DiskFileStore.Instance);
-            var text = File.ReadAllText(file);
+            _files.WriteAllText(file, "# WOR-0001: X\n\n- **Status:** QA Ready\n\n## Description\n\nDo it.\n\n## How to check\n\nRun it.\n");
+            QaNotes.Add(file, "Needs a decision on the colour.", new DateTime(2026, 11, 17, 9, 5, 0), QaNotes.AttentionHeading, _files);
+            var text = _files.ReadAllText(file);
             Assert.Contains("## Why it needs attention\n\n### 2026-11-17 09:05\n\nNeeds a decision on the colour.", text);
             Assert.DoesNotContain("## QA notes", text);
             var card = BoardStore.Parse(text, "WOR-0001 - X.md")!;
@@ -242,7 +235,6 @@ public class ReportStoreTests
             Assert.Contains("## Why it needs attention", report);
             Assert.Contains("Needs a decision on the colour.", report);
         }
-        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]

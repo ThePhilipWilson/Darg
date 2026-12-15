@@ -77,20 +77,19 @@ public class MistakeLogTests
     [Fact]
     public void ANewLogHasNoEntriesAndKeepsWhatIsAppended()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "wb-mistakes-" + Guid.NewGuid().ToString("N")[..8]);
-        try
+        var files = new MemoryFileStore();
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-mistakes");
         {
             var path = MistakeLog.PathFor("proj", dir);
             Assert.Equal(Path.Combine(dir, "projects", "proj", "mistakes", MistakeLog.FileName), path);
-            MistakeLog.Ensure(path, "Proj", DiskFileStore.Instance);
-            Assert.Empty(MistakeLog.Read(path, DiskFileStore.Instance)); // the schema's example heading is in a fence
-            File.AppendAllText(path, "\n### 2026-11-16: Guessed a menu path\n\n- **Caught by:** user\n- **Category:** `default-trust`\n");
-            MistakeLog.Ensure(path, "Proj", DiskFileStore.Instance); // already there: left alone
-            var e = Assert.Single(MistakeLog.Read(path, DiskFileStore.Instance));
+            MistakeLog.Ensure(path, "Proj", files);
+            Assert.Empty(MistakeLog.Read(path, files)); // the schema's example heading is in a fence
+            files.WriteAllText(path, files.Text(path) + "\n### 2026-11-16: Guessed a menu path\n\n- **Caught by:** user\n- **Category:** `default-trust`\n");
+            MistakeLog.Ensure(path, "Proj", files); // already there: left alone
+            var e = Assert.Single(MistakeLog.Read(path, files));
             Assert.Equal("Guessed a menu path", e.Title);
             Assert.Equal(["default-trust"], e.Categories);
         }
-        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 
     [Fact]

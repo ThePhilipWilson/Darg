@@ -5,7 +5,7 @@ namespace Darg.Core.Tests;
 
 /// <summary>
 /// The board, card, note, plan and report stores on a <see cref="MemoryFileStore"/> (WOR-0499): no folder, no disk. What each
-/// store does with its files is pinned here once; the on-disk format stays covered by the stores' own tests on real folders.
+/// store does with its files is pinned here once; the on-disk format is covered once per feature on real folders (StoreDiskEndToEndTests, BoardDiskTests, NoteDiskTests, ColumnSortDiskTests).
 /// </summary>
 public class FileStoreFeatureTests
 {

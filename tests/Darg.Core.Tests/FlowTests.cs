@@ -62,16 +62,15 @@ public class FlowTests
     [Fact]
     public void Starters_are_written_once_and_listed()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "wb-flows-" + Guid.NewGuid().ToString("N")[..8]);
-        try
+        var files = new MemoryFileStore();
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-flows");
         {
-            Assert.Equal(["Designer, engineer, QA", FlowStore.FullSweepName], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name));
-            File.WriteAllText(Path.Combine(dir, "a.md"), "# Another\n## Solo\nDo it all");
-            File.Delete(Path.Combine(dir, "designer-engineer-qa.md"));
-            File.Delete(Path.Combine(dir, "full-sweep.md"));
-            Assert.Equal(["Another"], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name)); // a deleted starter stays deleted
+            Assert.Equal(["Designer, engineer, QA", FlowStore.FullSweepName], FlowStore.List(files, dir).Select(f => f.Name));
+            files.WriteAllText(Path.Combine(dir, "a.md"), "# Another\n## Solo\nDo it all");
+            files.Delete(Path.Combine(dir, "designer-engineer-qa.md"));
+            files.Delete(Path.Combine(dir, "full-sweep.md"));
+            Assert.Equal(["Another"], FlowStore.List(files, dir).Select(f => f.Name)); // a deleted starter stays deleted
         }
-        finally { Directory.Delete(dir, true); }
     }
 
     /// <summary>WOR-0253: a flows folder made before Full sweep existed gets it once; the first starter, which that folder
@@ -79,16 +78,14 @@ public class FlowTests
     [Fact]
     public void A_folder_from_before_gets_the_new_starter_and_not_a_deleted_old_one()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "wb-flows-" + Guid.NewGuid().ToString("N")[..8]);
-        try
+        var files = new MemoryFileStore();
+        var dir = Path.Combine(Path.GetTempPath(), "darg-mem-flows");
         {
-            Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "mine.md"), "# Mine\n## Solo\nDo it all");
-            Assert.Equal([FlowStore.FullSweepName, "Mine"], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name));
-            File.Delete(Path.Combine(dir, "full-sweep.md"));
-            Assert.Equal(["Mine"], FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir).Select(f => f.Name));
+            files.WriteAllText(Path.Combine(dir, "mine.md"), "# Mine\n## Solo\nDo it all");
+            Assert.Equal([FlowStore.FullSweepName, "Mine"], FlowStore.List(files, dir).Select(f => f.Name));
+            files.Delete(Path.Combine(dir, "full-sweep.md"));
+            Assert.Equal(["Mine"], FlowStore.List(files, dir).Select(f => f.Name));
         }
-        finally { Directory.Delete(dir, true); }
     }
 
     /// <summary>WOR-0253: Full sweep is an engineer and a QA that sends back to it, and it takes its card to done.</summary>
@@ -116,23 +113,20 @@ public class ProjectFlowTests
     [Fact]
     public void A_project_lists_the_shared_flows_and_its_own_and_its_own_wins_a_name()
     {
-        var root = Path.Combine(Path.GetTempPath(), "darg-flows-" + Guid.NewGuid().ToString("N")[..8]);
+        var files = new MemoryFileStore();
+        var root = Path.Combine(Path.GetTempPath(), "darg-mem-flows");
         var shared = Path.Combine(root, "flows");
         var own = FlowStore.ProjectFolder("alpha", root);
-        try
         {
-            Directory.CreateDirectory(shared);
             // the starters were written there once and deleted: they stay out of it
-            File.WriteAllLines(Path.Combine(shared, FlowStore.StartersFile), FlowStore.Starters.Select(s => s.File));
-            File.WriteAllText(Path.Combine(shared, "review.md"), "# Review\n## Reviewer\nRead it");
-            File.WriteAllText(Path.Combine(shared, "build.md"), "# Build\n## Builder\nBuild it");
+            files.WriteAllLines(Path.Combine(shared, FlowStore.StartersFile), FlowStore.Starters.Select(s => s.File));
+            files.WriteAllText(Path.Combine(shared, "review.md"), "# Review\n## Reviewer\nRead it");
+            files.WriteAllText(Path.Combine(shared, "build.md"), "# Build\n## Builder\nBuild it");
             // no project folder yet: just the shared ones
-            Assert.Equal(["Build", "Review"], FlowStore.ForProject("alpha", Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared, own).Select(f => f.Name));
-
-            Directory.CreateDirectory(own);
-            File.WriteAllText(Path.Combine(own, "card-art.md"), "# Card art\n## Artist\nMake it");
-            File.WriteAllText(Path.Combine(own, "review.md"), "# review\n## Art reviewer\nLook at it");
-            var flows = FlowStore.ForProject("alpha", Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared, own);
+            Assert.Equal(["Build", "Review"], FlowStore.ForProject("alpha", files, shared, own).Select(f => f.Name));
+            files.WriteAllText(Path.Combine(own, "card-art.md"), "# Card art\n## Artist\nMake it");
+            files.WriteAllText(Path.Combine(own, "review.md"), "# review\n## Art reviewer\nLook at it");
+            var flows = FlowStore.ForProject("alpha", files, shared, own);
             Assert.Equal(["Build", "Card art", "review"], flows.Select(f => f.Name));
             Assert.True(flows[0].Shared);
             Assert.Equal("alpha", flows[1].Project);
@@ -140,7 +134,6 @@ public class ProjectFlowTests
             Assert.Equal("Card art · this project", flows[1].ToString());
             Assert.Equal(Path.Combine(root, "projects", "alpha", "flows"), own);
         }
-        finally { Directory.Delete(root, true); }
     }
 }
 
