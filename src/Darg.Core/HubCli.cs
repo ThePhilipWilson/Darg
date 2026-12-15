@@ -1,4 +1,4 @@
-namespace Darg.Core;
+namespace Darg.Core.Git;
 
 /// <summary>One call of a program the GitHub and GitLab features ask for: gh, glab or git. <see cref="Token"/> goes to
 /// the program as <c>GH_TOKEN</c> for this call only; <see cref="Env"/> adds anything else it needs (GitLab's host).</summary>

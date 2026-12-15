@@ -127,13 +127,13 @@ public sealed class MineCopyTests : IDisposable
     [Fact]
     public void Artifacts_list_one_page()
     {
-        var page = Path.Combine(ArtifactStore.AgentFolder("alpha", "a1", _dir), "review.html");
+        var page = Path.Combine(ArtifactStore.AgentFolder("alpha", "a1", _dir, DiskFileStore.Instance), "review.html");
         File.WriteAllText(page, "<title>Review</title>");
         Mine(page);
-        var review = Path.Combine(ArtifactStore.AgentFolder("alpha", "a1", _dir), "art" + ArtifactStore.ReviewSuffix);
+        var review = Path.Combine(ArtifactStore.AgentFolder("alpha", "a1", _dir, DiskFileStore.Instance), "art" + ArtifactStore.ReviewSuffix);
         File.WriteAllText(review, "{\"title\":\"Art\",\"rows\":[]}");
         Mine(review);
-        Assert.Equal(["review.html", "art" + ArtifactStore.ReviewSuffix], ArtifactStore.List("alpha", _dir).Select(a => Path.GetFileName(a.Path)).Order().Reverse());
+        Assert.Equal(["review.html", "art" + ArtifactStore.ReviewSuffix], ArtifactStore.List("alpha", _dir, DiskFileStore.Instance).Select(a => Path.GetFileName(a.Path)).Order().Reverse());
         Assert.False(ArtifactStore.IsArtifact(MineCopy.For(page)));
     }
 

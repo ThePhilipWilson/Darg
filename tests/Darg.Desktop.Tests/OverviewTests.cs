@@ -27,7 +27,7 @@ public class OverviewTests
             var reports = Directory.CreateDirectory(ReportStore.FolderFor("proj", app.Home)).FullName;
             File.WriteAllText(Path.Combine(reports, "20261118-1000-T-0001.md"), Report(qa.Id, "unread one", read: false, qa: true));
             File.WriteAllText(Path.Combine(reports, "20261118-0900-T-0002.md"), Report("T-0099", "already read", read: true));
-            File.WriteAllText(Path.Combine(ArtifactStore.AgentFolder("proj", "a1", app.Home), "picks.html"),
+            File.WriteAllText(Path.Combine(ArtifactStore.AgentFolder("proj", "a1", app.Home, app.Main.Files), "picks.html"),
                 "<html><head><title>Logo picks</title></head><body></body></html>");
             File.WriteAllText(Path.Combine(app.Repo, "new.txt"), "not committed");
             File.AppendAllText(Path.Combine(app.Repo, "README.md"), "\nAn edit.\n");

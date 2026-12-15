@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -89,7 +90,7 @@ public sealed class UiIoTests : IDisposable
     {
         var path = ArtifactStore.AgentPath("p", "abc", _root);
         Assert.False(Directory.Exists(path));
-        Assert.Equal(path, ArtifactStore.AgentFolder("p", "abc", _root));
+        Assert.Equal(path, ArtifactStore.AgentFolder("p", "abc", _root, DiskFileStore.Instance));
         Assert.True(Directory.Exists(path));
     }
 }

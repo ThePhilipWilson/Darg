@@ -1,7 +1,7 @@
 using System.Collections.Specialized;
 using System.Net;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote.Adapters;
 
 /// <summary>The real <see cref="IHttpHosting"/>: an HttpListener.</summary>
 public sealed class ListenerHttpHosting : IHttpHosting

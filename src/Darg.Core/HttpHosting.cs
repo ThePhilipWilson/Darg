@@ -1,6 +1,6 @@
 using System.Collections.Specialized;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>A request the artifact server was sent: just what it reads of it (WOR-0497).</summary>
 public interface IHttpRequestIn

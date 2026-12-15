@@ -1,3 +1,6 @@
+using Darg.Core.Git.Adapters;
+using Darg.Core.Remote.Adapters;
+using Darg.Core.Platform.Adapters;
 using System.Collections.Specialized;
 using System.Net.Http;
 using System.Text;
@@ -166,7 +169,7 @@ public sealed class ArtifactServerSeamTests
         var net = new FakeHttpHosting();
         var files = new MemoryFileStore();
         files.CreateDirectory(Instance);
-        var server = ArtifactServer.Start(Instance, 47999, files, hosting: net);
+        var server = ArtifactServer.Start(Instance, files, 47999, hosting: net);
         return (server, net, files, server.Root);
     }
 
@@ -215,7 +218,7 @@ public sealed class ArtifactServerSeamTests
         var url = server.ApiUrl;
         server.Dispose();
         Assert.True(files.Exists(Path.Combine(Instance, "artifact-token")));
-        using var again = ArtifactServer.Start(Instance, 47999, files, hosting: new FakeHttpHosting());
+        using var again = ArtifactServer.Start(Instance, files, 47999, hosting: new FakeHttpHosting());
         Assert.Equal(url.Split('/').Last(), again.ApiUrl.Split('/').Last());
     }
 
@@ -226,7 +229,7 @@ public sealed class ArtifactServerSeamTests
         var files = new MemoryFileStore();
         files.CreateDirectory(Instance);
         using var held = net.Start("http://localhost:47998/");
-        using var server = ArtifactServer.Start(Instance, 47998, files, new FakeRemoteListening(), net);
+        using var server = ArtifactServer.Start(Instance, files, 47998, new FakeRemoteListening(), net);
         Assert.NotEqual(47998, server.Port);
     }
 }

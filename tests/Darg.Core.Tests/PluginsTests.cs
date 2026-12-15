@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -95,7 +96,7 @@ public class PluginsTests : IDisposable
     [Fact]
     public void A_plugin_page_gets_the_bridge_with_run_and_the_theme()
     {
-        using var server = ArtifactServer.Start(_dir, FreePort());
+        using var server = ArtifactServer.Start(_dir, DiskFileStore.Instance, FreePort());
         server.Theme = () => new Dictionary<string, string> { ["Bg"] = "#123456" };
         var html = server.WithPluginBridge("<html><head><title>x</title></head><body></body></html>", "home", "disk");
         Assert.Contains("window.darg={theme:theme,run:run", html);

@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using System.Net;
 using System.Text;
 using Darg.Core;
@@ -11,7 +12,7 @@ public sealed class ArtifactTests : IDisposable
 
     string Make(string agent, string name, string html, string project = "alpha")
     {
-        var f = Path.Combine(ArtifactStore.AgentFolder(project, agent, _home), name);
+        var f = Path.Combine(ArtifactStore.AgentFolder(project, agent, _home, DiskFileStore.Instance), name);
         File.WriteAllText(f, html);
         return f;
     }
@@ -24,12 +25,12 @@ public sealed class ArtifactTests : IDisposable
         var fresh = Make("b2", "card_compare.html", "<p>no title</p>");
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(fresh)!, "notes.txt"), "not an artifact");
 
-        var list = ArtifactStore.List("alpha", _home);
+        var list = ArtifactStore.List("alpha", _home, DiskFileStore.Instance);
         Assert.Equal(["card compare", "Art review & picks"], list.Select(a => a.Title));
         Assert.Equal(["b2", "a1"], list.Select(a => a.Agent));
-        Assert.Equal(("alpha", "a1"), ArtifactStore.Owner(old, _home));
-        Assert.Null(ArtifactStore.Owner(Path.Combine(_home, "projects", "alpha", "notes", "x.html"), _home));
-        Assert.Null(ArtifactStore.Owner(Path.ChangeExtension(old, ".txt"), _home));
+        Assert.Equal(("alpha", "a1"), ArtifactStore.Owner(old, _home, DiskFileStore.Instance));
+        Assert.Null(ArtifactStore.Owner(Path.Combine(_home, "projects", "alpha", "notes", "x.html"), _home, DiskFileStore.Instance));
+        Assert.Null(ArtifactStore.Owner(Path.ChangeExtension(old, ".txt"), _home, DiskFileStore.Instance));
     }
 
     [Theory]
@@ -53,11 +54,11 @@ public sealed class ArtifactTests : IDisposable
         var img = Path.Combine(_home, "pic.png");
         File.WriteAllBytes(img, [0x89, 0x50, 0x4e, 0x47]);
         File.WriteAllText(Path.Combine(_home, "secret.txt"), "no");
-        using var server = ArtifactServer.Start(_home, FreePort());
+        using var server = ArtifactServer.Start(_home, DiskFileStore.Instance, FreePort());
         var replies = new List<ArtifactReply>();
         server.Reply += replies.Add;
 
-        var artifact = ArtifactStore.List("alpha", _home).Single();
+        var artifact = ArtifactStore.List("alpha", _home, DiskFileStore.Instance).Single();
         var page = await Http.GetStringAsync(server.Url(artifact));
         Assert.Contains("hi", page);
         var path = System.Text.RegularExpressions.Regex.Match(page, @"fetch\('([^']+)'").Groups[1].Value;
@@ -86,10 +87,10 @@ public sealed class ArtifactTests : IDisposable
         var bare = Make("a1", "hands_fix.review.json", "not json at all", "example");
         Make("a1", "data.json", "{}", "example");
 
-        Assert.Equal(["Outfit round 3", "hands fix"], ArtifactStore.List("example", _home).Select(a => a.Title).Order().Reverse());
-        Assert.Equal(("example", "a1"), ArtifactStore.Owner(titled, _home));
-        Assert.Equal(("example", "a1"), ArtifactStore.Owner(bare, _home));
-        Assert.Null(ArtifactStore.Owner(Path.Combine(Path.GetDirectoryName(titled)!, "data.json"), _home));
+        Assert.Equal(["Outfit round 3", "hands fix"], ArtifactStore.List("example", _home, DiskFileStore.Instance).Select(a => a.Title).Order().Reverse());
+        Assert.Equal(("example", "a1"), ArtifactStore.Owner(titled, _home, DiskFileStore.Instance));
+        Assert.Equal(("example", "a1"), ArtifactStore.Owner(bare, _home, DiskFileStore.Instance));
+        Assert.Null(ArtifactStore.Owner(Path.Combine(Path.GetDirectoryName(titled)!, "data.json"), _home, DiskFileStore.Instance));
     }
 
     [Fact]
@@ -112,11 +113,11 @@ public sealed class ArtifactTests : IDisposable
     public async Task A_review_is_served_as_the_picker_with_the_bridge_and_its_picks_come_back()
     {
         Make("a1", "round.review.json", "{\"title\": \"Round\", \"folder\": \"D:/run\", \"rows\": [{\"id\": \"cat\", \"candidates\": [\"cat/seed1.png\"]}]}", "example");
-        using var server = ArtifactServer.Start(_home, FreePort());
+        using var server = ArtifactServer.Start(_home, DiskFileStore.Instance, FreePort());
         var replies = new List<ArtifactReply>();
         server.Reply += replies.Add;
 
-        var page = await Http.GetStringAsync(server.Url(ArtifactStore.List("example", _home).Single()));
+        var page = await Http.GetStringAsync(server.Url(ArtifactStore.List("example", _home, DiskFileStore.Instance).Single()));
         Assert.Contains("Send picks", page);
         Assert.Contains("cat/seed1.png", page);
         var path = System.Text.RegularExpressions.Regex.Match(page, @"fetch\('([^']+)'").Groups[1].Value;
@@ -129,7 +130,7 @@ public sealed class ArtifactTests : IDisposable
     [Fact]
     public async Task Lists_and_closes_agents_only_with_the_token()
     {
-        using var server = ArtifactServer.Start(_home, FreePort());
+        using var server = ArtifactServer.Start(_home, DiskFileStore.Instance, FreePort());
         var token = File.ReadAllText(Path.Combine(_home, "artifact-token")).Trim();
         List<string>? closed = null;
         server.ListAgents = () => Task.FromResult("[{\"id\":\"a1\"}]");
@@ -151,7 +152,7 @@ public sealed class ArtifactTests : IDisposable
     [Fact]
     public async Task The_api_lists_and_runs_commands_only_with_the_token()
     {
-        using var server = ArtifactServer.Start(_home, FreePort());
+        using var server = ArtifactServer.Start(_home, DiskFileStore.Instance, FreePort());
         var token = File.ReadAllText(Path.Combine(_home, "artifact-token")).Trim();
         ApiArgs? got = null;
         server.Api.Add("show", "bring something up: {project, card?}", a => { got = a; return $"{a.Need("project")} on screen"; });
@@ -203,9 +204,9 @@ public sealed class ArtifactTests : IDisposable
     [Fact]
     public void The_token_is_kept_across_restarts()
     {
-        using (ArtifactServer.Start(_home, FreePort())) { }
+        using (ArtifactServer.Start(_home, DiskFileStore.Instance, FreePort())) { }
         var first = File.ReadAllText(Path.Combine(_home, "artifact-token"));
-        using (ArtifactServer.Start(_home, FreePort())) { }
+        using (ArtifactServer.Start(_home, DiskFileStore.Instance, FreePort())) { }
         Assert.Equal(first, File.ReadAllText(Path.Combine(_home, "artifact-token")));
         Assert.Equal(32, first.Length);
     }

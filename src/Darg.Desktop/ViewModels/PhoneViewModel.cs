@@ -34,7 +34,7 @@ public static class RemoteHost
 
     static int PortToUse() => Port ?? (int.TryParse(Services?.Environment.Variable("DARG_REMOTE_PORT"), out var p) ? p : RemoteAccess.PreferredPort);
 
-    public static RemoteDevices Devices => _server?.Devices ?? new RemoteDevices(Services!.InstanceFolder);
+    public static RemoteDevices Devices => _server?.Devices ?? new RemoteDevices(Services!.InstanceFolder, Services!.Files);
 
     /// <summary>The server, started if it isn't (null when not allowed or it failed: see <see cref="Error"/>).</summary>
     public static RemoteServer? Ensure()
@@ -43,7 +43,7 @@ public static class RemoteHost
         if (Api is null || !Allowed) return null;
         try
         {
-            _server = RemoteServer.Start(Api, () => Services!.InstanceFolder, Services!.Environment, port: PortToUse(), loopbackOnly: LoopbackOnly);
+            _server = RemoteServer.Start(Api, () => Services!.InstanceFolder, Services!.Environment, Services!.Files, port: PortToUse(), loopbackOnly: LoopbackOnly);
             _server.Pairing.Changed += () => Changed?.Invoke();
             _server.Paired += _ => Changed?.Invoke();
             Error = null;

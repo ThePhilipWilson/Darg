@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -27,9 +28,9 @@ public sealed class ProjectDataTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "artifacts"), ArtifactStore.Folder("p", instance));
         Assert.Equal(Path.Combine(repo, ".darg", "flows"), FlowStore.ProjectFolder("p", instance));
         Assert.Contains(".darg/", File.ReadAllLines(Path.Combine(repo, ".git", "info", "exclude")));
-        var file = Path.Combine(ArtifactStore.AgentFolder("p", "a1", instance), "x.html");
+        var file = Path.Combine(ArtifactStore.AgentFolder("p", "a1", instance, DiskFileStore.Instance), "x.html");
         File.WriteAllText(file, "<title>x</title>");
-        Assert.Equal(("p", "a1"), ArtifactStore.Owner(file, instance));
+        Assert.Equal(("p", "a1"), ArtifactStore.Owner(file, instance, DiskFileStore.Instance));
     }
 
     [Fact]
@@ -116,7 +117,7 @@ public sealed class ProjectDataTests : IDisposable
             Assert.Contains("P (4)", said);
             var page = Path.Combine(repo, ".darg", "artifacts", "a1", "page.html");
             Assert.True(File.Exists(page));
-            Assert.Equal("page", Assert.Single(ArtifactStore.List("p", instance)).Title);
+            Assert.Equal("page", Assert.Single(ArtifactStore.List("p", instance, DiskFileStore.Instance)).Title);
             Assert.True(File.Exists(Path.Combine(repo, ".darg", "reports", "r.md")));
             Assert.True(File.Exists(Path.Combine(repo, ".darg", "notes", "n.md")));
             Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);

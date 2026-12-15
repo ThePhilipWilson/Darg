@@ -1,3 +1,6 @@
+using Darg.Core.Git.Adapters;
+using Darg.Core.Remote.Adapters;
+using Darg.Core.Platform.Adapters;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -201,7 +204,7 @@ public sealed class RemoteServerSeamTests
         var net = new FakeRemoteListening();
         var files = new MemoryFileStore();
         files.CreateDirectory("C:/inst");
-        using var server = RemoteServer.Start(Api(), () => "C:/inst", new FakeEnvironment(), port: 0, loopbackOnly: true, listening: net, files: files, clock: new SetClock(DateTimeOffset.UtcNow));
+        using var server = RemoteServer.Start(Api(), () => "C:/inst", new FakeEnvironment(), files, port: 0, loopbackOnly: true, listening: net, clock: new SetClock(DateTimeOffset.UtcNow));
         Assert.True(files.Exists(Path.Combine("C:/inst", "remote-cert.pfx")));
         var answer = await Get(net, server.Port, "/hello").WaitAsync(TimeSpan.FromSeconds(30));
         Assert.StartsWith("HTTP/1.1 200", answer);
@@ -215,7 +218,7 @@ public sealed class RemoteServerSeamTests
         var files = new MemoryFileStore();
         files.CreateDirectory("C:/inst");
         var clock = new SetClock(new DateTimeOffset(2026, 12, 14, 8, 0, 0, TimeSpan.Zero));
-        using var server = RemoteServer.Start(Api(), () => "C:/inst", new FakeEnvironment(), port: 0, loopbackOnly: true, listening: net, files: files, clock: clock);
+        using var server = RemoteServer.Start(Api(), () => "C:/inst", new FakeEnvironment(), files, port: 0, loopbackOnly: true, listening: net, clock: clock);
         var (device, token) = server.Devices.Add("Pixel");
         Assert.Equal(new DateTime(2026, 12, 14, 8, 0, 0), device.Paired);
         Assert.True(files.Exists(server.Devices.FilePath));
@@ -244,7 +247,7 @@ public sealed class RemoteServerSeamTests
         var files = new MemoryFileStore();
         files.CreateDirectory("C:/inst");
         using var held = net.Listen(IPAddress.Loopback, 41000, dualMode: false);
-        using var server = RemoteServer.Start(Api(), () => "C:/inst", new FakeEnvironment(), port: 41000, loopbackOnly: true, listening: net, files: files);
+        using var server = RemoteServer.Start(Api(), () => "C:/inst", new FakeEnvironment(), files, port: 41000, loopbackOnly: true, listening: net);
         Assert.NotEqual(41000, server.Port);
     }
 }

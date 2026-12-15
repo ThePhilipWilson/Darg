@@ -1,3 +1,4 @@
+using Darg.Core.Git.Adapters;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
@@ -95,7 +96,9 @@ public static class GitHub
     }
 
     /// <summary>The program-running seam every call here goes through: the one given, else the real one.</summary>
-    static IHubCli Of(IHubCli? cli) => cli ?? ProcessHubCli.Real;
+    /// <summary>The real gh: the one place Core names its adapter, for callers that are not handed another.</summary>
+    public static readonly IHubCli DefaultCli = ProcessHubCli.Real;
+    static IHubCli Of(IHubCli? cli) => cli ?? DefaultCli;
 
     public static (string Owner, string Name)? RepoOf(string repoPath, IHubCli? cli = null)
     {

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote.Adapters;
 
 /// <summary>The real <see cref="IRemoteListening"/>: a TcpListener.</summary>
 public sealed class TcpRemoteListening : IRemoteListening

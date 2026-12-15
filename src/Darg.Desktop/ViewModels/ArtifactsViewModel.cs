@@ -18,10 +18,10 @@ public static class ArtifactHost
 
     /// <summary>Starts it for this instance folder (the first call only); a start that fails leaves pages opening from disk,
     /// without send().</summary>
-    public static void Start(string instanceFolder)
+    public static void Start(string instanceFolder, IFileStore files)
     {
         if (_server is null && !_failed)
-            try { _server = ArtifactServer.Start(instanceFolder); }
+            try { _server = ArtifactServer.Start(instanceFolder, files); }
             catch (Exception) { _failed = true; }
     }
 
@@ -71,7 +71,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
         _project = projectId;
         _agentName = agentName;
         Folder = ArtifactStore.Folder(projectId, services.InstanceFolder);
-        _read = new(() => ArtifactStore.List(projectId, services.InstanceFolder), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");
+        _read = new(() => ArtifactStore.List(projectId, services.InstanceFolder, services.Files), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");
         _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); _ = Refresh(); });
         _ = Refresh();
         try

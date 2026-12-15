@@ -21,7 +21,7 @@ public static class GitLab
         var name = path[(path.LastIndexOf('/') + 1)..];
         var owner = path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
         var id = Uri.EscapeDataString(path);
-        cli ??= ProcessHubCli.Real;
+        cli ??= GitHub.DefaultCli;
         string? error = null;
         JsonArray Get(string api)
         {

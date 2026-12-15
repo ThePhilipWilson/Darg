@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace Darg.Core;
+namespace Darg.Core.Remote;
 
 /// <summary>A connection a phone made to <see cref="RemoteServer"/>: its stream, and the two steps of closing it gently
 /// (WOR-0399) that need the socket under it.</summary>

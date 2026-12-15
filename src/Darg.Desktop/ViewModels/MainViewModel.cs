@@ -92,7 +92,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         AgentTimings.LogFile = () => Path.Combine(seams.InstanceFolder, "agents.log"); // this instance's, read on every line
         Usage = new UsageViewModel(seams);
         RemoteHost.Services = seams;
-        ArtifactHost.Start(seams.InstanceFolder);
+        ArtifactHost.Start(seams.InstanceFolder, seams.Files);
         Ui = seams.Ui;
         Files = seams.Files;
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
@@ -293,7 +293,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
         var file = Path.Combine(ArtifactStore.Folder(r.Project, instanceFolder: Services.InstanceFolder), r.Agent, r.File);
-        var title = File.Exists(file) ? ArtifactStore.Title(file) : r.File;
+        var title = File.Exists(file) ? ArtifactStore.Title(file, Files) : r.File;
         if (project?.Agents?.Find(r.Agent) is not { } agent)
         {
             project?.Artifacts?.Tell($"\"{title}\" sent something, but the agent that made it is no longer listed, so it went nowhere.");
@@ -311,7 +311,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
         if (project?.Agents?.Find(r.Agent) is not { RunningOn: { } on } agent) return null;
         var file = Path.Combine(ArtifactStore.Folder(r.Project, instanceFolder: Services.InstanceFolder), r.Agent, r.File);
-        var why = ArtifactRefusal(File.Exists(file) ? ArtifactStore.Title(file) : r.File, agent, on);
+        var why = ArtifactRefusal(File.Exists(file) ? ArtifactStore.Title(file, Files) : r.File, agent, on);
         project.Artifacts?.Tell(why);
         return why;
     }
@@ -354,7 +354,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Show an artifact: its project's tab, the Artifacts section, that page.</summary>
     void OpenArtifact(string file)
     {
-        if (ArtifactStore.Owner(file, instanceFolder: Services.InstanceFolder) is not { } owner) return;
+        if (ArtifactStore.Owner(file, Services.InstanceFolder, Files) is not { } owner) return;
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, owner.Project, StringComparison.OrdinalIgnoreCase));
         if (project?.Artifacts is null) return;
         Selected = project;

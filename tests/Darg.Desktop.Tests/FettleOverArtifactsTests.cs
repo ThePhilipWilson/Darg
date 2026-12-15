@@ -14,7 +14,7 @@ public class FettleOverArtifactsTests
     public async Task The_artifact_page_leaves_room_for_Fettle_and_the_context_line_names_it()
     {
         using var app = DargApp.Make();
-        var file = Path.Combine(ArtifactStore.AgentFolder("proj", "a1", app.Home), "picks.html");
+        var file = Path.Combine(ArtifactStore.AgentFolder("proj", "a1", app.Home, app.Main.Files), "picks.html");
         File.WriteAllText(file, "<html><head><title>Logo picks</title></head><body></body></html>");
         await app.Start();
         await app.Api("show", new { project = "proj", artifact = file });

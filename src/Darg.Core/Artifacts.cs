@@ -24,10 +24,10 @@ public static class ArtifactStore
         Path.Combine(ProjectData.Root(projectId, instanceFolder), "artifacts");
 
     /// <summary>The folder one agent writes its artifacts into (made if missing, so it can be --add-dir'd).</summary>
-    public static string AgentFolder(string projectId, string agentId, string instanceFolder, IFileStore? files = null)
+    public static string AgentFolder(string projectId, string agentId, string instanceFolder, IFileStore files)
     {
         var dir = AgentPath(projectId, agentId, instanceFolder);
-        (files ?? DiskFileStore.Instance).CreateDirectory(dir);
+        files.CreateDirectory(dir);
         return dir;
     }
 
@@ -36,9 +36,8 @@ public static class ArtifactStore
         Path.Combine(Folder(projectId, instanceFolder), Safe(agentId));
 
     /// <summary>Every artifact in a project, newest first.</summary>
-    public static List<Artifact> List(string projectId, string instanceFolder, IFileStore? files = null)
+    public static List<Artifact> List(string projectId, string instanceFolder, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         var root = Folder(projectId, instanceFolder);
         FileReads.Note("artifacts", root);
         var all = new List<Artifact>();
@@ -50,9 +49,8 @@ public static class ArtifactStore
     }
 
     /// <summary>The artifact a file is, if it sits in an agent's artifacts folder.</summary>
-    public static Artifact? Read(string projectId, string file, IFileStore? files = null)
+    public static Artifact? Read(string projectId, string file, IFileStore files)
     {
-        files ??= DiskFileStore.Instance;
         if (!files.Exists(file)) return null;
         var agent = Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(file))) ?? "";
         return new Artifact(projectId, agent, Path.GetFullPath(file), Title(file, files), files.LastWriteTime(file));
@@ -69,13 +67,13 @@ public static class ArtifactStore
     public static bool IsReview(string file) => file.EndsWith(ReviewSuffix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The page's &lt;title&gt; (a review's "title"), else its file name made readable ("art-review" → "art review").</summary>
-    public static string Title(string file, IFileStore? files = null)
+    public static string Title(string file, IFileStore files)
     {
         if (IsReview(file))
         {
             try
             {
-                if (JsonNode.Parse((files ?? DiskFileStore.Instance).ReadAllText(file)) is JsonObject o && o["title"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0)
+                if (JsonNode.Parse(files.ReadAllText(file)) is JsonObject o && o["title"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Trim().Length > 0)
                     return Regex.Replace(t.Trim(), @"\s+", " ");
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
@@ -96,14 +94,14 @@ public static class ArtifactStore
 
     /// <summary>Whether a path is an artifact (an .html file inside a project's artifacts folder):
     /// returns (project, agent) when it is.</summary>
-    public static (string Project, string Agent)? Owner(string path, string instanceFolder)
+    public static (string Project, string Agent)? Owner(string path, string instanceFolder, IFileStore files)
     {
         string full;
         try { full = Path.GetFullPath(path); } catch (Exception) { return null; }
         if (!IsArtifact(full)) return null;
         var instance = instanceFolder;
         // a project with a repo keeps its artifacts in <repo>/.darg/artifacts/<agent>/<file>
-        if (InstanceConfigOrNull(instance) is { } config)
+        if (InstanceConfigOrNull(instance, files) is { } config)
             foreach (var p in config.Projects)
             {
                 if (ProjectData.RepoOf(p.Id, instance) is null) continue;
@@ -119,9 +117,9 @@ public static class ArtifactStore
         return parts.Length == 4 && parts[1].Equals("artifacts", StringComparison.OrdinalIgnoreCase) ? (parts[0], parts[2]) : null;
     }
 
-    static InstanceConfig? InstanceConfigOrNull(string instance)
+    static InstanceConfig? InstanceConfigOrNull(string instance, IFileStore files)
     {
-        try { return DiskFileStore.Instance.Exists(InstanceConfig.FilePath(instance)) ? InstanceConfig.Load(instance) : null; }
+        try { return files.Exists(InstanceConfig.FilePath(instance)) ? InstanceConfig.Load(instance) : null; }
         catch (Exception e) when (e is IOException or JsonException) { return null; }
     }
 
@@ -203,14 +201,13 @@ public sealed class ArtifactServer : IDisposable
 
     /// <summary>Start serving an instance's artifacts: on the usual port if it's free (so a page left open in
     /// a browser still works after a restart), else on any free one.</summary>
-    public static ArtifactServer Start(string instanceFolder, int port = PreferredPort, IFileStore? files = null, IRemoteListening? listening = null, IHttpHosting? hosting = null)
+    public static ArtifactServer Start(string instanceFolder, IFileStore files, int port = PreferredPort, IRemoteListening? listening = null, IHttpHosting? hosting = null)
     {
-        files ??= DiskFileStore.Instance;
-        hosting ??= ListenerHttpHosting.Real;
+        hosting ??= NetworkDefaults.Hosting;
         var instance = instanceFolder;
         var token = Token(instance, files);
         try { return new ArtifactServer(instance, port, token, files, hosting); }
-        catch (HttpPortInUseException) { return new ArtifactServer(instance, FreePort(listening ?? TcpRemoteListening.Real), token, files, hosting); }
+        catch (HttpPortInUseException) { return new ArtifactServer(instance, FreePort(listening ?? NetworkDefaults.Listening), token, files, hosting); }
     }
 
     /// <summary>The address a browser or the web view opens an artifact at.</summary>

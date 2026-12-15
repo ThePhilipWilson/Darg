@@ -305,7 +305,7 @@ public partial class MainViewModel
         return await Task.Run(() =>
         {
             if (artifacts)
-                result["artifacts"] = new JsonArray(ArtifactStore.List(config.Id, instanceFolder: Services.InstanceFolder).Take(5).Select(x => (JsonNode?)new JsonObject
+                result["artifacts"] = new JsonArray(ArtifactStore.List(config.Id, Services.InstanceFolder, Services.Files).Take(5).Select(x => (JsonNode?)new JsonObject
                 {
                     ["title"] = x.Title, ["path"] = x.Path, ["agent"] = x.Agent, ["modified"] = x.Modified.ToString("yyyy-MM-dd HH:mm"),
                 }).ToArray());
@@ -372,7 +372,7 @@ public partial class MainViewModel
         }
         if (a.Get("artifact") is { } file)
         {
-            if (!File.Exists(file) || ArtifactStore.Owner(file, instanceFolder: Services.InstanceFolder) is null) throw new ApiError($"\"{file}\" isn't an artifact.");
+            if (!File.Exists(file) || ArtifactStore.Owner(file, Services.InstanceFolder, Services.Files) is null) throw new ApiError($"\"{file}\" isn't an artifact.");
             OpenArtifact(file);
             done.Add($"artifact {Path.GetFileName(file)} open");
         }

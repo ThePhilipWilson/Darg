@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace Darg.Core;
+namespace Darg.Core.Git.Adapters;
 
 /// <summary>The real <see cref="IHubCli"/>: starts the program. <c>gh</c> is replaced by <c>GH_PATH</c> when that is set
 /// (the integration tests' fake program), or by the path this adapter was made with, given <c>env</c> too.</summary>

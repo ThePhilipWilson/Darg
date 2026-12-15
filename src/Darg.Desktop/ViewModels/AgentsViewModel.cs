@@ -3349,7 +3349,7 @@ public sealed partial class ToolItem : TranscriptItem
         }
         if (c.Name == "Write" && image is null) preview = Clip(S("content"));
         var item = new ToolItem { Name = c.Name, Summary = summary, Image = image, ImagePath = image is null ? null : path,
-            Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path, services.InstanceFolder), Machine = services.Machine,
+            Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path, services.InstanceFolder, services.Files), Machine = services.Machine,
             ReadsPicture = c.Name == "Read" && image is not null }; // one that won't load here still shows from the bytes
         if (image is not null && home is not null) KeepCopy(home, path!, image, copy => item.ImageCopy = copy);
         return item;
@@ -3370,7 +3370,7 @@ public sealed partial class ToolItem : TranscriptItem
         {
             Name = r.Name ?? "", Summary = r.Summary ?? "", Image = image, ImagePath = r.ImagePath, Machine = r.Machine,
             Removed = r.Removed, Added = r.Added, Preview = r.Preview, Result = r.Result, IsError = r.Bad, Done = true,
-            ArtifactPath = ArtifactIn(r.Name, r.Summary, services.InstanceFolder), // a file step's summary is its path
+            ArtifactPath = ArtifactIn(r.Name, r.Summary, services.InstanceFolder, services.Files), // a file step's summary is its path
         };
         item.ImageCopy = r.ImageCopy;
         var images = r.Images ?? [];
@@ -3402,8 +3402,8 @@ public sealed partial class ToolItem : TranscriptItem
         return one ? $"{lead} is on {where}, at {originals[0]}." : $"{lead} are on {where}.";
     }
 
-    static string? ArtifactIn(string? tool, string? path, string instanceFolder) =>
-        tool is "Write" or "Edit" or "MultiEdit" && path is not null && ArtifactStore.Owner(path, instanceFolder) is not null ? path : null;
+    static string? ArtifactIn(string? tool, string? path, string instanceFolder, IFileStore files) =>
+        tool is "Write" or "Edit" or "MultiEdit" && path is not null && ArtifactStore.Owner(path, instanceFolder, files) is not null ? path : null;
 
     static string? Clip(string? s)
     {

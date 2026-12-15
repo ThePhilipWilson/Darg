@@ -139,7 +139,7 @@ public static class DargRemote
             case RepoVisibility.Missing when !make:
                 return new(Name, $"Makes the private {owner}/{darg} for the darg branch.");
             case RepoVisibility.Missing:
-                var (code, said) = GitHub.Run(cli ?? ProcessHubCli.Real, null, GitHub.Token(account, cli), "gh", "repo", "create", $"{owner}/{darg}", "--private",
+                var (code, said) = GitHub.Run(cli ?? GitHub.DefaultCli, null, GitHub.Token(account, cli), "gh", "repo", "create", $"{owner}/{darg}", "--private",
                     "--description", $"Darg's working files for {owner}/{name}");
                 if (code != 0) return new(null, $"{owner}/{name} is public and Darg couldn't make the private {owner}/{darg}: {CardTravel.FirstLine(said)}");
                 GitHub.Saw(owner, darg, account, RepoVisibility.Private, now);

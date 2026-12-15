@@ -1,3 +1,4 @@
+using Darg.Core.Remote.Adapters;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Security;
@@ -11,6 +12,13 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Darg.Core.Remote;
+
+/// <summary>The real network adapters, named here and nowhere else in Core: the listener for sockets and the host for HTTP.</summary>
+public static class NetworkDefaults
+{
+    public static readonly IRemoteListening Listening = TcpRemoteListening.Real;
+    public static readonly IHttpHosting Hosting = ListenerHttpHosting.Real;
+}
 
 /// <summary>Phone access to the Darg API (AND-0002): what a paired phone may call, and the pieces of pairing.
 ///
@@ -100,9 +108,9 @@ public sealed class RemoteDevice
 
 /// <summary>The paired phones of an instance, in remote-devices.json beside instance.json. Read on every call, so
 /// a revoke (or a hand edit) takes effect on the next request.</summary>
-public sealed class RemoteDevices(string instanceFolder, IFileStore? files = null, TimeProvider? clock = null)
+public sealed class RemoteDevices(string instanceFolder, IFileStore files, TimeProvider? clock = null)
 {
-    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+    readonly IFileStore _files = files;
     readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -234,9 +242,8 @@ public sealed class RemotePairing
 /// the instance folder, so a paired phone's pinned fingerprint stays good across restarts.</summary>
 public static class RemoteCert
 {
-    public static X509Certificate2 LoadOrCreate(string instanceFolder, IEnvironment env, IFileStore? files = null, TimeProvider? clock = null)
+    public static X509Certificate2 LoadOrCreate(string instanceFolder, IEnvironment env, IFileStore files, TimeProvider? clock = null)
     {
-        files ??= DiskFileStore.Instance;
         clock ??= TimeProvider.System;
         var file = Path.Combine(instanceFolder, "remote-cert.pfx");
         if (files.Exists(file))
@@ -305,11 +312,10 @@ public sealed class RemoteServer : IDisposable
     /// <summary>Start listening: on <paramref name="port"/> if it's free (so paired phones find it), else any free one.
     /// <paramref name="loopbackOnly"/> keeps it off the network (tests: no firewall prompt).
     /// <paramref name="instance"/> gives the folder the devices are kept in; the certificate is kept in its folder now.</summary>
-    public static RemoteServer Start(DargApi api, Func<string> instance, IEnvironment env, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false,
-        IRemoteListening? listening = null, IFileStore? files = null, TimeProvider? clock = null)
+    public static RemoteServer Start(DargApi api, Func<string> instance, IEnvironment env, IFileStore files, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false,
+        IRemoteListening? listening = null, TimeProvider? clock = null)
     {
-        listening ??= TcpRemoteListening.Real;
-        files ??= DiskFileStore.Instance;
+        listening ??= NetworkDefaults.Listening;
         clock ??= TimeProvider.System;
         var cert = RemoteCert.LoadOrCreate(instance(), env, files, clock);
         try { return new RemoteServer(api, cert, instance, env, port, loopbackOnly, listening, files, clock); }
