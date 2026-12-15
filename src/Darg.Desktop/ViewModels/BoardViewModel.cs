@@ -524,7 +524,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         _ = Run();
         async Task Run()
         {
-            if (after is not null) { try { await after; } catch (Exception) { } }
+            if (after is not null) { try { await after; } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"BoardViewModel: {swallowed.Message}"); } }
             var to = await StoryBoards.Place(FileStore, boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived, launcher: root.Launcher);
             if (to is null) return;
             Ui.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
@@ -2502,7 +2502,7 @@ public partial class CardEditor : ObservableObject, IDisposable
         Avalonia.Media.Imaging.Bitmap? read = null;
         if (file is not null)
             try { using var f = File.OpenRead(file); read = new Avalonia.Media.Imaging.Bitmap(f); }
-            catch (Exception) { }
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"BoardViewModel: {swallowed.Message}"); }
         _enlargedOwned?.Dispose(); // on the UI thread: nothing draws between this and the change below
         _enlargedOwned = read;
         _enlargedBox = box;

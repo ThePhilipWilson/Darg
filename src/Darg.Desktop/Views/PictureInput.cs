@@ -53,9 +53,9 @@ public sealed class PictureInput
         {
             IStorageItem[]? files = null;
             Bitmap? bitmap = null;
-            try { files = await clipboard.TryGetFilesAsync(); } catch (Exception) { }
+            try { files = await clipboard.TryGetFilesAsync(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"PictureInput: {swallowed.Message}"); }
             if (files is not { Length: > 0 } || !files.Any(f => MessageImages.IsImage(f.TryGetLocalPath()) || IsBitmapFile(f.TryGetLocalPath())))
-                try { bitmap = await clipboard.TryGetBitmapAsync(); } catch (Exception) { }
+                try { bitmap = await clipboard.TryGetBitmapAsync(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"PictureInput: {swallowed.Message}"); }
             try { taken = Take(a, files, bitmap); }
             finally { bitmap?.Dispose(); } // the clipboard's picture is this method's: an attached copy was written as a PNG
         }

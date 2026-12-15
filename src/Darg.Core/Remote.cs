@@ -365,7 +365,7 @@ public sealed class RemoteServer : IDisposable
             await Respond(ssl, status, type, body, cts.Token);
             await CloseGently(ssl, client);
         }
-        catch (Exception) { } // a bad handshake, a timeout or a dropped connection: nothing to answer
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { } // a bad handshake, a timeout or a dropped connection: nothing to answer
     }
 
     static readonly TimeSpan LingerFor = TimeSpan.FromSeconds(5);
@@ -379,7 +379,7 @@ public sealed class RemoteServer : IDisposable
     /// <see cref="LingerBytes"/>, before closing.</summary>
     static async Task CloseGently(SslStream ssl, IRemoteConnection connection)
     {
-        try { await ssl.ShutdownAsync(); } catch (Exception) { }
+        try { await ssl.ShutdownAsync(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { }
         if (!connection.ShutdownSend()) return;
         await connection.DrainAsync(LingerFor, LingerBytes);
     }
@@ -454,7 +454,7 @@ public sealed class RemoteServer : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        try { _listener.Dispose(); } catch (Exception) { }
+        try { _listener.Dispose(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { }
         _cert.Dispose();
         _stop.Dispose();
     }

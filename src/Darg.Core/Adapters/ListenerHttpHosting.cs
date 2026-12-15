@@ -29,7 +29,7 @@ public sealed class ListenerHttpHosting : IHttpHosting
         public bool IsListening => listener.IsListening;
         public async Task<IHttpContextIn> GetContextAsync() => new Context(await listener.GetContextAsync());
 #pragma warning disable IDISP007 // the listener is handed to its host, which is the one that closes it
-        public void Dispose() { try { listener.Stop(); } catch (Exception) { } ((IDisposable)listener).Dispose(); }
+        public void Dispose() { try { listener.Stop(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { } ((IDisposable)listener).Dispose(); }
 #pragma warning restore IDISP007
     }
 
