@@ -61,6 +61,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // tokens). The app moved them already as it started, before reading the theme; this takes that line for the footer.
     public MainViewModel(DesktopSeams seams) : this(MigrateSettings(seams), seams) { }
 
+    /// <summary>The agents.log of an instance folder, as a function that holds the folder and nothing else: a lambda made
+    /// in the constructor shares its closure with <c>this</c>, and the static hook then kept every closed window alive.</summary>
+    static Func<string?> AgentsLogIn(string folder) => () => Path.Combine(folder, "agents.log");
+
     /// <summary>What the app reads of the process and the machine, handed to the views that need it (WOR-0498, WOR-0509).</summary>
     internal DesktopSeams Services { get; }
 
@@ -89,7 +93,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     MainViewModel(string settingsMoved, DesktopSeams seams)
     {
         Services = seams;
-        AgentTimings.LogFile = () => Path.Combine(seams.InstanceFolder, "agents.log"); // this instance's, read on every line
+        AgentTimings.LogFile = AgentsLogIn(seams.InstanceFolder); // this instance's, read on every line
         Usage = new UsageViewModel(seams);
         RemoteHost.Services = seams;
         ArtifactHost.Start(seams.InstanceFolder, seams.Files);
