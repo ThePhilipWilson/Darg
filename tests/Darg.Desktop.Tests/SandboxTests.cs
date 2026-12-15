@@ -8,6 +8,16 @@ public class SandboxTests
 {
     // Run from the live copy (as Darg's own agents are), the app under test thought it was the live copy:
     // ⟳ live in its header, pointing at the real worktree and host process.
+    /// <summary>WOR-0474: waits are stretched by DARG_TEST_WAIT_SCALE (never shortened), and the sandbox may sit on another
+    /// drive (DARG_TEST_ROOT) in a folder named for its repo folder.</summary>
+    [AvaloniaFact]
+    public void The_wait_scale_and_the_sandbox_root_follow_the_environment()
+    {
+        Sandbox.Init();
+        Assert.InRange(Sandbox.WaitScale, 1, 20);
+        if (Sandbox.ElsewhereRoot.Length > 0) Assert.StartsWith(Sandbox.ElsewhereRoot, Path.GetFullPath(Sandbox.Root), StringComparison.OrdinalIgnoreCase);
+    }
+
     [AvaloniaFact]
     public async Task The_app_under_test_is_not_the_live_copy()
     {

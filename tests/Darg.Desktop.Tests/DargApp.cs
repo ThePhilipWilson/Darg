@@ -330,6 +330,7 @@ public sealed class DargApp : IDisposable
     /// time the number it returns changes the wait starts over, up to <see cref="ProgressCap"/> times <paramref name="seconds"/> in all.</summary>
     public static async Task Wait(Func<bool> condition, string what, int seconds = 30, Func<long>? progress = null)
     {
+        seconds = (int)Math.Ceiling(seconds * Sandbox.WaitScale);
         var started = DateTime.UtcNow;
         var end = started.AddSeconds(seconds);
         var last = progress?.Invoke() ?? 0;

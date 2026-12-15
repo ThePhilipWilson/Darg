@@ -388,6 +388,10 @@ try {
         $peers = Get-Peers
         $shards = if ($env:DARG_TEST_SHARDS -as [int]) { [math]::Max(1, [int]$env:DARG_TEST_SHARDS) } elseif ($peers -le 1) { 3 } elseif ($peers -le 4) { 2 } else { 1 }
         if (-not $env:DARG_TEST_SHARDS) { Write-Host "$peers other test runs going; $shards integration process(es)." }
+        # WOR-0474: the tests' waits (DargApp.Wait) are 30 s of a machine to themselves; with other runs going the drive is
+        # what they wait on, and twelve suites made 37 tests time out that passed alone. So each wait is stretched by one
+        # for every two other runs (cap 8), unless DARG_TEST_WAIT_SCALE says otherwise (1 for none).
+        if (-not $env:DARG_TEST_WAIT_SCALE) { $env:DARG_TEST_WAIT_SCALE = [string](1 + [math]::Min(7, [math]::Floor($peers / 2))); if ($peers -gt 1) { Write-Host "Test waits stretched x$($env:DARG_TEST_WAIT_SCALE) (DARG_TEST_WAIT_SCALE)." } }
         if ($Filter -or $areaFilter -or $shards -eq 1) { Invoke-Suite 'integration' 'Darg.Desktop.Tests' } else { Invoke-Shards 'Darg.Desktop.Tests' $shards }
         Write-Host "Integration folders and pictures: $repo/.shots/integration"
     }

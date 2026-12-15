@@ -18,6 +18,14 @@ public static class Sandbox
     /// once (DARG_TEST_SHARD, WOR-0226), each with the tests of its own classes. The tests' own folders stay in Root.</summary>
     public static string RunFolder { get; private set; } = "";
 
+    /// <summary>How much longer than written a test's waits run (DARG_TEST_WAIT_SCALE, 1 to 20, set by tools/test.ps1 from how
+    /// many other runs are going, WOR-0474): the waits assume a machine to themselves, and a drive shared by twelve suites
+    /// makes every step slow without any being stuck.</summary>
+    public static double WaitScale { get; private set; } = 1;
+
+    /// <summary>DARG_TEST_ROOT as the run started with it, else empty.</summary>
+    public static string ElsewhereRoot { get; private set; } = "";
+
     /// <summary>Every notification the app raised since the current test began.</summary>
     public static List<Notifier.Notification> Notifications { get; } = [];
 
@@ -58,8 +66,16 @@ public static class Sandbox
     {
         Repo = FindRepo();
         Root = Path.Combine(Repo, ".shots", "integration");
+        var elsewhere = Environment.GetEnvironmentVariable("DARG_TEST_ROOT"); // read before ClearInherited clears it
+        ElsewhereRoot = string.IsNullOrWhiteSpace(elsewhere) ? "" : Path.GetFullPath(elsewhere);
+        if (ElsewhereRoot.Length > 0)
+            // a faster drive for the sandboxes (WOR-0474: D: is a hard disk that twelve suites saturate); a folder per repo
+            // folder, so two worktrees' runs never share one and the one-run-per-folder lock still means what it says
+            Root = Path.Combine(ElsewhereRoot, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Repo.ToLowerInvariant())))[..10], "integration");
+        var scale = Environment.GetEnvironmentVariable("DARG_TEST_WAIT_SCALE");
+        WaitScale = double.TryParse(scale, System.Globalization.CultureInfo.InvariantCulture, out var s) && s >= 1 ? Math.Min(s, 20) : 1;
         Directory.CreateDirectory(Root);
-        var shard = Environment.GetEnvironmentVariable("DARG_TEST_SHARD"); // read before ClearInherited clears it
+        var shard =Environment.GetEnvironmentVariable("DARG_TEST_SHARD"); // read before ClearInherited clears it
         RunFolder = string.IsNullOrWhiteSpace(shard) ? Root : Directory.CreateDirectory(Path.Combine(Root, "_shard" + shard.Trim())).FullName;
         TakeFolder();
         ClearInherited();
