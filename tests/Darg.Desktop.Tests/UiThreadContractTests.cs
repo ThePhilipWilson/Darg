@@ -112,7 +112,7 @@ public abstract class UiThreadContract
     {
         var ui = Make();
         Assert.True(ui.CheckAccess());
-        Assert.False(Task.Factory.StartNew(() => ui.CheckAccess(), TaskCreationOptions.LongRunning).Result);
+        Assert.False(Task.Factory.StartNew(() => ui.CheckAccess(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Result);
     }
 }
 
