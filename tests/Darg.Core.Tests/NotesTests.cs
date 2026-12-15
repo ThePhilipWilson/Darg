@@ -348,7 +348,7 @@ public sealed class WallColumnTests : IDisposable
         Assert.Equal(NoteStore.DefaultWidth, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         NoteStore.SetColumnWidth(_dir, 400, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(400, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
-        NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance,_dir);
+        NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(400, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         NoteStore.SetColumnWidth(_dir, 5000, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(NoteStore.MaxWidth, NoteStore.ColumnWidth(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
@@ -359,8 +359,8 @@ public sealed class WallColumnTests : IDisposable
     [Fact]
     public void Adding_starts_from_the_default_columns_and_numbers_new_ones()
     {
-        Assert.Equal("New column", NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance,_dir));
-        Assert.Equal("New column 2", NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance,_dir));
+        Assert.Equal("New column", NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal("New column 2", NoteStore.AddColumn(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal([.. NoteStore.DefaultColumns, "New column", "New column 2"], NoteStore.Columns(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 

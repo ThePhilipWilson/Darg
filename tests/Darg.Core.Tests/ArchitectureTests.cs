@@ -80,7 +80,7 @@ public class ArchitectureTests
 
     /// <summary>Adapter types that code outside an adapter still uses, with how many types do: WOR-0499's `files ??= DiskFileStore.Instance`
     /// defaults. A ceiling that may only go down, as the banned-API baseline's counts do: more fails, and fewer fails until it is lowered.</summary>
-    static readonly Dictionary<string, int> AdapterUsers = new() { ["Darg.Core.Platform.Adapters.DiskFileStore"] = 13, ["Darg.Core.Agents.Adapters.AgentLaunchers"] = 2, ["Darg.Core.Git.Adapters.ProcessGit"] = 1 };
+    static readonly Dictionary<string, int> AdapterUsers = new() { ["Darg.Core.Platform.Adapters.DiskFileStore"] = 12, ["Darg.Core.Agents.Adapters.AgentLaunchers"] = 2, ["Darg.Core.Git.Adapters.ProcessGit"] = 1 };
 
     /// <summary>Types that use an adapter without being one (the composition root builds the real adapters), against the ceilings in <paramref name="baseline"/>.</summary>
     internal static List<string> AdapterViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges, Dictionary<string, int>? baseline = null)
