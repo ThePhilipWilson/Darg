@@ -258,7 +258,7 @@ public static class BoardStore
     /// Writes nothing in a synced .darg, and nothing when the order is already so.</summary>
     static void MirrorOrder(string folder, IFileStore files, JsonObject json, IEnumerable<string> leaving, IReadOnlyDictionary<string, List<string>> lists)
     {
-        if (InSyncedDarg(folder)) return;
+        if (InSyncedDarg(files, folder)) return;
         var before = json["order"]?.ToJsonString();
         var order = json["order"] as JsonObject ?? new JsonObject();
         json["order"] = order;
@@ -344,7 +344,7 @@ public static class BoardStore
         var cards = board.Lists.GetValueOrDefault(columnId) ?? [];
         var backlog = board.Lists[Board.Backlog];
         cols.Remove(col);
-        if (!InSyncedDarg(folder) && json["order"] is JsonObject order) order.Remove(columnId);
+        if (!InSyncedDarg(files, folder) && json["order"] is JsonObject order) order.Remove(columnId);
         if (json["minimized"] is JsonArray min) foreach (var x in min.Where(x => (string?)x == columnId).ToList()) min.Remove(x);
         WriteJson(folder, json, files);
         // its cards go to the end of the backlog, in the order they had (MER-0003)
@@ -650,7 +650,7 @@ public static class BoardStore
         var file = $"{id} - {FileTitle(title)}.md";
         files.WriteAllText(Path.Combine(items, file), text);
 
-        if (!InSyncedDarg(folder)) // a mirror for the third-party board app; a synced .darg's would conflict
+        if (!InSyncedDarg(files, folder)) // a mirror for the third-party board app; a synced .darg's would conflict
         {
             json["nextId"] = next + 1;
             WriteJson(folder, json, files);
@@ -710,10 +710,10 @@ public static class BoardStore
     /// <summary>Whether a board (or boards) folder is inside a project's .darg that is on its own branch
     /// (<see cref="ProjectData.IsSynced"/>), where Darg writes neither board.json's nextId nor its order (MER-0001, MER-0003:
     /// the plan's first Question), so two machines making and moving cards apart never conflict on board.json.</summary>
-    public static bool InSyncedDarg(string folder)
+    public static bool InSyncedDarg(IFileStore files, string folder)
     {
         for (var d = Path.GetFullPath(folder).TrimEnd('\\', '/'); d is not null; d = Path.GetDirectoryName(d))
-            if (Path.GetFileName(d).Equals(".darg", StringComparison.OrdinalIgnoreCase)) return ProjectData.IsSynced(d);
+            if (Path.GetFileName(d).Equals(".darg", StringComparison.OrdinalIgnoreCase)) return ProjectData.IsSynced(files, d);
         return false;
     }
 
@@ -779,7 +779,7 @@ public static class BoardStore
             ["nextId"] = NextId(files, boardsFolder, prefix),
             ["order"] = new JsonObject { [Board.Backlog] = new JsonArray() },
         };
-        if (InSyncedDarg(boardsFolder)) { json.Remove("nextId"); json.Remove("order"); } // never written in a synced .darg (MER-0001, MER-0003)
+        if (InSyncedDarg(files, boardsFolder)) { json.Remove("nextId"); json.Remove("order"); } // never written in a synced .darg (MER-0001, MER-0003)
         files.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
         return folder;
     }
@@ -824,7 +824,7 @@ public static class BoardStore
         var moved = landed.First(c => c.Id == cardId && c.File == card.File);
         var ids = PlaceInList(toFolder, files, landed, [moved], landed.Count);
         var prefix = (string?)to["prefix"] is { Length: > 0 } p ? p : "T";
-        if (!InSyncedDarg(toFolder)) // kept current as a mirror, never lowered; a synced .darg's isn't written (MER-0001)
+        if (!InSyncedDarg(files, toFolder)) // kept current as a mirror, never lowered; a synced .darg's isn't written (MER-0001)
         {
             to["nextId"] = Math.Max((int?)to["nextId"] ?? 1, NextId(files, BoardsFolderOf(toFolder), prefix));
             WriteJson(toFolder, to, files);

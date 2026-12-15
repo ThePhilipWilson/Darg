@@ -27,7 +27,7 @@ public static class LeavingDargStep
     /// with nothing else known.</summary>
     public static LeavingDarg Read(string folder)
     {
-        if (!ProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
+        if (!DiskProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
         // taking the sync lock (briefly) so a round half way through (staged, not yet committed) isn't read as a change
         using var held = SyncLock.Take(folder, ReadLockWait);
         return ReadHeld(folder);
@@ -41,7 +41,7 @@ public static class LeavingDargStep
 
     static LeavingDarg ReadHeld(string folder)
     {
-        if (!ProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
+        if (!DiskProjectData.IsSynced(folder)) return new LeavingDarg(folder, Synced: false);
         var status = Repo.Status(folder, GitRunner.Default.Git);
         var branch = BranchOf(status);
         return new LeavingDarg(folder, Synced: true, status.Changed.Count, Repo.Unpushed(folder, branch, GitRunner.Default.Git) ?? 0, RemoteFor(folder, branch) is not null);
@@ -53,7 +53,7 @@ public static class LeavingDargStep
     /// since a public repo's origin must never get it.</summary>
     public static (string Remote, string Ref)? RemoteFor(string folder, string? branch = null)
     {
-        if (!ProjectData.IsSynced(folder)) return null;
+        if (!DiskProjectData.IsSynced(folder)) return null;
         branch ??= BranchOf(Repo.Status(folder, GitRunner.Default.Git));
         if (Repo.UpstreamOf(folder, branch) is { } up) return up;
         foreach (var r in Repo.Remotes(folder).OrderBy(r => r == DargRemoteName ? 0 : r == "origin" ? 1 : 2))
@@ -70,7 +70,7 @@ public static class LeavingDargStep
     /// the sync lock (<see cref="SyncLock"/>) while it commits, pushes and reads again, as an auto-sync round does.</summary>
     public static LeavingDargPushed Push(string folder, string? account = null, TimeSpan? wait = null, Func<string, (bool Done, string Note)>? pushNow = null)
     {
-        if (!ProjectData.IsSynced(folder)) return new(false, ".darg isn't synced yet, so there is no branch to push.", Read(folder));
+        if (!DiskProjectData.IsSynced(folder)) return new(false, ".darg isn't synced yet, so there is no branch to push.", Read(folder));
         if (pushNow is not null)
         {
             var (done, note) = pushNow(folder);

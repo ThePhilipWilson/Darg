@@ -67,7 +67,7 @@ public partial class MainViewModel
         {
             var instance = InstanceConfig.Folder();
             var folder = ProjectData.Root(config.Id, instance);
-            var onBranch = ProjectData.IsSynced(folder);
+            var onBranch = DiskProjectData.IsSynced(folder);
             var last = SyncHistory.Read(config.Id, instance);
             var state = seen ?? (last.FirstOrDefault() is { } e ? new SyncState(e.Kind, e.When, 0, e.Met, e.Reason) : null);
             if (!config.Syncs) state = SyncState.Off("sync is switched off for this project in Setup");
@@ -148,7 +148,7 @@ public partial class MainViewModel
         var line = await Task.Run(() =>
         {
             var folder = ProjectData.Root(config.Id);
-            var rows = ProjectData.IsSynced(folder) ? SyncConflicts.List(folder) : [];
+            var rows = DiskProjectData.IsSynced(folder) ? SyncConflicts.List(folder) : [];
             var listed = rows.Count == 0 ? $"{config.Name} has no sync conflicts." : $"Its conflicts: {string.Join(", ", rows.Select(r => r.Path))}.";
             string path;
             try

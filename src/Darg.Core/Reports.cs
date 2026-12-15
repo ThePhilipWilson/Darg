@@ -200,7 +200,7 @@ public static partial class ReportStore
         foreach (var f in files.Files(folder, "*.md", recursive: true))
         {
             if (MineCopy.Is(f)) continue;
-            var wrote = CardRenumber.ReplaceIn(f, from, to);
+            var wrote = CardRenumber.ReplaceIn(files, f, from, to);
             var name = Path.GetFileName(f);
             var renamed = token.Replace(name, to);
             var now = Path.Combine(Path.GetDirectoryName(f)!, renamed);

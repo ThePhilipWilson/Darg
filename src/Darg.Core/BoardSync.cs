@@ -34,7 +34,7 @@ public static class BoardSync
         var done = new List<CardRenumbered>();
         foreach (var c in clashes)
         {
-            var r = CardRenumber.Apply(project, c.Id, c.NewId);
+            var r = CardRenumber.Apply(files, project, c.Id, c.NewId);
             done.Add(r);
             // the old name of a file git never had (a card not yet committed) is no path to git: only those it has or had
             var tracked = GitRunner.Default.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);

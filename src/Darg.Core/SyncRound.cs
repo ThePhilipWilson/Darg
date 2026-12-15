@@ -96,7 +96,7 @@ public sealed class SyncRound
     SyncResult RunRound(SyncRequest r)
     {
         if (!r.On) return Done(SyncState.Off("sync is switched off for this project"));
-        if (!ProjectData.IsSynced(r.Folder)) return Done(SyncState.Off("this folder isn't on its own branch yet"));
+        if (!DiskProjectData.IsSynced(r.Folder)) return Done(SyncState.Off("this folder isn't on its own branch yet"));
         var machine = r.Machine ?? Machines.This();
 
         SyncResult result;

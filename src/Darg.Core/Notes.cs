@@ -291,7 +291,7 @@ public static class NoteStore
         var changed = new List<string>();
         foreach (var dir in new[] { folder, ArchiveFolder(folder) }.Where(files.DirectoryExists))
             foreach (var f in files.Files(dir, "*.md"))
-                if (!MineCopy.Is(f) && CardRenumber.ReplaceIn(f, from, to)) changed.Add(f);
+                if (!MineCopy.Is(f) && CardRenumber.ReplaceIn(files, f, from, to)) changed.Add(f);
         return changed;
     }
 

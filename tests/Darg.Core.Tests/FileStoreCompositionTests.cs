@@ -7,12 +7,12 @@ namespace Darg.Core.Tests;
 /// stores' follow-up cards): it may only shrink, and a file that has been moved must come off it.</summary>
 public class FileStoreCompositionTests
 {
-    static readonly string[] Allowed = ["DiskFileStore.cs", "Program.cs", "App.axaml.cs"];
+    static readonly string[] Allowed = ["DiskFileStore.cs", "DiskProjectData.cs", "Program.cs", "App.axaml.cs"];
 
     /// <summary>Files that still default to the disk; take each out as its store is made to require the file store.</summary>
     static readonly string[] StillToMove =
     [
-        "CardRenumber.cs", "DecisionReport.cs", "SyncConflicts.cs",
+        "DecisionReport.cs", "SyncConflicts.cs",
     ];
 
     static Dictionary<string, int> Naming()

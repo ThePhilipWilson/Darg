@@ -32,7 +32,7 @@ public class RenumberFollowTests
             var raised = 0;
             Action<RenumberScope, CardRenumbered> seen = (_, _) => Interlocked.Increment(ref raised);
             CardRenumber.Renumbered += seen;
-            try { await Task.Run(() => CardRenumber.Apply(scope, card.Id, to)); }
+            try { await Task.Run(() => CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, scope, card.Id, to)); }
             finally { CardRenumber.Renumbered -= seen; }
             await app.Until(() => agent.CardId == to, $"the agent to take {to}", () =>
                 $"the agent is on {agent.CardId}, listed: {app.Agents.Agents.Contains(agent)}; raised {raised}; project found: " +

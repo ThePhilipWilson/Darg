@@ -91,15 +91,15 @@ public sealed class CardFileCacheTests : IDisposable
         var file = Make(1, "one");
         var calls = 0;
         string? Title(string text) { calls++; return BoardStore.Parse(text, "x")?.Title; }
-        Assert.Equal("one", CardFileCache.Of(file, Title));
-        Assert.Equal("one", CardFileCache.Of(file, Title));
+        Assert.Equal("one", CardFileCache.Of(Darg.Core.Platform.Adapters.DiskFileStore.Instance, file, Title));
+        Assert.Equal("one", CardFileCache.Of(Darg.Core.Platform.Adapters.DiskFileStore.Instance, file, Title));
         Assert.Equal(1, calls);
         File.WriteAllText(file, File.ReadAllText(file).Replace("# T-0001: one", "# T-0001: one, renamed"));
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
-        Assert.Equal("one, renamed", CardFileCache.Of(file, Title));
+        Assert.Equal("one, renamed", CardFileCache.Of(Darg.Core.Platform.Adapters.DiskFileStore.Instance, file, Title));
         Assert.Equal(2, calls);
         File.Delete(file);
-        Assert.Null(CardFileCache.Of(file, Title));
+        Assert.Null(CardFileCache.Of(Darg.Core.Platform.Adapters.DiskFileStore.Instance, file, Title));
     }
 
     [Fact]

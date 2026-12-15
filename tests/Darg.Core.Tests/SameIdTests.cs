@@ -73,7 +73,7 @@ public sealed class SameIdTests : IDisposable
 
         var to = CardRenumber.NextFree(DiskFileStore.Instance, newer, "T-0002");
         Assert.Equal("T-0004", to);
-        var done = CardRenumber.ApplyOne(newer, to, new DateTime(2026, 12, 2));
+        var done = CardRenumber.ApplyOne(Darg.Core.Platform.Adapters.DiskFileStore.Instance, newer, to, new DateTime(2026, 12, 2));
 
         Assert.Equal(("T-0002", "T-0004"), (done.From, done.To));
         Assert.False(File.Exists(newer));
@@ -87,7 +87,7 @@ public sealed class SameIdTests : IDisposable
         Assert.Contains("T-0002", File.ReadAllText(waiting));
         Assert.Equal("T-0002", CardRenumber.OldIdOf("T-0004"));
         Assert.Empty(CardIndex.Duplicates(DiskFileStore.Instance, CardIndex.Read(DiskFileStore.Instance, _boards)));
-        Assert.Throws<ArgumentException>(() => CardRenumber.ApplyOne(older, "T-0004"));
+        Assert.Throws<ArgumentException>(() => CardRenumber.ApplyOne(Darg.Core.Platform.Adapters.DiskFileStore.Instance, older, "T-0004"));
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class SameIdTests : IDisposable
         Put("Main", "T-0001", "real", "2026-11-01");
         var odd = Path.Combine(_boards, "Main", "items", "copy of the card.md");
         File.WriteAllText(odd, CardText("T-0001", "copy", "2026-11-03"));
-        var done = CardRenumber.ApplyOne(odd, "T-0009");
+        var done = CardRenumber.ApplyOne(Darg.Core.Platform.Adapters.DiskFileStore.Instance, odd, "T-0009");
         Assert.Equal(Path.Combine(_boards, "Main", "items", "T-0009 - copy.md"), done.File);
         Assert.False(File.Exists(odd));
     }

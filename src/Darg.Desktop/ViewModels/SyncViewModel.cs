@@ -72,7 +72,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
         State = project.LastSync is { } s
             ? $"{SyncLineViewModel.Words(s, false, now)} · last round ended {s.When.LocalDateTime:HH:mm}" + (s.Reason.Length > 0 && s.Kind != SyncKind.Synced ? $" · {s.Reason}" : "")
             : project.SyncRunning ? "syncing…"
-            : ProjectData.IsSynced(Folder) ? "No round has ended on this machine since Darg opened." : "This project's .darg isn't on its darg branch yet: Sync now puts it there.";
+            : DiskProjectData.IsSynced(Folder) ? "No round has ended on this machine since Darg opened." : "This project's .darg isn't on its darg branch yet: Sync now puts it there.";
         // the round after a settling has ended: say how it went in place of "Syncing it…"
         if (_settled is { } done && project.LastSync is { } last && last.When > done.At && !project.SyncRunning)
         {

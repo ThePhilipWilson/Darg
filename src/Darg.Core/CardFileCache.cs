@@ -63,27 +63,27 @@ public static class CardFileCache
         return cards;
     }
     sealed record Kept(DateTime Write, long Length, bool Trusted, object? Value);
-    static readonly ConcurrentDictionary<(Type, string), Kept> Derived = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IFileStore, ConcurrentDictionary<(Type, string), Kept>> DerivedByStore = new();
 
     /// <summary>What <paramref name="read"/> makes of one card file's text, read again only when the file's size or write
     /// time changed since (the same trust rule as <see cref="Read"/>): the open decision that every board pass looks up for
     /// each card in For Human Attention, say. A file that is gone gives the default. I/O errors are thrown.</summary>
-    public static T? Of<T>(string file, Func<string, T?> read)
+    public static T? Of<T>(IFileStore files, string file, Func<string, T?> read)
     {
-        var info = new FileInfo(file);
-        if (!info.Exists) { Derived.TryRemove((typeof(T), info.FullName), out _); return default; }
-        var key = (typeof(T), info.FullName);
-        var write = info.LastWriteTimeUtc;
-        var length = info.Length;
-        if (Derived.TryGetValue(key, out var k) && k.Trusted && k.Write == write && k.Length == length) return (T?)k.Value;
+        var derived = DerivedByStore.GetValue(files, _ => new());
+        var full = Path.GetFullPath(file);
+        var key = (typeof(T), full);
+        if (!files.Exists(full)) { derived.TryRemove(key, out _); return default; }
+        var (length, ticks) = files.Stamp(full);
+        var write = new DateTime(ticks, DateTimeKind.Utc);
+        if (derived.TryGetValue(key, out var k) && k.Trusted && k.Write == write && k.Length == length) return (T?)k.Value;
         var readAt = DateTime.UtcNow;
-        FileReads.Note("card", info.FullName);
+        FileReads.Note("card", full);
         Interlocked.Increment(ref _opened);
-        var value = read(File.ReadAllText(info.FullName));
-        Derived[key] = new Kept(write, length, readAt - write > Racy, value);
+        var value = read(files.ReadAllText(full));
+        derived[key] = new Kept(write, length, readAt - write > Racy, value);
         return value;
     }
-
     /// <summary>Forget everything read (the tests, between cases that rewrite a file within one timestamp tick).</summary>
-    public static void Clear() { lock (Stores) Stores.Clear(); Derived.Clear(); }
+    public static void Clear() { lock (Stores) Stores.Clear(); DerivedByStore.Clear(); }
 }

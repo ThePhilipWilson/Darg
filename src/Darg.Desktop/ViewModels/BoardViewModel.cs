@@ -1439,7 +1439,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (Folder is null) return null;
         // WOR-0323: every pass asks this for each attention card; the file is opened again only once it changed
-        try { return CardFileCache.Of(Path.GetFullPath(Path.Combine(Folder, "items", card.File)), t => CardDecision.Read(t) is { Valid: true } d ? d : null); }
+        try { return CardFileCache.Of(FileStore, Path.GetFullPath(Path.Combine(Folder, "items", card.File)), t => CardDecision.Read(t) is { Valid: true } d ? d : null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 

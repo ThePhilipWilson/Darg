@@ -26,7 +26,7 @@ public static class SettingsSync
     public static SyncRequest? Request(string instanceFolder, MachineMark? machine = null)
     {
         var folder = SyncedFolder.Path(instanceFolder);
-        if (SettingsRepo.Read(instanceFolder) is not { } c || !ProjectData.IsSynced(folder)) return null;
+        if (SettingsRepo.Read(instanceFolder) is not { } c || !DiskProjectData.IsSynced(folder)) return null;
         var head = CardTravel.Git(folder, "symbolic-ref", "--short", "HEAD");
         var branch = head.Code == 0 && head.Output.Trim() is { Length: > 0 } b ? b : "main";
         // the engine commits with git's own identity; a machine with none set still commits, as Connect does

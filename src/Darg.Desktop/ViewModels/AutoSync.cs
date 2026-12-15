@@ -217,7 +217,7 @@ public sealed class AutoSync : IDisposable
             t.Again = true;
             return null;
         }
-        if (!ProjectData.IsSynced(t.Folder)) return null; // not on its own branch (yet): nothing to sync
+        if (!DiskProjectData.IsSynced(t.Folder)) return null; // not on its own branch (yet): nothing to sync
         t.Running = true;
         t.Started++;
         try { t.Before?.Invoke(); }
@@ -265,7 +265,7 @@ public sealed class AutoSync : IDisposable
 
     /// <summary>Whether closing should wait on a push: some target is on its own branch (a file check, so the window's Closing
     /// can decide at once).</summary>
-    public bool MayPushOnClose() => !_disposed && _targets.Values.Any(t => !t.Gone && ProjectData.IsSynced(t.Folder));
+    public bool MayPushOnClose() => !_disposed && _targets.Values.Any(t => !t.Gone && DiskProjectData.IsSynced(t.Folder));
 
     /// <summary>Closing, or ⟳ Restart or Update (AUT-0005, the close Question): a round now for every target with something to
     /// go (uncommitted changes, commits its last round couldn't push, or a round running), which commits at once and then
@@ -274,7 +274,7 @@ public sealed class AutoSync : IDisposable
     public async Task<bool> PushBeforeClosing()
     {
         var by = Task.Delay(Times.CloseWait, _clock);
-        var targets = _targets.Values.Where(t => !t.Gone && ProjectData.IsSynced(t.Folder))
+        var targets = _targets.Values.Where(t => !t.Gone && DiskProjectData.IsSynced(t.Folder))
             .Select(t => (Target: t, Busy: t.Running || (t.State?.Ahead ?? 0) > 0)).ToList();
         if (_disposed || targets.Count == 0) return true;
         var look = Task.Run(() => targets.Where(x => x.Busy || ChangesIn(x.Target.Folder, true)).Select(x => x.Target).ToList());
@@ -378,7 +378,7 @@ public sealed class AutoSync : IDisposable
 
     void Watch(Target t)
     {
-        if (t.Watcher is not null || !Directory.Exists(t.Folder) || !ProjectData.IsSynced(t.Folder)) return;
+        if (t.Watcher is not null || !Directory.Exists(t.Folder) || !DiskProjectData.IsSynced(t.Folder)) return;
         try
         {
             var w = _files.Watch(t.Folder, subfolders: true);

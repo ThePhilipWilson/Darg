@@ -66,7 +66,7 @@ public sealed class CardRenumberTests : IDisposable
         Write(plan, "# Coins\n\n## Cards\n\n### WOR-0200: Count the coins\nCount them.\n**Blocked by:** none\n\n### WOR-0200: Polish the coins\nThe other machine's.\n");
         Git("branch", "wor-0200"); // never pushed
 
-        var r = CardRenumber.Apply(Scope, "WOR-0200", "WOR-0202", new DateTime(2026, 12, 2));
+        var r = CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0200", "WOR-0202", new DateTime(2026, 12, 2));
 
         // the card: new file name and heading, and a line saying what it was
         Assert.False(File.Exists(D("tasks/Main/items/WOR-0200 - Count the coins.md")));
@@ -117,7 +117,7 @@ public sealed class CardRenumberTests : IDisposable
         Git("branch", "wor-0200");
         Git("update-ref", "refs/remotes/origin/wor-0200", "wor-0200"); // a push left this
 
-        var r = CardRenumber.Apply(Scope, "WOR-0200", "WOR-0202");
+        var r = CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0200", "WOR-0202");
 
         Assert.Equal("wor-0200", r.BranchKept);
         Assert.Null(r.BranchRenamed);
@@ -133,7 +133,7 @@ public sealed class CardRenumberTests : IDisposable
         Write(D("tasks/Main/items/WOR-0200 - Count the coins.md"), Card.Replace("Count them.", "Branch: feature-coins\n\nCount them."));
         Git("branch", "wor-0200");
 
-        var r = CardRenumber.Apply(Scope, "WOR-0200", "WOR-0202");
+        var r = CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0200", "WOR-0202");
 
         Assert.Null(r.BranchRenamed);
         Assert.Null(r.BranchKept);
@@ -146,8 +146,8 @@ public sealed class CardRenumberTests : IDisposable
         Write(D("tasks/Main/items/WOR-0200 - Count the coins.md"), Card);
         Write(D("tasks/Main/items/WOR-0202 - Taken.md"), "# WOR-0202: Taken\n");
 
-        Assert.Throws<ArgumentException>(() => CardRenumber.Apply(Scope, "WOR-0999", "WOR-0300"));
-        Assert.Throws<ArgumentException>(() => CardRenumber.Apply(Scope, "WOR-0200", "WOR-0202"));
+        Assert.Throws<ArgumentException>(() => CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0999", "WOR-0300"));
+        Assert.Throws<ArgumentException>(() => CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0200", "WOR-0202"));
         Assert.Equal(Card, File.ReadAllText(D("tasks/Main/items/WOR-0200 - Count the coins.md")));
     }
 
@@ -179,8 +179,8 @@ public sealed class CardRenumberTests : IDisposable
         watch.Read("f", columns, [At("REN-0001", "For Human Attention"), At("REN-0002", "Done")]);
         Write(D("tasks/Main/items/REN-0001 - t.md"), "# REN-0001: t\n");
         Write(D("tasks/Main/items/REN-0002 - u.md"), "# REN-0002: u\n");
-        CardRenumber.Apply(Scope, "REN-0001", "REN-0011");
-        CardRenumber.Apply(Scope, "REN-0002", "REN-0012");
+        CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "REN-0001", "REN-0011");
+        CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "REN-0002", "REN-0012");
 
         var moves = watch.Read("f", columns, [At("REN-0011", "For Human Attention"), At("REN-0012", "Done")]);
 

@@ -58,7 +58,7 @@ public partial class BoardViewModel
         if (SameIdOf(cardFile) is not { } same) return "No other card has this one's id any more.";
         if (!same.IsNewest(cardFile)) return $"The newer {same.Id} is \"{same.Newest.Card.Title}\" on {same.Newest.Board}: renumber that one.";
         CardRenumbered done;
-        try { done = CardRenumber.ApplyOne(cardFile, CardRenumber.NextFree(FileStore, cardFile, same.Id)); }
+        try { done = CardRenumber.ApplyOne(FileStore, cardFile, CardRenumber.NextFree(FileStore, cardFile, same.Id)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return $"Couldn't renumber {same.Id}: {e.Message}"; }
         Root._notice = $"{done.From} renumbered to {done.To}: \"{done.Title}\" had the same id as \"{same.Cards[0].Card.Title}\" on {same.Cards[0].Board}";
         ReloadAll();

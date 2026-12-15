@@ -138,7 +138,7 @@ public sealed class NextIdTests : IDisposable
         var boards = Directory.CreateDirectory(Path.Combine(darg, "tasks")).FullName;
         var main = MakeBoard("Main", "WOR", nextId: 4, boards);
         var before = File.ReadAllText(Path.Combine(main, "board.json"));
-        Assert.True(BoardStore.InSyncedDarg(main));
+        Assert.True(BoardStore.InSyncedDarg(Darg.Core.Platform.Adapters.DiskFileStore.Instance, main));
 
         Card(main, ".deleted", "WOR-0006", "Deleted");
         Assert.Equal("WOR-0007", BoardStore.Create(DiskFileStore.Instance, main, "First").Id);
@@ -158,7 +158,7 @@ public sealed class NextIdTests : IDisposable
     {
         var boards = Directory.CreateDirectory(Path.Combine(_temp, "repo", ".darg", "tasks")).FullName;
         var main = MakeBoard("Main", "WOR", nextId: 4, boards);
-        Assert.False(BoardStore.InSyncedDarg(main));
+        Assert.False(BoardStore.InSyncedDarg(Darg.Core.Platform.Adapters.DiskFileStore.Instance, main));
         BoardStore.Create(DiskFileStore.Instance, main, "First");
         Assert.Equal(5, NextIdIn(main));
     }
