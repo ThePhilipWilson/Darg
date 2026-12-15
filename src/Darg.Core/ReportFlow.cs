@@ -48,22 +48,22 @@ public static class ReportFlow
 
     /// <summary>A card has entered the QA column: its QA report, unless an agent is at work on it (it writes its own as
     /// its last step) or one was written in the last two minutes. Returns the file written, or null.</summary>
-    public static string? EnteredQa(string reports, Card card, string cardFile, string repo, DateTime now, string? agentPurpose) =>
-        agentPurpose is not null ? null : DecisionReport.Write(reports, card, cardFile, repo, now, QaWithin);
+    public static string? EnteredQa(IFileStore files, string reports, Card card, string cardFile, string repo, DateTime now, string? agentPurpose) =>
+        agentPurpose is not null ? null : DecisionReport.Write(files, reports, card, cardFile, repo, now, QaWithin);
 
     /// <summary>A card has landed in the attention column (WOR-0092): its decision report, whoever moved it, unless one
     /// was written in the last two minutes.</summary>
-    public static string? EnteredAttention(string reports, Card card, string cardFile, string repo, DateTime now) =>
-        DecisionReport.Write(reports, card, cardFile, repo, now, QaWithin);
+    public static string? EnteredAttention(IFileStore files, string reports, Card card, string cardFile, string repo, DateTime now) =>
+        DecisionReport.Write(files, reports, card, cardFile, repo, now, QaWithin);
 
     /// <summary>A card has reached done: its QA reports go to <c>reports/archive/</c>, and a done report is written
     /// unless a card agent still at work will write its own (a QA agent writes none, so Darg writes it then too).
     /// Returns the QA reports archived and the done report written (or null).</summary>
     /// <param name="docs">The project's docs folder, so the done report links the docs the card's commits wrote (WOR-0298).</param>
-    public static (List<AgentReport> Archived, string? Done) EnteredDone(string reports, Card card, string cardFile, string repo, DateTime now, string? agentPurpose, string? docs = null)
+    public static (List<AgentReport> Archived, string? Done) EnteredDone(IFileStore files, string reports, Card card, string cardFile, string repo, DateTime now, string? agentPurpose, string? docs = null)
     {
-        var archived = DecisionReport.Archive(reports, card.Id);
+        var archived = DecisionReport.Archive(files, reports, card.Id);
         if (agentPurpose is not null && agentPurpose != AgentPurposes.Qa) return (archived, null);
-        return (archived, DecisionReport.WriteDone(reports, card, cardFile, repo, now, archived, DoneWithin, docs));
+        return (archived, DecisionReport.WriteDone(files, reports, card, cardFile, repo, now, archived, DoneWithin, docs));
     }
 }

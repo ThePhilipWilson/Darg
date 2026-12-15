@@ -85,7 +85,8 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
         var folder = Folder;
         var id = project.Config.Id;
         var here = project.Services.Machine;
-        Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(folder, c, here)).ToList(), History: SyncHistory.Read(id, project.Services.InstanceFolder)))
+        var files = project.Files;
+        Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(files, folder, c, here)).ToList(), History: SyncHistory.Read(id, project.Services.InstanceFolder)))
             .ContinueWith(t => project.Ui.Post(() =>
             {
                 if (at != _reading) return;
@@ -212,7 +213,7 @@ public sealed record SyncConflictRow(string Path, string Thing, string What, str
     static string Cap(string s) => s.Length > 0 ? char.ToUpperInvariant(s[0]) + s[1..] : s;
 
     /// <summary>A recorded conflict read for the panel (off the UI thread): the thing it is, its versions and their diff.</summary>
-    public static SyncConflictRow Read(string root, SyncConflict c, MachineMark here)
+    public static SyncConflictRow Read(IFileStore files, string root, SyncConflict c, MachineMark here)
     {
         string Who(MachineMark? m) => m is null ? "another machine" : Machines.Label(m, here);
         var (theirs, mine) = SyncConflicts.Versions(root, c);
@@ -231,7 +232,7 @@ public sealed record SyncConflictRow(string Path, string Thing, string What, str
             _ => $"{Cap(right)}'s changed version is in the file",
         };
         var lines = LineDiff.Rows(theirs, mine).Select(SyncDiffLine.From).ToList();
-        return new SyncConflictRow(c.Path, SyncConflicts.Describe(root, c), what,
+        return new SyncConflictRow(c.Path, SyncConflicts.Describe(files, root, c), what,
             c.When.LocalDateTime.ToString("d MMM HH:mm", CultureInfo.InvariantCulture), where, left, right, theirs, mine, lines);
     }
 }

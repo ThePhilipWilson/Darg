@@ -43,9 +43,9 @@ public sealed class ReportFlowTests : IDisposable
     ColumnWatch.Moves Look(string? agent = null)
     {
         var moves = _watch.Read(_board, BoardStore.Load(DiskFileStore.Instance, _board));
-        foreach (var c in moves.Attention) ReportFlow.EnteredAttention(_reports, c, FileOf(c), "", _now);
-        foreach (var c in moves.Qa) ReportFlow.EnteredQa(_reports, c, FileOf(c), "", _now, agent);
-        foreach (var c in moves.Done) ReportFlow.EnteredDone(_reports, c, FileOf(c), "", _now, agent);
+        foreach (var c in moves.Attention) ReportFlow.EnteredAttention(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _reports, c, FileOf(c), "", _now);
+        foreach (var c in moves.Qa) ReportFlow.EnteredQa(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _reports, c, FileOf(c), "", _now, agent);
+        foreach (var c in moves.Done) ReportFlow.EnteredDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _reports, c, FileOf(c), "", _now, agent);
         return moves;
     }
 

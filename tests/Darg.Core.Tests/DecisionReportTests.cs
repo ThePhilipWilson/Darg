@@ -63,12 +63,12 @@ public class DecisionReportTests
             File.WriteAllText(card, CardText);
             var reports = Path.Combine(dir, "reports");
             var now = new DateTime(2026, 11, 17, 11, 0, 0);
-            var file = DecisionReport.Write(reports, C, card, "", now, TimeSpan.FromMinutes(2));
+            var file = DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now, TimeSpan.FromMinutes(2));
             Assert.NotNull(file);
             Assert.EndsWith("20261117-1100-WOR-0200-qa.md", file);
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
             // landing again straight away makes no second one
-            Assert.Null(DecisionReport.Write(reports, C, card, "", now.AddSeconds(30), TimeSpan.FromMinutes(2)));
+            Assert.Null(DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now.AddSeconds(30), TimeSpan.FromMinutes(2)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
 
             DecisionReport.Settle(file!, DecisionReport.SentBack, "Wrong colour");
@@ -93,18 +93,18 @@ public class DecisionReportTests
             var reports = Path.Combine(dir, "reports");
             var enteredQa = new DateTime(2026, 11, 17, 11, 0, 0);
             // into QA: a QA report; again straight away: none
-            Assert.NotNull(DecisionReport.Write(reports, C, card, "", enteredQa, TimeSpan.FromMinutes(2)));
+            Assert.NotNull(DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", enteredQa, TimeSpan.FromMinutes(2)));
             var qa = ReportStore.List(reports, DiskFileStore.Instance).Single();
             File.WriteAllText(qa.File, File.ReadAllText(qa.File).Replace("## Changed\n\n", "## Changed\n\nEdited X.\n\n").Replace("\r\n", "\n"));
 
             var done = enteredQa.AddMinutes(30);
-            var archived = DecisionReport.Archive(reports, C.Id);
+            var archived = DecisionReport.Archive(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C.Id);
             Assert.Single(archived);
             Assert.Empty(ReportStore.List(reports, DiskFileStore.Instance));                         // gone from the list...
             Assert.True(File.Exists(Path.Combine(reports, "archive", "20261117-1100-WOR-0200-qa.md"))); // ...but kept
             Assert.Equal("approved", ReportStore.Parse(File.ReadAllText(archived[0].File), archived[0].File, DiskFileStore.Instance).Decision);
 
-            var file = DecisionReport.WriteDone(reports, C, card, "", done, archived, TimeSpan.FromMinutes(10));
+            var file = DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", done, archived, TimeSpan.FromMinutes(10));
             Assert.NotNull(file);
             var r = ReportStore.List(reports, DiskFileStore.Instance).Single();
             Assert.Equal(ReportKind.Finished, r.Kind);
@@ -113,7 +113,7 @@ public class DecisionReportTests
             Assert.Contains("Edited X.", DecisionReport.Section(File.ReadAllText(file!), "Done"));
             Assert.Contains("Make it do the thing.", DecisionReport.Section(File.ReadAllText(file!), "Asked"));
             // an agent's (or an earlier) done report since the QA one means no second
-            Assert.Null(DecisionReport.WriteDone(reports, C, card, "", done.AddMinutes(5), archived, TimeSpan.FromMinutes(10)));
+            Assert.Null(DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", done.AddMinutes(5), archived, TimeSpan.FromMinutes(10)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
         }
         finally { Directory.Delete(dir, true); }
@@ -129,15 +129,15 @@ public class DecisionReportTests
             var card = Path.Combine(dir, "card.md");
             File.WriteAllText(card, CardText);
             var reports = Path.Combine(dir, "reports");
-            DecisionReport.Write(reports, C, card, "", new DateTime(2026, 11, 17, 11, 0, 0), TimeSpan.FromMinutes(2));
+            DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", new DateTime(2026, 11, 17, 11, 0, 0), TimeSpan.FromMinutes(2));
             var now = new DateTime(2026, 11, 17, 12, 0, 0);
-            var (archived, written) = DecisionReport.CleanUp(reports, [(C, card)], _ => "", now);
+            var (archived, written) = DecisionReport.CleanUp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, [(C, card)], _ => "", now);
             Assert.Equal((1, 1), (archived, written));
             Assert.Equal(ReportKind.Finished, ReportStore.List(reports, DiskFileStore.Instance).Single().Kind);
-            Assert.Equal((0, 0), DecisionReport.CleanUp(reports, [(C, card)], _ => "", now.AddMinutes(1)));
+            Assert.Equal((0, 0), DecisionReport.CleanUp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, [(C, card)], _ => "", now.AddMinutes(1)));
             // a done card that never had a QA report is left alone
             var other = new Card("WOR-0999", "Old", "Done", "", "Task", [], "x.md", "");
-            Assert.Equal((0, 0), DecisionReport.CleanUp(reports, [(other, card)], _ => "", now));
+            Assert.Equal((0, 0), DecisionReport.CleanUp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, [(other, card)], _ => "", now));
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -157,12 +157,12 @@ public class DecisionReportTests
             Directory.CreateDirectory(reports);
             File.WriteAllText(Path.Combine(reports, "20261117-1159-WOR-0200.md"),
                 "---\ncard: WOR-0200\ntitle: t\ndate: 2026-11-17 11:59\nread: false\n---\n\n## Asked\n\nx\n\n## Done\n\ny\n\n## Left\n\nNone\n");
-            Assert.Null(DecisionReport.WriteDone(reports, C, card, "", now, [], TimeSpan.FromMinutes(10)));
+            Assert.Null(DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now, [], TimeSpan.FromMinutes(10)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
 
             // Approve in Reports settles by the old path after the card's move already archived it
-            var qa = DecisionReport.Write(reports, C, card, "", now.AddHours(1), TimeSpan.FromMinutes(2))!;
-            DecisionReport.Archive(reports, C.Id);
+            var qa = DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now.AddHours(1), TimeSpan.FromMinutes(2))!;
+            DecisionReport.Archive(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C.Id);
             DecisionReport.Settle(qa, DecisionReport.Approved, "ok");
             Assert.Contains("Notes: ok", File.ReadAllText(Path.Combine(reports, "archive", Path.GetFileName(qa))));
         }
@@ -215,7 +215,7 @@ public class DecisionReportTests
             var card = Path.Combine(dir, "card.md");
             File.WriteAllText(card, CardText);
             var reports = Path.Combine(dir, "reports");
-            var file = DecisionReport.WriteDone(reports, C, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
+            var file = DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
             var done = DecisionReport.Section(File.ReadAllText(file!), "Done");
             Assert.Contains("[docs/agent cost.md](docs/agent%20cost.md)", done);
             Assert.Contains("[docs/design/plan.md](docs/design/plan.md)", done);
@@ -226,7 +226,7 @@ public class DecisionReportTests
 
             // a card whose commits wrote no docs: just the commits, as before
             var other = C with { Id = "WOR-0201" };
-            var otherFile = DecisionReport.WriteDone(reports, other, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
+            var otherFile = DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, other, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
             var otherDone = DecisionReport.Section(File.ReadAllText(otherFile!), "Done");
             Assert.DoesNotContain("Docs", otherDone);
             Assert.Equal(DecisionReport.BuildDone(other, CardText, DecisionReport.CommitsFor(repo, other.Id), repo, null, new DateTime(2026, 12, 5, 10, 0, 0)),

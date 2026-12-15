@@ -61,7 +61,7 @@ public class SyncPanelCoreTests : IDisposable
     {
         var path = "tasks/Main/items/WOR-0201 - Rename the wall.md";
         var c = Clash(path, "# WOR-0201: Rename the wall\n\nmine\n", "# WOR-0201: Rename the wall\n\ntheirs\n");
-        Assert.Equal("card WOR-0201 Rename the wall", SyncConflicts.Describe(Root, c));
+        Assert.Equal("card WOR-0201 Rename the wall", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, c));
         var (theirs, mine) = SyncConflicts.Versions(Root, c);
         Assert.Contains("theirs", theirs);
         Assert.Contains("mine", mine);
@@ -71,23 +71,23 @@ public class SyncPanelCoreTests : IDisposable
     public void A_card_with_no_heading_is_named_from_its_file()
     {
         var c = Clash("tasks/Main/items/WOR-0202 - Odd one.md", "x", "y");
-        Assert.Equal("card WOR-0202 Odd one", SyncConflicts.Describe(Root, c));
+        Assert.Equal("card WOR-0202 Odd one", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, c));
     }
 
     [Fact]
     public void A_note_report_and_board_are_named_as_what_they_are()
     {
         var note = Clash("notes/20261201-101010-ab12.md", "---\ncolumn: Loose\n---\nGroceries\nmilk\n", "---\ncolumn: Loose\n---\nGroceries\neggs\n");
-        Assert.Equal("note Groceries", SyncConflicts.Describe(Root, note));
+        Assert.Equal("note Groceries", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, note));
 
         var report = Clash("reports/20261201-1010-WOR-0201.md", "---\ncard: WOR-0201\ntitle: Rename the wall\n---\nmine", "---\ncard: WOR-0201\ntitle: Rename the wall\n---\ntheirs");
-        Assert.Equal("report on WOR-0201 Rename the wall", SyncConflicts.Describe(Root, report));
+        Assert.Equal("report on WOR-0201 Rename the wall", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, report));
 
         var board = Clash("tasks/Main/board.json", "{\"a\":1}", "{\"a\":2}");
-        Assert.Equal("board Main's columns", SyncConflicts.Describe(Root, board));
+        Assert.Equal("board Main's columns", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, board));
 
         var other = Clash("misc/thing.txt", "a", "b");
-        Assert.Equal("misc/thing.txt", SyncConflicts.Describe(Root, other));
+        Assert.Equal("misc/thing.txt", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, other));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class SyncPanelCoreTests : IDisposable
         var (theirs, mine) = SyncConflicts.Versions(Root, mineGone);
         Assert.Contains("theirs", theirs);
         Assert.Null(mine);
-        Assert.Equal("card WOR-0203 Gone", SyncConflicts.Describe(Root, mineGone));
+        Assert.Equal("card WOR-0203 Gone", SyncConflicts.Describe(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Root, mineGone));
         SyncConflicts.Settle(Root, path, SyncKeep.Theirs);
 
         var theirsGone = Clash(path, "# WOR-0203: Gone\n\nmine\n", null);

@@ -1176,7 +1176,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Board.NeedsAttention = (card, file) =>
             {
                 var folder = Reports!.Folder; var repo = CardFolder(card);
-                InBackground(() => ReportFlow.EnteredAttention(folder, card, file, repo, DateTime.Now));
+                InBackground(() => ReportFlow.EnteredAttention(Files, folder, card, file, repo, DateTime.Now));
                 DecisionOnLanding(card, file);
             };
             // WOR-0124: a card in For Human Attention waits on a decision. Once the turn of the agent that moved it has
@@ -1299,13 +1299,13 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             {
                 QaAfterRework(card, file);
                 var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card);
-                InBackground(() => ReportFlow.EnteredQa(folder, card, file, repo, DateTime.Now, agent));
+                InBackground(() => ReportFlow.EnteredQa(Files, folder, card, file, repo, DateTime.Now, agent));
             };
             Board.EnteredDone = (card, file) =>
             {
                 var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card); var docs = Config.Docs;
                 // then (WOR-0131) the card's agents close and go: settled ones now, ones mid-turn once their turn ends well
-                InBackground(() => ReportFlow.EnteredDone(folder, card, file, repo, DateTime.Now, agent, docs))
+                InBackground(() => ReportFlow.EnteredDone(Files, folder, card, file, repo, DateTime.Now, agent, docs))
                     .ContinueWith(_ => Ui.Post(() => Agents.CardFinished(card.Id)), TaskScheduler.Default);
             };
             Board.ReportFor = id => Reports!.LatestFor(id);
@@ -1313,7 +1313,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Reports!.ApproveCard = Board.Approve;
             Reports.CleanUpDone = () =>
             {
-                var (archived, written) = DecisionReport.CleanUp(Reports.Folder, Board.DoneCards(), CardFolder, DateTime.Now, Config.Docs);
+                var (archived, written) = DecisionReport.CleanUp(Files, Reports.Folder, Board.DoneCards(), CardFolder, DateTime.Now, Config.Docs);
                 // and the agents left on done cards close and go (WOR-0131), after their reports are in
                 var forgotten = Agents.ClearDoneCards(Board.DoneCards(completedToo: true).Select(d => d.Card.Id));
                 return archived == 0 && written == 0 && forgotten == 0 ? "Nothing to clean up: no done card has a QA report left in the list, a missing done report or an agent."

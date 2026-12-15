@@ -230,7 +230,7 @@ public static class SyncConflicts
     /// SYN-0001 round the coins" (from its heading, else its file name), "note Groceries" (its first line), "report on
     /// AUT-0002 …" (its title), "board Main's columns", "the notes wall's columns", "saved agent …", "conflict record", else
     /// the path. Read from the file, or its <c>.mine</c> copy when the file is gone.</summary>
-    public static string Describe(string root, SyncConflict c)
+    public static string Describe(IFileStore files, string root, SyncConflict c)
     {
         var path = c.Path;
         var seg = path.Split('/');
@@ -252,7 +252,7 @@ public static class SyncConflicts
                     ? note.Text.Split('\n').Select(l => l.Trim().TrimStart('#').Trim()).FirstOrDefault(l => l.Length > 0) : null;
                 return $"note {Cut(first ?? Path.GetFileNameWithoutExtension(name))}";
             case "reports" when name.EndsWith(".md", StringComparison.OrdinalIgnoreCase):
-                if (Text() is { } rt && ReportStore.Parse(rt, name, DiskFileStore.Instance) is { } r)
+                if (Text() is { } rt && ReportStore.Parse(rt, name, files) is { } r)
                     return r.Card.Length > 0 && !r.Title.StartsWith(r.Card, StringComparison.OrdinalIgnoreCase) ? $"report on {r.Card} {r.Title}" : $"report {r.Title}";
                 return $"report {Path.GetFileNameWithoutExtension(name)}";
             case "agents" or "chats" when seg.Length >= 2:

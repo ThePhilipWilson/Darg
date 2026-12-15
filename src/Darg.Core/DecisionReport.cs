@@ -146,9 +146,9 @@ public static partial class DecisionReport
 
     /// <summary>Write the report for a card that has just reached the attention column; returns its file, or null when
     /// a QA report for it is that fresh already (an agent's own, or the last call).</summary>
-    public static string? Write(string folder, Card card, string cardFile, string repo, DateTime now, TimeSpan within)
+    public static string? Write(IFileStore files, string folder, Card card, string cardFile, string repo, DateTime now, TimeSpan within)
     {
-        var existing = ReportStore.List(folder, DiskFileStore.Instance).Where(r => r.Card == card.Id).ToList();
+        var existing = ReportStore.List(folder, files).Where(r => r.Card == card.Id).ToList();
         if (Recent(existing, card.Id, within, now) is not null) return null;
         string text;
         try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
@@ -166,10 +166,10 @@ public static partial class DecisionReport
     /// <summary>A card has reached the done column (WOR-0102): each of its QA reports (pending or not) goes to
     /// <c>archive/</c> beside the reports, marked approved if nobody settled it, so history survives and the list
     /// shows only what is open. Returns the reports as they were archived (their text carried into the done report).</summary>
-    public static List<AgentReport> Archive(string folder, string card)
+    public static List<AgentReport> Archive(IFileStore files, string folder, string card)
     {
         var moved = new List<AgentReport>();
-        foreach (var r in ReportStore.List(folder, DiskFileStore.Instance).Where(r => r.Card == card && r.Qa))
+        foreach (var r in ReportStore.List(folder, files).Where(r => r.Card == card && r.Qa))
         {
             try
             {
@@ -191,12 +191,12 @@ public static partial class DecisionReport
     /// of an agent's own, from the QA reports just archived (their Changed and Checked carried over) or else the card
     /// and the commits naming it. Returns its file, or null when the card already has one: a card agent writes its own as
     /// its last step, so a finished report dated since the newest archived QA report (else within <paramref name="within"/>) stands.</summary>
-    public static string? WriteDone(string folder, Card card, string cardFile, string repo, DateTime now, IReadOnlyList<AgentReport> archived, TimeSpan within, string? docs = null)
+    public static string? WriteDone(IFileStore files, string folder, Card card, string cardFile, string repo, DateTime now, IReadOnlyList<AgentReport> archived, TimeSpan within, string? docs = null)
     {
         var since = archived.Select(r => DateTime.TryParse(r.Date, out var d) ? d : (DateTime?)null).Where(d => d is not null).DefaultIfEmpty(null).Max();
         bool Counts(AgentReport r) => r.Card == card.Id && r.Kind == ReportKind.Finished
             && DateTime.TryParse(r.Date, out var d) && (since is { } s ? d >= s - TimeSpan.FromMinutes(1) : now - d <= within && now >= d - TimeSpan.FromMinutes(1));
-        if (ReportStore.List(folder, DiskFileStore.Instance).Any(Counts)) return null;
+        if (ReportStore.List(folder, files).Any(Counts)) return null;
         string text;
         try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
         var qa = archived.OrderByDescending(r => r.Date, StringComparer.Ordinal).FirstOrDefault();
@@ -211,17 +211,17 @@ public static partial class DecisionReport
     /// <summary>Clean up (WOR-0112): for every done card that has a QA report, in the list or already archived, archive
     /// what is still in the list and make sure a done report exists (written from the QA report when none does).
     /// Returns how many QA reports were archived and how many done reports written.</summary>
-    public static (int Archived, int Written) CleanUp(string folder, IEnumerable<(Card Card, string File)> doneCards, Func<Card, string> repoFor, DateTime now, string? docs = null)
+    public static (int Archived, int Written) CleanUp(IFileStore files, string folder, IEnumerable<(Card Card, string File)> doneCards, Func<Card, string> repoFor, DateTime now, string? docs = null)
     {
         int archived = 0, written = 0;
-        var inArchive = Directory.Exists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder), DiskFileStore.Instance).Where(r => r.Qa).ToList() : [];
+        var inArchive = Directory.Exists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder), files).Where(r => r.Qa).ToList() : [];
         foreach (var (card, file) in doneCards)
         {
-            var moved = Archive(folder, card.Id);
+            var moved = Archive(files, folder, card.Id);
             var before = inArchive.Where(r => r.Card == card.Id).ToList();
             if (moved.Count == 0 && before.Count == 0) continue; // never had a QA report: nothing to tidy
             archived += moved.Count;
-            if (WriteDone(folder, card, file, repoFor(card), now, [.. moved, .. before], TimeSpan.MaxValue, docs) is not null) written++;
+            if (WriteDone(files, folder, card, file, repoFor(card), now, [.. moved, .. before], TimeSpan.MaxValue, docs) is not null) written++;
         }
         return (archived, written);
     }
