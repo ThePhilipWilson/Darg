@@ -10,10 +10,7 @@ public class FileStoreCompositionTests
     static readonly string[] Allowed = ["DiskFileStore.cs", "DiskProjectData.cs", "Program.cs", "App.axaml.cs"];
 
     /// <summary>Files that still default to the disk; take each out as its store is made to require the file store.</summary>
-    static readonly string[] StillToMove =
-    [
-        "DecisionReport.cs", "SyncConflicts.cs",
-    ];
+    static readonly string[] StillToMove = [];
 
     static Dictionary<string, int> Naming()
     {
