@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darg.Core;
 
@@ -51,10 +51,9 @@ public partial class MainViewModel
     readonly IFileWatch _files = DiskFileWatch.Instance;
 
     /// <summary>Takes a watch out and lets it go, in a method of its own so each one is disposed once, not as the loop carries on.</summary>
-    void Unwatch(string id, SettingsWatch w)
+    void Unwatch(string id)
     {
-        _settingsWatch.Remove(id);
-        w.Dispose();
+        if (_settingsWatch.Remove(id, out var gone)) gone.Dispose();
     }
 
     void WatchSettings()
@@ -63,7 +62,7 @@ public partial class MainViewModel
         foreach (var (id, w) in _settingsWatch.ToList())
             // one set up before its .darg existed is made again, so a folder Darg's first save made is watched from then on
             if (w.Watcher is null || !want.Any(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Path, w.Path, StringComparison.OrdinalIgnoreCase)))
-                Unwatch(id, w);
+                Unwatch(id);
         foreach (var (id, path) in want)
         {
             if (_settingsWatch.ContainsKey(id)) continue;
