@@ -26,7 +26,7 @@ public static class DargSync
     /// <param name="holdConversations">Leave agents' conversation copies written in the last
     /// <see cref="SyncRound.ConversationQuiet"/> out of the commit (WOR-0343): Auto-sync's own rounds do; Sync now, closing
     /// and the leaving check commit everything.</param>
-    public static DargSyncResult Round(string repo, string? account = null, bool markedPrivate = false,
+    public static DargSyncResult Round(IFileStore files, string repo, string? account = null, bool markedPrivate = false,
         MachineMark? machine = null, Func<SyncRequest, SyncRequest>? with = null, bool holdConversations = false)
     {
         var folder = Path.Combine(repo, ProjectData.FolderName);
@@ -36,7 +36,7 @@ public static class DargSync
         var request = new SyncRequest(folder, DargRemote.Branch, target.Remote, machine, account)
         {
             // MER-0007: between fetch and merge, cards both machines numbered are renumbered here, references and all
-            Clashes = theirs => BoardSync.BeforeMerge(folder, theirs, RenumberScope.ForRepo(repo), machine ?? Machines.This()),
+            Clashes = theirs => BoardSync.BeforeMerge(files, folder, theirs, RenumberScope.ForRepo(repo), machine ?? Machines.This()),
             HoldConversations = holdConversations ? SyncRound.ConversationQuiet : null,
             RemoteUrl = target.Url, // read with the remotes, so the round doesn't ask git again (WOR-0374)
         };

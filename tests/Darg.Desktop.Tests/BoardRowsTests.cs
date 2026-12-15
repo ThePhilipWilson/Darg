@@ -28,8 +28,8 @@ public class BoardRowsTests
         using var app = DargApp.Make();
         foreach (var name in new[] { "Android", "Site" })
         {
-            var folder = BoardStore.CreateBoard(app.Boards, name, DargApp.Columns, name[..1]);
-            for (var i = 0; i < 12; i++) BoardStore.Create(folder, $"{name} card {i}");
+            var folder = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, name, DargApp.Columns, name[..1]);
+            for (var i = 0; i < 12; i++) BoardStore.Create(DiskFileStore.Instance, folder, $"{name} card {i}");
         }
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
@@ -58,7 +58,7 @@ public class BoardRowsTests
         top.MouseUp(at + new Point(0, 200), MouseButton.Left);
         Settle();
         Assert.Equal(before + 200, main.RowHeight, 1);
-        Assert.Equal(before + 200, BoardRowHeights.Load("proj")["Main"], 1);
+        Assert.Equal(before + 200, BoardRowHeights.Load(DiskFileStore.Instance, "proj")["Main"], 1);
         Assert.All(board.Rows.Skip(1), r => Assert.True(r.RowHeight >= BoardRowHeights.FitMin));
 
         // now taller than the screen: the rows scroll
@@ -83,7 +83,7 @@ public class BoardRowsTests
         // a double-click on the divider shares the height again (the headless pointer never counts a second click, so its command)
         board.Rows[0].ResetRowHeightCommand.Execute(null);
         Settle();
-        Assert.False(BoardRowHeights.Load("proj").ContainsKey("Main"));
+        Assert.False(BoardRowHeights.Load(DiskFileStore.Instance, "proj").ContainsKey("Main"));
         Assert.Equal(board.Rows[0].RowHeight, board.Rows[1].RowHeight, 1);
     }
 }

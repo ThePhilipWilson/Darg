@@ -55,10 +55,10 @@ public sealed class TicketTitleTests : IDisposable
     public async Task Retitling_a_short_note_keeps_its_words_at_the_top_of_the_description()
     {
         var board = Board();
-        var card = BoardStore.Create(board, "fix write it down text being white on postits", "From a note on the wall (n1).");
-        var saved = await TicketTitle.Retitle(board, card.Id, card.Title, card.Title, _ => Task.FromResult<string?>("white text on post-its"));
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "fix write it down text being white on postits", "From a note on the wall (n1).");
+        var saved = await TicketTitle.Retitle(DiskFileStore.Instance, board, card.Id, card.Title, card.Title, _ => Task.FromResult<string?>("white text on post-its"));
         Assert.NotNull(saved);
-        var back = BoardStore.ReadCards(board).Single();
+        var back = BoardStore.ReadCards(DiskFileStore.Instance, board).Single();
         Assert.Equal("white text on post-its", back.Title);
         Assert.Equal("fix write it down text being white on postits\n\nFrom a note on the wall (n1).", back.Description);
         Assert.Equal("T-0001 - white text on post-its.md", back.File);
@@ -68,9 +68,9 @@ public sealed class TicketTitleTests : IDisposable
     public async Task Retitling_a_cut_title_leaves_the_description_which_has_the_whole_line()
     {
         var board = Board();
-        var card = BoardStore.Create(board, "not particularly easy to create new boards, would really like a Smart…", "the whole line\n\nFrom a note on the wall (n1).");
-        await TicketTitle.Retitle(board, card.Id, card.Title, "x", _ => Task.FromResult<string?>("smart generate boards"));
-        var back = BoardStore.ReadCards(board).Single();
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "not particularly easy to create new boards, would really like a Smart…", "the whole line\n\nFrom a note on the wall (n1).");
+        await TicketTitle.Retitle(DiskFileStore.Instance, board, card.Id, card.Title, "x", _ => Task.FromResult<string?>("smart generate boards"));
+        var back = BoardStore.ReadCards(DiskFileStore.Instance, board).Single();
         Assert.Equal("smart generate boards", back.Title);
         Assert.Equal("the whole line\n\nFrom a note on the wall (n1).", back.Description);
     }
@@ -79,13 +79,13 @@ public sealed class TicketTitleTests : IDisposable
     public async Task A_card_renamed_meanwhile_or_no_title_back_is_left_alone()
     {
         var board = Board();
-        var card = BoardStore.Create(board, "fix logo aliasing", "d");
-        BoardStore.Update(board, card.Id, title: "logo edges are jagged");
-        Assert.Null(await TicketTitle.Retitle(board, card.Id, "fix logo aliasing", "fix logo aliasing", _ => Task.FromResult<string?>("logo aliasing")));
-        Assert.Null(await TicketTitle.Retitle(board, card.Id, "logo edges are jagged", "x", _ => Task.FromResult<string?>(null)));
-        Assert.Null(await TicketTitle.Retitle(board, "T-0099", "x", "x", _ => Task.FromResult<string?>("y")));
-        Assert.Null(await TicketTitle.Retitle(board, card.Id, "logo edges are jagged", "x", _ => throw new IOException("gone")));
-        Assert.Equal("logo edges are jagged", BoardStore.ReadCards(board).Single().Title);
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "fix logo aliasing", "d");
+        BoardStore.Update(DiskFileStore.Instance, board, card.Id, title: "logo edges are jagged");
+        Assert.Null(await TicketTitle.Retitle(DiskFileStore.Instance, board, card.Id, "fix logo aliasing", "fix logo aliasing", _ => Task.FromResult<string?>("logo aliasing")));
+        Assert.Null(await TicketTitle.Retitle(DiskFileStore.Instance, board, card.Id, "logo edges are jagged", "x", _ => Task.FromResult<string?>(null)));
+        Assert.Null(await TicketTitle.Retitle(DiskFileStore.Instance, board, "T-0099", "x", "x", _ => Task.FromResult<string?>("y")));
+        Assert.Null(await TicketTitle.Retitle(DiskFileStore.Instance, board, card.Id, "logo edges are jagged", "x", _ => throw new IOException("gone")));
+        Assert.Equal("logo edges are jagged", BoardStore.ReadCards(DiskFileStore.Instance, board).Single().Title);
     }
 
     public void Dispose() => Directory.Delete(_root, true);

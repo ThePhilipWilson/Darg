@@ -18,8 +18,8 @@ public class LongColumnDropTests
     public async Task Dropping_on_the_cut_off_bottom_card_of_a_long_column_lands_right_after_it()
     {
         using var app = DargApp.Make();
-        var todo = BoardStore.Load(app.BoardFolder).Columns.First(c => c.Name == "To Do").Id;
-        for (var i = 0; i < 60; i++) { var c = BoardStore.Create(app.BoardFolder, $"Card {i}"); BoardStore.Move(app.BoardFolder, c.Id, todo); }
+        var todo = BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Columns.First(c => c.Name == "To Do").Id;
+        for (var i = 0; i < 60; i++) { var c = BoardStore.Create(DiskFileStore.Instance, app.BoardFolder, $"Card {i}"); BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, c.Id, todo); }
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 

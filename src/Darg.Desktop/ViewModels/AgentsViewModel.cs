@@ -181,7 +181,7 @@ public partial class AgentsViewModel : ObservableObject
         if (repos.Count == 0) return;
         Task.Run(() =>
         {
-            var card = CardIndex.Find(project.Boards, cardId)?.Card;
+            var card = CardIndex.Find(_fileStore, project.Boards, cardId)?.Card;
             if (card is not null && CardBranch.Named(card) is not null) return; // a shared branch's worktree is for the next card
             var branch = card is null ? cardId.ToLowerInvariant() : CardBranch.Own(card);
             foreach (var repo in repos)
@@ -695,7 +695,7 @@ public partial class AgentsViewModel : ObservableObject
     {
         if (a.CardId is not { } id || !Repo.IsGit(a.Cwd)) return null;
         // the boards' last read first (WOR-0325: this ran at every turn's end and read every board)
-        var card = CardFromLastRead?.Invoke(id) ?? CardIndex.Find(project.Boards, id)?.Card;
+        var card = CardFromLastRead?.Invoke(id) ?? CardIndex.Find(_fileStore, project.Boards, id)?.Card;
         return new(a.Cwd, card is null ? id.ToLowerInvariant() : CardBranch.Of(card), project.GitHub, Core.Projects.Commits.For(project, a.Cwd));
     }
 

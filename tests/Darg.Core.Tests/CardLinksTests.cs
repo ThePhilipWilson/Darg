@@ -68,8 +68,8 @@ public sealed class CardLinksTests
         try
         {
             var boards = Path.Combine(root, "boards");
-            BoardStore.CreateBoard(boards, "Main", ["To Do"], "WOR");
-            BoardStore.CreateBoard(boards, "Art", ["To Do"], "ART");
+            BoardStore.CreateBoard(DiskFileStore.Instance, boards, "Main", ["To Do"], "WOR");
+            BoardStore.CreateBoard(DiskFileStore.Instance, boards, "Art", ["To Do"], "ART");
             Directory.CreateDirectory(Path.Combine(boards, "Broken"));
             File.WriteAllText(Path.Combine(boards, "Broken", "board.json"), "{ not json");
             Assert.Equal(["ART", "WOR"], CardLinks.Prefixes([boards, null, Path.Combine(root, "missing")], DiskFileStore.Instance).Order());

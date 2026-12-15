@@ -24,7 +24,7 @@ public class PhoneBoardTests
         var second = app.Card("The export button crashes", type: "Bug");
         var third = app.Card("Tidy the docs index");
         var waiting = app.Card("Check the header", "QA Ready");
-        BoardStore.SetBlockedBy(app.BoardFolder, third.Id, [first.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, third.Id, [first.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         using var client = Client();
@@ -88,7 +88,7 @@ public class PhoneBoardTests
         board.QuickTitle = "Sort the labels";
         Assert.True(board.QuickAddCommand.CanExecute(null));
         await board.QuickAdd();
-        var added = BoardStore.ReadCards(app.BoardFolder).Single(c => c.Title == "Sort the labels");
+        var added = BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Single(c => c.Title == "Sort the labels");
         Assert.Equal("To Do", added.Status);
         Assert.Equal([added.Id], board.Current!.Cards.Select(c => c.Id));
         Assert.Equal("", board.QuickTitle);
@@ -119,7 +119,7 @@ public class PhoneBoardTests
         await board.Refresh();
         Assert.Equal([card.Id], board.Current!.Cards.Select(c => c.Id));
 
-        BoardStore.Delete(app.BoardFolder, card.Id); // gone on the PC since the phone last looked
+        BoardStore.Delete(DiskFileStore.Instance, app.BoardFolder, card.Id); // gone on the PC since the phone last looked
         board.StartMove(board.Current.Cards[0]);
         await board.MoveTo(board.MoveTargets.First(l => l.Name == "To Do"));
         Assert.True(board.Bad);

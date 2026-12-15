@@ -352,11 +352,11 @@ public class DesignPageTests
         Assert.Equal("Android app", (string?)made["board"]);
         Assert.Equal(3, made["made"]!.AsArray().Count);
         var folder = Path.Combine(app.Boards, "Android app");
-        var cards = BoardStore.ReadCards(folder).ToDictionary(c => c.Title);
+        var cards = BoardStore.ReadCards(DiskFileStore.Instance, folder).ToDictionary(c => c.Title);
         Assert.All(cards.Values, c => Assert.StartsWith("AND-", c.Id));
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Empty(cards["Remote access"].BlockedBy);
-        Assert.Equal(DargApp.Columns, BoardStore.Load(folder).Columns.Select(c => c.Name));
+        Assert.Equal(DargApp.Columns, BoardStore.Load(DiskFileStore.Instance, folder).Columns.Select(c => c.Name));
         var plan = PlanDoc.Load(file, DiskFileStore.Instance);
         Assert.Equal("agreed", plan.Status);
         Assert.Equal("Android app", plan.Board);
@@ -371,7 +371,7 @@ public class DesignPageTests
         // again: nothing to make, and nothing deleted
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("plan-cards", new { project = "proj", plan = "android" }));
         Assert.Contains("already", ex.Message);
-        Assert.Equal(3, BoardStore.ReadCards(folder).Count);
+        Assert.Equal(3, BoardStore.ReadCards(DiskFileStore.Instance, folder).Count);
         Assert.Equal("", app.Crashes());
     }
 
@@ -417,7 +417,7 @@ public class DesignPageTests
         Assert.Contains("still open", d.Status);
         Assert.False(Directory.Exists(Path.Combine(app.Boards, "Android app")));
         page.MakeCardsCommand.Execute(null);
-        var cards = BoardStore.ReadCards(Path.Combine(app.Boards, "Android app")).ToDictionary(c => c.Title);
+        var cards = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(app.Boards, "Android app")).ToDictionary(c => c.Title);
         Assert.Equal(["Pairing in the app", "Remote access"], cards.Keys.Order());
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Contains("Made 2 cards", d.Status);

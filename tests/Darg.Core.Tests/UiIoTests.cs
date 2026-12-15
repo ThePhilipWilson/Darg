@@ -73,15 +73,15 @@ public sealed class UiIoTests : IDisposable
     [Fact]
     public void Shown_boards_saved_later_read_back_at_once_and_reach_the_file()
     {
-        Assert.Empty(ShownBoards.Load("p", _root));
-        ShownBoards.SaveLater("p", ["Art", "Notes"], _root);
-        Assert.Equal(["Art", "Notes"], ShownBoards.Load("p", _root)); // from memory, whether or not written yet
-        ShownBoards.SaveLater("p", [], _root);
-        Assert.Empty(ShownBoards.Load("p", _root));
-        ShownBoards.SaveLater("p", ["Last"], _root);
+        Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "p", _root));
+        ShownBoards.SaveLater(DiskFileStore.Instance, "p", ["Art", "Notes"], _root);
+        Assert.Equal(["Art", "Notes"], ShownBoards.Load(DiskFileStore.Instance, "p", _root)); // from memory, whether or not written yet
+        ShownBoards.SaveLater(DiskFileStore.Instance, "p", [], _root);
+        Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "p", _root));
+        ShownBoards.SaveLater(DiskFileStore.Instance, "p", ["Last"], _root);
         ShownBoards.Flush();
         Assert.Equal(["Last"], File.ReadAllLines(ShownBoards.FileFor("p", _root)));
-        Assert.Equal(["Last"], ShownBoards.Load("p", _root));
+        Assert.Equal(["Last"], ShownBoards.Load(DiskFileStore.Instance, "p", _root));
     }
 
     [Fact]

@@ -1041,7 +1041,7 @@ public partial class ProjectViewModel : ObservableObject
 
     /// <summary>How the project's cards are made (AUT-0005): every way of making one goes through it, and MainViewModel has
     /// it sync before and after.</summary>
-    public CardMaking CardMaking { get; } = new();
+    public CardMaking CardMaking { get; }
 
     /// <summary>How this project's Open buttons reach the desktop (given by the root, WOR-0496).</summary>
     public IShellOpen Shell { get; }
@@ -1055,6 +1055,7 @@ public partial class ProjectViewModel : ObservableObject
         Ui = ui;
         Config = config;
         Shell = shell;
+        CardMaking = new CardMaking(fileStore);
         Files = fileStore;
         Brush = Color.TryParse(config.Color, out var c) ? new SolidColorBrush(c) : Brushes.Orange;
         var baseColour = Color.TryParse(config.Color, out var bc) ? bc : Colors.Orange;
@@ -1120,7 +1121,7 @@ public partial class ProjectViewModel : ObservableObject
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
-        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, ui) { CardMaking = CardMaking };
+        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, ui) { CardMaking = CardMaking };
         if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, ui);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background
@@ -1198,7 +1199,7 @@ public partial class ProjectViewModel : ObservableObject
                             try
                             {
                                 if (!Board.CardInAttention(card.Id) || CardDecision.Read(File.ReadAllText(file)) is { Valid: true }) return;
-                                draft.WriteTo(file);
+                                draft.WriteTo(Files, file);
                             }
                             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
                             DecisionWaits(card, draft);
@@ -1336,7 +1337,7 @@ public partial class ProjectViewModel : ObservableObject
                 using (StallWatch.Shared.Section("CardPrompt.Blockers"))
                     blockers = !card.HasBlockers ? [] : BlockedStart.PromptLines(
                         Blockers.Of(card, Board.BlockIndex()), // the kept lookup (WOR-0279): no read of every board per card started
-                        id => CardIndex.ReportsFor(reports, id).FirstOrDefault()?.File is { } f ? Path.GetFullPath(f).Replace('\\', '/') : null);
+                        id => CardIndex.ReportsFor(Files, reports, id).FirstOrDefault()?.File is { } f ? Path.GetFullPath(f).Replace('\\', '/') : null);
                 // the plan it was made from, and the rule for a choice the plan didn't settle (WOR-0178)
                 IReadOnlyList<string>? plan;
                 using (StallWatch.Shared.Section("CardPrompt.Plan"))
@@ -1425,7 +1426,7 @@ public partial class ProjectViewModel : ObservableObject
                 Board.ReloadAll(); // the lock shows at once, not when the agent's state next changes
             };
             // WOR-0212: named queues of cards, worked one at a time; the next starts as the one before finishes
-            Queues = new QueuesViewModel(config, Agents, opening: opening)
+            Queues = new QueuesViewModel(config, Agents, fileStore, opening: opening)
             {
                 Start = id => Board.StartQueued(id), StartWith = Board.StartQueued, Categorise = Board.PlaceQueued, Changed = Board.ReloadAll,
                 // WOR-0220: a queue's lane draws its cards' own tiles, and a card on a board not showing opens by id
@@ -1471,11 +1472,11 @@ public partial class ProjectViewModel : ObservableObject
         run.Finishing = true;
         Task.Run(() =>
         {
-            if (boards is null || CardIndex.Find(boards, cardId) is not { } found) return (Said: $"no board has {cardId} now to move to done", Ok: false);
+            if (boards is null || CardIndex.Find(Files, boards, cardId) is not { } found) return (Said: $"no board has {cardId} now to move to done", Ok: false);
             if (found.Done) return (Said: "", Ok: true);
             var folder = Path.Combine(boards, found.Board);
-            var to = BoardStore.MoveToDoneWhenFree(folder, cardId, FlowDoneWithin);
-            return (Said: $"moved {cardId} to {(to == Core.Boards.Board.Completed ? "Completed" : BoardStore.Load(folder).Columns.Last().Name)}", Ok: true);
+            var to = BoardStore.MoveToDoneWhenFree(Files, folder, cardId, FlowDoneWithin);
+            return (Said: $"moved {cardId} to {(to == Core.Boards.Board.Completed ? "Completed" : BoardStore.Load(Files, folder).Columns.Last().Name)}", Ok: true);
         }).ContinueWith(t => Ui.Post(() =>
         {
             var (said, ok) = t.IsFaulted

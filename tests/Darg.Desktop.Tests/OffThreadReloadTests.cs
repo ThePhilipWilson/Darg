@@ -58,12 +58,12 @@ public class OffThreadReloadTests
             { if (reads.Count == last) still++; else { last = reads.Count; still = 0; } }
             var before = reads.Count;
             // a card no note is ticketed to moves: nothing on the wall can change, so nothing is read
-            BoardStore.Move(app.BoardFolder, other.Id, app.ColumnId("In Progress"));
+            BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, other.Id, app.ColumnId("In Progress"));
             for (var i = 0; i < 10; i++) await DargApp.Settle(100); // past the watcher's 300 ms wait
             Assert.DoesNotContain(reads.Skip(before), r => r.What == "ticket statuses");
 
             // the note's ticket is done: the wall reads (off the UI thread) and the note goes to the archive
-            BoardStore.Move(app.BoardFolder, ticketed.Id, app.ColumnId("Done"));
+            BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, ticketed.Id, app.ColumnId("Done"));
             await app.Until(() => notes.HasArchive && !notes.Columns.Any(c => c.Name == NoteStore.Ticketed), "the note archived", 120);
             Assert.Contains(reads, r => r.What == "ticket statuses");
             Assert.DoesNotContain(reads, r => r.OnUi);

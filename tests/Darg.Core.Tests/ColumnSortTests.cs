@@ -22,7 +22,7 @@ public sealed class ColumnSortTests : IDisposable
 
     static string[] Ids(IEnumerable<Card> cards) => cards.Select(c => c.Id).ToArray();
 
-    List<Card> Todo() => BoardStore.Load(_dir).Lists["c1"];
+    List<Card> Todo() => BoardStore.Load(DiskFileStore.Instance, _dir).Lists["c1"];
 
     [Fact]
     public void Each_sort_orders_a_column_and_reverses()
@@ -50,13 +50,13 @@ public sealed class ColumnSortTests : IDisposable
     {
         Make(1, "one", "2026-11-10", "2020-01-01 00:00:00");
         Make(2, "two", "2026-11-10");
-        BoardStore.Move(_dir, "T-0001", "c1", "T-0002"); // same column: a reorder
-        Assert.Equal(new DateTime(2020, 1, 1), BoardStore.ReadCards(_dir).Single(c => c.Id == "T-0001").Moved);
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0001", "c1", "T-0002"); // same column: a reorder
+        Assert.Equal(new DateTime(2020, 1, 1), BoardStore.ReadCards(DiskFileStore.Instance, _dir).Single(c => c.Id == "T-0001").Moved);
 
         var before = DateTime.Now.AddSeconds(-2);
-        BoardStore.Move(_dir, "T-0001", "c2");
-        BoardStore.Move(_dir, "T-0002", "c2");
-        Assert.All(BoardStore.ReadCards(_dir), c => Assert.True(c.Moved > before, $"{c.Id} Moved {c.Moved}"));
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0001", "c2");
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0002", "c2");
+        Assert.All(BoardStore.ReadCards(DiskFileStore.Instance, _dir), c => Assert.True(c.Moved > before, $"{c.Id} Moved {c.Moved}"));
         var text = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "items"), "T-0001*")[0]);
         Assert.Equal(1, text.Split("**Moved:**").Length - 1);
     }
@@ -65,7 +65,7 @@ public sealed class ColumnSortTests : IDisposable
     public void A_card_with_no_Moved_line_gets_one_with_the_other_fields()
     {
         Make(1, "one", "2026-11-10");
-        BoardStore.Move(_dir, "T-0001", "c2");
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0001", "c2");
         var text = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "items"))[0]);
         Assert.Matches(@"\*\*Created:\*\* 2026-11-10\s+- \*\*Done:\*\*\s+- \*\*Moved:\*\* \d{4}-\d\d-\d\d \d\d:\d\d:\d\d", text);
         Assert.True(text.IndexOf("**Moved:**", StringComparison.Ordinal) < text.IndexOf("## Description", StringComparison.Ordinal));
@@ -76,12 +76,12 @@ public sealed class ColumnSortTests : IDisposable
     {
         Make(1, "one", "2026-11-10");
         var watch = new MovedWatch();
-        Assert.Empty(watch.Read(_dir, BoardStore.Load(_dir))); // the first read only learns
+        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir))); // the first read only learns
         var file = Directory.GetFiles(Path.Combine(_dir, "items"))[0];
         File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
-        Assert.Equal(["T-0001"], watch.Read(_dir, BoardStore.Load(_dir)));
-        Assert.NotNull(BoardStore.ReadCards(_dir)[0].Moved);
-        Assert.Empty(watch.Read(_dir, BoardStore.Load(_dir))); // and only once
+        Assert.Equal(["T-0001"], watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
+        Assert.NotNull(BoardStore.ReadCards(DiskFileStore.Instance, _dir)[0].Moved);
+        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir))); // and only once
     }
 
     [Fact]
@@ -91,19 +91,19 @@ public sealed class ColumnSortTests : IDisposable
         // place was learned all the same, and the card was never stamped
         Make(1, "one", "2026-11-10");
         var watch = new MovedWatch();
-        watch.Read(_dir, BoardStore.Load(_dir));
+        watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir));
         var file = Directory.GetFiles(Path.Combine(_dir, "items"))[0];
         File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
-        var board = BoardStore.Load(_dir);
+        var board = BoardStore.Load(DiskFileStore.Instance, _dir);
         using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) // as File.ReadAllText holds it
         {
-            Assert.Empty(watch.Read(_dir, board));
+            Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, board));
             Assert.True(watch.Missed);
         }
-        Assert.Null(BoardStore.ReadCards(_dir)[0].Moved);
-        Assert.Equal(["T-0001"], watch.Read(_dir, BoardStore.Load(_dir)));
+        Assert.Null(BoardStore.ReadCards(DiskFileStore.Instance, _dir)[0].Moved);
+        Assert.Equal(["T-0001"], watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
         Assert.False(watch.Missed);
-        Assert.NotNull(BoardStore.ReadCards(_dir)[0].Moved);
+        Assert.NotNull(BoardStore.ReadCards(DiskFileStore.Instance, _dir)[0].Moved);
     }
 
     [Fact]
@@ -111,17 +111,17 @@ public sealed class ColumnSortTests : IDisposable
     {
         Make(1, "one", "2026-11-10");
         var watch = new MovedWatch();
-        watch.Read(_dir, BoardStore.Load(_dir));
+        watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir));
         var file = Directory.GetFiles(Path.Combine(_dir, "items"))[0];
         File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
-        var board = BoardStore.Load(_dir);
+        var board = BoardStore.Load(DiskFileStore.Instance, _dir);
         using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            for (var i = 1; i < MovedWatch.MaxMisses; i++) { watch.Read(_dir, board); Assert.True(watch.Missed); }
-            watch.Read(_dir, board);
+            for (var i = 1; i < MovedWatch.MaxMisses; i++) { watch.Read(DiskFileStore.Instance, _dir, board); Assert.True(watch.Missed); }
+            watch.Read(DiskFileStore.Instance, _dir, board);
             Assert.False(watch.Missed); // no pass asked for every 300 ms for ever
         }
-        Assert.Empty(watch.Read(_dir, BoardStore.Load(_dir))); // its place was taken unstamped
+        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir))); // its place was taken unstamped
     }
 
     [Fact]
@@ -133,19 +133,19 @@ public sealed class ColumnSortTests : IDisposable
         var file = Directory.GetFiles(Path.Combine(_dir, "items")).Single(f => Path.GetFileName(f).StartsWith("T-0001"));
         var copy = Path.Combine(_dir, "items", "T-0001 - one, old name.md");
         File.WriteAllText(copy, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
-        var board = BoardStore.Load(_dir);
+        var board = BoardStore.Load(DiskFileStore.Instance, _dir);
         Assert.Equal(2, board.AllCards.Count(c => c.Id == "T-0001"));
         var dup = Assert.Single(board.Duplicates);
         Assert.Equal("T-0001", dup.Id);
         Assert.Equal(2, dup.Files.Count);
         Assert.Contains("T-0001 is in 2 files", board.DuplicatesText);
         var watch = new MovedWatch();
-        Assert.Empty(watch.Read(_dir, board));
+        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, board));
         File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
-        Assert.Empty(watch.Read(_dir, BoardStore.Load(_dir))); // ambiguous: neither file is stamped
+        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir))); // ambiguous: neither file is stamped
         var other = Directory.GetFiles(Path.Combine(_dir, "items")).Single(f => Path.GetFileName(f).StartsWith("T-0002"));
         File.WriteAllText(other, File.ReadAllText(other).Replace("**Status:** To Do", "**Status:** Doing"));
-        Assert.Equal(["T-0002"], watch.Read(_dir, BoardStore.Load(_dir))); // the rest of the board still is
+        Assert.Equal(["T-0002"], watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir))); // the rest of the board still is
     }
 
     [Fact]

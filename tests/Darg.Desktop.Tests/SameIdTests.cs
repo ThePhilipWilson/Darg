@@ -21,7 +21,7 @@ public class SameIdTests
         Assert.Equal("T-0005", first.Id);
         File.SetCreationTimeUtc(Path.Combine(app.BoardFolder, "items", first.File), DateTime.UtcNow.AddHours(-2));
         var blocked = app.Card("waits on the first");
-        BoardStore.SetBlockedBy(app.BoardFolder, blocked.Id, ["T-0005"]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, blocked.Id, ["T-0005"]);
         // a second T-0005, written by hand (as another board app or an agent would)
         var second = Path.Combine(app.BoardFolder, "items", "T-0005 - made by hand.md");
         File.WriteAllText(second, $"# T-0005: made by hand\n\n- **Status:** Backlog\n- **Priority:**\n- **Type:** Task\n- **Labels:**\n- **Created:** {DateTime.Now:yyyy-MM-dd}\n- **Done:**\n\n## Description\n\nT-0005 was written by hand.\n");
@@ -82,7 +82,7 @@ public class SameIdTests
     {
         using var app = DargApp.Make();
         var mine = app.Card("on main");
-        var other = BoardStore.CreateBoard(app.Boards, "Story two", ["To Do", "Done"], "S");
+        var other = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Story two", ["To Do", "Done"], "S");
         Directory.CreateDirectory(Path.Combine(other, "items"));
         File.WriteAllText(Path.Combine(other, "items", $"{mine.Id} - picked by an agent.md"),
             $"# {mine.Id}: picked by an agent\n\n- **Status:** To Do\n- **Type:** Task\n\n## Description\n\nNo Created line.\n");

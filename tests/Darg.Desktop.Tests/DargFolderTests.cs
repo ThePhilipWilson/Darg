@@ -15,7 +15,7 @@ public class DargFolderTests
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
 
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("Done"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("Done"));
         var reports = Path.Combine(app.Repo, ".darg", "reports");
         await app.Until(() => Directory.Exists(reports) && Directory.GetFiles(reports, "*.md").Length > 0, "the done report under the repo's .darg");
 

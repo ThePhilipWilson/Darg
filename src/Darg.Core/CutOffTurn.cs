@@ -10,7 +10,7 @@ public static class CutOffTurn
     public static bool StillWorked(string? boardsFolder, string cardId, IFileStore files)
     {
         if (boardsFolder is null || !files.DirectoryExists(boardsFolder)) return false;
-        return StillWorkedOn(ProjectBoards.Read(boardsFolder).Boards, cardId);
+        return StillWorkedOn(ProjectBoards.Read(files, boardsFolder).Boards, cardId);
     }
 
     /// <summary>The same, on boards already read (WOR-0227: the board section's last read, so the UI thread reads nothing).</summary>

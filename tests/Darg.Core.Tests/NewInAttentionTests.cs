@@ -12,17 +12,17 @@ public sealed class NewInAttentionTests : IDisposable
     {
         _boards = Directory.CreateDirectory(Path.Combine(_root, "boards")).FullName;
         _file = Path.Combine(_root, "attention-new.json");
-        BoardStore.CreateBoard(_boards, "Main", Columns, "MAI");
-        BoardStore.CreateBoard(_boards, "Side", Columns, "SID");
+        BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", Columns, "MAI");
+        BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Side", Columns, "SID");
     }
 
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 
     string Folder(string board) => Path.Combine(_boards, board);
-    IEnumerable<Board> All() => BoardStore.List(_boards).Select(b => BoardStore.Load(Folder(b)));
-    Card Make(string board, string title) => BoardStore.Create(Folder(board), title, "About it.");
+    IEnumerable<Board> All() => BoardStore.List(DiskFileStore.Instance, _boards).Select(b => BoardStore.Load(DiskFileStore.Instance, Folder(b)));
+    Card Make(string board, string title) => BoardStore.Create(DiskFileStore.Instance, Folder(board), title, "About it.");
     void To(string board, string id, string column) =>
-        BoardStore.Move(Folder(board), id, BoardStore.Load(Folder(board)).Columns.First(c => c.Name == column).Id);
+        BoardStore.Move(DiskFileStore.Instance, Folder(board), id, BoardStore.Load(DiskFileStore.Instance, Folder(board)).Columns.First(c => c.Name == column).Id);
 
     [Fact]
     public void A_card_moved_into_attention_is_new_on_its_board_until_the_board_is_seen()

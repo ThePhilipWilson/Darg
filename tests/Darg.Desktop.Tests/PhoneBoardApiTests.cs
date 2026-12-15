@@ -44,7 +44,7 @@ public class PhoneBoardApiTests
         await app.Api("move-card", new { project = "proj", card = b.Id, column = "in progress", before = a.Id });
 
         Assert.Equal("In Progress", app.Read(a.Id).Status);
-        Assert.Equal([b.Id, a.Id], BoardStore.Load(app.BoardFolder).Lists[app.ColumnId("In Progress")].Select(c => c.Id));
+        Assert.Equal([b.Id, a.Id], BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists[app.ColumnId("In Progress")].Select(c => c.Id));
         // the desktop board shows the move without waiting for its file watcher
         Assert.Equal([b.Id, a.Id], app.Board.Lists.Single(l => l.Name == "In Progress").Cards.Select(c => c.Id));
 
@@ -61,7 +61,7 @@ public class PhoneBoardApiTests
     public async Task New_card_with_a_column_lands_there_on_the_board_named_and_is_not_placed()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Art", ["Doing", "Shipped"], "A");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Art", ["Doing", "Shipped"], "A");
         await app.Start();
 
         var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen", board = "Art", column = "Doing" }))!.AsObject();
@@ -69,7 +69,7 @@ public class PhoneBoardApiTests
         Assert.Equal("Doing", (string?)reply["column"]);
         Assert.False((bool)reply["placing"]!);
         var art = Path.Combine(app.Boards, "Art");
-        Assert.Equal("Doing", BoardStore.ReadCards(art).Single(c => c.Id == (string)reply["id"]!).Status);
+        Assert.Equal("Doing", BoardStore.ReadCards(DiskFileStore.Instance, art).Single(c => c.Id == (string)reply["id"]!).Status);
 
         // just a column: the inbox board
         var todo = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Sort the backlog", column = "To Do" }))!.AsObject();

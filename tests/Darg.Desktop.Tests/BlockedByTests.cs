@@ -26,7 +26,7 @@ public class BlockedByTests
         var blocker = app.Card("remote api", "In Progress");
         var waits = app.Card("pairing in the phone app", "To Do");
         var free = app.Card("icon");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [blocker.Id, "ZZ-0001"]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [blocker.Id, "ZZ-0001"]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
@@ -62,10 +62,10 @@ public class BlockedByTests
     public async Task A_blocker_on_another_board_clears_when_it_moves_there()
     {
         using var app = DargApp.Make();
-        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
-        var scaffold = BoardStore.Create(phone, "scaffold");
+        var phone = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(DiskFileStore.Instance, phone, "scaffold");
         var waits = app.Card("board view", "To Do");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [scaffold.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.SelectedBoard = "Main";
@@ -73,7 +73,7 @@ public class BlockedByTests
         Assert.Equal($"waits on {scaffold.Id}", Chips(app, waits.Id).Single().Text);
 
         // moved on a board that isn't showing: Main's tile follows
-        BoardStore.Move(phone, scaffold.Id, Board.Completed);
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         await app.Until(() => Chips(app, waits.Id).Count == 0, "the chip to go when the blocker on Phone is done");
     }
 
@@ -86,19 +86,19 @@ public class BlockedByTests
     public async Task Reloading_one_board_leaves_the_other_boards_card_files_alone()
     {
         using var app = DargApp.Make();
-        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
-        var scaffold = BoardStore.Create(phone, "scaffold");
-        var toDo = BoardStore.Load(phone).Columns.First(c => c.Name == "To Do").Id;
-        BoardStore.Move(phone, scaffold.Id, toDo);
+        var phone = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(DiskFileStore.Instance, phone, "scaffold");
+        var toDo = BoardStore.Load(DiskFileStore.Instance, phone).Columns.First(c => c.Name == "To Do").Id;
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, toDo);
         var waits = app.Card("board view", "To Do");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [scaffold.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.SelectedBoard = "Main";
         await app.Until(() => Chips(app, waits.Id).Select(t => t.Text).SequenceEqual([$"waits on {scaffold.Id}"]), "the chip naming the blocker on Phone");
 
         // Phone's blocker is done; Main reloads with no chance for the pass to land: Phone's card files weren't read
-        BoardStore.Move(phone, scaffold.Id, Board.Completed);
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         app.Board.Reload();
         app.Board.Reload();
         Assert.False(app.Board.BlockIndex()[scaffold.Id].Done, "Main's reload read Phone's card files again");
@@ -111,7 +111,7 @@ public class BlockedByTests
         // back to To Do on Phone: once the watcher has seen it, Work on's check (fresh) waits for a pass that reads the board
         // whose board.json changed (WOR-0300: with no watcher event it waits for nothing; WOR-0305: the pass reads off the UI thread)
         await app.Until(() => !app.Board.BlockersDirty, "the pass to take in the earlier changes");
-        BoardStore.Move(phone, scaffold.Id, toDo);
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, toDo);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
         Assert.Single(await app.Board.OpenBlockersFresh(app.Read(waits.Id)));
@@ -125,12 +125,12 @@ public class BlockedByTests
     public async Task Work_ons_check_reads_no_board_folder_unless_the_watcher_saw_a_change()
     {
         using var app = DargApp.Make();
-        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
-        var scaffold = BoardStore.Create(phone, "scaffold");
-        var toDo = BoardStore.Load(phone).Columns.First(c => c.Name == "To Do").Id;
-        BoardStore.Move(phone, scaffold.Id, toDo);
+        var phone = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(DiskFileStore.Instance, phone, "scaffold");
+        var toDo = BoardStore.Load(DiskFileStore.Instance, phone).Columns.First(c => c.Name == "To Do").Id;
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, toDo);
         var waits = app.Card("board view", "To Do");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [scaffold.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.SelectedBoard = "Main";
@@ -146,7 +146,7 @@ public class BlockedByTests
         Assert.Equal(waited, app.Board.FreshWaits);
 
         // a blocker moves on Phone: the watcher sees it, and the check waits for a pass that reads it, off the UI thread
-        BoardStore.Move(phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
         using var reads = UiReads(phone);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         Assert.Empty(await app.Board.OpenBlockersFresh(app.Read(waits.Id)));
@@ -163,19 +163,19 @@ public class BlockedByTests
     public async Task Work_All_after_a_change_waits_for_a_pass_read_off_the_UI_thread()
     {
         using var app = DargApp.Make();
-        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
-        var scaffold = BoardStore.Create(phone, "scaffold");
-        BoardStore.Move(phone, scaffold.Id, BoardStore.Load(phone).Columns.First(c => c.Name == "In Progress").Id);
+        var phone = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(DiskFileStore.Instance, phone, "scaffold");
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, BoardStore.Load(DiskFileStore.Instance, phone).Columns.First(c => c.Name == "In Progress").Id);
         var waits = app.Card("board view", "To Do");
         var free = app.Card("icon", "To Do");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [scaffold.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.SelectedBoard = "Main";
         await app.Until(() => Chips(app, waits.Id).Count == 1 && !app.Board.BlockersDirty, "the boards read and the watcher quiet");
         var waited = app.Board.FreshWaits;
 
-        BoardStore.Move(phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
         using var reads = UiReads(phone);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         var said = await app.Api("work-all", new { project = "proj" });
@@ -217,11 +217,11 @@ public class BlockedByTests
     public async Task Work_on_sees_a_blocker_moved_straight_before_it_with_no_watcher_event()
     {
         using var app = DargApp.Make();
-        var phone = BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
-        var scaffold = BoardStore.Create(phone, "scaffold");
-        BoardStore.Move(phone, scaffold.Id, Board.Completed);
+        var phone = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Phone", DargApp.Columns, "T");
+        var scaffold = BoardStore.Create(DiskFileStore.Instance, phone, "scaffold");
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         var waits = app.Card("board view", "To Do");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [scaffold.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [scaffold.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.SelectedBoard = "Main";
@@ -263,7 +263,7 @@ public class BlockedByTests
         var api = app.Card("remote api", "In Progress");
         var scaffold = app.Card("scaffold", "QA Ready");
         var waits = app.Card("pairing", "To Do");
-        BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [api.Id]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [api.Id]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 

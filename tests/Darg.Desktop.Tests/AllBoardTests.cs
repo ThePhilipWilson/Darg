@@ -20,13 +20,13 @@ public class AllBoardTests
     public async Task The_All_tab_shows_every_boards_cards_on_one_board_and_each_card_stays_on_its_own()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Design", "Done"], "A");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Design", "Done"], "A");
         var m1 = app.Card("main in backlog");
         var m2 = app.Card("main at work", "In Progress");
-        var a1 = BoardStore.Create(android, "android at work", "");
-        BoardStore.Move(android, a1.Id, BoardStore.Load(android).Columns.Single(c => c.Name == "In Progress").Id);
-        var a2 = BoardStore.Create(android, "android in design", "");
-        BoardStore.Move(android, a2.Id, BoardStore.Load(android).Columns.Single(c => c.Name == "Design").Id);
+        var a1 = BoardStore.Create(DiskFileStore.Instance, android, "android at work", "");
+        BoardStore.Move(DiskFileStore.Instance, android, a1.Id, BoardStore.Load(DiskFileStore.Instance, android).Columns.Single(c => c.Name == "In Progress").Id);
+        var a2 = BoardStore.Create(DiskFileStore.Instance, android, "android in design", "");
+        BoardStore.Move(DiskFileStore.Instance, android, a2.Id, BoardStore.Load(DiskFileStore.Instance, android).Columns.Single(c => c.Name == "Design").Id);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var board = app.Board;
@@ -53,18 +53,18 @@ public class AllBoardTests
 
         // a drop on an All list moves each card on its own board; one whose board lacks the list stays, named
         all.Drop([a1Tile], List(all, "Done"), null);
-        await app.Until(() => BoardStore.ReadCards(android).Single(c => c.Id == a1.Id).Status == "Done", "the Android card to reach Android's Done");
-        Assert.DoesNotContain(BoardStore.ReadCards(app.BoardFolder), c => c.Id == a1.Id);
+        await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, android).Single(c => c.Id == a1.Id).Status == "Done", "the Android card to reach Android's Done");
+        Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Id == a1.Id);
         all.Drop([List(all, "Backlog").Cards.Single()], List(all, "Design"), null);
         Assert.True(board.Status.Contains($"{m1.Id} (Main has no Design)"), board.Status);
         Assert.Equal("Backlog", app.Read(m1.Id).Status);
 
         // a board's tab leaves the All board; it is kept, so the app opens to it again
-        Assert.True(BoardViews.Load("proj").All);
+        Assert.True(BoardViews.Load(DiskFileStore.Instance, "proj").All);
         board.Tabs.Single(t => t.Name == "Main").PickCommand.Execute(null);
         Assert.False(board.ShowingAll);
         Assert.Equal(["Main"], board.ShownRows.Select(r => r.SelectedBoard));
-        Assert.False(BoardViews.Load("proj").All);
+        Assert.False(BoardViews.Load(DiskFileStore.Instance, "proj").All);
         board.PickAllBoardCommand.Execute(null);
         Assert.True(board.ShowingAll);
         // a board picked another way (Design's link to a plan's board) shows that board
@@ -82,12 +82,12 @@ public class AllBoardTests
     public async Task The_All_tab_leaves_out_an_archived_board_and_restoring_it_brings_its_cards_back()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
-        var web = BoardStore.CreateBoard(app.Boards, "Web", ["To Do", "In Progress", "Done"], "W");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        var web = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Web", ["To Do", "In Progress", "Done"], "W");
         var m1 = app.Card("main card");
-        var a1 = BoardStore.Create(android, "android done", "");
-        BoardStore.Move(android, a1.Id, BoardStore.Load(android).Columns.Single(c => c.Name == "Done").Id);
-        var w1 = BoardStore.Create(web, "web card", "");
+        var a1 = BoardStore.Create(DiskFileStore.Instance, android, "android done", "");
+        BoardStore.Move(DiskFileStore.Instance, android, a1.Id, BoardStore.Load(DiskFileStore.Instance, android).Columns.Single(c => c.Name == "Done").Id);
+        var w1 = BoardStore.Create(DiskFileStore.Instance, web, "web card", "");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var board = app.Board;
@@ -128,11 +128,11 @@ public class AllBoardTests
     public async Task An_archive_pulled_in_from_another_machine_leaves_the_board_off_the_All_tab()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
-        var web = BoardStore.CreateBoard(app.Boards, "Web", ["To Do", "In Progress", "Done"], "W");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        var web = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Web", ["To Do", "In Progress", "Done"], "W");
         var m1 = app.Card("main card");
-        var a1 = BoardStore.Create(android, "android card", "");
-        var w1 = BoardStore.Create(web, "web card", "");
+        var a1 = BoardStore.Create(DiskFileStore.Instance, android, "android card", "");
+        var w1 = BoardStore.Create(DiskFileStore.Instance, web, "web card", "");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var board = app.Board;
@@ -161,7 +161,7 @@ public class AllBoardTests
     public async Task The_All_tab_goes_into_the_more_menu_when_the_tabs_overflow_unless_it_is_showing()
     {
         using var app = DargApp.Make();
-        foreach (var i in Enumerable.Range(1, 6)) BoardStore.CreateBoard(app.Boards, $"Story board number {i:00} with a long name", DargApp.Columns, $"B{i}");
+        foreach (var i in Enumerable.Range(1, 6)) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, $"Story board number {i:00} with a long name", DargApp.Columns, $"B{i}");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var row = app.Window.GetVisualDescendants().OfType<Darg.Desktop.Views.OverflowRow>().Single();
@@ -196,9 +196,9 @@ public class AllBoardTests
     public async Task In_a_narrow_sub_column_a_tiles_id_shows_whole_and_the_footer_says_all_boards()
     {
         using var app = DargApp.Make();
-        var other = BoardStore.CreateBoard(app.Boards, "Agents and Fettle chats travel between machines", DargApp.Columns, "AGE");
+        var other = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Agents and Fettle chats travel between machines", DargApp.Columns, "AGE");
         var qa = app.Card("waiting for its check", "QA Ready");
-        var far = BoardStore.Create(other, "a card from the long-named board", "");
+        var far = BoardStore.Create(DiskFileStore.Instance, other, "a card from the long-named board", "");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var board = app.Board;
@@ -247,13 +247,13 @@ public class AllBoardTests
     public async Task With_All_showing_the_APIs_card_commands_act_on_each_cards_own_board()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
-        string Column(string name) => BoardStore.Load(android).Columns.Single(c => c.Name == name).Id;
-        var one = BoardStore.Create(android, "android card worked on alone", "");
-        var two = BoardStore.Create(android, "android card worked on in a list", "");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
+        string Column(string name) => BoardStore.Load(DiskFileStore.Instance, android).Columns.Single(c => c.Name == name).Id;
+        var one = BoardStore.Create(DiskFileStore.Instance, android, "android card worked on alone", "");
+        var two = BoardStore.Create(DiskFileStore.Instance, android, "android card worked on in a list", "");
         var mainCard = app.Card("main card worked on in a list");
-        var checking = BoardStore.Create(android, "android card in QA", "The logo's edges are jagged.\n\n## How to check\n\nLook at the logo.\n");
-        BoardStore.Move(android, checking.Id, Column("QA Ready"));
+        var checking = BoardStore.Create(DiskFileStore.Instance, android, "android card in QA", "The logo's edges are jagged.\n\n## How to check\n\nLook at the logo.\n");
+        BoardStore.Move(DiskFileStore.Instance, android, checking.Id, Column("QA Ready"));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var board = app.Board;
@@ -262,7 +262,7 @@ public class AllBoardTests
         await DargApp.Settle(200);
         Assert.True(board.ShowingAll);
         Assert.Equal("Main", board.SelectedBoard); // the board picked underneath isn't the cards' board
-        string Status(string id) => BoardStore.ReadCards(android).Single(c => c.Id == id).Status;
+        string Status(string id) => BoardStore.ReadCards(DiskFileStore.Instance, android).Single(c => c.Id == id).Status;
         var androidItems = Path.Combine(android, "items");
 
         await app.Api("work-on", new { project = "proj", card = one.Id, force = true });
@@ -294,10 +294,10 @@ public class AllBoardTests
         try
         {
             using var app = DargApp.Make();
-            BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
             var blocker = app.Card("the api", "In Progress");
             var waits = app.Card("the screen that needs the api");
-            BoardStore.SetBlockedBy(app.BoardFolder, waits.Id, [blocker.Id]);
+            BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, waits.Id, [blocker.Id]);
             var free = app.Card("a free card");
             var worker = app.Card("busy", "In Progress");
             var asker = app.Card("FAKE_ASK asks first", "In Progress", "FAKE_ASK");
@@ -327,7 +327,7 @@ public class AllBoardTests
             app.Shot("split-by-state");
 
             // kept for that board only
-            Assert.Contains("Main", BoardViews.Load("proj").Split);
+            Assert.Contains("Main", BoardViews.Load(DiskFileStore.Instance, "proj").Split);
             board.Tabs.Single(t => t.Name == "Android").PickCommand.Execute(null);
             Assert.False(board.ActiveSplit);
             Assert.All(board.Lists, l => Assert.False(l.IsSplit));
@@ -341,7 +341,7 @@ public class AllBoardTests
             Assert.False(board.ActiveSplit);
             board.ActiveSplit = true;
             Assert.Equal($"Blocked: {waits.Id} | Ready to go: {free.Id}", Groups(List(board.AllRow!, "Backlog")));
-            Assert.Contains(BoardViews.AllKey, BoardViews.Load("proj").Split);
+            Assert.Contains(BoardViews.AllKey, BoardViews.Load(DiskFileStore.Instance, "proj").Split);
             app.Shot("all-split");
             Assert.Equal("", app.Crashes());
         }

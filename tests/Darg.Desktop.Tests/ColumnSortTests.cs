@@ -18,9 +18,9 @@ public class ColumnSortTests
         var alpha = app.Card("alpha", "To Do");
         var gamma = app.Card("gamma", "To Do");
         // entered the column: gamma first (oldest), then beta, then alpha
-        BoardStore.MarkMoved(app.BoardFolder, gamma, new DateTime(2026, 11, 1, 9, 0, 0));
-        BoardStore.MarkMoved(app.BoardFolder, beta, new DateTime(2026, 11, 5, 9, 0, 0));
-        BoardStore.MarkMoved(app.BoardFolder, alpha, new DateTime(2026, 11, 9, 9, 0, 0));
+        BoardStore.MarkMoved(DiskFileStore.Instance, app.BoardFolder, gamma, new DateTime(2026, 11, 1, 9, 0, 0));
+        BoardStore.MarkMoved(DiskFileStore.Instance, app.BoardFolder, beta, new DateTime(2026, 11, 5, 9, 0, 0));
+        BoardStore.MarkMoved(DiskFileStore.Instance, app.BoardFolder, alpha, new DateTime(2026, 11, 9, 9, 0, 0));
         await app.Start();
         var list = app.Board.Lists.Single(l => l.Name == "To Do");
         Assert.Equal("beta | alpha | gamma", Titles(list)); // manual: creation order
@@ -92,8 +92,8 @@ public class ColumnSortTests
         using var app = DargApp.Make();
         var dragged = app.Card("dragged", "To Do");
         var edited = app.Card("edited by an agent", "To Do");
-        BoardStore.MarkMoved(app.BoardFolder, dragged, new DateTime(2026, 1, 1));
-        BoardStore.MarkMoved(app.BoardFolder, edited, new DateTime(2026, 1, 1));
+        BoardStore.MarkMoved(DiskFileStore.Instance, app.BoardFolder, dragged, new DateTime(2026, 1, 1));
+        BoardStore.MarkMoved(DiskFileStore.Instance, app.BoardFolder, edited, new DateTime(2026, 1, 1));
         await app.Start();
         // the board's first read only learns where each card is (MovedWatch): under load it could land after the agent's edit
         // below, which it then took as where the card always was, and nothing was ever stamped
@@ -118,7 +118,7 @@ public class ColumnSortTests
         // made a second pass of every board
         using var app = DargApp.Make();
         var edited = app.Card("edited by an agent", "To Do");
-        BoardStore.MarkMoved(app.BoardFolder, edited, new DateTime(2026, 1, 1));
+        BoardStore.MarkMoved(DiskFileStore.Instance, app.BoardFolder, edited, new DateTime(2026, 1, 1));
         await app.Start();
         await app.Until(() => app.Board.Passes > 0, "the board's first read");
         for (var i = 0; i < 10; i++) await DargApp.Settle(100); // whatever the start set off has landed

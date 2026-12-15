@@ -7,7 +7,7 @@ namespace Darg.Core.Tests;
 /// a local path, which GitHub knows nothing of, so the repo is marked private as the person's override does.</summary>
 public sealed class DargSyncTests : SyncTestBase
 {
-    static DargSyncResult Round(TwoMachines.Side s) => DargSync.Round(s.Repo, markedPrivate: true, machine: s.Mark);
+    static DargSyncResult Round(TwoMachines.Side s) => DargSync.Round(DiskFileStore.Instance, s.Repo, markedPrivate: true, machine: s.Mark);
 
     string Main(TwoMachines.Side s) => s.Git("-C", s.Repo, "rev-parse", "HEAD").Trim() + "|"
         + TwoMachines.Git(s.Repo, "status", "--porcelain").Trim();
@@ -76,7 +76,7 @@ public sealed class DargSyncTests : SyncTestBase
     /// <summary>n cards made on the PC's Main board as Darg makes them, committed and pushed.</summary>
     List<string> Cards(int n)
     {
-        var files = Enumerable.Range(1, n).Select(i => BoardStore.Create(Board, $"Card {i}").File).ToList();
+        var files = Enumerable.Range(1, n).Select(i => BoardStore.Create(DiskFileStore.Instance, Board, $"Card {i}").File).ToList();
         Assert.True(Round(Pc).Pushed);
         return files.Select(f => $"tasks/Main/items/{f}").ToList();
     }
@@ -112,15 +112,15 @@ public sealed class DargSyncTests : SyncTestBase
         var other = Pc.PathOf("tasks/Other");
         Directory.CreateDirectory(other);
         File.WriteAllText(Path.Combine(other, "board.json"), "{ \"prefix\": \"OTH\" }\n");
-        BoardStore.Create(other, "One");
-        BoardStore.Create(other, "Two");
+        BoardStore.Create(DiskFileStore.Instance, other, "One");
+        BoardStore.Create(DiskFileStore.Instance, other, "Two");
         Round(Pc);
 
         Directory.Delete(other, recursive: true);
         var r = Round(Pc);
 
         Assert.Equal(3, r.Round.Restored.Count);
-        Assert.Equal(2, BoardStore.ReadCards(other).Count);
+        Assert.Equal(2, BoardStore.ReadCards(DiskFileStore.Instance, other).Count);
         Assert.Equal(3, RemoteFiles("tasks/Other").Count);
     }
 
@@ -139,7 +139,7 @@ public sealed class DargSyncTests : SyncTestBase
     public void Cards_deleted_through_the_board_commit_their_deletion()
     {
         var cards = Cards(15);
-        foreach (var id in BoardStore.ReadCards(Board).Take(12).Select(c => c.Id).ToList()) BoardStore.Delete(Board, id);
+        foreach (var id in BoardStore.ReadCards(DiskFileStore.Instance, Board).Take(12).Select(c => c.Id).ToList()) BoardStore.Delete(DiskFileStore.Instance, Board, id);
 
         var r = Round(Pc);
 
@@ -203,7 +203,7 @@ public sealed class DargSyncTests : SyncTestBase
     public void A_repo_whose_visibility_cant_be_read_commits_only()
     {
         Pc.Write(Card1, "x");
-        var r = DargSync.Round(Pc.Repo, machine: Pc.Mark);
+        var r = DargSync.Round(DiskFileStore.Instance, Pc.Repo, machine: Pc.Mark);
         Assert.Equal(SyncKind.NoRemote, r.State.Kind);
         Assert.False(r.Pushed);
         Assert.Contains("committed here only", r.Note);

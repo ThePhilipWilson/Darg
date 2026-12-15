@@ -87,7 +87,7 @@ public class SyncLineTests
         // the remote goes away, and a card moves here
         AutoSyncTests.Git(app.Repo, "config", "--unset-all", $"url.{s.Machines.Remote.Replace('\\', '/')}.insteadOf");
         AutoSyncTests.Git(app.Repo, "config", $"url.{System.IO.Path.Combine(app.Folder, "gone", "remote.git").Replace('\\', '/')}.insteadOf", AutoSyncTests.Origin);
-        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
+        BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress"));
         await Focus(s);
 
         Assert.Equal(SyncKind.Offline, s.Proj.LastSync?.Kind);
@@ -105,7 +105,7 @@ public class SyncLineTests
 
         // the remote refuses every push from now on
         File.WriteAllText(System.IO.Path.Combine(s.Machines.Remote, "hooks", "pre-receive"), "#!/bin/sh\necho 'pushes are closed today' >&2\nexit 1\n");
-        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
+        BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress"));
         await Focus(s);
 
         Assert.Equal(SyncKind.CantPush, s.Proj.LastSync?.Kind);

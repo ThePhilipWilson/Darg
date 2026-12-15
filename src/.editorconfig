@@ -2,7 +2,7 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP003, IDISP004, IDISP006; static hooks a test swaps, SEAM001), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 1320
+# total: 1315
 # files: 118
 root = false
 
@@ -51,7 +51,7 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/CardFileCache.cs]
-# count RS0030: 11
+# count RS0030: 6
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/CardRenumber.cs]

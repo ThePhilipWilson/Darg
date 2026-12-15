@@ -16,39 +16,39 @@ public class FileStoreFeatureTests
     {
         var f = new MemoryFileStore();
         var boards = P("boards");
-        var folder = BoardStore.CreateBoard(boards, "Main", ["To Do", "Done"], "TST", f);
-        Assert.Equal(["Main"], BoardStore.List(boards, f));
+        var folder = BoardStore.CreateBoard(f, boards, "Main", ["To Do", "Done"], "TST");
+        Assert.Equal(["Main"], BoardStore.List(f, boards));
         Assert.False(Directory.Exists(boards)); // nothing reached the disk
 
-        var card = BoardStore.Create(folder, "First card", "A description", files: f);
+        var card = BoardStore.Create(f, folder, "First card", "A description");
         Assert.Equal("TST-0001", card.Id);
-        Assert.Contains(BoardStore.Load(folder, f).Lists[Board.Backlog], c => c.Id == "TST-0001");
+        Assert.Contains(BoardStore.Load(f, folder).Lists[Board.Backlog], c => c.Id == "TST-0001");
 
-        BoardStore.Move(folder, card.Id, "c1", files: f);
-        Assert.Contains(BoardStore.Load(folder, f).Lists["c1"], c => c.Id == card.Id);
+        BoardStore.Move(f, folder, card.Id, "c1");
+        Assert.Contains(BoardStore.Load(f, folder).Lists["c1"], c => c.Id == card.Id);
 
-        var renamed = BoardStore.Update(folder, card.Id, title: "Renamed", files: f);
+        var renamed = BoardStore.Update(f, folder, card.Id, title: "Renamed");
         Assert.Equal("Renamed", renamed.Title);
         Assert.Contains(f.Paths, p => p.EndsWith("TST-0001 - Renamed.md", StringComparison.OrdinalIgnoreCase));
 
-        Assert.Equal("TST-0002", BoardStore.Create(folder, "Second", files: f).Id);
-        BoardStore.Delete(folder, card.Id, f);
-        Assert.DoesNotContain(BoardStore.ReadCards(folder, f), c => c.Id == card.Id);
+        Assert.Equal("TST-0002", BoardStore.Create(f, folder, "Second").Id);
+        BoardStore.Delete(f, folder, card.Id);
+        Assert.DoesNotContain(BoardStore.ReadCards(f, folder), c => c.Id == card.Id);
         Assert.Contains(f.Paths, p => p.Contains(".deleted", StringComparison.OrdinalIgnoreCase));
         // a deleted card's id is never handed out again
-        Assert.Equal("TST-0003", BoardStore.Create(folder, "Third", files: f).Id);
+        Assert.Equal("TST-0003", BoardStore.Create(f, folder, "Third").Id);
     }
 
     [Fact] public void A_card_moves_to_another_board_keeping_its_id()
     {
         var f = new MemoryFileStore();
         var boards = P("boards");
-        var a = BoardStore.CreateBoard(boards, "A", ["To Do"], "TST", f);
-        var b = BoardStore.CreateBoard(boards, "B", ["To Do"], "TST", f);
-        var card = BoardStore.Create(a, "Travels", files: f);
-        BoardStore.Transfer(a, b, card.Id, f);
-        Assert.Empty(BoardStore.ReadCards(a, f));
-        Assert.Equal(card.Id, Assert.Single(BoardStore.ReadCards(b, f)).Id);
+        var a = BoardStore.CreateBoard(f, boards, "A", ["To Do"], "TST");
+        var b = BoardStore.CreateBoard(f, boards, "B", ["To Do"], "TST");
+        var card = BoardStore.Create(f, a, "Travels");
+        BoardStore.Transfer(f, a, b, card.Id);
+        Assert.Empty(BoardStore.ReadCards(f, a));
+        Assert.Equal(card.Id, Assert.Single(BoardStore.ReadCards(f, b)).Id);
     }
 
     [Fact] public void Card_decisions_are_written_and_answered_in_the_card_file()
@@ -57,9 +57,9 @@ public class FileStoreFeatureTests
         var file = P("card.md");
         f.WriteAllText(file, "# TST-0001: A\n\n- **Status:** For Human Attention\n\n## Description\n\nSomething.\n");
         var decision = new CardDecision("Which?", [new("Yes", "do it", DecisionAction.Done, true), new("No", "don't", DecisionAction.Back, false)], "", "agent a1");
-        decision.WriteTo(file, f);
+        decision.WriteTo(f, file);
         Assert.NotNull(CardDecision.Read(f.ReadAllText(file)));
-        var answered = CardDecision.Answer(file, "Yes", "", new DateTime(2026, 12, 1, 10, 0, 0), f);
+        var answered = CardDecision.Answer(f, file, "Yes", "", new DateTime(2026, 12, 1, 10, 0, 0));
         Assert.Equal("Which?", answered?.Question);
         Assert.Contains("**Answer:** Yes", f.ReadAllText(file));
     }
@@ -142,20 +142,20 @@ public class FileStoreFeatureTests
         ColumnWidths.Save("p", new Dictionary<string, double> { ["b/c1"] = 400 }, f, instance);
         Assert.Equal(400, ColumnWidths.Load("p", f, instance)["b/c1"]);
 
-        BoardViews.Save("p", new BoardViews.View(true, ["Main"]), instance, f);
-        Assert.True(BoardViews.Load("p", instance, f).All);
+        BoardViews.Save(f, "p", new BoardViews.View(true, ["Main"]), instance);
+        Assert.True(BoardViews.Load(f, "p", instance).All);
 
-        DefaultBoard.Save("p", "Inbox", instance, f);
-        Assert.Equal("Inbox", DefaultBoard.Load("p", instance, f));
-        DefaultBoard.Save("p", null, instance, f);
-        Assert.Null(DefaultBoard.Load("p", instance, f));
+        DefaultBoard.Save(f, "p", "Inbox", instance);
+        Assert.Equal("Inbox", DefaultBoard.Load(f, "p", instance));
+        DefaultBoard.Save(f, "p", null, instance);
+        Assert.Null(DefaultBoard.Load(f, "p", instance));
 
-        ShownBoards.Save("p", ["A", "B"], instance, f);
-        Assert.Equal(["A", "B"], ShownBoards.Load("p", instance, f));
-        BoardOrder.Save("p", ["B", "A"], instance, f);
-        Assert.Equal(["B", "A"], BoardOrder.Load("p", instance, f));
-        BoardRowHeights.Save("p", new Dictionary<string, double> { ["A"] = 250 }, instance, f);
-        Assert.Equal(250, BoardRowHeights.Load("p", instance, f)["A"]);
+        ShownBoards.Save(f, "p", ["A", "B"], instance);
+        Assert.Equal(["A", "B"], ShownBoards.Load(f, "p", instance));
+        BoardOrder.Save(f, "p", ["B", "A"], instance);
+        Assert.Equal(["B", "A"], BoardOrder.Load(f, "p", instance));
+        BoardRowHeights.Save(f, "p", new Dictionary<string, double> { ["A"] = 250 }, instance);
+        Assert.Equal(250, BoardRowHeights.Load(f, "p", instance)["A"]);
         Assert.Empty(Directory.Exists(instance) ? Directory.GetFiles(instance, "*", SearchOption.AllDirectories) : []);
     }
 
@@ -175,9 +175,9 @@ public class FileStoreFeatureTests
     {
         var f = new MemoryFileStore();
         var file = P("queues.json");
-        Assert.Empty(QueueStore.Load(file, f));
-        QueueStore.Save(file, [new CardQueue { Name = "Q1" }], f);
-        Assert.Equal("Q1", Assert.Single(QueueStore.Load(file, f)).Name);
+        Assert.Empty(QueueStore.Load(f, file));
+        QueueStore.Save(f, file, [new CardQueue { Name = "Q1" }]);
+        Assert.Equal("Q1", Assert.Single(QueueStore.Load(f, file)).Name);
         Assert.DoesNotContain(f.Paths, p => p.EndsWith(".tmp"));
     }
 
@@ -185,14 +185,14 @@ public class FileStoreFeatureTests
     {
         var f = new MemoryFileStore();
         var file = P("attention.json");
-        var folder = BoardStore.CreateBoard(P("boards"), "Main", BoardStore.DefaultColumns, "TST", f);
+        var folder = BoardStore.CreateBoard(f, P("boards"), "Main", BoardStore.DefaultColumns, "TST");
         var first = new NewInAttention(f, file);
         Assert.False(f.Exists(file)); // nothing read yet
-        first.Read([BoardStore.Load(folder, f)]); // the first read only learns
+        first.Read([BoardStore.Load(f, folder)]); // the first read only learns
         Assert.True(f.Exists(file));
-        var card = BoardStore.Create(folder, "Needs a look", files: f);
-        BoardStore.Move(folder, card.Id, "c3", files: f); // For Human Attention
-        first.Read([BoardStore.Load(folder, f)]);
+        var card = BoardStore.Create(f, folder, "Needs a look");
+        BoardStore.Move(f, folder, card.Id, "c3"); // For Human Attention
+        first.Read([BoardStore.Load(f, folder)]);
         Assert.Equal(1, first.Count);
         Assert.Equal(1, new NewInAttention(f, file).Count); // kept in the file it was given
     }

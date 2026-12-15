@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
@@ -32,8 +32,8 @@ public partial class BoardViewModel
     public string? BlockById(string id, string reason, string? until = null)
     {
         if (CardWait.OneLine(reason).Length == 0) return "Say why it's blocked.";
-        if (CardIndex.Find(_project.Boards, id.Trim()) is not { } c || BoardFolder(c.Board) is not { } folder) return $"No card {id} on this project's boards.";
-        try { BoardStore.SetBlocked(folder, c.Card.Id, reason, until); }
+        if (CardIndex.Find(FileStore, _project.Boards, id.Trim()) is not { } c || BoardFolder(c.Board) is not { } folder) return $"No card {id} on this project's boards.";
+        try { BoardStore.SetBlocked(FileStore, folder, c.Card.Id, reason, until); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException) { return $"Couldn't block {c.Card.Id}: {e.Message}"; }
         Root._notice = $"{c.Card.Id} blocked and back in the backlog: {CardWait.OneLine(reason)}";
         ReloadAll();
@@ -43,9 +43,9 @@ public partial class BoardViewModel
     /// <summary>Clear a card's Blocked lines; it stays where it is (the backlog), ready to pick up. Null when done, else why not.</summary>
     public string? UnblockById(string id)
     {
-        if (CardIndex.Find(_project.Boards, id.Trim()) is not { } c || BoardFolder(c.Board) is not { } folder) return $"No card {id} on this project's boards.";
+        if (CardIndex.Find(FileStore, _project.Boards, id.Trim()) is not { } c || BoardFolder(c.Board) is not { } folder) return $"No card {id} on this project's boards.";
         if (c.Card.Blocked is null) return $"{c.Card.Id} isn't marked blocked.";
-        try { BoardStore.ClearBlocked(folder, c.Card.Id); }
+        try { BoardStore.ClearBlocked(FileStore, folder, c.Card.Id); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return $"Couldn't unblock {c.Card.Id}: {e.Message}"; }
         Root._notice = $"{c.Card.Id} unblocked: it's in {c.Column}, ready to pick up";
         ReloadAll();
@@ -75,7 +75,7 @@ public partial class BoardViewModel
         _ = Task.Run(() =>
         {
             var steps = CardWait.Sweep(blocked, DateTime.Now, live.Contains, root.InstalledSince);
-            return steps.Count == 0 ? [] : CardWait.Apply(steps, b => boards is null ? null : Path.Combine(boards, b));
+            return steps.Count == 0 ? [] : CardWait.Apply(FileStore, steps, b => boards is null ? null : Path.Combine(boards, b));
         }).ContinueWith(t => Ui.Post(() =>
         {
             root._sweeping = false;

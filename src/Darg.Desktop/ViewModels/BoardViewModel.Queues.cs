@@ -41,13 +41,13 @@ public partial class BoardViewModel
         try
         {
             // the board's columns from the last pass (they rarely change; Move reads the board itself), else read now
-            var board = Root._all?.Boards.FirstOrDefault(b => b.Name.Equals(found.Board, StringComparison.OrdinalIgnoreCase)) ?? BoardStore.Load(folder);
+            var board = Root._all?.Boards.FirstOrDefault(b => b.Name.Equals(found.Board, StringComparison.OrdinalIgnoreCase)) ?? BoardStore.Load(FileStore, folder);
             if (flow is not null) RunFlow!(found.Card, found.File, flow, false);
             else WorkOn(found.Card, found.File, [], false, profile);
             var working = BulkStart.Working(board.Columns);
             var place = BoardStore.PlaceOf(found.Card.Status, board.Columns);
             if (working is not null && (place == Core.Boards.Board.Backlog || place == board.Columns[0].Id) && place != working.Id)
-                BoardStore.Move(folder, found.Card.Id, working.Id);
+                BoardStore.Move(FileStore, folder, found.Card.Id, working.Id);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return e.Message; }
         return AgentFor?.Invoke(id) is null ? "no agent started" : null;
@@ -62,9 +62,9 @@ public partial class BoardViewModel
             foreach (var b in all.Boards)
                 if (b.AllCards.Any(c => c.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase))
                     && CardIndex.Cards(b.Name, b).FirstOrDefault(c => c.Card.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)) is { } had
-                    && CardIndex.Recheck(had, b.Columns) is { } now)
+                    && CardIndex.Recheck(FileStore, had, b.Columns) is { } now)
                     return now;
-        return CardIndex.Find(_project.Boards, id);
+        return CardIndex.Find(FileStore, _project.Boards, id);
     }
 
     /// <summary>What a tile's queue chips and menu entries were made from: its chips and the queues' names (a new queue adds an entry to every menu, WOR-0241).</summary>

@@ -26,7 +26,7 @@ public class CardsOffUiTests
             using var app = DargApp.Make();
             var busy = app.Card("draw the logo", "To Do");
             var other = app.Card("write the footer", "To Do");
-            BoardStore.CreateBoard(app.Boards, "Phone", DargApp.Columns, "T");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Phone", DargApp.Columns, "T");
             await app.Start();
             await app.Api("work-on", new { project = "proj", card = busy.Id });
             var agent = app.Agents.ForCard(busy.Id)!;

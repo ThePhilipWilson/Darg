@@ -37,7 +37,7 @@ public sealed class CardOrderTests : IDisposable
             + (moved is null ? "" : $"- **Moved:** {moved}\n") + (rank is null ? "" : $"- **Rank:** {rank}\n")
             + $"\n## Description\n\nAbout card {n}.\n");
 
-    IEnumerable<string> Ids(string list, string? dir = null) => BoardStore.Load(dir ?? _dir).Lists[list].Select(c => c.Id);
+    IEnumerable<string> Ids(string list, string? dir = null) => BoardStore.Load(DiskFileStore.Instance, dir ?? _dir).Lists[list].Select(c => c.Id);
 
     Dictionary<string, byte[]> Files() =>
         Directory.GetFiles(_root, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.ReadAllBytes);
@@ -57,7 +57,7 @@ public sealed class CardOrderTests : IDisposable
         Card(4, "Done", "z"); // Done is 5 then 4, and stays so
         var other = File.ReadAllText(Path.Combine(_dir, "items", "T-0005 - Card 5.md"));
 
-        BoardStore.OrderByNumber(_dir, "c1");
+        BoardStore.OrderByNumber(DiskFileStore.Instance, _dir, "c1");
 
         Assert.Equal(["T-0001", "T-0002", "T-0003", "T-0011"], Ids("c1"));
         Assert.Equal(["T-0005", "T-0004"], Ids("c2"));
@@ -75,16 +75,16 @@ public sealed class CardOrderTests : IDisposable
         Card(4, "Done", "V");
         var before = Files();
 
-        BoardStore.Move(_dir, "T-0004", "c1", "T-0002"); // between T-0001 and T-0002
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0004", "c1", "T-0002"); // between T-0001 and T-0002
 
         Assert.Equal(["T-0004 - Card 4.md"], Changed(before, Files())); // board.json's bytes are the same
         Assert.Equal(["T-0001", "T-0004", "T-0002", "T-0003"], Ids("c1"));
-        var moved = BoardStore.Load(_dir).Lists["c1"][1];
+        var moved = BoardStore.Load(DiskFileStore.Instance, _dir).Lists["c1"][1];
         Assert.Equal("To Do", moved.Status);
         Assert.True(string.CompareOrdinal("V", moved.Rank) < 0 && string.CompareOrdinal(moved.Rank, "k") < 0, moved.Rank);
 
         before = Files();
-        BoardStore.Move(_dir, "T-0003", "c1", "T-0001"); // within the list, to the top
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0003", "c1", "T-0001"); // within the list, to the top
         Assert.Equal(["T-0003 - Card 3.md"], Changed(before, Files()));
         Assert.Equal(["T-0003", "T-0001", "T-0004", "T-0002"], Ids("c1"));
     }
@@ -103,7 +103,7 @@ public sealed class CardOrderTests : IDisposable
         Card(7, "To Do");
         Card(8, "To Do", "not a key!");                          // a rank that isn't a key is none
 
-        var b = BoardStore.Load(_dir);
+        var b = BoardStore.Load(DiskFileStore.Instance, _dir);
         Assert.Equal(["T-0005", "T-0004", "T-0008", "T-0002", "T-0001", "T-0003", "T-0007", "T-0006"], b.Lists["c1"].Select(c => c.Id));
         Assert.Null(b.Lists["c1"].Single(c => c.Id == "T-0008").Rank);
     }
@@ -118,9 +118,9 @@ public sealed class CardOrderTests : IDisposable
         Card(3, "To Do");
         Card(4, "Backlog");
 
-        BoardStore.Move(_dir, "T-0004", "c1", "T-0002");
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0004", "c1", "T-0002");
 
-        var list = BoardStore.Load(_dir).Lists["c1"];
+        var list = BoardStore.Load(DiskFileStore.Instance, _dir).Lists["c1"];
         Assert.Equal(["T-0003", "T-0001", "T-0004", "T-0002"], list.Select(c => c.Id));
         Assert.All(list, c => Assert.NotNull(c.Rank));
         Assert.Equal(list.Select(c => c.Rank).Order(StringComparer.Ordinal), list.Select(c => c.Rank)); // strictly in order
@@ -134,7 +134,7 @@ public sealed class CardOrderTests : IDisposable
         Card(2, "To Do", "k");
         Card(3, "Backlog");
 
-        BoardStore.Move(_dir, "T-0003", "c1", "T-0002");
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0003", "c1", "T-0002");
 
         var json = File.ReadAllText(Path.Combine(_dir, "board.json"));
         Assert.Matches("\"c1\": \\[\\s*\"T-0001\",\\s*\"T-0003\",\\s*\"T-0002\"\\s*\\]", json);
@@ -148,7 +148,7 @@ public sealed class CardOrderTests : IDisposable
         Card(2, "To Do", "V"); // both machines put a card in one place
         Card(3, "Backlog");
 
-        BoardStore.Move(_dir, "T-0003", "c1", "T-0002");
+        BoardStore.Move(DiskFileStore.Instance, _dir, "T-0003", "c1", "T-0002");
 
         Assert.Equal(["T-0001", "T-0003", "T-0002"], Ids("c1"));
     }
@@ -160,7 +160,7 @@ public sealed class CardOrderTests : IDisposable
         Card(1, "To Do", "V");
         Card(2, "Backlog", "V");
         Card(3, "Backlog", "k");
-        foreach (var id in new[] { "T-0003", "T-0002" }) BoardStore.Move(_dir, id, "c1", "T-0001");
+        foreach (var id in new[] { "T-0003", "T-0002" }) BoardStore.Move(DiskFileStore.Instance, _dir, id, "c1", "T-0001");
         Assert.Equal(["T-0003", "T-0002", "T-0001"], Ids("c1"));
     }
 
@@ -172,7 +172,7 @@ public sealed class CardOrderTests : IDisposable
         Card(2, "Backlog", "k");
         var json = File.ReadAllBytes(Path.Combine(_dir, "board.json"));
 
-        var made = BoardStore.Create(_dir, "New one");
+        var made = BoardStore.Create(DiskFileStore.Instance, _dir, "New one");
 
         Assert.Equal(["T-0001", "T-0002", made.Id], Ids(Board.Backlog));
         Assert.True(string.CompareOrdinal("k", made.Rank) < 0, made.Rank);
@@ -188,7 +188,7 @@ public sealed class CardOrderTests : IDisposable
         Card(2, "To Do", "k");
         Card(3, "To Do", "0A", dir: other); // a rank that would put it first here
 
-        BoardStore.Transfer(other, _dir, "T-0003");
+        BoardStore.Transfer(DiskFileStore.Instance, other, _dir, "T-0003");
 
         Assert.Equal(["T-0001", "T-0002", "T-0003"], Ids("c1"));
     }
@@ -201,7 +201,7 @@ public sealed class CardOrderTests : IDisposable
         Card(2, "To Do", "k");
         Card(3, "To Do", "a");
 
-        BoardStore.RemoveColumn(_dir, "c1");
+        BoardStore.RemoveColumn(DiskFileStore.Instance, _dir, "c1");
 
         Assert.Equal(["T-0001", "T-0003", "T-0002"], Ids(Board.Backlog));
     }
@@ -214,7 +214,7 @@ public sealed class CardOrderTests : IDisposable
         Card(2, "To Do", "k");
         Card(3, "Backlog");
 
-        BoardLayouts.Move(_boards, "T-0003", "To Do", "T-0002");
+        BoardLayouts.Move(DiskFileStore.Instance, _boards, "T-0003", "To Do", "T-0002");
 
         Assert.Equal(["T-0001", "T-0003", "T-0002"], Ids("c1"));
     }

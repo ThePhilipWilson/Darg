@@ -53,9 +53,9 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
 
         // the Mac's own: a board with a card, the shared card moved and edited, a report, an artifact with a picture,
         // a note, a mistake
-        var errands = BoardStore.CreateBoard(mac.Boards, "Errands", DargApp.Columns, "E");
-        var jar = BoardStore.Create(errands, "buy a coin jar");
-        BoardStore.Move(mac.BoardFolder, coins.Id, mac.ColumnId("In Progress"));
+        var errands = BoardStore.CreateBoard(DiskFileStore.Instance, mac.Boards, "Errands", DargApp.Columns, "E");
+        var jar = BoardStore.Create(DiskFileStore.Instance, errands, "buy a coin jar");
+        BoardStore.Move(DiskFileStore.Instance, mac.BoardFolder, coins.Id, mac.ColumnId("In Progress"));
         Append(Path.Combine(mac.BoardFolder, "items", CardFile(mac.BoardFolder, coins.Id)), "\nEdited on the Mac: by weight.\n");
         Write(ReportStore.FolderFor("proj", mac.Home), "20261201-1000-E-0001.md", "---\ncard: E-0001\ntitle: buy a coin jar\nread: false\n---\n\n## Done\nBought.\n");
         var macArtifacts = Path.Combine(ArtifactStore.Folder("proj", mac.Home), "macagent01");
@@ -153,7 +153,7 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         mac.Board.SelectedBoard = "Main"; // the project opened again for the move, on its first board
         await mac.Until(() => mac.Board.Lists.SelectMany(l => l.Cards).Select(c => c.Id).Order().SequenceEqual(["T-0001", "T-0002"]),
             "the Mac's board to show both Main cards");
-        Assert.Contains(BoardStore.ReadCards(Path.Combine(pc.Boards, "Errands")), c => c.Id == jar.Id);
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(pc.Boards, "Errands")), c => c.Id == jar.Id);
         Assert.Equal("", pc.Crashes());
         Assert.Equal("", mac.Crashes());
         Assert.NotEqual("", Git(bare, "rev-parse", "darg").Trim());

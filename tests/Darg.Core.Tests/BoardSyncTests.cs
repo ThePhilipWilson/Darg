@@ -28,7 +28,7 @@ public sealed class BoardSyncTests : IDisposable
 
     static void Fetch(TwoMachines.Side side) => side.Git("fetch", "-q", "origin", "+refs/heads/darg:refs/remotes/origin/darg");
 
-    IReadOnlyList<CardClash> MacClashes() => BoardSync.FindClashes(Mac.Darg, Fetched, Mac.PathOf("tasks"));
+    IReadOnlyList<CardClash> MacClashes() => BoardSync.FindClashes(DiskFileStore.Instance, Mac.Darg, Fetched, Mac.PathOf("tasks"));
 
     [Fact]
     public void One_card_both_numbered_gets_the_next_id_past_both_sides()
@@ -77,7 +77,7 @@ public sealed class BoardSyncTests : IDisposable
         Commit(Mac);
         Fetch(Mac);
 
-        var r = Assert.Single(BoardSync.BeforeMerge(Mac.Darg, Fetched, machine: Mac.Mark));
+        var r = Assert.Single(BoardSync.BeforeMerge(DiskFileStore.Instance, Mac.Darg, Fetched, machine: Mac.Mark));
 
         Assert.Equal(("WOR-0200", "WOR-0201"), (r.From, r.To));
         Assert.NotNull(Mac.Read(Card("WOR-0201", "The Mac's card")));
@@ -97,7 +97,7 @@ public sealed class BoardSyncTests : IDisposable
         Make(Mac, "WOR-0200", "The Mac's card"); // never committed
         Fetch(Mac);
 
-        var r = Assert.Single(BoardSync.BeforeMerge(Mac.Darg, Fetched));
+        var r = Assert.Single(BoardSync.BeforeMerge(DiskFileStore.Instance, Mac.Darg, Fetched));
 
         Assert.Equal("WOR-0201", r.To);
         Assert.Equal("", Mac.Git("status", "--porcelain").Trim());
@@ -112,7 +112,7 @@ public sealed class BoardSyncTests : IDisposable
         Make(Mac, "WOR-0200", "The Mac's card");
         Mac.Write(Card("WOR-0199", "Waits on it"), "# WOR-0199: Waits on it\n\n- **Status:** Backlog\n- **Blocked by:** WOR-0200\n");
 
-        var round = Mac.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(Mac.Darg, theirs, machine: Mac.Mark) });
+        var round = Mac.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(DiskFileStore.Instance, Mac.Darg, theirs, machine: Mac.Mark) });
 
         Assert.Equal(SyncKind.Synced, round.State.Kind);
         var r = Assert.Single(round.Renumbered);
@@ -126,7 +126,7 @@ public sealed class BoardSyncTests : IDisposable
         Assert.NotNull(_m.OnRemote(Card("WOR-0201", "The Mac's card")));
         Assert.Contains("Darg: WOR-0200 renumbered to WOR-0201, clash with the other machine's WOR-0200", Mac.Git("log", "--format=%s"));
         // and the PC's next round brings the Mac's card in under its new id, with no clash the other way
-        var back = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(Pc.Darg, theirs, machine: Pc.Mark) });
+        var back = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(DiskFileStore.Instance, Pc.Darg, theirs, machine: Pc.Mark) });
         Assert.Empty(back.Renumbered);
         Assert.NotNull(Pc.Read(Card("WOR-0201", "The Mac's card")));
         Assert.NotNull(Pc.Read(Card("WOR-0200", "The PC's card")));
@@ -158,9 +158,9 @@ public sealed class BoardSyncTests : IDisposable
         File.Delete(loose);
         var head = Pc.Git("rev-parse", "HEAD");
 
-        var e = Assert.Throws<IOException>(() => BoardSync.FindClashes(Pc.Darg, Fetched, Pc.PathOf("tasks")));
+        var e = Assert.Throws<IOException>(() => BoardSync.FindClashes(DiskFileStore.Instance, Pc.Darg, Fetched, Pc.PathOf("tasks")));
         Assert.Contains("no card was renumbered", e.Message);
-        var round = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(Pc.Darg, theirs, machine: Pc.Mark) });
+        var round = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(DiskFileStore.Instance, Pc.Darg, theirs, machine: Pc.Mark) });
 
         Assert.NotEqual(SyncKind.Synced, round.State.Kind);
         Assert.Empty(round.Renumbered);
@@ -268,7 +268,7 @@ public sealed class BoardSyncTests : IDisposable
     public void Nothing_fetched_is_no_clash()
     {
         Make(Mac, "WOR-0200", "Mac one");
-        Assert.Empty(BoardSync.FindClashes(Mac.Darg, "refs/remotes/origin/nothing-here", Mac.PathOf("tasks")));
+        Assert.Empty(BoardSync.FindClashes(DiskFileStore.Instance, Mac.Darg, "refs/remotes/origin/nothing-here", Mac.PathOf("tasks")));
     }
 
     [Fact]
@@ -293,5 +293,5 @@ public sealed class BoardSyncTests : IDisposable
 
     [Fact]
     public void A_boards_folder_outside_the_repo_is_refused() =>
-        Assert.Throws<ArgumentException>(() => BoardSync.FindClashes(Mac.Darg, Fetched, Pc.PathOf("tasks")));
+        Assert.Throws<ArgumentException>(() => BoardSync.FindClashes(DiskFileStore.Instance, Mac.Darg, Fetched, Pc.PathOf("tasks")));
 }

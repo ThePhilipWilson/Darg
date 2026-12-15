@@ -29,7 +29,7 @@ public class CardReadTests
 
             await app.Api("work-on", new { project = "proj", card = qaBusy.Id });
             await app.Api("work-on", new { project = "proj", card = doneWith.Id });
-            BoardStore.Move(app.BoardFolder, doneWith.Id, app.ColumnId("Done"));
+            BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, doneWith.Id, app.ColumnId("Done"));
             await DargApp.Settle(300);
             var onDone = app.Agents.ForCard(doneWith.Id)!;
 
@@ -67,7 +67,7 @@ public class CardReadTests
         QaNotes.Add(file, "the pink is too loud", new DateTime(2026, 11, 18, 9, 0, 0), DiskFileStore.Instance);
         new CardDecision("Which logo goes on the header?",
             [new DecisionOption("Pink", "the loud one", DecisionAction.Done, true), new DecisionOption("Teal", "the quiet one", DecisionAction.Back, false)],
-            "both are in the docs", "agent abc1234567, 2026-11-18 09:00").WriteTo(file);
+            "both are in the docs", "agent abc1234567, 2026-11-18 09:00").WriteTo(DiskFileStore.Instance, file);
         var reports = Directory.CreateDirectory(ReportStore.FolderFor("proj")).FullName;
         File.WriteAllText(Path.Combine(reports, $"20261118-0900-{card.Id}-qa.md"),
             $"---\nstatus: qa\ncard: {card.Id}\ntitle: pick the logo\nagent: abc1234567\ncommits: 1234567\nrepo: {app.Repo}\ndate: 2026-11-18 09:00\nread: false\n---\n\n## Changed\n\nTwo logos.\n");

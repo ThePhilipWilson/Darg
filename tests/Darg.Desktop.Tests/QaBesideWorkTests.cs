@@ -127,7 +127,7 @@ public class QaBesideWorkTests
         Assert.True(rework.IsLiveOnCard);
 
         // the card is back in QA, as the agent would have put it before the limit stopped it
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
         await app.Until(() => app.Read(card.Id).Status == "QA Ready", "the card to be in QA");
         await DargApp.Settle(1500);
         Assert.DoesNotContain(app.Agents.Agents, a => a.CardId == card.Id && a.Purpose == AgentPurposes.Qa);

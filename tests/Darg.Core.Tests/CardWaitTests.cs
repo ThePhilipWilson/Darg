@@ -51,32 +51,32 @@ public sealed class CardWaitTests : IDisposable
     [Fact]
     public void Setting_it_writes_the_lines_and_moves_the_card_to_the_backlog_and_clearing_leaves_it_there()
     {
-        var main = BoardStore.CreateBoard(_boards, "Main", ["To Do", "In Progress", "Done"], "T");
-        var card = BoardStore.Create(main, "check a week of stalls", "Words.", labels: ["performance"]);
-        BoardStore.Move(main, card.Id, "c2");
+        var main = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", ["To Do", "In Progress", "Done"], "T");
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "check a week of stalls", "Words.", labels: ["performance"]);
+        BoardStore.Move(DiskFileStore.Instance, main, card.Id, "c2");
         var file = Path.Combine(main, "items", card.File);
 
-        var set = BoardStore.SetBlocked(main, card.Id, "waits on a published build\nholding 4e76e82", "installed 4e76e82 + 7 days");
+        var set = BoardStore.SetBlocked(DiskFileStore.Instance, main, card.Id, "waits on a published build\nholding 4e76e82", "installed 4e76e82 + 7 days");
         Assert.Equal("waits on a published build holding 4e76e82", set.Blocked);
         Assert.Equal("installed 4e76e82 + 7 days", set.BlockedUntil);
         Assert.Equal("Backlog", set.Status);
-        Assert.Contains(card.Id, BoardStore.Load(main).Lists[Board.Backlog].Select(c => c.Id));
+        Assert.Contains(card.Id, BoardStore.Load(DiskFileStore.Instance, main).Lists[Board.Backlog].Select(c => c.Id));
         var lines = File.ReadAllLines(file);
         var labels = Array.FindIndex(lines, l => l.StartsWith("- **Labels:**"));
         Assert.Equal("- **Blocked:** waits on a published build holding 4e76e82", lines[labels + 1]);
         Assert.Equal("- **Blocked until:** installed 4e76e82 + 7 days", lines[labels + 2]);
 
         // set again: replaced where they are, not added twice; no until takes that line out
-        BoardStore.SetBlocked(main, card.Id, "waits on the release", null);
+        BoardStore.SetBlocked(DiskFileStore.Instance, main, card.Id, "waits on the release", null);
         Assert.Single(File.ReadAllLines(file), l => l.StartsWith("- **Blocked:**"));
         Assert.DoesNotContain(File.ReadAllLines(file), l => l.StartsWith("- **Blocked until:**"));
 
-        var cleared = BoardStore.ClearBlocked(main, card.Id);
+        var cleared = BoardStore.ClearBlocked(DiskFileStore.Instance, main, card.Id);
         Assert.Null(cleared.Blocked);
         Assert.Equal("Backlog", cleared.Status);
         Assert.DoesNotContain(File.ReadAllLines(file), l => l.StartsWith("- **Blocked"));
         Assert.Contains("## Description", File.ReadAllText(file));
-        Assert.Throws<ArgumentException>(() => BoardStore.SetBlocked(main, card.Id, "  "));
+        Assert.Throws<ArgumentException>(() => BoardStore.SetBlocked(DiskFileStore.Instance, main, card.Id, "  "));
     }
 
     [Theory]
@@ -149,17 +149,17 @@ public sealed class CardWaitTests : IDisposable
     [Fact]
     public void Applying_a_sweep_moves_and_clears_on_the_board_files()
     {
-        var main = BoardStore.CreateBoard(_boards, "Main", ["To Do", "In Progress", "Done"], "T");
-        var a = BoardStore.Create(main, "blocked in progress");
-        var b = BoardStore.Create(main, "wait over");
-        BoardStore.SetBlocked(main, a.Id, "waits on the release", move: false);
-        BoardStore.Move(main, a.Id, "c2");
-        BoardStore.SetBlocked(main, b.Id, "a date", "2026-11-01");
-        var cards = CardIndex.Read(_boards);
+        var main = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", ["To Do", "In Progress", "Done"], "T");
+        var a = BoardStore.Create(DiskFileStore.Instance, main, "blocked in progress");
+        var b = BoardStore.Create(DiskFileStore.Instance, main, "wait over");
+        BoardStore.SetBlocked(DiskFileStore.Instance, main, a.Id, "waits on the release", move: false);
+        BoardStore.Move(DiskFileStore.Instance, main, a.Id, "c2");
+        BoardStore.SetBlocked(DiskFileStore.Instance, main, b.Id, "a date", "2026-11-01");
+        var cards = CardIndex.Read(DiskFileStore.Instance, _boards);
 
-        var done = CardWait.Apply(CardWait.Sweep(cards, Now, _ => false, _ => null), name => Path.Combine(_boards, name));
+        var done = CardWait.Apply(DiskFileStore.Instance, CardWait.Sweep(cards, Now, _ => false, _ => null), name => Path.Combine(_boards, name));
         Assert.Equal(2, done.Count);
-        var after = BoardStore.ReadCards(main).ToDictionary(c => c.Id);
+        var after = BoardStore.ReadCards(DiskFileStore.Instance, main).ToDictionary(c => c.Id);
         Assert.Equal("Backlog", after[a.Id].Status);
         Assert.Equal("waits on the release", after[a.Id].Blocked);
         Assert.Null(after[b.Id].Blocked);

@@ -21,7 +21,7 @@ public partial class BoardViewModel
     public string ArchivedButtonText => $"Archived ({Archived.Count})";
 
     /// <summary>The boards on disk that aren't archived: the tabs.</summary>
-    List<string> ShowingOnDisk() => ArchivedBoards.Showing(BoardStore.List(_project.Boards), ArchivedNames);
+    List<string> ShowingOnDisk() => ArchivedBoards.Showing(BoardStore.List(FileStore, _project.Boards), ArchivedNames);
 
     /// <summary>A copy of the archived names, for work off the UI thread (Haiku's story placing).</summary>
     List<string> ArchivedNow() => [.. ArchivedNames];
@@ -56,7 +56,7 @@ public partial class BoardViewModel
         var now = new HashSet<string>(ArchivedBoards.Load(_project.Id, FileStore), StringComparer.OrdinalIgnoreCase);
         if (_archivedNames is { } had && had.SetEquals(now)) return;
         _archivedNames = now;
-        if (_also.RemoveWhere(now.Contains) > 0) ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        if (_also.RemoveWhere(now.Contains) > 0) ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
         if (SelectedBoard is { } picked && now.Contains(picked) && Boards.FirstOrDefault(b => !now.Contains(b)) is { } next)
         {
             _keepAll = true;
@@ -76,7 +76,7 @@ public partial class BoardViewModel
         string? why = null;
         try
         {
-            var open = ArchivedBoards.OpenCards(BoardStore.Load(Path.Combine(_project.Boards, board)));
+            var open = ArchivedBoards.OpenCards(BoardStore.Load(FileStore, Path.Combine(_project.Boards, board)));
             if (open > 0) why = $"{board} has {Cards(open)} not done yet; a board is archived once every card on it is done.";
         }
         catch (Exception e) { why = $"Couldn't read {board}: {e.Message}"; }
@@ -87,7 +87,7 @@ public partial class BoardViewModel
         var names = root.ArchivedNames;
         names.Add(board);
         if (!ArchivedBoards.Save(_project.Id, names, FileStore)) { names.Remove(board); root._notice = $"Couldn't keep {board} as archived."; root.Apply(); return; }
-        if (root._also.Remove(board)) ShownBoards.SaveLater(_project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
+        if (root._also.Remove(board)) ShownBoards.SaveLater(FileStore, _project.Id, root._also.Order(StringComparer.OrdinalIgnoreCase));
         // the picked board moves on first: RefreshBoards keeps the picked one listed whatever the folder says
         // (WOR-0288: on the All board, the pick moving on stays on the All board, which then leaves the archived one out)
         if (board.Equals(root.SelectedBoard, StringComparison.OrdinalIgnoreCase))

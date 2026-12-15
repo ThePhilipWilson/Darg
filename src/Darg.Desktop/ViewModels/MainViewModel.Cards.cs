@@ -24,7 +24,7 @@ public partial class MainViewModel
         var order = Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected));
         foreach (var p in order)
         {
-            if (p.Config.Boards is null || p.Board is null || !CardIndex.Read(p.Config.Boards).Any(c => c.Card.Id == id)) continue;
+            if (p.Config.Boards is null || p.Board is null || !CardIndex.Read(Files, p.Config.Boards).Any(c => c.Card.Id == id)) continue;
             Setup = null; ToolsPage = null; // a page over the tabs would hide it, as the API's show
             Selected = p;
             if (!p.Board.OpenById(id)) return false;
@@ -77,7 +77,7 @@ public partial class MainViewModel
     /// agents on its cards. What they read from disk (every board's card files, the card's text, its reports) is read on a
     /// pool thread (WOR-0340: cards, called 54 times in one log, read every board on the UI thread, which held it 86 s
     /// while the disk was busy).</summary>
-    sealed record CardsContext(string Id, string Name, string Boards, IReadOnlyList<CardAgent> Agents)
+    sealed record CardsContext(string Id, string Name, string Boards, IReadOnlyList<CardAgent> Agents, IFileStore Files)
     {
         public List<CardAgent> On(string cardId) => Agents.Where(x => string.Equals(x.CardId, cardId, StringComparison.OrdinalIgnoreCase)).ToList();
     }
@@ -88,7 +88,7 @@ public partial class MainViewModel
         if (p.Config.Boards is null) throw new ApiError($"{p.Name} has no boards.");
         var agents = (p.Agents?.Agents ?? []).Where(x => !string.IsNullOrEmpty(x.CardId))
             .Select(x => new CardAgent(x.Id, x.CardId, x.StateText, x.Purpose, x.IsLiveOnCard, x.Name, x.Activity, x.Open, x.Flow?.Status)).ToList();
-        return new CardsContext(p.Config.Id, p.Name, p.Config.Boards, agents);
+        return new CardsContext(p.Config.Id, p.Name, p.Config.Boards, agents, Files);
     }
 
     /// <summary>A card command: its context on the UI thread, then <paramref name="run"/> on a pool thread.</summary>
@@ -104,9 +104,9 @@ public partial class MainViewModel
         if (agentFilter is not (null or "" or "none" or "live" or "any"))
             throw new ApiError($"agent is none, live or any, not \"{a.Get("agent")}\".");
         var column = a.Get("column");
-        var all = CardIndex.Read(p.Boards);
+        var all = CardIndex.Read(p.Files, p.Boards);
         var index = Blockers.Index(all);
-        var same = SameIdFiles(all);
+        var same = SameIdFiles(p.Files, all);
         var cards = CardIndex.Filter(all, column, a.Get("label"), a.Get("text")).ToList();
         if (!string.IsNullOrWhiteSpace(column) && cards.Count == 0 && !all.Any(c => CardIndex.InColumn(c, column)))
         {
@@ -131,14 +131,14 @@ public partial class MainViewModel
     static string OneCard(ApiArgs a, CardsContext p)
     {
         var id = a.Need("id");
-        var all = CardIndex.Read(p.Boards);
+        var all = CardIndex.Read(p.Files, p.Boards);
         if (all.FirstOrDefault(x => x.Card.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } c) throw new ApiError($"No card {id} on {p.Name}'s boards.");
         string text;
         try { text = File.ReadAllText(c.File); }
         catch (IOException e) { throw new ApiError($"Couldn't read {c.File}: {e.Message}"); }
         var on = p.On(c.Card.Id);
         var live = on.FirstOrDefault(x => x.Live);
-        var same = SameIdFiles(all);
+        var same = SameIdFiles(p.Files, all);
         var row = CardJson(c, Blockers.Index(all), all, same);
         if (same.GetValueOrDefault(c.File) is { } dup)
         {
@@ -166,7 +166,7 @@ public partial class MainViewModel
             }).ToArray()),
         } : null;
         row["qaNotes"] = CardIndex.QaNotesOf(text);
-        row["reports"] = new JsonArray(CardIndex.ReportsFor(ReportStore.FolderFor(p.Id), c.Card.Id).Select(r => (JsonNode?)new JsonObject
+        row["reports"] = new JsonArray(CardIndex.ReportsFor(p.Files, ReportStore.FolderFor(p.Id), c.Card.Id).Select(r => (JsonNode?)new JsonObject
         {
             ["file"] = r.File, ["title"] = r.Title, ["date"] = r.Date, ["kind"] = r.Kind.ToString().ToLowerInvariant(),
             ["decision"] = r.Decision.Length > 0 ? r.Decision : null, ["agent"] = r.Agent.Length > 0 ? r.Agent : null,
@@ -177,8 +177,8 @@ public partial class MainViewModel
     }
 
     /// <summary>MER-0008: the project's cards that share an id with another card file, by file.</summary>
-    static Dictionary<string, SameId> SameIdFiles(IReadOnlyList<BoardCard> all) =>
-        CardIndex.Duplicates(all).SelectMany(d => d.Cards.Select(c => (c.File, d))).ToDictionary(x => x.File, x => x.d, StringComparer.OrdinalIgnoreCase);
+    static Dictionary<string, SameId> SameIdFiles(IFileStore files, IReadOnlyList<BoardCard> all) =>
+        CardIndex.Duplicates(files, all).SelectMany(d => d.Cards.Select(c => (c.File, d))).ToDictionary(x => x.File, x => x.d, StringComparer.OrdinalIgnoreCase);
 
     static JsonObject CardJson(BoardCard c, IReadOnlyDictionary<string, BoardCard> index, IReadOnlyList<BoardCard> all, IReadOnlyDictionary<string, SameId> same)
     {

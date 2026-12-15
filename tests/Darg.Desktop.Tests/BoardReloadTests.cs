@@ -85,7 +85,7 @@ public class BoardReloadTests
         await app.Api("show", new { project = "proj", section = "Board" });
         var passes = app.Board.Passes;
 
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("Done"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("Done"));
 
         await app.Until(() => app.Board.Lists.Single(l => l.Id == app.ColumnId("Done")).Cards.Any(c => c.Id == card.Id), "the move to show on the board");
         Assert.True(app.Board.Passes > passes);

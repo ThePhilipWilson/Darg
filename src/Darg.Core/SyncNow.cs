@@ -60,17 +60,17 @@ public static class SyncNow
     static string Lower(string sentence) => sentence.Length > 0 ? char.ToLowerInvariant(sentence[0]) + sentence[1..] : sentence;
 
     /// <summary>A round for a project already on its branch, as the status line says it.</summary>
-    public static string Round(ProjectConfig p, string repo, MachineMark? machine) =>
-        Line(p.Name, DargSync.Round(repo, p.GitHub, machine: machine));
+    public static string Round(IFileStore files, ProjectConfig p, string repo, MachineMark? machine) =>
+        Line(p.Name, DargSync.Round(files, repo, p.GitHub, machine: machine));
 
     /// <summary>The first sync, once confirmed: where the branch goes (<see cref="DargRemote.For"/>, which may make the
     /// private <c>-darg</c> repo), the attach with the vault's boards and notes, then a round. The line says each.</summary>
-    public static (DargAttach Attach, string Line) First(string instanceFolder, ProjectConfig p, string repo, MachineMark? machine)
+    public static (DargAttach Attach, string Line) First(IFileStore files, string instanceFolder, ProjectConfig p, string repo, MachineMark? machine)
     {
         var target = DargRemote.For(repo, p.GitHub);
         var attach = DargBranch.AttachProject(instanceFolder, p.Id, target.Remote, machine);
         if (!attach.Ok) return (attach, $"{p.Name}'s first sync stopped: {attach.Message}");
-        var round = DargSync.Round(repo, p.GitHub, machine: machine);
+        var round = DargSync.Round(files, repo, p.GitHub, machine: machine);
         return (attach, $"{attach.Message} {Line(p.Name, round)}");
     }
 

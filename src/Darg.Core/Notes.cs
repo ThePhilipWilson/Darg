@@ -272,7 +272,7 @@ public static class NoteStore
         var desc = (rest.Length > 0 ? rest + "\n\n" : "") + $"From a note on the wall ({note.Id}).";
         if (note.Image.Length > 0 && Pictures.Resolve(folder, note.Image) is { } pic && files.Exists(pic))
             desc += $"\n\n![]({Pictures.Add(boardFolder, pic, files)})";
-        var card = BoardStore.Create(boardFolder, title, desc, note.Tags, type: CardTypes.Guess(note.Text, note.Tags), files: files);
+        var card = BoardStore.Create(files, boardFolder, title, desc, note.Tags, type: CardTypes.Guess(note.Text, note.Tags));
         return (Save(folder, note with { Ticket = card.Id }, files), card);
     }
 
@@ -307,15 +307,15 @@ public static class NoteStore
         FileReads.Note("ticket statuses", boardsFolder);
         if (ids is null)
         {
-            foreach (var board in BoardStore.List(boardsFolder, files))
-                foreach (var card in BoardStore.ReadCards(Path.Combine(boardsFolder, board), files))
+            foreach (var board in BoardStore.List(files, boardsFolder))
+                foreach (var card in BoardStore.ReadCards(files, Path.Combine(boardsFolder, board)))
                     map.TryAdd(card.Id, card.Status);
             return map;
         }
         var wanted = new HashSet<string>(ids.Where(i => i.Length > 0), StringComparer.OrdinalIgnoreCase);
         if (wanted.Count == 0) return map;
         var unnamed = new List<string>();
-        foreach (var board in BoardStore.List(boardsFolder, files))
+        foreach (var board in BoardStore.List(files, boardsFolder))
         {
             var items = Path.Combine(boardsFolder, board, "items");
             if (!files.DirectoryExists(items)) continue;

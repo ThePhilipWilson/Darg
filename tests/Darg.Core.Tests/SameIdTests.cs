@@ -23,7 +23,7 @@ public sealed class SameIdTests : IDisposable
     string Put(string board, string id, string title, string? created, string body = "")
     {
         var folder = Path.Combine(_boards, board);
-        if (!File.Exists(Path.Combine(folder, "board.json"))) BoardStore.CreateBoard(_boards, board, ["To Do", "Done"], "T");
+        if (!File.Exists(Path.Combine(folder, "board.json"))) BoardStore.CreateBoard(DiskFileStore.Instance, _boards, board, ["To Do", "Done"], "T");
         var file = Path.Combine(folder, "items", $"{id} - {title}.md");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, CardText(id, title, created, body));
@@ -45,7 +45,7 @@ public sealed class SameIdTests : IDisposable
             [a] = new(2026, 11, 5, 9, 0, 0), [b] = new(2026, 11, 5, 10, 0, 0),
         };
 
-        var found = CardIndex.Duplicates(CardIndex.Read(_boards), f => times.GetValueOrDefault(Path.GetFullPath(f), DateTime.MinValue));
+        var found = CardIndex.Duplicates(DiskFileStore.Instance, CardIndex.Read(DiskFileStore.Instance, _boards), f => times.GetValueOrDefault(Path.GetFullPath(f), DateTime.MinValue));
 
         Assert.Equal(["T-0002", "T-0003", "T-0004"], found.Select(d => d.Id));
         Assert.Equal(newer, found[0].Newest.File);
@@ -69,9 +69,9 @@ public sealed class SameIdTests : IDisposable
         var older = Put("Main", "T-0002", "older", "2026-11-01");
         var newer = Put("Story", "T-0002", "newer", "2026-11-20", "Mentions T-0002 and T-00021.");
         var waiting = Put("Main", "T-0003", "waits", "2026-11-02");
-        BoardStore.SetBlockedBy(Path.Combine(_boards, "Main"), "T-0003", ["T-0002"]);
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, Path.Combine(_boards, "Main"), "T-0003", ["T-0002"]);
 
-        var to = CardRenumber.NextFree(newer, "T-0002");
+        var to = CardRenumber.NextFree(DiskFileStore.Instance, newer, "T-0002");
         Assert.Equal("T-0004", to);
         var done = CardRenumber.ApplyOne(newer, to, new DateTime(2026, 12, 2));
 
@@ -86,7 +86,7 @@ public sealed class SameIdTests : IDisposable
         Assert.Contains("# T-0002: older", File.ReadAllText(older));
         Assert.Contains("T-0002", File.ReadAllText(waiting));
         Assert.Equal("T-0002", CardRenumber.OldIdOf("T-0004"));
-        Assert.Empty(CardIndex.Duplicates(CardIndex.Read(_boards)));
+        Assert.Empty(CardIndex.Duplicates(DiskFileStore.Instance, CardIndex.Read(DiskFileStore.Instance, _boards)));
         Assert.Throws<ArgumentException>(() => CardRenumber.ApplyOne(older, "T-0004"));
     }
 

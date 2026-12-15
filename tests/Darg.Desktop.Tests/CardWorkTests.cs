@@ -133,7 +133,7 @@ public class CardWorkTests
         await app.Until(() => rework.State == AgentState.Working, "the rework agent to start working");
 
         // the agent puts the card back in QA mid-turn, as a real one does as its last steps
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
         await DargApp.Settle(1000);
         Assert.DoesNotContain(app.Agents.Agents, a => a.Purpose == AgentPurposes.Qa); // not while it's still working
 
@@ -154,7 +154,7 @@ public class CardWorkTests
         await app.Start();
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.ForCard(card.Id)!;
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
         await app.Until(() => agent.State == AgentState.Idle || !app.Agents.Agents.Contains(agent), "the agent's turn to end");
         await DargApp.Settle(1500);
         Assert.DoesNotContain(app.Agents.Agents, a => a.Purpose == AgentPurposes.Qa);

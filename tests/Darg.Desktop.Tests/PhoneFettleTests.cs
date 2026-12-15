@@ -41,8 +41,8 @@ public class PhoneFettleTests
         Assert.StartsWith("[Philip is looking at: Proj › Board, on his phone]", sent);
         Assert.Contains(PhoneFettle.Dictated, sent);
 
-        await app.Until(() => BoardStore.ReadCards(app.BoardFolder).Any(c => c.Title == "Export the board as CSV"), "Fettle to make the card");
-        var card = BoardStore.ReadCards(app.BoardFolder).Single(c => c.Title == "Export the board as CSV");
+        await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Any(c => c.Title == "Export the board as CSV"), "Fettle to make the card");
+        var card = BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Single(c => c.Title == "Export the board as CSV");
         await ReadUntil(app, phone, chat.Id, c => c.Items.Any(i => i.Kind == "fettle" && i.Text.Contains($"(card:{card.Id})")), "the reply linking the card");
         Assert.Contains(app.Main.Mascot.Chats, c => c.Id == chat.Id); // listed on the desktop too, to carry on there
     }

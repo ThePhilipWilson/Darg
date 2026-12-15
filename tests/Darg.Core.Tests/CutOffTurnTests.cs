@@ -22,11 +22,11 @@ public sealed class CutOffTurnTests : IDisposable
     [InlineData("Backlog", false)]
     public void Only_the_working_and_needs_more_work_columns_count(string column, bool worked)
     {
-        BoardStore.CreateBoard(_boards, "Other", ["To Do", "In Progress", "Done"], "O");
-        var main = BoardStore.CreateBoard(_boards, "Main", ["To Do", "In Progress", "QA Ready", BoardStore.AttentionName, "needs more work", "Done"], "T");
-        var card = BoardStore.Create(main, "fix the logo", "");
+        BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Other", ["To Do", "In Progress", "Done"], "O");
+        var main = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", ["To Do", "In Progress", "QA Ready", BoardStore.AttentionName, "needs more work", "Done"], "T");
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "fix the logo", "");
         if (column != "Backlog")
-            BoardStore.Move(main, card.Id, BoardStore.Load(main).Columns.First(c => c.Name == column).Id);
+            BoardStore.Move(DiskFileStore.Instance, main, card.Id, BoardStore.Load(DiskFileStore.Instance, main).Columns.First(c => c.Name == column).Id);
 
         Assert.Equal(worked, CutOffTurn.StillWorked(_boards, card.Id, DiskFileStore.Instance));
         Assert.Equal(worked, CutOffTurn.StillWorked(_boards, card.Id.ToLowerInvariant(), DiskFileStore.Instance));
@@ -35,7 +35,7 @@ public sealed class CutOffTurnTests : IDisposable
     [Fact]
     public void A_card_no_board_has_is_not_being_worked()
     {
-        BoardStore.CreateBoard(_boards, "Main", ["To Do", "In Progress", "Done"], "T");
+        BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", ["To Do", "In Progress", "Done"], "T");
         Assert.False(CutOffTurn.StillWorked(_boards, "T-0042", DiskFileStore.Instance));
         Assert.False(CutOffTurn.StillWorked(null, "T-0042", DiskFileStore.Instance));
         Assert.False(CutOffTurn.StillWorked(Path.Combine(_root, "missing"), "T-0042", DiskFileStore.Instance));

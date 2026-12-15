@@ -81,7 +81,7 @@ public class GitHubPageTests
 
         Assert.True(hub.CanCard);
         hub.ToCardCommand.Execute(null);
-        var card = BoardStore.Load(app.BoardFolder).Lists.Values.SelectMany(l => l).Single(c => c.Title.StartsWith("CI failed"));
+        var card = BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists.Values.SelectMany(l => l).Single(c => c.Title.StartsWith("CI failed"));
         Assert.Contains("Failed Proj.Tests.Coins_add_up", card.Description);
         Assert.Contains("https://github.com/example-studio/proj/actions/runs/902", card.Description);
         Assert.Equal("", app.Crashes());
@@ -161,7 +161,7 @@ public class GitHubPageTests
         await app.Until(() => hub.Detail is not null, "the issue's detail");
         Assert.True(hub.CanCard);
         hub.ToCardCommand.Execute(null);
-        var card = BoardStore.Load(app.BoardFolder).Lists.Values.SelectMany(l => l).Single(c => c.Title == "Coins vanish on reload");
+        var card = BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists.Values.SelectMany(l => l).Single(c => c.Title == "Coins vanish on reload");
         Assert.StartsWith("Save, reload: the purse is empty.", card.Description); // the body, read with the list
         Assert.DoesNotContain("<!--", card.Description);
         Assert.Contains("https://github.com/example-studio/proj/issues/3", card.Description);

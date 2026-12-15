@@ -51,7 +51,7 @@ public sealed partial class DesignViewModel : ObservableObject
     /// <summary>The boards changed on disk (cards were made): the Board section reads them again.</summary>
     public Action? BoardsChanged { get; set; }
     /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after.</summary>
-    public CardMaking CardMaking { get; set; } = new();
+    public CardMaking CardMaking { get; set; }
     /// <summary>The project's reports folder, for the Log (null without agents).</summary>
     public string? ReportsFolder { get; set; }
 
@@ -65,6 +65,7 @@ public sealed partial class DesignViewModel : ObservableObject
         _ui = ui ?? UiThreads.Real;
         _config = config;
         _files = files;
+        CardMaking = new CardMaking(files);
         Folder = folder;
     }
 
@@ -322,7 +323,7 @@ public sealed partial class DesignViewModel : ObservableObject
             try
             {
                 plans = PlanStore.List(Folder, _files);
-                cards = CardIndex.Read(boards);
+                cards = CardIndex.Read(_files, boards);
                 log = reports is null ? [] : ReportStore.List(reports, _files);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { plans = []; cards = []; log = []; }
@@ -373,7 +374,7 @@ public sealed partial class DesignViewModel : ObservableObject
         if (_selecting) return;
         if (value is not null) IsDrafting = false;
         // picking another plan reads it fresh, with the board as it is now
-        Page = value is null ? null : new PlanPage(this, value.Plan, Blockers.Index(CardIndex.Read(_config.Boards)),
+        Page = value is null ? null : new PlanPage(this, value.Plan, Blockers.Index(CardIndex.Read(_files, _config.Boards)),
             ReportsFolder is null ? [] : ReportStore.List(ReportsFolder, _files), _plans, value.SubPlans);
     }
 

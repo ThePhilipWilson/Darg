@@ -32,14 +32,14 @@ public sealed class StoryBoardsTests : IDisposable
     [Fact]
     public void The_default_board_is_kept_per_project_beside_the_shown_boards()
     {
-        Assert.Null(DefaultBoard.Load("p", _root));
-        Assert.True(DefaultBoard.Save("p", "Merge-safe boards", _root));
-        Assert.Equal("Merge-safe boards", DefaultBoard.Load("p", _root));
-        Assert.Null(DefaultBoard.Load("other", _root));
+        Assert.Null(DefaultBoard.Load(DiskFileStore.Instance, "p", _root));
+        Assert.True(DefaultBoard.Save(DiskFileStore.Instance, "p", "Merge-safe boards", _root));
+        Assert.Equal("Merge-safe boards", DefaultBoard.Load(DiskFileStore.Instance, "p", _root));
+        Assert.Null(DefaultBoard.Load(DiskFileStore.Instance, "other", _root));
         Assert.Equal(Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor("p", _root))!, "default-board"), DefaultBoard.FileFor("p", _root));
-        Assert.True(DefaultBoard.Save("p", null, _root));
-        Assert.Null(DefaultBoard.Load("p", _root));
-        Assert.True(DefaultBoard.Save("p", null, _root)); // clearing none is fine
+        Assert.True(DefaultBoard.Save(DiskFileStore.Instance, "p", null, _root));
+        Assert.Null(DefaultBoard.Load(DiskFileStore.Instance, "p", _root));
+        Assert.True(DefaultBoard.Save(DiskFileStore.Instance, "p", null, _root)); // clearing none is fine
     }
 
     [Fact]
@@ -47,12 +47,12 @@ public sealed class StoryBoardsTests : IDisposable
     {
         var main = Board("Main");
         var art = Board("Art");
-        var card = BoardStore.Create(art, "fix the crash on start");
+        var card = BoardStore.Create(DiskFileStore.Instance, art, "fix the crash on start");
         IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>? seen = null;
-        Assert.Null(await StoryBoards.Place(_root, "Art", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>(null); }));
+        Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Art", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>(null); }));
         Assert.Equal(["Main"], seen!.Select(s => s.Name));
-        Assert.Contains(BoardStore.ReadCards(art), c => c.Id == card.Id); // unsure: it stays on the default
-        Assert.Empty(BoardStore.ReadCards(main));
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, art), c => c.Id == card.Id); // unsure: it stays on the default
+        Assert.Empty(BoardStore.ReadCards(DiskFileStore.Instance, main));
     }
 
     // WOR-0213: the board tabs' kept order
@@ -67,9 +67,9 @@ public sealed class StoryBoardsTests : IDisposable
     [Fact]
     public void Board_order_is_saved_and_read_back_per_project()
     {
-        BoardOrder.Save("p", ["Site", "Main"], _root);
-        Assert.Equal(["Site", "Main"], BoardOrder.Load("p", _root));
-        Assert.Empty(BoardOrder.Load("other", _root));
+        BoardOrder.Save(DiskFileStore.Instance, "p", ["Site", "Main"], _root);
+        Assert.Equal(["Site", "Main"], BoardOrder.Load(DiskFileStore.Instance, "p", _root));
+        Assert.Empty(BoardOrder.Load(DiskFileStore.Instance, "other", _root));
         Assert.Equal(Path.GetDirectoryName(ShownBoards.FileFor("p", _root)), Path.GetDirectoryName(BoardOrder.FileFor("p", _root)));
     }
 
@@ -83,7 +83,7 @@ public sealed class StoryBoardsTests : IDisposable
             Directory.CreateDirectory(Path.Combine(folder, name));
             Directory.SetCreationTimeUtc(Path.Combine(folder, name), t.AddDays(days));
         }
-        Assert.Equal(["Old", "Alpha", "Beta", "New", "Missing"], BoardOrder.ByAge(folder, ["New", "Missing", "Beta", "Old", "Alpha"]));
+        Assert.Equal(["Old", "Alpha", "Beta", "New", "Missing"], BoardOrder.ByAge(DiskFileStore.Instance, folder, ["New", "Missing", "Beta", "Old", "Alpha"]));
     }
 
     [Theory] // replies a model gives, and the board kept
@@ -136,20 +136,20 @@ public sealed class StoryBoardsTests : IDisposable
         Assert.Contains("on the last line by itself", p);
     }
 
-    string Board(string name) => BoardStore.CreateBoard(_root, name, ["To Do", "In Progress", "Done"], "WOR");
+    string Board(string name) => BoardStore.CreateBoard(DiskFileStore.Instance, _root, name, ["To Do", "In Progress", "Done"], "WOR");
 
     [Fact]
     public async Task Moves_a_new_card_from_the_inbox_to_the_board_picked()
     {
         var main = Board("Main");
         var wall = Board("Notes wall");
-        BoardStore.Create(wall, "post-it shading");
-        var card = BoardStore.Create(main, "polaroid tape");
+        BoardStore.Create(DiskFileStore.Instance, wall, "post-it shading");
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "polaroid tape");
         IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>? seen = null;
-        var to = await StoryBoards.Place(_root, "Main", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>("Notes wall"); });
+        var to = await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>("Notes wall"); });
         Assert.Equal("Notes wall", to);
-        Assert.Contains(BoardStore.ReadCards(wall), c => c.Id == card.Id);
-        Assert.DoesNotContain(BoardStore.ReadCards(main), c => c.Id == card.Id);
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, wall), c => c.Id == card.Id);
+        Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, main), c => c.Id == card.Id);
         Assert.Equal(["post-it shading"], Assert.Single(seen!).Titles); // the inbox itself isn't offered
     }
 
@@ -157,13 +157,13 @@ public sealed class StoryBoardsTests : IDisposable
     public async Task Leaves_it_when_none_fits_or_there_is_no_other_board()
     {
         var main = Board("Main");
-        var card = BoardStore.Create(main, "polaroid tape");
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "polaroid tape");
         var asked = false;
-        Assert.Null(await StoryBoards.Place(_root, "Main", card.Id, suggest: (_, _) => { asked = true; return Task.FromResult<string?>("Main"); }));
+        Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, _) => { asked = true; return Task.FromResult<string?>("Main"); }));
         Assert.False(asked); // no story board to go to: Haiku isn't asked
         Board("Art");
-        Assert.Null(await StoryBoards.Place(_root, "Main", card.Id, suggest: (_, _) => Task.FromResult<string?>(null)));
-        Assert.Contains(BoardStore.ReadCards(main), c => c.Id == card.Id);
+        Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, _) => Task.FromResult<string?>(null)));
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, main), c => c.Id == card.Id);
     }
 
     [Fact]
@@ -171,14 +171,14 @@ public sealed class StoryBoardsTests : IDisposable
     {
         var main = Board("Main");
         Board("Art");
-        var card = BoardStore.Create(main, "paint the logo");
-        var to = await StoryBoards.Place(_root, "Main", card.Id, suggest: (_, _) =>
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "paint the logo");
+        var to = await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, _) =>
         {
-            BoardStore.Move(main, card.Id, "c2"); // someone started on it
+            BoardStore.Move(DiskFileStore.Instance, main, card.Id, "c2"); // someone started on it
             return Task.FromResult<string?>("Art");
         });
         Assert.Null(to);
-        Assert.Contains(BoardStore.ReadCards(main), c => c.Id == card.Id);
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, main), c => c.Id == card.Id);
     }
 
     [Fact]
@@ -186,17 +186,17 @@ public sealed class StoryBoardsTests : IDisposable
     {
         var main = Board("Main");
         Board("Art");
-        var card = BoardStore.Create(main, "paint the logo");
-        Assert.Null(await StoryBoards.Place(_root, "Main", card.Id, busy: _ => true, suggest: (_, _) => Task.FromResult<string?>("Art")));
-        Assert.Contains(BoardStore.ReadCards(main), c => c.Id == card.Id);
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "paint the logo");
+        Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, busy: _ => true, suggest: (_, _) => Task.FromResult<string?>("Art")));
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, main), c => c.Id == card.Id);
     }
 
     [Fact]
     public void Shown_boards_are_kept_per_project_in_the_instance()
     {
-        Assert.Empty(ShownBoards.Load("workbench", _root));
-        ShownBoards.Save("workbench", ["Art", "Notes wall", "art"], _root);
-        Assert.Equal(["Art", "Notes wall"], ShownBoards.Load("workbench", _root));
+        Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "workbench", _root));
+        ShownBoards.Save(DiskFileStore.Instance, "workbench", ["Art", "Notes wall", "art"], _root);
+        Assert.Equal(["Art", "Notes wall"], ShownBoards.Load(DiskFileStore.Instance, "workbench", _root));
         Assert.Equal(Path.Combine(_root, "projects", "workbench", "shown-boards"), ShownBoards.FileFor("workbench", _root));
     }
 
@@ -221,9 +221,9 @@ public sealed class StoryBoardsTests : IDisposable
     [Fact]
     public void Row_heights_are_kept_per_project_in_the_instance()
     {
-        Assert.Empty(BoardRowHeights.Load("workbench", _root));
-        BoardRowHeights.Save("workbench", new Dictionary<string, double> { ["Art pipeline"] = 312.4, ["Main"] = 500 }, _root);
-        var back = BoardRowHeights.Load("workbench", _root);
+        Assert.Empty(BoardRowHeights.Load(DiskFileStore.Instance, "workbench", _root));
+        BoardRowHeights.Save(DiskFileStore.Instance, "workbench", new Dictionary<string, double> { ["Art pipeline"] = 312.4, ["Main"] = 500 }, _root);
+        var back = BoardRowHeights.Load(DiskFileStore.Instance, "workbench", _root);
         Assert.Equal(312, back["art pipeline"]);
         Assert.Equal(500, back["Main"]);
         Assert.Equal(Path.Combine(_root, "projects", "workbench", "board-heights"), BoardRowHeights.FileFor("workbench", _root));

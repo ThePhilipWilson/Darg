@@ -16,47 +16,52 @@ public static class CardFileCache
 
     sealed record Entry(DateTime Write, long Length, bool Trusted, Card? Card);
 
-    /// <summary>Per items folder (full path): file name to what was read from it.</summary>
-    static readonly ConcurrentDictionary<string, Dictionary<string, Entry>> Folders = new(StringComparer.Ordinal);
+    /// <summary>Per store, per items folder (full path): file name to what was read from it. A store's own, so two stores
+    /// (a fake and the disk, or two fakes) never share an entry.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IFileStore, ConcurrentDictionary<string, Dictionary<string, Entry>>> Stores = new();
+
+    static ConcurrentDictionary<string, Dictionary<string, Entry>> ForStore(IFileStore files) => Stores.GetValue(files, _ => new(StringComparer.Ordinal));
 
     /// <summary>How many card files have been opened since the process started (for the tests and perf counts).</summary>
     public static long Opened => Interlocked.Read(ref _opened);
     static long _opened;
 
     /// <summary>Every card in <paramref name="items"/> (the <c>*.md</c> files but sync conflict copies), each parsed with
-    /// <paramref name="parse"/> only when it is new or changed since its last read. A file that won't parse is remembered as
-    /// none, so it isn't opened each time either. Thread safe; an I/O error reading one file is thrown, as a plain read did.</summary>
-    public static List<Card> Read(string items, Func<string, Card?> parse)
+    /// <paramref name="parse"/> only when it is new or changed since its last read, going by the store's own stamp of the
+    /// file. A file that won't parse is remembered as none, so it isn't opened each time either. Thread safe; an I/O error
+    /// reading one file is thrown, as a plain read did.</summary>
+    public static List<Card> Read(IFileStore files, string items, Func<string, Card?> parse)
     {
+        var folders = ForStore(files);
         var key = Path.GetFullPath(items);
-        var before = Folders.TryGetValue(key, out var had) ? had : null;
+        var before = folders.TryGetValue(key, out var had) ? had : null;
         var now = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var cards = new List<Card>();
-        foreach (var info in new DirectoryInfo(key).EnumerateFiles("*.md"))
+        foreach (var file in files.Files(key, "*.md").Order(StringComparer.OrdinalIgnoreCase))
         {
-            if (MineCopy.Is(info.FullName)) continue; // a sync conflict's copy, not a second card (AUT-0002)
+            if (MineCopy.Is(file)) continue; // a sync conflict's copy, not a second card (AUT-0002)
             // the file's own size and write time, not the directory listing's: NTFS can update a directory entry late
             // (while another handle is open), which left a changed card read as it was
-            try { info.Refresh(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (!info.Exists) continue; // deleted since the listing
-            var write = info.LastWriteTimeUtc;
-            var length = info.Length;
+            long length, ticks;
+            try { (length, ticks) = files.Stamp(file); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; } // deleted since the listing
+            var name = Path.GetFileName(file);
+            var write = new DateTime(ticks, DateTimeKind.Utc);
             Entry? entry = null;
-            lock (Folders) if (before?.TryGetValue(info.Name, out var e) == true && e.Trusted && e.Write == write && e.Length == length) entry = e;
+            lock (Stores) if (before?.TryGetValue(name, out var e) == true && e.Trusted && e.Write == write && e.Length == length) entry = e;
             if (entry is null)
             {
                 var readAt = DateTime.UtcNow;
-                FileReads.Note("card", info.FullName);
+                FileReads.Note("card", file);
                 Interlocked.Increment(ref _opened);
-                entry = new Entry(write, length, readAt - write > Racy, parse(info.FullName));
+                entry = new Entry(write, length, readAt - write > Racy, parse(file));
             }
-            now[info.Name] = entry;
+            now[name] = entry;
             if (entry.Card is not null) cards.Add(entry.Card);
         }
-        lock (Folders) Folders[key] = now; // files gone since drop out with the old map
+        lock (Stores) folders[key] = now; // files gone since drop out with the old map
         return cards;
     }
-
     sealed record Kept(DateTime Write, long Length, bool Trusted, object? Value);
     static readonly ConcurrentDictionary<(Type, string), Kept> Derived = new();
 
@@ -80,5 +85,5 @@ public static class CardFileCache
     }
 
     /// <summary>Forget everything read (the tests, between cases that rewrite a file within one timestamp tick).</summary>
-    public static void Clear() { lock (Folders) Folders.Clear(); Derived.Clear(); }
+    public static void Clear() { lock (Stores) Stores.Clear(); Derived.Clear(); }
 }

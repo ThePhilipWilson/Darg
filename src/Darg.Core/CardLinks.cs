@@ -60,7 +60,7 @@ public static class CardLinks
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var folder in boardsFolders)
-            foreach (var board in BoardStore.List(folder, files))
+            foreach (var board in BoardStore.List(files, folder))
             {
                 try
                 {

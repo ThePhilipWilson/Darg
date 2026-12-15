@@ -40,17 +40,17 @@ public class HeldFileTests : IDisposable
         // a card with no Rank yet: making another ranks the list as it shows, rewriting this file
         File.WriteAllText(Path.Combine(board, "items", "T-0001 - first card.md"),
             "# T-0001: first card\n\n- **Status:** Backlog\n- **Priority:**\n- **Type:** Task\n- **Labels:**\n- **Created:** 2026-11-16\n- **Done:**\n\n## Description\n\nAbout it.\n");
-        var first = BoardStore.Load(board).AllCards.Single();
+        var first = BoardStore.Load(DiskFileStore.Instance, board).AllCards.Single();
         var file = Directory.GetFiles(Path.Combine(board, "items"), "*.md").Single();
         var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
         var let = new Thread(() => { Thread.Sleep(400); held.Dispose(); }) { IsBackground = true };
         let.Start();
 
-        var second = BoardStore.Create(board, "second card");
+        var second = BoardStore.Create(DiskFileStore.Instance, board, "second card");
         let.Join();
 
         Assert.NotEqual(first.Id, second.Id);
-        Assert.Equal(2, BoardStore.Load(board).AllCards.Count());
+        Assert.Equal(2, BoardStore.Load(DiskFileStore.Instance, board).AllCards.Count());
     }
 
     [Fact]

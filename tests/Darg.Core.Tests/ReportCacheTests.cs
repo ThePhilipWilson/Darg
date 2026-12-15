@@ -72,7 +72,7 @@ public sealed class ReportCacheTests : IDisposable
     public void ReportsFor_gives_what_it_gave_before_archived_ones_included_without_opening_other_cards_files()
     {
         Fill();
-        var found = CardIndex.ReportsFor(_reports, "T-1");
+        var found = CardIndex.ReportsFor(DiskFileStore.Instance, _reports, "T-1");
 
         Assert.Equal(Before(_reports, "T-1"), found.Select(r => $"{r.Id}|{r.Story}|{r.Qa}"));
         Assert.Equal(["20261126-0901-T-1-gitignore", "20261126-0900-T-1", "20261125-0900-T-1-qa", "20261124-0900-T-1", "summary"], found.Select(r => r.Id));
@@ -83,12 +83,12 @@ public sealed class ReportCacheTests : IDisposable
 
         // asked again, nothing changed: nothing is opened
         _opened.Clear();
-        Assert.Equal(found.Select(r => r.Id), CardIndex.ReportsFor(_reports, "T-1").Select(r => r.Id));
+        Assert.Equal(found.Select(r => r.Id), CardIndex.ReportsFor(DiskFileStore.Instance, _reports, "T-1").Select(r => r.Id));
         Assert.Empty(_opened);
 
         // every other card comes out as it did too
         foreach (var card in new[] { "WOR-0000", "WOR-0007", "WOR-0079", "T-10", "AT-1", "WOR-0001" })
-            Assert.Equal(Before(_reports, card), CardIndex.ReportsFor(_reports, card).Select(r => $"{r.Id}|{r.Story}|{r.Qa}"));
+            Assert.Equal(Before(_reports, card), CardIndex.ReportsFor(DiskFileStore.Instance, _reports, card).Select(r => $"{r.Id}|{r.Story}|{r.Qa}"));
     }
 
     [Fact]
@@ -98,14 +98,14 @@ public sealed class ReportCacheTests : IDisposable
         Fill();
         var cards = new[] { "WOR-0003", "WOR-0004", "WOR-0005", "T-1" };
         // what a card agent's prompt asks for, one blocker at a time (BlockedStart.PromptLines' newestReport)
-        foreach (var card in cards) Assert.NotEmpty(CardIndex.ReportsFor(_reports, card));
+        foreach (var card in cards) Assert.NotEmpty(CardIndex.ReportsFor(DiskFileStore.Instance, _reports, card));
         // each WOR card's five, T-1's four (not T-10's), and the two named by hand, each opened once: 21 of the 408
         Assert.Equal(21, _opened.Count);
         Assert.Equal(21, _opened.Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
         // asked again with nothing changed, as each blocker's newest report is for every agent's prompt: nothing opened
         _opened.Clear();
-        foreach (var card in cards) Assert.NotEmpty(CardIndex.ReportsFor(_reports, card));
+        foreach (var card in cards) Assert.NotEmpty(CardIndex.ReportsFor(DiskFileStore.Instance, _reports, card));
         Assert.Empty(_opened);
     }
 

@@ -8,7 +8,7 @@ public sealed class ArchivedBoardsTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("wb-archived-").FullName;
     string Boards => Path.Combine(_root, "boards");
-    string Board(string name) => BoardStore.CreateBoard(Boards, name, ["To Do", "In Progress", "Done"], name[..1].ToUpperInvariant() + "AA");
+    string Board(string name) => BoardStore.CreateBoard(DiskFileStore.Instance, Boards, name, ["To Do", "In Progress", "Done"], name[..1].ToUpperInvariant() + "AA");
 
     [Fact]
     public void The_archived_boards_are_kept_per_project_beside_the_shown_boards()
@@ -26,22 +26,22 @@ public sealed class ArchivedBoardsTests : IDisposable
     public void A_board_is_finished_once_every_card_is_in_its_done_column_or_Completed()
     {
         var art = Board("Art");
-        Assert.True(ArchivedBoards.Finished(BoardStore.Load(art))); // empty: nothing left to do
+        Assert.True(ArchivedBoards.Finished(BoardStore.Load(DiskFileStore.Instance, art))); // empty: nothing left to do
 
-        var a = BoardStore.Create(art, "paint the sky");
-        var b = BoardStore.Create(art, "paint the sea");
-        var c = BoardStore.Create(art, "paint the hills");
-        BoardStore.Move(art, b.Id, "c2"); // In Progress
-        Assert.Equal(3, ArchivedBoards.OpenCards(BoardStore.Load(art)));
+        var a = BoardStore.Create(DiskFileStore.Instance, art, "paint the sky");
+        var b = BoardStore.Create(DiskFileStore.Instance, art, "paint the sea");
+        var c = BoardStore.Create(DiskFileStore.Instance, art, "paint the hills");
+        BoardStore.Move(DiskFileStore.Instance, art, b.Id, "c2"); // In Progress
+        Assert.Equal(3, ArchivedBoards.OpenCards(BoardStore.Load(DiskFileStore.Instance, art)));
 
-        BoardStore.MoveToDone(art, a.Id);
-        BoardStore.MoveToDone(art, b.Id);
-        Assert.Equal(1, ArchivedBoards.OpenCards(BoardStore.Load(art)));
-        Assert.False(ArchivedBoards.Finished(BoardStore.Load(art)));
+        BoardStore.MoveToDone(DiskFileStore.Instance, art, a.Id);
+        BoardStore.MoveToDone(DiskFileStore.Instance, art, b.Id);
+        Assert.Equal(1, ArchivedBoards.OpenCards(BoardStore.Load(DiskFileStore.Instance, art)));
+        Assert.False(ArchivedBoards.Finished(BoardStore.Load(DiskFileStore.Instance, art)));
 
-        BoardStore.Move(art, c.Id, Core.Boards.Board.Completed);
-        Assert.Equal(0, ArchivedBoards.OpenCards(BoardStore.Load(art)));
-        Assert.True(ArchivedBoards.Finished(BoardStore.Load(art)));
+        BoardStore.Move(DiskFileStore.Instance, art, c.Id, Core.Boards.Board.Completed);
+        Assert.Equal(0, ArchivedBoards.OpenCards(BoardStore.Load(DiskFileStore.Instance, art)));
+        Assert.True(ArchivedBoards.Finished(BoardStore.Load(DiskFileStore.Instance, art)));
     }
 
     [Fact]
@@ -54,9 +54,9 @@ public sealed class ArchivedBoardsTests : IDisposable
         var main = Board("Main");
         Board("Art");
         Board("Sound");
-        var card = BoardStore.Create(main, "a new sound effect");
+        var card = BoardStore.Create(DiskFileStore.Instance, main, "a new sound effect");
         IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>? seen = null;
-        Assert.Null(await StoryBoards.Place(Boards, "Main", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>(null); },
+        Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, Boards, "Main", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>(null); },
             leaveOut: ["sound"]));
         Assert.Equal(["Art"], seen!.Select(s => s.Name));
     }

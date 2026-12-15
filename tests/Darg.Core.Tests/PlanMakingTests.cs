@@ -43,7 +43,7 @@ public class PlanMakingTests : IDisposable
     string Boards()
     {
         var boards = Path.Combine(_root, "boards");
-        BoardStore.CreateBoard(boards, "Main", ["To Do", "In Progress", "QA", "Done"], "WOR");
+        BoardStore.CreateBoard(DiskFileStore.Instance, boards, "Main", ["To Do", "In Progress", "QA", "Done"], "WOR");
         return boards;
     }
 
@@ -90,7 +90,7 @@ public class PlanMakingTests : IDisposable
         Assert.True(r.Ok, r.Problem);
         var plan = PlanDoc.Load(f, DiskFileStore.Instance);
         Assert.Equal(plan.Cards.Select(c => c.Title), r.Made.Select(m => m.Title));   // the file's order is the Blocked by order here
-        var cards = BoardStore.ReadCards(Path.Combine(boards, "Resume spike")).ToDictionary(c => c.Id);
+        var cards = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(boards, "Resume spike")).ToDictionary(c => c.Id);
         Assert.Equal(4, cards.Count);
         Assert.Empty(cards[r.Made[0].Id].BlockedBy);
         for (var i = 1; i < 4; i++) Assert.Equal([r.Made[i - 1].Id], cards[r.Made[i].Id].BlockedBy);
@@ -157,7 +157,7 @@ public class PlanMakingTests : IDisposable
         var again = PlanStore.MakeCards(bf, boards, DiskFileStore.Instance, ["Needs alpha"]);
         Assert.True(again.Ok, again.Problem);
         var alphaId = PlanDoc.Load(Path.Combine(Design, "a.md"), DiskFileStore.Instance).Cards[0].Id;
-        Assert.Equal([alphaId], BoardStore.ReadCards(Path.Combine(boards, "Beta")).Single(c => c.Title == "Needs alpha").BlockedBy);
+        Assert.Equal([alphaId], BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(boards, "Beta")).Single(c => c.Title == "Needs alpha").BlockedBy);
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class PlanMakingTests : IDisposable
         foreach (var p in features)
         {
             Assert.Equal(p.Title.TrimStart('.'), p.Board);   // a board's name never starts with a dot
-            var onBoard = BoardStore.ReadCards(Path.Combine(boards, p.Board)).ToDictionary(c => c.Id);
+            var onBoard = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(boards, p.Board)).ToDictionary(c => c.Id);
             Assert.Equal(p.Cards.Select(c => c.Id).Order(), onBoard.Keys.Order());
             foreach (var (id, card) in onBoard) all[id] = card;
         }
@@ -231,6 +231,6 @@ public class PlanMakingTests : IDisposable
         Assert.Contains("\"Put .darg on a darg branch and bring today's files in\" (.darg on its own branch)", loop);
         Assert.Contains("\"Keep both sides of a sync conflict\" (Auto-sync)", loop);
         Assert.Contains("loop", r.Problem);
-        Assert.Equal(["Main"], BoardStore.List(boards));
+        Assert.Equal(["Main"], BoardStore.List(DiskFileStore.Instance, boards));
     }
 }

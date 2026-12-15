@@ -45,7 +45,7 @@ public class QueueGhostTests
         QaNotes.Add(Path.Combine(app.BoardFolder, "items", sentBack.File), "The button does nothing.", new DateTime(2026, 12, 3, 10, 0, 0), DiskFileStore.Instance);
         var inQa = app.Card("waiting for a check", "QA Ready");
         var other = app.Card("not queued", "Backlog");
-        BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.Tabs.Single(t => t.Name == "Main").PickCommand.Execute(null);

@@ -60,8 +60,8 @@ public class TileWidthTests
     public async Task A_thin_cards_type_pill_stays_on_its_ids_line(string type)
     {
         using var app = DargApp.Make();
-        var board = BoardStore.CreateBoard(app.Boards, "Wide", DargApp.Columns, "WOR");
-        var bug = BoardStore.Create(board, "Agents on In Progress cards stop and don't restart", "Cards in In Progress stop.", type: type);
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Wide", DargApp.Columns, "WOR");
+        var bug = BoardStore.Create(DiskFileStore.Instance, board, "Agents on In Progress cards stop and don't restart", "Cards in In Progress stop.", type: type);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.Tabs.Single(t => t.Name == "Wide").PickCommand.Execute(null);

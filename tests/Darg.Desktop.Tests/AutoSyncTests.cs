@@ -26,7 +26,7 @@ public class AutoSyncTests
         public ProjectViewModel Proj => App.Main.Projects.Single(p => p.Config.Id == "proj");
         public BoardViewModel Board => Proj.Board!;
         public AutoSync.Target Target => App.Main.Sync["proj"]!;
-        public string Column(string name) => name == "Backlog" ? Darg.Core.Boards.Board.Backlog : BoardStore.Load(PcBoard).Columns.First(c => c.Name == name).Id;
+        public string Column(string name) => name == "Backlog" ? Darg.Core.Boards.Board.Backlog : BoardStore.Load(DiskFileStore.Instance, PcBoard).Columns.First(c => c.Name == name).Id;
         public string CardFile => $"tasks/Main/items/{Card.File}";
 
         /// <summary>The card on the PC's board, in that column.</summary>
@@ -35,7 +35,7 @@ public class AutoSyncTests
         /// <summary>The other machine moves the card and syncs.</summary>
         public void MacMoves(string column)
         {
-            BoardStore.Move(MacBoard, Card.Id, Column(column));
+            BoardStore.Move(DiskFileStore.Instance, MacBoard, Card.Id, Column(column));
             MacSyncs(Machines);
         }
 
@@ -83,8 +83,8 @@ public class AutoSyncTests
     internal static async Task<Setup> Make(DargApp app, (string Name, string Value)[] env, Action<JsonObject>? config = null, Action<Setup>? beforeStart = null)
     {
         var tasks = Path.Combine(app.Repo, ProjectData.FolderName, "tasks");
-        var board = BoardStore.CreateBoard(tasks, "Main", DargApp.Columns, "S");
-        var card = BoardStore.Create(board, "round the coins", "");
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, tasks, "Main", DargApp.Columns, "S");
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "round the coins", "");
         var machines = new TwoMachines(Path.Combine(app.Folder, "sync"), app.Repo);
         Git(app.Repo, "remote", "set-url", "origin", Origin);
         Git(app.Repo, "config", $"url.{machines.Remote.Replace('\\', '/')}.insteadOf", Origin);
@@ -96,7 +96,7 @@ public class AutoSyncTests
         config?.Invoke(json.AsObject());
         File.WriteAllText(file, json.ToJsonString());
 
-        var s = new Setup { App = app, Machines = machines, Card = BoardStore.ReadCards(board).Single(c => c.Id == card.Id) };
+        var s = new Setup { App = app, Machines = machines, Card = BoardStore.ReadCards(DiskFileStore.Instance, board).Single(c => c.Id == card.Id) };
         beforeStart?.Invoke(s);
         foreach (var (name, value) in env) Environment.SetEnvironmentVariable(name, value);
         try { await app.Start(); }
@@ -199,7 +199,7 @@ public class AutoSyncTests
     {
         using var app = DargApp.Make();
         using var s = await Make(app, [("DARG_SYNC_QUIET_MS", "1500")]);
-        var cards = new[] { s.Card }.Concat(Enumerable.Range(0, 2).Select(i => BoardStore.Create(s.PcBoard, $"coin {i}", ""))).ToList();
+        var cards = new[] { s.Card }.Concat(Enumerable.Range(0, 2).Select(i => BoardStore.Create(DiskFileStore.Instance, s.PcBoard, $"coin {i}", ""))).ToList();
         await s.Opened();
         // whatever the app or those cards wrote at start goes first
         await app.Until(() => !s.Target.Running && s.Machines.OnRemote($"tasks/Main/items/{cards[2].File}") is not null, "the cards made at start to be pushed", DargApp.GitWorkSeconds);
@@ -209,7 +209,7 @@ public class AutoSyncTests
 
         foreach (var c in cards)
         {
-            BoardStore.Move(s.PcBoard, c.Id, s.Column("In Progress"));
+            BoardStore.Move(DiskFileStore.Instance, s.PcBoard, c.Id, s.Column("In Progress"));
             await DargApp.Settle(300);
         }
 
@@ -267,7 +267,7 @@ public class AutoSyncTests
         await app.Until(() => s.Target.State?.Kind == SyncKind.Off && !s.Target.Running, "a round to find sync switched off before the moves", DargApp.GitWorkSeconds);
 
         s.MacMoves("Done"); // what the other machine pushes doesn't come in
-        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress")); // and what this one does doesn't go
+        BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress")); // and what this one does doesn't go
         app.Main.WindowActive = false;
         app.Main.WindowActive = true;
         await app.Until(() => s.Target.State?.Kind == SyncKind.Off, "a round to find sync switched off", DargApp.GitWorkSeconds);

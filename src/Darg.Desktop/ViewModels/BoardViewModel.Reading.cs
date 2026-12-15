@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
@@ -26,7 +26,7 @@ public partial class BoardViewModel
 
     /// <summary>Every board of the project as last read: the last pass's, else read now and kept (only before the first pass
     /// lands; the agents list waits for <see cref="BoardsRead"/> instead).</summary>
-    ProjectBoards AllBoards() => Root._all ??= _project.Boards is null ? ProjectBoards.Empty : ProjectBoards.Read(_project.Boards);
+    ProjectBoards AllBoards() => Root._all ??= _project.Boards is null ? ProjectBoards.Empty : ProjectBoards.Read(FileStore, _project.Boards);
 
     /// <summary>How many passes have landed (for the tests: several agents ending at once make one or two, not one each).</summary>
     public int Passes { get; private set; }
@@ -71,7 +71,7 @@ public partial class BoardViewModel
         var boards = _project.Boards;
         var passAt = Volatile.Read(ref root._blockEvents); // watcher events before this are in what the pass reads
         var stamps = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
-        _ = Task.Run(() => Read(rows, boards, stamps))
+        _ = Task.Run(() => Read(FileStore, rows, boards, stamps))
             .ContinueWith(t => Ui.Post(() => root.Landed(rows, t, stamps, passAt, pass)), TaskScheduler.Default);
     }
 
@@ -87,28 +87,28 @@ public partial class BoardViewModel
     /// <summary>The pass's reading, on a pool thread: each row's board as <see cref="Reload"/> reads it (its attention column
     /// made, column changes stamped Moved), then every other board. Each board.json's stamp is taken first, before any is
     /// read, for the blocker lookup (WOR-0229: a board changed after its stamp is read again before work starts).</summary>
-    static ProjectBoards Read(List<RowRead> rows, string? boards, Dictionary<string, (DateTime, long)> stamps)
+    static ProjectBoards Read(IFileStore fileStore, List<RowRead> rows, string? boards, Dictionary<string, (DateTime, long)> stamps)
     {
         // no StallWatch section here: its sections are the UI thread's, and one on a pool thread would be blamed for a stall
-        foreach (var name in BoardStore.List(boards)) stamps[name] = StampOf(Path.Combine(boards!, name));
+        foreach (var name in BoardStore.List(fileStore, boards)) stamps[name] = StampOf(Path.Combine(boards!, name));
         var loaded = new Dictionary<string, Board>();
         foreach (var r in rows)
         {
             try { r.Board = r.Row.ReadBoard(r.Folder); loaded[ProjectBoards.Key(r.Folder)] = r.Board; }
             catch (Exception e) { r.Error = e.Message; }
         }
-        return ProjectBoards.Read(boards, loaded);
+        return ProjectBoards.Read(fileStore, boards, loaded);
     }
 
     /// <summary>A row's board from disk, as a reload reads it. The Moved stamps are kept per row, so two reads of one row
     /// (the person's click and a pass) take turns.</summary>
     Board ReadBoard(string folder)
     {
-        BoardStore.EnsureAttentionColumn(folder);
-        var board = BoardStore.Load(folder);
+        BoardStore.EnsureAttentionColumn(FileStore, folder);
+        var board = BoardStore.Load(FileStore, folder);
         // a column change made outside Move (an agent editing the card) is stamped Moved, then read again
         bool missed;
-        lock (_stamps) { if (_stamps.Read(folder, board).Count > 0) board = BoardStore.Load(folder); missed = _stamps.Missed; }
+        lock (_stamps) { if (_stamps.Read(FileStore, folder, board).Count > 0) board = BoardStore.Load(FileStore, folder); missed = _stamps.Missed; }
         // WOR-0346: a stamp whose card file was held (another read had it open) is tried by the next read, so ask for one
         if (missed) Ui.Post(() => DispatcherTimer.RunOnce(() => { if (!Root._disposed) Root.ReloadLater(); }, StampRetry));
         return board;

@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
 
@@ -38,7 +38,7 @@ public partial class MainViewModel
                 }
             return (found, projects.Where(p => p.Config.Boards is not null).Select(p => (p.Config.Id, p.Name, Boards: p.Config.Boards!)).ToList());
         });
-        var read = await Task.Run(() => boards.Select(b => (b.Id, b.Name, Cards: CardIndex.Read(b.Boards))).ToList());
+        var read = await Task.Run(() => boards.Select(b => (b.Id, b.Name, Cards: CardIndex.Read(Files, b.Boards))).ToList());
         var decisions = await Task.Run(() => read.SelectMany(b => Decisions(b.Id, b.Name, b.Cards)).ToList());
         // AGE-0006: a decision whose answer would go to an agent running on another machine says so (decide refuses it)
         decisions = await Ui.InvokeAsync(() => decisions.Select(d =>

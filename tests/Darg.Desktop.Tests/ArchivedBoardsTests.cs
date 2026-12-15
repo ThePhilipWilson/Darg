@@ -16,11 +16,11 @@ public class ArchivedBoardsTests
     public async Task A_finished_board_is_archived_from_its_tab_and_restored()
     {
         using var app = DargApp.Make();
-        var art = BoardStore.CreateBoard(app.Boards, "Art", DargApp.Columns, "ART");
-        BoardStore.CreateBoard(app.Boards, "Site", DargApp.Columns, "SIT");
-        var sky = BoardStore.Create(art, "paint the sky");
-        var sea = BoardStore.Create(art, "paint the sea");
-        BoardStore.MoveToDone(art, sky.Id);
+        var art = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Art", DargApp.Columns, "ART");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Site", DargApp.Columns, "SIT");
+        var sky = BoardStore.Create(DiskFileStore.Instance, art, "paint the sky");
+        var sea = BoardStore.Create(DiskFileStore.Instance, art, "paint the sea");
+        BoardStore.MoveToDone(DiskFileStore.Instance, art, sky.Id);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var board = app.Board;
@@ -38,7 +38,7 @@ public class ArchivedBoardsTests
         Assert.False(board.HasArchived);
 
         // all done: archived, out of the tabs, the All board and Move to board, and listed under Archived
-        BoardStore.MoveToDone(art, sea.Id);
+        BoardStore.MoveToDone(DiskFileStore.Instance, art, sea.Id);
         board.ReloadLater();
         await app.Until(() => Art().CanArchive, "Art read with every card done");
         Art().ArchiveCommand.Execute(null);
@@ -74,7 +74,7 @@ public class ArchivedBoardsTests
     public async Task The_last_board_showing_is_never_archived()
     {
         using var app = DargApp.Make();
-        foreach (var c in BoardStore.ReadCards(app.BoardFolder)) BoardStore.MoveToDone(app.BoardFolder, c.Id);
+        foreach (var c in BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder)) BoardStore.MoveToDone(DiskFileStore.Instance, app.BoardFolder, c.Id);
         await app.Start();
         var board = app.Board;
         var main = board.Tabs.Single();

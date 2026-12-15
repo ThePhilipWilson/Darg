@@ -85,7 +85,7 @@ public sealed class DargApp : IDisposable
         Boards = boardsInDarg ? Path.Combine(Repo, ProjectData.FolderName, "tasks") : Path.Combine(Folder, "proj", "tasks");
         Copy(TemplateRepo.Value, Repo);
         if (boardsInDarg) ProjectData.Exclude(Repo); // as Darg does when it first makes .darg
-        BoardFolder = BoardStore.CreateBoard(Boards, "Main", Columns, "T");
+        BoardFolder = BoardStore.CreateBoard(DiskFileStore.Instance, Boards, "Main", Columns, "T");
         Docs = Directory.CreateDirectory(Path.Combine(Folder, "proj", "docs")).FullName;
         File.WriteAllText(Path.Combine(Docs, "PLAN.md"), "# Plan\n\nWhat Proj is for, and what comes next.\n");
         var config = new JsonObject
@@ -185,13 +185,13 @@ public sealed class DargApp : IDisposable
     /// <summary>A card on the board, in a column (by name; Backlog by default).</summary>
     public Card Card(string title, string column = "Backlog", string description = "", string type = "Task", string[]? labels = null)
     {
-        var card = BoardStore.Create(BoardFolder, title, description, labels ?? ["test"], type: type);
-        if (column != "Backlog") BoardStore.Move(BoardFolder, card.Id, ColumnId(column));
-        return BoardStore.ReadCards(BoardFolder).Single(c => c.Id == card.Id);
+        var card = BoardStore.Create(DiskFileStore.Instance, BoardFolder, title, description, labels ?? ["test"], type: type);
+        if (column != "Backlog") BoardStore.Move(DiskFileStore.Instance, BoardFolder, card.Id, ColumnId(column));
+        return BoardStore.ReadCards(DiskFileStore.Instance, BoardFolder).Single(c => c.Id == card.Id);
     }
 
     /// <summary>A board column's list id, by name.</summary>
-    public string ColumnId(string name) => BoardStore.Load(BoardFolder).Columns.First(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Id;
+    public string ColumnId(string name) => BoardStore.Load(DiskFileStore.Instance, BoardFolder).Columns.First(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Id;
 
     /// <summary>The card as it is on disk now. Tried again for up to 2 s while a card file is open for writing (the app moves a
     /// Work on N batch's cards on the pool, WOR-0318, and an agent writes its card whenever it likes).</summary>
@@ -200,7 +200,7 @@ public sealed class DargApp : IDisposable
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(2);
         while (true)
         {
-            try { return BoardStore.ReadCards(BoardFolder).Single(c => c.Id == id); }
+            try { return BoardStore.ReadCards(DiskFileStore.Instance, BoardFolder).Single(c => c.Id == id); }
             catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(25); }
         }
     }

@@ -33,9 +33,9 @@ public class QueueTests
     public async Task A_queue_shows_only_when_its_board_or_the_All_board_is_showing()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
         var main = app.Card("a main card", "Backlog");
-        var other = BoardStore.Create(android, "an android card", "");
+        var other = BoardStore.Create(DiskFileStore.Instance, android, "an android card", "");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "Travel", cards = new[] { other.Id } });
@@ -60,9 +60,9 @@ public class QueueTests
     public async Task The_All_board_has_a_toggle_that_hides_and_shows_the_queue_lanes()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
         app.Card("a main card", "Backlog");
-        var other = BoardStore.Create(android, "an android card", "");
+        var other = BoardStore.Create(DiskFileStore.Instance, android, "an android card", "");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "Travel", cards = new[] { other.Id } });
@@ -122,7 +122,7 @@ public class QueueTests
             app.Shot("running");
 
             // it lands in QA: once its agent's turn is over the check is asked, says nothing waits on it, and the next starts
-            BoardStore.Move(app.BoardFolder, first.Id, app.ColumnId("QA Ready"));
+            BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, first.Id, app.ColumnId("QA Ready"));
             await DargApp.Settle(1000);
             turns.Release(); // its turn ends; the cards started from here take one step
             await app.Until(() => Live(app, second.Id) is not null, "the second card to start once the first is in QA and the check says go", 40);
@@ -167,7 +167,7 @@ public class QueueTests
         Assert.Null(Live(app, c.Id));
         Assert.Contains("2 at once", app.Project.Queues!.Queues.Single().Summary);
 
-        BoardStore.Move(app.BoardFolder, a.Id, app.ColumnId("QA Ready"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, a.Id, app.ColumnId("QA Ready"));
         await app.Until(() => Live(app, c.Id) is not null, "the third card to start once one left work", 40);
         Assert.Empty(asked);
         Assert.False(Queue(app).Paused);
@@ -369,7 +369,7 @@ public class QueueTests
         one.CommitRenameCommand.Execute(null);
         Assert.False(one.IsRenaming);
         Assert.Equal("Trips,Two", Names());
-        Assert.Equal(["Trips", "Two"], QueueStore.Load(file).Select(q => q.Name));
+        Assert.Equal(["Trips", "Two"], QueueStore.Load(DiskFileStore.Instance, file).Select(q => q.Name));
         Assert.Contains("Renamed Trips to Days", await app.Api("queue-rename", new { project = "proj", queue = "Trips", name = "Days" }));
 
         // drag Two's lane by its grip above the first: it moves there, and the order is kept
@@ -390,7 +390,7 @@ public class QueueTests
         Avalonia.Headless.HeadlessWindowExtensions.MouseUp(top, to, Avalonia.Input.MouseButton.Left);
         await DargApp.Settle(100);
         Assert.Equal("Two,Days", Names());
-        Assert.Equal(["Two", "Days"], QueueStore.Load(file).Select(q => q.Name));
+        Assert.Equal(["Two", "Days"], QueueStore.Load(DiskFileStore.Instance, file).Select(q => q.Name));
         await app.Until(() => Lanes(app).Count == 2 && LaneIds(app, Lanes(app)[0]).Contains(b.Id), "Two's lane drawn first");
         // and back, through the API
         Assert.Contains("Two is queue 2 of 2", await app.Api("queue-move", new { project = "proj", queue = "Two", to = 2 }));
@@ -413,10 +413,10 @@ public class QueueTests
         app.Shot("delete-with-cards");
         two.DeleteCommand.Execute(null);
         Assert.Empty(queues.All);
-        Assert.DoesNotContain(BoardStore.ReadCards(app.BoardFolder), x => x.Id == b.Id);
+        Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), x => x.Id == b.Id);
         Assert.True(File.Exists(Path.Combine(app.BoardFolder, ".deleted", b.File)));
-        Assert.Contains(BoardStore.ReadCards(app.BoardFolder), x => x.Id == done.Id);
-        Assert.Contains(a.Id, BoardStore.ReadCards(app.BoardFolder).Select(x => x.Id));
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), x => x.Id == done.Id);
+        Assert.Contains(a.Id, BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Select(x => x.Id));
     }
 
     /// <summary>WOR-0220 QA: a tile in a queue's lane Ctrl+clicked is picked like any other, so ▶ Work on N counts it,
@@ -644,7 +644,7 @@ public class QueueTests
             await app.Until(() => app.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed",
                 () => $"{agent.State}, continue at {agent.ContinueAt}; queue {(Queue(app).Paused ? "paused: " + Queue(app).Why : "running")}");
             Assert.False(Queue(app).Paused, $"paused: {Queue(app).Why}");
-            BoardStore.MoveToDone(app.BoardFolder, first.Id);
+            BoardStore.MoveToDone(DiskFileStore.Instance, app.BoardFolder, first.Id);
             // the move reaches the queue through a board pass read off the UI thread, and the next card's start through a
             // model pick, each a process start: 22 s at 86% committed, so the bound is for a queue that never moves on
             await app.Until(() => Live(app, second.Id) is not null, "the next card to start once the first is done",

@@ -16,7 +16,7 @@ public class CardHeaderTests
     {
         using var app = DargApp.Make();
         var card = app.Card("Android: decide the approach and scope", "QA Ready", type: "Story");
-        BoardStore.Update(app.BoardFolder, card.Id, priority: "High");
+        BoardStore.Update(DiskFileStore.Instance, app.BoardFolder, card.Id, priority: "High");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 

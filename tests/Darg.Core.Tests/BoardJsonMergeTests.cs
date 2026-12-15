@@ -195,15 +195,15 @@ public sealed class BoardJsonMergeTests : IDisposable
         var ours = With(Base, o => Rename(o, "c3", "Review"));
         var r = BoardJsonMerge.Merge(Base, ours, Base);
         var dir = Board(r.Json, (5, "Review"), (6, "QA"), (7, "In Progress"));
-        Assert.Equal(["T-0006"], BoardStore.Load(dir).Lists[Darg.Core.Boards.Board.Unsorted].Select(c => c.Id));
+        Assert.Equal(["T-0006"], BoardStore.Load(DiskFileStore.Instance, dir).Lists[Darg.Core.Boards.Board.Unsorted].Select(c => c.Id));
 
-        var fixedCards = BoardStore.FixStatuses(dir, r);
+        var fixedCards = BoardStore.FixStatuses(DiskFileStore.Instance, dir, r);
         Assert.Equal([("T-0006", "Review")], fixedCards.Select(c => (c.Id, c.Status)));
-        var board = BoardStore.Load(dir);
+        var board = BoardStore.Load(DiskFileStore.Instance, dir);
         Assert.Empty(board.Lists[Darg.Core.Boards.Board.Unsorted]);
         Assert.Equal(["T-0005", "T-0006"], board.Lists["c3"].Select(c => c.Id));
         Assert.Contains("- **Status:** Review\r\n", File.ReadAllText(Path.Combine(dir, "items", "T-0006 - Card 6.md")));
-        Assert.Empty(BoardStore.FixStatuses(dir, r)); // nothing left to put right
+        Assert.Empty(BoardStore.FixStatuses(DiskFileStore.Instance, dir, r)); // nothing left to put right
     }
 
     [Fact]
@@ -211,8 +211,8 @@ public sealed class BoardJsonMergeTests : IDisposable
     {
         var r = BoardJsonMerge.Merge(Base, With(Base, o => Rename(o, "c3", "Review")), With(Base, o => Rename(o, "c3", "Testing")));
         var dir = Board(r.Json, (1, "Review"), (2, "QA"), (3, "testing"));
-        BoardStore.FixStatuses(dir, r);
-        Assert.Equal(["T-0001", "T-0002", "T-0003"], BoardStore.Load(dir).Lists["c3"].Select(c => c.Id));
+        BoardStore.FixStatuses(DiskFileStore.Instance, dir, r);
+        Assert.Equal(["T-0001", "T-0002", "T-0003"], BoardStore.Load(DiskFileStore.Instance, dir).Lists["c3"].Select(c => c.Id));
     }
 
     [Fact]
@@ -220,9 +220,9 @@ public sealed class BoardJsonMergeTests : IDisposable
     {
         var r = BoardJsonMerge.Merge(Base, With(Base, o => Rename(o, "c3", "Review")), With(Base, o => Remove(o, "c3")));
         var dir = Board(r.Json, (1, "Review"), (2, "QA"), (3, "Shelved"));
-        var fixedCards = BoardStore.FixStatuses(dir, r);
+        var fixedCards = BoardStore.FixStatuses(DiskFileStore.Instance, dir, r);
         Assert.Equal(["T-0001", "T-0002"], fixedCards.Select(c => c.Id).Order());
-        var board = BoardStore.Load(dir);
+        var board = BoardStore.Load(DiskFileStore.Instance, dir);
         Assert.Equal(["T-0001", "T-0002"], board.Lists[Darg.Core.Boards.Board.Backlog].Select(c => c.Id));
         Assert.Equal(["T-0003"], board.Lists[Darg.Core.Boards.Board.Unsorted].Select(c => c.Id)); // never a column's name: left alone
         Assert.Contains("- **Moved:** ", File.ReadAllText(Path.Combine(dir, "items", "T-0001 - Card 1.md")));
@@ -235,8 +235,8 @@ public sealed class BoardJsonMergeTests : IDisposable
         var r = BoardJsonMerge.Merge(Base, With(Base, o => Rename(o, "c3", "Review")), With(Base, o => Remove(o, "c3")));
         var dir = Board(r.Json, (1, "Review"), (2, "QA"));
         var at = new DateTime(2026, 12, 6, 10, 0, 0);
-        BoardStore.FixStatuses(dir, r, () => at = at.AddSeconds(1));
-        Assert.Equal(["T-0001", "T-0002"], BoardStore.Load(dir).Lists[Darg.Core.Boards.Board.Backlog].Select(c => c.Id));
+        BoardStore.FixStatuses(DiskFileStore.Instance, dir, r, () => at = at.AddSeconds(1));
+        Assert.Equal(["T-0001", "T-0002"], BoardStore.Load(DiskFileStore.Instance, dir).Lists[Darg.Core.Boards.Board.Backlog].Select(c => c.Id));
         Assert.Contains("- **Moved:** 2026-12-06 10:00:01", File.ReadAllText(Path.Combine(dir, "items", "T-0002 - Card 2.md")));
     }
 
@@ -247,7 +247,7 @@ public sealed class BoardJsonMergeTests : IDisposable
         var r = BoardJsonMerge.Merge(Base, With(Base, o => { Rename(o, "c3", "Review"); Add(o, "c5", "QA"); }), Base);
         Assert.Equal(["QA"], Assert.Single(r.Renamed).OldNames);
         var dir = Board(r.Json, (1, "QA"));
-        Assert.Empty(BoardStore.FixStatuses(dir, r));
-        Assert.Equal(["T-0001"], BoardStore.Load(dir).Lists["c5"].Select(c => c.Id));
+        Assert.Empty(BoardStore.FixStatuses(DiskFileStore.Instance, dir, r));
+        Assert.Equal(["T-0001"], BoardStore.Load(DiskFileStore.Instance, dir).Lists["c5"].Select(c => c.Id));
     }
 }

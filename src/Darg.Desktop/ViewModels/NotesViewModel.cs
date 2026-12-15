@@ -86,7 +86,7 @@ public partial class NotesViewModel : ObservableObject
     /// <summary>Set by the project: the board folder a note's ticket goes to (null when there's none).</summary>
     public Func<string?>? TicketBoard { get; set; }
     /// <summary>How tickets are made (AUT-0005): the project's, which syncs before and after.</summary>
-    public CardMaking CardMaking { get; set; } = new();
+    public CardMaking CardMaking { get; set; }
     /// <summary>Set by the project: show a card on the board by its ID.</summary>
     public Action<string>? OpenTicket { get; set; }
     public ObservableCollection<NoteColumn> Columns { get; } = [];
@@ -143,6 +143,7 @@ public partial class NotesViewModel : ObservableObject
 
         _ui = ui ?? UiThreads.Real;
         FileStore = fileStore;
+        CardMaking = new CardMaking(fileStore);
         Folder = folder;
         Boards = boards;
         ColourChoices = NoteStore.Colours.Select(c => new ColourChoice(c, BrushFor(c), new RelayCommand(() => { if (Editor is not null) Editor.Colour = c; }))).ToList();
@@ -424,7 +425,7 @@ public partial class NotesViewModel : ObservableObject
     /// <summary>Haiku retitles a card just made from a note, in the background (<see cref="TicketTitle"/>); the
     /// board and wall follow the file change. Then <see cref="Ticketed"/> hears of it.</summary>
     public void Retitle(string board, Card card, string noteText) =>
-        Ticketed?.Invoke(board, card.Id, TicketTitle.Retitle(board, card.Id, card.Title, noteText, launcher: Launcher));
+        Ticketed?.Invoke(board, card.Id, TicketTitle.Retitle(FileStore, board, card.Id, card.Title, noteText, launcher: Launcher));
 
     /// <summary>Set by the app: a ticket was made on this board, with the task retitling it (the board's story
     /// placement waits for that, WOR-0087).</summary>

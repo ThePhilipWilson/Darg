@@ -156,7 +156,7 @@ public class BlockedStartTests
             // once its blocker is in QA it starts without asking
             var other = app.Card("also needs the scaffold");
             BlockedBy(app, other, scaffold.Id);
-            BoardStore.Move(app.BoardFolder, scaffold.Id, app.ColumnId("QA Ready"));
+            BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, scaffold.Id, app.ColumnId("QA Ready"));
             Assert.Contains("Started", await app.Api("work-on", new { project = "proj", card = other.Id }));
             Assert.Equal("", app.Crashes());
         }

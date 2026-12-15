@@ -15,7 +15,7 @@ public enum HubTab { Overview, Actions, Pulls, Issues, Commits, Branches, Releas
 /// diff, a release's notes and assets. Overview lists what's worth a look across them, each opening in its
 /// own tab, and says why the default branch is failing if it is. GitLab repos fill
 /// the tabs they have. Issues, pull requests and failed runs can become cards.</summary>
-public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IUiThread? ui = null) : ObservableObject
+public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IUiThread? ui = null) : ObservableObject
 {
     readonly IUiThread _ui = ui ?? UiThreads.Real;
     bool _loaded;
@@ -38,7 +38,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
     }
 
     /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after.</summary>
-    public CardMaking CardMaking { get; set; } = new();
+    public CardMaking CardMaking { get; set; } = new(fileStore);
 
     public ObservableCollection<HubRepoView> Repos { get; } = [];
     [ObservableProperty] public partial HubRepoView? Repo { get; set; }

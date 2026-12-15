@@ -20,8 +20,8 @@ public class BoardTabsTests
     public async Task A_tab_per_board_click_shows_one_ctrl_click_adds_and_removes()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
-        BoardStore.CreateBoard(app.Boards, "Site", DargApp.Columns, "S");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Site", DargApp.Columns, "S");
         await app.Start();
         var board = app.Board;
         Assert.Equal(["Android", "Main", "Site"], board.Tabs.Select(t => t.Name));
@@ -51,14 +51,14 @@ public class BoardTabsTests
         CtrlClick("Main");
         board.Tabs.Single(t => t.Name == "Android").PickCommand.Execute(null);
         Assert.Equal("Android", Rows(board));
-        Assert.Empty(ShownBoards.Load("proj"));
+        Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "proj"));
     }
 
     [AvaloniaFact]
     public async Task The_board_dropdown_is_gone_and_tabs_are_drawn()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         var tabs = app.Window.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is BoardTab).ToList();
@@ -77,7 +77,7 @@ public class BoardTabsTests
     {
         using var app = DargApp.Make();
         var names = Enumerable.Range(1, 13).Select(i => $"Story board number {i:00} with a long name").ToList();
-        foreach (var n in names) BoardStore.CreateBoard(app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
+        foreach (var n in names) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Window.Width = 1400; // WOR-0213: room for two tabs beside the sort buttons
@@ -158,7 +158,7 @@ public class BoardTabsTests
     {
         using var app = DargApp.Make();
         var names = Enumerable.Range(1, 13).Select(i => $"Story board number {i:00} with a long name").ToList();
-        foreach (var n in names) BoardStore.CreateBoard(app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
+        foreach (var n in names) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Window.Width = 1400;
@@ -169,8 +169,8 @@ public class BoardTabsTests
         Assert.Equal(0, rowOf.MoreFresh);
 
         // a card lands in attention on a board that is under the button
-        var folder = Directory.GetDirectories(app.Boards).Single(d => BoardStore.Load(d).Name == hiddenTab.Name);
-        var card = BoardStore.Create(folder, "needs a call", "");
+        var folder = Directory.GetDirectories(app.Boards).Single(d => BoardStore.Load(DiskFileStore.Instance, d).Name == hiddenTab.Name);
+        var card = BoardStore.Create(DiskFileStore.Instance, folder, "needs a call", "");
         await app.Api("move-card", new { project = "proj", card = card.Id, column = BoardStore.AttentionName });
         await app.Until(() => hiddenTab.NewCount == 1, "the hidden tab to count the new card");
         await DargApp.Settle();
@@ -196,7 +196,7 @@ public class BoardTabsTests
     public async Task Few_boards_have_no_more_button()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         Assert.Null(More(app));
@@ -209,8 +209,8 @@ public class BoardTabsTests
     public async Task Tabs_drag_into_an_order_that_is_kept_and_sort_once()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
-        var site = BoardStore.CreateBoard(app.Boards, "Site", DargApp.Columns, "S");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
+        var site = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Site", DargApp.Columns, "S");
         // made Site, then Main, then Android
         Directory.SetCreationTimeUtc(site, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         Directory.SetCreationTimeUtc(app.BoardFolder, new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -240,7 +240,7 @@ public class BoardTabsTests
         Assert.Equal("Main,Site,Android", Names());
         Assert.Equal("Main,Site,Android", string.Join(",", board.Boards));
         Assert.Equal("Android", Rows(board)); // a drag, not a click: what shows is as it was
-        Assert.Equal(["Main", "Site", "Android"], BoardOrder.Load("proj"));
+        Assert.Equal(["Main", "Site", "Android"], BoardOrder.Load(DiskFileStore.Instance, "proj"));
         app.Shot("board-tab-dragged");
 
         // a plain click on a tab still picks it
@@ -255,7 +255,7 @@ public class BoardTabsTests
         Assert.Equal("Main,Site,Android", Rows(board));
 
         // a new board goes at the end, and a reopened board section has the same order
-        BoardStore.CreateBoard(app.Boards, "Docs", DargApp.Columns, "D");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Docs", DargApp.Columns, "D");
         await app.Until(() => board.Tabs.Count == 4, "the new board's tab");
         Assert.Equal("Main,Site,Android,Docs", Names());
         using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
@@ -268,10 +268,10 @@ public class BoardTabsTests
         Assert.True(byAge.IsEffectivelyVisible);
         byAge.Command!.Execute(null);
         Assert.Equal("Site,Main,Android,Docs", Names());
-        Assert.Equal(["Site", "Main", "Android", "Docs"], BoardOrder.Load("proj"));
+        Assert.Equal(["Site", "Main", "Android", "Docs"], BoardOrder.Load(DiskFileStore.Instance, "proj"));
         board.SortBoardsByNameCommand.Execute(null);
         Assert.Equal("Android,Docs,Main,Site", Names());
-        Assert.Equal(["Android", "Docs", "Main", "Site"], BoardOrder.Load("proj"));
+        Assert.Equal(["Android", "Docs", "Main", "Site"], BoardOrder.Load(DiskFileStore.Instance, "proj"));
         board.MoveBoard(3, 0);
         Assert.Equal("Site,Android,Docs,Main", Names());
         app.Shot("board-tabs-sorted");
@@ -283,7 +283,7 @@ public class BoardTabsTests
     public async Task Set_as_default_on_a_tab_makes_new_cards_land_there()
     {
         using var app = DargApp.Make();
-        var art = BoardStore.CreateBoard(app.Boards, "Art", DargApp.Columns, "T");
+        var art = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Art", DargApp.Columns, "T");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         await DargApp.Settle();
@@ -311,7 +311,7 @@ public class BoardTabsTests
         await DargApp.Settle();
         Assert.True(Tab("Art").IsDefault);
         Assert.False(Tab("Main").IsDefault);
-        Assert.Equal("Art", DefaultBoard.Load("proj"));
+        Assert.Equal("Art", DefaultBoard.Load(DiskFileStore.Instance, "proj"));
         Assert.Equal(art, board.InboxFolder);
         // opened again, the menu marks it
         Avalonia.Headless.HeadlessWindowExtensions.MouseDown(app.Window, at, Avalonia.Input.MouseButton.Right);
@@ -326,7 +326,7 @@ public class BoardTabsTests
         // Fettle's next card lands on Art, and Haiku is asked whether it belongs on Main, the other board
         var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen", description = NewCardTests.Description }))!.AsObject();
         Assert.Equal("Art", (string?)reply["board"]);
-        Assert.Contains(BoardStore.ReadCards(art), c => c.Title == "Paint the splash screen");
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, art), c => c.Title == "Paint the splash screen");
         await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "ask" && ((string?)c["text"] ?? "").Contains("Board: Main")
             && ((string?)c["text"] ?? "").Contains("Paint the splash screen")), "Haiku asked from the default board, offering Main");
         // asked from an empty folder of its own, never from where Darg runs, whose CLAUDE.md and memory swayed the answer
@@ -339,8 +339,8 @@ public class BoardTabsTests
         notes.Editor!.Text = "the logo is blurry on the start screen";
         notes.Editor.MakeTicketCommand.Execute(null);
         await DargApp.Settle();
-        Assert.Contains(BoardStore.ReadCards(art), c => c.Title.Contains("the logo is blurry"));
-        Assert.DoesNotContain(BoardStore.ReadCards(app.BoardFolder), c => c.Title.Contains("the logo is blurry"));
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, art), c => c.Title.Contains("the logo is blurry"));
+        Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Title.Contains("the logo is blurry"));
 
         // kept for the project: a board section opened again (a restart) has Art as the default
         using (var again = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
@@ -350,7 +350,7 @@ public class BoardTabsTests
         }
 
         // a default whose board has since gone or been renamed: back to Main by name
-        DefaultBoard.Save("proj", "Artwork");
+        DefaultBoard.Save(DiskFileStore.Instance, "proj", "Artwork");
         using (var renamed = new BoardViewModel(app.Main.Ui, app.Project.Config, app.Main.Files))
         {
             Assert.Equal(app.BoardFolder, renamed.InboxFolder);

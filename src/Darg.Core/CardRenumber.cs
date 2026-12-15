@@ -127,10 +127,10 @@ public static class CardRenumber
     }
 
     /// <summary>The next free id for a card file's prefix: past every card on the boards folder it is in (<see cref="BoardStore.NextId"/>).</summary>
-    public static string NextFree(string cardFile, string id)
+    public static string NextFree(IFileStore files, string cardFile, string id)
     {
         var prefix = id[..id.LastIndexOf('-')];
-        return $"{prefix}-{BoardStore.NextId(BoardsOf(cardFile), prefix):0000}";
+        return $"{prefix}-{BoardStore.NextId(files, BoardsOf(cardFile), prefix):0000}";
     }
 
     /// <summary>A card file's boards folder: items (or .deleted), then its board, then the boards folder.</summary>

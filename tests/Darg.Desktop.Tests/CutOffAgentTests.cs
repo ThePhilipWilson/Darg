@@ -92,7 +92,7 @@ public class CutOffAgentTests
         var session = await MidTurn(app, agent);
 
         // someone moved it on (to QA) while Darg was closed: its task is over (WOR-0183)
-        await app.Reopen(() => BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("QA Ready")));
+        await app.Reopen(() => BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("QA Ready")));
         await DargApp.Settle(1500);
         AgentStore.Flush();
 

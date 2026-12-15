@@ -19,11 +19,11 @@ public sealed class CreateCardTests : IDisposable
     [Fact]
     public void Numbers_past_every_id_in_use_and_lands_last_in_the_backlog()
     {
-        var c = BoardStore.Create(_dir, "Pause: menu?", "Esc opens it.", ["ui", "UI ", "input"]);
+        var c = BoardStore.Create(DiskFileStore.Instance, _dir, "Pause: menu?", "Esc opens it.", ["ui", "UI ", "input"]);
         Assert.Equal("VOT-0008", c.Id);
         Assert.Equal("VOT-0008 - Pause menu.md", c.File);
         Assert.Equal(["ui", "input"], c.Labels);
-        var b = BoardStore.Load(_dir);
+        var b = BoardStore.Load(DiskFileStore.Instance, _dir);
         Assert.Equal("Esc opens it.", b.Lists[Board.Backlog].Single(x => x.Id == "VOT-0008").Description);
         var json = File.ReadAllText(Path.Combine(_dir, "board.json"));
         Assert.Contains("\"nextId\": 9", json);
@@ -41,15 +41,15 @@ public sealed class CreateCardTests : IDisposable
     public void File_titles_follow_tattys_rule(string title, string expected) => Assert.Equal(expected, BoardStore.FileTitle(title));
 
     [Fact]
-    public void A_blank_title_is_refused() => Assert.Throws<ArgumentException>(() => BoardStore.Create(_dir, "  \n "));
+    public void A_blank_title_is_refused() => Assert.Throws<ArgumentException>(() => BoardStore.Create(DiskFileStore.Instance, _dir, "  \n "));
 
     [Fact]
     public void Update_changes_only_what_it_is_given_and_keeps_other_sections()
     {
-        var c = BoardStore.Create(_dir, "First go", "Old text.", ["a"]);
+        var c = BoardStore.Create(DiskFileStore.Instance, _dir, "First go", "Old text.", ["a"]);
         var path = Path.Combine(_dir, "items", c.File);
         File.AppendAllText(path, "\n## Notes\n\nKeep me.\n");
-        var u = BoardStore.Update(_dir, c.Id, title: "Second go", description: "New text.\n\nTwo paragraphs.", priority: "High");
+        var u = BoardStore.Update(DiskFileStore.Instance, _dir, c.Id, title: "Second go", description: "New text.\n\nTwo paragraphs.", priority: "High");
         Assert.Equal("VOT-0008 - Second go.md", u.File);
         Assert.False(File.Exists(path));
         var text = File.ReadAllText(Path.Combine(_dir, "items", u.File));
@@ -63,23 +63,23 @@ public sealed class CreateCardTests : IDisposable
     [Fact]
     public void A_card_is_a_task_unless_made_a_bug_and_its_type_can_change()
     {
-        var c = BoardStore.Create(_dir, "Plain");
+        var c = BoardStore.Create(DiskFileStore.Instance, _dir, "Plain");
         Assert.Equal(("Task", false), (c.Kind, c.IsBug));
-        var b = BoardStore.Create(_dir, "Broken", type: CardTypes.Bug);
+        var b = BoardStore.Create(DiskFileStore.Instance, _dir, "Broken", type: CardTypes.Bug);
         Assert.Contains("- **Type:** Bug\n", File.ReadAllText(Path.Combine(_dir, "items", b.File)));
         Assert.True(b.IsBug);
-        var u = BoardStore.Update(_dir, c.Id, type: "Bug");
+        var u = BoardStore.Update(DiskFileStore.Instance, _dir, c.Id, type: "Bug");
         Assert.True(u.IsBug);
         Assert.Contains("- **Type:** Bug\n", File.ReadAllText(Path.Combine(_dir, "items", u.File)));
-        Assert.Equal("Task", BoardStore.Update(_dir, c.Id, type: "").Kind); // blank means Task
+        Assert.Equal("Task", BoardStore.Update(DiskFileStore.Instance, _dir, c.Id, type: "").Kind); // blank means Task
     }
 
     [Fact]
     public void A_card_without_a_type_line_reads_as_a_task_and_gets_one_when_set()
     {
-        var old = BoardStore.ReadCards(_dir).Single(x => x.Id == "VOT-0007");
+        var old = BoardStore.ReadCards(DiskFileStore.Instance, _dir).Single(x => x.Id == "VOT-0007");
         Assert.Equal("Task", old.Kind);
-        BoardStore.Update(_dir, "VOT-0007", type: "Bug");
+        BoardStore.Update(DiskFileStore.Instance, _dir, "VOT-0007", type: "Bug");
         Assert.Equal("# VOT-0007: Old\n\n- **Status:** Backlog\n- **Type:** Bug\n", File.ReadAllText(Path.Combine(_dir, "items", "VOT-0007 - Old.md")));
     }
 
@@ -258,12 +258,12 @@ public sealed class NoteStoreTests : IDisposable
         Assert.Equal((0, 0), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal("Backlog", NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance)[card.Id]);
 
-        BoardStore.Move(board, card.Id, Board.Completed);
+        BoardStore.Move(DiskFileStore.Instance, board, card.Id, Board.Completed);
         Assert.Equal((1, 0), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal(["n2", "n3"], NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(x => x.Id).Order());
         Assert.Equal("n1", NoteStore.Archived(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Single().Id);
 
-        BoardStore.Move(board, card.Id, "c1");
+        BoardStore.Move(DiskFileStore.Instance, board, card.Id, "c1");
         Assert.Equal((0, 1), NoteStore.SyncArchive(notes, NoteStore.TicketStatuses(boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Empty(NoteStore.Archived(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal(3, NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Count);
@@ -275,11 +275,11 @@ public sealed class NoteStoreTests : IDisposable
         var boards = Directory.CreateDirectory(Path.Combine(_dir, "tasks")).FullName;
         var board = Directory.CreateDirectory(Path.Combine(boards, "Main")).FullName;
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[{"id":"c1","name":"In Progress"}],"prefix":"T","nextId":1,"order":{}}""");
-        var wanted = BoardStore.Create(board, "the one a note names");
-        var other = BoardStore.Create(board, "nobody's ticket");
-        BoardStore.Move(board, wanted.Id, "c1");
+        var wanted = BoardStore.Create(DiskFileStore.Instance, board, "the one a note names");
+        var other = BoardStore.Create(DiskFileStore.Instance, board, "nobody's ticket");
+        BoardStore.Move(DiskFileStore.Instance, board, wanted.Id, "c1");
         // a card file named for no ID is still found when a wanted ID has no file named for it
-        var odd = BoardStore.Create(board, "renamed by hand");
+        var odd = BoardStore.Create(DiskFileStore.Instance, board, "renamed by hand");
         File.Move(Path.Combine(board, "items", odd.File), Path.Combine(board, "items", "renamed.md"));
 
         // the other card's file held open with no sharing: reading every card, as before, fails on it
@@ -311,7 +311,7 @@ public sealed class NoteStoreTests : IDisposable
         var (_, open) = NoteStore.MakeTicket(notes, NoteStore.Save(notes, new Note("n2", "fix it", "Loose", "yellow", [], "2026-11-02 10:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance), board, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         NoteStore.Save(notes, new Note("n3", "loose", "Parked", "pink", [], "2026-11-03 10:00", ""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         NoteStore.Save(NoteStore.ArchiveFolder(notes), new Note("n0", "reopened", "Loose", "yellow", [], "2026-10-01 10:00", open.Id), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
-        BoardStore.Move(board, done.Id, Board.Completed);
+        BoardStore.Move(DiskFileStore.Instance, board, done.Id, Board.Completed);
 
         var read = NoteStore.ReadWall(notes, boards, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 

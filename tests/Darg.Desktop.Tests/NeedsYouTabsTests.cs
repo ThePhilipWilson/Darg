@@ -12,7 +12,7 @@ public class NeedsYouTabsTests
     public async Task A_tab_is_lit_while_a_card_on_its_board_has_an_agent_asking()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var card = app.Card("FAKE_ASK pick a board", "To Do");
         await app.Start();
         var board = app.Board;

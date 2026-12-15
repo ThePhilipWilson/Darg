@@ -73,7 +73,7 @@ public class MakeAllTests
         Assert.True(page.ConfirmingAll);
         Assert.EndsWith("anyway", page.MakeAllText);
         Assert.Contains("still open", d.Status);
-        Assert.Equal(["Main"], BoardStore.List(app.Boards));
+        Assert.Equal(["Main"], BoardStore.List(DiskFileStore.Instance, app.Boards));
 
         page.MakeAllCommand.Execute(null);
         Assert.Contains($"Made {total} cards", d.Status);
@@ -82,11 +82,11 @@ public class MakeAllTests
         foreach (var p in features)
         {
             Assert.All(p.Cards, c => Assert.True(c.Made, $"{p.Title}: {c.Title}"));
-            var board = BoardStore.ReadCards(Path.Combine(app.Boards, p.Board)).ToDictionary(c => c.Id);
+            var board = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(app.Boards, p.Board)).ToDictionary(c => c.Id);
             Assert.Equal(p.Cards.Select(c => c.Id).Order(), board.Keys.Order());   // each feature on its own board
             foreach (var (id, c) in board) all[id] = c;
         }
-        Assert.Equal(9, BoardStore.List(app.Boards).Count);
+        Assert.Equal(9, BoardStore.List(DiskFileStore.Instance, app.Boards).Count);
         Assert.All(all.Values, c => Assert.All(c.BlockedBy, b => Assert.True(all.ContainsKey(b), $"{c.Id} waits on {b}, which is a real id")));
         string Id(string title) => features.SelectMany(p => p.Cards).Single(c => c.Title == title).Id;
         // a wait on a card in another feature's plan is its id
@@ -117,7 +117,7 @@ public class MakeAllTests
         Assert.Contains("loop", ex.Message);
         Assert.Contains("Put .darg on a darg branch and bring today's files in", ex.Message);
         Assert.Contains("ready: true", ex.Message);
-        Assert.Equal(["Main"], BoardStore.List(app.Boards));
+        Assert.Equal(["Main"], BoardStore.List(DiskFileStore.Instance, app.Boards));
 
         // the page says the same before anything is pressed
         await app.Api("show", new { project = "proj", section = "Design" });
@@ -163,7 +163,7 @@ public class MakeAllTests
         page.MakeCardsCommand.Execute(null);
         Assert.Contains("Made 4 cards", d.Status);
         var spike = PlanDoc.Load(Path.Combine(design, "resume-spike.md"), DiskFileStore.Instance);
-        var cards = BoardStore.ReadCards(Path.Combine(app.Boards, "Resume spike")).ToDictionary(c => c.Id);
+        var cards = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(app.Boards, "Resume spike")).ToDictionary(c => c.Id);
         for (var i = 1; i < 4; i++) Assert.Equal([spike.Cards[i - 1].Id], cards[spike.Cards[i].Id].BlockedBy);
 
         // a card in the agents plan made to wait on a heading no plan has, and one on a card of the spike that has no id
@@ -195,7 +195,7 @@ public class MakeAllTests
         page.MakeCardsCommand.Execute(null);   // every question in this plan is answered: one press
         Assert.Contains("Made 7 cards", d.Status);
         Assert.Contains("2 left unmade", d.Status);
-        var made = BoardStore.ReadCards(Path.Combine(app.Boards, "Agents and Fettle chats travel")).Select(c => c.Title).ToList();
+        var made = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(app.Boards, "Agents and Fettle chats travel")).Select(c => c.Title).ToList();
         Assert.Equal(7, made.Count);
         Assert.DoesNotContain("Resume that fails starts fresh from the transcript", made);
         Assert.Equal("", app.Crashes());

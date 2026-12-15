@@ -86,7 +86,7 @@ public class WasRunningTests
         await app.Reopen(() =>
         {
             Directory.Delete(AgentStore.AgentFolder(store, worker.Id), recursive: true);
-            BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
+            BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("QA Ready"));
         });
         await DargApp.Settle(1500);
 

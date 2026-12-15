@@ -15,6 +15,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>The UI thread (WOR-0493): the window's, taken in the constructor; further rows use the root's.</summary>
     readonly IUiThread Ui;
 
+
     /// <summary>What starts the claude of Haiku's story placing (WOR-0492); null: the real one. The root row's is used.</summary>
     public IAgentLauncher? Launcher { get; set; }
 
@@ -57,7 +58,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// other agents are being started on at the same time, and whether to show the agent.</summary>
     public Action<Card, string, IReadOnlyList<string>, bool, string?>? WorkOn { get => _parent is null ? field : _parent.WorkOn; set; }
     /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after; every row uses the root's.</summary>
-    public CardMaking CardMaking { get => _parent is null ? field : _parent.CardMaking; set; } = new();
+    public CardMaking CardMaking { get => _parent is null ? field : _parent.CardMaking; set; }
     /// <summary>Set by the project: start an agent that QAs a card in QA (WOR-0108): the card's file path.</summary>
     public Action<Card, string>? RunQa { get => _parent is null ? field : _parent.RunQa; set; }
     /// <summary>Picked card ids. Only ever cards that are showing: a filter that hides one unpicks it, so a
@@ -103,7 +104,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void OrderByNumber(ListViewModel list)
     {
         if (Folder is null) return;
-        try { BoardStore.OrderByNumber(Folder, list.Id); }
+        try { BoardStore.OrderByNumber(FileStore, Folder, list.Id); }
         catch (Exception e) { Status = $"Couldn't order {list.Name}: {e.Message}"; return; }
         if (!Sort_IsManual(list)) SetSort(list, ColumnSort.Manual); // a view sort would hide the new order
         Reload();
@@ -186,7 +187,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>Make a board and show it.</summary>
     public void CreateBoard(string name, IEnumerable<string> columns)
     {
-        var folder = BoardStore.CreateBoard(_project.Boards!, name, columns);
+        var folder = BoardStore.CreateBoard(FileStore, _project.Boards!, name, columns);
         if (_watchBoards is null) WatchBoards(); // the boards folder may only now exist
         RefreshBoards();
         SelectedBoard = Path.GetFileName(folder);
@@ -199,10 +200,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void SortIntoBoards(string? hint)
     {
         if (_project.Boards is null || StartAgent is null) return;
-        var busy = BoardStore.List(_project.Boards)
-            .SelectMany(b => BoardStore.ReadCards(Path.Combine(_project.Boards, b)))
+        var busy = BoardStore.List(FileStore, _project.Boards)
+            .SelectMany(b => BoardStore.ReadCards(FileStore, Path.Combine(_project.Boards, b)))
             .Where(c => AgentFor?.Invoke(c.Id) is not null).Select(c => c.Id).ToList();
-        StartAgent(SortPrompt(_project.Name, _project.Boards, BoardStore.List(_project.Boards), busy, hint, Core.Projects.Commits.For(_project, _project.Boards), Root._defaultBoard),
+        StartAgent(SortPrompt(_project.Name, _project.Boards, BoardStore.List(FileStore, _project.Boards), busy, hint, Core.Projects.Commits.For(_project, _project.Boards), Root._defaultBoard),
             _project.Boards, $"Sort {_project.Name}'s cards into boards", []);
         Maker = null;
     }
@@ -266,7 +267,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// <summary>The boards in the folder, re-read (an agent or Tatty may have made one); the shown one stays.</summary>
     void RefreshBoards()
     {
-        var now = BoardOrder.Arrange(ShowingOnDisk(), _order ??= BoardOrder.Load(_project.Id));
+        var now = BoardOrder.Arrange(ShowingOnDisk(), _order ??= BoardOrder.Load(FileStore, _project.Id));
         // the picked board stays listed even once gone from disk, where it was, so the pick isn't lost under it
         if (SelectedBoard is { } keep && !now.Contains(keep) && Boards.IndexOf(keep) is var was and >= 0) now.Insert(Math.Min(was, now.Count), keep);
         ArrangeBoards(now);
@@ -306,7 +307,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     [RelayCommand] void SortBoardsByName() => SortBoards(BoardOrder.ByName(Boards), "A to Z");
 
     /// <summary>The tabs oldest board first, once (by when each board's folder was made).</summary>
-    [RelayCommand] void SortBoardsByAge() { if (_project.Boards is { } f) SortBoards(BoardOrder.ByAge(f, Boards), "oldest first"); }
+    [RelayCommand] void SortBoardsByAge() { if (_project.Boards is { } f) SortBoards(BoardOrder.ByAge(FileStore, f, Boards), "oldest first"); }
 
     void SortBoards(IReadOnlyList<string> order, string how)
     {
@@ -322,7 +323,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void KeepOrder()
     {
         _order = [.. Boards];
-        BoardOrder.Save(_project.Id, _order);
+        BoardOrder.Save(FileStore, _project.Id, _order);
         SyncRows(); // the rows below the picked one follow the tabs' order
     }
 
@@ -372,7 +373,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var root = Root;
         if (root._rowsSpace <= 0) return;
         if (root._allRow is { } all) all.RowHeight = Math.Max(root._rowsSpace, BoardRowHeights.Min);
-        var heights = root._heights ??= BoardRowHeights.Load(_project.Id);
+        var heights = root._heights ??= BoardRowHeights.Load(FileStore, _project.Id);
         var fit = BoardRowHeights.Fit(root._rowsSpace,
             root.Rows.Select(r => r.SelectedBoard is { } b && heights.TryGetValue(b, out var h) ? h : (double?)null).ToList());
         for (var i = 0; i < fit.Length; i++) root.Rows[i].RowHeight = fit[i];
@@ -384,10 +385,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (SelectedBoard is not { } board) return;
         var root = Root;
-        var heights = root._heights ??= BoardRowHeights.Load(_project.Id);
+        var heights = root._heights ??= BoardRowHeights.Load(FileStore, _project.Id);
         heights[board] = Math.Max(BoardRowHeights.Min, Math.Round(height));
         FitRows();
-        if (save) BoardRowHeights.Save(_project.Id, heights);
+        if (save) BoardRowHeights.Save(FileStore, _project.Id, heights);
     }
 
     /// <summary>A divider double-clicked: its row goes back to sharing the space with the others.</summary>
@@ -395,17 +396,17 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void ResetRowHeight()
     {
         if (SelectedBoard is not { } board) return;
-        var heights = Root._heights ??= BoardRowHeights.Load(_project.Id);
+        var heights = Root._heights ??= BoardRowHeights.Load(FileStore, _project.Id);
         if (!heights.Remove(board)) return;
         FitRows();
-        BoardRowHeights.Save(_project.Id, heights);
+        BoardRowHeights.Save(FileStore, _project.Id, heights);
     }
 
     /// <summary>Show a board as a row of its own beside the picked one, or stop showing it.</summary>
     public void SetShown(string board, bool shown)
     {
         if (shown ? !_also.Add(board) : !_also.Remove(board)) return;
-        ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
         SyncRows();
     }
 
@@ -418,7 +419,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (!additive)
         {
             _also.Clear();
-            ShownBoards.SaveLater(_project.Id, []);
+            ShownBoards.SaveLater(FileStore, _project.Id, []);
             if (SelectedBoard == board) SyncRows(); else SelectedBoard = board; // the change syncs
             return;
         }
@@ -427,7 +428,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             var next = Boards.FirstOrDefault(_also.Contains);
             if (next is null) return;
             _also.Remove(next);
-            ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+            ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
             SelectedBoard = next;
 
             return;
@@ -440,7 +441,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void ShowAllBoards()
     {
         foreach (var b in Boards) _also.Add(b);
-        ShownBoards.SaveLater(_project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
+        ShownBoards.SaveLater(FileStore, _project.Id, _also.Order(StringComparer.OrdinalIgnoreCase));
         SyncRows();
     }
 
@@ -449,7 +450,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void ShowOneBoard()
     {
         _also.Clear();
-        ShownBoards.SaveLater(_project.Id, []);
+        ShownBoards.SaveLater(FileStore, _project.Id, []);
         SyncRows();
     }
 
@@ -479,7 +480,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void SetDefaultBoard(string board)
     {
         var root = Root;
-        if (!DefaultBoard.Save(_project.Id, board)) { root._notice = $"Couldn't keep {board} as the default board."; root.Apply(); return; }
+        if (!DefaultBoard.Save(FileStore, _project.Id, board)) { root._notice = $"Couldn't keep {board} as the default board."; root.Apply(); return; }
         root._defaultBoard = board;
         root.MarkDefault();
         root._notice = $"{board} is the default board: new cards land there, and stay unless Haiku is sure of their story.";
@@ -505,7 +506,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         async Task Run()
         {
             if (after is not null) { try { await after; } catch (Exception) { } }
-            var to = await StoryBoards.Place(boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived, launcher: root.Launcher);
+            var to = await StoryBoards.Place(FileStore, boards, inbox, cardId, id => root.AgentFor?.Invoke(id) is not null, leaveOut: archived, launcher: root.Launcher);
             if (to is null) return;
             Ui.Post(() => { root._notice = $"Haiku put {cardId} on {to}"; root.ApplyAll(); });
         }
@@ -515,7 +516,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void MoveToBoard(CardViewModel card, string board)
     {
         if (Folder is null || _project.Boards is null) return;
-        try { BoardStore.Transfer(Folder, Path.Combine(_project.Boards, board), card.Id); }
+        try { BoardStore.Transfer(FileStore, Folder, Path.Combine(_project.Boards, board), card.Id); }
         catch (Exception e) { _notice = $"Couldn't move {card.Id}: {e.Message}"; Apply(); return; }
         _notice = $"Moved {card.Id} to {board}";
         Reload();
@@ -545,7 +546,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         foreach (var b in Boards.ToList())
         {
             if (_project.Boards is null) break;
-            if (!BoardStore.ReadCards(Path.Combine(_project.Boards, b)).Any(c => c.Id == id)) continue;
+            if (!BoardStore.ReadCards(FileStore, Path.Combine(_project.Boards, b)).Any(c => c.Id == id)) continue;
             // a board showing as a row stays where it is; another becomes the picked one
             var row = Rows.FirstOrDefault(r => r.SelectedBoard == b);
             if (row is null) { SelectedBoard = b; row = this; }
@@ -571,12 +572,13 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         Ui = ui;
         FileStore = fileStore;
+        CardMaking = new CardMaking(fileStore);
         _files = files ?? DiskFileWatch.Instance;
         _project = project;
         Rows.Add(this);
-        foreach (var b in ShownBoards.Load(project.Id)) _also.Add(b);
-        _defaultBoard = DefaultBoard.Load(project.Id);
-        foreach (var b in BoardOrder.Arrange(ShowingOnDisk(), _order = BoardOrder.Load(project.Id))) Boards.Add(b);
+        foreach (var b in ShownBoards.Load(FileStore, project.Id)) _also.Add(b);
+        _defaultBoard = DefaultBoard.Load(FileStore, project.Id);
+        foreach (var b in BoardOrder.Arrange(ShowingOnDisk(), _order = BoardOrder.Load(FileStore, project.Id))) Boards.Add(b);
         Boards.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowsBoardSort));
         if (Views.All && Boards.Count > 1) { _allRow = new BoardViewModel(this, all: true); _allRows.Add(_allRow); ShowingAll = true; }
         SelectedBoard = Boards.FirstOrDefault();
@@ -1016,7 +1018,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public void SetMinimized(ListViewModel list, bool minimized)
     {
         if (Folder is null) return;
-        try { BoardStore.SetMinimized(Folder, list.Id, minimized); }
+        try { BoardStore.SetMinimized(FileStore, Folder, list.Id, minimized); }
         catch (Exception e) { Status = $"Couldn't {(minimized ? "minimize" : "open")} {list.Name}: {e.Message}"; return; }
         Reload();
     }
@@ -1025,7 +1027,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (Folder is null) return;
         if (name.Trim() == list.Name) { list.CancelRenameCommand.Execute(null); return; }
-        try { BoardStore.RenameColumn(Folder, list.Id, name); }
+        try { BoardStore.RenameColumn(FileStore, Folder, list.Id, name); }
         catch (Exception e) { list.Error = e.Message; return; }
         _notice = null;
         Reload();
@@ -1035,7 +1037,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     {
         if (Folder is null) return;
         int moved;
-        try { moved = BoardStore.RemoveColumn(Folder, list.Id); }
+        try { moved = BoardStore.RemoveColumn(FileStore, Folder, list.Id); }
         catch (Exception e) { list.Error = e.Message; return; }
         _notice = moved == 0 ? $"Removed {list.Name}" : $"Removed {list.Name}; {(moved == 1 ? "its card is" : $"its {moved} cards are")} in the backlog";
         Reload();
@@ -1050,7 +1052,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var name = "New column";
         for (var n = 2; _board.Columns.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++) name = $"New column {n}";
         string id;
-        try { id = BoardStore.AddColumn(Folder, name, _board.Columns.Count >= 2 ? _board.Columns.Count - 1 : null); }
+        try { id = BoardStore.AddColumn(FileStore, Folder, name, _board.Columns.Count >= 2 ? _board.Columns.Count - 1 : null); }
         catch (Exception e) { Status = $"Couldn't add a column: {e.Message}"; return; }
         _notice = null;
         Reload();
@@ -1490,7 +1492,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (action == DecisionAction.Agent && DecisionRefusal?.Invoke(card, decision) is { } refused) return refused;
         // a decision shown but not answered in the file would stay open and come back with the card (WOR-0124 QA)
         var answeredAt = DateTime.Now;
-        try { if (recorded is not null && HeldFile.Retry(() => CardDecision.Answer(file, label, notes, answeredAt), HeldFile.ClickWait) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
+        try { if (recorded is not null && HeldFile.Retry(() => CardDecision.Answer(FileStore, file, label, notes, answeredAt), HeldFile.ClickWait) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't write the answer into the card: {e.Message}"; }
         var done = action switch
         {
@@ -1635,7 +1637,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             var bad = new List<string>();
             foreach (var (id, to) in moves)
             {
-                try { BoardStore.Move(folder, id, to); }
+                try { BoardStore.Move(FileStore, folder, id, to); }
                 catch (Exception e) { bad.Add($"{id} ({e.Message})"); }
             }
             return bad;
@@ -1760,10 +1762,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
                 if (c.Board != this)
                 {
                     if (c.Board.Folder is not { } from || AgentFor?.Invoke(c.Id) is not null) { stayed.Add(c.Id); continue; }
-                    BoardStore.Transfer(from, Folder, c.Id);
+                    BoardStore.Transfer(FileStore, from, Folder, c.Id);
                     moved.Add(c.Id);
                 }
-                BoardStore.Move(Folder, c.Id, list.Id, beforeId);
+                BoardStore.Move(FileStore, Folder, c.Id, list.Id, beforeId);
             }
             catch (Exception e) { stayed.Add($"{c.Id} ({e.Message})"); }
         }
@@ -1781,7 +1783,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (Folder is null || cards.Count == 0) return;
         foreach (var c in cards)
         {
-            try { BoardStore.Move(Folder, c.Card.Id, toList, beforeId); }
+            try { BoardStore.Move(FileStore, Folder, c.Card.Id, toList, beforeId); }
             catch (Exception e) { _notice = $"Couldn't move {c.Card.Id}: {e.Message}"; break; }
         }
         Reload();
@@ -1795,7 +1797,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         try
         {
             using var timing = StallWatch.Shared.Section("BoardStore.Move");
-            HeldFile.Retry(() => BoardStore.Move(Folder, id, toList, beforeId), wait);
+            HeldFile.Retry(() => BoardStore.Move(FileStore, Folder, id, toList, beforeId), wait);
         }
         catch (Exception e) { Status = $"Couldn't move {id}: {e.Message}"; return; }
         if (reload) Reload();
@@ -2559,7 +2561,7 @@ public partial class CardEditor : ObservableObject
         if (!AutoSync.Inside(folder, under)) return false;
         var typed = Typed();
         if (typed == _typedSaved) return false;
-        BoardStore.Update(folder, _card.Id, Title, Description, LabelList(), Priority,
+        BoardStore.Update(_board.FileStore, folder, _card.Id, Title, Description, LabelList(), Priority,
             _card.Card.Type.Length == 0 && Type == CardTypes.Task ? null : Type);
         SaveBlockers(folder, _card.Id, _card.Card.BlockedBy);
         _typedSaved = typed;
@@ -2608,7 +2610,7 @@ public partial class CardEditor : ObservableObject
             }
             else
             {
-                BoardStore.Update(_board.Folder, _card.Id, Title, Description, LabelList(), Priority,
+                BoardStore.Update(_board.FileStore, _board.Folder, _card.Id, Title, Description, LabelList(), Priority,
                     // a blank Type stays blank unless it was changed (blank already reads as Task)
                     _card.Card.Type.Length == 0 && Type == CardTypes.Task ? null : Type);
                 SaveBlockers(_board.Folder, _card.Id, _card.Card.BlockedBy);
@@ -2641,7 +2643,7 @@ public partial class CardEditor : ObservableObject
     {
         if (_card is null || _board.Folder is null) return;
         if (!ConfirmingDelete) { ConfirmingDelete = true; return; }
-        try { BoardStore.Delete(_board.Folder, _card.Id); }
+        try { BoardStore.Delete(_board.FileStore, _board.Folder, _card.Id); }
         catch (Exception e) { Error = e.Message; return; }
         _board.Root.Editor = null;
         _board.Reload();

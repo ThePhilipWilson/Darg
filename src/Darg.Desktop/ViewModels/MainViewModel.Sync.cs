@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Nodes;
+using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -246,7 +246,7 @@ public partial class MainViewModel
                 p.SyncRunning = true;
                 try
                 {
-                    var done = await Task.Run(() => DargSync.Round(plan.Repo!, config.GitHub, machine: machine));
+                    var done = await Task.Run(() => DargSync.Round(Files, plan.Repo!, config.GitHub, machine: machine));
                     p.NoteSync(AutoSync.WithNote(done.Round, done.Note));
                     return Said(SyncOutcome.Done, SyncNowCore.Line(config.Name, done));
                 }
@@ -266,7 +266,7 @@ public partial class MainViewModel
             Mascot?.LetGoOfChats();
             await Task.Run(() => AgentStore.Flush());
             string line;
-            try { line = (await Task.Run(() => SyncNowCore.First(instance, config, plan.Repo!, machine))).Line; }
+            try { line = (await Task.Run(() => SyncNowCore.First(Files, instance, config, plan.Repo!, machine))).Line; }
             finally { Reopen(p); }
             return Said(SyncOutcome.Done, line);
         }

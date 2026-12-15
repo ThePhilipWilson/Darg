@@ -21,10 +21,10 @@ public class CardMenuTests
     public async Task The_menu_offers_only_its_boards_queues_and_moves_through_submenus()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var m1 = app.Card("main queued");
         var m2 = app.Card("main free");
-        var a1 = BoardStore.Create(android, "android queued", "");
+        var a1 = BoardStore.Create(DiskFileStore.Instance, android, "android queued", "");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.Tabs.Single(t => t.Name == "Main").PickCommand.Execute(null);
@@ -71,7 +71,7 @@ public class CardMenuTests
     public async Task With_several_cards_picked_each_menu_entry_acts_on_all_of_them()
     {
         using var app = DargApp.Make();
-        var android = BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+        var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var a = app.Card("alpha");
         var b = app.Card("beta");
         var c = app.Card("gamma");
@@ -106,8 +106,8 @@ public class CardMenuTests
         // Move to board takes both to the other board
         await app.Until(() => Tile(app, b.Id)?.IsPicked == true, "the picks kept");
         Sub(Tile(app, b.Id)!, "Move to board", "Android").Command!.Execute(null);
-        await app.Until(() => BoardStore.ReadCards(android).Count(x => x.Id == a.Id || x.Id == b.Id) == 2, "both cards on Android");
-        Assert.DoesNotContain(BoardStore.ReadCards(app.BoardFolder), x => x.Id == a.Id || x.Id == b.Id);
+        await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, android).Count(x => x.Id == a.Id || x.Id == b.Id) == 2, "both cards on Android");
+        Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), x => x.Id == a.Id || x.Id == b.Id);
         board.ClearPicked();
 
         // Approve approves both picked cards in QA

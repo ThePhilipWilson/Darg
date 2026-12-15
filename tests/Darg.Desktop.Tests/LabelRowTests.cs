@@ -23,8 +23,8 @@ public class LabelRowTests
     public async Task Few_labels_show_no_control()
     {
         using var app = DargApp.Make();
-        BoardStore.Create(app.BoardFolder, "Red card", labels: ["red"]);
-        BoardStore.Create(app.BoardFolder, "Blue card", labels: ["blue"]);
+        BoardStore.Create(DiskFileStore.Instance, app.BoardFolder, "Red card", labels: ["red"]);
+        BoardStore.Create(DiskFileStore.Instance, app.BoardFolder, "Blue card", labels: ["blue"]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Window.Width = 1200;
@@ -42,7 +42,7 @@ public class LabelRowTests
     {
         using var app = DargApp.Make();
         var labels = Enumerable.Range(1, 40).Select(i => $"a fairly long label {i:00}").ToList();
-        foreach (var l in labels) BoardStore.Create(app.BoardFolder, "Card with " + l, labels: [l]);
+        foreach (var l in labels) BoardStore.Create(DiskFileStore.Instance, app.BoardFolder, "Card with " + l, labels: [l]);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Window.Width = 1200;

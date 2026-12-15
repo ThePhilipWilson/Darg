@@ -25,11 +25,11 @@ public class AgentBoardTabsTests
         try
         {
             using var app = DargApp.Make();
-            BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
-            BoardStore.CreateBoard(app.Boards, "Site", DargApp.Columns, "S");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Site", DargApp.Columns, "S");
             var main = app.Card("on main", "In Progress");
-            var android = BoardStore.Create(Path.Combine(app.Boards, "Android"), "on android", "");
-            var site = BoardStore.Create(Path.Combine(app.Boards, "Site"), "on site", "");
+            var android = BoardStore.Create(DiskFileStore.Instance, Path.Combine(app.Boards, "Android"), "on android", "");
+            var site = BoardStore.Create(DiskFileStore.Instance, Path.Combine(app.Boards, "Site"), "on site", "");
             await app.Start();
             await app.Api("show", new { project = "proj", section = "Agents" });
             foreach (var c in new[] { main.Id, android.Id, site.Id }) await app.Api("work-on", new { project = "proj", card = c });
@@ -72,9 +72,9 @@ public class AgentBoardTabsTests
         try
         {
             using var app = DargApp.Make();
-            BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
             var main = app.Card("on main", "In Progress");
-            var android = BoardStore.Create(Path.Combine(app.Boards, "Android"), "on android", "");
+            var android = BoardStore.Create(DiskFileStore.Instance, Path.Combine(app.Boards, "Android"), "on android", "");
             await app.Start();
             await app.Api("show", new { project = "proj", section = "Agents" });
             await app.Api("work-on", new { project = "proj", card = main.Id });
@@ -95,11 +95,11 @@ public class AgentBoardTabsTests
         try
         {
             using var app = DargApp.Make();
-            BoardStore.CreateBoard(app.Boards, "Android", DargApp.Columns, "A");
-            BoardStore.CreateBoard(app.Boards, "Site", DargApp.Columns, "S");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
+            BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Site", DargApp.Columns, "S");
             var main = app.Card("on main", "In Progress");
-            var android = BoardStore.Create(Path.Combine(app.Boards, "Android"), "on android", "");
-            var site = BoardStore.Create(Path.Combine(app.Boards, "Site"), "on site", "");
+            var android = BoardStore.Create(DiskFileStore.Instance, Path.Combine(app.Boards, "Android"), "on android", "");
+            var site = BoardStore.Create(DiskFileStore.Instance, Path.Combine(app.Boards, "Site"), "on site", "");
             await app.Start();
             await app.Api("show", new { project = "proj", section = "Agents" });
             foreach (var c in new[] { main.Id, android.Id, site.Id }) await app.Api("work-on", new { project = "proj", card = c });

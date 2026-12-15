@@ -13,8 +13,8 @@ public class OldDoneAndBoardsTests
         using var app = DargApp.Make();
         var a = app.Card("old finished", "Done");
         var b = app.Card("also finished");
-        BoardStore.Move(app.BoardFolder, b.Id, Board.Completed);
-        BoardStore.CreateBoard(app.Boards, "Story two", ["To Do", "Done"]);
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, b.Id, Board.Completed);
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Story two", ["To Do", "Done"]);
         await app.Start();
         Assert.Equal(2, app.Board.Boards.Count);
         var done = app.Board.Lists.Single(l => l.Name == "Done");
@@ -33,7 +33,7 @@ public class OldDoneAndBoardsTests
         var a = app.Card("old finished", "Done");
         var mid = app.Card("in the middle", "In Progress");
         File.Copy(Path.Combine(app.BoardFolder, "items", a.File), Path.Combine(app.BoardFolder, "items", $"{a.Id} - its old name.md"));
-        BoardStore.CreateBoard(app.Boards, "Story two", ["To Do", "Done"]);
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Story two", ["To Do", "Done"]);
         await app.Start();
         Assert.Contains(app.Board.Lists.Single(l => l.Name == "Done").Cards, c => c.Id == a.Id);
         Assert.Contains(app.Board.Lists.Single(l => l.Name == "In Progress").Cards, c => c.Id == mid.Id);

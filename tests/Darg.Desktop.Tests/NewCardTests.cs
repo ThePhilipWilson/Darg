@@ -39,7 +39,7 @@ public class NewCardTests
         Assert.Equal(Description, card.Description.Trim().Replace("\r\n", "\n"));
         Assert.Equal(Path.Combine(app.BoardFolder, "items", card.File), (string)reply["file"]!, ignoreCase: true);
         Assert.True(File.Exists((string)reply["file"]!));
-        Assert.Contains(id, BoardStore.Load(app.BoardFolder).Lists[Board.Backlog].Select(c => c.Id));
+        Assert.Contains(id, BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists[Board.Backlog].Select(c => c.Id));
 
         // the board on screen has it without waiting for the file watcher
         await app.Api("show", new { project = "proj", section = "Board", card = id });
@@ -73,7 +73,7 @@ public class NewCardTests
         Assert.Contains("No card type", bad.Message);
         var none = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("new-card", new { project = "proj" }));
         Assert.Contains("title", none.Message);
-        Assert.Empty(BoardStore.ReadCards(app.BoardFolder));
+        Assert.Empty(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder));
     }
 
     /// <summary>WOR-0254: Fettle made thin cards from a one-line request. new-card refuses one under amber, saying what's
@@ -90,7 +90,7 @@ public class NewCardTests
         Assert.Contains("**Where:**", thin.Message);
         Assert.Contains("**Done when:**", thin.Message);
         await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("new-card", new { project = "proj", title = "Export the board as CSV" }));
-        Assert.Empty(BoardStore.ReadCards(app.BoardFolder));
+        Assert.Empty(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder));
 
         // two of three (what's wanted and done when, no where) is amber, and is made
         var amber = JsonNode.Parse(await app.Api("new-card", new
@@ -127,7 +127,7 @@ public class NewCardTests
     public async Task With_story_boards_Haiku_is_asked_where_the_card_goes()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Art", DargApp.Columns, "T");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Art", DargApp.Columns, "T");
         await app.Start();
 
         var reply = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Paint the splash screen", description = Description }))!.AsObject();
@@ -144,7 +144,7 @@ public class NewCardTests
     public async Task A_Haiku_question_starts_no_MCP_servers()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Art", DargApp.Columns, "T");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Art", DargApp.Columns, "T");
         await app.Start();
 
         await app.Api("new-card", new { project = "proj", title = "Paint the title screen", description = Description });

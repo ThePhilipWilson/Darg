@@ -97,7 +97,7 @@ public sealed class MovedWatch
     public bool Missed { get; private set; }
 
     /// <summary>Returns the ids stamped. A card whose Moved already changed with its column (Move did it) is left.</summary>
-    public IReadOnlyList<string> Read(string folder, Board board)
+    public IReadOnlyList<string> Read(IFileStore files, string folder, Board board)
     {
         var now = board.Lists.SelectMany(l => l.Value.Select(c => (Place: l.Key, Card: c))).ToList();
         var known = _places is not null && _folder == folder;
@@ -116,7 +116,7 @@ public sealed class MovedWatch
             if (card.Moved is { } m && DateTime.Now - m < TimeSpan.FromSeconds(10)) { _misses.Remove(card.Id); continue; } // already stamped by Move
             var file = Path.GetFullPath(Path.Combine(folder, "items", card.File));
             lock (_wrote) _wrote[file] = null; // being written: a watcher event meanwhile is ours too
-            if (Stamp(folder, card)) { stamped.Add(card.Id); _misses.Remove(card.Id); }
+            if (Stamp(files, folder, card)) { stamped.Add(card.Id); _misses.Remove(card.Id); }
             else if ((_misses[card.Id] = _misses.GetValueOrDefault(card.Id) + 1) < MaxMisses)
             {
                 _places[card.Id] = was; // not stamped: the next read sees it moved and tries again
@@ -129,11 +129,11 @@ public sealed class MovedWatch
     }
 
     /// <summary>Write the card's Moved stamp, trying again while another reader or writer holds its file.</summary>
-    static bool Stamp(string folder, Card card)
+    static bool Stamp(IFileStore files, string folder, Card card)
     {
         for (var i = 1; ; i++)
         {
-            try { BoardStore.MarkMoved(folder, card); return true; }
+            try { BoardStore.MarkMoved(files, folder, card); return true; }
             catch (IOException e) when (BoardStore.Busy(e) && i < Tries) { Thread.Sleep(TryEvery); }
             catch (Exception) { return false; }
         }

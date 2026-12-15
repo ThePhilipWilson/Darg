@@ -45,14 +45,14 @@ public class BoardSwitchTests
     public async Task A_big_board_draws_only_the_cards_in_view_and_switching_stays_quick()
     {
         using var app = DargApp.Make();
-        var other = BoardStore.CreateBoard(app.Boards, "Other", DargApp.Columns, "O");
+        var other = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Other", DargApp.Columns, "O");
         foreach (var folder in new[] { app.BoardFolder, other })
         {
-            var board = BoardStore.Load(folder);
+            var board = BoardStore.Load(DiskFileStore.Instance, folder);
             for (var i = 0; i < 150; i++)
             {
-                var c = BoardStore.Create(folder, $"Card {i} on {Path.GetFileName(folder)}", "Some description text\n\n- **Where:** here\n- **Done when:** done");
-                BoardStore.Move(folder, c.Id, i % 3 == 0 ? board.Columns.Last().Id : board.Columns.First().Id);
+                var c = BoardStore.Create(DiskFileStore.Instance, folder, $"Card {i} on {Path.GetFileName(folder)}", "Some description text\n\n- **Where:** here\n- **Done when:** done");
+                BoardStore.Move(DiskFileStore.Instance, folder, c.Id, i % 3 == 0 ? board.Columns.Last().Id : board.Columns.First().Id);
             }
         }
         CountBuilt();

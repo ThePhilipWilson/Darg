@@ -20,8 +20,8 @@ public class RenumberSyncTests
     {
         using var app = DargApp.Make();
         var tasks = Path.Combine(app.Repo, ProjectData.FolderName, "tasks");
-        var board = BoardStore.CreateBoard(tasks, "Main", DargApp.Columns, "S");
-        BoardStore.Create(board, "round the coins", "");
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, tasks, "Main", DargApp.Columns, "S");
+        BoardStore.Create(DiskFileStore.Instance, board, "round the coins", "");
         using var machines = new TwoMachines(Path.Combine(app.Folder, "sync"), app.Repo);
         Git(app.Repo, "remote", "set-url", "origin", Origin);
         Git(app.Repo, "config", $"url.{machines.Remote.Replace('\\', '/')}.insteadOf", Origin);
@@ -37,7 +37,7 @@ public class RenumberSyncTests
         await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: DargApp.GitWorkSeconds);
 
         // this machine makes S-0002 and starts work on it
-        var mine = BoardStore.Create(board, "polish the coins", "");
+        var mine = BoardStore.Create(DiskFileStore.Instance, board, "polish the coins", "");
         Assert.Equal("S-0002", mine.Id);
         using var hold = app.HoldTurns();
         await app.Api("work-on", new { project = "proj", card = mine.Id });

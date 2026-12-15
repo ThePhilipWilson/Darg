@@ -16,10 +16,10 @@ public sealed class CardIndexTests : IDisposable
     [Fact]
     public void Recheck_reads_one_card_from_its_file_as_a_full_read_would()
     {
-        var main = BoardStore.CreateBoard(_boards, "Main", ["To Do", "QA Ready", BoardStore.AttentionName, "Done"], "T");
-        BoardStore.Create(main, "the header");
-        var columns = BoardStore.Load(main).Columns;
-        var had = CardIndex.Read(_boards).Single();
+        var main = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", ["To Do", "QA Ready", BoardStore.AttentionName, "Done"], "T");
+        BoardStore.Create(DiskFileStore.Instance, main, "the header");
+        var columns = BoardStore.Load(DiskFileStore.Instance, main).Columns;
+        var had = CardIndex.Read(DiskFileStore.Instance, _boards).Single();
         Assert.Equal("Backlog", had.Column);
         foreach (var (status, column, qa, attention, done) in new[]
         {
@@ -30,31 +30,31 @@ public sealed class CardIndexTests : IDisposable
         {
             File.WriteAllText(had.File, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(had.File), @"^- \*\*Status:\*\*.*$",
                 $"- **Status:** {status}", System.Text.RegularExpressions.RegexOptions.Multiline));
-            var now = CardIndex.Recheck(had, columns)!;
-            var full = CardIndex.Read(_boards).Single();
+            var now = CardIndex.Recheck(DiskFileStore.Instance, had, columns)!;
+            var full = CardIndex.Read(DiskFileStore.Instance, _boards).Single();
             Assert.Equal((column, qa, attention, done), (now.Column, now.InQa, now.InAttention, now.Done));
             Assert.Equal((full.Column, full.InQa, full.InAttention, full.Done), (now.Column, now.InQa, now.InAttention, now.Done));
         }
         File.Delete(had.File);
-        Assert.Null(CardIndex.Recheck(had, columns));
+        Assert.Null(CardIndex.Recheck(DiskFileStore.Instance, had, columns));
     }
 
     [Fact]
     public void Reads_every_board_and_knows_each_boards_qa_attention_and_done_lists()
     {
-        var main = BoardStore.CreateBoard(_boards, "Main", ["To Do", "QA Ready", BoardStore.AttentionName, "Done"], "T");
-        var story = BoardStore.CreateBoard(_boards, "Logo", ["Doing", "Review", "Shipped"], "L");
-        var qa = BoardStore.Create(main, "check the header", labels: ["fettle"]);
-        BoardStore.Move(main, qa.Id, BoardStore.Load(main).Columns.Single(c => c.Name == "QA Ready").Id);
-        var done = BoardStore.Create(main, "all finished");
-        BoardStore.Move(main, done.Id, Board.Completed);
-        var review = BoardStore.Create(story, "pink or teal");
-        BoardStore.Move(story, review.Id, BoardStore.Load(story).Columns.Single(c => c.Name == "Review").Id);
-        var shipped = BoardStore.Create(story, "the new logo");
-        BoardStore.Move(story, shipped.Id, BoardStore.Load(story).Columns.Single(c => c.Name == "Shipped").Id);
-        var waiting = BoardStore.Create(main, "not yet");
+        var main = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Main", ["To Do", "QA Ready", BoardStore.AttentionName, "Done"], "T");
+        var story = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "Logo", ["Doing", "Review", "Shipped"], "L");
+        var qa = BoardStore.Create(DiskFileStore.Instance, main, "check the header", labels: ["fettle"]);
+        BoardStore.Move(DiskFileStore.Instance, main, qa.Id, BoardStore.Load(DiskFileStore.Instance, main).Columns.Single(c => c.Name == "QA Ready").Id);
+        var done = BoardStore.Create(DiskFileStore.Instance, main, "all finished");
+        BoardStore.Move(DiskFileStore.Instance, main, done.Id, Board.Completed);
+        var review = BoardStore.Create(DiskFileStore.Instance, story, "pink or teal");
+        BoardStore.Move(DiskFileStore.Instance, story, review.Id, BoardStore.Load(DiskFileStore.Instance, story).Columns.Single(c => c.Name == "Review").Id);
+        var shipped = BoardStore.Create(DiskFileStore.Instance, story, "the new logo");
+        BoardStore.Move(DiskFileStore.Instance, story, shipped.Id, BoardStore.Load(DiskFileStore.Instance, story).Columns.Single(c => c.Name == "Shipped").Id);
+        var waiting = BoardStore.Create(DiskFileStore.Instance, main, "not yet");
 
-        var all = CardIndex.Read(_boards);
+        var all = CardIndex.Read(DiskFileStore.Instance, _boards);
         Assert.Equal(5, all.Count);
         Assert.Equal([review.Id, qa.Id], CardIndex.Filter(all, "qa", null, null).Select(c => c.Card.Id)); // boards in name order
         Assert.Equal([shipped.Id, done.Id], CardIndex.Filter(all, "done", null, null).Select(c => c.Card.Id));
@@ -62,8 +62,8 @@ public sealed class CardIndexTests : IDisposable
         Assert.Equal([qa.Id], CardIndex.Filter(all, null, "FETTLE", null).Select(c => c.Card.Id));
         Assert.Equal([shipped.Id], CardIndex.Filter(all, null, null, "new logo").Select(c => c.Card.Id));
         Assert.Equal("Backlog", all.Single(c => c.Card.Id == waiting.Id).Column);
-        Assert.Equal("Logo", CardIndex.Find(_boards, review.Id.ToLowerInvariant())!.Board);
-        Assert.True(File.Exists(CardIndex.Find(_boards, qa.Id)!.File));
+        Assert.Equal("Logo", CardIndex.Find(DiskFileStore.Instance, _boards, review.Id.ToLowerInvariant())!.Board);
+        Assert.True(File.Exists(CardIndex.Find(DiskFileStore.Instance, _boards, qa.Id)!.File));
     }
 
     [Fact]
@@ -79,6 +79,6 @@ public sealed class CardIndexTests : IDisposable
         Directory.CreateDirectory(Path.Combine(reports, "archive", "Logo"));
         File.WriteAllText(Path.Combine(reports, "archive", "20261117-0900-T-1-qa.md"), "---\nstatus: qa\ncard: T-1\ndate: 2026-11-17 09:00\n---\n");
         File.WriteAllText(Path.Combine(reports, "archive", "Logo", "20261116-0900-T-1.md"), "---\ncard: t-1\ndate: 2026-11-16 09:00\n---\n");
-        Assert.Equal(["20261118-0900-T-1", "20261117-0900-T-1-qa", "20261116-0900-T-1"], CardIndex.ReportsFor(reports, "T-1").Select(r => r.Id));
+        Assert.Equal(["20261118-0900-T-1", "20261117-0900-T-1-qa", "20261116-0900-T-1"], CardIndex.ReportsFor(DiskFileStore.Instance, reports, "T-1").Select(r => r.Id));
     }
 }

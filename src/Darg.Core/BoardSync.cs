@@ -25,9 +25,9 @@ public static class BoardSync
     /// <paramref name="project"/>, by default the repo around <c>.darg</c>) and committed on its own with a message naming
     /// both ids (and <paramref name="machine"/>'s trailer); a plan it changed is committed in its repo, not pushed. So the
     /// merge brings the other machine's card in beside this one's. Returns what was renumbered, in id order.</summary>
-    public static IReadOnlyList<CardRenumbered> BeforeMerge(string repo, string fetchedRef, RenumberScope? project = null, MachineMark? machine = null)
+    public static IReadOnlyList<CardRenumbered> BeforeMerge(IFileStore files, string repo, string fetchedRef, RenumberScope? project = null, MachineMark? machine = null)
     {
-        var clashes = FindClashes(repo, fetchedRef, Path.Combine(repo, BoardsFolderName));
+        var clashes = FindClashes(files, repo, fetchedRef, Path.Combine(repo, BoardsFolderName));
         if (clashes.Count == 0) return [];
         var top = Path.GetFullPath(repo).TrimEnd('\\', '/');
         project ??= RenumberScope.ForRepo(Path.GetDirectoryName(top)!) with { Darg = top };
@@ -62,7 +62,7 @@ public static class BoardSync
     /// (two machines' first sync of a branch each made apart), a card file with the same name on both sides is taken
     /// as the same card. Clashes come in id order, and two with one prefix get different new ids.
     /// Reads only; <paramref name="repo"/> is the worktree whose top holds the boards folder.</summary>
-    public static IReadOnlyList<CardClash> FindClashes(string repo, string fetchedRef, string boardsFolder)
+    public static IReadOnlyList<CardClash> FindClashes(IFileStore files, string repo, string fetchedRef, string boardsFolder)
     {
         var top = Path.GetFullPath(repo).TrimEnd('\\', '/');
         var boards = Path.GetFullPath(boardsFolder).TrimEnd('\\', '/');
@@ -102,7 +102,7 @@ public static class BoardSync
         {
             var prefix = g[0].Prefix;
             if (!next.TryGetValue(prefix, out var n))
-                n = Math.Max(BoardStore.NextId(boards, prefix), HighestOn(top, fetchedRef, relative, theirs, prefix) + 1);
+                n = Math.Max(BoardStore.NextId(files, boards, prefix), HighestOn(top, fetchedRef, relative, theirs, prefix) + 1);
             next[prefix] = n + 1;
             clashes.Add(new CardClash(g[0].Id, $"{prefix}-{n:0000}", g[0].Title, g.Select(c => c.Path).ToList()));
         }

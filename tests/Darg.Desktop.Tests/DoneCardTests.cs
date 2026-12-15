@@ -33,7 +33,7 @@ public class DoneCardTests
         await DargApp.Settle(500);
         Assert.Contains(agent, app.Agents.Agents);
 
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("Done")); // a drag, an approval or an agent: all the same file change
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("Done")); // a drag, an approval or an agent: all the same file change
 
         await app.Until(() => !app.Agents.Agents.Contains(agent), "the agent on the done card to be forgotten");
         Assert.False(agent.Open); // its session closed too
@@ -57,7 +57,7 @@ public class DoneCardTests
         await app.Until(() => agent.State == AgentState.Working, "the agent to start working");
 
         // the agent moves its own card to done mid-turn, as a QA agent passing it or a card agent finishing does
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("Done"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("Done"));
         await DargApp.Settle(1000);
         Assert.Contains(agent, app.Agents.Agents); // not killed mid-turn
         Assert.Equal(AgentState.Working, agent.State);
@@ -82,7 +82,7 @@ public class DoneCardTests
         await app.Until(() => qa.State == AgentState.Working, "the QA agent to start working");
 
         // it passes the card mid-turn, as a QA agent does before its closing message
-        BoardStore.Move(app.BoardFolder, card.Id, app.ColumnId("Done"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, card.Id, app.ColumnId("Done"));
         await DargApp.Settle(1000);
         Assert.Contains(qa, app.Agents.Agents); // not killed mid-turn
 
@@ -116,7 +116,7 @@ public class DoneCardTests
         // WOR-0153: the done check asked only the board shown, so a card done on another board of the project kept its
         // agent listed as "saved". Aaa sorts first, so the shown board is Aaa and the card (made by DargApp) is on Main.
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Aaa", DargApp.Columns, "AAA");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Aaa", DargApp.Columns, "AAA");
         var done = app.Card("finished on Main", "Done");
         await app.Start();
         var stranded = app.Agents.Start("look at the card", app.Repo, cardId: done.Id, name: "look");

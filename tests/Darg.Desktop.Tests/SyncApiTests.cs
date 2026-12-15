@@ -23,8 +23,8 @@ public class SyncApiTests
     static async Task<Setup> Make(DargApp app)
     {
         var tasks = Path.Combine(app.Repo, ProjectData.FolderName, "tasks");
-        var board = BoardStore.CreateBoard(tasks, "Main", DargApp.Columns, "S");
-        var card = BoardStore.Create(board, "round the coins", "");
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, tasks, "Main", DargApp.Columns, "S");
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "round the coins", "");
         var machines = new TwoMachines(Path.Combine(app.Folder, "sync"), app.Repo);
         Git(app.Repo, "remote", "set-url", "origin", Origin);
         Git(app.Repo, "config", $"url.{machines.Remote.Replace('\\', '/')}.insteadOf", Origin);
@@ -38,7 +38,7 @@ public class SyncApiTests
         // the round at open ends first, so nothing the test does races it (two minutes: a round is a dozen git and gh
         // processes, which ran past 30 s on a machine loaded with other suites, WOR-0338)
         await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: DargApp.GitWorkSeconds);
-        return new Setup(machines, BoardStore.ReadCards(board).Single(c => c.Id == card.Id), board);
+        return new Setup(machines, BoardStore.ReadCards(DiskFileStore.Instance, board).Single(c => c.Id == card.Id), board);
     }
 
     /// <summary>Both machines change the card; the Mac pushes first, so the PC's next round meets the conflict.</summary>

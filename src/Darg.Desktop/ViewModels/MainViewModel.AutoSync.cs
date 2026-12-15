@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darg.Core;
 
@@ -52,7 +52,7 @@ public partial class MainViewModel
             if (!config.Syncs) return (SyncRound.Run(new SyncRequest(folder, DargRemote.Branch) { On = false }), "");
             // WOR-0343: a round asked for (closing, a settled conflict) commits agents' conversations too; the rest hold back
             // those written in the last few minutes, so each turn doesn't push a fresh copy of the whole conversation
-            var done = DargSync.Round(repo, config.GitHub, holdConversations: !whole);
+            var done = DargSync.Round(Files, repo, config.GitHub, holdConversations: !whole);
             return (done.Round, done.Note);
         }, () => SaveTyped(p, folder));
     }

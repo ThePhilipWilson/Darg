@@ -102,7 +102,7 @@ public static class CardWait
     }
 
     /// <summary>Carry out a sweep's steps on the board files. Returns what was done, a line each, for the status line.</summary>
-    public static IReadOnlyList<string> Apply(IEnumerable<WaitStep> steps, Func<string, string?> boardFolder)
+    public static IReadOnlyList<string> Apply(IFileStore files, IEnumerable<WaitStep> steps, Func<string, string?> boardFolder)
     {
         var done = new List<string>();
         foreach (var s in steps)
@@ -112,9 +112,9 @@ public static class CardWait
             {
                 switch (s.Action)
                 {
-                    case WaitAction.Clear: BoardStore.ClearBlocked(folder, s.Card.Card.Id); done.Add($"{s.Card.Card.Id} unblocked: {s.Why}"); break;
-                    case WaitAction.SetUntil: BoardStore.SetBlocked(folder, s.Card.Card.Id, s.Card.Card.Blocked!, s.Until, move: false); break;
-                    case WaitAction.ToBacklog: BoardStore.Move(folder, s.Card.Card.Id, Board.Backlog); done.Add($"{s.Card.Card.Id} back to the backlog, {s.Why}"); break;
+                    case WaitAction.Clear: BoardStore.ClearBlocked(files, folder, s.Card.Card.Id); done.Add($"{s.Card.Card.Id} unblocked: {s.Why}"); break;
+                    case WaitAction.SetUntil: BoardStore.SetBlocked(files, folder, s.Card.Card.Id, s.Card.Card.Blocked!, s.Until, move: false); break;
+                    case WaitAction.ToBacklog: BoardStore.Move(files, folder, s.Card.Card.Id, Board.Backlog); done.Add($"{s.Card.Card.Id} back to the backlog, {s.Why}"); break;
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException) { }

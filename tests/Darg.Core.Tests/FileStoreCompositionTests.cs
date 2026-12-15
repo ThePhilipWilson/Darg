@@ -12,8 +12,7 @@ public class FileStoreCompositionTests
     /// <summary>Files that still default to the disk; take each out as its store is made to require the file store.</summary>
     static readonly string[] StillToMove =
     [
-        "Board.cs", "CardDecision.cs", "CardIndex.cs", "CardQueue.cs", "CardRenumber.cs", "CardStates.cs", "DecisionReport.cs", "Notes.cs",
-        "StoryBoards.cs", "SyncConflicts.cs",
+        "CardRenumber.cs", "DecisionReport.cs", "SyncConflicts.cs",
     ];
 
     static Dictionary<string, int> Naming()

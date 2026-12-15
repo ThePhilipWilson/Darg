@@ -74,13 +74,13 @@ public class CardDecisionTests
         var file = Path.Combine(Directory.CreateTempSubdirectory("decision").FullName, "card.md");
         File.WriteAllText(file, CardText());
         var d = CardDecision.Parse(Section.Replace("## Decision\n\n", ""));
-        d.WriteTo(file);
+        d.WriteTo(DiskFileStore.Instance, file);
         var text = File.ReadAllText(file);
         Assert.True(text.IndexOf("## Description") < text.IndexOf("## Decision") && text.IndexOf("## Decision") < text.IndexOf("## How to check"), text);
         Assert.Equal(d.Question, CardDecision.Read(text)!.Question);
         Assert.Equal(4, CardDecision.Read(text)!.Options.Count);
 
-        (d with { Question = "Ship it?" }).WriteTo(file);
+        (d with { Question = "Ship it?" }).WriteTo(DiskFileStore.Instance, file);
         text = File.ReadAllText(file);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "## Decision"));
         Assert.Equal("Ship it?", CardDecision.Read(text)!.Question);
@@ -103,12 +103,12 @@ public class CardDecisionTests
             File.WriteAllText(file, crlf ? card.Replace("\n", "\r\n") : card);
             Assert.True(CardDecision.Read(File.ReadAllText(file))!.Valid, heading);
 
-            CardDecision.Parse("Question: Ship it?\n- **Yes** → done\n- **No** → back\n").WriteTo(file);
+            CardDecision.Parse("Question: Ship it?\n- **Yes** → done\n- **No** → back\n").WriteTo(DiskFileStore.Instance, file);
             var text = File.ReadAllText(file);
             Assert.Equal("Ship it?", CardDecision.Read(text)!.Question);
             Assert.DoesNotContain("in a build from 5b85baa", text); // replaced, not a second section
 
-            Assert.Equal("Ship it?", CardDecision.Answer(file, "Yes", "", new DateTime(2026, 11, 18, 9, 12, 0))!.Question);
+            Assert.Equal("Ship it?", CardDecision.Answer(DiskFileStore.Instance, file, "Yes", "", new DateTime(2026, 11, 18, 9, 12, 0))!.Question);
             text = File.ReadAllText(file);
             Assert.Null(CardDecision.Read(text));
             Assert.Contains("**Answer:** Yes", text);
@@ -120,7 +120,7 @@ public class CardDecisionTests
     {
         var file = Path.Combine(Directory.CreateTempSubdirectory("decision").FullName, "card.md");
         File.WriteAllText(file, "# WOR-0200: Voice mode\r\n\r\n- **Status:** For Human Attention\r\n");
-        CardDecision.Parse(Section).WriteTo(file);
+        CardDecision.Parse(Section).WriteTo(DiskFileStore.Instance, file);
         var text = File.ReadAllText(file);
         Assert.Contains("\r\n## Decision\r\n", text); // a CRLF card stays CRLF
         Assert.True(CardDecision.Read(text)!.Valid);
@@ -132,16 +132,16 @@ public class CardDecisionTests
         var file = Path.Combine(Directory.CreateTempSubdirectory("decision").FullName, "card.md");
         File.WriteAllText(file, CardText(Section + "\n"));
         var when = new DateTime(2026, 11, 18, 9, 12, 0);
-        var answered = CardDecision.Answer(file, "Still fails", "the box said no sound", when);
+        var answered = CardDecision.Answer(DiskFileStore.Instance, file, "Still fails", "the box said no sound", when);
         Assert.Equal("Does dictation work for you in a build from 5b85baa?", answered!.Question);
         var text = File.ReadAllText(file);
         Assert.Null(CardDecision.Read(text)); // no open decision left
         Assert.Contains("## Decision answered 2026-11-18 09:12", text);
         Assert.Contains("**Answer:** Still fails (2026-11-18 09:12)\n**Notes:** the box said no sound\n\n## How to check", text);
-        Assert.Null(CardDecision.Answer(file, "Works", "", when)); // nothing open to answer
+        Assert.Null(CardDecision.Answer(DiskFileStore.Instance, file, "Works", "", when)); // nothing open to answer
 
         // the next round gets a fresh one, and the answered one stays as the record
-        CardDecision.Parse("Question: Now?\n- **Yes** → done\n- **No** → back\n").WriteTo(file);
+        CardDecision.Parse("Question: Now?\n- **Yes** → done\n- **No** → back\n").WriteTo(DiskFileStore.Instance, file);
         text = File.ReadAllText(file);
         Assert.Equal("Now?", CardDecision.Read(text)!.Question);
         Assert.Contains("## Decision answered 2026-11-18 09:12", text);

@@ -310,7 +310,7 @@ public class PlansTests : IDisposable
     string Boards(string name = "boards")
     {
         var boards = Path.Combine(Path.GetDirectoryName(_dir)!, name);
-        BoardStore.CreateBoard(boards, "Main", ["Ideas", "Doing", "Shipped"], "WOR");
+        BoardStore.CreateBoard(DiskFileStore.Instance, boards, "Main", ["Ideas", "Doing", "Shipped"], "WOR");
         return boards;
     }
 
@@ -327,9 +327,9 @@ public class PlansTests : IDisposable
         // Remote access is made before Pairing, which waits on it, though Pairing comes first in the file
         Assert.Equal(["Remote access", "Pairing in the app", "Notifications"], r.Made.Select(m => m.Title));
         var folder = Path.Combine(boards, "Android app");
-        var board = BoardStore.Load(folder);
+        var board = BoardStore.Load(DiskFileStore.Instance, folder);
         Assert.Equal(["Ideas", "Doing", "Shipped"], board.Columns.Select(c => c.Name));   // the project's columns
-        var cards = BoardStore.ReadCards(folder).ToDictionary(c => c.Title);
+        var cards = BoardStore.ReadCards(DiskFileStore.Instance, folder).ToDictionary(c => c.Title);
         Assert.All(cards.Values, c => Assert.StartsWith("AND-", c.Id));
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Empty(cards["Remote access"].BlockedBy);
@@ -349,7 +349,7 @@ public class PlansTests : IDisposable
         var again = PlanStore.MakeCards(f, boards, DiskFileStore.Instance);
         Assert.False(again.Ok);
         Assert.Empty(again.Made);
-        Assert.Equal(3, BoardStore.ReadCards(folder).Count);
+        Assert.Equal(3, BoardStore.ReadCards(DiskFileStore.Instance, folder).Count);
     }
 
     [Fact]
@@ -359,15 +359,15 @@ public class PlansTests : IDisposable
         var boards = Boards();
         var folder = Path.Combine(boards, "Android app");
         Assert.True(PlanStore.MakeCards(f, boards, DiskFileStore.Instance, ["Remote access"]).Ok);   // only the ticked one
-        Assert.Equal(["Remote access"], BoardStore.ReadCards(folder).Select(c => c.Title));
+        Assert.Equal(["Remote access"], BoardStore.ReadCards(DiskFileStore.Instance, folder).Select(c => c.Title));
         // Pairing alone is fine now that its blocker is made; the rest is left for later
         var r = PlanStore.MakeCards(f, boards, DiskFileStore.Instance, ["Pairing in the app"]);
         Assert.True(r.Ok, r.Problem);
-        var cards = BoardStore.ReadCards(folder).ToDictionary(c => c.Title);
+        var cards = BoardStore.ReadCards(DiskFileStore.Instance, folder).ToDictionary(c => c.Title);
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Single(PlanDoc.Load(f, DiskFileStore.Instance).Cards, c => !c.Made);
         Assert.Single(PlanStore.MakeCards(f, boards, DiskFileStore.Instance).Made);
-        Assert.Equal(3, BoardStore.ReadCards(folder).Count);
+        Assert.Equal(3, BoardStore.ReadCards(DiskFileStore.Instance, folder).Count);
     }
 
     [Fact]
@@ -394,7 +394,7 @@ public class PlansTests : IDisposable
         var first = PlanStore.MakeCards(f, boards, DiskFileStore.Instance);
         Assert.True(first.NeedsConfirm);
         Assert.Equal(["Which port?"], first.OpenQuestions);
-        Assert.Empty(BoardStore.List(boards).Where(b => b != "Main"));
+        Assert.Empty(BoardStore.List(DiskFileStore.Instance, boards).Where(b => b != "Main"));
         Assert.True(PlanStore.MakeCards(f, boards, DiskFileStore.Instance, confirmOpen: true).Ok);
 
         var loop = Save(ThreeCards.Replace("**Where:** `src/Remote.cs`", "**Blocked by:** Pairing in the app\n**Where:** `src/Remote.cs`"), "loop.md");

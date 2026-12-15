@@ -41,7 +41,7 @@ public class AutoSyncCardTests
     /// <summary>The other machine makes a card and pushes it, so the remote is ahead of this machine.</summary>
     static Card MacMakes(AutoSyncTests.Setup s, string title)
     {
-        var card = BoardStore.Create(s.MacBoard, title, "");
+        var card = BoardStore.Create(DiskFileStore.Instance, s.MacBoard, title, "");
         AutoSyncTests.MacSyncs(s.Machines);
         return card;
     }
@@ -54,8 +54,8 @@ public class AutoSyncCardTests
     {
         Assert.True(int.Parse(Number(mac.Id)) + 1 == int.Parse(Number(id)),
             $"made {id} beside the Mac's {mac.Id}; the last round here ended {s.Target.State?.Text} at {s.Target.LastEnded:HH:mm:ss.fff}, {s.Target.Rounds} rounds, running {s.Target.Running}");
-        Assert.Contains(BoardStore.ReadCards(s.PcBoard), c => c.Id == mac.Id);
-        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == id);
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, s.PcBoard), c => c.Id == mac.Id);
+        var made = BoardStore.ReadCards(DiskFileStore.Instance, s.PcBoard).Single(c => c.Id == id);
         await app.Until(() => s.Machines.OnRemote($"tasks/Main/items/{made.File}") is not null, $"{id} on the remote right after it was made",
             () => $"{s.Target.Rounds} rounds, running {s.Target.Running}, the last ended {s.Target.LastEnded:HH:mm:ss.fff}: {s.Target.State?.Text}", DargApp.GitWorkSeconds);
     }
@@ -105,7 +105,7 @@ public class AutoSyncCardTests
         await editor.SaveCommand.ExecuteAsync(null);
 
         Assert.Null(s.Board.Editor);
-        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Title == "count the coins");
+        var made = BoardStore.ReadCards(DiskFileStore.Instance, s.PcBoard).Single(c => c.Title == "count the coins");
         await MadeAfterPull(app, s, mac, made.Id);
         Assert.Equal("", app.Crashes());
     }
@@ -123,7 +123,7 @@ public class AutoSyncCardTests
         notes.Editor!.Text = "count the coins in the jar";
         await notes.Editor.MakeTicketCommand.ExecuteAsync(null);
 
-        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id != mac.Id && c.Id != s.Card.Id);
+        var made = BoardStore.ReadCards(DiskFileStore.Instance, s.PcBoard).Single(c => c.Id != mac.Id && c.Id != s.Card.Id);
         await MadeAfterPull(app, s, mac, made.Id);
         Assert.Equal("", app.Crashes());
     }
@@ -179,7 +179,7 @@ public class AutoSyncCardTests
             description = Described,
         }))!;
 
-        var made = BoardStore.ReadCards(s.PcBoard).Single(c => c.Id == (string)reply["id"]!);
+        var made = BoardStore.ReadCards(DiskFileStore.Instance, s.PcBoard).Single(c => c.Id == (string)reply["id"]!);
         // the round after commits it, and it waits to go
         await app.Until(() => s.Machines.Pc.Git("log", "--format=%s", "-1").Contains("new card") && !s.Target.Running, "the new card committed here", DargApp.GitWorkSeconds);
         Assert.Equal(SyncKind.Offline, s.Target.State!.Kind);
@@ -200,7 +200,7 @@ public class AutoSyncCardTests
             release.Wait(TimeSpan.FromMinutes(15));
             return (SyncRound.Run(new SyncRequest(s.Machines.Pc.Darg, DargRemote.Branch) { On = false }), "");
         }));
-        var making = new CardMaking { Before = () => sync.BeforeCard("slow"), After = () => sync.AfterCard("slow") };
+        var making = new CardMaking(DiskFileStore.Instance) { Before = () => sync.BeforeCard("slow"), After = () => sync.AfterCard("slow") };
 
         var clock = Stopwatch.StartNew();
         var card = await making.Create(s.PcBoard, "count the coins");
@@ -223,7 +223,7 @@ public class AutoSyncCardTests
         using var app = DargApp.Make();
         using var s = await AutoSyncTests.Make(app, PatientClose);
         await s.Opened();
-        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
+        BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress"));
         var window = app.Window;
         var closed = false;
         window.Closed += (_, _) => closed = true;
@@ -247,7 +247,7 @@ public class AutoSyncCardTests
         using var s = await AutoSyncTests.Make(app, PatientClose);
         await s.Opened();
         Offline(app, s);
-        BoardStore.Move(s.PcBoard, s.Card.Id, s.Column("In Progress"));
+        BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress"));
         var window = app.Window;
         var closed = false;
         window.Closed += (_, _) => closed = true;
@@ -278,7 +278,7 @@ public class AutoSyncCardTests
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Darg.sln"))) root = root.Parent;
         Assert.NotNull(root);
         var src = Path.Combine(root.FullName, "src", "Darg.Desktop");
-        string[] makers = ["BoardStore.Create(", "BoardLayouts.Add(", "NoteStore.MakeTicket(", "PlanStore.MakeCards(", "PlanStore.MakeAll("];
+        string[] makers = ["BoardStore.Create(DiskFileStore.Instance, ", "BoardLayouts.Add(DiskFileStore.Instance, ", "NoteStore.MakeTicket(", "PlanStore.MakeCards(", "PlanStore.MakeAll("];
         var calls = Directory.GetFiles(src, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && Path.GetFileName(f) != "CardMaking.cs")
             .SelectMany(f => File.ReadLines(f).Select((line, i) => (f, i, line)))

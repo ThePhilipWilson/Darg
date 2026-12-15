@@ -40,14 +40,14 @@ public sealed class ProjectBoards
 
     /// <summary>Read every board in <paramref name="boardsFolder"/>. A board already loaded (by its folder, as the rows
     /// read theirs in the same pass) is taken as it is rather than read twice.</summary>
-    public static ProjectBoards Read(string? boardsFolder, IReadOnlyDictionary<string, Board>? already = null)
+    public static ProjectBoards Read(IFileStore files, string? boardsFolder, IReadOnlyDictionary<string, Board>? already = null)
     {
         var boards = new List<Board>();
-        foreach (var name in BoardStore.List(boardsFolder))
+        foreach (var name in BoardStore.List(files, boardsFolder))
         {
             var folder = Path.Combine(boardsFolder!, name);
             if (already is not null && already.TryGetValue(Key(folder), out var loaded)) { boards.Add(loaded); continue; }
-            try { boards.Add(BoardStore.Load(folder)); }
+            try { boards.Add(BoardStore.Load(files, folder)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
         }
         return new ProjectBoards(boards);

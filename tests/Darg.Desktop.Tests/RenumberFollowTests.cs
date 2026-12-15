@@ -15,7 +15,7 @@ public class RenumberFollowTests
     public async Task A_renumber_reaches_the_cards_agent_while_instance_json_is_held()
     {
         using var app = DargApp.MakeWithBoardsInDarg();
-        var card = BoardStore.Create(app.BoardFolder, "polish the coins", "");
+        var card = BoardStore.Create(DiskFileStore.Instance, app.BoardFolder, "polish the coins", "");
         await app.Start();
         using var hold = app.HoldTurns();
         await app.Api("work-on", new { project = "proj", card = card.Id });

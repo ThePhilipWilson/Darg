@@ -164,9 +164,8 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
 
     /// <summary>Put this decision in the card file: in place of its open one, else below the description (before the
     /// card's next section), else at the end.</summary>
-    public void WriteTo(string file, IFileStore? files = null)
+    public void WriteTo(IFileStore files, string file)
     {
-        files ??= DiskFileStore.Instance;
         var raw = files.ReadAllText(file);
         var crlf = raw.Contains("\r\n");
         var text = raw.Replace("\r\n", "\n");
@@ -187,9 +186,8 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
     /// <summary>Record the person's answer in the card: an Answer line (and their notes) at the end of the open
     /// section, which is renamed so the card no longer has an open decision. Returns the decision answered, or null
     /// when the card had none open.</summary>
-    public static CardDecision? Answer(string file, string answer, string notes, DateTime when, IFileStore? files = null)
+    public static CardDecision? Answer(IFileStore files, string file, string answer, string notes, DateTime when)
     {
-        files ??= DiskFileStore.Instance;
         var raw = files.ReadAllText(file);
         var crlf = raw.Contains("\r\n");
         var text = raw.Replace("\r\n", "\n");

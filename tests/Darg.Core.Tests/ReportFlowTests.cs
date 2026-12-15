@@ -42,7 +42,7 @@ public sealed class ReportFlowTests : IDisposable
     /// <paramref name="agent"/> the purpose of an agent at work on the card (null: none).</summary>
     ColumnWatch.Moves Look(string? agent = null)
     {
-        var moves = _watch.Read(_board, BoardStore.Load(_board));
+        var moves = _watch.Read(_board, BoardStore.Load(DiskFileStore.Instance, _board));
         foreach (var c in moves.Attention) ReportFlow.EnteredAttention(_reports, c, FileOf(c), "", _now);
         foreach (var c in moves.Qa) ReportFlow.EnteredQa(_reports, c, FileOf(c), "", _now, agent);
         foreach (var c in moves.Done) ReportFlow.EnteredDone(_reports, c, FileOf(c), "", _now, agent);
@@ -56,7 +56,7 @@ public sealed class ReportFlowTests : IDisposable
     public void Into_qa_writes_an_unread_qa_report_and_on_to_done_archives_it_and_writes_a_done_report()
     {
         Look();
-        BoardStore.Move(_board, "WOR-0001", "c4");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c4");
         Assert.Equal(["WOR-0001"], Look().Qa.Select(c => c.Id));
         var qa = Assert.Single(Listed("WOR-0001"));
         Assert.True(qa.Qa);
@@ -64,7 +64,7 @@ public sealed class ReportFlowTests : IDisposable
         Assert.Equal(DecisionReport.Pending, qa.Decision);
 
         _now = _now.AddMinutes(20);
-        BoardStore.Move(_board, "WOR-0001", "c3");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c3");
         Assert.Equal(["WOR-0001"], Look().Done.Select(c => c.Id));
         var done = Assert.Single(Listed("WOR-0001"));                  // the QA report has left the list...
         Assert.False(done.Qa);
@@ -82,7 +82,7 @@ public sealed class ReportFlowTests : IDisposable
     [Fact]
     public void Moves_made_while_the_app_was_closed_make_nothing()
     {
-        BoardStore.Move(_board, "WOR-0001", "c3");          // moved before the app's first look
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c3");          // moved before the app's first look
         var first = Look();
         Assert.Empty(first.Qa); Assert.Empty(first.Done); Assert.Empty(first.Attention);
         Assert.False(Directory.Exists(_reports));
@@ -106,7 +106,7 @@ public sealed class ReportFlowTests : IDisposable
     public void A_card_agent_at_work_writes_its_own_reports_so_darg_writes_neither()
     {
         Look();
-        BoardStore.Move(_board, "WOR-0001", "c4");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c4");
         Look(agent: AgentPurposes.Work);
         Assert.Empty(Listed("WOR-0001"));                    // its agent writes the QA report as its last step
 
@@ -114,16 +114,16 @@ public sealed class ReportFlowTests : IDisposable
         Directory.CreateDirectory(_reports);
         File.WriteAllText(Path.Combine(_reports, "20261117-1100-WOR-0001-qa.md"),
             "---\nstatus: qa\ncard: WOR-0001\ntitle: Make the thing\nagent: a1\ndate: 2026-11-17 11:00\nread: false\n---\n\n## Changed\n\nX.\n");
-        BoardStore.Move(_board, "WOR-0001", "c3");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c3");
         Look(agent: AgentPurposes.Rework);
         Assert.Empty(Listed("WOR-0001"));
         Assert.Single(Archived());
         foreach (var purpose in new[] { AgentPurposes.Work, AgentPurposes.Flow, AgentPurposes.Improve, "" }) // "" = saved before purposes
         {
-            BoardStore.Move(_board, "WOR-0002", "c3");
+            BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c3");
             Look(agent: purpose);
             Assert.Empty(Listed("WOR-0002"));
-            BoardStore.Move(_board, "WOR-0002", "c2");
+            BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c2");
             Look();
         }
     }
@@ -132,7 +132,7 @@ public sealed class ReportFlowTests : IDisposable
     public void A_qa_agent_writes_no_report_of_its_own_so_darg_writes_the_done_report_when_it_passes_the_card()
     {
         Look();
-        BoardStore.Move(_board, "WOR-0003", "c3");           // a Run QA agent, still at work, moves its card to Done
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0003", "c3");           // a Run QA agent, still at work, moves its card to Done
         Look(agent: AgentPurposes.Qa);
         var done = Assert.Single(Listed("WOR-0003"));
         Assert.Equal(ReportKind.Finished, done.Kind);
@@ -146,16 +146,16 @@ public sealed class ReportFlowTests : IDisposable
         Directory.CreateDirectory(_reports);
         File.WriteAllText(Path.Combine(_reports, $"{_now.AddMinutes(-1):yyyyMMdd-HHmm}-WOR-0001-qa.md"),
             $"---\nstatus: qa\ncard: WOR-0001\ntitle: Make the thing\nagent: a1\ndate: {_now.AddMinutes(-1):yyyy-MM-dd HH:mm}\nread: false\n---\n\n## Changed\n\nX.\n");
-        BoardStore.Move(_board, "WOR-0001", "c4");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c4");
         Look();
         Assert.Single(Listed("WOR-0001"));
 
         // Darg's own: out of QA and straight back in
-        BoardStore.Move(_board, "WOR-0002", "c4");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c4");
         Look();
-        BoardStore.Move(_board, "WOR-0002", "c6");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c6");
         Look();
-        BoardStore.Move(_board, "WOR-0002", "c4");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c4");
         Look();
         Assert.Single(Listed("WOR-0002"));
     }
@@ -164,11 +164,11 @@ public sealed class ReportFlowTests : IDisposable
     public void Completed_counts_as_done_and_attention_gets_its_decision_report()
     {
         Look();
-        BoardStore.Move(_board, "WOR-0001", "c5");
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c5");
         Assert.Equal(["WOR-0001"], Look().Attention.Select(c => c.Id));
         Assert.Single(Listed("WOR-0001"));
         _now = _now.AddMinutes(20);
-        BoardStore.Move(_board, "WOR-0001", Board.Completed);
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", Board.Completed);
         Assert.Equal(["WOR-0001"], Look().Done.Select(c => c.Id));
         Assert.Equal(ReportKind.Finished, Assert.Single(Listed("WOR-0001")).Kind);
         Assert.Single(Archived());

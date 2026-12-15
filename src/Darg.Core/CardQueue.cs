@@ -543,9 +543,8 @@ public static class QueueStore
         System.IO.Path.Combine(ProjectData.Root(projectId, instanceFolder), FileName);
 
     /// <summary>The queues in the file, or none when it's missing or unreadable.</summary>
-    public static List<CardQueue> Load(string file, IFileStore? files = null)
+    public static List<CardQueue> Load(IFileStore files, string file)
     {
-        files ??= DiskFileStore.Instance;
         try
         {
             if (!files.Exists(file)) return [];
@@ -556,9 +555,8 @@ public static class QueueStore
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
     }
 
-    public static void Save(string file, IEnumerable<CardQueue> queues, IFileStore? files = null)
+    public static void Save(IFileStore files, string file, IEnumerable<CardQueue> queues)
     {
-        files ??= DiskFileStore.Instance;
         var tmp = file + ".tmp";
         files.WriteAllText(tmp, JsonSerializer.Serialize(new Saved { Queues = queues.ToList() }, Options));
         files.Move(tmp, file, overwrite: true);

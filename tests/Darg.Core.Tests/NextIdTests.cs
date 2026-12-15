@@ -46,37 +46,37 @@ public sealed class NextIdTests : IDisposable
         var art = MakeBoard("Art", "ART", nextId: 2);
         Card(art, "items", "ART-0001", "Sketch");
         Card(art, "items", "WOR-0009", "Moved here from Main");
-        Assert.Equal(10, BoardStore.NextId(_boards, "WOR"));
-        Assert.Equal("WOR-0010", BoardStore.Create(_main, "New on Main").Id);
-        Assert.Equal("ART-0002", BoardStore.Create(art, "New on Art").Id); // WOR cards don't push ART numbers up
+        Assert.Equal(10, BoardStore.NextId(DiskFileStore.Instance, _boards, "WOR"));
+        Assert.Equal("WOR-0010", BoardStore.Create(DiskFileStore.Instance, _main, "New on Main").Id);
+        Assert.Equal("ART-0002", BoardStore.Create(DiskFileStore.Instance, art, "New on Art").Id); // WOR cards don't push ART numbers up
     }
 
     [Fact]
     public void A_new_card_numbers_past_a_deleted_card_on_any_board()
     {
         Card(_main, ".deleted", "WOR-0007", "Deleted on Main");
-        Assert.Equal("WOR-0008", BoardStore.Create(_main, "After the deleted one").Id);
+        Assert.Equal("WOR-0008", BoardStore.Create(DiskFileStore.Instance, _main, "After the deleted one").Id);
 
         var art = MakeBoard("Art", "ART", nextId: null);
         Card(art, ".deleted", "WOR-0012", "Deleted after a move to Art");
-        Assert.Equal("WOR-0013", BoardStore.Create(_main, "After the one deleted on Art").Id);
+        Assert.Equal("WOR-0013", BoardStore.Create(DiskFileStore.Instance, _main, "After the one deleted on Art").Id);
     }
 
     [Fact]
     public void A_card_deleted_through_the_store_keeps_its_id_from_being_handed_out_again()
     {
-        var made = BoardStore.Create(_main, "Short lived");
-        BoardStore.Delete(_main, made.Id);
+        var made = BoardStore.Create(DiskFileStore.Instance, _main, "Short lived");
+        BoardStore.Delete(DiskFileStore.Instance, _main, made.Id);
         File.WriteAllText(Path.Combine(_main, "board.json"), File.ReadAllText(Path.Combine(_main, "board.json")).Replace("\"nextId\": 5", "\"nextId\": 1"));
         Assert.Equal(1, NextIdIn(_main)); // the floor is gone: only the deleted file can stop a reuse
-        Assert.NotEqual(made.Id, BoardStore.Create(_main, "Next").Id);
+        Assert.NotEqual(made.Id, BoardStore.Create(DiskFileStore.Instance, _main, "Next").Id);
     }
 
     [Fact]
     public void A_new_card_numbers_past_board_json_nextId_when_that_is_higher()
     {
         File.WriteAllText(Path.Combine(_main, "board.json"), """{"columns":[],"prefix":"WOR","nextId":20,"order":{}}""");
-        Assert.Equal("WOR-0020", BoardStore.Create(_main, "Past the floor").Id);
+        Assert.Equal("WOR-0020", BoardStore.Create(DiskFileStore.Instance, _main, "Past the floor").Id);
         Assert.Equal(21, NextIdIn(_main)); // not in a synced .darg: still written as a mirror
     }
 
@@ -84,21 +84,21 @@ public sealed class NextIdTests : IDisposable
     public void Another_same_prefix_boards_nextId_is_a_floor_too()
     {
         MakeBoard("UI", "WOR", nextId: 30);
-        Assert.Equal("WOR-0030", BoardStore.Create(_main, "Past UI's floor").Id);
+        Assert.Equal("WOR-0030", BoardStore.Create(DiskFileStore.Instance, _main, "Past UI's floor").Id);
     }
 
     [Fact]
     public void A_lower_nextId_is_only_a_floor()
     {
         File.WriteAllText(Path.Combine(_main, "board.json"), """{"columns":[],"prefix":"WOR","nextId":1,"order":{}}""");
-        Assert.Equal("WOR-0004", BoardStore.Create(_main, "Past the files").Id);
+        Assert.Equal("WOR-0004", BoardStore.Create(DiskFileStore.Instance, _main, "Past the files").Id);
     }
 
     [Fact]
     public void A_heading_counts_when_the_file_name_says_less()
     {
         Card(_main, "items", "WOR-0040", "Renamed by hand", fileId: "Renamed");
-        Assert.Equal(41, BoardStore.NextId(_boards, "WOR"));
+        Assert.Equal(41, BoardStore.NextId(DiskFileStore.Instance, _boards, "WOR"));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class NextIdTests : IDisposable
         var file = Card(_main, "items", "WOR-0050", "Clash");
         File.Move(file, Path.ChangeExtension(file, null) + ".mine.md");
         Assert.True(MineCopy.Is(Directory.GetFiles(Path.Combine(_main, "items"), "*.mine.md").Single()));
-        Assert.Equal(4, BoardStore.NextId(_boards, "WOR"));
+        Assert.Equal(4, BoardStore.NextId(DiskFileStore.Instance, _boards, "WOR"));
     }
 
     [Fact]
@@ -115,9 +115,9 @@ public sealed class NextIdTests : IDisposable
     {
         var art = MakeBoard("Art", "ART", nextId: null);
         Card(art, ".deleted", "WOR-0015", "Deleted on Art");
-        var ui = BoardStore.CreateBoard(_boards, "UI", prefix: "WOR");
+        var ui = BoardStore.CreateBoard(DiskFileStore.Instance, _boards, "UI", prefix: "WOR");
         Assert.Equal(16, NextIdIn(ui));
-        Assert.Equal("WOR-0016", BoardStore.Create(ui, "First on UI").Id);
+        Assert.Equal("WOR-0016", BoardStore.Create(DiskFileStore.Instance, ui, "First on UI").Id);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class NextIdTests : IDisposable
         var ui = MakeBoard("UI", "WOR", nextId: 2);
         var art = MakeBoard("Art", "ART", nextId: null);
         Card(art, "items", "WOR-0025", "Stray");
-        BoardStore.Transfer(_main, ui, "WOR-0002");
+        BoardStore.Transfer(DiskFileStore.Instance, _main, ui, "WOR-0002");
         Assert.Equal(26, NextIdIn(ui));
     }
 
@@ -141,14 +141,14 @@ public sealed class NextIdTests : IDisposable
         Assert.True(BoardStore.InSyncedDarg(main));
 
         Card(main, ".deleted", "WOR-0006", "Deleted");
-        Assert.Equal("WOR-0007", BoardStore.Create(main, "First").Id);
-        Assert.Equal("WOR-0008", BoardStore.Create(main, "Second").Id);
+        Assert.Equal("WOR-0007", BoardStore.Create(DiskFileStore.Instance, main, "First").Id);
+        Assert.Equal("WOR-0008", BoardStore.Create(DiskFileStore.Instance, main, "Second").Id);
         Assert.Equal(4, NextIdIn(main)); // left as it was: a floor nobody writes
 
-        var ui = BoardStore.CreateBoard(boards, "UI");
+        var ui = BoardStore.CreateBoard(DiskFileStore.Instance, boards, "UI");
         Assert.Null(NextIdIn(ui));
-        Assert.Equal("WOR-0009", BoardStore.Create(ui, "On UI").Id);
-        BoardStore.Transfer(main, ui, "WOR-0007");
+        Assert.Equal("WOR-0009", BoardStore.Create(DiskFileStore.Instance, ui, "On UI").Id);
+        BoardStore.Transfer(DiskFileStore.Instance, main, ui, "WOR-0007");
         Assert.Null(NextIdIn(ui));
         Assert.Contains("\"nextId\":4", before);
     }
@@ -159,7 +159,7 @@ public sealed class NextIdTests : IDisposable
         var boards = Directory.CreateDirectory(Path.Combine(_temp, "repo", ".darg", "tasks")).FullName;
         var main = MakeBoard("Main", "WOR", nextId: 4, boards);
         Assert.False(BoardStore.InSyncedDarg(main));
-        BoardStore.Create(main, "First");
+        BoardStore.Create(DiskFileStore.Instance, main, "First");
         Assert.Equal(5, NextIdIn(main));
     }
 

@@ -179,8 +179,8 @@ public sealed class CardQueueTests : IDisposable
         var wait = Assert.IsType<QueueStep.Wait>(w.Next(q));
         Assert.Contains("A-2 on A-1", wait.Why);
         var file = Path.Combine(_root, "q", "queues.json");
-        QueueStore.Save(file, [q]);
-        Assert.Equal(5, QueueStore.Load(file).Single().Batch);
+        QueueStore.Save(DiskFileStore.Instance, file, [q]);
+        Assert.Equal(5, QueueStore.Load(DiskFileStore.Instance, file).Single().Batch);
         Assert.Equal(1, new CardQueue().Batch);
     }
 
@@ -191,7 +191,7 @@ public sealed class CardQueueTests : IDisposable
         var file = Path.Combine(_root, "old", "queues.json");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, "{\"queues\":[{\"name\":\"Old\",\"cards\":[\"A-1\"]}]}");
-        Assert.Equal(1, QueueStore.Load(file).Single().Batch);
+        Assert.Equal(1, QueueStore.Load(DiskFileStore.Instance, file).Single().Batch);
     }
 
     [Fact]
@@ -350,14 +350,14 @@ public sealed class CardQueueTests : IDisposable
         var q = new CardQueue { Name = "Travel", Cards = ["A-1", "A-2"], Started = ["A-1"] };
         q.Gates["a-1"] = new QaGate(false, "A-2", "separate");
         QueueRun.Resume(q);
-        QueueStore.Save(file, [q]);
-        var back = Assert.Single(QueueStore.Load(file));
+        QueueStore.Save(DiskFileStore.Instance, file, [q]);
+        var back = Assert.Single(QueueStore.Load(DiskFileStore.Instance, file));
         Assert.Equal(["A-1", "A-2"], back.Cards);
         Assert.False(back.Paused);
         Assert.False(back.Gates["A-1"].Blocking); // case aside, after a load too
         Assert.Equal("travel 2", QueueStore.NameFor(" travel ", [back]));
         Assert.Equal("Queue", QueueStore.NameFor("", []));
-        Assert.Empty(QueueStore.Load(Path.Combine(_root, "none.json")));
+        Assert.Empty(QueueStore.Load(DiskFileStore.Instance, Path.Combine(_root, "none.json")));
     }
 
     /// <summary>WOR-0220: a queue renamed in its lane keeps names unique; dragged, it moves among the queues.</summary>
@@ -589,8 +589,8 @@ public sealed class CardQueueTests : IDisposable
         var file = Path.Combine(_root, "queues.json");
         var q = new CardQueue { Name = "q", Cards = ["A-1"] };
         QueueRun.Hold(q, "Waiting for you: Darg closed while this queue ran.");
-        QueueStore.Save(file, [q]);
-        var back = Assert.Single(QueueStore.Load(file));
+        QueueStore.Save(DiskFileStore.Instance, file, [q]);
+        var back = Assert.Single(QueueStore.Load(DiskFileStore.Instance, file));
         Assert.True(back.CutShort);
         Assert.True(back.Paused);
         Assert.Equal("Waiting for you: Darg closed while this queue ran.", QueueRun.HeldText(back));
@@ -641,8 +641,8 @@ public class QueueWithCoreTests
         var file = Path.Combine(Path.GetTempPath(), "darg-wor0246-" + Guid.NewGuid().ToString("N")[..8], "queues.json");
         try
         {
-            QueueStore.Save(file, [new CardQueue { Name = "A", Profile = "Deep" }, new CardQueue { Name = "B", Flow = "Review" }, new CardQueue { Name = "C" }]);
-            var back = QueueStore.Load(file);
+            QueueStore.Save(DiskFileStore.Instance, file, [new CardQueue { Name = "A", Profile = "Deep" }, new CardQueue { Name = "B", Flow = "Review" }, new CardQueue { Name = "C" }]);
+            var back = QueueStore.Load(DiskFileStore.Instance, file);
             Assert.Equal(("Deep", (string?)null), (back[0].Profile, back[0].Flow));
             Assert.Equal(((string?)null, "Review"), (back[1].Profile, back[1].Flow));
             Assert.Equal(((string?)null, (string?)null), (back[2].Profile, back[2].Flow));

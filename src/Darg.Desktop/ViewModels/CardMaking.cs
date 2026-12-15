@@ -9,8 +9,9 @@ namespace Darg.Desktop.ViewModels;
 /// the README card, an issue or failed run to a card, Make cards and Make all on a plan, and the API's <c>new-card</c> all
 /// come here; <c>CardMakingTests</c> fails if anything else in the app calls the Core functions that make a card. With
 /// nothing to sync, <see cref="Before"/> is a finished task, so making a card stays synchronous.</summary>
-public sealed class CardMaking
+public sealed class CardMaking(IFileStore fileStore)
 {
+    readonly IFileStore _fileStore = fileStore;
     /// <summary>Set by MainViewModel for the project: the pull before (<see cref="AutoSync.BeforeCard"/>).</summary>
     public Func<Task>? Before { get; set; }
     /// <summary>Set by MainViewModel for the project: the round after (<see cref="AutoSync.AfterCard"/>).</summary>
@@ -32,12 +33,12 @@ public sealed class CardMaking
 
     /// <summary><see cref="BoardStore.Create"/>, pulled first and synced after.</summary>
     public Task<Card> Create(string boardFolder, string title, string description = "", IEnumerable<string>? labels = null, string priority = "", string type = "Task") =>
-        Run(() => BoardStore.Create(boardFolder, title, description, labels, priority, type));
+        Run(() => BoardStore.Create(_fileStore, boardFolder, title, description, labels, priority, type));
 
     /// <summary><see cref="BoardLayouts.Add"/> (the phone's quick-add to a named board and column), pulled first and synced after.</summary>
     public Task<Card> Add(string boardsFolder, string boardName, string? column, string title, string description = "",
         IEnumerable<string>? labels = null, string priority = "", string? type = null) =>
-        Run(() => BoardLayouts.Add(boardsFolder, boardName, column, title, description, labels, priority, type));
+        Run(() => BoardLayouts.Add(_fileStore, boardsFolder, boardName, column, title, description, labels, priority, type));
 
     /// <summary><see cref="NoteStore.MakeTicket"/>, pulled first and synced after.</summary>
     public Task<(Note Note, Card Card)> Ticket(string notesFolder, Note note, string boardFolder, IFileStore files) =>

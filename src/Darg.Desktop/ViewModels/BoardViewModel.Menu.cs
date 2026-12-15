@@ -105,7 +105,7 @@ public partial class BoardViewModel
         {
             if (c.Board.SelectedBoard == board) continue;
             if (c.Board.Folder is not { } from || AgentFor?.Invoke(c.Id) is not null) { stayed.Add($"{c.Id} (an agent holds it)"); continue; }
-            try { BoardStore.Transfer(from, to, c.Id); moved.Add(c.Id); }
+            try { BoardStore.Transfer(FileStore, from, to, c.Id); moved.Add(c.Id); }
             catch (Exception e) { stayed.Add($"{c.Id} ({e.Message})"); }
         }
         Root._notice = $"Moved {(moved.Count == 1 ? moved[0] : $"{moved.Count} cards")} to {board}" + (stayed.Count > 0 ? $"; left {string.Join(", ", stayed)}" : "");

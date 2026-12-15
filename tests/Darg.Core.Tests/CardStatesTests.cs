@@ -65,13 +65,13 @@ public class CardStatesTests
         var home = Directory.CreateTempSubdirectory("darg-views").FullName;
         try
         {
-            Assert.False(BoardViews.Load("p", home).All);
-            Assert.Empty(BoardViews.Load("p", home).Split);
-            BoardViews.Save("p", new BoardViews.View(true, new(StringComparer.OrdinalIgnoreCase) { "Main", BoardViews.AllKey }), home);
-            var back = BoardViews.Load("p", home);
+            Assert.False(BoardViews.Load(DiskFileStore.Instance, "p", home).All);
+            Assert.Empty(BoardViews.Load(DiskFileStore.Instance, "p", home).Split);
+            BoardViews.Save(DiskFileStore.Instance, "p", new BoardViews.View(true, new(StringComparer.OrdinalIgnoreCase) { "Main", BoardViews.AllKey }), home);
+            var back = BoardViews.Load(DiskFileStore.Instance, "p", home);
             Assert.True(back.All);
             Assert.True(back.Split.SetEquals(["main", "*"]));
-            Assert.False(BoardViews.Load("other", home).All);
+            Assert.False(BoardViews.Load(DiskFileStore.Instance, "other", home).All);
         }
         finally { Directory.Delete(home, true); }
     }

@@ -17,6 +17,7 @@ public partial class QueuesViewModel : ObservableObject
 
     readonly ProjectConfig _config;
     readonly AgentsViewModel _agents;
+    readonly IFileStore _fileStore;
     readonly string _file;
     readonly List<CardQueue> _queues;
     readonly DispatcherTimer _timer;
@@ -110,13 +111,14 @@ public partial class QueuesViewModel : ObservableObject
 
     /// <param name="opening">Darg is opening (not a project made again while it runs): the first look holds every queue that
     /// was running when it closed, for the person to Resume (WOR-0284, <see cref="QueueRun.Reopened"/>).</param>
-    public QueuesViewModel(ProjectConfig config, AgentsViewModel agents, string? file = null, bool opening = false)
+    public QueuesViewModel(ProjectConfig config, AgentsViewModel agents, IFileStore fileStore, string? file = null, bool opening = false)
     {
         _opening = opening;
+        _fileStore = fileStore;
         _config = config;
         _agents = agents;
         _file = file ?? QueueStore.PathFor(config.Id);
-        _queues = QueueStore.Load(_file);
+        _queues = QueueStore.Load(_fileStore, _file);
         SyncChoices([QueueWith.Default]); // each queue's own, so its box shows it before the files are read (as a box opens)
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => Look());
         Show();
@@ -175,13 +177,13 @@ public partial class QueuesViewModel : ObservableObject
     {
         if (!plain && string.IsNullOrWhiteSpace(profile) && string.IsNullOrWhiteSpace(flow)) flow = DefaultFlow();
         if (QueueWith.Resolve(profile, flow, ProfileNames(), FlowNames(), out var useProfile, out var useFlow) is { } bad) throw new InvalidOperationException(bad);
-        var all = CardIndex.Read(_config.Boards);
+        var all = CardIndex.Read(_fileStore, _config.Boards);
         var index = Blockers.Index(all);
         var q = new CardQueue { Name = QueueStore.NameFor(name, _queues), Profile = useProfile, Flow = useFlow, Batch = CardQueue.DefaultBatch };
         if (cards is { Count: > 0 }) QueueOrder.Add(q, cards, index);
         else if (board is not null)
         {
-            if (_config.Boards is null || !BoardStore.List(_config.Boards).Contains(board, StringComparer.OrdinalIgnoreCase))
+            if (_config.Boards is null || !BoardStore.List(_fileStore, _config.Boards).Contains(board, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"No board {board} in {_config.Name}.");
             q.Cards.AddRange(QueueOrder.ForBoard(board, all));
         }
@@ -207,7 +209,7 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>Add cards to a queue, each with its open blockers ahead of it. Says which went in.</summary>
     public IReadOnlyList<string> Add(CardQueue q, IReadOnlyList<string> ids)
     {
-        _index = Blockers.Index(CardIndex.Read(_config.Boards));
+        _index = Blockers.Index(CardIndex.Read(_fileStore, _config.Boards));
         var added = QueueOrder.Add(q, ids, _index);
         Saved();
         return added;
@@ -231,11 +233,11 @@ public partial class QueuesViewModel : ObservableObject
         var failed = new List<string>();
         if (cards && _config.Boards is { } boards)
         {
-            var all = CardIndex.Read(boards);
+            var all = CardIndex.Read(_fileStore, boards);
             foreach (var id in q.Cards)
             {
                 if (all.FirstOrDefault(c => c.Card.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is not { Done: false } c) continue;
-                try { BoardStore.Delete(Path.Combine(boards, c.Board), c.Card.Id); deleted.Add(c.Card.Id); }
+                try { BoardStore.Delete(_fileStore, Path.Combine(boards, c.Board), c.Card.Id); deleted.Add(c.Card.Id); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException) { failed.Add(c.Card.Id); }
             }
         }
@@ -277,7 +279,7 @@ public partial class QueuesViewModel : ObservableObject
     /// <summary>A change to a queue: kept on disk, shown, and looked at again at once.</summary>
     void Saved()
     {
-        try { QueueStore.Save(_file, _queues); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Error = "Couldn't save the queues: " + e.Message; }
+        try { QueueStore.Save(_fileStore, _file, _queues); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Error = "Couldn't save the queues: " + e.Message; }
         Show();
         Changed?.Invoke();
         Look();
@@ -312,7 +314,7 @@ public partial class QueuesViewModel : ObservableObject
         _reading = true;
         var boards = _config.Boards;
         var from = DateTime.UtcNow;
-        Task.Run(() => { try { return CardIndex.Read(boards); } catch (Exception) { return []; } })
+        Task.Run(() => { try { return CardIndex.Read(_fileStore, boards); } catch (Exception) { return []; } })
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
             {
                 _reading = false;
@@ -411,7 +413,7 @@ public partial class QueuesViewModel : ObservableObject
         }
         if (dirty)
         {
-            try { QueueStore.Save(_file, _queues); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            try { QueueStore.Save(_fileStore, _file, _queues); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             Changed?.Invoke();
         }
         foreach (var row in Queues) row.Refresh();

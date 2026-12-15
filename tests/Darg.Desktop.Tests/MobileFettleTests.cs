@@ -72,8 +72,8 @@ public class MobileFettleTests
             Assert.StartsWith("[Philip is looking at: Proj › Board, on his phone]", sent);
             Assert.Contains(PhoneFettle.Dictated, sent); // dictated, so Fettle reads past slips
 
-            await app.Until(() => BoardStore.ReadCards(app.BoardFolder).Any(c => c.Title == "Export the board as CSV"), "Fettle to make the card");
-            var card = BoardStore.ReadCards(app.BoardFolder).Single(c => c.Title == "Export the board as CSV");
+            await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Any(c => c.Title == "Export the board as CSV"), "Fettle to make the card");
+            var card = BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Single(c => c.Title == "Export the board as CSV");
             // the reply arrives by polling, its card link shown as the card's id
             await DargApp.Wait(() => chat.Rows.Any(r => r.IsFettle && r.Text == $"Made {card.Id}."), "the reply naming the card on the phone");
             await DargApp.Wait(() => !chat.Busy, "the turn to end on the phone");

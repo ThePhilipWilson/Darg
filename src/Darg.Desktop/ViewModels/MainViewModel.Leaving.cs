@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Threading;
 using Darg.Core;
@@ -64,7 +64,7 @@ public partial class MainViewModel
         {
             var config = i.Config;
             var cardWork = i.Work.Select(w => new LeavingCardWork(w.Repo,
-                CardIndex.Find(config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
+                CardIndex.Find(Files, config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
             var state = LeavingRun.Read(config, i.Agents, cardWork);
             if (!push) return new LeavingProjectRun(i.Project, LeavingCheck.Check(state), []);
             var result = LeavingCheck.Push(state, config.GitHub);

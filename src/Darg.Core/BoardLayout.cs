@@ -18,16 +18,16 @@ public static class BoardLayouts
     public static readonly IReadOnlyList<string> Kinds = ["backlog", "qa", "attention", "rework", "done", "completed"];
 
     /// <summary>Every board in the boards folder, in name order, each with all its lists. Unsorted shows only when it has cards.</summary>
-    public static List<BoardLayout> Read(string? boardsFolder, string? defaultBoard = null)
+    public static List<BoardLayout> Read(IFileStore files, string? boardsFolder, string? defaultBoard = null)
     {
         var all = new List<BoardLayout>();
         if (boardsFolder is null) return all;
-        var names = BoardStore.List(boardsFolder);
+        var names = BoardStore.List(files, boardsFolder);
         var inbox = StoryBoards.Inbox(names, defaultBoard);
         foreach (var name in names)
         {
             Board board;
-            try { board = BoardStore.Load(Path.Combine(boardsFolder, name)); }
+            try { board = BoardStore.Load(files, Path.Combine(boardsFolder, name)); }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { continue; }
             var lists = board.ListOrder()
                 .Select(l => new ListLayout(l.Id, l.Name, KindOf(board, l.Id), board.Lists.GetValueOrDefault(l.Id) ?? []))
@@ -68,36 +68,36 @@ public static class BoardLayouts
 
     /// <summary>Move a card to another list of its own board, before another card or at the end. Returns the board's name
     /// and the list's name. Throws <see cref="ArgumentException"/> for a card no board has or a list its board hasn't.</summary>
-    public static (string Board, string List) Move(string boardsFolder, string cardId, string column, string? beforeId = null)
+    public static (string Board, string List) Move(IFileStore files, string boardsFolder, string cardId, string column, string? beforeId = null)
     {
-        var found = CardIndex.Find(boardsFolder, cardId) ?? throw new ArgumentException($"No card {cardId} on these boards.");
+        var found = CardIndex.Find(files, boardsFolder, cardId) ?? throw new ArgumentException($"No card {cardId} on these boards.");
         var folder = Path.Combine(boardsFolder, found.Board);
-        var board = BoardStore.Load(folder);
+        var board = BoardStore.Load(files, folder);
         var list = ListFor(board, column) ?? throw new ArgumentException(
             $"No column \"{column}\" on {found.Board}. Columns: {string.Join(", ", board.ListOrder().Select(l => l.Name).Concat(Kinds))}.");
         // a card that isn't in that list is no place to land: the end is
         var before = beforeId is null ? null
             : (board.Lists.GetValueOrDefault(list) ?? []).FirstOrDefault(c => c.Id.Equals(beforeId.Trim(), StringComparison.OrdinalIgnoreCase))?.Id;
-        BoardStore.Move(folder, found.Card.Id, list, before);
+        BoardStore.Move(files, folder, found.Card.Id, list, before);
         return (found.Board, board.ListOrder().First(l => l.Id == list).Name);
     }
 
     /// <summary>Make a card on a named board and put it in a list there (the backlog when <paramref name="column"/> is empty):
     /// the phone's quick-add, which knows where it is, so no story-board placing follows. Returns the card as it is after the move.</summary>
-    public static Card Add(string boardsFolder, string boardName, string? column, string title, string description = "",
+    public static Card Add(IFileStore files, string boardsFolder, string boardName, string? column, string title, string description = "",
         IEnumerable<string>? labels = null, string priority = "", string? type = null)
     {
-        var name = BoardStore.List(boardsFolder).FirstOrDefault(b => b.Equals(boardName.Trim(), StringComparison.OrdinalIgnoreCase))
-                   ?? throw new ArgumentException($"No board \"{boardName}\". Boards: {string.Join(", ", BoardStore.List(boardsFolder))}.");
+        var name = BoardStore.List(files, boardsFolder).FirstOrDefault(b => b.Equals(boardName.Trim(), StringComparison.OrdinalIgnoreCase))
+                   ?? throw new ArgumentException($"No board \"{boardName}\". Boards: {string.Join(", ", BoardStore.List(files, boardsFolder))}.");
         var folder = Path.Combine(boardsFolder, name);
-        var board = BoardStore.Load(folder);
+        var board = BoardStore.Load(files, folder);
         string? list = null;
         if (!string.IsNullOrWhiteSpace(column))
             list = ListFor(board, column) ?? throw new ArgumentException(
                 $"No column \"{column}\" on {name}. Columns: {string.Join(", ", board.ListOrder().Select(l => l.Name).Concat(Kinds))}.");
         var labelList = labels?.ToList() ?? [];
-        var card = BoardStore.Create(folder, title, description, labelList, priority, type ?? CardTypes.Guess(title + "\n" + description, labelList));
-        if (list is not null && list != Board.Backlog) BoardStore.Move(folder, card.Id, list);
-        return BoardStore.ReadCards(folder).First(c => c.Id == card.Id);
+        var card = BoardStore.Create(files, folder, title, description, labelList, priority, type ?? CardTypes.Guess(title + "\n" + description, labelList));
+        if (list is not null && list != Board.Backlog) BoardStore.Move(files, folder, card.Id, list);
+        return BoardStore.ReadCards(files, folder).First(c => c.Id == card.Id);
     }
 }

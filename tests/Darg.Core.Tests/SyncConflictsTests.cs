@@ -78,8 +78,8 @@ public class SyncConflictsTests : IDisposable
     [Fact]
     public void A_board_shows_one_card_with_two_copies_beside_it()
     {
-        var board = BoardStore.CreateBoard(Path.Combine(_root, "tasks"), "Main", prefix: "WOR");
-        var card = BoardStore.Create(board, "Keep both sides");
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, Path.Combine(_root, "tasks"), "Main", prefix: "WOR");
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "Keep both sides");
         var path = Path.GetRelativePath(_root, Path.Combine(board, "items", card.File)).Replace('\\', '/');
         var text = File.ReadAllText(FileAt(path));
 
@@ -87,7 +87,7 @@ public class SyncConflictsTests : IDisposable
         SyncConflicts.Keep(_root, new SyncSides(path, SyncSide.Text(text + "\nPC second", Pc), SyncSide.Text(text + "\nMac second", Mac)));
 
         Assert.Equal(3, Directory.GetFiles(Path.Combine(board, "items")).Length);
-        Assert.Equal([card.Id], BoardStore.ReadCards(board).Select(c => c.Id));
+        Assert.Equal([card.Id], BoardStore.ReadCards(DiskFileStore.Instance, board).Select(c => c.Id));
     }
 
     [Fact]

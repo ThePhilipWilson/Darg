@@ -45,16 +45,16 @@ public sealed class MineCopyTests : IDisposable
     [Fact]
     public void A_board_lists_one_card_and_the_next_id_ignores_the_copy()
     {
-        var board = BoardStore.CreateBoard(Path.Combine(_dir, "tasks"), "Main", prefix: "WOR");
-        var card = BoardStore.Create(board, "Keep both sides");
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, Path.Combine(_dir, "tasks"), "Main", prefix: "WOR");
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "Keep both sides");
         Mine(Path.Combine(board, "items", card.File));
         // a copy naming a later id (as one made on the other machine would) mustn't push the next id on either
         File.WriteAllText(Path.Combine(board, "items", "WOR-0009 - Elsewhere.mine.md"), "# WOR-0009: Elsewhere\n\n- **Status:** Backlog\n");
 
-        Assert.Equal([card.Id], BoardStore.ReadCards(board).Select(c => c.Id));
-        Assert.Equal([card.Id], BoardStore.Load(board).Lists.SelectMany(l => l.Value).Select(c => c.Id));
-        Assert.Equal([card.Id], CardIndex.Read(Path.Combine(_dir, "tasks")).Select(c => c.Card.Id));
-        Assert.Equal("WOR-0002", BoardStore.Create(board, "The next one").Id);
+        Assert.Equal([card.Id], BoardStore.ReadCards(DiskFileStore.Instance, board).Select(c => c.Id));
+        Assert.Equal([card.Id], BoardStore.Load(DiskFileStore.Instance, board).Lists.SelectMany(l => l.Value).Select(c => c.Id));
+        Assert.Equal([card.Id], CardIndex.Read(DiskFileStore.Instance, Path.Combine(_dir, "tasks")).Select(c => c.Card.Id));
+        Assert.Equal("WOR-0002", BoardStore.Create(DiskFileStore.Instance, board, "The next one").Id);
     }
 
     [Theory]
@@ -63,10 +63,10 @@ public sealed class MineCopyTests : IDisposable
     [InlineData("Gold.MINE.2023")]
     public void A_card_titled_mine_keeps_a_file_every_reader_reads(string title)
     {
-        var board = BoardStore.CreateBoard(Path.Combine(_dir, "tasks"), "Main", prefix: "WOR");
-        var card = BoardStore.Create(board, title);
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, Path.Combine(_dir, "tasks"), "Main", prefix: "WOR");
+        var card = BoardStore.Create(DiskFileStore.Instance, board, title);
         Assert.False(MineCopy.Is(card.File));
-        Assert.Equal([card.Id], BoardStore.ReadCards(board).Select(c => c.Id));
+        Assert.Equal([card.Id], BoardStore.ReadCards(DiskFileStore.Instance, board).Select(c => c.Id));
         Assert.Equal(title, card.Title);
     }
 
@@ -80,8 +80,8 @@ public sealed class MineCopyTests : IDisposable
         Assert.Equal(["n1"], NoteStore.ReadWall(notes, null, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Notes.Select(x => x.Id));
 
         var tasks = Path.Combine(_dir, "tasks");
-        var board = BoardStore.CreateBoard(tasks, "Main", prefix: "WOR");
-        var card = BoardStore.Create(board, "Blink");
+        var board = BoardStore.CreateBoard(DiskFileStore.Instance, tasks, "Main", prefix: "WOR");
+        var card = BoardStore.Create(DiskFileStore.Instance, board, "Blink");
         // this machine's copy says Completed; the card itself (the other machine's) is still in the backlog
         Mine(Path.Combine(board, "items", card.File), t => t.Replace("- **Status:** Backlog", "- **Status:** Completed"));
         Assert.Equal("Backlog", NoteStore.TicketStatuses(tasks, Darg.Core.Platform.Adapters.DiskFileStore.Instance, [card.Id])[card.Id]);
@@ -96,7 +96,7 @@ public sealed class MineCopyTests : IDisposable
         File.WriteAllText(file, "---\ncard: WOR-0201\ntitle: Keep both sides\ndate: 2026-12-01 04:33\nread: false\n---\n\n## Done\n\nIt.\n");
         Mine(file, t => t.Replace("read: false", "read: true"));
         Assert.Equal([file], ReportStore.List(reports, DiskFileStore.Instance).Select(r => r.File));
-        Assert.Single(CardIndex.ReportsFor(reports, "WOR-0201"));
+        Assert.Single(CardIndex.ReportsFor(DiskFileStore.Instance, reports, "WOR-0201"));
 
         var story = Path.Combine(ReportArchive.Folder(reports), "Sync");
         Directory.CreateDirectory(story);
@@ -104,7 +104,7 @@ public sealed class MineCopyTests : IDisposable
         File.WriteAllText(archived, "---\ncard: WOR-0200\ntitle: Before\ndate: 2026-11-30 09:00\nread: true\n---\n");
         Mine(archived);
         Assert.Single(ReportArchive.List(reports, DiskFileStore.Instance));
-        Assert.Single(CardIndex.ReportsFor(reports, "WOR-0200"));
+        Assert.Single(CardIndex.ReportsFor(DiskFileStore.Instance, reports, "WOR-0200"));
     }
 
     [Fact]

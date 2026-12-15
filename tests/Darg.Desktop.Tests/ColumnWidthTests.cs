@@ -38,9 +38,9 @@ public class ColumnWidthTests
     public async Task A_dragged_column_keeps_its_width_and_its_cards_show_more_or_less()
     {
         using var app = DargApp.Make();
-        var made = BoardStore.Create(app.BoardFolder, "Resize the board's columns", "Philip wants **wide** columns to show this line.",
+        var made = BoardStore.Create(DiskFileStore.Instance, app.BoardFolder, "Resize the board's columns", "Philip wants **wide** columns to show this line.",
             labels: ["ui"]);
-        BoardStore.Move(app.BoardFolder, made.Id, app.ColumnId("To Do"));
+        BoardStore.Move(DiskFileStore.Instance, app.BoardFolder, made.Id, app.ColumnId("To Do"));
         app.Card("a card in another column", "In Progress");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });

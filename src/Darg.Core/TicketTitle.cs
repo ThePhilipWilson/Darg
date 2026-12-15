@@ -60,16 +60,16 @@ public static class TicketTitle
     /// (someone renaming it meanwhile wins). A title that wasn't cut ("…") was the note's own words, so it goes
     /// to the top of the description to keep them on the card. The card as saved, or null if left alone.
     /// Never throws.</summary>
-    public static async Task<Card?> Retitle(string boardFolder, string cardId, string madeAs, string note, Func<string, Task<string?>>? suggest = null, IAgentLauncher? launcher = null)
+    public static async Task<Card?> Retitle(IFileStore files, string boardFolder, string cardId, string madeAs, string note, Func<string, Task<string?>>? suggest = null, IAgentLauncher? launcher = null)
     {
         try
         {
             var title = await (suggest ?? (n => Suggest(n, launcher: launcher)))(note);
             if (title is null || title == madeAs) return null;
-            var card = BoardStore.ReadCards(boardFolder).FirstOrDefault(c => c.Id == cardId);
+            var card = BoardStore.ReadCards(files, boardFolder).FirstOrDefault(c => c.Id == cardId);
             if (card is null || card.Title != madeAs) return null;
             var description = madeAs.EndsWith('…') ? null : madeAs + "\n\n" + card.Description.Trim();
-            return BoardStore.Update(boardFolder, cardId, title: title, description: description);
+            return BoardStore.Update(files, boardFolder, cardId, title: title, description: description);
         }
         catch (Exception) { return null; }
     }

@@ -19,7 +19,7 @@ namespace Darg.Desktop.ViewModels;
 public partial class BoardViewModel
 {
     BoardViews.View? _views;
-    BoardViews.View Views => Root._views ??= BoardViews.Load(_project.Id);
+    BoardViews.View Views => Root._views ??= BoardViews.Load(FileStore, _project.Id);
 
     /// <summary>This is the All board's row: it reads no folder; its lists are made from the rows'.</summary>
     public bool IsAll { get; }
@@ -70,7 +70,7 @@ public partial class BoardViewModel
         if (_parent is not null || !_made || !ShowingAll || _keepAll) return;
         ShowingAll = false;
         Views.All = false;
-        BoardViews.Save(_project.Id, Views);
+        BoardViews.Save(FileStore, _project.Id, Views);
         OnPropertyChanged(nameof(ShownRows));
         OnPropertyChanged(nameof(ActiveSplit));
     }
@@ -81,7 +81,7 @@ public partial class BoardViewModel
         if (on && _allRow is null) { _allRow = new BoardViewModel(this, all: true); _allRows.Add(_allRow); }
         ShowingAll = on;
         Views.All = on;
-        BoardViews.Save(_project.Id, Views);
+        BoardViews.Save(FileStore, _project.Id, Views);
         OnPropertyChanged(nameof(ShownRows));
         OnPropertyChanged(nameof(ActiveSplit));
         _notice = null;
@@ -93,7 +93,7 @@ public partial class BoardViewModel
 
     partial void OnSplitByStateChanged(bool value)
     {
-        if (KeyName is { } key && (value ? Views.Split.Add(key) : Views.Split.Remove(key))) BoardViews.Save(_project.Id, Views);
+        if (KeyName is { } key && (value ? Views.Split.Add(key) : Views.Split.Remove(key))) BoardViews.Save(FileStore, _project.Id, Views);
         foreach (var l in Lists) l.Regroup();
         Root.OnPropertyChanged(nameof(ActiveSplit));
     }
@@ -185,7 +185,7 @@ public partial class BoardViewModel
     {
         var root = Root;
         if (_project.Boards is { } boards && InboxName is { } inbox)
-            return await StoryBoards.Place(boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, CategorySuggest, ArchivedNow(), root.Launcher);
+            return await StoryBoards.Place(FileStore, boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, CategorySuggest, ArchivedNow(), root.Launcher);
         return null;
     }
 

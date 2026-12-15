@@ -1,4 +1,4 @@
-﻿using Avalonia.Threading;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
 
@@ -144,7 +144,7 @@ public partial class BoardViewModel
             if (index.GetValueOrDefault(id) is not { } had) continue; // not on any board read: not counted as open anyway
             if (!root._blockBoards.TryGetValue(had.Board, out var board)) { stale.Add(had.Board); continue; }
             root.FreshRechecks++;
-            if (CardIndex.Recheck(had, board.Columns) is not { } now) { stale.Add(had.Board); continue; }
+            if (CardIndex.Recheck(FileStore, had, board.Columns) is not { } now) { stale.Add(had.Board); continue; }
             if (now.Column == had.Column && now.Card.Status == had.Card.Status
                 && now.Card.BlockedBy.SequenceEqual(had.Card.BlockedBy, StringComparer.OrdinalIgnoreCase)) continue;
             root._blockBoards[had.Board] = board with { Cards = board.Cards.Select(c => ReferenceEquals(c, had) ? now : c).ToList() };
@@ -260,6 +260,6 @@ public partial class CardEditor
     {
         var ids = Blockers.ParseIds(BlockedByText);
         if (ids.SequenceEqual(before, StringComparer.OrdinalIgnoreCase)) return;
-        BoardStore.SetBlockedBy(folder, cardId, ids);
+        BoardStore.SetBlockedBy(_board.FileStore, folder, cardId, ids);
     }
 }

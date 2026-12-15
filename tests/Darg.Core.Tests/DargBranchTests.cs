@@ -280,7 +280,7 @@ public sealed class DargBranchTests : IDisposable
             .ToDictionary(f => Path.GetRelativePath(folder, f).Replace('\\', '/'), File.ReadAllBytes);
 
     static string Cards(string board) =>
-        string.Join("\n", BoardStore.Load(board).AllCards.OrderBy(c => c.Id).Select(c => $"{c.Id} {c.Title} {c.Status} {c.Description.Trim()}"));
+        string.Join("\n", BoardStore.Load(DiskFileStore.Instance, board).AllCards.OrderBy(c => c.Id).Select(c => $"{c.Id} {c.Title} {c.Status} {c.Description.Trim()}"));
 
     static ProjectConfig Proj(string instance) => InstanceConfig.Load(instance).Projects.Single();
 
@@ -292,7 +292,7 @@ public sealed class DargBranchTests : IDisposable
         var noteFiles = Snapshot(notes);
         var cardsBefore = Cards(Path.Combine(boards, "Main"));
         var notesBefore = NoteStore.List(notes, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(n => n.Text).ToList();
-        Assert.Equal(2, BoardStore.Load(Path.Combine(boards, "Main")).AllCards.Count());
+        Assert.Equal(2, BoardStore.Load(DiskFileStore.Instance, Path.Combine(boards, "Main")).AllCards.Count());
         Assert.Single(notesBefore);
 
         var result = DargBranch.AttachProject(instance, "proj", machine: Pc);
@@ -399,7 +399,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.True(again.Ok, again.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
         Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(Proj(instance).NotesFolder()!));
-        Assert.Equal(2, BoardStore.Load(Path.Combine(repo, ".darg", "tasks", "Main")).AllCards.Count());
+        Assert.Equal(2, BoardStore.Load(DiskFileStore.Instance, Path.Combine(repo, ".darg", "tasks", "Main")).AllCards.Count());
         Assert.False(Directory.Exists(boards));
         Assert.True(Directory.Exists(notes + DargBranch.MovedMark));
     }
@@ -429,7 +429,7 @@ public sealed class DargBranchTests : IDisposable
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
-        Assert.Equal(2, BoardStore.Load(Path.Combine(repo, ".darg", "tasks", "Main")).AllCards.Count());
+        Assert.Equal(2, BoardStore.Load(DiskFileStore.Instance, Path.Combine(repo, ".darg", "tasks", "Main")).AllCards.Count());
         Assert.True(Directory.Exists(boards + DargBranch.MovedMark));
     }
 

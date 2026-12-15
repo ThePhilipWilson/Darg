@@ -628,7 +628,7 @@ public partial class MainViewModel
         if (!decision.Valid || decision.Options.Count > 4) throw new ApiError("A decision needs a question and two to four options, each a line like: Label (recommended) → done: what it means.");
         decision = decision with { Context = a.Get("context") ?? "", AskedBy = $"Fettle, {DateTime.Now:yyyy-MM-dd HH:mm}" };
         if (p.Board.Folder is null) throw new ApiError($"{p.Name}'s board isn't loaded.");
-        try { decision.WriteTo(Path.GetFullPath(Path.Combine(card.Board.Folder!, "items", card.Card.File))); }
+        try { decision.WriteTo(Files, Path.GetFullPath(Path.Combine(card.Board.Folder!, "items", card.Card.File))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't write the decision into {id}: {e.Message}"); }
         if (card.Board.MoveToAttention(id) is { } error) throw new ApiError(error);
         return $"Moved {id} to For Human Attention, asking: {decision.Question}";
@@ -663,7 +663,7 @@ public partial class MainViewModel
             try { added = await p.CardMaking.Add(p.Config.Boards!, boardName, a.Get("column"), title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
             catch (ArgumentException e) { throw new ApiError(e.Message); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't make the card: {e.Message}"); }
-            var at = CardIndex.Find(p.Config.Boards, added.Id)!;
+            var at = CardIndex.Find(Files, p.Config.Boards, added.Id)!;
             p.Board.ReloadAll();
             return Json(new JsonObject
             {
@@ -695,9 +695,9 @@ public partial class MainViewModel
     static string BoardsLayout(ApiArgs a, CardsContext p)
     {
         var boards = new JsonArray();
-        var all = CardIndex.Read(p.Boards);
+        var all = CardIndex.Read(p.Files, p.Boards);
         var index = Blockers.Index(all);
-        foreach (var b in BoardLayouts.Read(p.Boards, DefaultBoard.Load(p.Id)))
+        foreach (var b in BoardLayouts.Read(p.Files, p.Boards, DefaultBoard.Load(p.Files, p.Id)))
             boards.Add(new JsonObject
             {
                 ["name"] = b.Name, ["inbox"] = b.Inbox,
@@ -727,7 +727,7 @@ public partial class MainViewModel
         if (p.Config.Boards is null || p.Board is null) throw new ApiError($"{p.Name} has no boards.");
         var id = a.Need("card");
         (string Board, string List) to;
-        try { to = BoardLayouts.Move(p.Config.Boards, id, a.Need("column"), a.Get("before")); }
+        try { to = BoardLayouts.Move(Files, p.Config.Boards, id, a.Need("column"), a.Get("before")); }
         catch (ArgumentException e) { throw new ApiError(e.Message); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't move {id}: {e.Message}"); }
         p.Board.ReloadAll(); // the board on screen shows it in the next pass (off the UI thread, WOR-0227), not when the watcher's debounce runs

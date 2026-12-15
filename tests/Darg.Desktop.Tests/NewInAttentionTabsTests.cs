@@ -12,7 +12,7 @@ public class NewInAttentionTabsTests
     public async Task A_card_landing_in_attention_flags_its_board_and_project_until_the_board_is_viewed()
     {
         using var app = DargApp.Make();
-        BoardStore.CreateBoard(app.Boards, "Side", DargApp.Columns, "S");
+        BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Side", DargApp.Columns, "S");
         var card = app.Card("Needs a call", "In Progress");
         var other = app.Card("Another call", "In Progress");
         await app.Start();
