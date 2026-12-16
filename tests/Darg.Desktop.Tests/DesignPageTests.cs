@@ -179,6 +179,10 @@ public class DesignPageTests
         var second = app.Card("Pairing", "QA Ready");
         var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
         var file = Path.Combine(design, "phone.md");
+        // The plan is named relative to the repo holding it (the nearest folder above with a .git). The sandbox's docs
+        // folder sits beside its repo, not in it, so it once found the checkout the sandbox was under; now the sandbox is
+        // under LocalAppData with no repo above, so give the docs folder's parent one of its own (WOR-0542).
+        DargApp.Git(Path.GetDirectoryName(app.Docs)!, "init", "-q");
         File.WriteAllText(file, FeaturePlan(first.Id));
         // the second made card too, so the plan holds both
         File.WriteAllText(file, File.ReadAllText(file).Replace("### Pairing in the app", $"### {second.Id}: Pairing in the app"));
