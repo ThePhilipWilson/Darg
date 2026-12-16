@@ -2970,6 +2970,44 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         Say(what.Length == 0 ? "✗ That was a mistake: log it" : $"✗ That was a mistake: {what}", Wrap is null ? sent : Wrap(sent));
     }
 
+    /// <summary>WOR-0503: the few sentences "Catch me up" wrote, shown above the transcript; never added to <see cref="Items"/>.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCatchUp))] public partial string? CatchUpText { get; set; }
+    public bool HasCatchUp => !string.IsNullOrEmpty(CatchUpText);
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CatchUpCommand))] public partial bool CatchingUp { get; set; }
+
+    /// <summary>Catch me up: a short plain-language summary of its recent turns, commits and open questions. Reads a copy
+    /// of the transcript's words, asks Haiku off the UI thread (a deterministic line when it can't), and leaves the
+    /// transcript and the saved record as they were.</summary>
+    [RelayCommand(CanExecute = nameof(CanCatchUp))]
+    async Task CatchUp()
+    {
+        CatchingUp = true;
+        CatchUpText = "Catching you up…";
+        try
+        {
+            var entries = Items.Select(CatchUpEntryOf).OfType<CatchUpEntry>().ToList();
+            var asks = PendingAsks.OfType<QuestionItem>().SelectMany(q => q.Questions.Select(g => g.Question))
+                .Concat(PendingAsks.OfType<PermissionItem>().Select(p => $"may it use {p.Tool}: {p.Summary}")).ToList();
+            var state = StateLine;
+            var launcher = Launcher;
+            CatchUpText = await Task.Run(() => Darg.Core.Agents.CatchUp.Make(entries, asks, state, launcher: launcher));
+        }
+        finally { CatchingUp = false; }
+    }
+    bool CanCatchUp() => !CatchingUp;
+
+    static CatchUpEntry? CatchUpEntryOf(TranscriptItem i) => i switch
+    {
+        UserItem u => new(Darg.Core.Agents.CatchUp.You, u.Words),
+        TextItem t => new(Darg.Core.Agents.CatchUp.Agent, t.Text),
+        ToolItem s => new(Darg.Core.Agents.CatchUp.Step, $"{s.Name}: {s.Summary}"),
+        NoteItem n => new(Darg.Core.Agents.CatchUp.Note, n.Text),
+        _ => null,
+    };
+
+    [RelayCommand]
+    void DismissCatchUp() => CatchUpText = null;
+
     [RelayCommand]
     void Stop() => _session?.Interrupt();
 

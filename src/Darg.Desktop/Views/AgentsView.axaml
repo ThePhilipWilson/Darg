@@ -224,6 +224,8 @@
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Close" Command="{Binding CloseCommand}" IsEnabled="{Binding Open}" Margin="6,0,0,0"
                   ToolTip.Tip="End this agent's Claude session. The agent stays listed; send it a message to carry on." AutomationProperties.Name="Close session"/>
+          <Button DockPanel.Dock="Right" Content="Catch me up" Command="{Binding CatchUpCommand}" Margin="6,0,0,0"
+                  ToolTip.Tip="A few sentences on what this agent has done lately, its commits and anything it waits on you for. The transcript is left as it is." AutomationProperties.Name="Catch me up"/>
           <Button DockPanel.Dock="Right" Content="Stop" Command="{Binding StopCommand}" IsEnabled="{Binding Working}"
                   ToolTip.Tip="Stop the turn in progress; the session stays open"/>
           <!-- change the session as it runs: from its next turn (a saved agent starts with these when it resumes) -->
@@ -256,6 +258,14 @@
           </DockPanel>
         </DockPanel>
         <TextBlock Classes="dim small mono" Text="{Binding Cwd}" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding Cwd}"/>
+        <!-- WOR-0503: what Catch me up wrote; kept out of the transcript -->
+        <Border IsVisible="{Binding HasCatchUp}" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="10,6">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="✕" Padding="6,1" MinHeight="0" Background="Transparent" VerticalAlignment="Top"
+                    Command="{Binding DismissCatchUpCommand}" AutomationProperties.Name="Dismiss catch up"/>
+            <TextBlock x:Name="CatchUpBox" Text="{Binding CatchUpText}" TextWrapping="Wrap" AutomationProperties.Name="Catch up"/>
+          </DockPanel>
+        </Border>
         </StackPanel>
       </Border>
 
