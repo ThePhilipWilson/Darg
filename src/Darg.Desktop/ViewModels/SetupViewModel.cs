@@ -96,7 +96,7 @@ public partial class SetupViewModel : ObservableObject
         {
             var target = CloneLocation.Target(parent, repo.Name);
             row.Status = $"Cloning {repo.Name} into {target.Replace('\\', '/')}… ({i + 1} of {todo.Count})";
-            var error = await Task.Run(() => GitHub.Clone(repo.Remote!, target, listed.Account, CloneWait, _main.Files));
+            var error = await Task.Run(() => GitHub.Clone(repo.Remote!, target, listed.Account, CloneWait, _main.Files, Services.Hub));
             if (error is not null) { failed = $"Couldn't clone {repo.Name} as {tried}: {error}"; break; }
             cloned.Add(target.Replace('\\', '/'));
         }
@@ -149,7 +149,7 @@ public partial class SetupViewModel : ObservableObject
         }
         try
         {
-            var detected = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(), InstanceConfig.Folder(env: Services.Environment));
+            var detected = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(Services.Hub), InstanceConfig.Folder(env: Services.Environment), Services.Hub);
             if (detected.Existing is { } same)
             {
                 Selected = Projects[existing.IndexOf(same)];
@@ -312,7 +312,8 @@ public partial class ProjectSetup : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCloneNote))] public partial string CloneNote { get; set; } = "";
     public bool HasCloneNote => CloneNote.Length > 0;
     /// <summary>The gh accounts this machine is logged in to, as a hint under the box.</summary>
-    public string AccountsHint { get; } = GitHub.Accounts() is { Count: > 0 } a ? "Logged in to gh: " + string.Join(", ", a) : "gh isn't logged in to any account.";
+    public string AccountsHint { get; }
+    string HintFor(IHubCli hub) => GitHub.Accounts(hub) is { Count: > 0 } a ? "Logged in to gh: " + string.Join(", ", a) : "gh isn't logged in to any account.";
     public ObservableCollection<FeatureTick> Features { get; } = [];
     public IReadOnlyList<SwatchChoice> Swatches { get; }
     public IBrush Brush => Avalonia.Media.Color.TryParse(Color, out var c) ? new SolidColorBrush(c) : Brushes.Gray;
@@ -338,6 +339,7 @@ public partial class ProjectSetup : ObservableObject
     public ProjectSetup(SetupViewModel setup, ProjectConfig p)
     {
         _setup = setup;
+        AccountsHint = HintFor(setup.Services.Hub);
         _id = p.Id;
         Name = p.Name; Color = p.Color; Boards = p.Boards ?? ""; Notes = p.Notes ?? ""; Docs = p.Docs ?? "";
         ReposText = string.Join(Environment.NewLine, p.Repos);
@@ -399,7 +401,7 @@ public partial class ProjectSetup : ObservableObject
         var shown = target.Replace('\\', '/');
         var account = GitHubAccount.Trim().Length > 0 ? GitHubAccount.Trim() : null;
         CloneNote = $"Cloning {row.Repo.Folder} into {shown}…";
-        var error = await Task.Run(() => GitHub.Clone(url, target, account, SetupViewModel.CloneWait, _setup.Main.Files));
+        var error = await Task.Run(() => GitHub.Clone(url, target, account, SetupViewModel.CloneWait, _setup.Main.Files, _setup.Services.Hub));
         if (error is not null)
         {
             CloneNote = "";

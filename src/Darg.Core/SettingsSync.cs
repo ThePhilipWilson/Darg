@@ -23,7 +23,7 @@ public static class SettingsSync
 
     /// <summary>The round asked for an instance whose settings repo is connected; null when it isn't (no connection kept,
     /// or <c>synced/</c> isn't a clone).</summary>
-    public static SyncRequest? Request(string instanceFolder, MachineMark machine)
+    public static SyncRequest? Request(string instanceFolder, IHubCli hub, MachineMark machine)
     {
         var folder = SyncedFolder.Path(instanceFolder);
         if (SettingsRepo.Read(instanceFolder) is not { } c || !DiskProjectData.IsSynced(folder)) return null;
@@ -35,12 +35,12 @@ public static class SettingsSync
             CardTravel.Git(folder, "config", "user.name", "Darg");
             CardTravel.Git(folder, "config", "user.email", "darg@localhost");
         }
-        return new SyncRequest(folder, machine, branch, "origin", c.Account) { Describe = changes => Message(folder, changes) };
+        return new SyncRequest(folder, machine, hub, branch, "origin", c.Account) { Describe = changes => Message(folder, changes) };
     }
 
     /// <summary>One round for the instance's settings repo; off, saying so, when it isn't connected.</summary>
-    public static SyncResult Round(string instanceFolder, MachineMark machine) =>
-        Request(instanceFolder, machine) is { } r ? SyncRound.Run(r) : new SyncResult(SyncState.Off("the settings repo isn't connected"), null, [], [], false);
+    public static SyncResult Round(string instanceFolder, IHubCli hub, MachineMark machine) =>
+        Request(instanceFolder, hub, machine) is { } r ? SyncRound.Run(r) : new SyncResult(SyncState.Off("the settings repo isn't connected"), null, [], [], false);
 
     /// <summary>A commit message for these changes in <c>synced/</c> (git's status letter and the path relative to it): what
     /// changed, named by what it is to the person and counted, never a file's or a flow's own name, so nothing from the

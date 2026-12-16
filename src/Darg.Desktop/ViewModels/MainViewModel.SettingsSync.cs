@@ -26,7 +26,7 @@ public partial class MainViewModel
         Sync.Started += t => { if (t.Key == SettingsSync.Key) { SettingsSyncRunning = true; SettingsSyncChanged?.Invoke(); } };
         Sync.Ended += (t, r) => { if (t.Key == SettingsSync.Key) { SettingsSyncState = r.State; SettingsSyncChanged?.Invoke(); } };
         Sync.Stopped += t => { if (t.Key == SettingsSync.Key) { SettingsSyncRunning = false; SettingsSyncChanged?.Invoke(); } };
-        Sync.Add(new AutoSync.Target(SettingsSync.Key, SyncedFolder.Path(instance), "main", () => (SettingsSync.Round(instance, machine: Services.Machine), ""))
+        Sync.Add(new AutoSync.Target(SettingsSync.Key, SyncedFolder.Path(instance), "main", () => (SettingsSync.Round(instance, Services.Hub, machine: Services.Machine), ""))
         {
             QuietFor = SettingsSync.Quiet,
             OpensItself = true, // pulled just below when connected; else nothing to pull, and no project waits its turn behind it

@@ -43,24 +43,24 @@ public static class GitHubDetail
         }}}
         """;
 
-    public static HubDetail Pull(HubRepo repo, string? account, int number)
+    public static HubDetail Pull(HubRepo repo, string? account, int number, IHubCli cli)
     {
-        if (GitHub.Gh.For(account) is not { } gh) return NoLogin(account);
+        if (GitHub.Gh.For(account, cli) is not { } gh) return NoLogin(account);
         var pr = gh.Graph(PullQuery, ("owner", repo.Owner), ("name", repo.Name), ("number", number))?["repository"]?["pullRequest"];
         return pr is null ? Failed($"#{number}", gh.Error) : ParsePull(pr);
     }
 
-    public static HubDetail Issue(HubRepo repo, string? account, int number)
+    public static HubDetail Issue(HubRepo repo, string? account, int number, IHubCli cli)
     {
-        if (GitHub.Gh.For(account) is not { } gh) return NoLogin(account);
+        if (GitHub.Gh.For(account, cli) is not { } gh) return NoLogin(account);
         var issue = gh.Graph(IssueQuery, ("owner", repo.Owner), ("name", repo.Name), ("number", number))?["repository"]?["issue"];
         return issue is null ? Failed($"#{number}", gh.Error) : ParseIssue(issue);
     }
 
     /// <summary>A run's jobs and steps; for each failed job, GitHub's annotations and its log's telling lines.</summary>
-    public static HubDetail Run(HubRepo repo, string? account, HubRun run)
+    public static HubDetail Run(HubRepo repo, string? account, HubRun run, IHubCli cli)
     {
-        if (GitHub.Gh.For(account) is not { } gh) return NoLogin(account);
+        if (GitHub.Gh.For(account, cli) is not { } gh) return NoLogin(account);
         var jobs = gh.Get($"repos/{repo.Owner}/{repo.Name}/actions/runs/{run.Id}/jobs?per_page=50")?["jobs"] as JsonArray;
         if (jobs is null) return Failed(run.Title, gh.Error);
         return ParseRun(run, jobs, id => (
@@ -68,9 +68,9 @@ public static class GitHubDetail
             gh.Text($"repos/{repo.Owner}/{repo.Name}/actions/jobs/{id}/logs")));
     }
 
-    public static HubDetail Commit(HubRepo repo, string? account, string sha)
+    public static HubDetail Commit(HubRepo repo, string? account, string sha, IHubCli cli)
     {
-        if (GitHub.Gh.For(account) is not { } gh) return NoLogin(account);
+        if (GitHub.Gh.For(account, cli) is not { } gh) return NoLogin(account);
         var c = gh.Get($"repos/{repo.Owner}/{repo.Name}/commits/{sha}");
         if (c is null) return Failed(sha, gh.Error);
         var checks = gh.Get($"repos/{repo.Owner}/{repo.Name}/commits/{sha}/check-runs?per_page=50", quiet: true)?["check_runs"] as JsonArray;

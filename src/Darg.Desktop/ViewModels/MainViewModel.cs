@@ -1103,7 +1103,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine)); // WOR-0275: the footer's warning
             Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell, services, ui: ui);
             Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id, instanceFolder: Services.InstanceFolder), config.Name, shell, fileStore, ui: ui);
-            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id, instanceFolder: Services.InstanceFolder), shell, fileStore, ui: ui);
+            Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id, instanceFolder: Services.InstanceFolder), shell, fileStore, Services.Hub, ui: ui);
             // an agent that filed a report goes once its turn ends well: the report is what's kept of it
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
@@ -1144,7 +1144,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
-        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, ui) { CardMaking = CardMaking };
+        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, Services.Hub, ui) { CardMaking = CardMaking };
         if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config, home: Services.Home) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, ui);
         Home = new HomeViewModel(this);
         // every project opens to Home (Section's default), read in the background

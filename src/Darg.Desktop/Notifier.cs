@@ -66,7 +66,7 @@ public sealed class ToastClicks
 }
 
 /// <summary>The outside systems the desktop app is built on, made once at the root (Program, a test) and handed down.</summary>
-public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui, IFileStore Files, IDictationAudio Audio, IEnvironment Environment, IMachineReadings Readings)
+public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, IToasts Toasts, IUiThread Ui, IFileStore Files, IDictationAudio Audio, IEnvironment Environment, IMachineReadings Readings, IHubCli Hub)
 {
     /// <summary>The folders whose drives are looked at for a project (null: its working folder and its .darg), worked out on the
     /// pool, never the UI thread. A test gives a slow one (WOR-0339).</summary>

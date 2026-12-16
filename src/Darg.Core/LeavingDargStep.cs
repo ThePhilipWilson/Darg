@@ -68,7 +68,7 @@ public static class LeavingDargStep
     /// ended after <paramref name="wait"/> (<see cref="LeavingCheck.PushWait"/>). Nothing happens for a plain folder or a
     /// branch with no remote. A failed or slow push is an <see cref="LeavingDargPushed.Outcome"/>, never an exception. It holds
     /// the sync lock (<see cref="SyncLock"/>) while it commits, pushes and reads again, as an auto-sync round does.</summary>
-    public static LeavingDargPushed Push(string folder, string? account = null, TimeSpan? wait = null, Func<string, (bool Done, string Note)>? pushNow = null)
+    public static LeavingDargPushed Push(string folder, IHubCli hub, string? account = null, TimeSpan? wait = null, Func<string, (bool Done, string Note)>? pushNow = null)
     {
         if (!DiskProjectData.IsSynced(folder)) return new(false, ".darg isn't synced yet, so there is no branch to push.", Read(folder));
         if (pushNow is not null)
@@ -81,10 +81,10 @@ public static class LeavingDargStep
         using var held = SyncLock.Take(folder, PushLockWait);
         if (held is null)
             return new(false, ".darg is still being synced by another round of Darg's, so the check didn't push it; check again in a moment.", Read(folder));
-        return PushHeld(folder, account, wait);
+        return PushHeld(folder, hub, account, wait);
     }
 
-    static LeavingDargPushed PushHeld(string folder, string? account, TimeSpan? wait)
+    static LeavingDargPushed PushHeld(string folder, IHubCli hub, string? account, TimeSpan? wait)
     {
         var before = ReadHeld(folder);
         var branch = BranchOf(Repo.Status(folder, GitRunner.Default.Git));
@@ -100,7 +100,7 @@ public static class LeavingDargStep
             if (commit.Code != 0) return new(false, $"Couldn't commit .darg: {FirstLine(commit.Output)}", ReadHeld(folder), branch, to);
         }
         var commits = Repo.Unpushed(folder, branch, GitRunner.Default.Git) ?? before.Unpushed;
-        var reply = Repo.Push(folder, target.Remote, branch, target.Ref, account, wait ?? LeavingCheck.PushWait);
+        var reply = Repo.Push(folder, target.Remote, branch, target.Ref, account, wait ?? LeavingCheck.PushWait, hub);
         var outcome = LeavingCheck.Outcome(reply);
         var after = ReadHeld(folder);
         return outcome == LeavingCheck.PushOutcome.Pushed

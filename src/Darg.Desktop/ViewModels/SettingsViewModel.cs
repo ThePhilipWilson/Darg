@@ -132,7 +132,7 @@ public partial class SettingsViewModel : ObservableObject
         SyncState = SyncConnected ? Connected(now!) : "Not connected: settings stay on this machine.";
         if (SyncConnected) return;
         // the accounts gh knows, read off the UI thread (gh auth status)
-        Task.Run(() => GitHub.Accounts()).ContinueWith(t => _main.Ui.Post(() =>
+        Task.Run(() => GitHub.Accounts(Services.Hub)).ContinueWith(t => _main.Ui.Post(() =>
         {
             if (t.IsFaulted) return;
             foreach (var a in t.Result.Where(a => !SyncAccounts.Contains(a))) SyncAccounts.Add(a);
@@ -149,7 +149,7 @@ public partial class SettingsViewModel : ObservableObject
         var (instance, account, repo) = (InstanceConfig.Folder(env: Services.Environment), SyncAccount, SyncRepo);
         try
         {
-            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo, GitRunner.Default.Git, machine: Services.Machine));
+            var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo, GitRunner.Default.Git, Services.Hub, machine: Services.Machine));
             SyncConnected = SettingsRepo.IsConnected(instance);
             SyncState = result.Message;
             _connectSaid = SyncConnected ? result.Message : null;

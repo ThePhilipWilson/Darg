@@ -7,7 +7,7 @@ namespace Darg.Core.Tests;
 /// a local path, which GitHub knows nothing of, so the repo is marked private as the person's override does.</summary>
 public sealed class DargSyncTests : SyncTestBase
 {
-    static DargSyncResult Round(TwoMachines.Side s) => DargSync.Round(DiskFileStore.Instance, s.Repo, markedPrivate: true, machine: s.Mark);
+    static DargSyncResult Round(TwoMachines.Side s) => DargSync.Round(DiskFileStore.Instance, Darg.Core.Git.Adapters.HubClis.Real, s.Repo, markedPrivate: true, machine: s.Mark);
 
     string Main(TwoMachines.Side s) => s.Git("-C", s.Repo, "rev-parse", "HEAD").Trim() + "|"
         + TwoMachines.Git(s.Repo, "status", "--porcelain").Trim();
@@ -203,7 +203,7 @@ public sealed class DargSyncTests : SyncTestBase
     public void A_repo_whose_visibility_cant_be_read_commits_only()
     {
         Pc.Write(Card1, "x");
-        var r = DargSync.Round(DiskFileStore.Instance, Pc.Repo, machine: Pc.Mark);
+        var r = DargSync.Round(DiskFileStore.Instance, Darg.Core.Git.Adapters.HubClis.Real, Pc.Repo, machine: Pc.Mark);
         Assert.Equal(SyncKind.NoRemote, r.State.Kind);
         Assert.False(r.Pushed);
         Assert.Contains("committed here only", r.Note);

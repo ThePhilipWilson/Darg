@@ -174,11 +174,13 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     readonly IUiThread _ui;
 
-    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null)
+    readonly IHubCli _hub;
+
+    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IHubCli hub, IFileWatch? watch = null, IUiThread? ui = null)
     {
 
         _ui = ui ?? UiThreads.Real;
-        Folder = folder; _fileStore = fileStore;
+        Folder = folder; _fileStore = fileStore; _hub = hub;
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
         try
@@ -357,7 +359,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(sha) || Selected is not { } s) return;
         var repo = s.Report.Repo;
         if (repo.Length == 0 || !Directory.Exists(repo)) { Status = $"The report doesn't say which repo {sha} is in."; return; }
-        if (GitHub.RepoOf(repo) is not { } gh) { Status = $"{repo} isn't on GitHub; {sha} is in its history."; return; }
+        if (GitHub.RepoOf(repo, _hub) is not { } gh) { Status = $"{repo} isn't on GitHub; {sha} is in its history."; return; }
         Open($"https://github.com/{gh.Owner}/{gh.Name}/commit/{sha}");
     }
 

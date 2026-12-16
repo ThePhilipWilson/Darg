@@ -57,6 +57,8 @@ Instances cannot see each other, by design: the work PC and home PC each run the
 | `DARG_TEST_TICKET` | Set by `tools/test.ps1` to the number of its place in the queue for a slot (first come, first served), so `tools/perf/slot-sim.ps1` can check runs start in that order. Don't set by hand. |
 | `DARG_TEST_SHARDS` | How many processes `tools/test.ps1` splits the whole integration suite across, each with its share of the test classes (default 2; `1` runs it as one). A `-Filter` run is always one. |
 | `DARG_TEST_PROFILE` | `1` makes each integration test's `profile.json` also count every git process it, its fixtures and the app started, by command (git's own trace files, written into the test's folder); read them with `python tools/perf/test-profile.py --waits` ([test-suite-cost.md](test-suite-cost.md)). |
+| `DARG_TEST_ROOT` | A folder (a RAM disk, say) where the integration tests' sandbox and throwaway repos go instead of the repo's own drive; read by `Sandbox` before it clears inherited `DARG_` variables. |
+| `DARG_TEST_WAIT_SCALE` | How much longer than written the integration tests' waits run (1 to 20), set by `tools/test.ps1` from how many other runs are going (WOR-0474). Don't set by hand. |
 | `DARG_TEST_SHARD` | Set by `tools/test.ps1` on each of those processes (`1`, `2`…) so its sandbox gets a folder of its own. Don't set by hand. |
 | `DARG_TEST_WMI_FAILS` | A test sets it to a number: the first that many of `tools/test.ps1`'s machine-load readings throw, to check the run retries them. Don't set by hand. |
 | `DARG_TEST_DISK_PROBE` | Seconds `tools/test.ps1`'s disk wait spends timing small file writes on the repo's drive (default 2; WOR-0472). |

@@ -67,7 +67,7 @@ public partial class MainViewModel
                 CardIndex.Find(Files, config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
             var state = LeavingRun.Read(config, i.Agents, cardWork);
             if (!push) return new LeavingProjectRun(i.Project, LeavingCheck.Check(state), []);
-            var result = LeavingCheck.Push(state, config.GitHub);
+            var result = LeavingCheck.Push(state, config.GitHub, Services.Hub);
             return new LeavingProjectRun(i.Project, result.Findings, result.Pushed);
         }).ToList());
     }

@@ -16,7 +16,7 @@ public enum HubTab { Overview, Actions, Pulls, Issues, Commits, Branches, Releas
 /// diff, a release's notes and assets. Overview lists what's worth a look across them, each opening in its
 /// own tab, and says why the default branch is failing if it is. GitLab repos fill
 /// the tabs they have. Issues, pull requests and failed runs can become cards.</summary>
-public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IUiThread? ui = null) : ObservableObject, IDisposable
+public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IHubCli cli, IUiThread? ui = null) : ObservableObject, IDisposable
 {
     readonly IUiThread _ui = ui ?? UiThreads.Real;
     bool _loaded;
@@ -79,7 +79,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         Status = "Asking GitHub…";
         var repos = project.Repos.Where(Directory.Exists).ToList();
         var account = project.GitHub;
-        var found = await Off(() => repos.Select(r => GitHub.Load(r, account)).ToList());
+        var found = await Off(() => repos.Select(r => GitHub.Load(r, account, cli)).ToList());
         if (found is null) return; // closed meanwhile
         var was = Repo?.Name;
         var tab = TabIndex;
@@ -212,21 +212,21 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (_details.TryGetValue(key, out var kept)) return kept;
         var account = project.GitHub;
         var hub = repo.Repo;
-        var detail = await Off(() => Read(hub, account, target));
+        var detail = await Off(() => Read(hub, account, target, cli));
         if (detail is null) return null;
         if (detail.Error.Length == 0) _details[key] = detail;
         return detail;
     }
 
-    static HubDetail Read(HubRepo repo, string? account, HubRow row) => row.Item switch
+    static HubDetail Read(HubRepo repo, string? account, HubRow row, IHubCli cli) => row.Item switch
     {
         HubItem i when repo.IsGitLab => GitHubDetail.Plain(i),
-        HubItem i when row.Kind == HubKind.Pull => GitHubDetail.Pull(repo, account, i.Number),
-        HubItem i => GitHubDetail.Issue(repo, account, i.Number),
+        HubItem i when row.Kind == HubKind.Pull => GitHubDetail.Pull(repo, account, i.Number, cli),
+        HubItem i => GitHubDetail.Issue(repo, account, i.Number, cli),
         HubRun r when repo.IsGitLab => new HubDetail(r.Name, $"{r.Branch} · {r.State}", r.Url, []),
-        HubRun r => GitHubDetail.Run(repo, account, r),
-        HubCommit c => GitHubDetail.Commit(repo, account, c.Sha),
-        HubBranch { Tip: { } t } => GitHubDetail.Commit(repo, account, t.Sha),
+        HubRun r => GitHubDetail.Run(repo, account, r, cli),
+        HubCommit c => GitHubDetail.Commit(repo, account, c.Sha, cli),
+        HubBranch { Tip: { } t } => GitHubDetail.Commit(repo, account, t.Sha, cli),
         HubRelease r => GitHubDetail.Release(r),
         _ => new HubDetail(row.Title, row.Meta, "", []),
     };
@@ -284,7 +284,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (Selected is not { Kind: HubKind.Notice, Item: HubNotice n } row || Repo is null) return;
         var account = project.GitHub;
         var id = n.Id;
-        var answer = await Off(() => new[] { GitHub.MarkRead(account, id) });
+        var answer = await Off(() => new[] { GitHub.MarkRead(account, id, cli) });
         if (answer is null) return; // closed meanwhile
         if (answer[0] is { } error) { Status = error; return; }
         Repo.MarkRead(n.Id);

@@ -96,14 +96,10 @@ public static class GitHub
         return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
     }
 
-    /// <summary>The program-running seam every call here goes through: the one given, else the real one.</summary>
-    /// <summary>The real gh: the one place Core names its adapter, for callers that are not handed another.</summary>
-    public static readonly IHubCli DefaultCli = HubClis.Real;
-    static IHubCli Of(IHubCli? cli) => cli ?? DefaultCli;
 
-    public static (string Owner, string Name)? RepoOf(string repoPath, IHubCli? cli = null)
+    public static (string Owner, string Name)? RepoOf(string repoPath, IHubCli cli)
     {
-        var (code, output) = Run(Of(cli), repoPath, null, "git", "remote", "get-url", "origin");
+        var (code, output) = Run(cli, repoPath, null, "git", "remote", "get-url", "origin");
         return code == 0 ? ParseRemote(output) : null;
     }
 
@@ -120,9 +116,8 @@ public static class GitHub
         }}
         """;
 
-    public static HubRepo Load(string repoPath, string? account, IHubCli? cli = null)
+    public static HubRepo Load(string repoPath, string? account, IHubCli cli)
     {
-        cli = Of(cli);
         var repo = RepoOf(repoPath, cli);
         if (repo is null)
         {
@@ -220,7 +215,7 @@ public static class GitHub
             ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : DateTime.MinValue;
 
     /// <summary>Mark a notification thread read. Null when it worked, else what gh said.</summary>
-    public static string? MarkRead(string? account, string threadId, IHubCli? cli = null)
+    public static string? MarkRead(string? account, string threadId, IHubCli cli)
     {
         if (Gh.For(account, cli) is not { } gh) return $"gh has no login for {account}.";
         gh.Call("api", "-X", "PATCH", $"notifications/threads/{threadId}");
@@ -231,11 +226,11 @@ public static class GitHub
     /// with no account named or no login for it.</summary>
     /// <summary>The account's gh token, kept once read. A read that found none isn't kept (WOR-0338): a <c>gh auth token</c>
     /// that failed once on a loaded machine read as "no login" until Darg restarted.</summary>
-    internal static string? Token(string? account, IHubCli? cli = null, TimeProvider? clock = null)
+    internal static string? Token(string? account, IHubCli cli, TimeProvider? clock = null)
     {
         if (account is not { Length: > 0 }) return null;
         if (Tokens.TryGetValue(account, out var kept)) return kept;
-        return TokenFor(account, Of(cli), clock ?? TimeProvider.System) is { } token ? Tokens[account] = token : null;
+        return TokenFor(account, cli, clock ?? TimeProvider.System) is { } token ? Tokens[account] = token : null;
     }
 
     static string? TokenFor(string account, IHubCli cli, TimeProvider clock)
@@ -279,10 +274,10 @@ public static class GitHub
     /// (<see cref="Repo.Clone"/>, which signs in the same way). Refused before anything runs for a target that is there and not
     /// empty; a failed clone leaves nothing behind. Blocking: call it off the UI thread. Null when it cloned, else what went
     /// wrong in gh's own words (the caller says which account it tried).</summary>
-    public static string? Clone(string url, string target, string? account, TimeSpan wait, IFileStore files, IHubCli? cli = null)
+    public static string? Clone(string url, string target, string? account, TimeSpan wait, IFileStore files, IHubCli cli)
     {
         if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
-        if (ParseRemote(url) is not { } repo) return Repo.Clone(url, target, account, wait);
+        if (ParseRemote(url) is not { } repo) return Repo.Clone(url, target, account, wait, cli);
         string? token = null;
         if (account is { Length: > 0 } && (token = Token(account, cli)) is null) return $"gh has no login for {account}, so nothing was cloned as it.";
         target = Path.GetFullPath(target).TrimEnd('\\', '/');
@@ -291,7 +286,7 @@ public static class GitHub
         var existed = files.DirectoryExists(target) || files.Exists(target);
         if (files.Exists(target) || (files.DirectoryExists(target) && !files.IsEmpty(target)))
             return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
-        var (code, output) = RunWait(Of(cli), wait, parent, token, "gh", "repo", "clone", $"{repo.Owner}/{repo.Name}", target);
+        var (code, output) = RunWait(cli, wait, parent, token, "gh", "repo", "clone", $"{repo.Owner}/{repo.Name}", target);
         if (code == 0 && Repo.IsGit(target)) return null;
         if (!existed) Repo.DeleteAll(target);
         var said = string.Join(Environment.NewLine, output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
@@ -303,9 +298,9 @@ public static class GitHub
     }
 
     /// <summary>The gh accounts this machine is logged in to (for Setup's choices).</summary>
-    public static List<string> Accounts(IHubCli? cli = null)
+    public static List<string> Accounts(IHubCli cli)
     {
-        var (_, output) = Run(Of(cli), null, null, "gh", "auth", "status");
+        var (_, output) = Run(cli, null, null, "gh", "auth", "status");
         return Regex.Matches(output, @"account (\S+)").Select(m => m.Groups[1].Value).Distinct().ToList();
     }
 
@@ -319,9 +314,8 @@ public static class GitHub
         Gh(string? token, string? account, IHubCli cli) { _token = token; _account = account; _cli = cli; }
 
         /// <summary>Null when the account is named but gh has no login for it.</summary>
-        public static Gh? For(string? account, IHubCli? cli = null)
+        public static Gh? For(string? account, IHubCli cli)
         {
-            cli = Of(cli);
             var token = Token(account, cli);
             return account is { Length: > 0 } && token is null ? null : new Gh(token, account, cli);
         }
@@ -379,9 +373,8 @@ public static class GitHub
     /// An Unknown is tried again after each of <see cref="VisibilityRetries"/> and never kept (WOR-0338): a gh that failed once,
     /// slow to start or out of memory on a loaded machine, answered Unknown, and keeping that for 10 minutes stopped every
     /// round's push for 10 minutes (and failed every sync test after it in that process).</summary>
-    public static RepoVisibility Visibility(string owner, string name, string? account, DateTime? now = null, IHubCli? cli = null, TimeProvider? clock = null)
+    public static RepoVisibility Visibility(string owner, string name, string? account, IHubCli cli, DateTime? now = null, TimeProvider? clock = null)
     {
-        cli = Of(cli);
         clock ??= TimeProvider.System;
         var at = now ?? clock.GetUtcNow().UtcDateTime;
         var key = $"{owner}/{name}|{account}";

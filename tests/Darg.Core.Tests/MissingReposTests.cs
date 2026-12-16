@@ -98,7 +98,7 @@ public sealed class MissingReposTests : IDisposable
         var into = Folder("into");
 
         // a remote that isn't there: git's message, and no folder left behind
-        var error = Repo.Clone(bare + "-gone", Path.Combine(into, "Gone"), null, TimeSpan.FromMinutes(1));
+        var error = Repo.Clone(bare + "-gone", Path.Combine(into, "Gone"), null, TimeSpan.FromMinutes(1), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.NotNull(error);
         Assert.StartsWith("fatal:", error); // git's own reason, its "Cloning into" line left out
         Assert.False(Directory.Exists(Path.Combine(into, "Gone")));
@@ -106,11 +106,11 @@ public sealed class MissingReposTests : IDisposable
         // a folder already there with something in it is refused and left as it was
         var taken = Folder("into/Taken");
         System.IO.File.WriteAllText(Path.Combine(taken, "mine.txt"), "keep");
-        Assert.Contains("already there", Repo.Clone(bare, taken, null, TimeSpan.FromMinutes(1)));
+        Assert.Contains("already there", Repo.Clone(bare, taken, null, TimeSpan.FromMinutes(1), Darg.Core.Git.Adapters.HubClis.Real));
         Assert.Equal("keep", System.IO.File.ReadAllText(Path.Combine(taken, "mine.txt")));
 
         // cloned
-        Assert.Null(Repo.Clone(bare, Path.Combine(into, "Workspace"), null, TimeSpan.FromMinutes(1)));
+        Assert.Null(Repo.Clone(bare, Path.Combine(into, "Workspace"), null, TimeSpan.FromMinutes(1), Darg.Core.Git.Adapters.HubClis.Real));
         Assert.True(System.IO.File.Exists(Path.Combine(into, "Workspace", "README.md")));
         Assert.True(Repo.IsGit(Path.Combine(into, "Workspace")));
     }

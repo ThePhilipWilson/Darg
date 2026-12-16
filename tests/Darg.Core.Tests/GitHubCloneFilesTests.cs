@@ -10,7 +10,7 @@ public class GitHubCloneFilesTests
     static readonly string Target = Path.Combine(Parent, "Repo");
     const string Url = "https://github.com/example-studio/Repo.git";
 
-    static string? Clone(MemoryFileStore files) => GitHub.Clone(Url, Target, null, TimeSpan.FromSeconds(1), files);
+    static string? Clone(MemoryFileStore files) => GitHub.Clone(Url, Target, null, TimeSpan.FromSeconds(1), files, Darg.Core.Git.Adapters.HubClis.Real);
 
     [Fact]
     public void A_folder_that_isnt_there_to_clone_into_is_refused()

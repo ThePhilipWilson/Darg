@@ -48,7 +48,7 @@ public sealed class GitHubTests
     {
         var repo = Environment.GetEnvironmentVariable("DARG_LIVE_REPO");
         if (string.IsNullOrEmpty(repo)) return;
-        var hub = GitHub.Load(repo, Environment.GetEnvironmentVariable("DARG_LIVE_GH"));
+        var hub = GitHub.Load(repo, Environment.GetEnvironmentVariable("DARG_LIVE_GH"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.True(hub.Error.Length == 0, hub.Error);
         Console.WriteLine($"{hub.Full}: {hub.Pulls.Count} PRs, {hub.Issues.Count} issues, {hub.Runs.Count} runs; last run {hub.Runs.FirstOrDefault()?.State}");
     }

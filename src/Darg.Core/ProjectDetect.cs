@@ -28,7 +28,7 @@ public static class ProjectDetect
     /// <paramref name="others"/> already has its id, that project is the answer (<see cref="DetectedProject.Existing"/>)
     /// and nothing is made. A folder with no file, or one that won't read, is worked out as before.</remarks>
     public static DetectedProject FromFolder(string root, IReadOnlyList<ProjectConfig> others,
-        IReadOnlyList<string> ghAccounts, string dataFolder)
+        IReadOnlyList<string> ghAccounts, string dataFolder, IHubCli hub)
     {
         root = Path.GetFullPath(root).TrimEnd('\\', '/');
         var found = new List<string>();
@@ -110,7 +110,7 @@ public static class ProjectDetect
 
         // GitHub account: the repo's owner, when gh is logged in as them
         foreach (var r in p.Repos)
-            if (GitHub.RepoOf(r) is { } gh && ghAccounts.FirstOrDefault(a => a.Equals(gh.Owner, StringComparison.OrdinalIgnoreCase)) is { } acct)
+            if (GitHub.RepoOf(r, hub) is { } gh && ghAccounts.FirstOrDefault(a => a.Equals(gh.Owner, StringComparison.OrdinalIgnoreCase)) is { } acct)
             { p.GitHub = acct; found.Add($"GitHub as {acct}"); break; }
 
         if (p.Repos.Count > 0) p.Commands.Add(new SavedCommand { Name = "Git", Command = "git status" });

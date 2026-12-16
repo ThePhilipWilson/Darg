@@ -4,18 +4,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="IHubCli"/> with no process: answers from a function and records what it was asked (WOR-0497).</summary>
-public sealed class FakeHubCli(Func<HubCall, (int Code, string Output)> answer) : IHubCli
-{
-    public List<HubCall> Calls { get; } = [];
-
-    public (int Code, string Output) Run(HubCall call)
-    {
-        lock (Calls) Calls.Add(call);
-        return answer(call);
-    }
-}
-
 /// <summary>The cases every <see cref="IHubCli"/> keeps, run against the real adapter and the fake, so the fake can't drift.</summary>
 public abstract class HubCliContract
 {

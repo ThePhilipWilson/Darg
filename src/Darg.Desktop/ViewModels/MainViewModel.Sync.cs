@@ -239,14 +239,14 @@ public partial class MainViewModel
             var instance = InstanceConfig.Folder(env: Services.Environment);
             var config = p.Config;
             var machine = Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder);
-            var plan = await Task.Run(() => SyncNowCore.Plan(instance, config));
+            var plan = await Task.Run(() => SyncNowCore.Plan(instance, Services.Hub, config));
             if (plan.Ready)
             {
                 // the footer's sync line (AUT-0006) says this round as it says auto-sync's
                 p.SyncRunning = true;
                 try
                 {
-                    var done = await Task.Run(() => DargSync.Round(Files, plan.Repo!, machine, config.GitHub));
+                    var done = await Task.Run(() => DargSync.Round(Files, Services.Hub, plan.Repo!, machine, config.GitHub));
                     p.NoteSync(AutoSync.WithNote(done.Round, done.Note));
                     return Said(SyncOutcome.Done, SyncNowCore.Line(config.Name, done));
                 }
@@ -266,7 +266,7 @@ public partial class MainViewModel
             Mascot?.LetGoOfChats();
             await Task.Run(() => AgentStore.Flush());
             string line;
-            try { line = (await Task.Run(() => SyncNowCore.First(Files, instance, config, plan.Repo!, machine))).Line; }
+            try { line = (await Task.Run(() => SyncNowCore.First(Files, Services.Hub, instance, config, plan.Repo!, machine))).Line; }
             finally { Reopen(p); }
             return Said(SyncOutcome.Done, line);
         }

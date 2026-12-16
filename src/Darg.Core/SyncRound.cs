@@ -7,7 +7,7 @@ namespace Darg.Core.Sync;
 /// remote it goes to (null: none, so the round only commits; the <c>.darg</c> feature's <c>DargRemote</c> picks it, never
 /// this), the machine committing, and the GitHub account an HTTPS remote signs in as. <see cref="On"/> false (the project's
 /// switch in Setup) makes the round do nothing but say so.</summary>
-public sealed record SyncRequest(string Folder, MachineMark Machine, string Branch = "darg", string? Remote = null, string? Account = null)
+public sealed record SyncRequest(string Folder, MachineMark Machine, IHubCli Hub, string Branch = "darg", string? Remote = null, string? Account = null)
 {
     public bool On { get; init; } = true;
 
@@ -150,7 +150,7 @@ public sealed class SyncRound
             // a fetch from a folder on this disk that ran out of time is a machine too loaded to answer, not a network
             // that is down (WOR-0444): once more, and if it still can't, it says so rather than reading as offline
             if (fetch.TimedOut && IsLocalUrl(url))
-                fetch = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
+                fetch = Repo.TalkVia(r.Git, r.Hub, f, url, r.Account, r.NetworkWait, "fetch", "--quiet", "--no-tags", r.Remote,
                     $"+refs/heads/{r.Branch}:refs/remotes/{r.Remote}/{r.Branch}");
             var remoteHasIt = fetch.Code == 0;
             if (!remoteHasIt && !(fetch.Error + fetch.Output).Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
@@ -197,17 +197,17 @@ public sealed class SyncRound
     /// Both are safe to repeat: a fetch only reads, a push is never forced and a second one of what the first sent sends nothing.</summary>
     GitReply Talk(string f, string url, SyncRequest r, params string[] args)
     {
-        var reply = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
+        var reply = Repo.TalkVia(r.Git, r.Hub, f, url, r.Account, r.NetworkWait, args);
         if (reply.TimedOut)
         {
             Thread.Sleep(DiedRetry);
-            return Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
+            return Repo.TalkVia(r.Git, r.Hub, f, url, r.Account, r.NetworkWait, args);
         }
         foreach (var pause in StartFailure.Pauses)
         {
             if (!StartFailure.Is(reply.Code, reply.Output, reply.Error)) break;
             Thread.Sleep(pause);
-            reply = Repo.TalkVia(r.Git, f, url, r.Account, r.NetworkWait, args);
+            reply = Repo.TalkVia(r.Git, r.Hub, f, url, r.Account, r.NetworkWait, args);
         }
         return reply;
     }

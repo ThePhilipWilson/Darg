@@ -197,26 +197,26 @@ public static class Repo
     /// <summary>Pushes local branch <paramref name="branch"/> to <paramref name="remoteRef"/> on <paramref name="remote"/>,
     /// never forced (no <c>--force</c>, no <c>+</c>), running the repo's own hooks, signed in as <paramref name="account"/>
     /// (<see cref="Talk"/>). The one call here that changes anything, and only on the remote.</summary>
-    public static GitReply Push(string root, string remote, string branch, string remoteRef, string? account, TimeSpan wait) =>
-        Talk(root, remote, account, wait, "push", "--porcelain", remote, $"refs/heads/{branch}:{remoteRef}");
+    public static GitReply Push(string root, string remote, string branch, string remoteRef, string? account, TimeSpan wait, IHubCli hub) =>
+        Talk(root, remote, account, wait, hub, "push", "--porcelain", remote, $"refs/heads/{branch}:{remoteRef}");
 
     /// <summary>A git call that talks to <paramref name="remote"/>: an HTTPS remote signs in with the project's account's
     /// token for this call only (an SSH one with its own key, as its URL's host alias picks). It never prompts, in the
     /// terminal or in a credential manager's window, and is ended (with whatever it started) after <paramref name="wait"/>.</summary>
-    internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, params string[] args) =>
-        TalkTo(root, Git(root, "remote", "get-url", remote).Output.Trim(), account, wait, args, GitRunner.Default.Git);
+    internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, IHubCli hub, params string[] args) =>
+        TalkTo(root, Git(root, "remote", "get-url", remote).Output.Trim(), account, wait, args, GitRunner.Default.Git, hub);
 
     /// <summary><see cref="Talk"/> to a remote whose URL (<c>git remote get-url</c>) the caller already read, so a sync round
     /// that fetches and pushes asks for it once rather than three times (WOR-0360).</summary>
-    internal static GitReply TalkVia(IGit git, string root, string url, string? account, TimeSpan wait, params string[] args) =>
-        TalkTo(root, url, account, wait, args, git);
+    internal static GitReply TalkVia(IGit git, IHubCli hub, string root, string url, string? account, TimeSpan wait, params string[] args) =>
+        TalkTo(root, url, account, wait, args, git, hub);
 
     /// <summary>A git call in <paramref name="dir"/> that talks to <paramref name="url"/>, signed in as <see cref="Talk"/> is.
     /// The account's token is gh's for that account (<c>gh auth token --user</c>), so gh's active account is never switched.</summary>
-    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args, IGit git)
+    static GitReply TalkTo(string dir, string url, string? account, TimeSpan wait, string[] args, IGit git, IHubCli hub)
     {
         var env = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never" };
-        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account) is { } token)
+        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && GitHub.Token(account, hub) is { } token)
         {
             env["CARD_PUSH_TOKEN"] = token;
             args = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$CARD_PUSH_TOKEN\"; }; f", .. args];
@@ -230,7 +230,7 @@ public static class Repo
     /// A target that is already there and not empty is refused before git runs. A clone that fails leaves nothing behind:
     /// a target folder that wasn't there before is deleted again (git does so itself, except when it is ended for taking
     /// too long). Blocking: call it off the UI thread. Null when it cloned, else what went wrong, in git's own words.</summary>
-    public static string? Clone(string url, string target, string? account, TimeSpan wait)
+    public static string? Clone(string url, string target, string? account, TimeSpan wait, IHubCli hub)
     {
         if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
         target = Path.GetFullPath(target).TrimEnd('\\', '/');
@@ -239,7 +239,7 @@ public static class Repo
         var existed = Directory.Exists(target) || File.Exists(target);
         if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
             return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
-        var r = TalkTo(parent, url, account, wait, ["clone", "--", url, target], GitRunner.Default.Git);
+        var r = TalkTo(parent, url, account, wait, ["clone", "--", url, target], GitRunner.Default.Git, hub);
         if (r.Code == 0 && IsGit(target)) return null;
         if (!existed) DeleteAll(target);
         // git's own reason, without its "Cloning into '…'..." line

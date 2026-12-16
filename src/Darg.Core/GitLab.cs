@@ -17,12 +17,11 @@ public static class GitLab
         return m.Success ? (m.Groups[1].Value, m.Groups[2].Value) : null;
     }
 
-    public static HubRepo Load(string repoPath, string host, string path, IHubCli? cli = null)
+    public static HubRepo Load(string repoPath, string host, string path, IHubCli cli)
     {
         var name = path[(path.LastIndexOf('/') + 1)..];
         var owner = path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
         var id = Uri.EscapeDataString(path);
-        cli ??= GitHub.DefaultCli;
         string? error = null;
         JsonArray Get(string api)
         {

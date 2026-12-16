@@ -10,7 +10,7 @@ public enum RepoVisibility { Unknown, Private, Public, Missing }
 /// <summary>A card agent's branch, where it is: the repo it works in (its main checkout), the branch
 /// (<see cref="CardBranch.Of"/>), the project's gh account and its commit rule for the repo. <see cref="Visibility"/> is for
 /// the tests; null reads it through gh.</summary>
-public sealed record CardBranchAt(string Repo, string Branch, string? Account, CommitRule? Rule = null, RepoVisibility? Visibility = null);
+public sealed record CardBranchAt(string Repo, string Branch, string? Account, IHubCli Hub, CommitRule? Rule = null, RepoVisibility? Visibility = null);
 
 /// <summary>A card agent's branch travels with it (AGE-0008): when its turn ends with commits on its card branch that no
 /// remote has, the branch is pushed (<see cref="Push"/>), and carrying the agent on where the branch or its worktree isn't
@@ -55,28 +55,28 @@ public static class CardTravel
 
     /// <summary>Whether <paramref name="repo"/>'s origin is private, read through gh as the project's account
     /// (<see cref="GitHub.Visibility"/>, kept 10 minutes). Not on GitHub, or gh can't say: Unknown.</summary>
-    public static RepoVisibility VisibilityOf(string repo, string? account)
+    public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub)
     {
         // origin's URL as configured, not as insteadOf rewrites it: that names the GitHub repo
         if (GitHub.ParseRemote(Git(repo, "config", "--get", "remote.origin.url").Output) is not { } gh) return RepoVisibility.Unknown;
-        var seen = GitHub.Visibility(gh.Owner, gh.Name, account);
+        var seen = GitHub.Visibility(gh.Owner, gh.Name, account, hub);
         return seen == RepoVisibility.Missing ? RepoVisibility.Unknown : seen;
     }
 
     /// <summary>After a turn: push <paramref name="branch"/> when it has commits no remote has.</summary>
     /// <param name="visibility">Known already (the tests); null: read through gh, once there is something to push.</param>
-    public static Result Push(string repo, string branch, string? account, RepoVisibility? visibility = null, CommitRule? rule = null)
+    public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null, CommitRule? rule = null)
     {
         if (!Repo.IsGit(repo) || !HasBranch(repo, branch)) return Result.Nothing;
         var (code, count) = Git(repo, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
         if (code != 0 || !int.TryParse(count.Trim(), out var ahead)) return new(false, "");
         if (ahead == 0) return Result.Nothing;
-        var (remote, why) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account), rule);
+        var (remote, why) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub), rule);
         if (remote is null)
             return why.Length == 0 ? Result.Nothing
                 : new(false, $"{branch} has {CommitCount(ahead)} only this machine has: {why}. Carrying it on elsewhere won't find them.",
                     Settled: rule is CommitRule.Commit or CommitRule.Ask or CommitRule.Never);
-        var push = GitAs(repo, remote, account, "push", "--porcelain", remote, $"refs/heads/{branch}:refs/heads/{branch}");
+        var push = GitAs(repo, remote, account, hub, "push", "--porcelain", remote, $"refs/heads/{branch}:refs/heads/{branch}");
         return push.Code == 0
             ? new(true, $"Pushed {branch} ({CommitCount(ahead)}) to {remote}, so carrying it on on another machine finds its work.", true)
             : new(false, $"Couldn't push {branch} to {remote}: {FirstLine(push.Output)}");
@@ -97,18 +97,18 @@ public static class CardTravel
     /// <see cref="CardBranch.Worktree"/>, so the agent finds its work at the path its history names. A local branch behind
     /// the pushed one is moved up to it; one ahead or apart is left as it is. A pushed branch already merged into the
     /// repo's HEAD is the end of the work, not more of it, and is left alone.</summary>
-    public static Result Bring(string repo, string branch, string? account, RepoVisibility? visibility = null)
+    public static Result Bring(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null)
     {
         if (!Repo.IsGit(repo)) return Result.Nothing;
         var dir = CardBranch.Worktree(branch);
         if (Repo.IsGit(Path.Combine(repo, dir)) || CheckedOut(repo, branch)) return Result.Nothing;
         var local = HasBranch(repo, branch);
-        var (remote, _) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account)); // a fetch only reads: no commit rule keeps it
+        var (remote, _) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub)); // a fetch only reads: no commit rule keeps it
         string? pushed = null;
         if (remote is not null)
         {
             var tracking = $"refs/remotes/{remote}/{branch}";
-            var fetch = GitAs(repo, remote, account, "fetch", "--no-tags", remote, $"+refs/heads/{branch}:{tracking}");
+            var fetch = GitAs(repo, remote, account, hub, "fetch", "--no-tags", remote, $"+refs/heads/{branch}:{tracking}");
             if (fetch.Code == 0) pushed = tracking;
             else if (!local) return Missing(fetch.Output) ? Result.Nothing : new(false, $"Couldn't fetch {branch} from {remote}: {FirstLine(fetch.Output)}");
         }
@@ -145,7 +145,7 @@ public static class CardTravel
         if (look is not null && look == before) { seen = before; return []; }
         var lines = new List<string>();
         if (Uncommitted(at.Repo, at.Branch) is { } left) lines.Add(left);
-        var pushed = Push(at.Repo, at.Branch, at.Account, at.Visibility, at.Rule);
+        var pushed = Push(at.Repo, at.Branch, at.Account, at.Hub, at.Visibility, at.Rule);
         if (pushed.Note is { Length: > 0 } said) lines.Add(said);
         seen = pushed.Settled ? look : null;
         return lines;
@@ -171,7 +171,7 @@ public static class CardTravel
     }
 
     /// <summary><see cref="Bring"/> for a card agent's branch.</summary>
-    public static Result Bring(CardBranchAt at) => Bring(at.Repo, at.Branch, at.Account, at.Visibility);
+    public static Result Bring(CardBranchAt at) => Bring(at.Repo, at.Branch, at.Account, at.Hub, at.Visibility);
 
     static bool HasBranch(string repo, string branch) => Git(repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
 
@@ -205,9 +205,9 @@ public static class CardTravel
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal)) ?? "git gave no reason";
 
     /// <summary>A git call that talks to <paramref name="remote"/>, signed in as the project's account (<see cref="Repo.Talk"/>).</summary>
-    internal static (int Code, string Output) GitAs(string repo, string remote, string? account, params string[] args)
+    internal static (int Code, string Output) GitAs(string repo, string remote, string? account, IHubCli hub, params string[] args)
     {
-        var r = Repo.Talk(repo, remote, account, TimeSpan.FromMinutes(2), args);
+        var r = Repo.Talk(repo, remote, account, TimeSpan.FromMinutes(2), hub, args);
         return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
     }
 

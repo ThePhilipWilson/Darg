@@ -38,11 +38,11 @@ public sealed class CardTravelTests : IDisposable
     public void A_branch_pushed_after_a_turn_on_one_machine_is_checked_out_on_carry_on_in_the_other()
     {
         var commit = WorkOnThePc();
-        var pushed = CardTravel.AfterTurn(new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private));
+        var pushed = CardTravel.AfterTurn(new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
         Assert.Contains(pushed, l => l.StartsWith("Pushed age-0008 (1 commit) to origin", StringComparison.Ordinal));
         Assert.Equal(commit, Git(_remote, "rev-parse", "refs/heads/age-0008").Trim());
 
-        var brought = CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Visibility: RepoVisibility.Private));
+        var brought = CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
         Assert.True(brought.Done, brought.Note);
         var tree = Path.Combine(_mac, ".claude", "worktrees", "age-0008");
         Assert.Equal("age-0008", Git(tree, "branch", "--show-current").Trim());
@@ -52,14 +52,14 @@ public sealed class CardTravelTests : IDisposable
         Assert.Empty(Git(_mac, "status", "--porcelain").Trim()); // the worktree doesn't show as untracked in the main checkout
 
         // carried on again: it is there, so nothing more is done
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Visibility: RepoVisibility.Private)));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private)));
     }
 
     [Fact]
     public void Nothing_new_is_nothing_pushed_and_nothing_said()
     {
         WorkOnThePc();
-        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         Assert.NotEmpty(CardTravel.AfterTurn(at));
         Assert.Empty(CardTravel.AfterTurn(at)); // pushed already
         Assert.Empty(CardTravel.AfterTurn(at with { Branch = "no-such-branch" }));
@@ -77,7 +77,7 @@ public sealed class CardTravelTests : IDisposable
     public void A_turn_that_moved_nothing_starts_one_git_process_and_one_with_a_commit_still_pushes()
     {
         WorkOnThePc();
-        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         var (first, full) = Counting(() => (Lines: CardTravel.AfterTurn(at, null, out var s), Seen: s));
         Assert.Contains(first.Lines, l => l.StartsWith("Pushed age-0008 (1 commit)", StringComparison.Ordinal));
         Assert.NotNull(first.Seen);
@@ -109,7 +109,7 @@ public sealed class CardTravelTests : IDisposable
     {
         WorkOnThePc();
         Git(_pc, "worktree", "remove", Path.Combine(_pc, ".claude", "worktrees", "age-0008"));
-        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         CardTravel.AfterTurn(at, null, out var seen);
         var (lines, started) = Counting(() => CardTravel.AfterTurn(at, seen, out _));
         Assert.Empty(lines);
@@ -125,7 +125,7 @@ public sealed class CardTravelTests : IDisposable
     {
         WorkOnThePc();
         Git(_pc, "remote", "set-url", "origin", Path.Combine(_dir, "nowhere.git"));
-        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         var failed = CardTravel.AfterTurn(at, null, out var seen);
         Assert.Contains(failed, l => l.StartsWith("Couldn't push", StringComparison.Ordinal));
         Assert.Null(seen);
@@ -139,9 +139,9 @@ public sealed class CardTravelTests : IDisposable
     {
         WorkOnThePc();
         File.WriteAllText(Path.Combine(_pc, ".claude", "worktrees", "age-0008", "half.txt"), "not committed");
-        var lines = CardTravel.AfterTurn(new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private));
+        var lines = CardTravel.AfterTurn(new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
         Assert.Contains(lines, l => l.StartsWith("1 uncommitted change in .claude/worktrees/age-0008 stays", StringComparison.Ordinal));
-        CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Visibility: RepoVisibility.Private));
+        CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
         Assert.False(File.Exists(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "half.txt")));
     }
 
@@ -149,8 +149,8 @@ public sealed class CardTravelTests : IDisposable
     public void A_public_repo_pushes_only_to_its_private_darg_remote()
     {
         WorkOnThePc();
-        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Public);
-        var refused = CardTravel.Push(at.Repo, at.Branch, null, RepoVisibility.Public);
+        var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Public);
+        var refused = CardTravel.Push(at.Repo, at.Branch, null, Darg.Core.Git.Adapters.HubClis.Real, RepoVisibility.Public);
         Assert.False(refused.Done);
         Assert.Contains("public", refused.Note);
         Assert.Equal("", Git(_remote, "branch", "--list", "age-0008").Trim()); // never to the public one
@@ -158,13 +158,13 @@ public sealed class CardTravelTests : IDisposable
         var dargRemote = Path.Combine(_dir, "remote-darg.git");
         Git(_dir, "init", "-q", "--bare", dargRemote);
         Git(_pc, "remote", "add", CardTravel.DargRemote, dargRemote);
-        Assert.True(CardTravel.Push(at.Repo, at.Branch, null, RepoVisibility.Public).Done);
+        Assert.True(CardTravel.Push(at.Repo, at.Branch, null, Darg.Core.Git.Adapters.HubClis.Real, RepoVisibility.Public).Done);
         Assert.Equal("", Git(_remote, "branch", "--list", "age-0008").Trim());
         Assert.NotEqual("", Git(dargRemote, "branch", "--list", "age-0008").Trim());
 
         // the Mac, with the same private remote, finds it there
         Git(_mac, "remote", "add", CardTravel.DargRemote, dargRemote);
-        Assert.True(CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Visibility: RepoVisibility.Public)).Done);
+        Assert.True(CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Public)).Done);
         Assert.True(File.Exists(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "work.txt")));
     }
 
@@ -175,7 +175,7 @@ public sealed class CardTravelTests : IDisposable
     public void Unknown_visibility_or_a_no_push_rule_keeps_the_branch_here_and_says_why(RepoVisibility visibility, CommitRule? rule)
     {
         WorkOnThePc();
-        var r = CardTravel.Push(_pc, "age-0008", null, visibility, rule);
+        var r = CardTravel.Push(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, visibility, rule);
         Assert.False(r.Done);
         Assert.Contains("only this machine has", r.Note);
         Assert.Equal("", Git(_remote, "branch", "--list", "age-0008").Trim());
@@ -185,7 +185,7 @@ public sealed class CardTravelTests : IDisposable
     public void A_local_branch_behind_the_pushed_one_is_moved_up_and_one_merged_already_is_left_alone()
     {
         WorkOnThePc();
-        var at = new CardBranchAt(_pc, "age-0008", null, Visibility: RepoVisibility.Private);
+        var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         CardTravel.AfterTurn(at);
         // the Mac has the branch from before (a first carry on), and its worktree was cleaned up since
         var mac = at with { Repo = _mac };
@@ -210,8 +210,8 @@ public sealed class CardTravelTests : IDisposable
     [Fact]
     public void A_branch_never_pushed_is_nothing_to_bring()
     {
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Visibility: RepoVisibility.Private)));
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Visibility: RepoVisibility.Unknown)));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private)));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Unknown)));
     }
 
     [Fact]

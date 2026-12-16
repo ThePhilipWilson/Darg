@@ -265,7 +265,7 @@ public sealed class SyncRoundRemoteTests : SyncTestBase
         var plain = Directory.CreateTempSubdirectory("darg-plain-").FullName;
         try
         {
-            var r = SyncRound.Run(new SyncRequest(plain, new MachineMark("t-1", "TEST", "windows"), Remote: "origin"));
+            var r = SyncRound.Run(new SyncRequest(plain, new MachineMark("t-1", "TEST", "windows"), Darg.Core.Git.Adapters.HubClis.Real, Remote: "origin"));
             Assert.Equal(SyncKind.Off, r.State.Kind);
         }
         finally { Directory.Delete(plain, true); }

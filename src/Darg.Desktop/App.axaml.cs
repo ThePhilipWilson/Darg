@@ -23,7 +23,7 @@ public partial class App : Application, System.IDisposable
 
     /// <summary>The real outside systems, made once (a composition root, as Program is), with this process's environment and this machine's readings (WOR-0498).</summary>
     public static DesktopSeams Real() => new(new Darg.Core.Platform.Adapters.SystemShellOpen(), new Darg.Core.Platform.Adapters.SystemProcessStarter(), new Adapters.WindowsToasts(), new Adapters.AvaloniaUiThread(),
-        Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Adapters.WindowsMicrophone(), new Darg.Core.Platform.Adapters.SystemEnvironment(), new Darg.Core.Platform.Adapters.SystemMachineReadings());
+        Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Adapters.WindowsMicrophone(), new Darg.Core.Platform.Adapters.SystemEnvironment(), new Darg.Core.Platform.Adapters.SystemMachineReadings(), Darg.Core.Git.Adapters.HubClis.Real);
 
     public override void Initialize()
     {

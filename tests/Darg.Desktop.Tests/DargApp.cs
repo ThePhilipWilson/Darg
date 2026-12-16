@@ -32,7 +32,7 @@ public sealed class DargApp : IDisposable
     /// <summary>What the app is started with: <see cref="Env"/> and <see cref="Readings"/>.</summary>
     public DesktopSeams Services
     {
-        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, Env, Readings);
+        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, Env, Readings, Darg.Core.Git.Adapters.HubClis.Real);
         set => _services = value;
     }
     DesktopSeams? _services;

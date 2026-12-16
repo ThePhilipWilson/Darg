@@ -50,10 +50,10 @@ public partial class MainViewModel
         {
             // read as each round starts, so the switch in Setup takes effect without reopening the project; off asks no one
             // where the branch would go
-            if (!config.Syncs) return (SyncRound.Run(new SyncRequest(folder, machine, DargRemote.Branch) { On = false }), "");
+            if (!config.Syncs) return (SyncRound.Run(new SyncRequest(folder, machine, Services.Hub, DargRemote.Branch) { On = false }), "");
             // WOR-0343: a round asked for (closing, a settled conflict) commits agents' conversations too; the rest hold back
             // those written in the last few minutes, so each turn doesn't push a fresh copy of the whole conversation
-            var done = DargSync.Round(Files, repo, machine, config.GitHub, holdConversations: !whole);
+            var done = DargSync.Round(Files, Services.Hub, repo, machine, config.GitHub, holdConversations: !whole);
             return (done.Round, done.Note);
         }, () => SaveTyped(p, folder));
     }

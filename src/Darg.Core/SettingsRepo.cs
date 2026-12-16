@@ -52,13 +52,14 @@ public sealed class SettingsRepo
 
     /// <summary>Connect <paramref name="instanceFolder"/> to <paramref name="account"/>'s <paramref name="repoName"/> (see the
     /// class). Nothing here is changed when it is refused; a failure after the repo is made leaves the repo and tells so.</summary>
-    public static Result Connect(string instanceFolder, string? account, string? repoName, IGit git, MachineMark machine) =>
-        new SettingsRepo(GitRunner.Default.With(git)).ConnectCore(instanceFolder, account, repoName, machine);
+    public static Result Connect(string instanceFolder, string? account, string? repoName, IGit git, IHubCli hub, MachineMark machine) =>
+        new SettingsRepo(GitRunner.Default.With(git), hub).ConnectCore(instanceFolder, account, repoName, machine);
 
     /// <summary>The git this connect runs through (WOR-0525), taken as it is made; nothing is held per async flow.</summary>
     readonly GitClient _git;
+    readonly IHubCli _hub;
 
-    SettingsRepo(GitClient git) { _git = git; }
+    SettingsRepo(GitClient git, IHubCli hub) { _git = git; _hub = hub; }
 
     Result ConnectCore(string instanceFolder, string? account, string? repoName, MachineMark machine)
     {
@@ -71,10 +72,10 @@ public sealed class SettingsRepo
             return Refused($"Already connected to {Read(instance)!.Account}/{Read(instance)!.Repo}.");
         if (Directory.Exists(Path.Combine(SyncedFolder.Path(instance), ".git")))
             return Refused("The synced folder is a git repo already, and this machine doesn't say which. Remove its .git folder to connect again.");
-        if (GitHub.Token(account) is null) return Refused($"gh has no login for {account}.");
+        if (GitHub.Token(account, _hub) is null) return Refused($"gh has no login for {account}.");
 
         var make = false;
-        switch (GitHub.Visibility(account, name, account))
+        switch (GitHub.Visibility(account, name, account, _hub))
         {
             case RepoVisibility.Public:
                 return Refused($"{account}/{name} is public. The settings repo holds the ntfy token, so Darg only connects a private one.");
@@ -86,7 +87,7 @@ public sealed class SettingsRepo
         }
         if (make)
         {
-            var (code, said) = GitHub.Run(GitHub.DefaultCli, null, GitHub.Token(account), "gh", "repo", "create", $"{account}/{name}", "--private",
+            var (code, said) = GitHub.Run(_hub, null, GitHub.Token(account, _hub), "gh", "repo", "create", $"{account}/{name}", "--private",
                 "--description", "Darg's settings, synced between machines");
             if (code != 0) return Refused($"Couldn't make the private {account}/{name}: {CardTravel.FirstLine(said)}");
             GitHub.Saw(account, name, account, RepoVisibility.Private);
@@ -167,8 +168,8 @@ public sealed class SettingsRepo
         Twice(() => CardTravel.Git(_git, folder, SyncRound.GitWait, args));
 
     /// <summary><see cref="Git"/> talking to the remote as <paramref name="account"/>.</summary>
-    static (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
-        Twice(() => CardTravel.GitAs(folder, remote, account, args));
+    (int Code, string Output) GitAs(string folder, string remote, string account, params string[] args) =>
+        Twice(() => CardTravel.GitAs(folder, remote, account, _hub, args));
 
     static (int Code, string Output) Twice(Func<(int Code, string Output)> run)
     {

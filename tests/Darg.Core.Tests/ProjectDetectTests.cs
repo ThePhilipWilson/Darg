@@ -15,7 +15,7 @@ public sealed class ProjectDetectTests : IDisposable
         var board = Dir("Delta/planning/Main");
         File.WriteAllText(Path.Combine(board, "board.json"), "{}");
         Dir("Delta/docs");
-        var (p, found) = ProjectDetect.FromFolder(root, [], [], Dir("data"));
+        var (p, found) = ProjectDetect.FromFolder(root, [], [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal(("Delta", "delta"), (p.Name, p.Id));
         Assert.Equal([root.Replace('\\', '/')], p.Repos);
         Assert.Equal(Path.Combine(root, "planning").Replace('\\', '/'), p.Boards);
@@ -33,7 +33,7 @@ public sealed class ProjectDetectTests : IDisposable
         var root = Dir("studio/night-market");
         var data = Dir("data");
         var others = new List<ProjectConfig> { new() { Id = "alpha", Name = "Alpha", Docs = Path.Combine(vaultCode, "Alpha") } };
-        var (p, found) = ProjectDetect.FromFolder(root, others, [], data);
+        var (p, found) = ProjectDetect.FromFolder(root, others, [], data, Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal("Night Market", p.Name);
         Assert.Equal(Path.Combine(vaultCode, "Night-Market").Replace('\\', '/'), p.Docs);
         Assert.True(File.Exists(Path.Combine(data, "projects", "night-market", "tasks", "Main", "board.json")));
@@ -52,7 +52,7 @@ public sealed class ProjectDetectTests : IDisposable
         Directory.CreateDirectory(Path.Combine(root, ".git"));
         Dir("studio/night-market/docs");
         var others = new List<ProjectConfig> { new() { Id = "alpha", Name = "Alpha", Docs = Path.Combine(vaultCode, "Alpha") } };
-        var (p, _) = ProjectDetect.FromFolder(root, others, [], Dir("data"));
+        var (p, _) = ProjectDetect.FromFolder(root, others, [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal(Path.Combine(root, "docs").Replace('\\', '/'), p.Docs);
         Assert.True(File.Exists(Path.Combine(root, ".darg", "tasks", "Main", "board.json")));
         Assert.Equal(Path.Combine(root, ".darg", "tasks").Replace('\\', '/'), p.Boards);
@@ -66,14 +66,14 @@ public sealed class ProjectDetectTests : IDisposable
         var root = Dir("Studio");
         foreach (var r in new[] { "a", "b" }) Directory.CreateDirectory(Path.Combine(Dir($"Studio/{r}"), ".git"));
         Dir("Studio/notes-not-a-repo");
-        var (p, _) = ProjectDetect.FromFolder(root, [], [], Dir("data"));
+        var (p, _) = ProjectDetect.FromFolder(root, [], [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal(2, p.Repos.Count);
     }
 
     [Fact]
     public void Ids_dont_clash()
     {
-        var (p, _) = ProjectDetect.FromFolder(Dir("Beta"), [new() { Id = "beta", Name = "Beta" }], [], Dir("data"));
+        var (p, _) = ProjectDetect.FromFolder(Dir("Beta"), [new() { Id = "beta", Name = "Beta" }], [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal("beta-2", p.Id);
     }
 
@@ -122,7 +122,7 @@ public sealed class ProjectDetectTests : IDisposable
     {
         var darg = SharedRepo();
         var data = Dir("data");
-        var (p, found) = ProjectDetect.FromFolder(darg, [new() { Id = "alpha", Name = "Alpha" }], ["example-studio", "someone"], data);
+        var (p, found) = ProjectDetect.FromFolder(darg, [new() { Id = "alpha", Name = "Alpha" }], ["example-studio", "someone"], data, Darg.Core.Git.Adapters.HubClis.Real);
 
         Assert.Equal(("workbench", "Darg", "#a784e0", "example-studio"), (p.Id, p.Name, p.Color, p.GitHub));
         Assert.Equal(["Test: pwsh -File tools/test.ps1", "Open: open ."], p.Commands.Select(c => $"{c.Name}: {c.Command}"));
@@ -150,14 +150,14 @@ public sealed class ProjectDetectTests : IDisposable
     {
         var darg = SharedRepo();
         var data = Dir("data");
-        var (first, _) = ProjectDetect.FromFolder(darg, [], [], data);
+        var (first, _) = ProjectDetect.FromFolder(darg, [], [], data, Darg.Core.Git.Adapters.HubClis.Real);
         var others = new List<ProjectConfig> { new() { Id = "alpha", Name = "Alpha" }, first };
 
         // the same folder, or a second clone of the repo elsewhere: same id, so it's the project already here
         var clone = GitRepo("elsewhere/Darg");
         Dir("elsewhere/Darg/.darg");
         File.Copy(Path.Combine(darg, ".darg", "project.json"), Path.Combine(clone, ".darg", "project.json"));
-        var again = ProjectDetect.FromFolder(clone, others, [], data);
+        var again = ProjectDetect.FromFolder(clone, others, [], data, Darg.Core.Git.Adapters.HubClis.Real);
 
         Assert.Same(first, again.Existing);
         Assert.Same(first, again.Project);
@@ -170,7 +170,7 @@ public sealed class ProjectDetectTests : IDisposable
     public void A_studio_folder_finds_the_project_json_in_its_repo()
     {
         SharedRepo();
-        var (p, found) = ProjectDetect.FromFolder(Path.Combine(_dir, "code"), [], [], Dir("data"));
+        var (p, found) = ProjectDetect.FromFolder(Path.Combine(_dir, "code"), [], [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal("workbench", p.Id);
         Assert.Equal(Path.Combine(_dir, "code", "Darg").Replace('\\', '/'), p.Repos[0]);
         Assert.Equal(3, p.Repos.Count);
@@ -183,7 +183,7 @@ public sealed class ProjectDetectTests : IDisposable
         var root = GitRepo("Delta");
         Dir("Delta/.darg");
         File.WriteAllText(Path.Combine(root, ".darg", "project.json"), "{ not json");
-        var (p, found) = ProjectDetect.FromFolder(root, [], [], Dir("data"));
+        var (p, found) = ProjectDetect.FromFolder(root, [], [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal(("delta", "Delta"), (p.Id, p.Name));
         Assert.Contains(p.Commands, c => c.Command == "git status");
         Assert.Contains(found, f => f.StartsWith("project.json can't be read") && f.EndsWith("worked out from the folder instead."));
@@ -195,7 +195,7 @@ public sealed class ProjectDetectTests : IDisposable
         var root = GitRepo("night-market");
         Dir("night-market/.darg");
         File.WriteAllText(Path.Combine(root, ".darg", "project.json"), """{ "name": "Beta", "commands": [] }""");
-        var (p, found) = ProjectDetect.FromFolder(root, [new() { Id = "beta", Name = "Beta" }], [], Dir("data"));
+        var (p, found) = ProjectDetect.FromFolder(root, [new() { Id = "beta", Name = "Beta" }], [], Dir("data"), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.Equal(("beta-2", "Beta"), (p.Id, p.Name));
         Assert.Equal([root.Replace('\\', '/')], p.Repos);
         Assert.Contains(found, f => f.StartsWith("Read .darg/project.json: Beta with no id"));

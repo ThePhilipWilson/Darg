@@ -26,14 +26,14 @@ public static class DargSync
     /// <param name="holdConversations">Leave agents' conversation copies written in the last
     /// <see cref="SyncRound.ConversationQuiet"/> out of the commit (WOR-0343): Auto-sync's own rounds do; Sync now, closing
     /// and the leaving check commit everything.</param>
-    public static DargSyncResult Round(IFileStore files, string repo, MachineMark machine, string? account = null, bool markedPrivate = false,
+    public static DargSyncResult Round(IFileStore files, IHubCli hub, string repo, MachineMark machine, string? account = null, bool markedPrivate = false,
         Func<SyncRequest, SyncRequest>? with = null, bool holdConversations = false)
     {
         var folder = Path.Combine(repo, ProjectData.FolderName);
         // DargRemote reads remotes from the main checkout's config, which the worktree shares; it changes nothing there
         // but a missing -darg remote for a public repo
-        var target = DargRemote.For(repo, account, markedPrivate);
-        var request = new SyncRequest(folder, machine, DargRemote.Branch, target.Remote, account)
+        var target = DargRemote.For(repo, account, hub, markedPrivate);
+        var request = new SyncRequest(folder, machine, hub, DargRemote.Branch, target.Remote, account)
         {
             // MER-0007: between fetch and merge, cards both machines numbered are renumbered here, references and all
             Clashes = theirs => BoardSync.BeforeMerge(files, folder, theirs, RenumberScope.ForRepo(repo), machine),

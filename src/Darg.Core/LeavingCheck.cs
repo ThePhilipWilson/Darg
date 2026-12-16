@@ -153,9 +153,9 @@ public static class LeavingCheck
     public static readonly TimeSpan PushWait = TimeSpan.FromSeconds(15);
 
     /// <summary><see cref="Push"/> on a pool thread, so the UI thread never waits on the network.</summary>
-    public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null,
+    public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
         Func<string, (bool Done, string Note)>? dargPushNow = null) =>
-        Task.Run(() => Push(state, account, wait, visibility, dargPushNow));
+        Task.Run(() => Push(state, account, hub, wait, visibility, dargPushNow));
 
     /// <summary>The push step (LEA-0002): in each repo whose rule is <c>push</c> and which has a remote, pushes what the
     /// check says a push would fix: the checked-out branch to its own upstream, and each card branch with commits on no
@@ -168,7 +168,7 @@ public static class LeavingCheck
     /// Then <c>.darg</c>'s changes are committed and its branch pushed (<see cref="LeavingDargStep.Push"/>, LEA-0003).</summary>
     /// <param name="visibility">Known already (the tests); null: read through gh, only for a card branch with no upstream.</param>
     /// <param name="dargPushNow">Auto-sync's push-now, once it exists: it then commits and pushes <c>.darg</c> instead.</param>
-    public static LeavingPushResult Push(LeavingState state, string? account, TimeSpan? wait = null, RepoVisibility? visibility = null,
+    public static LeavingPushResult Push(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
         Func<string, (bool Done, string Note)>? dargPushNow = null)
     {
         var limit = wait ?? PushWait;
@@ -186,7 +186,7 @@ public static class LeavingCheck
             void Send(string branch, int commits, string remote, string remoteRef)
             {
                 var to = $"{remote}/{(remoteRef.StartsWith("refs/heads/", StringComparison.Ordinal) ? remoteRef["refs/heads/".Length..] : remoteRef)}";
-                var reply = offline.Contains(remote) ? null : Repo.Push(repo.Path, remote, branch, remoteRef, account, limit);
+                var reply = offline.Contains(remote) ? null : Repo.Push(repo.Path, remote, branch, remoteRef, account, limit, hub);
                 var outcome = reply is null ? PushOutcome.Offline : Outcome(reply);
                 if (outcome == PushOutcome.Pushed) { pushed.Add(new LeavingPushed(repo.Path, branch, to, commits)); any = true; return; }
                 if (outcome == PushOutcome.Offline) offline.Add(remote);
@@ -201,7 +201,7 @@ public static class LeavingCheck
             {
                 if (b.Unpushed <= 0 || b.Name == s.Branch) continue;
                 if (Repo.UpstreamOf(repo.Path, b.Name) is { } own) { Send(b.Name, b.Unpushed, own.Remote, own.Ref); continue; }
-                var (remote, why) = CardTravel.RemoteFor(repo.Path, visibility ?? CardTravel.VisibilityOf(repo.Path, account), repo.Rule);
+                var (remote, why) = CardTravel.RemoteFor(repo.Path, visibility ?? CardTravel.VisibilityOf(repo.Path, account, hub), repo.Rule);
                 if (remote is not null) Send(b.Name, b.Unpushed, remote, $"refs/heads/{b.Name}");
                 else failed.Add(new LeavingFinding(state.Project, repo.Path, LeavingKind.PushRejected,
                     $"{name}: card branch {b.Name} has {Count(b.Unpushed, "commit")} on no remote, and Darg didn't push it: {why}.", false, b.Name));
@@ -216,7 +216,7 @@ public static class LeavingCheck
         LeavingFinding? dargFailed = null;
         if (darg is { Synced: true } && (dargPushNow is not null || darg is { HasRemote: true } && (darg.Changed > 0 || darg.Unpushed > 0)))
         {
-            var step = LeavingDargStep.Push(darg.Path, account, limit, dargPushNow);
+            var step = LeavingDargStep.Push(darg.Path, hub, account, limit, dargPushNow);
             darg = step.After;
             if (step is { Done: true, To: { } to, Commits: > 0 }) pushed.Add(new LeavingPushed(darg.Path, step.Branch, to, step.Commits));
             else if (step is { Outcome: { } o, To: { } at } && o != PushOutcome.Pushed)

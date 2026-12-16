@@ -33,6 +33,6 @@ public static class TestServices
     {
         var env = new Darg.Core.Tests.FakeEnvironment { UserProfileFolder = Path.Combine(instanceFolder, "_profile") };
         env.Variables["DARG_HOME"] = instanceFolder;
-        return new DesktopSeams(new Darg.Core.Tests.FakeShellOpen(), new Darg.Core.Tests.FakeProcessStarter(), new FakeToasts(new List<Notifier.Notification>()), new Darg.Desktop.Adapters.AvaloniaUiThread(), DiskFileStore.Instance, new FakeDictationAudio(), env, new Darg.Core.Tests.FakeMachineReadings());
+        return new DesktopSeams(new Darg.Core.Tests.FakeShellOpen(), new Darg.Core.Tests.FakeProcessStarter(), new FakeToasts(new List<Notifier.Notification>()), new Darg.Desktop.Adapters.AvaloniaUiThread(), DiskFileStore.Instance, new FakeDictationAudio(), env, new Darg.Core.Tests.FakeMachineReadings(), Darg.Core.Git.Adapters.HubClis.Real);
     }
 }

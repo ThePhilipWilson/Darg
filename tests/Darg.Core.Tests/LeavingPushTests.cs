@@ -52,7 +52,7 @@ public sealed class LeavingPushTests : IDisposable
         var state = State(CommitRule.Push, "lea-0002");
         Assert.Equal([LeavingKind.Unpushed, LeavingKind.CardBranch], LeavingCheck.Check(state).Select(f => f.Kind));
 
-        var result = LeavingCheck.Push(state, account: null, Patient, visibility: RepoVisibility.Private);
+        var result = LeavingCheck.Push(state, account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient, visibility: RepoVisibility.Private);
 
         Assert.Empty(result.Findings);
         Assert.Equal([new LeavingPushed(_pc, "main", "origin/main", 1), new LeavingPushed(_pc, "lea-0002", "origin/lea-0002", 1)], result.Pushed);
@@ -71,7 +71,7 @@ public sealed class LeavingPushTests : IDisposable
         Commit(_pc, "b.txt");
         CardBranch("lea-0002");
 
-        var result = LeavingCheck.Push(State(rule, "lea-0002"), account: null, Patient, visibility: RepoVisibility.Private);
+        var result = LeavingCheck.Push(State(rule, "lea-0002"), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient, visibility: RepoVisibility.Private);
 
         Assert.Empty(result.Pushed);
         Assert.Equal(before, RemoteHas("main"));
@@ -90,7 +90,7 @@ public sealed class LeavingPushTests : IDisposable
         var theirs = RemoteHas("main");
         Commit(_pc, "b.txt"); // the PC hasn't fetched: it doesn't know it is behind
 
-        var result = LeavingCheck.Push(State(CommitRule.Push), account: null, Patient);
+        var result = LeavingCheck.Push(State(CommitRule.Push), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient);
 
         Assert.Empty(result.Pushed);
         Assert.Equal(theirs, RemoteHas("main")); // never forced over
@@ -123,7 +123,7 @@ public sealed class LeavingPushTests : IDisposable
         List<(int Pid, DateTime Start, string[] Args)> processes;
         try
         {
-            result = LeavingCheck.Push(state, account: null, TimeSpan.FromSeconds(2), RepoVisibility.Private);
+            result = LeavingCheck.Push(state, account: null, Darg.Core.Git.Adapters.HubClis.Real, TimeSpan.FromSeconds(2), RepoVisibility.Private);
             (started, processes) = (GitRunner.Started, GitRunner.Processes);
         }
         finally { GitRunner.Started = null; GitRunner.Processes = null; }
@@ -146,7 +146,7 @@ public sealed class LeavingPushTests : IDisposable
         Git(_pc, "remote", "set-url", "origin", "https://127.0.0.1:1/nobody/site.git");
         Commit(_pc, "b.txt");
 
-        var result = LeavingCheck.Push(State(CommitRule.Push), account: null, TimeSpan.FromSeconds(30));
+        var result = LeavingCheck.Push(State(CommitRule.Push), account: null, Darg.Core.Git.Adapters.HubClis.Real, TimeSpan.FromSeconds(30));
 
         var f = Assert.Single(result.Findings);
         Assert.Equal(LeavingKind.Offline, f.Kind);
@@ -159,7 +159,7 @@ public sealed class LeavingPushTests : IDisposable
         File.WriteAllText(Path.Combine(_remote, "hooks", "pre-receive"), "#!/bin/sh\necho 'no pushes today' >&2\nexit 1\n");
         Commit(_pc, "b.txt");
 
-        var result = LeavingCheck.Push(State(CommitRule.Push), account: null, Patient);
+        var result = LeavingCheck.Push(State(CommitRule.Push), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient);
 
         var f = Assert.Single(result.Findings);
         Assert.Equal(LeavingKind.PushRejected, f.Kind);
@@ -171,12 +171,12 @@ public sealed class LeavingPushTests : IDisposable
     {
         CardBranch("lea-0002");
 
-        var unknown = LeavingCheck.Push(State(CommitRule.Push, "lea-0002"), account: null, Patient, visibility: RepoVisibility.Unknown);
+        var unknown = LeavingCheck.Push(State(CommitRule.Push, "lea-0002"), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient, visibility: RepoVisibility.Unknown);
         var f = Assert.Single(unknown.Findings);
         Assert.Equal((LeavingKind.PushRejected, "lea-0002", false), (f.Kind, f.Branch, f.FixableByPush));
         Assert.Contains("couldn't tell whether the repo's origin is private", f.Sentence);
 
-        var open = LeavingCheck.Push(State(CommitRule.Push, "lea-0002"), account: null, Patient, visibility: RepoVisibility.Public);
+        var open = LeavingCheck.Push(State(CommitRule.Push, "lea-0002"), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient, visibility: RepoVisibility.Public);
         Assert.Contains("never goes to the public one", Assert.Single(open.Findings).Sentence);
         Assert.Equal("", RemoteHas("lea-0002"));
     }
@@ -189,7 +189,7 @@ public sealed class LeavingPushTests : IDisposable
         Git(_pc, "branch", "--set-upstream-to", "origin/card/lea-0002", "lea-0002");
         Commit(Path.Combine(_pc, ".claude", "worktrees", "lea-0002"), "more.txt");
 
-        var result = LeavingCheck.Push(State(CommitRule.Push, "lea-0002"), account: null, Patient, visibility: RepoVisibility.Unknown);
+        var result = LeavingCheck.Push(State(CommitRule.Push, "lea-0002"), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient, visibility: RepoVisibility.Unknown);
 
         Assert.Empty(result.Findings);
         Assert.Equal([new LeavingPushed(_pc, "lea-0002", "origin/card/lea-0002", 1)], result.Pushed);

@@ -59,7 +59,7 @@ public class SettingsSyncAppTests
 
             // B: connected before it opens, so opening pulls first
             b.Be();
-            var connected = SettingsRepo.Connect(b.Home, Account, name, Darg.Core.Git.GitRunner.Default.Git, b.Services.Machine);
+            var connected = SettingsRepo.Connect(b.Home, Account, name, Darg.Core.Git.GitRunner.Default.Git, Darg.Core.Git.Adapters.HubClis.Real, b.Services.Machine);
             Assert.True(connected.Connected, connected.Message);
             Assert.Empty(connected.Conflicts);
             await b.Start();

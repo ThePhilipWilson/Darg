@@ -115,12 +115,12 @@ public class SettingsRepoTests
         var bare = Path.Combine(shared, "settings.git");
         Directory.CreateDirectory(bare);
         Git(bare, "init", "--bare", "-q", "-b", "main");
-        var repos = Path.Combine(shared, "repos.json");
-        File.WriteAllText(repos, "{}");
+        // gh is the fake: a token, and the repo private; this test is about git
+        var hub = new Darg.Core.Tests.FakeHubCli(c => c.Args[0] == "auth" ? (0, "fake-token") : (0, "PRIVATE"));
         var name = "darg-settings-dies-" + Guid.NewGuid().ToString("N")[..8]; // GitHub.Visibility's kept reads are per name
         var env = new Dictionary<string, string?>
         {
-            ["FAKE_GH_REPOS"] = repos, ["GIT_CONFIG_COUNT"] = "1",
+            ["GIT_CONFIG_COUNT"] = "1",
             ["GIT_CONFIG_KEY_0"] = $"url.{bare.Replace(Path.DirectorySeparatorChar, '/')}.insteadOf",
             ["GIT_CONFIG_VALUE_0"] = $"https://github.com/{Account}/{name}.git",
         };
@@ -131,7 +131,7 @@ public class SettingsRepoTests
             GitHub.Saw(Account, name, Account, RepoVisibility.Private);
             // B: init dies every time: refused, saying which step and how it ended
             var dying = new FaultyGit().Die("init", 50);
-            var refused = SettingsRepo.Connect(b.Home, Account, name, dying, b.Services.Machine);
+            var refused = SettingsRepo.Connect(b.Home, Account, name, dying, hub, b.Services.Machine);
             Assert.False(refused.Connected);
             var inits = dying.Calls("init");
             Assert.True(inits == 2, $"init run {inits} times (tried once more, no more): {refused.Message}");
@@ -141,7 +141,7 @@ public class SettingsRepoTests
             // A: init dies once, then runs: connected as if nothing happened (with a file to push, as a started Darg has)
             File.WriteAllText(SyncedFolder.File("settings.json", a.Home), $"{{\"theme\":\"{Themes.Girlypop.Id}\"}}");
             var dyingOnce = new FaultyGit().Die("init", 1);
-            var connected = SettingsRepo.Connect(a.Home, Account, name, dyingOnce, a.Services.Machine);
+            var connected = SettingsRepo.Connect(a.Home, Account, name, dyingOnce, hub, a.Services.Machine);
             Assert.True(connected.Connected, connected.Message);
             inits = dyingOnce.Calls("init");
             Assert.True(inits == 2, $"init run {inits} times: {connected.Message}");
