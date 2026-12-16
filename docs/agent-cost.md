@@ -326,6 +326,14 @@ Ranked by what it costs at 10 agents.
    4,546 ms with the UI thread in Avalonia's paint waiting on the compositor, and 9,160 ms with no stack at all, while D:
    had a queue of 3 to 20 and 966 to 1,820 page reads a second. Work on took 26 s, 86 s and 139 s to answer. Those
    two stalls are the machine paging, and no change in Darg will show under 300 ms there.
+   **Re-measured on a quiet machine (WOR-0362, 2026-12-16):** `load.ps1 -Cards 10 -Quiet`, five runs at `-StallMs 200`
+   and five more at `-StallMs 50`, with the machine's load recorded by load.ps1 before each: commit 51 to 55%, busiest
+   disk (D:) 1 to 39% busy, 4 to 5 claude processes (all ten runs "quiet"). Work on answered in 445 to 493 ms. The five
+   runs at 200 ms wrote no stall at all. At 50 ms the worst stall of each run was 165, 127, 160, 198 and 128 ms (one or
+   two over 100 ms a run; the rest of the ~490 lines a run are the steady 60 ms frames of ten fake agents streaming,
+   with no Darg section in them). So nothing reaches 300 ms with `SpreadPerFrame` 3 and `FramePause` 1 ms, and both
+   stay as they are: set from these runs, not left over from the busy ones. The load test starts Work on agents and
+   their turns ending; it doesn't start QA stages, which WOR-0318's ten-QA measurement (5 to 36 ms) covers.
 2. **A Haiku `claude -p` per agent to pick its model.** 180 of 223 recent starts asked Haiku, a whole claude start
    (mean 7.8 to 8.4 s, ~4,300 tokens, a session's ~450 to 510 MB of commit while it runs). Real use: none a minute at 1
    agent, 0.21 at 4 to 6, 0.45 at 7 to 10 and 1.66 at 11+, which is 22 s of Haiku process a minute at 11+: on average

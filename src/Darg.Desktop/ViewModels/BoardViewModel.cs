@@ -1857,7 +1857,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>The pause between a batch's starts and between its redraw's frames, so the window draws between them. 1 ms
     /// measured better than 20 ms on a saturated machine (4 of 6 runs under 300 ms against 1 of 5), though the load moved
-    /// between the two sets; to be tuned again on a quiet one.</summary>
+    /// between the two sets. Re-measured on a quiet machine (WOR-0362, commit 51 to 55%, disk under 40% busy): worst stall
+    /// 127 to 198 ms in five runs, none over 200 ms in five more, so it stays at 1 ms.</summary>
     public static TimeSpan FramePause { get; set; } = TimeSpan.FromMilliseconds(1);
 
     /// <summary>New tiles a frame while a batch's redraw lands.</summary>
