@@ -27,7 +27,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     void GiveLauncher(ProjectViewModel p)
     {
-        if (p.Agents is { } a) a.Launcher = _agentLauncher;
+        if (p.Agents is { } a)
+        {
+            a.Launcher = _agentLauncher;
+            // agents the project restored as it was made took the launcher it had then (WOR-0540): a cut-off one resumes on this
+            foreach (var agent in a.Agents) agent.Launcher = _agentLauncher;
+        }
         if (p.Board is { } b) b.Launcher = _agentLauncher;
         if (p.Notes is { } n) n.Launcher = _agentLauncher;
         if (p.Queues is { } q) q.Launcher = _agentLauncher;

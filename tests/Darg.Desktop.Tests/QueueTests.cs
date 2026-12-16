@@ -564,10 +564,11 @@ public class QueueTests
     public async Task A_queue_running_when_Darg_closed_waits_for_you_and_Resume_runs_it_on_to_Finished()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var first = app.Card("FAKE_VERDICT PASS the first piece", "Backlog");
         var second = app.Card("FAKE_VERDICT PASS the second piece", "Backlog");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "Night" }); // Full sweep: a flow, which ends with Darg
         await app.Api("queue-batch", new { project = "proj", queue = "Night", batch = 1 });
@@ -599,7 +600,8 @@ public class QueueTests
         // Resume: the cut-short card is worked again, then the next, and the strip says Finished
         turns.Release();
         lane.ToggleCommand.Execute(null);
-        await app.Until(() => app.Agents.ForCard(first.Id)?.Flow is not null, "Resume to start the cut-short card again");
+        // the flow's turns end at once on the in-memory claude, so a look for the live agent could miss it: its stage prompts are the proof
+        await app.Until(() => claude.Prompts().Count(p => p.Contains("You are the Engineer")) >= 2, "Resume to start the cut-short card again");
         var done = app.Board.Columns.Last().Name;
         await app.Until(() => app.Read(first.Id).Status == done, "the first card to go to done", 60);
         await app.Until(() => app.Read(second.Id).Status == done, "the second card to go to done", 60);

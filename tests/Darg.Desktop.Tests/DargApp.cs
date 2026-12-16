@@ -51,6 +51,9 @@ public sealed class DargApp : IDisposable
     public string ClaudeLog { get; }
 
     MainWindow? _window;
+    /// <summary>The in-memory claude installed on this app, put on every window <see cref="Start"/> opens (WOR-0540).</summary>
+    internal MemoryClaude? Memory { get; set; }
+    internal bool HasWindow => _window is not null;
     /// <summary>What the app opens, starts and shows instead of the OS: nothing leaves the test (WOR-0496).</summary>
     public FakeShellOpen Shell { get; } = new();
     public FakeProcessStarter Processes { get; } = new() { Script = p => { if (p.Spec.Program.EndsWith("wsl.exe", StringComparison.OrdinalIgnoreCase)) p.Exit(0); } }; // wsl lists no distros
@@ -259,6 +262,7 @@ public sealed class DargApp : IDisposable
         // switched to (the theme loops end on Girlypop, which SyncedLiveTests then found where it expected Dark)
         ThemeManager.ApplySaved(Home);
         _window = new MainWindow(Services) { Width = 1400, Height = 900 };
+        Memory?.Install(Main); // before anything is shown or read, so a cut-off agent resumes on it (WOR-0540)
         _window.Show();
         await Settle();
         _profile.Started(clock.Elapsed.TotalMilliseconds);

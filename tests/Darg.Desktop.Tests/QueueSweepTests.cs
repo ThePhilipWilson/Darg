@@ -61,10 +61,11 @@ public class QueueSweepTests
     public async Task A_card_cut_off_by_a_restart_carries_on_without_pausing_its_queue()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var first = app.Card("the first piece", "Backlog");
         var second = app.Card("the second piece", "Backlog");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "Night", flow = "none" });
         await app.Api("queue-batch", new { project = "proj", queue = "Night", batch = 1 }); // one at a time, as this test walks it

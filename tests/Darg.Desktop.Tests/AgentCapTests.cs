@@ -172,7 +172,8 @@ public class AgentCapTests
         var b = app.Card("second card", "To Do");
         await app.Start();
         await app.Api("max-agents", new { project = "proj", max = 1 });
-        var hold = app.HoldTurns();
+        var claude = new MemoryClaude(app);
+        var hold = claude.Hold();
         await app.Api("work-on", new { project = "proj", card = a.Id });
         await app.Api("work-on", new { project = "proj", card = b.Id });
         await app.Until(() => app.Agents.Agents.First(x => x.CardId == a.Id).State == AgentState.Working, "the first agent to be at work");
@@ -183,10 +184,10 @@ public class AgentCapTests
         var waiting = app.Agents.Agents.First(x => x.CardId == b.Id);
         Assert.True(waiting.IsPending);
         await app.Until(() => waiting.PendingPlace == 1, "it to be told its place");
-        Assert.DoesNotContain(app.Prompts(), p => p.Contains(b.Id));
+        Assert.DoesNotContain(claude.Prompts(), p => p.Contains(b.Id));
 
         hold.Release();
-        await app.Until(() => app.Prompts().Any(p => p.Contains(b.Id) && p.Contains("Card file:")), "the second agent to start with its card's prompt");
+        await app.Until(() => claude.Prompts().Any(p => p.Contains(b.Id) && p.Contains("Card file:")), "the second agent to start with its card's prompt");
         hold.Dispose();
         Assert.Equal("", app.Crashes());
     }
