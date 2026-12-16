@@ -20,11 +20,12 @@ public class QueueSweepTests
     public async Task A_lane_card_shows_its_agents_state_as_it_changes_and_a_plain_tile_draws_its_agent()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", ["To Do", "In Progress", "Done"], "A");
         var asker = app.Card("FAKE_ASK which board", "To Do");
         var other = BoardStore.Create(DiskFileStore.Instance, android, "an android card", "");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.Tabs.Single(t => t.Name == "Main").PickCommand.Execute(null);
         // never run: nothing but the agents changing tells the lane (no timer, no board read)
@@ -97,6 +98,7 @@ public class QueueSweepTests
         var failing = app.Card("FAKE_VERDICT FAIL never quite right", "Backlog");
         var passing = app.Card("FAKE_VERDICT PASS a fix that works", "Backlog");
         await app.Start();
+        var claude = new MemoryClaude(app);
         await app.Api("show", new { project = "proj", section = "Board" });
         var made = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Sweep" }))!;
         Assert.Equal(FlowStore.FullSweepName, (string?)made["flow"]);
@@ -107,7 +109,7 @@ public class QueueSweepTests
         // the first: engineer, QA, sent back three times, still FAIL: the queue pauses on it and says why
         await app.Until(() => app.Agents.ForCard(failing.Id)?.Flow is not null, "the flow to start on the first card");
         // the agent is listed before fake claude has logged what it was sent: wait for it
-        await app.Until(() => app.Prompts().Any(p => p.Contains("Darg moves it to done when the QA passes it")), "the engineer told Darg moves the card");
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("Darg moves it to done when the QA passes it")), "the engineer told Darg moves the card");
         await app.Until(() => Queue(app, "Sweep").Paused, "the queue to pause on the card QA never passes", 120);
         var q = Queue(app, "Sweep");
         Assert.Equal(failing.Id, q.PausedOn);
@@ -142,17 +144,18 @@ public class QueueSweepTests
     public async Task A_board_read_in_flight_as_Full_sweep_passes_still_lands_the_card_in_done_and_the_queue_carries_on()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns();
         var raced = app.Card("FAKE_VERDICT PASS raced", "Backlog");
         var after = app.Card("FAKE_VERDICT PASS after", "Backlog");
         await app.Start();
+        var claude = new MemoryClaude(app);
+        using var turns = claude.Hold();
         await app.Api("show", new { project = "proj", section = "Board" });
         await app.Api("queue-new", new { project = "proj", name = "R" });
         await app.Api("queue-batch", new { project = "proj", queue = "R", batch = 1 }); // one at a time, as this test walks it
         await app.Api("queue-run", new { project = "proj", queue = "R" });
         await app.Until(() => app.Agents.ForCard(raced.Id) is { State: AgentState.Working, Flow: not null }, "the engineer at work");
+        using var qaTurn = claude.Hold(); // made before the engineer's turn ends, so the QA it starts is held
         turns.Release();
-        using var qaTurn = app.HoldTurns(name: "qa");
         await app.Until(() => app.Agents.Agents.Any(x => x.CardId == raced.Id && x.Name.Contains("QA") && x.State == AgentState.Working), "the QA at work (held)", 60);
 
         var file = Directory.GetFiles(Path.Combine(app.BoardFolder, "items"), raced.Id + "*").Single();

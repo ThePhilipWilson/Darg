@@ -14,6 +14,7 @@ public class DefaultFlowTests
         using var app = DargApp.Make();
         var card = app.Card("FAKE_VERDICT PASS a sound change", "Backlog");
         await app.Start();
+        var claude = new MemoryClaude(app);
         app.Project.Config.DefaultFlow = null;
         await app.Api("work-on", new { project = "proj", card = card.Id });
         await app.Until(() => app.Agents.ForCard(card.Id)?.Flow is not null, "Work on to run a flow");

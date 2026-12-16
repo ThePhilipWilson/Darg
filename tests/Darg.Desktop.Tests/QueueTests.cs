@@ -626,10 +626,11 @@ public class QueueTests
         {
             AgentViewModel.ResetTick = TimeSpan.FromMilliseconds(200);
             using var app = DargApp.Make();
-            using var turns = app.HoldTurns(); // the limit's turn ends at once; the carry-on turn goes on until released
             var first = app.Card("runs out FAKE_LIMIT 600", "Backlog"); // resets in 10 minutes: the clock is moved past it below
             var second = app.Card("the next piece", "Backlog");
             await app.Start();
+            var claude = new MemoryClaude(app);
+            using var turns = claude.Hold(); // the limit's turn ends at once; the carry-on turn goes on until released
             Assert.NotEqual(true, app.Project.Config.AutoContinue);
             await app.Api("show", new { project = "proj", section = "Board" });
             await app.Api("queue-new", new { project = "proj", name = "Night", flow = "none" });
@@ -644,10 +645,10 @@ public class QueueTests
             Assert.False(Queue(app).Paused, $"paused on the limit: {Queue(app).Why}");
             Assert.Equal(QueueRun.OutOfUsage, lane.Cards.Single(c => c.Id == first.Id).State);
             Assert.Null(Live(app, second.Id));
-            Assert.DoesNotContain(app.Prompts(), p => p.Contains(AgentViewModel.CarryOnMessage)); // not before the reset
+            Assert.DoesNotContain(claude.Prompts(), p => p.Contains(AgentViewModel.CarryOnMessage)); // not before the reset
 
             AgentViewModel.ResetClock = () => DateTimeOffset.Now.AddMinutes(15); // past the reset and its margin
-            await app.Until(() => app.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed",
+            await app.Until(() => claude.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed",
                 () => $"{agent.State}, continue at {agent.ContinueAt}; queue {(Queue(app).Paused ? "paused: " + Queue(app).Why : "running")}");
             Assert.False(Queue(app).Paused, $"paused: {Queue(app).Why}");
             BoardStore.MoveToDone(DiskFileStore.Instance, app.BoardFolder, first.Id);

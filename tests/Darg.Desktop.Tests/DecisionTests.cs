@@ -408,10 +408,11 @@ public class DecisionTests
 
     /// <summary>WOR-0225: a QA agent writes the card's decision, moves the card to For Human Attention and then asks the
     /// same question in its chat (AskUserQuestion), so it sits waiting on the person. Returns once it is.</summary>
-    static async Task<(Card Card, AgentViewModel Asker)> QaAsksInChatToo(DargApp app)
+    static async Task<(Card Card, AgentViewModel Asker, MemoryClaude Claude)> QaAsksInChatToo(DargApp app)
     {
         var card = app.Card("FAKE_ASK voice mode", "QA Ready", Body()); // the title is in the agent's prompt, so it asks
         await app.Start();
+        var claude = new MemoryClaude(app);
         await app.Api("qa-all", new { project = "proj" });
         var asker = app.Agents.Agents.Single(a => a.CardId == card.Id);
         Assert.Equal(AgentPurposes.Qa, asker.Purpose);
@@ -419,7 +420,7 @@ public class DecisionTests
         File.WriteAllText(FileOf(app, card), File.ReadAllText(FileOf(app, card)).Replace("## How to check", Decision(asker.Id) + "\n## How to check"));
         Assert.Null(app.Board.MoveToAttention(card.Id));
         await app.Until(() => asker.OpenDecisions.Any(), "the card's decision to show on the asker");
-        return (card, asker);
+        return (card, asker, claude);
     }
 
     static bool AskPending(AgentViewModel agent) => agent.Items.OfType<QuestionItem>().Any(q => q.Pending);
@@ -428,7 +429,7 @@ public class DecisionTests
     public async Task A_card_with_a_decision_shows_it_and_not_its_askers_question_too()
     {
         using var app = DargApp.Make();
-        var (card, asker) = await QaAsksInChatToo(app);
+        var (card, asker, claude) = await QaAsksInChatToo(app);
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
 
         var editor = app.Board.Editor!;
@@ -441,7 +442,7 @@ public class DecisionTests
     public async Task Send_back_on_the_card_settles_the_askers_own_question_and_starts_a_rework_agent()
     {
         using var app = DargApp.Make();
-        var (card, asker) = await QaAsksInChatToo(app);
+        var (card, asker, claude) = await QaAsksInChatToo(app);
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Still fails", notes = "the box said no sound" });
 
@@ -451,8 +452,8 @@ public class DecisionTests
         Assert.False(AskPending(asker), "the asker still waits on the same question in its chat");
         Assert.NotEqual(AgentState.NeedsYou, asker.State);
         Assert.DoesNotContain(asker.OpenDecisions, d => d.CardId == card.Id);
-        await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "answered"), "the asker to be answered");
-        var told = app.ClaudeCalls().First(c => (string?)c["kind"] == "answered")["response"]!.ToJsonString();
+        await app.Until(() => claude.Answers().Count > 0, "the asker to be answered");
+        var told = claude.Answers()[0];
         Assert.Contains("deny", told);
         Assert.Contains("started an agent to rework it", told);
         // nothing about it is left on Needs you
@@ -462,7 +463,7 @@ public class DecisionTests
         // and an agent reworks the card from the notes, as Send back does
         var rework = Assert.Single(app.Agents.Agents, a => a.Purpose == AgentPurposes.Rework);
         Assert.Equal(card.Id, rework.CardId);
-        await app.Until(() => app.Prompts().Any(p => p.Contains("the box said no sound")), "the rework agent to be sent the notes");
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("the box said no sound")), "the rework agent to be sent the notes");
         Assert.Equal("", app.Crashes());
     }
 
@@ -494,14 +495,14 @@ public class DecisionTests
     public async Task Approving_on_the_card_settles_the_askers_own_question()
     {
         using var app = DargApp.Make();
-        var (card, asker) = await QaAsksInChatToo(app);
+        var (card, asker, claude) = await QaAsksInChatToo(app);
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Works" });
 
         Assert.Equal("Done", app.Read(card.Id).Status);
         Assert.False(AskPending(asker), "the asker still waits on the same question in its chat");
-        await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "answered"), "the asker to be answered");
-        Assert.Contains("done", app.ClaudeCalls().First(c => (string?)c["kind"] == "answered")["response"]!.ToJsonString());
+        await app.Until(() => claude.Answers().Count > 0, "the asker to be answered");
+        Assert.Contains("done", claude.Answers()[0]);
         Assert.DoesNotContain(app.Agents.Agents, a => a.Purpose == AgentPurposes.Rework);
     }
 
@@ -509,7 +510,7 @@ public class DecisionTests
     public async Task A_stay_on_the_card_leaves_the_askers_own_question_waiting()
     {
         using var app = DargApp.Make();
-        var (card, asker) = await QaAsksInChatToo(app);
+        var (card, asker, claude) = await QaAsksInChatToo(app);
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Not tried yet" });
 

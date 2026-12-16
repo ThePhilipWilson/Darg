@@ -37,6 +37,7 @@ public class AgentAskTests
         var editor = app.Board.Editor!;
         Assert.False(editor.ShowAgentAsks);
 
+        var claude = new MemoryClaude(app); // after the panel is open and before the agent starts
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.Agents.Single(a => a.CardId == card.Id);
         await app.Until(() => agent.State == AgentState.NeedsYou, "the card's agent to ask");
@@ -57,8 +58,8 @@ public class AgentAskTests
 
         Click(PanelOptions(app).Single(b => ((QuestionOption)b.DataContext!).Label == "Main"));
 
-        await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "answered"), "the agent to be answered");
-        Assert.Contains("Main", app.ClaudeCalls().First(c => (string?)c["kind"] == "answered")["response"]!.ToJsonString());
+        await app.Until(() => claude.Answers().Count > 0, "the agent to be answered");
+        Assert.Contains("Main", claude.Answers()[0]);
         await app.Until(() => !editor.ShowAgentAsks, "the panel's box to go once answered");
         Assert.Equal("", app.Crashes());
     }
@@ -69,6 +70,7 @@ public class AgentAskTests
         using var app = DargApp.Make();
         var card = app.Card("FAKE_PERMIT run it", "To Do");
         await app.Start();
+        var claude = new MemoryClaude(app);
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.Agents.Single(a => a.CardId == card.Id);
         await app.Until(() => agent.State == AgentState.NeedsYou, "the card's agent to ask to use Bash");
@@ -81,8 +83,8 @@ public class AgentAskTests
         Assert.Equal("Bash", permission.Tool);
 
         permission.AllowCommand.Execute(null);
-        await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "permitted"), "the agent to be answered");
-        Assert.Contains("allow", app.ClaudeCalls().First(c => (string?)c["kind"] == "permitted")["response"]!.ToJsonString());
+        await app.Until(() => claude.Answers().Count > 0, "the agent to be answered");
+        Assert.Contains("allow", claude.Answers()[0]);
         await app.Until(() => !editor.ShowAgentAsks, "the panel's box to go once allowed");
     }
 }
