@@ -81,6 +81,20 @@ one, or from nothing.
 import base64, json, os, re, subprocess, sys, threading, time
 
 args = sys.argv[1:]
+# `claude auth status|login` (WOR-0456): the sign-in state is the text of the file FAKE_AUTH names ("in", else signed out).
+# status prints the real CLI's JSON (signed out: loggedIn false, exit 1); login signs in and exits 0
+if args[:1] == ["auth"]:
+    state_file = os.environ.get("FAKE_AUTH")
+    signed = bool(state_file) and os.path.exists(state_file) and open(state_file).read().strip() == "in"
+    if args[1:2] == ["login"]:
+        if state_file:
+            open(state_file, "w").write("in")
+        sys.exit(0)
+    if signed:
+        print(json.dumps(dict(loggedIn=True, authMethod="claude.ai", email="fake@example.com", subscriptionType="max", planTier="max_5x")))
+        sys.exit(0)
+    print(json.dumps(dict(loggedIn=False, authMethod="none", apiProvider="firstParty")))
+    sys.exit(1)
 lock = threading.Lock()
 # the process's token totals, as a result line's modelUsage reports them (WOR-0249)
 usage_model = args[args.index("--model") + 1] if "--model" in args and args.index("--model") + 1 < len(args) else "claude-fake"

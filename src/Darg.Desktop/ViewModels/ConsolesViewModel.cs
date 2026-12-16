@@ -52,8 +52,52 @@ public partial class ConsolesViewModel : ObservableObject
 
     partial void OnDefaultShellChanged(string value) => OnPropertyChanged(nameof(NewShellTip));
 
-    /// <summary>The first time the section opens, there's a shell waiting.</summary>
-    public void EnsureOne() { if (Tabs.Count == 0) NewShell(); }
+    /// <summary>The first time the section opens, there's a shell waiting, and Claude's sign-in is looked at.</summary>
+    public void EnsureOne()
+    {
+        if (Tabs.Count == 0) NewShell();
+        if (!_authAsked) RefreshAuth();
+    }
+
+    // Claude's sign-in (WOR-0456): `claude auth status` read when the section first opens, Sign in runs `claude auth login`
+    // (which opens the browser itself) with no console, and the account and plan show once it's done
+    bool _authAsked;
+    [ObservableProperty] public partial string AuthText { get; set; } = "";
+    /// <summary>Claude is known to be signed out: the Sign in button shows.</summary>
+    [ObservableProperty] public partial bool CanSignIn { get; set; }
+    [ObservableProperty] public partial bool SigningIn { get; set; }
+    public bool ShowAuth => AuthText.Length > 0;
+    partial void OnAuthTextChanged(string value) => OnPropertyChanged(nameof(ShowAuth));
+
+    /// <summary>Ask claude who it is signed in as, off the UI thread.</summary>
+    public Task RefreshAuth()
+    {
+        _authAsked = true;
+        return Task.Run(() => ClaudeAuth.Check()).ContinueWith(t => Show(t.Result), TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    void Show(ClaudeAuth a)
+    {
+        AuthText = a.Text;
+        CanSignIn = a.Known && !a.SignedIn;
+    }
+
+    /// <summary>Raised with the answer once a sign-in ends (the tests' way to wait).</summary>
+    public Task? SignInTask { get; private set; }
+
+    [RelayCommand(CanExecute = nameof(CanPressSignIn))]
+    void SignIn()
+    {
+        SigningIn = true;
+        AuthText = "Finish signing in in the browser that opened…";
+        SignInTask = Task.Run(() => ClaudeAuth.SignIn()).ContinueWith(t =>
+        {
+            SigningIn = false;
+            Show(t.Result);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+    bool CanPressSignIn() => !SigningIn;
+    partial void OnSigningInChanged(bool value) => SignInCommand.NotifyCanExecuteChanged();
 
     [RelayCommand]
     void NewShell() => OpenShell(Shells.Pick(_shells.Value, SavedDefault()));
