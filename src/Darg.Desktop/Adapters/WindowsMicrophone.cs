@@ -45,11 +45,30 @@ public sealed class WindowsMicrophone : IDictationAudio
                 for (var i = 0; i < n; i++) x[i] = BitConverter.ToInt16(a.Buffer, i * 2) / 32768f;
                 Samples?.Invoke(x);
             };
-            mic.RecordingStopped += (_, _) => Stopped?.Invoke();
+            mic.RecordingStopped += (_, _) => Raise();
         }
 
         public void Start() => mic.StartRecording();
-        public void Stop() => mic.StopRecording();
+        int raised;
+        void Raise() { if (Interlocked.Exchange(ref raised, 1) == 0) Stopped?.Invoke(); }
+
+        /// <summary>NAudio's recording thread sets its state to Capturing as it starts, so a Stop made straight after Start is
+        /// overwritten and the thread never ends, never raising RecordingStopped (WOR-0541). Ask again until it ends.</summary>
+        public void Stop()
+        {
+            mic.StopRecording();
+            _ = Task.Run(async () =>
+            {
+                for (var i = 0; i < 50 && Volatile.Read(ref raised) == 0; i++)
+                {
+                    await Task.Delay(100).ConfigureAwait(false);
+                    if (Volatile.Read(ref raised) != 0) return;
+                    try { mic.StopRecording(); } catch (ObjectDisposedException) { return; }
+                }
+                Raise();
+            });
+        }
+
         public void Dispose() => mic.Dispose();
     }
 #endif
