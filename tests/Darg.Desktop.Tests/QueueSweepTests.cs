@@ -107,8 +107,7 @@ public class QueueSweepTests
         await app.Api("queue-run", new { project = "proj", queue = "Sweep" });
 
         // the first: engineer, QA, sent back three times, still FAIL: the queue pauses on it and says why
-        await app.Until(() => app.Agents.ForCard(failing.Id)?.Flow is not null, "the flow to start on the first card");
-        // the agent is listed before fake claude has logged what it was sent: wait for it
+        // (its flow's agents end in an instant, so a wait for them to be listed would miss them: wait for what they were sent)
         await app.Until(() => claude.Prompts().Any(p => p.Contains("Darg moves it to done when the QA passes it")), "the engineer told Darg moves the card");
         await app.Until(() => Queue(app, "Sweep").Paused, "the queue to pause on the card QA never passes", 120);
         var q = Queue(app, "Sweep");
@@ -123,7 +122,7 @@ public class QueueSweepTests
 
         // the lane's Resume: the next card runs, passes, and Darg moves it to done with a Done line
         lane.ToggleCommand.Execute(null);
-        await app.Until(() => app.Agents.ForCard(passing.Id)?.Flow is not null, "Resume to start the next card through the flow");
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("a fix that works")), "Resume to start the next card through the flow");
         var done = app.Board.Columns.Last().Name;
         await app.Until(() => app.Read(passing.Id).Status == done, "the passing card to go to done", 60);
         // MoveToDone writes the Status, then the Done date in a second write: on a loaded machine the file was read between them
@@ -179,7 +178,7 @@ public class QueueSweepTests
         // (an IOException), rather than a failure; read on their own they failed 2 runs in 19 on a loaded machine (WOR-0359)
         await app.Until(() => BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists[done.Id].Any(c => c.Id == raced.Id), "board.json to list the card in done", 10);
         await app.Until(() => File.ReadAllText(file).Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}"), "the card's Done date", 10);
-        await app.Until(() => app.Agents.ForCard(after.Id)?.Flow is not null, "the next card to start", 30);
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("FAKE_VERDICT PASS after")), "the next card to start", 30);
         Assert.False(Queue(app, "R").Paused);
         Assert.Equal("", app.Crashes());
     }

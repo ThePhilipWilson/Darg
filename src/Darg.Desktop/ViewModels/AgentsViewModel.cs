@@ -1171,7 +1171,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         var made = StallWatch.Shared.Section("Agents.New");
         var agent = new AgentViewModel(Services, _fileStore, folder, prompt, cardId, name ?? ChatTitle.Guess(prompt),
             args: args, id: id, profile: profile, mcp: McpLaunch,
-            pending: wait, prepared: prepared)
+            pending: wait, prepared: prepared, launcher: Launcher)
             { StoreFolder = _store, Purpose = purpose };
         made.Dispose();
         using (StallWatch.Shared.Section("Agents.Add")) Add(agent, select: true);
@@ -1813,10 +1813,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     /// look at every project's folders and write its briefing file), in place of <paramref name="args"/>.</param>
     public AgentViewModel(DesktopSeams services, IFileStore fileStore, string cwd, string prompt, string? cardId = null, string? name = null, IEnumerable<string>? args = null, string? shown = null, string? id = null,
         ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, AgentSession?>? spare = null,
-        bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null)
+        bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null, IAgentLauncher? launcher = null)
     {
         Services = services;
         FileStore = fileStore;
+        Launcher = launcher; // before the first session starts: a rule's pick starts it from this constructor, ahead of Wire
         if (id is not null) Id = id;
         // its first session's disk work starts on the pool now, so Begin finds it done (WOR-0318, WOR-0342)
         _args = args?.ToList() ?? [];

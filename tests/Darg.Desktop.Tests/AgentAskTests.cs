@@ -33,11 +33,11 @@ public class AgentAskTests
         using var app = DargApp.Make();
         var card = app.Card("FAKE_ASK pick a board", "To Do"); // the title is in the agent's prompt, so it asks
         await app.Start();
+        var claude = new MemoryClaude(app);
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         var editor = app.Board.Editor!;
         Assert.False(editor.ShowAgentAsks);
 
-        var claude = new MemoryClaude(app); // after the panel is open and before the agent starts
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.Agents.Single(a => a.CardId == card.Id);
         await app.Until(() => agent.State == AgentState.NeedsYou, "the card's agent to ask");

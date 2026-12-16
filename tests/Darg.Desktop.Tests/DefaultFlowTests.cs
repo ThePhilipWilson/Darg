@@ -15,6 +15,7 @@ public class DefaultFlowTests
         var card = app.Card("FAKE_VERDICT PASS a sound change", "Backlog");
         await app.Start();
         var claude = new MemoryClaude(app);
+        using var turns = claude.Hold(); // a flow's turns end in an instant otherwise, and its agents with them
         app.Project.Config.DefaultFlow = null;
         await app.Api("work-on", new { project = "proj", card = card.Id });
         await app.Until(() => app.Agents.ForCard(card.Id)?.Flow is not null, "Work on to run a flow");
