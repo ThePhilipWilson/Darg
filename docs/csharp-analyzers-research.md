@@ -255,6 +255,16 @@ Counted 2026-12-15 on `android` after WOR-0489 (survey build, `tools/banned-base
 How they are held: IDISP001 to IDISP009 and the SDK's CA1001, CA2000 and CA2213 are errors in the root `.editorconfig` (the CA ones for `src/Darg.Core` and `src/Darg.Desktop` only, since the tests and phone projects don't take the analyzers). Sonar's S2953 and S2930 are errors there too, but SonarAnalyzer.CSharp is only added to the survey build (`BannedApiSurvey`, `banned-api.props`): in a normal build it would add about 2,000 warnings from its other rules, and `AnalysisMode`-style category switches don't work for it (its categories have spaces). So those two are held by the counted baseline check, which fails on any hit.
 
 Final counts: IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953 and S2930 all **0**. RS0030 and SEAM001 together 1,090 hits in 106 files (after the rebase onto `android`) (RS0030 for `Tools.cs` went 13 to 12 with this work).
+## The last two counted rules, and the final counts (WOR-0528)
+
+Done 2026-12-16. WOR-0528 listed 23 rules marked baseline in `src/analyzer-rules.tsv`. By the time it was worked, other cards had taken 21 of them on `android`: CA1305, CA1310 and S6580 (WOR-0516), RCS1075 (WOR-0520), CA2008, CA2025, S3168, S1172, S4487, S1854, S1871 and S4275 (WOR-0519), and CA1001, CA2000, CA2213, IDISP001, IDISP007, IDISP008, IDISP009, S2953 and S2930 (WOR-0518). This card did the other two:
+
+| Rule | Before | After | What was done |
+|---|---|---|---|
+| CA5392 | 36 | **0** | One assembly attribute per project (`src/Darg.Core/AssemblyInfo.cs`, `src/Darg.Desktop/AssemblyInfo.cs`): `DefaultDllImportSearchPaths(System32)`, since every P/Invoke is a Windows system library. |
+| CA1806 | 5 | **0** | `MachineLoad` keeps no counter handle when `PdhAddEnglishCounterW` fails, `CloseWitness.Front` returns null when `GetWindowThreadProcessId` gives no thread, `Repo.ParseStatus` takes ahead and behind as 0 when they don't parse. |
+
+Final counts, 2026-12-16: every one of the 23 rules is **0** in Core and Desktop, none has a baseline section in `src/.editorconfig`, and all are `error` in the root `.editorconfig` (CA5392 and CA1806, like the other SDK rules, for `src/Darg.Core` and `src/Darg.Desktop` only). `src/analyzer-rules.tsv` has no row left marked baseline.
 ## Follow-ups made from this card
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.

@@ -82,6 +82,10 @@ dotnet_diagnostic.RCS1075.severity = error
 dotnet_diagnostic.CA1001.severity = error
 dotnet_diagnostic.CA2000.severity = error
 dotnet_diagnostic.CA2213.severity = error
+# WOR-0528: the last two counted rules of WOR-0489's list. CA5392 (a P/Invoke's library searched for beyond System32) is cleared by the assembly attribute in each project's AssemblyInfo.cs;
+# CA1806 (a result ignored: a P/Invoke's return code, a TryParse) is fixed at each site.
+dotnet_diagnostic.CA5392.severity = error
+dotnet_diagnostic.CA1806.severity = error
 # WOR-0520: an empty catch of System.Exception swallows every failure (Roslynator, RCS1075). Narrow it to what the call throws, or log it.
 dotnet_diagnostic.RCS1075.severity = error
 

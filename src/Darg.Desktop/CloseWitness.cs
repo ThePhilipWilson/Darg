@@ -24,7 +24,7 @@ static class CloseWitness
         {
             var w = GetForegroundWindow();
             if (w == IntPtr.Zero) return "no window";
-            GetWindowThreadProcessId(w, out var pid);
+            if (GetWindowThreadProcessId(w, out var pid) == 0) return null; // no thread: the window went as it was read
             if (pid == env.ProcessId) return "Darg";
             return processes.NameOf((int)pid) is { } name ? $"{name} {pid}" : null;
         }

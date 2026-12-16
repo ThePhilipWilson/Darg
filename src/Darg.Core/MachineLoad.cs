@@ -87,8 +87,8 @@ public static class MachineLoad
     {
         if (PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0) { _query = IntPtr.Zero; return false; }
         var ok = PdhAddEnglishCounterW(_query, @"\PhysicalDisk(*)\Current Disk Queue Length", IntPtr.Zero, out _queue) == 0;
-        PdhAddEnglishCounterW(_query, @"\PhysicalDisk(*)\% Idle Time", IntPtr.Zero, out _idle);
-        PdhAddEnglishCounterW(_query, @"\Memory\Page Reads/sec", IntPtr.Zero, out _pageReads);
+        if (PdhAddEnglishCounterW(_query, @"\PhysicalDisk(*)\% Idle Time", IntPtr.Zero, out _idle) != 0) _idle = IntPtr.Zero;
+        if (PdhAddEnglishCounterW(_query, @"\Memory\Page Reads/sec", IntPtr.Zero, out _pageReads) != 0) _pageReads = IntPtr.Zero;
         return ok;
     }
 

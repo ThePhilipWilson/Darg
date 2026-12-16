@@ -14,7 +14,7 @@ MA0021	Meziantou	error	0	0	0	ON as an error since WOR-0515, 0 hits, no baseline 
 CA1305	AnalysisMode=All	error	70	44	114	Culture-sensitive ToString and parse of numbers and dates: files that sync between machines can change with the locale: fixed to zero and an error (WOR-0516)
 CA1310	AnalysisMode=All	error	30	9	39	string.StartsWith(string) and EndsWith are culture-sensitive, a real behaviour and speed difference: fixed to zero and an error (WOR-0516)
 RCS1075	Roslynator	error	40	44	84	Empty catch of Exception: swallowed errors, 84 sites; burned down to zero in WOR-0520 (narrowed to what the call throws, or traced), so error
-CA5392	AnalysisMode=All	baseline	33	3	36	P/Invoke without DefaultDllImportSearchPaths (36): one assembly-level attribute probably clears all, then it can be an error
+CA5392	AnalysisMode=All	error	0	0	0	Fixed in WOR-0528, now an error with no baseline. Was: P/Invoke without DefaultDllImportSearchPaths (36): one assembly-level attribute per project (AssemblyInfo.cs) cleared all
 IDISP004	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A created IDisposable ignored (new StreamReader(s).ReadToEnd(), Process.Start result dropped): real leaks, 36 sites, count down as adapters absorb them
 IDISP003	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: Disposable field reassigned without disposing the old one (Agent._group, Haiku's process): real leak class, fix with the process adapters
 IDISP006	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0489, now an error with no baseline. Was: A type owns a disposable field (Timer, FileSystemWatcher) but does not implement IDisposable: real, and the watcher adapters will fix most
@@ -22,7 +22,7 @@ CA1001	AnalysisMode=All	error	0	0	0	Fixed in WOR-0518, now an error with no base
 CA2000	AnalysisMode=All	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: An object created and not disposed on every path (Process, TcpListener): real, overlaps IDISP001, 9 sites
 CA2213	AnalysisMode=All	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: Disposable field never disposed (Agent._outbox, Artifacts._stop): real, same class as IDISP006
 S6580	Sonar	error	8	0	8	Date and time parsed without a culture: files that sync between machines: fixed to zero and an error (WOR-0516)
-CA1806	AnalysisMode=All	baseline	4	1	5	Return code of a P/Invoke ignored (MachineLoad's PdhAddEnglishCounter): real; the TryParse hits in it are deliberate
+CA1806	AnalysisMode=All	error	0	0	0	Fixed in WOR-0528, now an error with no baseline. Was: Return code of a P/Invoke ignored (MachineLoad, CloseWitness) and a TryParse result ignored (Repo.ParseStatus): each result is used
 CA2008	AnalysisMode=All	error	0	0	0	Fixed in WOR-0519, now an error with no baseline. Was: Task.Run/ContinueWith without a TaskScheduler: runs on whatever scheduler is current, a real gotcha in the UI code, 5 sites
 IDISP001	IDisposableAnalyzers	error	0	0	0	Fixed in WOR-0518, now an error with no baseline. Was: A created IDisposable never disposed (TcpListener in Artifacts, a Process in Haiku): real handle leaks, but several sit in code that moves into adapters, so count them down
 S3168	Sonar	error	0	0	0	Fixed in WOR-0519, now an error with no baseline. Was: async void returning no Task: an exception there ends the process, 5 sites in Desktop to read by hand

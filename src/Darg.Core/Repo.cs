@@ -83,8 +83,8 @@ public static class Repo
                 if (bracket >= 0)
                     foreach (var part in head[(bracket + 2)..].TrimEnd(']').Split(", "))
                     {
-                        if (part.StartsWith("ahead ", StringComparison.Ordinal)) int.TryParse(part[6..], out ahead);
-                        if (part.StartsWith("behind ", StringComparison.Ordinal)) int.TryParse(part[7..], out behind);
+                        if (part.StartsWith("ahead ", StringComparison.Ordinal)) ahead = int.TryParse(part[6..], out var a) ? a : 0;
+                        if (part.StartsWith("behind ", StringComparison.Ordinal)) behind = int.TryParse(part[7..], out var b) ? b : 0;
                     }
                 continue;
             }
