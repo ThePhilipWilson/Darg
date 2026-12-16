@@ -63,6 +63,7 @@ Instances cannot see each other, by design: the work PC and home PC each run the
 | `DARG_TEST_WMI_FAILS` | A test sets it to a number: the first that many of `tools/test.ps1`'s machine-load readings throw, to check the run retries them. Don't set by hand. |
 | `DARG_TEST_DISK_PROBE` | Seconds `tools/test.ps1`'s disk wait spends timing small file writes on the repo's drive (default 2; WOR-0472). |
 | `DARG_TEST_SKIP_BANNED` | Set to skip `tools/test.ps1`'s check that the banned-API baseline (`src/.editorconfig`) still matches the compiler's count (WOR-0479). |
+| `DARG_TEST_ROOT`, `DARG_TEST_WAIT_SCALE` | Where the integration tests' sandboxes go (a folder per repo folder inside; `none` keeps them in `.shots`), and the factor the tests' waits are stretched by (`tools/test.ps1` sets it from the other runs going; 1 for none) (WOR-0474). |
 | `DARG_TEST_STAGGER_SECONDS` | How long `tools/test.ps1` keeps its start lock after the memory and disk checks pass while other runs are going, so runs that start together ramp up one after another (default 10; 0 off; WOR-0474). |
 | `DARG_TEST_STOP_AFTER_DISK` | As `DARG_TEST_STOP_AFTER_MEMORY`, after the disk wait (`TestScriptGivesUpTests`). Don't set by hand. |
 | `DARG_TEST_STOP_AFTER_MEMORY` | A test sets it so `tools/test.ps1` ends after its slot and memory wait instead of building (`TestScriptGivesUpTests`). Don't set by hand. |
