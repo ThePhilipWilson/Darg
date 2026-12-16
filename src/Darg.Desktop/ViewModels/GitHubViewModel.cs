@@ -79,7 +79,8 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         Status = "Asking GitHub…";
         var repos = project.Repos.Where(Directory.Exists).ToList();
         var account = project.GitHub;
-        var found = await Off(() => repos.Select(r => GitHub.Load(r, account, cli)).ToList());
+        var hubCli = cli; // a local, so the read holds the cli and not this view model (LeakTests)
+            var found = await Off(() => repos.Select(r => GitHub.Load(r, account, hubCli)).ToList());
         if (found is null) return; // closed meanwhile
         var was = Repo?.Name;
         var tab = TabIndex;
@@ -212,7 +213,8 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (_details.TryGetValue(key, out var kept)) return kept;
         var account = project.GitHub;
         var hub = repo.Repo;
-        var detail = await Off(() => Read(hub, account, target, cli));
+        var hubCli = cli;
+        var detail = await Off(() => Read(hub, account, target, hubCli));
         if (detail is null) return null;
         if (detail.Error.Length == 0) _details[key] = detail;
         return detail;
@@ -284,7 +286,8 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (Selected is not { Kind: HubKind.Notice, Item: HubNotice n } row || Repo is null) return;
         var account = project.GitHub;
         var id = n.Id;
-        var answer = await Off(() => new[] { GitHub.MarkRead(account, id, cli) });
+        var hubCli = cli;
+        var answer = await Off(() => new[] { GitHub.MarkRead(account, id, hubCli) });
         if (answer is null) return; // closed meanwhile
         if (answer[0] is { } error) { Status = error; return; }
         Repo.MarkRead(n.Id);
