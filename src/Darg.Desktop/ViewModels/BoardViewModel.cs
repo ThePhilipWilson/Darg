@@ -896,7 +896,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
                 // the window draws between starts (WOR-0318): ten in one go held it while all ten were laid out at once. A real
                 // pause, not a low-priority post: posts keep the message queue busy, and Windows hands out timer messages (the
                 // stall watch's heartbeat among them) only when it is empty, so ten queued starts still read as one freeze
-                if (i > 0) await Task.Delay(FramePause);
+                if (i > 0) await Pause();
                 var card = go[i];
                 using var timing = StallWatch.Shared.Section("Work on picked");
                 try { StartWork(card, together.Where(id => id != card.Id).ToList(), show: false, reload: false, useDefaultFlow: true, moves: made); }
@@ -1004,20 +1004,29 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             if (left.Count == 0) { _notice = movedSaid; Apply(); return movedSaid; }
             return (movedSaid + " " + await WorkOnAll(left, bulk: true, blocked: blocked)).Trim();
         }
-        using var timing = StallWatch.Shared.Section(kind == BulkStart.Kind.Improve ? "Improve all" : "QA run all");
         var started = new List<string>();
         var failed = new List<(string Id, string Why)>();
-        foreach (var card in cards)
+        // as WorkOnAll does (WOR-0362: ten QA stages starting in one go held the window 293 to 381 ms on a quiet machine, 11
+        // board redraws among it): a real pause between starts, no redraw per start, one pass at the end
+        Root._batching++;
+        try
         {
-            string? refused = null;
-            try { if (kind == BulkStart.Kind.Improve) StartImprove(card); else refused = StartQa(card); }
-            catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
-            if (refused is not null) { failed.Add((card.Id, refused)); continue; }
-            if (kind == BulkStart.Kind.Improve ? AgentFor?.Invoke(card.Id) is not null : QaRunning?.Invoke(card.Id) == true) started.Add(card.Id);
-            else failed.Add((card.Id, kind == BulkStart.Kind.Improve ? "no agent started" : "no QA agent started"));
+            for (var i = 0; i < cards.Count; i++)
+            {
+                if (i > 0) await Pause();
+                var card = cards[i];
+                using var timing = StallWatch.Shared.Section(kind == BulkStart.Kind.Improve ? "Improve all" : "QA run all");
+                string? refused = null;
+                try { if (kind == BulkStart.Kind.Improve) StartImprove(card); else refused = StartQa(card); }
+                catch (Exception e) { failed.Add((card.Id, e.Message)); continue; }
+                if (refused is not null) { failed.Add((card.Id, refused)); continue; }
+                if (kind == BulkStart.Kind.Improve ? AgentFor?.Invoke(card.Id) is not null : QaRunning?.Invoke(card.Id) == true) started.Add(card.Id);
+                else failed.Add((card.Id, kind == BulkStart.Kind.Improve ? "no agent started" : "no QA agent started"));
+            }
         }
+        finally { Root._batching--; }
         _notice = BulkStart.Summary(kind, started, failed, busy: busy);
-        ReloadAll();
+        await Spread(NextPass);
         return _notice;
     }
 
@@ -1843,7 +1852,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     /// off the UI thread.</summary>
     public void ReloadAll()
     {
-        if (Root._batching == 0) ApplyAll(); // while a batch starts, its one pass draws it (WOR-0318)
+        // while a batch starts, its one pass draws it and reads the boards (WOR-0318; WOR-0362: ten QA starts each asked for
+        // a read of every board, 7 passes landing inside one 320 ms stall)
+        if (Root._batching > 0) return;
+        ApplyAll();
         ReloadLater();
     }
 
@@ -1857,12 +1869,15 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     /// <summary>The pause between a batch's starts and between its redraw's frames, so the window draws between them. 1 ms
     /// measured better than 20 ms on a saturated machine (4 of 6 runs under 300 ms against 1 of 5), though the load moved
-    /// between the two sets. Re-measured on a quiet machine (WOR-0362, commit 51 to 55%, disk under 40% busy): worst stall
-    /// 127 to 198 ms in five runs, none over 200 ms in five more, so it stays at 1 ms.</summary>
+    /// between the two sets. Re-measured on a quiet machine (WOR-0362, commit 51 to 55%, disk under 40% busy): worst Work on
+    /// stall 142 to 210 ms and QA Run All 187 to 267 ms in five runs each (QA Run All pauses and spreads as Work on does), so it stays at 1 ms.</summary>
     public static TimeSpan FramePause { get; set; } = TimeSpan.FromMilliseconds(1);
 
     /// <summary>New tiles a frame while a batch's redraw lands.</summary>
     public static int SpreadPerFrame { get; set; } = 3;
+
+    /// <summary>A real pause of <see cref="FramePause"/>, the one place a batch's frames wait.</summary>
+    static Task Pause() => Task.Delay(FramePause);
     /// <summary>The root's: new tiles this frame may still take; below 0, no spreading (every redraw takes them all).</summary>
     int _spreadLeft = -1;
     /// <summary>The root's: a list was left short this frame, so the rows are drawn again next.</summary>
@@ -1900,7 +1915,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             await redraw();
             for (var frames = 0; root._spreadMore && !root._disposed && frames < 100; frames++)
             {
-                await Task.Delay(FramePause); // a pause, so the window draws what landed before the next tiles come
+                await Pause(); // a pause, so the window draws what landed before the next tiles come
                 root._spreadMore = false;
                 root._spreadLeft = SpreadPerFrame;
                 using (StallWatch.Shared.Section("Board.Spread")) root.ApplyAll();

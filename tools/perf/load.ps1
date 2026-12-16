@@ -8,12 +8,14 @@
 # between (WOR-0230: pwsh -File tools/perf/load.ps1 -Cards 4 -Transcripts 500 -Switch -Rounds 3 -Section Agents -Wait 0).
 # Toasts show for real when the fake turns end. Build first: dotnet build.
 #   pwsh -File tools/perf/load.ps1 -Cards 5 -Section Board -Touch -StallMs 100
+# -Qa (WOR-0362): the first -Cards cards are put in the QA Ready column and the run presses QA Run All (the API's qa-all)
+# instead of Work on, so ten QA stages start together.
 # It prints the machine's load before and after (commit, busiest disk, claude processes); -Quiet waits up to -QuietWait
 # minutes for commit under 80% and no disk over 50% busy first (WOR-0362: tune SpreadPerFrame / FramePause only from those).
 param([string]$Board = "$(Split-Path (git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir))/.darg/tasks", # the main checkout's, from a worktree too
       [int]$Cards = 5, [int]$Wait = 40, [string]$Section = 'Board', [switch]$Real, [switch]$Keep,
       [double]$Rate = 5, [int]$Seconds = 30, [int]$Result = 4000, [switch]$Touch, [switch]$Switch, [switch]$Scroll, [int]$StallMs = 200, [int]$Rounds = 1,
-      [int]$Transcripts = 0, [switch]$Quiet, [int]$QuietWait = 30, [int]$StartWait = 120)
+      [int]$Transcripts = 0, [switch]$Qa, [switch]$Quiet, [int]$QuietWait = 30, [int]$StartWait = 120)
 $ErrorActionPreference = 'Stop'
 # the machine's load, recorded with every run (WOR-0362): WOR-0318's runs swung 202 to 714 ms on one build with commit at 90%+
 # and D: 100% busy, so a stall number means nothing without it. Commit is committed over the limit; disk is the busiest
@@ -95,7 +97,7 @@ $main = (Get-ChildItem "$home2/proj/tasks" -Directory | Select-Object -First 1).
 # every one ("None of those cards…") and the run measured no starts
 if (-not $seeded) {
     Get-ChildItem "$main/items" -Filter *.md | Sort-Object { ($_.BaseName -split ' - ')[0] } | Select-Object -First $Cards | ForEach-Object {
-        $text = [IO.File]::ReadAllText($_.FullName) -replace '(?m)^- \*\*Status:\*\* .*$', '- **Status:** Backlog'
+        $text = [IO.File]::ReadAllText($_.FullName) -replace '(?m)^- \*\*Status:\*\* .*$', ('- **Status:** ' + $(if ($Qa) { 'QA Ready' } else { 'Backlog' }))
         [IO.File]::WriteAllText($_.FullName, $text)
     }
 }
@@ -128,9 +130,14 @@ try {
     $ids = @(Get-ChildItem "$main/items" -Filter *.md | ForEach-Object { ($_.BaseName -split ' - ')[0] } | Sort-Object | Select-Object -First $Cards)
     "starting $($ids -join ' ') on port $port at $(Get-Date -Format HH:mm:ss.fff)"
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    if ($Qa) {
+        $r = Invoke-RestMethod -Method Post -Uri "http://localhost:$port/api/$token/qa-all" -ContentType 'application/json' -Body (@{ project = 'perf' } | ConvertTo-Json)
+        "qa-all returned in $($sw.ElapsedMilliseconds) ms: $r"
+    } else {
     $r = Invoke-RestMethod -Method Post -Uri "http://localhost:$port/api/$token/work-on" -ContentType 'application/json' `
         -Body (@{ project = 'perf'; cards = ($ids -join ' '); force = $true } | ConvertTo-Json) # reopened, they block each other
     "work-on returned in $($sw.ElapsedMilliseconds) ms: $r"
+    }
     }
     Start-Sleep -Seconds $Wait
     if ($Switch) {

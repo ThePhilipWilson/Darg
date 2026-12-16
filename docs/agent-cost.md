@@ -326,14 +326,33 @@ Ranked by what it costs at 10 agents.
    4,546 ms with the UI thread in Avalonia's paint waiting on the compositor, and 9,160 ms with no stack at all, while D:
    had a queue of 3 to 20 and 966 to 1,820 page reads a second. Work on took 26 s, 86 s and 139 s to answer. Those
    two stalls are the machine paging, and no change in Darg will show under 300 ms there.
-   **Re-measured on a quiet machine (WOR-0362, 2026-12-16):** `load.ps1 -Cards 10 -Quiet`, five runs at `-StallMs 200`
-   and five more at `-StallMs 50`, with the machine's load recorded by load.ps1 before each: commit 51 to 55%, busiest
-   disk (D:) 1 to 39% busy, 4 to 5 claude processes (all ten runs "quiet"). Work on answered in 445 to 493 ms. The five
-   runs at 200 ms wrote no stall at all. At 50 ms the worst stall of each run was 165, 127, 160, 198 and 128 ms (one or
-   two over 100 ms a run; the rest of the ~490 lines a run are the steady 60 ms frames of ten fake agents streaming,
-   with no Darg section in them). So nothing reaches 300 ms with `SpreadPerFrame` 3 and `FramePause` 1 ms, and both
-   stay as they are: set from these runs, not left over from the busy ones. The load test starts Work on agents and
-   their turns ending; it doesn't start QA stages, which WOR-0318's ten-QA measurement (5 to 36 ms) covers.
+   **Re-measured on a quiet machine (WOR-0362, 2026-12-16):** `load.ps1 -Cards 10 -Quiet [-Qa]` (`-Qa` is new: the ten
+   cards are put in QA Ready and `qa-all` is pressed, so ten QA stages start together), `-StallMs 50`, each run's
+   load recorded by load.ps1 before it. Every run was "quiet": commit 50 to 55%, busiest disk 0 to 39% busy, 3 to 5
+   claude processes. Work on, five runs at 200 ms, wrote no stall; Work on and QA stages at 50 ms:
+
+   | Phase | Run | Commit | Busiest disk | Answered in | Worst stall |
+   |---|---|---|---|---|---|
+   | Work on, before | 1 to 5 | 52 to 55% | 1 to 34% | 445 to 493 ms | 165, 127, 160, 198, 128 ms |
+   | QA, before | 1 to 5 | 51 to 53% | 1% | 198 to 224 ms | 381, 315, 309, 321, 293 ms (and 301 in a sixth) |
+   | QA, after | 1 | 53% | 18% | 444 ms | 267 ms |
+   | QA, after | 2 | 52% | 1% | 456 ms | 187 ms |
+   | QA, after | 3 | 51% | 0% | 426 ms | 258 ms |
+   | QA, after | 4 | 51% | 1% | 442 ms | 190 ms |
+   | QA, after | 5 | 51% | 1% | 437 ms | 196 ms |
+   | Work on, after | 1 | 51% | 1% | 491 ms | 145 ms |
+   | Work on, after | 2 | 50% | 29% | 447 ms | 171 ms |
+   | Work on, after | 3 | 50% | 1% | 453 ms | 172 ms |
+   | Work on, after | 4 | 50% | 27% | 486 ms | 210 ms |
+   | Work on, after | 5 | 50% | 1% | 463 ms | 142 ms |
+
+   Work on needed nothing. QA did: ten QA stages started in one loop (`StartBulkNow`'s QA branch) with no pause between
+   starts and a read of every board per start (`ReloadAll` read the boards each time, 7 passes inside one 320 ms stall,
+   11 board redraws), 293 to 381 ms on a quiet machine, against WOR-0318's 5 to 36 ms, a figure I can't reproduce
+   (how it started its QA stages isn't recorded). Fixed: QA Run All and Improve All now start as Work on does (`FramePause`
+   between starts, `_batching` so nothing redraws or reads per start, one pass at the end through `Spread`), and
+   `ReloadAll` does nothing while a batch starts. QA then 187 to 267 ms. `SpreadPerFrame` 3 and `FramePause` 1 ms
+   stay: set from these runs, none of which has a stall over 300 ms after the change.
 2. **A Haiku `claude -p` per agent to pick its model.** 180 of 223 recent starts asked Haiku, a whole claude start
    (mean 7.8 to 8.4 s, ~4,300 tokens, a session's ~450 to 510 MB of commit while it runs). Real use: none a minute at 1
    agent, 0.21 at 4 to 6, 0.45 at 7 to 10 and 1.66 at 11+, which is 22 s of Haiku process a minute at 11+: on average
