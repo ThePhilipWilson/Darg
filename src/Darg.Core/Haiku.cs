@@ -24,13 +24,16 @@ public static class Haiku
     /// with Darg's own repo around it a card placing's answer swung from 1 in 10 right to 10 in 10 (measured before
     /// <see cref="Args"/> read none of the person's settings; the folder still keeps a repo's git status out of the
     /// question). Null when it can't be made, and then claude starts where Darg is.</summary>
-    public static string? Folder(IAgentLauncher? launcher = null) => (launcher ?? AgentLaunchers.Real).ScratchFolder("darg-haiku");
+    public static string? Folder(IAgentLauncher? launcher = null) => Launcher(launcher).ScratchFolder("darg-haiku");
+
+    /// <summary>The launcher to use: the one given, else the real one (the one place Haiku and the other one-shot claude calls, <see cref="ClaudeAuth"/>, name it).</summary>
+    public static IAgentLauncher Launcher(IAgentLauncher? given) => given ?? AgentLaunchers.Real;
 
     /// <summary>Haiku's reply, or null when Claude isn't found, fails, or takes longer than the timeout. Never throws.
     /// <paramref name="launcher"/> starts claude (WOR-0492); null: the real one.</summary>
     public static async Task<string?> Ask(string prompt, TimeSpan timeout, IAgentLauncher? launcher = null)
     {
-        launcher ??= AgentLaunchers.Real;
+        launcher = Launcher(launcher);
         var claude = launcher.FindClaude();
         if (claude is null) return null;
         IAgentProcess? p = null;

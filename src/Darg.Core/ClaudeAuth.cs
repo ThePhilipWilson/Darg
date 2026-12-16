@@ -1,12 +1,10 @@
-using System.Diagnostics;
-using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Darg.Core;
+namespace Darg.Core.Agents;
 
 /// <summary>Whether Claude is signed in, and signing in (WOR-0456): <c>claude auth status</c> says, <c>claude auth login</c>
 /// opens the browser sign-in and ends once it completes, so the person needs no console. Both run on the claude
-/// <see cref="AgentSession.FindClaude"/> finds, off the UI thread, and never throw.</summary>
+/// <see cref="IAgentLauncher.FindClaude"/> finds, off the UI thread, and never throw.</summary>
 public sealed record ClaudeAuth(bool Known, bool SignedIn, string? Email, string? Plan, string? Method, string Text)
 {
     /// <summary>The status line the Terminal section shows.</summary>
@@ -51,47 +49,41 @@ public sealed record ClaudeAuth(bool Known, bool SignedIn, string? Email, string
     }
 
     /// <summary>Ask claude (a few seconds). Unknown when it isn't found, can't start or doesn't answer in time.</summary>
-    public static async Task<ClaudeAuth> Check(TimeSpan? timeout = null)
+    public static async Task<ClaudeAuth> Check(TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
-        var (_, output, error) = await Run(["auth", "status"], timeout ?? TimeSpan.FromSeconds(20));
+        var (_, output, error) = await Run(["auth", "status"], timeout ?? TimeSpan.FromSeconds(20), Haiku.Launcher(launcher));
         return output is null ? Unknown(error ?? "Couldn't ask Claude.") : Parse(output);
     }
 
     /// <summary>Open the browser sign-in and wait for it to finish (up to <paramref name="timeout"/>, 5 min). Returns
     /// the status afterwards: signed in when the person completed it, else why not.</summary>
-    public static async Task<ClaudeAuth> SignIn(TimeSpan? timeout = null)
+    public static async Task<ClaudeAuth> SignIn(TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
-        var (exit, _, error) = await Run(["auth", "login"], timeout ?? TimeSpan.FromMinutes(5));
-        var after = await Check();
+        var (exit, _, error) = await Run(["auth", "login"], timeout ?? TimeSpan.FromMinutes(5), Haiku.Launcher(launcher));
+        var after = await Check(null, launcher);
         if (after.SignedIn) return after;
         return after with { Text = error is not null ? $"Sign-in didn't finish: {error}" : exit is { } e && e != 0 ? $"Sign-in didn't finish (claude exited {e})." : after.Text };
     }
 
     /// <summary>Runs claude with these arguments: its exit code, stdout (null when it couldn't be started or ran past the
     /// timeout; then <c>error</c> says why) and the first line of what it wrote to stderr.</summary>
-    static async Task<(int? Exit, string? Output, string? Error)> Run(string[] args, TimeSpan timeout)
+    static async Task<(int? Exit, string? Output, string? Error)> Run(string[] args, TimeSpan timeout, IAgentLauncher launcher)
     {
-        var claude = AgentSession.FindClaude();
+        var claude = launcher.FindClaude();
         if (claude is null) return (null, null, "Couldn't find claude. Set CLAUDE_PATH or put it on PATH.");
-        Process? p = null;
+        IAgentProcess? p = null;
         try
         {
-            var psi = new ProcessStartInfo(claude)
-            {
-                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-                UseShellExecute = false, CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-            };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            if (Haiku.Folder() is { } folder) psi.WorkingDirectory = folder;
-            SharedConsole.Use(psi);
-            p = Process.Start(psi)!;
-            try { p.StandardInput.Close(); } catch (IOException) { }
-            var (outTask, errTask) = Pipes.ReadBoth(p, "claude auth");
-            try { await p.WaitForExitAsync().WaitAsync(timeout); }
+            p = launcher.Create(new AgentLaunch(claude, Haiku.Folder(launcher), args, OnSharedConsole: true));
+            p.Start();
+            try { p.CloseInput(); }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { /* it has already gone: the exit code says */ }
+            var outTask = Pipes.ReadToEnd(p.Output, "claude auth out");
+            var errTask = Pipes.ReadToEnd(p.Error, "claude auth err");
+            try { await p.WaitForExitAsync(CancellationToken.None).WaitAsync(timeout); }
             catch (TimeoutException)
             {
-                try { p.Kill(entireProcessTree: true); } catch (Exception) { }
+                p.Kill();
                 return (null, null, "Claude took too long to answer.");
             }
             var output = await outTask;
@@ -99,10 +91,7 @@ public sealed record ClaudeAuth(bool Known, bool SignedIn, string? Email, string
             var first = err.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
             return (p.ExitCode, output, first);
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
-        {
-            return (null, null, $"Couldn't start Claude: {e.Message}");
-        }
+        catch (AgentStartException e) { return (null, null, $"Couldn't start Claude: {e.Message}"); }
         finally { p?.Dispose(); }
     }
 }

@@ -62,6 +62,8 @@ public partial class ConsolesViewModel : ObservableObject
     // Claude's sign-in (WOR-0456): `claude auth status` read when the section first opens, Sign in runs `claude auth login`
     // (which opens the browser itself) with no console, and the account and plan show once it's done
     bool _authAsked;
+    /// <summary>What starts claude for the sign-in check (WOR-0492); null: the real one. Set by <see cref="MainViewModel.AgentLauncher"/>.</summary>
+    public IAgentLauncher? Launcher { get; set; }
     [ObservableProperty] public partial string AuthText { get; set; } = "";
     /// <summary>Claude is known to be signed out: the Sign in button shows.</summary>
     [ObservableProperty] public partial bool CanSignIn { get; set; }
@@ -73,7 +75,7 @@ public partial class ConsolesViewModel : ObservableObject
     public Task RefreshAuth()
     {
         _authAsked = true;
-        return Task.Run(() => ClaudeAuth.Check()).ContinueWith(t => Show(t.Result), TaskScheduler.FromCurrentSynchronizationContext());
+        return Task.Run(() => ClaudeAuth.Check(null, Launcher)).ContinueWith(t => Show(t.Result), TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     void Show(ClaudeAuth a)
@@ -90,7 +92,7 @@ public partial class ConsolesViewModel : ObservableObject
     {
         SigningIn = true;
         AuthText = "Finish signing in in the browser that opened…";
-        SignInTask = Task.Run(() => ClaudeAuth.SignIn()).ContinueWith(t =>
+        SignInTask = Task.Run(() => ClaudeAuth.SignIn(null, Launcher)).ContinueWith(t =>
         {
             SigningIn = false;
             Show(t.Result);

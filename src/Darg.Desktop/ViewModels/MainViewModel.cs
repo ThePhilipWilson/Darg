@@ -36,6 +36,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (p.Board is { } b) b.Launcher = _agentLauncher;
         if (p.Notes is { } n) n.Launcher = _agentLauncher;
         if (p.Queues is { } q) q.Launcher = _agentLauncher;
+        if (p.Consoles is { } c) c.Launcher = _agentLauncher;
     }
     /// <summary>The project on screen. A reference to one the list owns, never to dispose: it is set through SetProperty
     /// rather than as an observable property, so the disposal analyzers do not take each assignment for an owner replacing what it owned.</summary>

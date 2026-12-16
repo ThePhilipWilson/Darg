@@ -1,4 +1,4 @@
-using Darg.Core;
+using Darg.Core.Agents;
 
 namespace Darg.Core.Tests;
 
