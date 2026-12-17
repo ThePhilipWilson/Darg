@@ -102,7 +102,7 @@ public class OutsideCallRuleTests
         {
             var file = kv.Key.Split('|')[0];
             Assert.True(File.Exists(Path.Combine(repo, "src", file)), $"{file} is in the baseline but is not a file: take it out");
-            Assert.DoesNotContain("/Adapters/", file);   // an adapter needs no entry
+            if (!kv.Key.EndsWith("|CMT001", StringComparison.Ordinal)) Assert.DoesNotContain("/Adapters/", file);   // an adapter needs no entry for an outside call; a comment is counted there too
             Assert.True(kv.Value > 0, kv.Key);
             Assert.Contains(lines, l => l == $"dotnet_diagnostic.{kv.Key.Split('|')[1]}.severity = none");
         });

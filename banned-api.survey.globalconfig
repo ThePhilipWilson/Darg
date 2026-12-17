@@ -28,3 +28,4 @@ dotnet_diagnostic.S4487.severity = warning
 dotnet_diagnostic.S1854.severity = warning
 dotnet_diagnostic.S1871.severity = warning
 dotnet_diagnostic.S4275.severity = warning
+dotnet_diagnostic.CMT001.severity = warning

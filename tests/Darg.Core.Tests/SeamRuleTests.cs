@@ -66,6 +66,37 @@ public class SeamRuleTests
     }
 
     [Fact]
+    public void A_comment_of_any_kind_fails_the_build_naming_the_file_and_removing_it_builds_again()
+    {
+        var dir = Probe("comment", ("Feature.cs", "namespace Probe; public class Feature { string s = \"http://x // not a comment\";\n#if DEBUG\n#endif\n }\n"));
+        File.AppendAllText(Path.Combine(dir, ".editorconfig"), "\n[*.cs]\ndotnet_diagnostic.CMT001.severity = error\n");
+        try
+        {
+            var (okExit, okOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(okExit == 0, "a string holding // and a directive are no comment:\n" + okOut);
+
+            foreach (var (kind, code) in new[]
+            {
+                ("a line comment", "// test\npublic class Feature { }"),
+                ("a block comment", "/* test */ public class Feature { }"),
+                ("a doc comment", "/// <summary>test</summary>\npublic class Feature { }"),
+                ("a trailing comment", "public class Feature { int x; // test\n}"),
+            })
+            {
+                File.WriteAllText(Path.Combine(dir, "Feature.cs"), "namespace Probe;\n" + code + "\n");
+                var (exit, output) = OutsideCallRuleTests.Build(dir);
+                Assert.True(exit != 0, kind + " must fail the build:\n" + output);
+                Assert.Matches(@"Feature\.cs\(\d+,\d+\): error CMT001", output);
+            }
+
+            File.WriteAllText(Path.Combine(dir, "Feature.cs"), "namespace Probe; public class Feature { }\n");
+            var (backExit, backOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(backExit == 0, "with the comment removed it builds again:\n" + backOut);
+        }
+        finally { Gone(dir); }
+    }
+
+    [Fact]
     public void New_of_an_adapter_outside_the_composition_root_fails_the_build_and_inside_it_does_not()
     {
         var dir = Probe("adapter",

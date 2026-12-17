@@ -86,6 +86,8 @@ dotnet_diagnostic.CA2213.severity = error
 # CA1806 (a result ignored: a P/Invoke's return code, a TryParse) is fixed at each site.
 dotnet_diagnostic.CA5392.severity = error
 dotnet_diagnostic.CA1806.severity = error
+# WOR-0548: a comment in source (CMT001, tools/SeamAnalyzers/CommentAnalyzer.cs), counted per file in src/.editorconfig like the rest.
+dotnet_diagnostic.CMT001.severity = error
 # WOR-0520: an empty catch of System.Exception swallows every failure (Roslynator, RCS1075). Narrow it to what the call throws, or log it.
 dotnet_diagnostic.RCS1075.severity = error
 
