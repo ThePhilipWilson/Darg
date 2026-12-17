@@ -16,9 +16,12 @@ public partial class TokenBreakdownViewModel : ObservableObject
     readonly UsageMeter _meter;
     int _reads;
 
-    readonly TimeProvider _clock = TimeProvider.System;
-    public TokenBreakdownViewModel(TokenLedger? ledger = null, UsageMeter? meter = null, TimeProvider? clock = null)
+    readonly TimeProvider _clock;
+    readonly IUiThread _ui;
+    public TokenBreakdownViewModel(TokenLedger? ledger = null, UsageMeter? meter = null, TimeProvider? clock = null, IUiThread? ui = null)
     {
+        _clock = clock ?? TimeProvider.System;
+        _ui = ui ?? UiThreads.Real;
         _ledger = ledger ?? TokenLedger.Shared;
         _meter = meter ?? UsageMeter.Shared;
         Period = Periods[0];
@@ -55,7 +58,7 @@ public partial class TokenBreakdownViewModel : ObservableObject
         {
             var entries = _ledger.Since(since);
             return (entries, groups: TokenBreakdown.Groupings.Select(by => (by, rows: TokenBreakdown.Group(entries, by))).ToList());
-        }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        }).ContinueWith(t => _ui.Post(() =>
         {
             if (read != _reads) return;
             Loading = false;

@@ -97,9 +97,11 @@ public sealed class AutoSync : IDisposable
     public event Action<Target>? Stopped;
 
     readonly IFileWatch _files;
+    readonly IUiThread _ui;
 
-    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null)
+    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null, IUiThread? ui = null)
     {
+        _ui = ui ?? UiThreads.Real;
         _files = files ?? DiskFileWatch.Instance;
         Times = times ?? Timings.FromEnvironment();
         _clock = clock ?? TimeProvider.System;
@@ -175,9 +177,9 @@ public sealed class AutoSync : IDisposable
         t.MaySkip = onlyIfChanged;
         var whole = why == Trigger.Asked;
         var changesIn = ChangesIn;
-        var round = Task.Run(() => Round(t, onlyIfChanged, whole, changesIn, () => Dispatcher.UIThread.Post(() => Began(t))));
+        var round = Task.Run(() => Round(t, onlyIfChanged, whole, changesIn, () => _ui.Post(() => Began(t))));
         round.ContinueWith(done =>
-            Dispatcher.UIThread.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
+            _ui.Post(() => Finished(t, done.IsCompletedSuccessfully ? done.Result : null)), TaskScheduler.Default);
         return round;
     }
 
@@ -307,10 +309,10 @@ public sealed class AutoSync : IDisposable
             {
                 if (!Counts(t.Folder, path)) return;
                 StallWatch.Shared.Count("Watch.Sync");
-                Dispatcher.UIThread.Post(() => Changed(t));
+                _ui.Post(() => Changed(t));
             }
             w.Changed += e => { Poke(e.Path); if (e.OldPath is not null) Poke(e.OldPath); };
-            w.Lost += () => Dispatcher.UIThread.Post(() => Changed(t));
+            w.Lost += () => _ui.Post(() => Changed(t));
             t.Watcher = w;
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
