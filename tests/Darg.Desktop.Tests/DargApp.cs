@@ -32,10 +32,22 @@ public sealed class DargApp : IDisposable
     /// <summary>What the app is started with: <see cref="Env"/> and <see cref="Readings"/>.</summary>
     public DesktopSeams Services
     {
-        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, Env, Readings, Darg.Core.Git.Adapters.HubClis.Real);
+        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, Env, Readings, Darg.Core.Git.Adapters.HubClis.Real) { Clock = Clock, Installed = Sandbox.Installed };
         set => _services = value;
     }
     DesktopSeams? _services;
+
+    /// <summary>The app's clock: the real time, which a test moves on (<see cref="ShiftedClock.Shift"/>) to pass a usage reset it has seen
+    /// the agent wait for (WOR-0398: a reset a few seconds off in real time left a window a loaded machine could skip).</summary>
+    public ShiftedClock Clock { get; } = new();
+
+    /// <summary>Real time plus an offset a test sets.</summary>
+    public sealed class ShiftedClock : TimeProvider
+    {
+        long _ticks;
+        public void Shift(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _ticks));
+    }
 
     /// <summary>What the app reads of the machine: plenty of disk and a low commit charge (WOR-0498), unless a test sets its own,
     /// so the real drive running low or busy never holds an agent. The environment is the real one: a test that asks where

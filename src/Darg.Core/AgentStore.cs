@@ -212,13 +212,13 @@ public static class AgentStore
     /// record's paths to them follow, it is saved there and its old folder goes.</summary>
     /// <param name="now">Delete the old folder on this thread, waiting for it (<see cref="DeleteNow"/>): for a caller that is
     /// never the UI thread or that waits anyway, such as the start-up migration.</param>
-    public static void Move(string from, string to, AgentRecord r, bool now = false)
+    public static void Move(string from, string to, AgentRecord r, bool now = false, IAgentStoreProbe? probe = null)
     {
         var (was, there) = (AgentFolder(from, r.Id), AgentFolder(to, r.Id));
         AgentPictures.Move(was, there);
         AgentPictures.Rebase(r, was, there);
         Save(to, r);
-        if (now) DeleteNow(from, r.Id); else Delete(from, r.Id);
+        if (now) DeleteNow(from, r.Id, probe); else Delete(from, r.Id, probe);
     }
 
     /// <summary>The agent's saved file in a store.</summary>
@@ -234,7 +234,7 @@ public static class AgentStore
     /// <summary>Save now. An older save of it still waiting in the background is dropped; one being written as this
     /// is called would land after this and undo it, so then this save waits its turn behind it instead (WOR-0232:
     /// waiting for the writer here held the UI thread up to 10 s).</summary>
-    public static void Save(string folder, AgentRecord r, PathTokens? tokens = null)
+    public static void Save(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null)
     {
         var path = PathOf(folder, r.Id);
         tokens ??= PathTokens.ForStore(folder);
@@ -242,7 +242,7 @@ public static class AgentStore
         {
             Waiting.Remove(path);
             Deleted.Remove(path);
-            if (_inHand == path) { Queue(path, r, tokens, folder); return; }
+            if (_inHand == path) { Queue(path, r, tokens, folder, probe); return; }
         }
         Write(path, r, tokens);
     }
@@ -285,13 +285,10 @@ public static class AgentStore
         return mine.Record.Clone();
     }
 
-    /// <summary>For tests: called with each record file actually read and parsed.</summary>
-    internal static Action<string>? OnRead;
-
     /// <summary>A saved record's file read with these roots; null if it won't read.</summary>
-    public static AgentRecord? Read(string file, PathTokens tokens)
+    public static AgentRecord? Read(string file, PathTokens tokens, IAgentStoreProbe? probe = null)
     {
-        OnRead?.Invoke(file);
+        probe?.Read(file);
         try { return JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(file), Json) is { Id.Length: > 0 } r ? tokens.Expand(r) : null; }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
@@ -301,7 +298,7 @@ public static class AgentStore
     /// stays busy as long as agents keep saving (WOR-0232: waiting here froze the window for up to 10 s).</summary>
     /// <param name="cache">Records already read from this folder (WOR-0320): a file whose size and time haven't changed since,
     /// or that Darg itself last wrote, isn't read again. Null: every file is read.</param>
-    public static List<AgentRecord> List(string folder, PathTokens? tokens = null, StoreCache? cache = null)
+    public static List<AgentRecord> List(string folder, PathTokens? tokens = null, StoreCache? cache = null, IAgentStoreProbe? probe = null)
     {
         // what's in the background first: a save written while the files are read is then in one or the other
         Dictionary<string, AgentRecord> pending = new(StringComparer.OrdinalIgnoreCase);
@@ -323,7 +320,7 @@ public static class AgentStore
             var full = Path.GetFullPath(Path.Combine(dir, name));
             seen.Add(full);
             if (pending.ContainsKey(full) || deleted.Contains(full) || !File.Exists(full)) continue; // newer in hand, or going
-            if ((cache is null ? Read(full, tokens) : cache.Get(full, tokens)) is { } r) list.Add(r);
+            if ((cache is null ? Read(full, tokens, probe) : cache.Get(full, tokens)) is { } r) list.Add(r);
         }
         cache?.KeepOnly(folder, seen);
         return list.OrderByDescending(r => r.Updated).ToList();
@@ -334,7 +331,7 @@ public static class AgentStore
     /// (WOR-0232) nor the folder delete (WOR-0373: waiting up to <see cref="UiIo.Wait"/> for it held the UI thread about
     /// 300 ms a card start on a busy drive, as starting a card forgets the agents it replaces). Until the delete lands,
     /// <see cref="List"/> leaves the agent out, so a store follower never lists it again; <see cref="Flush"/> waits for it.</summary>
-    public static void Delete(string folder, string id)
+    public static void Delete(string folder, string id, IAgentStoreProbe? probe = null)
     {
         var path = PathOf(folder, id);
         var full = Path.GetFullPath(path);
@@ -351,7 +348,7 @@ public static class AgentStore
             Task? delete = null;
             delete = Task.Factory.StartNew(() =>
             {
-                try { DeleteFolder(path); }
+                try { DeleteFolder(path, probe: probe); }
                 finally
                 {
                     lock (Gate)
@@ -370,7 +367,7 @@ public static class AgentStore
     /// Never from the UI thread. WOR-0372: the start-up migration's chat moves used Delete, whose folder delete then waited
     /// for a pool thread; with the pool starved (a loaded machine, a full test run) none came within FlushDeletes' 10 s, and
     /// <c>~bench</c> was left behind still holding the old chat folders. (Delete has its own thread since WOR-0373.)</summary>
-    public static void DeleteNow(string folder, string id)
+    public static void DeleteNow(string folder, string id, IAgentStoreProbe? probe = null)
     {
         var path = PathOf(folder, id);
         lock (Gate)
@@ -378,7 +375,7 @@ public static class AgentStore
             Waiting.Remove(path);
             if (_inHand == path) Deleted.Add(path); // the writer deletes it again once written
         }
-        DeleteFolder(path, NowRetries);
+        DeleteFolder(path, NowRetries, probe);
     }
 
     /// <summary><see cref="DeleteNow"/>'s tries: <see cref="DeleteRetries"/> and then a few seconds more (WOR-0405). Its caller
@@ -431,10 +428,10 @@ public static class AgentStore
     }
 
     /// <summary>The folder holding a record's file, and all in it.</summary>
-    static void DeleteFolder(string file, TimeSpan?[]? retries = null)
+    static void DeleteFolder(string file, TimeSpan?[]? retries = null, IAgentStoreProbe? probe = null)
     {
         var dir = Path.GetDirectoryName(file)!;
-        BeforeDelete?.Invoke(file);
+        probe?.BeforeDelete(file);
         Written.TryRemove(Path.GetFullPath(file), out _);
         DargSync.Deleting(dir);
         // a file just written can be held a moment (a virus scan or the search indexer opening it, worst on a loaded
@@ -469,36 +466,30 @@ public static class AgentStore
     /// <summary>Each agent's newest record waiting, with the store folder its path tokens come from: worked out by the
     /// writer, not the caller (WOR-0318: ForStore reads instance.json's stamp and asks whether each repo exists, which held
     /// the UI thread half a second a burst of saves on a busy drive).</summary>
-    static readonly Dictionary<string, (AgentRecord Record, PathTokens? Tokens, string Folder)> Waiting = [];
+    static readonly Dictionary<string, (AgentRecord Record, PathTokens? Tokens, string Folder, IAgentStoreProbe? Probe)> Waiting = [];
     /// <summary>Deleted while being written: the writer deletes the file again once its write lands.</summary>
     static readonly HashSet<string> Deleted = new(StringComparer.OrdinalIgnoreCase);
     static Task _writer = Task.CompletedTask;
     static bool _writing;
     static string? _inHand;
     static AgentRecord? _inHandRecord;
-    /// <summary>For tests: called on the writer's thread (never a pool thread, WOR-0409) with each file's path just before it's written.</summary>
-    internal static Action<string>? BeforeWrite;
-    /// <summary>For tests: called with a record's file just before its folder is deleted, on whichever thread deletes it.</summary>
-    internal static Action<string>? BeforeDelete;
-    /// <summary>For tests: called with the store folder whenever a save's path tokens are worked out (they read the disk).</summary>
-    internal static Action<string>? OnTokens;
 
     /// <summary>Save in the background: returns at once. <see cref="Flush"/> waits for every save to be written.</summary>
-    public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null)
+    public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null)
     {
         var path = PathOf(folder, r.Id);
         // no disk here: the caller is the UI thread, and the writer works the tokens out (WOR-0318)
         lock (Gate)
         {
             Deleted.Remove(path); // saved again after a delete: this save stands
-            Queue(path, r, tokens, folder);
+            Queue(path, r, tokens, folder, probe);
         }
     }
 
     /// <summary>Under <see cref="Gate"/>: put a record in the queue and make sure the writer is running.</summary>
-    static void Queue(string path, AgentRecord r, PathTokens? tokens, string folder)
+    static void Queue(string path, AgentRecord r, PathTokens? tokens, string folder, IAgentStoreProbe? probe)
     {
-        Waiting[path] = (r, tokens, folder);
+        Waiting[path] = (r, tokens, folder, probe);
         if (_writing) return;
         _writing = true;
         // a thread of its own, as Delete's folder delete has (WOR-0373), not the pool (WOR-0328): with the pool starved (a
@@ -525,24 +516,21 @@ public static class AgentStore
         }
     }
 
-    static PathTokens Tokens(string folder)
+    static PathTokens Tokens(string folder, IAgentStoreProbe? probe)
     {
-        OnTokens?.Invoke(folder);
+        probe?.Tokens(folder);
         return PathTokens.ForStore(folder);
     }
-
-    /// <summary>For tests: called before each try at a save's write, may throw as the disk does.</summary>
-    internal static Action<string>? BeforeAttempt;
 
     /// <summary>A save written, tried again shortly when the disk refuses (WOR-0430). A save that follows a folder delete meets
     /// a folder Windows still has as delete-pending while a scanner or indexer holds a file in it: CreateDirectory or the move
     /// then fails with access denied, and the save, which the delete must not take, was lost without a word. A failed save
     /// must never take the agent down, so the last failure is still swallowed.</summary>
-    static void WriteTrying(string path, AgentRecord r, PathTokens tokens)
+    static void WriteTrying(string path, AgentRecord r, PathTokens tokens, IAgentStoreProbe? probe)
     {
         foreach (var pause in WriteRetries)
         {
-            try { BeforeAttempt?.Invoke(path); Write(path, r, tokens); return; }
+            try { probe?.BeforeAttempt(path); Write(path, r, tokens); return; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (pause is null) return;
@@ -561,18 +549,19 @@ public static class AgentStore
             AgentRecord r;
             PathTokens? tokens;
             string path, folder;
+            IAgentStoreProbe? probe;
             lock (Gate)
             {
                 if (Waiting.Count == 0) { _writing = false; _inHand = null; _inHandRecord = null; return; }
-                (path, (r, tokens, folder)) = Waiting.First();
+                (path, (r, tokens, folder, probe)) = Waiting.First();
                 Waiting.Remove(path);
                 _inHand = path;
                 _inHandRecord = r;
             }
-            BeforeWrite?.Invoke(path);
+            probe?.BeforeWrite(path);
             bool dropped;
             lock (Gate) dropped = Deleted.Contains(path); // deleted meanwhile: nothing to write, only the delete below
-            if (!dropped) WriteTrying(path, r, tokens ?? Tokens(folder));
+            if (!dropped) WriteTrying(path, r, tokens ?? Tokens(folder, probe), probe);
             // a delete asked for while it was written is done outside the gate (WOR-0318): SaveLater takes the gate on the UI
             // thread, and a folder delete on a busy drive held it as long as the delete took. Still in hand meanwhile, so a
             // Delete asked for during it is done once more before it is let go.
@@ -585,7 +574,7 @@ public static class AgentStore
                     if (!deleted) { _inHand = null; _inHandRecord = null; }
                 }
                 if (!deleted) break;
-                DeleteFolder(path);
+                DeleteFolder(path, probe: probe);
             }
         }
     }
@@ -644,7 +633,7 @@ public readonly record struct FileStamp(long Length, DateTime WrittenUtc)
 /// <summary>The records a follower of a store folder last read (WOR-0320), with each file's <see cref="FileStamp"/>, so
 /// <see cref="AgentStore.List"/> reads again only a file that changed and wasn't Darg's own save. One per follower (the
 /// Agents list, Fettle's chats); safe to use from the reading thread.</summary>
-public sealed class StoreCache
+public sealed class StoreCache(IAgentStoreProbe? probe = null)
 {
     readonly object _gate = new();
     readonly Dictionary<string, (FileStamp Stamp, bool Trusted, AgentRecord Record)> _files = new(StringComparer.OrdinalIgnoreCase);
@@ -667,7 +656,7 @@ public sealed class StoreCache
         {
             lock (_gate)
                 if (_files.TryGetValue(file, out var c) && c.Stamp == stamp && c.Trusted) return c.Record.Clone();
-            r = AgentStore.Read(file, tokens);
+            r = AgentStore.Read(file, tokens, probe);
         }
         lock (_gate)
         {
@@ -683,4 +672,20 @@ public sealed class StoreCache
         lock (_gate)
             foreach (var f in _files.Keys.Where(f => AgentStore.In(folder, f) && !seen.Contains(f)).ToList()) _files.Remove(f);
     }
+}
+
+/// <summary>What a test watches or holds in <see cref="AgentStore"/> (WOR-0544: each was a static hook a test swapped). A caller hands one to the
+/// calls it wants watched; none means nothing is. Each method does nothing unless a fake overrides it.</summary>
+public interface IAgentStoreProbe
+{
+    /// <summary>Called with each record file actually read and parsed.</summary>
+    void Read(string file) { }
+    /// <summary>Called on the writer's thread (never a pool thread, WOR-0409) with each file's path just before it's written.</summary>
+    void BeforeWrite(string path) { }
+    /// <summary>Called with a record's file just before its folder is deleted, on whichever thread deletes it.</summary>
+    void BeforeDelete(string file) { }
+    /// <summary>Called with the store folder whenever a save's path tokens are worked out (they read the disk).</summary>
+    void Tokens(string folder) { }
+    /// <summary>Called before each try at a save's write; may throw as the disk does.</summary>
+    void BeforeAttempt(string path) { }
 }

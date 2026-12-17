@@ -6,7 +6,7 @@ namespace Darg.Desktop.Tests;
 
 /// <summary>WOR-0271: a project's auto-continue. On, an agent whose turn stops on the usage limit is sent the carry-on message by
 /// itself shortly after the reset; off, it waits for the person as before. Fake claude's FAKE_LIMIT plays the limit, its
-/// reset given in seconds from now; a test that must see the wait first moves <see cref="AgentViewModel.ResetClock"/> past it.</summary>
+/// reset given in seconds from now; a test that must see the wait first moves <see cref="DargApp.Clock"/> past it.</summary>
 public class AutoContinueTests
 {
     static bool CarriedOn(DargApp app) => app.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage));
@@ -17,7 +17,6 @@ public class AutoContinueTests
     public async Task With_auto_continue_on_an_agent_stopped_by_the_limit_carries_on_after_the_reset()
     {
         var tick = AgentViewModel.ResetTick;
-        var clock = AgentViewModel.ResetClock;
         try
         {
             AgentViewModel.ResetTick = TimeSpan.FromMilliseconds(200);
@@ -31,12 +30,12 @@ public class AutoContinueTests
             Assert.StartsWith("Out of usage. Carries on by itself", a.LimitLine);
             Assert.Equal(a.LimitResets + Darg.Core.Agents.UsageLimit.Margin, a.ContinueAt); // the reported reset plus the margin, not at once
 
-            AgentViewModel.ResetClock = () => DateTimeOffset.Now.AddMinutes(15); // past the reset and its margin
+            app.Clock.Shift(TimeSpan.FromMinutes(15)); // past the reset and its margin
             await app.Until(() => CarriedOn(app), "the carry-on message once the reset passed");
             await app.Until(() => a.State == AgentState.Idle && !a.WaitingForReset && !a.LimitHit, "the carried-on turn to end");
             Assert.Single(app.Prompts(), p => p.Contains(AgentViewModel.CarryOnMessage));
         }
-        finally { AgentViewModel.ResetTick = tick; AgentViewModel.ResetClock = clock; }
+        finally { AgentViewModel.ResetTick = tick; }
     }
 
     [AvaloniaFact]

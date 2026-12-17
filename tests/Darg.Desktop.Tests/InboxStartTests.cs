@@ -16,6 +16,8 @@ public class InboxStartTests
     public async Task A_well_written_tagged_card_on_Main_is_not_green_and_starting_it_moves_it_to_its_story_board()
     {
         using var app = DargApp.Make();
+        var guess = new FakeStoryGuess("Android");
+        app.Services = app.Services with { StoryGuess = guess };
         var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var card = app.Card("remember folded columns", description: Full);
         var other = BoardStore.Create(DiskFileStore.Instance, android, "same card, on its own board", Full, ["board"]);
@@ -27,16 +29,10 @@ public class InboxStartTests
         Assert.Contains(TicketQuality.Placed, tile.Quality.Missing);
         Assert.True(app.Board.Show(other.Id)!.Quality.Green);
 
-        string? asked = null;
-        BoardViewModel.CategorySuggest = (c, stories) => { asked = c.Id; return Task.FromResult<string?>("Android"); };
-        try
-        {
-            tile = app.Board.Show(card.Id)!;
-            await tile.Board.StartWork(tile);
-        }
-        finally { BoardViewModel.CategorySuggest = null; }
+        tile = app.Board.Show(card.Id)!;
+        await tile.Board.StartWork(tile);
 
-        Assert.Equal(card.Id, asked);
+        Assert.Contains(card.Id, guess.Asked);
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, android), c => c.Id == card.Id);
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Id == card.Id);
         await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, started after the move");
@@ -48,19 +44,16 @@ public class InboxStartTests
     public async Task Work_All_puts_a_Main_card_on_its_story_board_before_starting_it()
     {
         using var app = DargApp.Make();
+        var guess = new FakeStoryGuess("Android");
+        app.Services = app.Services with { StoryGuess = guess };
         var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var card = app.Card("remember folded columns", "Backlog", description: Full);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
         app.Board.Show(card.Id); // Main is the board showing
-        BoardViewModel.CategorySuggest = (c, stories) => Task.FromResult<string?>("Android");
-        try
-        {
-            Assert.Contains(card.Id, await app.Api("work-all", new { project = "proj" }));
-            await app.Board.BatchesLanded();
-        }
-        finally { BoardViewModel.CategorySuggest = null; }
+        Assert.Contains(card.Id, await app.Api("work-all", new { project = "proj" }));
+        await app.Board.BatchesLanded();
 
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, android), c => c.Id == card.Id);
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Id == card.Id);
@@ -71,19 +64,16 @@ public class InboxStartTests
     public async Task The_APIs_work_on_with_cards_puts_a_Main_card_on_its_story_board_before_starting_it()
     {
         using var app = DargApp.Make();
+        var guess = new FakeStoryGuess("Android");
+        app.Services = app.Services with { StoryGuess = guess };
         var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var card = app.Card("remember folded columns", "Backlog", description: Full);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
         app.Board.Show(card.Id); // Main is the board showing
-        BoardViewModel.CategorySuggest = (c, stories) => Task.FromResult<string?>("Android");
-        try
-        {
-            await app.Api("work-on", new { project = "proj", cards = new[] { card.Id } });
-            await app.Board.BatchesLanded();
-        }
-        finally { BoardViewModel.CategorySuggest = null; }
+        await app.Api("work-on", new { project = "proj", cards = new[] { card.Id } });
+        await app.Board.BatchesLanded();
 
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, android), c => c.Id == card.Id);
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Id == card.Id);
@@ -94,19 +84,16 @@ public class InboxStartTests
     public async Task A_queue_puts_a_Main_card_on_its_story_board_before_starting_it()
     {
         using var app = DargApp.Make();
+        var guess = new FakeStoryGuess("Android");
+        app.Services = app.Services with { StoryGuess = guess };
         var android = BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var card = app.Card("remember folded columns", "Backlog", description: Full);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
-        BoardViewModel.CategorySuggest = (c, stories) => Task.FromResult<string?>("Android");
-        try
-        {
-            await app.Api("queue-new", new { project = "proj", name = "Plain", cards = new[] { card.Id }, flow = "none" });
-            await app.Api("queue-run", new { project = "proj", queue = "Plain" });
-            await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, started after the move");
-        }
-        finally { BoardViewModel.CategorySuggest = null; }
+        await app.Api("queue-new", new { project = "proj", name = "Plain", cards = new[] { card.Id }, flow = "none" });
+        await app.Api("queue-run", new { project = "proj", queue = "Plain" });
+        await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, started after the move");
 
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, android), c => c.Id == card.Id);
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Id == card.Id);
@@ -116,20 +103,28 @@ public class InboxStartTests
     public async Task A_card_whose_story_is_not_plain_still_starts_where_it_is()
     {
         using var app = DargApp.Make();
+        var guess = new FakeStoryGuess(null);
+        app.Services = app.Services with { StoryGuess = guess };
         BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, "Android", DargApp.Columns, "A");
         var card = app.Card("remember folded columns", description: Full);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
-        BoardViewModel.CategorySuggest = (c, stories) => Task.FromResult<string?>(null);
-        try
-        {
-            var tile = app.Board.Show(card.Id)!;
-            await tile.Board.StartWork(tile);
-        }
-        finally { BoardViewModel.CategorySuggest = null; }
+        var tile = app.Board.Show(card.Id)!;
+        await tile.Board.StartWork(tile);
 
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), c => c.Id == card.Id);
         await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, on Main");
+    }
+
+    /// <summary>Names the same story board for every card, remembering which cards it was asked about.</summary>
+    sealed class FakeStoryGuess(string? board) : IStoryGuess
+    {
+        public List<string> Asked { get; } = [];
+        public Task<string?> Suggest(Card card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)> stories)
+        {
+            lock (Asked) Asked.Add(card.Id);
+            return Task.FromResult(board);
+        }
     }
 }

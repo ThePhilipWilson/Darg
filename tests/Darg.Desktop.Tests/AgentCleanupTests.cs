@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 using Darg.Core;
+using Darg.Core.Agents.Adapters;
 using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
@@ -10,6 +11,32 @@ namespace Darg.Desktop.Tests;
 /// they lived on until Darg closed, and with the emulator leaking, Windows ran out of memory and the PC bluescreened.</summary>
 public class AgentCleanupTests
 {
+    /// <summary>The real launcher, whose processes also treat <paramref name="name"/> as left behind (what a session's end ends).</summary>
+    sealed class AlsoLeftBehind(IAgentLauncher inner, string name) : IAgentLauncher
+    {
+        public IAgentProcess Create(AgentLaunch launch) => new Wrapped(inner.Create(launch), name);
+        public string? FindClaude() => inner.FindClaude();
+        public string? ScratchFolder(string folder) => inner.ScratchFolder(folder);
+
+        sealed class Wrapped(IAgentProcess p, string name) : IAgentProcess
+        {
+            public void Start() => p.Start();
+            public TextReader Output => p.Output;
+            public TextReader Error => p.Error;
+            public void Write(string text) => p.Write(text);
+            public void WriteLine(string line) => p.WriteLine(line);
+            public void CloseInput() => p.CloseInput();
+            public bool HasExited => p.HasExited;
+            public int ExitCode => p.ExitCode;
+            public void WaitForExit() => p.WaitForExit();
+            public Task WaitForExitAsync(CancellationToken cancel) => p.WaitForExitAsync(cancel);
+            public void Kill() => p.Kill();
+            public IDisposable? WatchLeftovers(Func<string, bool> leftBehind) =>
+                p.WatchLeftovers(n => leftBehind(n) || n.Equals(name, StringComparison.OrdinalIgnoreCase));
+            public void Dispose() => p.Dispose();
+        }
+    }
+
     /// <summary>The id the fake wrote, or null while it isn't there yet or pwsh is still writing it.</summary>
     static int? ReadPid(string file)
     {
@@ -23,12 +50,11 @@ public class AgentCleanupTests
         using var app = DargApp.Make();
         var pidFile = Path.Combine(app.Folder, "spawned.pid");
         Process? left = null;
-        var leftBehind = AgentSession.LeftBehind;
-        // the fake leaves a Windows PowerShell running, standing in for an emulator: no test starts a real one
-        AgentSession.LeftBehind = n => leftBehind(n) || n.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase);
         try
         {
             await app.Start();
+            // the fake leaves a Windows PowerShell running, standing in for an emulator: no test starts a real one
+            app.Main.AgentLauncher = new AlsoLeftBehind(AgentLaunchers.Real, "powershell.exe");
             await app.Api("start-agent", new { project = "proj", prompt = $"start the emulator and leave it up FAKE_SPAWN {pidFile}" });
             var agent = app.Agents.Agents.Single();
             int? pid = null;
@@ -45,7 +71,6 @@ public class AgentCleanupTests
         }
         finally
         {
-            AgentSession.LeftBehind = leftBehind;
             try { if (left is { HasExited: false }) left.Kill(); } catch (Exception) { }
         }
     }

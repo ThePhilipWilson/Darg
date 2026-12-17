@@ -621,7 +621,6 @@ public class QueueTests
     public async Task A_queue_cut_off_by_a_usage_limit_carries_on_by_itself_after_the_reset()
     {
         var tick = AgentViewModel.ResetTick;
-        var clock = AgentViewModel.ResetClock;
         try
         {
             AgentViewModel.ResetTick = TimeSpan.FromMilliseconds(200);
@@ -647,7 +646,7 @@ public class QueueTests
             Assert.Null(Live(app, second.Id));
             Assert.DoesNotContain(claude.Prompts(), p => p.Contains(AgentViewModel.CarryOnMessage)); // not before the reset
 
-            AgentViewModel.ResetClock = () => DateTimeOffset.Now.AddMinutes(15); // past the reset and its margin
+            app.Clock.Shift(TimeSpan.FromMinutes(15)); // past the reset and its margin
             await app.Until(() => claude.Prompts().Any(p => p.Contains(AgentViewModel.CarryOnMessage)), "the carry-on message once the reset passed",
                 () => $"{agent.State}, continue at {agent.ContinueAt}; queue {(Queue(app).Paused ? "paused: " + Queue(app).Why : "running")}");
             Assert.False(Queue(app).Paused, $"paused: {Queue(app).Why}");
@@ -659,6 +658,6 @@ public class QueueTests
             turns.Release();
             Assert.Equal("", app.Crashes());
         }
-        finally { AgentViewModel.ResetTick = tick; AgentViewModel.ResetClock = clock; }
+        finally { AgentViewModel.ResetTick = tick; }
     }
 }

@@ -354,13 +354,13 @@ public sealed class AgentSession : IAsyncDisposable
     /// its test host) and the Android emulator (its qemu, headless or not), with whatever those started. One night agents
     /// left an emulator and debug copies running after they were done; they lived on until Darg closed, and with the
     /// emulator leaking, Windows ran out of memory and the PC bluescreened. Not everything an agent started: a daemon
-    /// its tools start for every session to share (claude-draw, Forge) must outlive it. Tests add a name of their own.
+    /// its tools start for every session to share (claude-draw, Forge) must outlive it. A test that needs another name wraps its launcher (`IAgentProcess.WatchLeftovers` takes the predicate).
     ///
     /// Also the pipeline programs of Git Bash (WOR-0312): a stage of an agent's Bash command has no live parent (see
     /// <see cref="ChildProcesses.Leftovers"/>), so Claude Code ending the command misses it, and one that never ends by
     /// itself lives on: a Monitor's `tail -f log | grep` ran 15 hours after its agent. Still running once the session
     /// has ended, none of these is anyone's daemon. Not bash or sh, which may be what a daemon was started under.</summary>
-    public static Func<string, bool> LeftBehind { get; set; } = name =>
+    public static bool IsLeftBehind(string name) =>
         name.Equals("Darg.Desktop.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Darg.Desktop.Tests.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("emulator.exe", StringComparison.OrdinalIgnoreCase) ||
@@ -482,7 +482,7 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>A started process's group and stdout and stderr readers.</summary>
     void Attach(IAgentProcess proc)
     {
-        _group = proc.WatchLeftovers(LeftBehind);
+        _group = proc.WatchLeftovers(IsLeftBehind);
         // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
         var errors = Pipes.ReadLines(proc.Error, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
         Pipes.Start("agent out", () => ReadLoop(proc, errors));

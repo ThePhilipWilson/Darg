@@ -123,27 +123,12 @@ public class SeamRuleTests
         Assert.True(offenders.Count == 0, "these reach the real git themselves: " + string.Join(", ", offenders));
     }
 
-    [Fact]
-    public void The_static_hook_baseline_adds_up_names_real_files_and_only_ever_goes_down()
+    [Fact] // WOR-0544: the 16 static hooks were replaced with interfaces, so SEAM001 is a plain error with no counted sites
+    public void SEAM001_has_no_baseline_left_so_a_new_static_hook_is_a_plain_error()
     {
         var repo = OutsideCallRuleTests.Repo();
-        var lines = File.ReadAllLines(Path.Combine(repo, "src", ".editorconfig"));
-        string? cur = null;
-        var counts = new Dictionary<string, int>();
-        foreach (var l in lines)
-        {
-            var s = Regex.Match(l, @"^\[(Darg\..+)\]$");
-            if (s.Success) { cur = s.Groups[1].Value; continue; }
-            var c = Regex.Match(l, @"^# count SEAM001: (\d+)$");
-            if (c.Success && cur is not null) counts[cur] = int.Parse(c.Groups[1].Value);
-        }
-
-        var total = counts.Values.Sum();
-        Assert.True(total > 0 && total <= 31, "SEAM001 started at 31 sites (2026-12-13) and may only go down");
-        Assert.All(counts, kv =>
-        {
-            Assert.True(File.Exists(Path.Combine(repo, "src", kv.Key)), $"{kv.Key} is in the SEAM001 baseline but is not a file: take it out");
-            Assert.True(kv.Value > 0, kv.Key);
-        });
+        var text = File.ReadAllText(Path.Combine(repo, "src", ".editorconfig"));
+        Assert.DoesNotContain("# count SEAM001", text);
+        Assert.DoesNotContain("SEAM001.severity", text);
     }
 }

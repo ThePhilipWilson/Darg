@@ -4,7 +4,6 @@ using Darg.Core;
 namespace Darg.Core.Tests;
 
 /// <summary>WOR-0144: a project's working files go in .darg in its first repo, ignored by git, and the old data folder is moved in.</summary>
-[Collection(AgentStoreHooks.Name)] // sets AgentStore.BeforeDelete (WOR-0372)
 public sealed class ProjectDataTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-pdata-").FullName;
@@ -196,9 +195,10 @@ public sealed class ProjectDataTests : IDisposable
         AgentStore.Save(bench, new AgentRecord { Id = "s2", Cwd = instance });
         AgentStore.Flush();
         var slow = UiIo.Wait * 4;
-        AgentStore.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) Thread.Sleep(slow); };
-        try { ProjectData.Migrate(instance); }
-        finally { AgentStore.BeforeDelete = null; }
+        var probe = new FakeAgentStoreProbe();
+        probe.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) Thread.Sleep(slow); };
+        try { ProjectData.Migrate(instance, probe); }
+        finally { probe.Off(); }
 
         Assert.Equal(["s1", "s2"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id).Order());
         Assert.False(Directory.Exists(bench));
@@ -215,15 +215,16 @@ public sealed class ProjectDataTests : IDisposable
         var held = Path.Combine(AgentStore.AgentFolder(bench, "h1"), "held.txt");
         File.WriteAllText(held, "x");
         Thread? releaser = null;
-        AgentStore.BeforeDelete = p =>
+        var probe = new FakeAgentStoreProbe();
+        probe.BeforeDelete = p =>
         {
             if (!p.StartsWith(bench, StringComparison.OrdinalIgnoreCase) || releaser is not null) return;
             var stream = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
             releaser = new Thread(() => { Thread.Sleep(TimeSpan.FromSeconds(1)); stream.Dispose(); }) { IsBackground = true };
             releaser.Start();
         };
-        try { ProjectData.Migrate(instance); }
-        finally { AgentStore.BeforeDelete = null; releaser?.Join(); }
+        try { ProjectData.Migrate(instance, probe); }
+        finally { probe.Off(); releaser?.Join(); }
 
         Assert.Equal(["h1"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id));
         Assert.False(Directory.Exists(bench));
@@ -240,9 +241,10 @@ public sealed class ProjectDataTests : IDisposable
         AgentStore.Save(AgentStore.ChatsFolder(null, instance), new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now });
         AgentStore.Flush();
         var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
-        AgentStore.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) threads.Add(Environment.CurrentManagedThreadId); };
-        try { ProjectData.Migrate(instance); }
-        finally { AgentStore.BeforeDelete = null; }
+        var probe = new FakeAgentStoreProbe();
+        probe.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) threads.Add(Environment.CurrentManagedThreadId); };
+        try { ProjectData.Migrate(instance, probe); }
+        finally { probe.Off(); }
 
         Assert.Equal(2, threads.Count);
         Assert.All(threads, t => Assert.Equal(Environment.CurrentManagedThreadId, t));

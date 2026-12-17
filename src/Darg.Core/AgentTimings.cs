@@ -21,13 +21,11 @@ namespace Darg.Core.Agents;
 /// is kept, as "thinking", since when thinking began is all the summary reads from them.</summary>
 public sealed class AgentTimings
 {
-    /// <summary>Where lines go: agents.log in the instance folder, set by the app from its instance folder (WOR-0509); null: nowhere.</summary>
-    public static Func<string?> LogFile { get; set; } = () => null;
-
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly object _lock = new();
     readonly Action<string>? _sink;
     readonly bool _toFile;
+    readonly string? _logFile;
 
     public string AgentId { get; }
 
@@ -51,7 +49,8 @@ public sealed class AgentTimings
 
     /// <param name="sink">Takes each line too (tests).</param>
     /// <param name="toFile">False: lines go only to the sink, never to agents.log.</param>
-    public AgentTimings(string agentId, Action<string>? sink = null, bool toFile = true) { AgentId = agentId; _sink = sink; _toFile = toFile; }
+    /// <param name="logFile">agents.log in the instance folder, handed in by the app (WOR-0509); null: lines go nowhere.</param>
+    public AgentTimings(string agentId, Action<string>? sink = null, bool toFile = true, string? logFile = null) { AgentId = agentId; _sink = sink; _toFile = toFile; _logFile = logFile; }
 
     TimeSpan Now => _clock.Elapsed;
     static string S(TimeSpan t) => $"{t.TotalSeconds:0.00} s";
@@ -62,7 +61,7 @@ public sealed class AgentTimings
         var turn = _inTurn ? $" turn {_turn} +{S(at - _turnAt)}" : "";
         var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {AgentId} +{S(at)}{turn} · {what}";
         _sink?.Invoke(line);
-        if (_toFile && LogFile() is { } file) Writer.Add(file, line);
+        if (_toFile && _logFile is { } file) Writer.Add(file, line);
     }
 
     /// <summary>The model profile is being picked (a rule's is at once, Haiku's takes seconds).</summary>

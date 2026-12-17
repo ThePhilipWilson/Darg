@@ -222,39 +222,36 @@ public sealed class CardWaitTests : IDisposable
     {
         // WOR-0248's QA: the live copy (no source.txt beside it) found no installed copy in D:/Apps/Darg, so an installed wait
         // was only ever checked by the installed copy itself
-        var (record, shortcuts, standard) = (InstalledCopy.RecordFile, InstalledCopy.ShortcutFolders, InstalledCopy.StandardFolder);
         var dargInstall = Environment.GetEnvironmentVariable("DARG_INSTALL");
         try
         {
             Environment.SetEnvironmentVariable("DARG_INSTALL", null);
             var links = Directory.CreateDirectory(Path.Combine(_root, "Start Menu")).FullName;
-            InstalledCopy.RecordFile = Path.Combine(_root, "local", "Darg", "installed-copy.txt");
-            InstalledCopy.ShortcutFolders = [links];
-            InstalledCopy.StandardFolder = Path.Combine(_root, "Programs", "Darg");
+            var at = new InstalledPlaces(Path.Combine(_root, "local", "Darg", "installed-copy.txt"), [links], Path.Combine(_root, "Programs", "Darg"));
             var inst = Directory.CreateDirectory(Path.Combine(_root, "Apps", "Darg")).FullName;
             File.Copy(typeof(InstalledCopy).Assembly.Location, Path.Combine(inst, "Darg.Desktop.dll"));
             File.WriteAllText(Path.Combine(inst, "Darg.Desktop.exe"), "");
-            Assert.Null(InstalledCopy.Folder()); // this test's own folder isn't a published copy, and nothing names one
+            Assert.Null(InstalledCopy.Folder(at)); // this test's own folder isn't a published copy, and nothing names one
 
             // a Darg with no source.txt beside it (a debug build) isn't the installed copy, and doesn't note itself
-            Assert.False(InstalledCopy.NoteThisCopy(inst));
-            Assert.False(File.Exists(InstalledCopy.RecordFile));
-            Directory.CreateDirectory(Path.GetDirectoryName(InstalledCopy.RecordFile)!);
-            File.WriteAllText(InstalledCopy.RecordFile, inst);
-            Assert.Null(InstalledCopy.Folder());
-            File.Delete(InstalledCopy.RecordFile);
+            Assert.False(InstalledCopy.NoteThisCopy(inst, at));
+            Assert.False(File.Exists(at.RecordFile));
+            Directory.CreateDirectory(Path.GetDirectoryName(at.RecordFile)!);
+            File.WriteAllText(at.RecordFile, inst);
+            Assert.Null(InstalledCopy.Folder(at));
+            File.Delete(at.RecordFile);
 
             // published: it notes itself as it starts (once), and any copy then finds it
             File.WriteAllText(Path.Combine(inst, Updater.SourceFile), _root);
-            Assert.True(InstalledCopy.NoteThisCopy(inst + Path.DirectorySeparatorChar));
-            Assert.Equal(inst, File.ReadAllText(InstalledCopy.RecordFile).Trim());
-            Assert.False(InstalledCopy.NoteThisCopy(inst));
-            Assert.Equal(inst, InstalledCopy.Folder());
+            Assert.True(InstalledCopy.NoteThisCopy(inst + Path.DirectorySeparatorChar, at));
+            Assert.Equal(inst, File.ReadAllText(at.RecordFile).Trim());
+            Assert.False(InstalledCopy.NoteThisCopy(inst, at));
+            Assert.Equal(inst, InstalledCopy.Folder(at));
 
             // a record naming a folder that has gone is passed over
-            File.WriteAllText(InstalledCopy.RecordFile, Path.Combine(_root, "gone"));
-            Assert.Null(InstalledCopy.Folder());
-            File.Delete(InstalledCopy.RecordFile);
+            File.WriteAllText(at.RecordFile, Path.Combine(_root, "gone"));
+            Assert.Null(InstalledCopy.Folder(at));
+            File.Delete(at.RecordFile);
 
             // installed before the record existed: publish.ps1's Darg.lnk shortcut says where
             if (!OperatingSystem.IsWindows()) return;
@@ -265,12 +262,11 @@ public sealed class CardWaitTests : IDisposable
             link.WorkingDirectory = inst;
             link.Save();
             Assert.Equal(Path.Combine(inst, "Darg.Desktop.exe"), InstalledCopy.ShortcutTarget(lnk), ignoreCase: true);
-            Assert.Equal(inst, InstalledCopy.Folder(), ignoreCase: true);
+            Assert.Equal(inst, InstalledCopy.Folder(at), ignoreCase: true);
             Assert.Null(InstalledCopy.ShortcutTarget(Path.Combine(inst, Updater.SourceFile))); // not a shortcut
         }
         finally
         {
-            (InstalledCopy.RecordFile, InstalledCopy.ShortcutFolders, InstalledCopy.StandardFolder) = (record, shortcuts, standard);
             Environment.SetEnvironmentVariable("DARG_INSTALL", dargInstall);
         }
     }

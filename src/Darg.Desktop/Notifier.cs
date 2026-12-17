@@ -82,6 +82,18 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
     /// and nowhere else (WOR-0509).</summary>
     public string InstanceFolder => InstanceConfig.Folder(Environment);
 
+    /// <summary>What a test watches or holds in the saved agents' store (WOR-0544); null: nothing.</summary>
+    public Darg.Core.Agents.IAgentStoreProbe? StoreProbe { get; init; }
+
+    /// <summary>What picks a card's story board in place of Haiku (<see cref="StoryBoards.Place"/>'s suggest); null: Haiku does (WOR-0544).</summary>
+    public Darg.Desktop.ViewModels.IStoryGuess? StoryGuess { get; init; }
+
+    /// <summary>Where the installed copy of Darg is looked for (a test points it into its own folder).</summary>
+    public Darg.Core.Boards.InstalledPlaces Installed { get; init; } = Darg.Core.Boards.InstalledPlaces.Machine;
+
+    /// <summary>This instance's agents.log, which every agent's timings write to.</summary>
+    public string AgentsLog => Path.Combine(InstanceFolder, "agents.log");
+
     /// <summary>The person's home folder.</summary>
     public string Home => UserHome.Folder(Environment);
 

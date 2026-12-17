@@ -280,7 +280,7 @@ Every other rule the triage kept (the nine errors and the 26 counted ones: CA130
 
 ## Follow-ups made from this card
 
-- WOR-0544: replace the 16 SEAM001 static hooks with interfaces.
+- WOR-0544 (done): the 16 SEAM001 static hooks are interfaces handed in, and SEAM001 has no baseline section: `AgentSession.IsLeftBehind` is a pure method and a test widens it by wrapping its launcher (`IAgentProcess.WatchLeftovers` takes the predicate); `AgentStore`'s five hooks are an `IAgentStoreProbe` handed to the calls it watches (`DesktopSeams.StoreProbe` for the app's, `StoreCache`'s constructor for reads, `ProjectData.Migrate` for its deletes); `AgentTimings` takes its log file in the constructor (`DesktopSeams.AgentsLog`); the install places are an `InstalledPlaces` record (`DesktopSeams.Installed`); `ResetClock` is `DesktopSeams.Clock`, which a test moves with `DargApp.Clock.Shift`; `CategorySuggest` is `IStoryGuess` (`DesktopSeams.StoryGuess`); the six `MarkdownView` callbacks are one `IMarkdownLinks`, an inherited attached property the window sets. SEAM001 is 0 and a plain error; RS0030 is 1,072 after it (`AgentsViewModel` 79 to 78, `AgentTimings` 1 less).
 - WOR-0545: burn RS0030's 1,074 hits down to zero.
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.

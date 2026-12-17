@@ -127,7 +127,7 @@ public partial class RestartViewModel : ObservableObject
         }
         // a live copy keeps the installed one from drifting behind the repo: it looks every minute whether a rebuild is due (WOR-0260)
         _rebuild = rebuild ?? (install is null && Live is not null
-            ? new RebuildSetup(InstalledCopy.Folder, InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder).InstalledRebuildMinutes) : null);
+            ? new RebuildSetup(() => InstalledCopy.Folder(services.Installed), InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder).InstalledRebuildMinutes) : null);
         if (_rebuild is not null)
         {
             var looks = InstalledRebuild.Read(_rebuild.Log);

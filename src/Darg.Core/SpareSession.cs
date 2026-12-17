@@ -22,10 +22,10 @@ public sealed class SpareSession : IAsyncDisposable
     public string Id { get; }
 
     /// <summary>It starts the session itself and so owns it: <see cref="End"/> (or <see cref="DisposeAsync"/>) closes it.</summary>
-    SpareSession(string cwd, IReadOnlyList<string> args, string? apiUrl, string key, string id, IAgentLauncher? launcher)
+    SpareSession(string cwd, IReadOnlyList<string> args, string? apiUrl, string key, string id, IAgentLauncher? launcher, string? logFile)
     {
         Key = key; Id = id;
-        Session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id), launcher: launcher);
+        Session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id, logFile: logFile), launcher: launcher);
     }
 
     /// <summary>What a session started in <paramref name="cwd"/> with <paramref name="args"/> and the API at
@@ -65,10 +65,10 @@ public sealed class SpareSession : IAsyncDisposable
     }
 
     /// <summary>Start one: its process starts and answers initialize; nothing more is sent until a chat takes it.</summary>
-    public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null, IAgentLauncher? launcher = null)
+    public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null, IAgentLauncher? launcher = null, string? logFile = null)
     {
         var id = "spare-" + Guid.NewGuid().ToString("N")[..6];
-        return new SpareSession(cwd, args, apiUrl, key ?? KeyFor(cwd, args, apiUrl), id, launcher);
+        return new SpareSession(cwd, args, apiUrl, key ?? KeyFor(cwd, args, apiUrl), id, launcher, logFile);
     }
 
     /// <summary>Whether it is still running and was started as <paramref name="key"/> says a new session would be.</summary>

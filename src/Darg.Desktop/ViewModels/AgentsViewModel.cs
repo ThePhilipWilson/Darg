@@ -34,6 +34,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IMachineReadings readings, DesktopSeams services, IFileWatch? files = null)
     {
         Services = services;
+        _storeCache = new(services.StoreProbe);
         _fileStore = fileStore;
         _files = files ?? DiskFileWatch.Instance;
         this.project = project;
@@ -85,7 +86,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The records last read (WOR-0320): a turn's saves read nothing back, and another machine's change reads that file alone.</summary>
-    readonly StoreCache _storeCache = new();
+    readonly StoreCache _storeCache;
 
     void WatchStore()
     {
@@ -400,7 +401,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         a.End();
         _running.Stopped(a.Id); // WOR-0259: not running now
         _forgottenAt[a.Id] = DateTime.Now; // a read of the store already under way still has it (AGE-0007)
-        AgentStore.Delete(_store, a.Id);
+        AgentStore.Delete(_store, a.Id, Services.StoreProbe);
         Agents.Remove(a);
         ClearQaWorktrees(a);
         Fill(); // a pending one forgotten leaves the line; one at work forgotten makes room
@@ -1731,9 +1732,6 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     /// <summary>How often an agent waiting for the reset looks at the clock (tests shorten it).</summary>
     public static TimeSpan ResetTick { get; set; } = TimeSpan.FromSeconds(20);
-    /// <summary>The clock that tick reads, set by a test to pass the reset when it has seen the wait (WOR-0398: a reset a
-    /// few seconds off in real time left a window a loaded machine could skip, the test never seeing the agent wait).</summary>
-    public static Func<DateTimeOffset> ResetClock { get; set; } = () => DateTimeOffset.Now;
     /// <summary>Whether it carries on by itself after a usage limit (set by the list that owns it): its project has
     /// auto-continue on (WOR-0271), or a queue started its card (WOR-0284: a queue runs unattended, as a flow does). Asked
     /// when a turn stops on the limit: true, it waits for the reset and carries on without Continue after reset being pressed.</summary>
@@ -1779,7 +1777,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     void CheckWait()
     {
-        if (ContinueAt is not { } at || ResetClock() < at) return;
+        if (ContinueAt is not { } at || Services.Clock.GetLocalNow() < at) return;
         if (OnOtherMachine) { _waitTimer?.Stop(); return; } // only the machine its record names carries it on (AGE-0006)
         StopWaiting();
         if (Working || NeedsYou) return; // it's been given something else to do meanwhile
@@ -1827,7 +1825,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
         McpArgs = mcp;
         _takeSpare = spare;
-        _firstClock = new AgentTimings(Id); // from now, so the model pick counts in its first turn (WOR-0206)
+        _firstClock = new AgentTimings(Id, logFile: services.AgentsLog); // from now, so the model pick counts in its first turn (WOR-0206)
         Cwd = cwd;
         CardId = cardId;
         using (StallWatch.Shared.Section("Agent.Model"))
@@ -2343,7 +2341,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs());
             if (message is not null) NoteTokenSaver(runModel, runEffort); // held: said once the pick says what it runs on
             AgentSession session;
-            var clock = _firstClock ?? new AgentTimings(Id);
+            var clock = _firstClock ?? new AgentTimings(Id, logFile: Services.AgentsLog);
             _firstClock = null;
             var take = resume ? null : _takeSpare;
             _takeSpare = null;
@@ -2544,12 +2542,12 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 var (from, to) = (AgentStore.AgentFolder(was, Id), AgentStore.AgentFolder(now, Id));
                 AgentPictures.Move(from, to);
                 foreach (var tool in Items.OfType<ToolItem>()) tool.Rebase(from, to);
-                AgentStore.Delete(was, Id);
+                AgentStore.Delete(was, Id, Services.StoreProbe);
             }
             // the record is a snapshot taken here; it is written in the background (WOR-0076)
             SavedUpdated = SaveAskedAt;
             _machine ??= _here; // a record from before machines were marked was this machine's (AGE-0006)
-            AgentStore.SaveLater(StoreFolder, Record(Items.Select(ToRecord).OfType<ItemRecord>().ToList()));
+            AgentStore.SaveLater(StoreFolder, Record(Items.Select(ToRecord).OfType<ItemRecord>().ToList()), probe: Services.StoreProbe);
         }
         catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); /* a failed save must never take the agent down */ }
     }

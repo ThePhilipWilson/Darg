@@ -96,7 +96,7 @@ public partial class BoardViewModel
     {
         lock (_installed)
             if (_installed.TryGetValue(commit, out var had) && DateTime.Now - had.Asked < TimeSpan.FromMinutes(5)) return had.Since;
-        var since = InstalledCopy.Since(commit, _project.Repos);
+        var since = InstalledCopy.Since(commit, _project.Repos, at: Services.Installed);
         lock (_installed) _installed[commit] = (DateTime.Now, since);
         return since;
     }

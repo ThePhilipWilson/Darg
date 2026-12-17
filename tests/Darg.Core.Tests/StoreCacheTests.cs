@@ -4,24 +4,21 @@ namespace Darg.Core.Tests;
 
 /// <summary>WOR-0320: following a store folder reads again only a record file that changed and that Darg didn't write
 /// itself, so an agent's own saves through a turn read no other agent's file back.</summary>
-[Collection(AgentStoreHooks.Name)] // WOR-0431: SaveLater + Flush share the one static writer a hook test holds
 public sealed class StoreCacheTests : IDisposable
 {
     readonly string _dir = Path.Combine(Directory.CreateTempSubdirectory("wb-storecache-").FullName, "agents");
     readonly List<string> _reads = [];
-    readonly Action<string> _onRead;
+    readonly FakeAgentStoreProbe _probe = new();
 
     public StoreCacheTests()
     {
         Directory.CreateDirectory(_dir);
         var mine = Path.GetFullPath(_dir);
-        _onRead = f => { if (f.StartsWith(mine, StringComparison.OrdinalIgnoreCase)) lock (_reads) _reads.Add(Path.GetFileName(Path.GetDirectoryName(f))!); };
-        AgentStore.OnRead += _onRead;
+        _probe.OnRead = f => { if (f.StartsWith(mine, StringComparison.OrdinalIgnoreCase)) lock (_reads) _reads.Add(Path.GetFileName(Path.GetDirectoryName(f))!); };
     }
 
     public void Dispose()
     {
-        AgentStore.OnRead -= _onRead;
         try { Directory.Delete(Path.GetDirectoryName(_dir)!, true); } catch (IOException) { }
     }
 
@@ -35,7 +32,7 @@ public sealed class StoreCacheTests : IDisposable
     {
         // written by hand, as a pull would: not Darg's own saves
         foreach (var id in new[] { "a", "b", "c" }) WriteOutside(id, "agent " + id, 1);
-        var cache = new StoreCache();
+        var cache = new StoreCache(_probe);
         Assert.Equal(3, AgentStore.List(_dir, cache: cache).Count);
         Assert.Equal(["a", "b", "c"], Reads().Order());
         var again = AgentStore.List(_dir, cache: cache);
@@ -49,7 +46,7 @@ public sealed class StoreCacheTests : IDisposable
     public void Darg_saving_one_agent_many_times_reads_no_file_back()
     {
         foreach (var id in new[] { "a", "b", "c" }) AgentStore.Save(_dir, Rec(id, "agent " + id, 1));
-        var cache = new StoreCache();
+        var cache = new StoreCache(_probe);
         AgentStore.List(_dir, cache: cache);
         Reads();
         for (var i = 2; i < 7; i++) // a turn's saves, through both ways of saving
@@ -66,7 +63,7 @@ public sealed class StoreCacheTests : IDisposable
     public void A_change_from_outside_reads_that_file_alone_and_a_deleted_one_leaves()
     {
         foreach (var id in new[] { "a", "b", "c" }) AgentStore.Save(_dir, Rec(id, "agent " + id, 1));
-        var cache = new StoreCache();
+        var cache = new StoreCache(_probe);
         AgentStore.List(_dir, cache: cache);
         Reads();
 
@@ -102,7 +99,7 @@ public sealed class StoreCacheTests : IDisposable
         var tick = DateTime.UtcNow;
         WriteOutside("a", "turn 5", 1);
         File.SetLastWriteTimeUtc(file, tick);
-        var cache = new StoreCache();
+        var cache = new StoreCache(_probe);
         Assert.Equal("turn 5", AgentStore.List(_dir, cache: cache).Single().Name);
         WriteOutside("a", "turn 6", 1);
         File.SetLastWriteTimeUtc(file, tick);

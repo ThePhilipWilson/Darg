@@ -287,7 +287,7 @@ public class ChildProcessesTests
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(script);
             var shell = Process.Start(psi)!;
-            var group = ChildProcesses.Leftovers(shell, AgentSession.LeftBehind);
+            var group = ChildProcesses.Leftovers(shell, AgentSession.IsLeftBehind);
             if (goFile is not null) File.WriteAllText(goFile, "");
             while (true)
             {
@@ -325,7 +325,7 @@ public class ChildProcessesTests
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", $"& '{GitBash}' -c $env:WOR0330_SCRIPT; Start-Sleep 600" })
             psi.ArgumentList.Add(a);
         var session = Process.Start(psi)!;
-        var group = ChildProcesses.Leftovers(session, AgentSession.LeftBehind);
+        var group = ChildProcesses.Leftovers(session, AgentSession.IsLeftBehind);
         group.StrayEvery = TimeSpan.FromSeconds(1);
         group.NextStrayLook = DateTime.UtcNow;
         return (session, group);

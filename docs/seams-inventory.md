@@ -61,15 +61,15 @@ Wrappers over those: `SettingsRepo.Git` / `GitAs` call `CardTravel`, and add the
 | `DiskSpace.Reader` | `DiskSpace.cs` | process-wide static | free space | `AgentCapTests` (both), `Sandbox` |
 | `MachineLoad.Reader` | `MachineLoad.cs` | process-wide static | disk and memory load | `Sandbox` |
 | `AgentsViewModel.DiskPaths` | `AgentsViewModel.cs` | process-wide static | which folders count for disk | `AgentCapTests` (Desktop) |
-| `AgentsViewModel.ResetClock` | `AgentsViewModel.cs` | process-wide static | the clock for usage resets | `AutoContinueTests`, `QueueTests` |
-| `Agent.LeftBehind` | `Agent.cs` | process-wide static | which leftover processes to end | `ChildProcessesTests`, `AgentCleanupTests` |
+| `AgentsViewModel.ResetClock` (WOR-0544: gone; `DesktopSeams.Clock`) | `AgentsViewModel.cs` | the seams' `TimeProvider` | the clock for usage resets | `AutoContinueTests`, `QueueTests` (`DargApp.Clock.Shift`) |
+| `Agent.LeftBehind` (WOR-0544: now `AgentSession.IsLeftBehind`, pure) | `Agent.cs` | method | which leftover processes to end | `ChildProcessesTests`; `AgentCleanupTests` wraps its launcher |
 | `ChildProcesses.Reading` / `StrayLooked` | `ChildProcesses.cs` | internal static | process table | `ChildProcessesTests` |
 | `AgentTimings.LogFile`, `Perf`, `Stalls`, `InstalledRebuild` log paths | each | process-wide static | log file location | `PerfTests`, `StallTests`, `ProcessIoTests`, `Sandbox` |
-| `AgentStore.OnRead`, `BeforeWrite`, `BeforeDelete`, `OnTokens`, `BeforeAttempt` | `AgentStore.cs` | internal static | observe or interrupt a save | `AgentStoreTests` (`AgentStoreHooks`) |
+| `AgentStore.OnRead`, `BeforeWrite`, `BeforeDelete`, `OnTokens`, `BeforeAttempt` (WOR-0544: `IAgentStoreProbe`, passed to the calls) | `AgentStore.cs` | parameter | observe or interrupt a save | `AgentStoreTests` (`FakeAgentStoreProbe`) |
 | `RemoteHost.PortOverride` (gone, WOR-0497) | `PhoneViewModel.cs` | process-wide static | port | `Sandbox` |
 | `Dictation.SourceFactory`, `AfterLoad` | `Views/Dictation.cs` | process-wide static | audio source | `DictationTests` |
-| `BoardViewModel.CategorySuggest` | `BoardViewModel.States.cs` | process-wide static | Haiku category pick | `InboxStartTests` |
-| `MarkdownView.OpenCard`, `OpenAgent`, `OpenDoc`, `FindFile`, `IsCardPrefix` | `Views/MarkdownView.cs` | process-wide static | navigation callbacks (wiring, not a test seam) | set by `MainWindow` |
+| `BoardViewModel.CategorySuggest` (WOR-0544: `IStoryGuess`, `DesktopSeams.StoryGuess`) | `BoardViewModel.States.cs` | seams | Haiku category pick | `InboxStartTests` |
+| `MarkdownView.OpenCard`, `OpenAgent`, `OpenDoc`, `FindFile`, `IsCardPrefix` (WOR-0544: `IMarkdownLinks`, `MarkdownView.LinksProperty`) | `Views/MarkdownView.cs` | inherited attached property | navigation callbacks (wiring, not a test seam) | set by `MainWindow` |
 | `FileReads.Reading`, `McpServers.Reading` / `Writing`, `Reports.Opened`, `Pipes.Failed` | each | static events | observe reads | `CardsOffUiTests`, `McpPickTests` and others |
 
 Environment swaps: `CLAUDE_PATH` (fake claude, python), `GH_PATH` (fake gh), `DARG_HOME` / `DARG_INSTANCE` (instance folder), `CLAUDE_CONFIG_DIR` (via `UserHome`), `DARG_SYNC_*` and `DARG_STALL_MS`, `DARG_PERF_SECONDS`, `DARG_REMOTE_PORT` (shorten timings or move a port; read as the app starts). 33 distinct names appear as string literals in source.

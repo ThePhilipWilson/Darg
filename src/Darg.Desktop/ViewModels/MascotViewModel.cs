@@ -185,7 +185,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         return (at, folders.ToDictionary(f => f, f => AgentStore.List(f, cache: _chatCache), StringComparer.OrdinalIgnoreCase));
     }
     /// <summary>The chats last read (WOR-0320), so a chat's own saves read nothing back.</summary>
-    readonly StoreCache _chatCache = new();
+    readonly StoreCache _chatCache = new(services.StoreProbe);
 
     void Follow((DateTime At, Dictionary<string, List<AgentRecord>> ByFolder) read)
     {
@@ -403,7 +403,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         _forgottenAt[id] = DateTime.Now; // a read of the folders already under way still has it (AGE-0007)
         _finishing.RemoveWhere(a => a.Id == id);
         foreach (var k in _open.Where(kv => kv.Value?.Id == id).Select(kv => kv.Key).ToList()) _open[k] = null;
-        foreach (var folder in Folders()) AgentStore.Delete(folder, id);
+        foreach (var folder in Folders()) AgentStore.Delete(folder, id, Services.StoreProbe);
         if (Agent?.Id == id) Agent = null;
         ListChats();
         ChatForgotten?.Invoke(id);
@@ -629,7 +629,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             var args = SpareArgs(project, home);
             var key = args is null ? null : SpareSession.KeyFor(home, args, api);
             if (args is null || key is null || _spare?.Fits(key) == true) return (key, null);
-            return (key, SpareSession.Start(home, args, api, key, Launcher));
+            return (key, SpareSession.Start(home, args, api, key, Launcher, Services.AgentsLog));
         }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
         {
             _spareStarting = false;

@@ -2,15 +2,13 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953, S2930; static hooks a test swaps, SEAM001), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 1085
-# files: 102
+# total: 1068
+# files: 101
 root = false
 
 [Darg.Core/Agent.cs]
 # count RS0030: 7
-# count SEAM001: 1
 dotnet_diagnostic.RS0030.severity = none
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Core/AgentPictures.cs]
 # count RS0030: 20
@@ -18,15 +16,11 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/AgentStore.cs]
 # count RS0030: 21
-# count SEAM001: 5
 dotnet_diagnostic.RS0030.severity = none
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Core/AgentTimings.cs]
 # count RS0030: 5
-# count SEAM001: 1
 dotnet_diagnostic.RS0030.severity = none
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Core/AgentWorktrees.cs]
 # count RS0030: 34
@@ -58,9 +52,7 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/CardWait.cs]
 # count RS0030: 15
-# count SEAM001: 1
 dotnet_diagnostic.RS0030.severity = none
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Core/CardWorktree.cs]
 # count RS0030: 6
@@ -251,10 +243,8 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/AgentsViewModel.cs]
-# count RS0030: 79
-# count SEAM001: 1
+# count RS0030: 78
 dotnet_diagnostic.RS0030.severity = none
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Desktop/ViewModels/AgentsViewModel.WasRunning.cs]
 # count RS0030: 1
@@ -287,10 +277,6 @@ dotnet_diagnostic.RS0030.severity = none
 [Darg.Desktop/ViewModels/BoardViewModel.Reading.cs]
 # count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/BoardViewModel.States.cs]
-# count SEAM001: 1
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Waits.cs]
 # count RS0030: 9
@@ -410,9 +396,7 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/Views/MarkdownView.cs]
 # count RS0030: 5
-# count SEAM001: 6
 dotnet_diagnostic.RS0030.severity = none
-dotnet_diagnostic.SEAM001.severity = none
 
 [Darg.Desktop/Views/MiddleScroll.cs]
 # count RS0030: 1

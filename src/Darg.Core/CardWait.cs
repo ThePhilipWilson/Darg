@@ -135,52 +135,49 @@ public static class CardWait
     ];
 }
 
+/// <summary>Where the installed copy of Darg can be found on a machine (WOR-0544: handed in, so a test points them at its own folder and never at the real
+/// install). <see cref="Machine"/> is the real ones.</summary>
+/// <param name="RecordFile">The file naming the installed copy's folder, for copies that don't run from it (the live copy, debug builds): written by
+/// tools/publish.ps1 and by an installed copy as it starts (<see cref="InstalledCopy.NoteThisCopy"/>). Machine-wide, since a publish names no instance.</param>
+/// <param name="ShortcutFolders">Where tools/publish.ps1 puts its <c>Darg.lnk</c> shortcuts (Start menu and desktop), read for a copy installed before the record file existed.</param>
+/// <param name="StandardFolder">The default install folder (tools/publish.ps1's when given no <c>-To</c>).</param>
+public sealed record InstalledPlaces(string RecordFile, IReadOnlyList<string> ShortcutFolders, string StandardFolder)
+{
+    public static InstalledPlaces Machine => new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Darg", "installed-copy.txt"),
+        [Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)],
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Darg"));
+}
+
 /// <summary>The installed copy of Darg (WOR-0248), for a Blocked until that waits on it holding a commit: which commit it
 /// was built from (its exe's product version carries it, <c>1.0.0+&lt;sha&gt;</c>) and since when (its build's write time).</summary>
 public static class InstalledCopy
 {
-    /// <summary>The file naming the installed copy's folder, for copies that don't run from it (the live copy, debug builds):
-    /// written by tools/publish.ps1 and by an installed copy as it starts (<see cref="NoteThisCopy"/>). Machine-wide, since a
-    /// publish names no instance. Settable for the tests.</summary>
-    public static string RecordFile { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Darg", "installed-copy.txt");
-
-    /// <summary>Where tools/publish.ps1 puts its <c>Darg.lnk</c> shortcuts (Start menu and desktop), read for a copy installed
-    /// before the record file existed. Settable for the tests.</summary>
-    public static IReadOnlyList<string> ShortcutFolders { get; set; } =
-    [
-        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-    ];
-
-    /// <summary>The default install folder (tools/publish.ps1's when given no <c>-To</c>). Settable for the tests.</summary>
-    public static string StandardFolder { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Darg");
-
     /// <summary>The installed copy's folder, whichever copy asks (WOR-0248's QA: the live copy found none): this copy's when
     /// it was published (a <c>source.txt</c> beside it), else <c>DARG_INSTALL</c>, else the folder <see cref="RecordFile"/>
     /// names, else the one a <c>Darg.lnk</c> shortcut starts, else the default install folder. Null when none holds a Darg.</summary>
-    public static string? Folder()
+    public static string? Folder(InstalledPlaces? at = null)
     {
+        at ??= InstalledPlaces.Machine;
         var mine = Updater.InstallFolder;
         if (Published(mine)) return mine;
         if (Environment.GetEnvironmentVariable("DARG_INSTALL") is { } env && HasDarg(env)) return env;
-        if (Recorded() is { } recorded && Published(recorded)) return recorded;
-        foreach (var dir in ShortcutFolders)
+        if (Recorded(at) is { } recorded && Published(recorded)) return recorded;
+        foreach (var dir in at.ShortcutFolders)
             if (!string.IsNullOrWhiteSpace(dir) && ShortcutTarget(Path.Combine(dir, "Darg.lnk")) is { } exe
                 && Path.GetDirectoryName(exe) is { } f && Published(f)) return f;
-        return HasDarg(StandardFolder) ? StandardFolder : null;
+        return HasDarg(at.StandardFolder) ? at.StandardFolder : null;
     }
 
     static bool HasDarg(string folder) => !string.IsNullOrWhiteSpace(folder) && File.Exists(Path.Combine(folder, "Darg.Desktop.dll"));
     static bool Published(string folder) => HasDarg(folder) && File.Exists(Path.Combine(folder, Updater.SourceFile));
 
     /// <summary>The folder <see cref="RecordFile"/> names, as a full path without a trailing separator; null when none.</summary>
-    static string? Recorded()
+    static string? Recorded(InstalledPlaces at)
     {
         try
         {
-            return File.Exists(RecordFile) && File.ReadAllText(RecordFile).Trim() is { Length: > 0 } text
+            return File.Exists(at.RecordFile) && File.ReadAllText(at.RecordFile).Trim() is { Length: > 0 } text
                 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(text)) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
@@ -189,15 +186,16 @@ public static class InstalledCopy
     /// <summary>Run as a copy of Darg starts: when it is a published copy (a <c>source.txt</c> beside it), writes its folder
     /// into <see cref="RecordFile"/> unless that already names it, so a copy put in place by ⟳ Update (which runs no
     /// publish.ps1) is found by the others too. Returns whether it wrote.</summary>
-    public static bool NoteThisCopy(string? folder = null)
+    public static bool NoteThisCopy(string? folder = null, InstalledPlaces? at = null)
     {
+        at ??= InstalledPlaces.Machine;
         var mine = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder ?? Updater.InstallFolder));
         if (!Published(mine)) return false;
-        if (string.Equals(Recorded(), mine, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return false;
+        if (string.Equals(Recorded(at), mine, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return false;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(RecordFile)!);
-            File.WriteAllText(RecordFile, mine + Environment.NewLine);
+            Directory.CreateDirectory(Path.GetDirectoryName(at.RecordFile)!);
+            File.WriteAllText(at.RecordFile, mine + Environment.NewLine);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
@@ -255,9 +253,9 @@ public static class InstalledCopy
 
     /// <summary>When the installed copy first held <paramref name="commit"/>: its build time, when its commit has it (asked of
     /// git in each of <paramref name="repos"/> until one knows both); null when it doesn't, or that can't be told.</summary>
-    public static DateTime? Since(string commit, IEnumerable<string> repos, string? folder = null)
+    public static DateTime? Since(string commit, IEnumerable<string> repos, string? folder = null, InstalledPlaces? at = null)
     {
-        if ((folder ?? Folder()) is not { } f || Build(f) is not { } build) return null;
+        if ((folder ?? Folder(at)) is not { } f || Build(f) is not { } build) return null;
         foreach (var repo in repos)
             if (Contains(repo, build.Commit, commit) is { } has) return has ? build.Built : null;
         return null;

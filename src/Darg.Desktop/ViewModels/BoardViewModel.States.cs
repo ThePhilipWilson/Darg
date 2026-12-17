@@ -163,8 +163,6 @@ public partial class BoardViewModel
         root.Status = root._notice ?? root.SameIdsText() ?? root.CountText;
     }
 
-    /// <summary>Test hook: what picks a card's story board in place of Haiku (<see cref="StoryBoards.Place"/>'s suggest).</summary>
-    public static Func<Card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>, Task<string?>>? CategorySuggest { get; set; }
 
     /// <summary>Starting a card from the default board (WOR-0460): it is put on the board of its story first
     /// (<see cref="StoryBoards.Place"/>, the same strict pick a new card gets), then started where it now is. When no story
@@ -187,7 +185,7 @@ public partial class BoardViewModel
     {
         var root = Root;
         if (_project.Boards is { } boards && InboxName is { } inbox)
-            return await StoryBoards.Place(FileStore, boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, CategorySuggest, ArchivedNow(), root.Launcher);
+            return await StoryBoards.Place(FileStore, boards, inbox, id, a => root.AgentFor?.Invoke(a) is not null, Services.StoryGuess is { } guess ? guess.Suggest : null, ArchivedNow(), root.Launcher);
         return null;
     }
 

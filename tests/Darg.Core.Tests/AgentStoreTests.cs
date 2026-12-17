@@ -2,15 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0372: the test classes that set AgentStore's static hooks (BeforeDelete, BeforeWrite, OnTokens) take turns, since
-/// one class's finally nulling a hook took it away from the other mid-test.</summary>
-[CollectionDefinition(Name)]
-public sealed class AgentStoreHooks
-{
-    public const string Name = "AgentStore hooks";
-}
-
-[Collection(AgentStoreHooks.Name)]
 public sealed class AgentStoreTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-agents-").FullName;
@@ -119,19 +110,20 @@ public sealed class AgentStoreTests : IDisposable
     [Fact]
     public void List_doesnt_wait_on_a_writer_kept_busy_and_has_the_newest_records()
     {
+        var probe = new FakeAgentStoreProbe();
         // WOR-0232: List waited for the background writer, which never finishes while agents keep saving, so it
         // held the UI thread for its full 10 s timeout.
         var items = Enumerable.Range(0, 50).Select(i => new ItemRecord { Kind = "tool", Result = new string('x', 2000) }).ToList();
         // each write slow, as a long transcript's is: the writer never catches up with the saves
-        AgentStore.BeforeWrite = path => { if (path.StartsWith(_dir)) Thread.Sleep(30); };
+        probe.BeforeWrite = path => { if (path.StartsWith(_dir)) Thread.Sleep(30); };
         var stop = false;
         var saved = -1;
         var saver = Task.Run(() =>
         {
             for (var i = 0; !Volatile.Read(ref stop); i++)
             {
-                AgentStore.SaveLater(_dir, new AgentRecord { Id = "busy", Name = i.ToString(), Items = items });
-                AgentStore.SaveLater(_dir, new AgentRecord { Id = $"other{i % 3}", Items = items });
+                AgentStore.SaveLater(_dir, new AgentRecord { Id = "busy", Name = i.ToString(), Items = items }, probe: probe);
+                AgentStore.SaveLater(_dir, new AgentRecord { Id = $"other{i % 3}", Items = items }, probe: probe);
                 Volatile.Write(ref saved, i);
                 Thread.Sleep(5);
             }
@@ -140,7 +132,7 @@ public sealed class AgentStoreTests : IDisposable
         {
             while (Volatile.Read(ref saved) < 20) Thread.Yield(); // the writer is at it
             AgentStore.List(_dir); // compiled, so the clock times the wait, not the JIT
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "fresh", Name = "newest" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "fresh", Name = "newest" }, probe: probe);
             var before = Volatile.Read(ref saved);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var list = AgentStore.List(_dir);
@@ -155,7 +147,7 @@ public sealed class AgentStoreTests : IDisposable
         {
             Volatile.Write(ref stop, true);
             saver.Wait();
-            AgentStore.BeforeWrite = null;
+            probe.Off();
             AgentStore.Flush(Patient);
         }
     }
@@ -163,24 +155,25 @@ public sealed class AgentStoreTests : IDisposable
     [Fact]
     public void Delete_doesnt_wait_for_the_save_being_written_and_that_save_cant_bring_it_back()
     {
+        var probe = new FakeAgentStoreProbe();
         using var writing = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var gone = AgentStore.PathOf(_dir, "gone");
-        AgentStore.BeforeWrite = path => { if (path == gone) { writing.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
+        probe.BeforeWrite = path => { if (path == gone) { writing.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
         try
         {
             AgentStore.Save(_dir, new AgentRecord { Id = "gone", Name = "on disk" });
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone", Name = "being written" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone", Name = "being written" }, probe: probe);
             Assert.True(writing.Wait(TimeSpan.FromSeconds(60)), "the writer took it");
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            AgentStore.Delete(_dir, "gone");
+            AgentStore.Delete(_dir, "gone", probe: probe);
             clock.Stop();
             // waiting for the save would take the 30 s it's held; anything well short of that is not waiting for it
             // (under 100 ms failed on loaded machines, where the pool alone took 150 ms to start the delete, WOR-0356)
             Assert.True(clock.ElapsedMilliseconds < 5000, $"Delete took {clock.ElapsedMilliseconds} ms");
             Eventually(() => !AgentStore.List(_dir).Any(r => r.Id == "gone"), "the deleted agent to leave the list");
         }
-        finally { release.Set(); AgentStore.BeforeWrite = null; } // WOR-0414: off before the events are disposed, or a late writer throws in it
+        finally { release.Set(); probe.Off(); } // WOR-0414: off before the events are disposed, or a late writer throws in it
         AgentStore.Flush(TimeSpan.FromSeconds(120)); // the default 10 s is shorter than a delete and a held write can take on a loaded machine (WOR-0328)
         Assert.False(File.Exists(gone), "the save in hand wrote it back");
         Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "gone");
@@ -189,8 +182,9 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0373: Delete waited up to UiIo.Wait for the folder, about 300 ms of the UI thread a card start on a busy drive
     public void Delete_never_waits_on_the_folder_and_List_leaves_the_agent_out_until_it_goes()
     {
+        var probe = new FakeAgentStoreProbe();
         AgentStore.Save(_dir, new AgentRecord { Id = "warm" });
-        AgentStore.Delete(_dir, "warm"); // compiled, so the clock times the wait, not the JIT
+        AgentStore.Delete(_dir, "warm", probe: probe); // compiled, so the clock times the wait, not the JIT
         AgentStore.Flush(Patient);
         using var release = new ManualResetEventSlim();
         var gone = AgentStore.PathOf(_dir, "slow");
@@ -198,7 +192,7 @@ public sealed class AgentStoreTests : IDisposable
         AgentStore.Save(_dir, new AgentRecord { Id = "stays" });
         // a folder delete on a busy drive, held until the test lets it go
         using var entered = new ManualResetEventSlim();
-        AgentStore.BeforeDelete = p => { if (p == gone) { entered.Set(); release.Wait(TimeSpan.FromSeconds(60)); } };
+        probe.BeforeDelete = p => { if (p == gone) { entered.Set(); release.Wait(TimeSpan.FromSeconds(60)); } };
         // No stopwatch (WOR-0438: a call that waits on nothing can still take over 100 ms under paging). A Delete that waited
         // for the folder would wait UiIo.Wait, so make that long: it then can't return until the hold is let go, which this
         // test does only after Delete has returned.
@@ -206,7 +200,7 @@ public sealed class AgentStoreTests : IDisposable
         UiIo.Wait = TimeSpan.FromMinutes(5);
         try
         {
-            var delete = Task.Run(() => AgentStore.Delete(_dir, "slow"));
+            var delete = Task.Run(() => AgentStore.Delete(_dir, "slow", probe: probe));
             Assert.True(entered.Wait(TimeSpan.FromSeconds(60)), "the folder delete started");
             Assert.True(delete.Wait(TimeSpan.FromSeconds(30)), "Delete returned while the folder delete was still held");
             Assert.False(release.IsSet);
@@ -215,7 +209,7 @@ public sealed class AgentStoreTests : IDisposable
             Assert.Equal("stays", Assert.Single(AgentStore.List(_dir)).Id);
             Assert.Equal("stays", Assert.Single(AgentStore.List(_dir, cache: new StoreCache())).Id);
         }
-        finally { release.Set(); AgentStore.BeforeDelete = null; UiIo.Wait = oldWait; }
+        finally { release.Set(); probe.Off(); UiIo.Wait = oldWait; }
         AgentStore.Flush(Patient);
         Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "the folder went");
         Assert.False(AgentStore.IsGoing(_dir, "slow"));
@@ -225,19 +219,20 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0373: saved again while its delete is still going, the save waits for it rather than being deleted by it
     public void A_save_after_a_delete_still_going_stands()
     {
+        var probe = new FakeAgentStoreProbe();
         using var release = new ManualResetEventSlim();
         var path = AgentStore.PathOf(_dir, "back");
         AgentStore.Save(_dir, new AgentRecord { Id = "back", Name = "first" });
-        AgentStore.BeforeDelete = p => { if (p == path) release.Wait(TimeSpan.FromSeconds(30)); };
+        probe.BeforeDelete = p => { if (p == path) release.Wait(TimeSpan.FromSeconds(30)); };
         try
         {
-            AgentStore.Delete(_dir, "back");
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "back", Name = "again" });
+            AgentStore.Delete(_dir, "back", probe: probe);
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "back", Name = "again" }, probe: probe);
             Assert.Equal("again", Assert.Single(AgentStore.List(_dir)).Name); // the save waiting is listed
             // time for a writer that didn't wait for the delete to land its save first, which the delete then took
             Thread.Sleep(500);
         }
-        finally { release.Set(); AgentStore.BeforeDelete = null; }
+        finally { release.Set(); probe.Off(); }
         AgentStore.Flush(TimeSpan.FromSeconds(60)); // not 10 s: on a starved machine the writer and the delete's threads can be slow to run
         Assert.True(File.Exists(path), "the delete took the later save");
         Assert.Equal("again", Assert.Single(AgentStore.List(_dir)).Name);
@@ -246,15 +241,16 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0430: the disk refusing a save right after a folder delete (delete-pending, a scanner holding a file) doesn't lose it
     public void A_save_the_disk_refuses_at_first_is_tried_again()
     {
+        var probe = new FakeAgentStoreProbe();
         var path = AgentStore.PathOf(_dir, "retry");
         var tries = 0;
-        AgentStore.BeforeAttempt = p => { if (p == path && Interlocked.Increment(ref tries) <= 2) throw new UnauthorizedAccessException("delete pending"); };
+        probe.BeforeAttempt = p => { if (p == path && Interlocked.Increment(ref tries) <= 2) throw new UnauthorizedAccessException("delete pending"); };
         try
         {
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "retry", Name = "kept" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "retry", Name = "kept" }, probe: probe);
             AgentStore.Flush(TimeSpan.FromSeconds(60));
         }
-        finally { AgentStore.BeforeAttempt = null; }
+        finally { probe.Off(); }
         Assert.True(File.Exists(path), "the save was lost to a refusal the disk gave twice");
         Assert.Equal("kept", Assert.Single(AgentStore.List(_dir)).Name);
     }
@@ -262,20 +258,21 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0328: Delete goes on without a slow folder delete, and Flush (the app closing, a test) came back before it landed
     public void Flush_waits_for_a_delete_that_outlasted_its_wait()
     {
+        var probe = new FakeAgentStoreProbe();
         using var deleting = new ManualResetEventSlim();
         var gone = AgentStore.PathOf(_dir, "slow");
         AgentStore.Save(_dir, new AgentRecord { Id = "slow" });
         // a folder delete on a busy drive: longer than Delete waits for it, well within Flush's limit
-        AgentStore.BeforeDelete = p => { if (p == gone) { deleting.Set(); Thread.Sleep(1000); } };
+        probe.BeforeDelete = p => { if (p == gone) { deleting.Set(); Thread.Sleep(1000); } };
         try
         {
-            AgentStore.Delete(_dir, "slow");
+            AgentStore.Delete(_dir, "slow", probe: probe);
             Assert.True(deleting.Wait(TimeSpan.FromSeconds(60)), "the delete started");
             Assert.True(Directory.Exists(Path.GetDirectoryName(gone)), "Delete came back before the delete landed, as it should");
             AgentStore.Flush(Patient);
             Assert.False(Directory.Exists(Path.GetDirectoryName(gone)), "Flush came back before the delete landed");
         }
-        finally { AgentStore.BeforeDelete = null; }
+        finally { probe.Off(); }
     }
 
     [Fact] // WOR-0328: a file in the folder held for a moment (a virus scan of what was just written) doesn't leave the folder behind
@@ -299,20 +296,21 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0328: on a starved pool a Task.Run writer or delete got no thread within Flush's 10 s (PathTokensTests saw no file)
     public void The_writer_and_a_delete_run_on_threads_of_their_own_not_the_pool()
     {
+        var probe = new FakeAgentStoreProbe();
         var gone = AgentStore.PathOf(_dir, "gone");
         var saved = AgentStore.PathOf(_dir, "saved");
         AgentStore.Save(_dir, new AgentRecord { Id = "gone" });
         var onPool = new System.Collections.Concurrent.ConcurrentBag<string>();
         var ran = new System.Collections.Concurrent.ConcurrentBag<string>();
-        AgentStore.BeforeWrite = p => { if (p == saved) { ran.Add("write"); if (Thread.CurrentThread.IsThreadPoolThread) onPool.Add("write"); } };
-        AgentStore.BeforeDelete = p => { if (p == gone) { ran.Add("delete"); if (Thread.CurrentThread.IsThreadPoolThread) onPool.Add("delete"); } };
+        probe.BeforeWrite = p => { if (p == saved) { ran.Add("write"); if (Thread.CurrentThread.IsThreadPoolThread) onPool.Add("write"); } };
+        probe.BeforeDelete = p => { if (p == gone) { ran.Add("delete"); if (Thread.CurrentThread.IsThreadPoolThread) onPool.Add("delete"); } };
         try
         {
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "saved" });
-            AgentStore.Delete(_dir, "gone");
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "saved" }, probe: probe);
+            AgentStore.Delete(_dir, "gone", probe: probe);
             AgentStore.Flush(Patient);
         }
-        finally { AgentStore.BeforeWrite = null; AgentStore.BeforeDelete = null; }
+        finally { probe.Off(); }
         Assert.Equal(["delete", "write"], ran.Order());
         Assert.Empty(onPool);
         Assert.True(File.Exists(saved));
@@ -322,13 +320,14 @@ public sealed class AgentStoreTests : IDisposable
     [Fact]
     public void Save_now_doesnt_wait_for_the_save_being_written_and_wins_over_it()
     {
+        var probe = new FakeAgentStoreProbe();
         using var writing = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var path = AgentStore.PathOf(_dir, "a");
-        AgentStore.BeforeWrite = p => { if (p == path) { writing.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
+        probe.BeforeWrite = p => { if (p == path) { writing.Set(); release.Wait(TimeSpan.FromSeconds(30)); } };
         try
         {
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "a", Name = "older" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "a", Name = "older" }, probe: probe);
             // WOR-0407: waits on the writer reaching the save, not a time a loaded machine can outlast (it passes at once when not)
             Assert.True(writing.Wait(TimeSpan.FromSeconds(120)), "the writer took it");
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -337,7 +336,7 @@ public sealed class AgentStoreTests : IDisposable
             Assert.True(clock.ElapsedMilliseconds < 5000, $"Save took {clock.ElapsedMilliseconds} ms"); // waiting, it would take the 30 s the write is held (WOR-0414)
             Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
         }
-        finally { release.Set(); AgentStore.BeforeWrite = null; } // WOR-0414: off before the events are disposed, or a late writer throws in it
+        finally { release.Set(); probe.Off(); } // WOR-0414: off before the events are disposed, or a late writer throws in it
         AgentStore.Flush(TimeSpan.FromSeconds(120)); // the default 10 s is shorter than a delete and a held write can take on a loaded machine (WOR-0328)
         Assert.Equal("newer", AgentStore.List(_dir).Single(r => r.Id == "a").Name);
     }
@@ -345,6 +344,7 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0349: Agent.Save held the UI thread 327 to 2,280 ms on a busy drive, waiting on the writer's gate
     public void SaveLater_doesnt_wait_while_the_writer_deletes_a_folder()
     {
+        var probe = new FakeAgentStoreProbe();
         using var writing = new ManualResetEventSlim();
         using var writeRelease = new ManualResetEventSlim();
         using var deleteRelease = new ManualResetEventSlim();
@@ -352,7 +352,7 @@ public sealed class AgentStoreTests : IDisposable
         var gone = AgentStore.PathOf(_dir, "gone");
         var writerThread = -1;
         var onPool = false;
-        AgentStore.BeforeWrite = p =>
+        probe.BeforeWrite = p =>
         {
             if (p != gone) return;
             onPool = Thread.CurrentThread.IsThreadPoolThread;
@@ -361,7 +361,7 @@ public sealed class AgentStoreTests : IDisposable
             writeRelease.Wait(TimeSpan.FromSeconds(30));
         };
         // every delete of it is held, as a folder delete on a drive 100% busy is
-        AgentStore.BeforeDelete = p =>
+        probe.BeforeDelete = p =>
         {
             if (p != gone) return;
             if (Environment.CurrentManagedThreadId == Volatile.Read(ref writerThread)) writerDeleting.Set();
@@ -369,16 +369,16 @@ public sealed class AgentStoreTests : IDisposable
         };
         try
         {
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "gone" }, probe: probe);
             // WOR-0409: a writer on the pool waited over 10 s for a thread on a loaded machine before it began
             Assert.True(writing.Wait(TimeSpan.FromSeconds(60)), "the writer took it");
             Assert.False(onPool, "the writer runs on a pool thread, which a loaded machine's starved pool keeps waiting");
-            AgentStore.Delete(_dir, "gone"); // asked for while it is written: the writer deletes it once written
+            AgentStore.Delete(_dir, "gone", probe: probe); // asked for while it is written: the writer deletes it once written
             writeRelease.Set(); // the write lands; the writer then deletes the folder, held
             Assert.True(writerDeleting.Wait(TimeSpan.FromSeconds(60)), "the writer is deleting the folder");
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "other", Name = "saved meanwhile" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "other", Name = "saved meanwhile" }, probe: probe);
             clock.Stop();
             // under the gate, it would wait the 30 s the delete is held; 5 s leaves room for a paging machine (WOR-0409)
             Assert.True(clock.ElapsedMilliseconds < 5000, $"SaveLater took {clock.ElapsedMilliseconds} ms");
@@ -387,8 +387,8 @@ public sealed class AgentStoreTests : IDisposable
         {
             writeRelease.Set();
             deleteRelease.Set();
-            AgentStore.BeforeWrite = null;
-            AgentStore.BeforeDelete = null;
+            probe.Off();
+            probe.Off();
             AgentStore.Flush(Patient);
         }
         Assert.Equal("saved meanwhile", AgentStore.List(_dir).Single(r => r.Id == "other").Name);
@@ -398,10 +398,11 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0349: the path tokens read instance.json's stamp and whether each repo exists, so the writer works them out
     public void SaveLater_works_out_no_path_tokens_on_the_callers_thread()
     {
+        var probe = new FakeAgentStoreProbe();
         var caller = Environment.CurrentManagedThreadId;
         var onCaller = 0;
         using var worked = new ManualResetEventSlim();
-        AgentStore.OnTokens = f =>
+        probe.OnTokens = f =>
         {
             if (!f.StartsWith(_dir)) return;
             if (Environment.CurrentManagedThreadId == caller) Interlocked.Increment(ref onCaller);
@@ -409,11 +410,11 @@ public sealed class AgentStoreTests : IDisposable
         };
         try
         {
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "a" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "a" }, probe: probe);
             Assert.True(worked.Wait(TimeSpan.FromSeconds(60)), "the writer worked the tokens out");
             AgentStore.Flush(Patient);
         }
-        finally { AgentStore.OnTokens = null; }
+        finally { probe.Off(); }
         Assert.Equal(0, onCaller);
         Assert.True(File.Exists(AgentStore.PathOf(_dir, "a")));
     }
@@ -421,18 +422,19 @@ public sealed class AgentStoreTests : IDisposable
     [Fact] // WOR-0414: a writer that ended on an exception left its flag set, so no writer ran again and every later save was lost
     public void A_writer_that_throws_hands_over_and_later_saves_are_still_written()
     {
+        var probe = new FakeAgentStoreProbe();
         var boom = AgentStore.PathOf(_dir, "boom");
         var thrown = 0;
-        AgentStore.BeforeWrite = p => { if (p == boom && Interlocked.Exchange(ref thrown, 1) == 0) throw new ObjectDisposedException("a test's event"); };
+        probe.BeforeWrite = p => { if (p == boom && Interlocked.Exchange(ref thrown, 1) == 0) throw new ObjectDisposedException("a test's event"); };
         try
         {
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "boom" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "boom" }, probe: probe);
             AgentStore.Flush(TimeSpan.FromSeconds(60));
             Assert.Equal(1, thrown);
-            AgentStore.SaveLater(_dir, new AgentRecord { Id = "after", Name = "written" });
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "after", Name = "written" }, probe: probe);
             AgentStore.Flush(TimeSpan.FromSeconds(60));
         }
-        finally { AgentStore.BeforeWrite = null; }
+        finally { probe.Off(); }
         Assert.True(File.Exists(AgentStore.PathOf(_dir, "after")), "a save after the writer threw was never written");
     }
 

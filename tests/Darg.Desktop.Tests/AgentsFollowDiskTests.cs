@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using System.Text.Json;
 using Darg.Core;
+using Darg.Core.Tests;
 using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
@@ -84,6 +85,8 @@ public class AgentsFollowDiskTests
     public async Task A_turn_ending_reads_no_other_agents_file_and_a_change_from_elsewhere_reads_only_that_one()
     {
         using var app = DargApp.Make();
+        var probe = new FakeAgentStoreProbe();
+        app.Services = app.Services with { StoreProbe = probe };
         var store = AgentStore.Folder("proj", app.Home);
         var then = DateTime.Now.AddHours(-1);
         string[] others = ["other-1", "other-2", "other-3", "other-4"];
@@ -100,7 +103,7 @@ public class AgentsFollowDiskTests
         var mine = Path.GetFullPath(store);
         var reads = new List<string>();
         void Count(string f) { if (f.StartsWith(mine, StringComparison.OrdinalIgnoreCase)) lock (reads) reads.Add(Path.GetFileName(Path.GetDirectoryName(f))!); }
-        AgentStore.OnRead += Count;
+        probe.OnRead = Count; // from here: the reads at start-up aren't the ones counted
         try
         {
             var follows = 0;
@@ -119,7 +122,7 @@ public class AgentsFollowDiskTests
             await agents.FollowNow();
             lock (reads) Assert.Equal(["other-2"], reads.Distinct());
         }
-        finally { AgentStore.OnRead -= Count; }
+        finally { probe.Off(); }
         Assert.Equal("", app.Crashes());
     }
 
@@ -153,6 +156,8 @@ public class AgentsFollowDiskTests
     public async Task A_forgotten_agent_whose_folder_delete_is_slow_is_never_listed_again()
     {
         using var app = DargApp.Make();
+        var probe = new FakeAgentStoreProbe();
+        app.Services = app.Services with { StoreProbe = probe };
         var store = AgentStore.Folder("proj", app.Home);
         Arrive(store, AgentStore.AgentFile, "slowgone", "Slow to go", DateTime.Now.AddHours(-1), "Done.", app.Repo);
         await app.Start();
@@ -161,7 +166,7 @@ public class AgentsFollowDiskTests
         Assert.NotNull(doomed);
         var file = AgentStore.PathOf(store, "slowgone");
         using var release = new ManualResetEventSlim();
-        AgentStore.BeforeDelete = p => { if (string.Equals(p, file, StringComparison.OrdinalIgnoreCase)) release.Wait(TimeSpan.FromSeconds(30)); };
+        probe.BeforeDelete = p => { if (string.Equals(p, file, StringComparison.OrdinalIgnoreCase)) release.Wait(TimeSpan.FromSeconds(30)); };
         try
         {
             agents.ForgetCommand.Execute(doomed); // returns with the delete held (AgentStoreTests times it)
@@ -172,7 +177,7 @@ public class AgentsFollowDiskTests
             Assert.Null(agents.Find("slowgone"));
             Assert.DoesNotContain(agents.Listed, a => a.Id == "slowgone");
         }
-        finally { release.Set(); AgentStore.BeforeDelete = null; }
+        finally { release.Set(); probe.Off(); }
         await app.Until(() => !Directory.Exists(AgentStore.AgentFolder(store, "slowgone")), "the folder to go", 60);
         await agents.FollowNow();
         Assert.Null(agents.Find("slowgone"));

@@ -45,12 +45,7 @@ public sealed partial class MainWindow : Window, IDisposable
         var vm = _vm = new ViewModels.MainViewModel(seams);
         DataContext = vm;
         // card links in any transcript or doc open the card (WOR-0158)
-        Views.MarkdownView.OpenExternal = vm.Shell.Open;
-        Views.MarkdownView.OpenCard = vm.OpenCardLink;
-        Views.MarkdownView.OpenAgent = vm.OpenAgentLink; // agent links open the agent on the Agents page (WOR-0287)
-        Views.MarkdownView.OpenDoc = vm.OpenDocLink; // md links in transcripts open in Docs (WOR-0192)
-        Views.MarkdownView.FindFile = vm.FindLinkedFile; // a backticked report path opens it (WOR-0261)
-        Views.MarkdownView.IsCardPrefix = vm.IsCardPrefix;
+        Views.MarkdownView.SetLinks(this, new WindowLinks(vm)); // every markdown view under this window inherits it (WOR-0544)
         Activated +=(_, _) => vm.WindowActive = true;
         Deactivated += (_, _) => vm.WindowActive = false;
         vm.BringToFront += () =>
@@ -82,12 +77,6 @@ public sealed partial class MainWindow : Window, IDisposable
             _toasts.Clear();
             // nothing static keeps this window once it's closed (WOR-0226)
             vm.Unhook();
-            if (Views.MarkdownView.OpenCard?.Target == vm) Views.MarkdownView.OpenCard = null;
-            if (Views.MarkdownView.OpenExternal?.Target == vm.Shell) Views.MarkdownView.OpenExternal = null;
-            if (Views.MarkdownView.OpenAgent?.Target == vm) Views.MarkdownView.OpenAgent = null;
-            if (Views.MarkdownView.OpenDoc?.Target == vm) Views.MarkdownView.OpenDoc = null;
-            if (Views.MarkdownView.FindFile?.Target == vm) Views.MarkdownView.FindFile = null;
-            if (Views.MarkdownView.IsCardPrefix?.Target == vm) Views.MarkdownView.IsCardPrefix = null;
         };
         // the maximize button shows "restore" while maximized
         PropertyChanged += (_, e) =>
@@ -298,4 +287,15 @@ public sealed partial class MainWindow : Window, IDisposable
         box.SizeChanged += (_, _) => ClampLater();
         root.SizeChanged += (_, _) => ClampLater();
     }
+}
+
+/// <summary>What a link in markdown does in this window (WOR-0544): the view model's own navigation, the shell for web links.</summary>
+sealed class WindowLinks(ViewModels.MainViewModel vm) : Views.IMarkdownLinks
+{
+    public bool OpenCard(string id) => vm.OpenCardLink(id);
+    public bool OpenExternal(string target) => vm.Shell.Open(target);
+    public bool OpenAgent(string id) => vm.OpenAgentLink(id); // agent links open the agent on the Agents page (WOR-0287)
+    public bool OpenDoc(string link) => vm.OpenDocLink(link); // md links in transcripts open in Docs (WOR-0192)
+    public string? FindFile(string path) => vm.FindLinkedFile(path); // a backticked report path opens it (WOR-0261)
+    public bool IsCardPrefix(string prefix) => vm.IsCardPrefix(prefix);
 }

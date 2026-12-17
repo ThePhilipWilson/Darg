@@ -326,7 +326,7 @@ Ranked by what it costs at 10 agents.
    4,546 ms with the UI thread in Avalonia's paint waiting on the compositor, and 9,160 ms with no stack at all, while D:
    had a queue of 3 to 20 and 966 to 1,820 page reads a second. Work on took 26 s, 86 s and 139 s to answer. Those
    two stalls are the machine paging, and no change in Darg will show under 300 ms there.
-   **Re-measured on a quiet machine (WOR-0362, 2026-12-16):** `load.ps1 -Cards 10 -Quiet [-Qa]` (`-Qa` is new: the ten
+   **Re-measured on a quiet machine (WOR-0362, measured 2026-12-16):** `load.ps1 -Cards 10 -Quiet [-Qa]` (`-Qa` is new: the ten
    cards are put in QA Ready and `qa-all` is pressed, so ten QA stages start together), `-StallMs 50`, each run's
    load recorded by load.ps1 before it. Every run was "quiet": commit 50 to 55%, busiest disk 0 to 39% busy, 3 to 5
    claude processes. Work on, five runs at 200 ms, wrote no stall; Work on and QA stages at 50 ms:
@@ -469,7 +469,7 @@ workaround for Windows' compatibility assistant, in `winsup/cygwin/spawn.cc`), a
 updater. So every bash an agent starts, and everything that bash runs, leaves Darg's job. A real `claude -p` run
 reproduced the leak: claude exited and its `tail -f` kept running.
 
-### Fixed in Darg (`ChildProcesses.Leftovers`, `AgentSession.LeftBehind`)
+### Fixed in Darg (`ChildProcesses.Leftovers`, `AgentSession.IsLeftBehind`)
 
 - Each agent session's claude.exe now also goes in a job of its own that only records who belongs. It has no limits,
   is never ended as a whole, and doesn't allow breaking away. Windows keeps a process in its creator's job whatever

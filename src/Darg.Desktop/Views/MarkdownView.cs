@@ -36,27 +36,17 @@ public sealed class MarkdownView : StackPanel
     static IBrush HeaderRow => ThemeManager.Brush("Panel2");
 
     /// <summary>A link was clicked: its target ("wiki:Name" for an Obsidian [[link]], else the URL). Card links
-    /// (card:WOR-0158) go to <see cref="OpenCard"/> instead, in every view.</summary>
+    /// (card:WOR-0158) go to <see cref="IMarkdownLinks.OpenCard"/> instead, in every view.</summary>
     public event Action<string>? LinkClicked;
 
-    /// <summary>Set by the app (WOR-0158): open a card's panel by its ID, false when no project has it. Unset,
-    /// card links draw as plain links that do nothing.</summary>
-    public static Func<string, bool>? OpenCard { get; set; }
-
-    /// <summary>Opens a web or mail link, or a picture, the way the desktop does: the window sets it to its shell
-    /// (WOR-0496), like the callbacks beside it; nothing opens until it is set.</summary>
-    public static Func<string, bool>? OpenExternal { get; set; }
-    /// <summary>Set by the app (WOR-0287): open an agent on the Agents page by its id (agent:0dc007b269), false when no
-    /// project has it. Unset, agent links draw as plain links that do nothing.</summary>
-    public static Func<string, bool>? OpenAgent { get; set; }
-    /// <summary>Set by the app (WOR-0192): open a link to a markdown file (relative to the work in hand, or absolute)
-    /// in the Docs viewer. A view with no LinkClicked handler (transcripts, Fettle) tries it before handing a link
-    /// to the OS. Unset, such links go to the OS as before.</summary>
-    public static Func<string, bool>? OpenDoc { get; set; }
-    /// <summary>Set by the app (WOR-0261): the full path of the file a path in a reply names, when it exists here (a
-    /// relative one looked for from the projects' folders), else null. Unset, inline code is never a link.</summary>
-    public static Func<string, string?>? FindFile { get; set; }
-
+    /// <summary>What a link, a card id or a backticked path opens, set once on the window and inherited by every markdown view under it
+    /// (WOR-0544: it was six static callbacks the window set and unset). Unset (a view outside a window), links draw as plain text
+    /// that does nothing, as the callbacks did.</summary>
+    public static readonly AttachedProperty<IMarkdownLinks?> LinksProperty =
+        AvaloniaProperty.RegisterAttached<MarkdownView, Control, IMarkdownLinks?>("Links", null, inherits: true);
+    public static IMarkdownLinks? GetLinks(Control c) => c.GetValue(LinksProperty);
+    public static void SetLinks(Control c, IMarkdownLinks? links) => c.SetValue(LinksProperty, links);
+    IMarkdownLinks? Links => GetValue(LinksProperty);
     /// <summary>A link to a markdown file: a path ending in .md or .markdown (fragment and query left off); web, mail,
     /// card, wiki and other-scheme links aren't. A drive path (D:/x.md) and a file: link are.</summary>
     public static bool IsDocLink(string link)
@@ -68,16 +58,14 @@ public sealed class MarkdownView : StackPanel
         var path = link.Split('#', '?')[0];
         return path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase);
     }
-    /// <summary>Set by the app: whether a prefix (WOR) is one of the instance's boards', so a bare WOR-0158 in the
-    /// text is linked to its card. Unset, only card: links are.</summary>
-    public static Func<string, bool>? IsCardPrefix { get; set; }
+
 
     public MarkdownView() => Spacing = 8;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == MarkdownProperty || change.Property == BaseFolderProperty) Build();
+        if (change.Property == MarkdownProperty || change.Property == BaseFolderProperty || change.Property == LinksProperty) Build();
     }
 
     Theme? _builtIn;
@@ -192,7 +180,7 @@ public sealed class MarkdownView : StackPanel
         catch (Exception) { return null; }
     }
 
-    static void Shell(string target) => OpenExternal?.Invoke(target);
+    void Shell(string target) => Links?.OpenExternal(target);
 
     Control CodeBlock(string text)
     {
@@ -236,7 +224,7 @@ public sealed class MarkdownView : StackPanel
     SelectableTextBlock Text(IReadOnlyList<Span> spans, double size = 0, bool bold = false, IBrush? brush = null)
     {
         // a fixed line height clips the descenders of a line holding a link (an embedded control), so those size themselves
-        if (IsCardPrefix is { } isPrefix) spans = CardLinks.Link(spans, isPrefix);
+        if (Links is { } links) spans = CardLinks.Link(spans, links.IsCardPrefix);
         var tb = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = size > 0 || spans.Any(s => s.Link is not null) ? double.NaN : 21 };
         var codes = new List<(int Start, int End, string Text)>();
         var at = 0;
@@ -253,7 +241,7 @@ public sealed class MarkdownView : StackPanel
             if (linkTo is not null)
             {
                 run.Foreground = Link; run.TextDecorations = TextDecorations.Underline;
-                if (LinkClicked is not null || IsWeb(linkTo) || (OpenDoc is not null && IsDocLink(linkTo)) || (OpenCard is not null && CardLinks.IdOf(linkTo) is not null) || (OpenAgent is not null && AgentLinks.IdOf(linkTo) is not null))
+                if (LinkClicked is not null || IsWeb(linkTo) || (Links is not null && (IsDocLink(linkTo) || CardLinks.IdOf(linkTo) is not null || AgentLinks.IdOf(linkTo) is not null)))
                 {
                     // a clickable link: the run inside a small text block that takes the click
                     var target = linkTo;
@@ -290,10 +278,10 @@ public sealed class MarkdownView : StackPanel
 
     /// <summary>Inline code naming a markdown file that exists here (`reports\survey.md`, WOR-0261): the file's full
     /// path, so the code opens it as a link would (a report in Reports, else Docs). Only where links go to
-    /// <see cref="OpenDoc"/> (transcripts, Fettle); elsewhere, and for any other code, null: it copies on a click.</summary>
+    /// <see cref="IMarkdownLinks.OpenDoc"/> (transcripts, Fettle); elsewhere, and for any other code, null: it copies on a click.</summary>
     string? CodePath(Span s) =>
-        s.Code && LinkClicked is null && OpenDoc is not null && FindFile is { } find && s.Text.Length < 400
-            && !s.Text.Contains('\n') && IsDocLink(s.Text) ? find(s.Text) : null;
+        s.Code && LinkClicked is null && Links is { } links && s.Text.Length < 400
+            && !s.Text.Contains('\n') && IsDocLink(s.Text) ? links.FindFile(s.Text) : null;
 
     static bool IsWeb(string link) =>
         link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
@@ -303,11 +291,11 @@ public sealed class MarkdownView : StackPanel
     /// gets every click; anywhere else (agent transcripts, Tools answers) a web or mail link opens in the browser.</summary>
     void Open(string target)
     {
-        if (CardLinks.IdOf(target) is { } card) { OpenCard?.Invoke(card); return; }
-        if (AgentLinks.IdOf(target) is { } agent) { OpenAgent?.Invoke(agent); return; }
+        if (CardLinks.IdOf(target) is { } card) { Links?.OpenCard(card); return; }
+        if (AgentLinks.IdOf(target) is { } agent) { Links?.OpenAgent(agent); return; }
         if (LinkClicked is not null) { LinkClicked(target); return; }
-        if (OpenDoc is not null && IsDocLink(target) && OpenDoc(target)) return;
-        OpenExternal?.Invoke(target);
+        if (Links is { } links && IsDocLink(target) && links.OpenDoc(target)) return;
+        Links?.OpenExternal(target);
     }
 
     /// <summary>Inline code under the pointer shows a hand and copies on a plain click (a drag still selects).

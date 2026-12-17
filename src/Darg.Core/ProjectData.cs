@@ -306,7 +306,7 @@ public static class ProjectData
     /// <summary>Moves what's in each project's old data folder into its repo's .darg, once: run at start, before anything
     /// opens a path (a live agent would hold the old ones). A board or notes folder that was in the old folder is
     /// repointed in the config; one set elsewhere (the vault's Tatty) stays. Returns what moved, in a line, or "".</summary>
-    public static string Migrate(string instanceFolder)
+    public static string Migrate(string instanceFolder, IAgentStoreProbe? probe = null)
     {
         var instance = instanceFolder;
         InstanceConfig config;
@@ -334,7 +334,7 @@ public static class ProjectData
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         if (changed) config.Save(instance);
-        var (agents, chats) = MoveAgents(instance, config);
+        var (agents, chats) = MoveAgents(instance, config, probe);
         var (pictures, gone, bytes) = MovePreviews(instance, config);
         var lines = new List<string>();
         if (moved.Count > 0) lines.Add($"Moved projects' working files into .darg in their repos: {string.Join(", ", moved)}.");
@@ -412,7 +412,7 @@ public static class ProjectData
     /// so its paths are tokens. One already in its new place stays as it is there unless the old file was saved later (an
     /// older copy of Darg still running and saving there); the old file goes either way, so the next
     /// start finds nothing to move. A file that won't read is left where it is.</summary>
-    static (int Agents, int Chats) MoveAgents(string instance, InstanceConfig config)
+    static (int Agents, int Chats) MoveAgents(string instance, InstanceConfig config, IAgentStoreProbe? probe)
     {
         var root = Path.Combine(instance, "agents");
         if (!Directory.Exists(root)) return (0, 0);
@@ -443,7 +443,7 @@ public static class ProjectData
             }
             if (!isChats) TryDelete(dir);
         }
-        chats += MoveBenchChats(instance, listed);
+        chats += MoveBenchChats(instance, listed, probe);
         TryDelete(Path.Combine(root, AgentStore.NoProject));
         TryDelete(root);
         return (agents, chats);
@@ -452,7 +452,7 @@ public static class ProjectData
     /// <summary>PER-0006: Fettle chats saved as folders in the old <c>agents/~bench</c> go to where their project says: a listed
     /// project's <see cref="AgentStore.ChatsFolder"/>, else <c>synced/chats</c> (<see cref="AgentStore.Move"/>, so their pictures and
     /// the paths to them go with them). One already in its new place stays unless the old was saved later.</summary>
-    static int MoveBenchChats(string instance, HashSet<string> listed)
+    static int MoveBenchChats(string instance, HashSet<string> listed, IAgentStoreProbe? probe)
     {
         var old = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
         if (!Directory.Exists(old)) return 0;
@@ -463,8 +463,8 @@ public static class ProjectData
             try
             {
                 if (File.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None) is { } kept && kept.Updated >= r.Updated)
-                    AgentStore.DeleteNow(old, r.Id);
-                else AgentStore.Move(old, target, r, now: true);
+                    AgentStore.DeleteNow(old, r.Id, probe);
+                else AgentStore.Move(old, target, r, now: true, probe);
                 n++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // held open: the next start tries again

@@ -45,6 +45,8 @@ public static class Sandbox
 
     /// <summary>The home folder the apps under test are given instead of the person's (no real ~/.claude read, WOR-0127).</summary>
     public static string UserFolder { get; private set; } = "";
+    /// <summary>Where the app looks for the installed copy: this run's own folder, never the machine's (WOR-0248).</summary>
+    public static InstalledPlaces Installed { get; private set; } = InstalledPlaces.Machine;
 
     static bool _done;
     static bool _set;
@@ -92,9 +94,7 @@ public static class Sandbox
         Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Directory.CreateDirectory(Path.Combine(UserFolder, ".claude")).FullName);
         // nor the machine's installed copy of Darg (its record file, Darg.lnk shortcuts, default folder: WOR-0248)
         var install = Directory.CreateDirectory(Path.Combine(RunFolder, "_install")).FullName;
-        InstalledCopy.RecordFile = Path.Combine(install, "installed-copy.txt");
-        InstalledCopy.ShortcutFolders = [install];
-        InstalledCopy.StandardFolder = Path.Combine(install, "Programs", "Darg");
+        Installed = new InstalledPlaces(Path.Combine(install, "installed-copy.txt"), [install], Path.Combine(install, "Programs", "Darg"));
         Environment.SetEnvironmentVariable("ANTHROPIC_MODEL", null);
         Environment.SetEnvironmentVariable("CLAUDE_DRAW_PORT", "9"); // nothing listens: the real claude-draw daemon is left alone
 
