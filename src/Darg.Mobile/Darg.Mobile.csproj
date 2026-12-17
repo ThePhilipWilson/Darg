@@ -18,4 +18,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Darg.Core\Darg.Core.csproj" />
   </ItemGroup>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('comment-rule.props', $(MSBuildThisFileDirectory)))" />
 </Project>

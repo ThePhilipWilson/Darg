@@ -34,4 +34,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Darg.Mobile\Darg.Mobile.csproj" />
   </ItemGroup>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('comment-rule.props', $(MSBuildThisFileDirectory)))" />
 </Project>

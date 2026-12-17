@@ -92,6 +92,30 @@ public class SeamRuleTests
     }
 
     [Fact]
+    public void The_phone_projects_take_the_comment_rule_from_comment_rule_props_and_a_comment_there_fails_the_build()
+    {
+        var repo = OutsideCallRuleTests.Repo();
+        foreach (var name in new[] { "Darg.Mobile", "Darg.Android" })
+            Assert.Contains("comment-rule.props", File.ReadAllText(Path.Combine(repo, "src", name, name + ".csproj")));
+
+        var dir = Probe("phone", ("Feature.cs", "namespace Probe; public class Feature { }\n"));
+        var proj = Path.Combine(dir, "Probe.csproj");
+        File.WriteAllText(proj, File.ReadAllText(proj).Replace("banned-api.props", "comment-rule.props"));
+        File.AppendAllText(Path.Combine(dir, ".editorconfig"), "\n[*.cs]\ndotnet_diagnostic.CMT001.severity = error\ndotnet_diagnostic.SEAM001.severity = none\ndotnet_diagnostic.SEAM002.severity = none\n");
+        try
+        {
+            var (okExit, okOut) = OutsideCallRuleTests.Build(dir);
+            Assert.True(okExit == 0, okOut);
+
+            File.WriteAllText(Path.Combine(dir, "Feature.cs"), "namespace Probe; public class Feature { }\n// test\n");
+            var (exit, output) = OutsideCallRuleTests.Build(dir);
+            Assert.NotEqual(0, exit);
+            Assert.Matches(@"Feature\.cs\(\d+,\d+\): error CMT001", output);
+        }
+        finally { Gone(dir); }
+    }
+
+    [Fact]
     public void New_of_an_adapter_outside_the_composition_root_fails_the_build_and_inside_it_does_not()
     {
         var dir = Probe("adapter",

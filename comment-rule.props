@@ -1,0 +1,11 @@
+<Project>
+  <!-- WOR-0548: CMT001 (a comment in source) for the projects that don't take banned-api.props: Darg.Mobile and Darg.Android. An error in the root
+       .editorconfig, the comments already there counted per file in src/.editorconfig (tools/banned-baseline.ps1). -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tools/SeamAnalyzers/SeamAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)banned-api.survey.globalconfig" Condition="'$(BannedApiSurvey)' == 'true'" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(BannedApiSurvey)' == 'true'">
+    <DiscoverEditorConfigFiles>false</DiscoverEditorConfigFiles>
+  </PropertyGroup>
+</Project>

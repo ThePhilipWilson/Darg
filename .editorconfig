@@ -102,6 +102,12 @@ dotnet_diagnostic.IDISP002.severity = error
 dotnet_diagnostic.IDISP016.severity = error
 dotnet_diagnostic.MA0021.severity = error
 
+# WOR-0548: the phone projects take only CMT001 (comment-rule.props), not the seam rules.
+[src/{Darg.Mobile,Darg.Android}/**.cs]
+dotnet_diagnostic.CMT001.severity = error
+dotnet_diagnostic.SEAM001.severity = none
+dotnet_diagnostic.SEAM002.severity = none
+
 # An adapter is the one place the outside is touched.
 [**/Adapters/**.cs]
 dotnet_diagnostic.RS0030.severity = none
