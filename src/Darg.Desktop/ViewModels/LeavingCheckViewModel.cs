@@ -36,6 +36,10 @@ public partial class LeavingCheckViewModel : ObservableObject
 
     [ObservableProperty] public partial string CleanProjects { get; set; } = "";
 
+    [ObservableProperty] public partial bool AtClose { get; set; }
+
+    TaskCompletionSource<bool>? _decide;
+
     public string Title => Busy ? "Leaving check · checking…" : "Leaving check";
     public string PushLabel => Fixable > 0 ? $"⇡ Push what Darg may ({Fixable})" : "⇡ Push what Darg may";
 
@@ -46,6 +50,29 @@ public partial class LeavingCheckViewModel : ObservableObject
     public Task Push() => Run(push: true);
 
     [RelayCommand] void Close() => _main.CloseLeaving();
+
+    [RelayCommand] void LeaveAnyway() => Decide(leave: true);
+
+    [RelayCommand] void StayOpen() => Decide(leave: false);
+
+    internal void Dismiss() => Decide(leave: false);
+
+    internal void ShowAtClose(List<LeavingProjectRun> runs, TaskCompletionSource<bool> decide)
+    {
+        _decide = decide;
+        AtClose = true;
+        Present(runs, pushed: true);
+    }
+
+    void Decide(bool leave)
+    {
+        var decide = _decide;
+        if (decide is null) return;
+        _decide = null;
+        AtClose = false;
+        _main.CloseLeaving();
+        decide.TrySetResult(leave);
+    }
 
     bool Idle() => !Busy;
     bool CanPush() => !Busy && Fixable > 0;
@@ -59,14 +86,20 @@ public partial class LeavingCheckViewModel : ObservableObject
         try
         {
             var runs = await _main.RunLeaving(_main.LeavingOrder, push);
-            Show(runs);
-            if (push) NotePushed(runs);
+            Present(runs, push);
         }
         catch (Exception e)
         {
             Status = $"The check failed: {e.Message}";
         }
         finally { Busy = false; }
+    }
+
+    void Present(List<LeavingProjectRun> runs, bool pushed)
+    {
+        Show(runs);
+        if (pushed) NotePushed(runs);
+        if (_decide is not null && Clean) Decide(leave: true);
     }
 
     void Show(List<LeavingProjectRun> runs)

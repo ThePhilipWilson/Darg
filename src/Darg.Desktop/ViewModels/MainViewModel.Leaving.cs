@@ -48,19 +48,22 @@ public partial class MainViewModel
 
     internal async Task<List<LeavingProjectRun>> RunLeaving(Func<List<ProjectViewModel>> pick, bool push)
     {
-        var inputs = await Ui.InvokeAsync(() =>
-            pick().Select(x => (Project: x, x.Config, Agents: x.Agents?.LeavingAgents() ?? [], Work: CardWorkOf(x))).ToList());
-        return await Task.Run(() => inputs.Select(i =>
-        {
-            var config = i.Config;
-            var cardWork = i.Work.Select(w => new LeavingCardWork(w.Repo,
-                CardIndex.Find(Files, config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
-            var state = LeavingRun.Read(config, i.Agents, cardWork);
-            if (!push) return new LeavingProjectRun(i.Project, LeavingCheck.Check(state), []);
-            var result = LeavingCheck.Push(state, config.GitHub, Services.Hub);
-            return new LeavingProjectRun(i.Project, result.Findings, result.Pushed);
-        }).ToList());
+        var inputs = await Ui.InvokeAsync(() => GatherLeaving(pick));
+        return await Task.Run(() => CheckLeaving(inputs, push));
     }
+
+    List<LeavingInput> GatherLeaving(Func<List<ProjectViewModel>> pick) =>
+        pick().Select(x => new LeavingInput(x, x.Config, x.Agents?.LeavingAgents() ?? [], CardWorkOf(x))).ToList();
+
+    List<LeavingProjectRun> CheckLeaving(List<LeavingInput> inputs, bool push) => inputs.Select(i =>
+    {
+        var cardWork = i.Work.Select(w => new LeavingCardWork(w.Repo,
+            CardIndex.Find(Files, i.Config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
+        var state = LeavingRun.Read(i.Config, i.Agents, cardWork);
+        if (!push) return new LeavingProjectRun(i.Project, LeavingCheck.Check(state), []);
+        var result = LeavingCheck.Push(state, i.Config.GitHub, Services.Hub);
+        return new LeavingProjectRun(i.Project, result.Findings, result.Pushed);
+    }).ToList();
 
     static List<(string Repo, string Card)> CardWorkOf(ProjectViewModel p) =>
         (p.Agents?.Agents ?? []).Where(x => x.CardId is { Length: > 0 } && !x.OnOtherMachine)
@@ -75,8 +78,63 @@ public partial class MainViewModel
         _ = LeavingPanel.CheckAgain();
     }
 
-    public void CloseLeaving() => LeavingPanel = null;
+    public void CloseLeaving()
+    {
+        var panel = LeavingPanel;
+        LeavingPanel = null;
+        panel?.Dismiss();
+    }
+
+    public bool LeavingOnClose { get; set; } = true;
+
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] public partial string LeavingNote { get; set; } = "";
+    partial void OnLeavingNoteChanged(string value) => OnPropertyChanged(nameof(FooterLine));
+
+    public TimeSpan ShutdownWait { get; set; } = TimeSpan.FromSeconds(4);
+
+    internal async Task<List<LeavingProjectRun>> CheckBeforeClosing()
+    {
+        Pushing = "Checking what won't reach the other machine…";
+        try { return await RunLeaving(LeavingOrder, push: true); }
+        finally { Pushing = null; }
+    }
+
+    internal Task<bool> AskLeaveAnyway(List<LeavingProjectRun> runs)
+    {
+        var decide = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CloseLeaving();
+        var panel = new LeavingCheckViewModel(this);
+        panel.ShowAtClose(runs, decide);
+        LeavingPanel = panel;
+        return decide.Task;
+    }
+
+    internal void CheckAtShutdown()
+    {
+        try
+        {
+            var inputs = GatherLeaving(LeavingOrder);
+            var check = Task.Run(() => CheckLeaving(inputs, push: true));
+            LeavingNote = check.Wait(ShutdownWait)
+                ? ShutdownLine(check.Result)
+                : "Leaving check: the push didn't finish in time, so what is left isn't known.";
+        }
+        catch (Exception e)
+        {
+            LeavingNote = $"Leaving check failed: {e.InnerException?.Message ?? e.Message}";
+        }
+    }
+
+    static string ShutdownLine(List<LeavingProjectRun> runs)
+    {
+        var left = runs.SelectMany(r => r.Findings).ToList();
+        return left.Count == 0
+            ? "Leaving check: everything here will be on the other machine."
+            : $"Leaving check: {LeavingCheckViewModel.Count(left.Count, "thing")} won't reach the other machine. First: {left[0].Sentence}";
+    }
 }
+
+internal sealed record LeavingInput(ProjectViewModel Project, ProjectConfig Config, List<LeavingAgent> Agents, List<(string Repo, string Card)> Work);
 
 public sealed record LeavingProjectRun(ProjectViewModel Project, List<LeavingFinding> Findings, List<LeavingPushed> Pushed)
 {

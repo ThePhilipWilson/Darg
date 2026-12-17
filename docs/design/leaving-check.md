@@ -104,6 +104,32 @@ Before you leave a machine, Darg tells you what won't be on the other one: code 
 
 **Answer:** Take the sync lock its rounds take (decided by agent, LEA-0005, 2026-12-04)
 
+### After a close held by the panel, does it close by itself once nothing is left?
+- **Close by itself, once a re-check or a push leaves nothing** (recommended): the panel was there for what was left, so when that's gone the close the person asked for goes ahead, without another press.
+- **Wait for Leave anyway**: the panel stays until pressed, so a clean panel can sit open after the last push.
+
+**Answer:** Close by itself, once a re-check or a push leaves nothing (decided by agent, LEA-0006, 2026-12-17)
+
+### How long may the shutdown's push step hold the shutdown?
+- **4 seconds** (recommended): Windows gives a closing app about five seconds before it ends it, so the push gets most of that and the footer says what it didn't finish (`ShutdownWait`).
+- **No wait**: the close returns at once and the pushes run into the shutdown, cut off wherever they are.
+- **10 seconds, as the close's auto-sync push**: longer pushes finish, but Windows may end Darg before the footer line.
+
+**Answer:** 4 seconds (`MainViewModel.ShutdownWait`) (decided by agent, LEA-0006, 2026-12-17)
+
+### When closing can't run the check (a fault in it), keep Darg open or close?
+- **Close anyway** (recommended): as closing did before the check existed; a fault in the check mustn't keep Darg from closing. The fault goes to exits.log.
+- **Stay open and show the error**: nothing is lost, but a fault that repeats keeps Darg open every time.
+
+**Answer:** Close anyway, with the fault in exits.log (decided by agent, LEA-0006, 2026-12-17)
+
+### Should a `.darg` that isn't synced yet hold the close?
+As the card asks, it does: the check reports `.darg isn't synced yet` (LEA-0003), a finding, so closing keeps the panel open until it is dismissed or the `.darg` is synced (Sync now). Projects that never set `.darg` sync would be held on every close, which is the cry-wolf the Risks name.
+- **Report it, don't hold the close** (recommended): the line stays in the panel and the footer, and Darg closes on the rest of the check.
+- **Hold the close, as the card says**: the current behaviour; every project not yet on `.darg` sync is held on each close until it is.
+
+**Answer:** Hold the close, as the card says: the boards, notes and agents really won't reach the other machine, and Leave anyway is one press (decided by agent, LEA-0006, 2026-12-17)
+
 ## Design
 
 ### What it builds on

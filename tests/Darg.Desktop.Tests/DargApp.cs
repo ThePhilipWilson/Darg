@@ -543,6 +543,7 @@ public sealed class DargApp : IDisposable
         foreach (var a in Main.Mascot.Live().ToList()) a.Shut();
         Main.Mascot.Close();
         Main.Sync.Dispose();
+        Main.LeavingOnClose = false;
         _window.Close();
         _window = null;
         Dispatcher.UIThread.RunJobs();

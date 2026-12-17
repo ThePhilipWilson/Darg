@@ -89,7 +89,6 @@ public partial class MainViewModel
 
     [ObservableProperty] public partial string? Pushing { get; set; }
 
-    public bool PushesOnClose => Sync.MayPushOnClose();
 
     public async Task PushBeforeClosing()
     {

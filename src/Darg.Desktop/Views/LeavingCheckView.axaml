@@ -19,12 +19,19 @@
                         ToolTip.Tip="Push each branch the commit rules let Darg push to its own upstream, never forced; .darg committed and pushed. Nothing else is touched."/>
                 <Button Content="↻ Check again" Command="{Binding CheckAgainCommand}" AutomationProperties.Name="Check again"
                         ToolTip.Tip="Read every project again; pushes nothing"/>
-                <Button Content="Close" Command="{Binding CloseCommand}" AutomationProperties.Name="Close leaving check"/>
+                <Button Content="Leave anyway" IsVisible="{Binding AtClose}" Command="{Binding LeaveAnywayCommand}" AutomationProperties.Name="Leave anyway"
+                        ToolTip.Tip="Close Darg now, as closing always did: what is listed stays here, and a turn still running is cut off"/>
+                <Button Content="Stay open" IsVisible="{Binding AtClose}" Command="{Binding StayOpenCommand}" AutomationProperties.Name="Stay open"
+                        ToolTip.Tip="Keep Darg open and leave this panel"/>
+                <Button Content="Close" IsVisible="{Binding !AtClose}" Command="{Binding CloseCommand}" AutomationProperties.Name="Close leaving check"/>
               </StackPanel>
               <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock Classes="dim small" TextWrapping="Wrap"
                        Text="What won't be on the other machine if you leave this one now. Opening this pushes nothing; ⇡ Push sends only what the commit rules allow."/>
+            <TextBlock Classes="small" IsVisible="{Binding AtClose}" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"
+                       AutomationProperties.Name="Closing held"
+                       Text="Darg hasn't closed yet. Leave anyway closes it now, as closing always does, and a turn still running is cut off. Stay open keeps it open; once nothing is left, closing goes ahead by itself."/>
             <TextBlock Classes="small" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Leaving check status"/>
             <!-- the pushed-just-now note -->
             <Border IsVisible="{Binding HasPushed}" Background="{DynamicResource OkBg}" BorderBrush="{DynamicResource OkLine}" BorderThickness="1"

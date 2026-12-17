@@ -13,17 +13,25 @@ public sealed partial class MainWindow : Window, IDisposable
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     void OnClose(object? s, Avalonia.Interactivity.RoutedEventArgs e) { _byButton = true; Close(); }
 
-    async System.Threading.Tasks.Task PushThenClose(ViewModels.MainViewModel vm)
+    async System.Threading.Tasks.Task CheckThenClose(ViewModels.MainViewModel vm)
     {
-        try { await vm.PushBeforeClosing(); }
-        catch (Exception e) when (e is System.IO.IOException or InvalidOperationException) { }
-        if (_pushed) return;
-        _pushing = false;
-        _pushed = true;
+        var leave = true;
+        try
+        {
+            await vm.PushBeforeClosing();
+            var runs = await vm.CheckBeforeClosing();
+            if (runs.Any(r => r.Findings.Count > 0)) leave = await vm.AskLeaveAnyway(runs);
+        }
+        catch (Exception e)
+        {
+            Darg.Core.Platform.ExitLog.Write(_seams.InstanceFolder, $"the leaving check failed, closing anyway: {e.Message}", vm.Env);
+        }
+        if (!leave) { _checking = false; return; }
+        _closing = true;
         Close();
     }
     bool _byButton;
-    bool _pushing, _pushed;
+    bool _checking, _closing;
 
     readonly ViewModels.MainViewModel _vm;
     public void Dispose() => _vm.Dispose();
@@ -53,16 +61,24 @@ public sealed partial class MainWindow : Window, IDisposable
         };
         Closing += (sender, e) =>
         {
-            if (_pushing) { _pushed = true; return; }
-            if (!_pushed)
+            if (_closing) { vm.SaveAll(); return; }
+            if (!_checking)
+            {
                 Darg.Core.Platform.ExitLog.Write(_seams.InstanceFolder, Darg.Core.Platform.ExitLog.Why(_byButton, e.CloseReason.ToString(),
                     e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front(vm.Processes, vm.Env)), vm.Env);
-            _byButton = false;
-            vm.SaveAll();
-            if (_pushed || e.CloseReason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown || !vm.PushesOnClose) return;
+                _byButton = false;
+            }
+            if (!vm.LeavingOnClose) { vm.SaveAll(); return; }
+            if (_checking) { e.Cancel = true; return; }
+            if (e.CloseReason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown)
+            {
+                vm.CheckAtShutdown();
+                vm.SaveAll();
+                return;
+            }
             e.Cancel = true;
-            _pushing = true;
-            _ = PushThenClose(vm);
+            _checking = true;
+            _ = CheckThenClose(vm);
         };
         Closed += (_, _) =>
         {

@@ -802,7 +802,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial string Moved { get; set; } = "";
 
-    public string FooterLine => SettingsNote.Length > 0 ? SettingsNote : Moved.Length > 0 ? Moved : Selected?.Agents?.DiskLine is { Length: > 0 } disk ? disk : Selected?.StatusLine ?? "";
+    public string FooterLine => SettingsNote.Length > 0 ? SettingsNote : LeavingNote.Length > 0 ? LeavingNote : Moved.Length > 0 ? Moved : Selected?.Agents?.DiskLine is { Length: > 0 } disk ? disk : Selected?.StatusLine ?? "";
 
     partial void OnMovedChanged(string value) => OnPropertyChanged(nameof(FooterLine));
 
