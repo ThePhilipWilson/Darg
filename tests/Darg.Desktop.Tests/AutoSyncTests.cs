@@ -41,9 +41,10 @@ public class AutoSyncTests
     {
         var first = machines.Mac.Round().State;
         if (first.Kind == SyncKind.Synced) return;
+        var leftByFirst = LocksIn(machines.Mac.Darg);
         ClearLocks(machines.Mac.Darg);
         var second = machines.Mac.Round().State;
-        Assert.True(second.Kind == SyncKind.Synced, $"the Mac's round ended {first.Kind} ({first.Text}), and again {second.Kind} ({second.Text}); {LocksIn(machines.Mac.Darg)}");
+        Assert.True(second.Kind == SyncKind.Synced, $"the Mac's round ended {first.Kind} ({first.Text}) with {leftByFirst}, and again {second.Kind} ({second.Text}); {LocksIn(machines.Mac.Darg)}");
     }
 
     static void ClearLocks(string folder)
