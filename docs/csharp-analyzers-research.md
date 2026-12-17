@@ -271,15 +271,17 @@ Final counts, 2026-12-16: every one of the 23 rules is **0** in Core and Desktop
 
 | Rule | Hits | Where |
 |---|---|---|
-| RS0030 (an outside call a feature makes directly) | 1,076 | 105 files, sections in `src/.editorconfig` |
-| SEAM001 (a static hook a test swaps) | 14 | `Agent` 1 (`LeftBehind`), `AgentStore` 5 (`OnRead`, `BeforeWrite`, `BeforeDelete`, `OnTokens`, `BeforeAttempt`), `AgentTimings` 1 (`LogFile`), `CardWait` 1 (`ShortcutFolders`), `AgentsViewModel` 1 (`ResetClock`), `BoardViewModel.States` 1 (`CategorySuggest`), `MarkdownView` 6 |
+| RS0030 (an outside call a feature makes directly) | 1,074 | 105 files, sections in `src/.editorconfig` |
+| SEAM001 (a static hook a test swaps) | 16 | `Agent` 1 (`LeftBehind`), `AgentStore` 5 (`OnRead`, `BeforeWrite`, `BeforeDelete`, `OnTokens`, `BeforeAttempt`), `AgentTimings` 1 (`LogFile`), `CardWait` 1 (`ShortcutFolders`), `AgentsViewModel` 1 (`ResetClock`), `BoardViewModel.States` 1 (`CategorySuggest`), `MarkdownView` 6 |
 
-Every other rule the triage kept (the nine errors and the 26 counted ones: CA1305, RCS1075, CA1310, CA5392, IDISP001 to IDISP009, CA1001, CA2000, S6580, CA2213, CA1806, CA2008, S3168, S1172, S2953, S4487, S1854, CA2025, S1871, S2930, S4275) is **0** with no baseline section and is an error. The baseline file is not empty because RS0030 and SEAM001 are the seam migration itself (an interface per outside thing, with the callers moved), not analyzer clean-up: they are lowered by the seam cards, and the two rules can be plain errors only when those finish. They are left as follow-ups (below), not dropped.
+The check's rule list ("counted baseline holds: 1090 hits ... (RS0030, IDISP001, ...)") is the set of rules it counts, not the rules that have hits: tallying the # count lines in src/.editorconfig gives RS0030 1,074 in 105 files and SEAM001 16 in 7 files, and no other rule.
+
+Every other rule the triage kept (the nine errors and the 26 counted ones: CA1305, RCS1075, CA1310, CA5392, IDISP001 to IDISP009, CA1001, CA2000, S6580, CA2213, CA1806, CA2008, S3168, S1172, S2953, S4487, S1854, CA2025, S1871, S2930, S4275) is **0** with no baseline section and is an error. The baseline file is not empty because RS0030 and SEAM001 are the seam migration itself (an interface per outside thing, with the callers moved), not analyzer clean-up: they are lowered by the seam cards, and the two rules can be plain errors only when those finish. Philip rescoped WOR-0489 on 2026-12-17 to the analyzer rules (done); RS0030 and SEAM001 are follow-ups WOR-0545 and WOR-0544.
 
 ## Follow-ups made from this card
 
-- WOR-0544: replace the 14 SEAM001 static hooks with interfaces.
-- WOR-0545: burn RS0030's 1,076 hits down to zero.
+- WOR-0544: replace the 16 SEAM001 static hooks with interfaces.
+- WOR-0545: burn RS0030's 1,074 hits down to zero.
 
 - WOR-0485: put SEAM001 and SEAM002 into the build with a counted baseline.
 - WOR-0487: this triage; WOR-0488 and WOR-0489 turn the kept rules on and burn them down.
