@@ -77,7 +77,7 @@ public partial class MainViewModel
         foreach (var a in (p.Agents?.Agents ?? []).Where(a => string.Equals(a.CardId, r.From, StringComparison.OrdinalIgnoreCase)).ToList())
             a.RenumberCard(r, message);
         PushRenumbered(p, r);
-        _syncLines[p.Config.Id] = $"{DateTime.Now:HH:mm} {r.Text}.";
+        _syncLines[p.Config.Id] = $"{Services.Clock.GetLocalNow():HH:mm} {r.Text}.";
         OnPropertyChanged(nameof(SyncLine));
     }
 

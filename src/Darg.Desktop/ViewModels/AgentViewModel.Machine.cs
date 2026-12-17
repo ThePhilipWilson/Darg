@@ -69,7 +69,7 @@ public partial class AgentViewModel
     {
         _machine = _here;
         _foreignPending = null;
-        _turnStarted = DateTimeOffset.Now;
+        _turnStarted = Services.Clock.GetLocalNow();
         MarkChanged();
     }
 

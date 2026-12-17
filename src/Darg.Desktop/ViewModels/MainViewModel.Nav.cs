@@ -28,7 +28,7 @@ public partial class MainViewModel
         if (project is not null) project.Section = section;
         Selected = project;
         LastOpen?.Dispose();
-        LastOpen = new LastOpenSaver(project is null ? null : new LastOpen(project.Config.Id, section.ToString(), null, DateTime.UtcNow), Services.InstanceFolder, Services.Machine.Name);
+        LastOpen = new LastOpenSaver(project is null ? null : new LastOpen(project.Config.Id, section.ToString(), null, Services.Clock.GetUtcNow().UtcDateTime), Services.InstanceFolder, Services.Machine.Name);
     }
 
     /// <summary>The project on screen or its section changed.</summary>

@@ -176,7 +176,7 @@ public partial class SettingsViewModel : ObservableObject
         if (_main.SettingsSyncRunning) return line + "Syncing…";
         if (state is null) return line + (_connectSaid ?? "Not synced yet since Darg opened.");
         _connectSaid = null;
-        return line + SyncWords(state, DateTimeOffset.Now);
+        return line + SyncWords(state, Services.Clock.GetLocalNow());
     }
 
     /// <summary>A settings round's end in a sentence: "Synced 2 min ago.", "Offline · 1 change to push: it goes once the repo
