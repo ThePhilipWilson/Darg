@@ -50,21 +50,21 @@ public sealed class AgentPicturesTests : IDisposable
             id = "a1", name = "a1", cwd = repo, updated = DateTime.Now,
             items = new object[] { new { kind = "tool", name = "mcp__x__shot", images = new[] { a, shared } } },
         }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
-        AgentStore.Save(AgentStore.ChatsFolder("p", instance), new AgentRecord { Id = "c1", Cwd = instance, Items = [Tool(imagePath: b)] });
-        AgentStore.Save(AgentStore.ChatsFolder(null, instance), new AgentRecord { Id = "c2", Cwd = instance, Items = [Tool(null, shared)] });
+        AgentStore.Save(AgentStore.ChatsFolder("p", instance, TestHome.Folder), new AgentRecord { Id = "c1", Cwd = instance, Items = [Tool(imagePath: b)] });
+        AgentStore.Save(AgentStore.ChatsFolder(null, instance, TestHome.Folder), new AgentRecord { Id = "c2", Cwd = instance, Items = [Tool(null, shared)] });
         // a record that won't read still names one: it stays
         File.WriteAllText(Path.Combine(instance, "agents", "p", "broken.json"), "{ not json " + Path.GetFileName(named));
 
-        var said = ProjectData.Migrate(instance);
+        var said = ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Contains("Moved 3 preview pictures into the agents' folders that show them.", said);
         Assert.Contains("Deleted 1 old preview picture no saved agent showed", said);
-        var a1 = Assert.Single(AgentStore.List(AgentStore.Folder("p", instance)));
-        var a1Pics = AgentStore.PicturesFolder(AgentStore.Folder("p", instance), "a1");
+        var a1 = Assert.Single(AgentStore.List(AgentStore.Folder("p", instance, TestHome.Folder)));
+        var a1Pics = AgentStore.PicturesFolder(AgentStore.Folder("p", instance, TestHome.Folder), "a1");
         Assert.Equal([Path.Combine(a1Pics, Path.GetFileName(a)), Path.Combine(a1Pics, Path.GetFileName(shared))], a1.Items.Single().Images);
-        var c1 = Assert.Single(AgentStore.List(AgentStore.ChatsFolder("p", instance)));
+        var c1 = Assert.Single(AgentStore.List(AgentStore.ChatsFolder("p", instance, TestHome.Folder)));
         Assert.Equal(Path.Combine(repo, ".darg", "chats", "c1", "previews", Path.GetFileName(b)), c1.Items.Single().ImagePath);
-        var c2 = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instance)));
+        var c2 = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instance, TestHome.Folder)));
         Assert.Equal(Path.Combine(instance, "synced", "chats", "c2", "previews", Path.GetFileName(shared)), c2.Items.Single().Images!.Single());
         foreach (var r in new[] { a1, c1, c2 })
         foreach (var p in r.Items.SelectMany(i => (i.Images ?? []).Append(i.ImagePath)).OfType<string>())
@@ -72,11 +72,11 @@ public sealed class AgentPicturesTests : IDisposable
             Assert.True(File.Exists(p), p);
             Assert.False(AgentPictures.Under(p, previews), "no preview a saved agent points at is left in the instance folder");
         }
-        Assert.Contains("{darg}/chats/c1/previews/", File.ReadAllText(AgentStore.PathOf(AgentStore.ChatsFolder("p", instance), "c1")));
+        Assert.Contains("{darg}/chats/c1/previews/", File.ReadAllText(AgentStore.PathOf(AgentStore.ChatsFolder("p", instance, TestHome.Folder), "c1")));
         Assert.False(File.Exists(orphan), "a preview no saved agent shows is deleted");
         Assert.Equal([named], Directory.GetFiles(previews)); // the unread record's
 
-        Assert.Equal("", ProjectData.Migrate(instance));
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
     }
 
     [Fact]
@@ -89,13 +89,13 @@ public sealed class AgentPicturesTests : IDisposable
         var untracked = Picture(Path.Combine(repo, "art"), "new.png");
         var ignored = Picture(Path.Combine(repo, ".shots"), "shot.png");
         File.WriteAllText(Path.Combine(repo, ".gitignore"), ".shots/\n");
-        var store = AgentStore.Folder("p", instance);
+        var store = AgentStore.Folder("p", instance, TestHome.Folder);
         var agent = AgentStore.AgentFolder(store, "a1");
         var own = Picture(AgentPictures.Folder(agent), "x.png");
         var report = Picture(Path.Combine(repo, ".darg", "reports"), "r.png");
         var outside = Picture(Dir("Pictures"), "screen.png");
         var inInstance = Picture(Path.Combine(instance, "previews"), "old.png");
-        var tokens = PathTokens.ForStore(store);
+        var tokens = PathTokens.ForStore(store, TestHome.Folder);
 
         Assert.False(AgentPictures.NeedsCopy(tracked, agent, tokens), "tracked in a project repo");
         Assert.False(AgentPictures.NeedsCopy(own, agent, tokens), "in the agent's own folder");
@@ -125,8 +125,8 @@ public sealed class AgentPicturesTests : IDisposable
     public void An_agent_moving_store_takes_its_pictures_and_its_record_follows()
     {
         var (instance, repo) = Setup();
-        var from = AgentStore.ChatsFolder(null, instance);
-        var to = AgentStore.ChatsFolder("p", instance);
+        var from = AgentStore.ChatsFolder(null, instance, TestHome.Folder);
+        var to = AgentStore.ChatsFolder("p", instance, TestHome.Folder);
         var preview = Picture(AgentStore.PicturesFolder(from, "c1"), "shot.png");
         var copy = Picture(AgentStore.PicturesFolder(from, "c1"), "copy-1234-screen.png");
         var outside = Path.Combine(_dir, "Pictures", "screen.png");
@@ -149,7 +149,7 @@ public sealed class AgentPicturesTests : IDisposable
     public void Copies_are_written_as_tokens_and_read_back_as_this_machines_paths()
     {
         var (instance, repo) = Setup();
-        var store = AgentStore.Folder("p", instance);
+        var store = AgentStore.Folder("p", instance, TestHome.Folder);
         var copy = Path.Combine(AgentStore.PicturesFolder(store, "a1"), "copy-1-x.png");
         AgentStore.Save(store, new AgentRecord { Id = "a1", Cwd = repo, Items = [new ItemRecord { Kind = "tool", ImagePath = @"E:\Forge\out.png", ImageCopy = copy, ImageCopies = [null, copy] }] });
 

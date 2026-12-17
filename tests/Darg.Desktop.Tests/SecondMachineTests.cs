@@ -57,7 +57,7 @@ public sealed class SecondMachineTests
             "the PC's agent to finish its turn");
         var id = onPc.Id;
         AgentStore.Flush();
-        await pc.Until(() => File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", pc.Home), id)), "the PC's agent to be saved");
+        await pc.Until(() => File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", pc.Home, pc.UserHomeFolder), id)), "the PC's agent to be saved");
         pc.Dispose();
 
         // the Mac: no project yet; the repo arrives at a path of its own and is added in Setup
@@ -88,7 +88,7 @@ public sealed class SecondMachineTests
         await mac.Until(() => mac.Agents.Agents.Any(a => a.Id == id), "the PC's agent to be listed on the Mac");
         var listed = mac.Agents.Agents.Single(a => a.Id == id);
         Assert.Equal("Tidy the docs", listed.Name);
-        Assert.Equal(AgentStore.Folder("proj", mac.Home), Path.Combine(mac.Repo, ProjectData.FolderName, "agents"), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(AgentStore.Folder("proj", mac.Home, mac.UserHomeFolder), Path.Combine(mac.Repo, ProjectData.FolderName, "agents"), StringComparer.OrdinalIgnoreCase);
         mac.Shot("listed");
 
         // project.json as both machines left it: names and remotes, never a path of either

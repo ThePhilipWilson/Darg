@@ -19,7 +19,7 @@
     "tools/perf/fake_claude.py", "tools/perf/fake_gh.py",
     "src/.editorconfig", "src/banned-api.props", "src/BannedSymbols.txt"
   ],
-  "everythingPatterns": ["\\.csproj$", "(^|/)CoreNamespaces\\.cs$", "\\.props$", "\\.targets$", "\\.globalconfig$", "^tests/[^/]+/(TwoMachines|FastGit|FakeNtfy|DargApp|Sandbox|TestApp|TestProfile|Program|BoundedGit|Fakes|MemoryFileStore|FakeToasts|FakeUiTimers)\\.cs$"],
+  "everythingPatterns": ["\\.csproj$", "(^|/)CoreNamespaces\\.cs$", "\\.props$", "\\.targets$", "\\.globalconfig$", "^tests/[^/]+/(TwoMachines|FastGit|FakeNtfy|DargApp|Sandbox|TestApp|TestProfile|Program|BoundedGit|Fakes|MemoryFileStore|FakeToasts|FakeUiTimers|TestHome)\\.cs$"],
   "sharedSource": ["Api", "Agent", "AgentStore", "AgentsViewModel", "Board", "BoardViewModel", "Instance", "InstanceConfig", "Repo", "GitRunner", "ProjectData", "ProjectFile", "ProjectViewModel", "MainViewModel", "MainViewModel.Api", "MainWindow", "App", "Pipes", "UserHome", "FileNames", "FileReads", "Haiku", "Notes", "Markdown", "ThemeManager", "Themes", "Program", "ChildProcesses", "AgentSession", "StreamParser"],
   "ignorePatterns": ["\\.md$", "^\\.darg/", "^docs/", "^\\.shots", "^\\.claude/"]
 }

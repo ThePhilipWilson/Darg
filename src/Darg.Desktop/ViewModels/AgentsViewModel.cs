@@ -40,7 +40,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         this.project = project;
         Shell = shell;
         _readings = readings;
-        _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder: Services.InstanceFolder);
+        _store = AgentStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder: Services.InstanceFolder, home: Services.Home);
         _reports = ReportStore.FolderFor(project.Id, instanceFolder: Services.InstanceFolder);
         // worked out once, as the reports folder is (WOR-0318): each asks the disk whether the project's repo is there, and
         // two of them per agent start held the UI thread over a second when five QA stages started on a busy drive
@@ -3592,7 +3592,7 @@ public sealed class PictureHome
     readonly Lazy<(PathTokens Tokens, bool Full)> _look;
 
     public PictureHome(string agentFolder, string storeFolder)
-        : this(agentFolder, () => (PathTokens.ForStore(storeFolder), AgentPictures.Full(storeFolder))) { }
+        : this(agentFolder, () => (PathTokens.ForStore(storeFolder, AgentStore.PlaceOf(storeFolder)?.Home), AgentPictures.Full(storeFolder))) { }
 
     public PictureHome(string agentFolder, Func<(PathTokens Tokens, bool Full)> look)
     {

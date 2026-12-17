@@ -112,7 +112,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var settings = "";
         try { settings = ProjectData.MoveSettings(instanceFolder: Services.InstanceFolder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // before anything opens a path: a project's working files move into .darg in its repo (WOR-0144)
-        try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder, probe: Services.StoreProbe); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder, home: Services.Home, probe: Services.StoreProbe); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Moved = string.Join(" ", new[] { settings, Moved, settingsMoved }.Where(s => s.Length > 0));
         // WOR-0259: what the last run left running (a crash or close) becomes each project's "was running" list
         RunningAgents.Start(instanceFolder: Services.InstanceFolder);

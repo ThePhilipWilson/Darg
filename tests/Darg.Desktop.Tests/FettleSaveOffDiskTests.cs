@@ -14,7 +14,7 @@ public class FettleSaveOffDiskTests
     public async Task A_chats_save_works_out_its_folder_without_the_disk_and_still_moves_when_it_joins_a_project()
     {
         using var app = DargApp.Make();
-        var loose = AgentStore.ChatsFolder(null, app.Home);
+        var loose = AgentStore.ChatsFolder(null, app.Home, app.UserHomeFolder);
         AgentStore.Save(loose, new AgentRecord { Id = "drifter", Name = "A drifting chat", Cwd = app.Home, Created = DateTime.Now, Updated = DateTime.Now,
             Items = [new ItemRecord { Kind = "user", Text = "hello" }] });
         await app.Start();
@@ -43,7 +43,7 @@ public class FettleSaveOffDiskTests
         Assert.DoesNotContain(reads, r => r.What == "project root" && r.OnUi);
 
         AgentStore.Flush();
-        var home = AgentStore.ChatsFolder("proj", app.Home);
+        var home = AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder);
         Assert.Equal(Path.GetFullPath(home).TrimEnd('\\', '/'), Path.GetFullPath(chat.StoreFolder!).TrimEnd('\\', '/'));
         Assert.True(File.Exists(AgentStore.PathOf(home, "drifter")), "saved in the project's .darg/chats");
         Assert.False(Directory.Exists(AgentStore.AgentFolder(loose, "drifter")), "and no longer in the instance's");

@@ -47,7 +47,7 @@ public sealed class ProjectDataTests : IDisposable
         _ = ReportStore.FolderFor("p", instance);
         var exclude = Path.Combine(repo, ".git", "info", "exclude");
         File.WriteAllText(exclude, "");
-        Assert.Equal("", ProjectData.Migrate(instance));
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
         _ = ReportStore.FolderFor("p", instance);
         Assert.Equal("", File.ReadAllText(exclude));
     }
@@ -68,7 +68,7 @@ public sealed class ProjectDataTests : IDisposable
         config.Projects.Add(new() { Id = "q", Name = "Q", Repos = [repo], Boards = "C:/vault/Tatty" });
         config.Save(instance);
 
-        var said = ProjectData.Migrate(instance);
+        var said = ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Contains("P (", said);
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "reports", "r.md")));
@@ -78,7 +78,7 @@ public sealed class ProjectDataTests : IDisposable
         var after = InstanceConfig.Load(instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), after.Projects[0].Boards);
         Assert.Equal("C:/vault/Tatty", after.Projects[1].Boards);
-        Assert.Equal("", ProjectData.Migrate(instance)); // nothing left to move
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder)); // nothing left to move
     }
 
     /// <summary>The old folder with an artifact, a report, a note and a board in it, the config's board pointing there.</summary>
@@ -111,7 +111,7 @@ public sealed class ProjectDataTests : IDisposable
             new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
             var old = Legacy(instance);
 
-            var said = ProjectData.Migrate(instance);
+            var said = ProjectData.Migrate(instance, TestHome.Folder);
 
             Assert.Contains("P (4)", said);
             var page = Path.Combine(repo, ".darg", "artifacts", "a1", "page.html");
@@ -134,7 +134,7 @@ public sealed class ProjectDataTests : IDisposable
 
         string said;
         using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
-            said = ProjectData.Migrate(instance);
+            said = ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Contains("P (3)", said);
         Assert.True(File.Exists(held));
@@ -142,7 +142,7 @@ public sealed class ProjectDataTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);
 
         // the next start takes what was left
-        Assert.Contains("P (1)", ProjectData.Migrate(instance));
+        Assert.Contains("P (1)", ProjectData.Migrate(instance, TestHome.Folder));
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "artifacts", "a1", "page.html")));
         Assert.False(Directory.Exists(old));
     }
@@ -155,7 +155,7 @@ public sealed class ProjectDataTests : IDisposable
         var board = Path.Combine(old, "tasks", "Main", "board.json");
 
         using (new FileStream(board, FileMode.Open, FileAccess.Read, FileShare.None))
-            ProjectData.Migrate(instance);
+            ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Equal(Path.Combine(old, "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);
         Assert.True(File.Exists(board));
@@ -166,17 +166,34 @@ public sealed class ProjectDataTests : IDisposable
     {
         var (instance, repo) = Setup();
         var old = Legacy(instance);
-        var store = AgentStore.Folder("p", instance);
+        var store = AgentStore.Folder("p", instance, TestHome.Folder);
         AgentStore.Save(store, new AgentRecord { Id = "a1", Cwd = repo, Args = ["--add-dir", Path.Combine(old, "artifacts", "a1"), "--add-dir", Path.Combine(old, "reports")] });
         Assert.Contains("{instance}/projects/p/artifacts/a1", File.ReadAllText(AgentStore.PathOf(store, "a1"))); // AGE-0001
 
-        ProjectData.Migrate(instance);
+        ProjectData.Migrate(instance, TestHome.Folder);
 
         var saved = Assert.Single(AgentStore.List(store));
         Assert.Equal(Path.Combine(repo, ".darg", "artifacts", "a1"), saved.Args[1]);
         Assert.Equal(Path.Combine(repo, ".darg", "reports"), saved.Args[3]);
     }
 
+    [Fact] // WOR-0537: the home folder reaches the agent stores Migrate writes, so a moved record keeps its {home} tokens
+    public void Migrate_keeps_the_home_tokens_of_a_moved_agent_and_a_moved_chat()
+    {
+        var (instance, _) = Setup();
+        var home = Directory.CreateTempSubdirectory("darg-home-").FullName;
+        var work = Path.Combine(home, "work");
+        OldRecord(Path.Combine(instance, "agents", "p"), "a1", "p", work);
+        OldRecord(Path.Combine(instance, "agents", AgentStore.NoProject), "c1", "p", work);
+
+        ProjectData.Migrate(instance, home);
+
+        var agent = File.ReadAllText(AgentStore.PathOf(AgentStore.Folder("p", instance, home), "a1"));
+        var chat = File.ReadAllText(AgentStore.PathOf(AgentStore.ChatsFolder("p", instance, home), "c1"));
+        Assert.Contains("{home}/work", agent);
+        Assert.Contains("{home}/work", chat);
+        Assert.DoesNotContain(home.Replace('\\', '/'), agent.Replace("\\\\", "/").Replace('\\', '/'));
+    }
     /// <summary>A saved agent as written before AGE-0003 (and AGE-0001): a flat file of absolute paths.</summary>
     static void OldRecord(string folder, string id, string? project, string cwd, params string[] args)
     {
@@ -197,10 +214,10 @@ public sealed class ProjectDataTests : IDisposable
         var slow = UiIo.Wait * 4;
         var probe = new FakeAgentStoreProbe();
         probe.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) Thread.Sleep(slow); };
-        try { ProjectData.Migrate(instance, probe); }
+        try { ProjectData.Migrate(instance, TestHome.Folder, probe); }
         finally { probe.Off(); }
 
-        Assert.Equal(["s1", "s2"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id).Order());
+        Assert.Equal(["s1", "s2"], AgentStore.List(AgentStore.ChatsFolder(null, instance, TestHome.Folder)).Select(r => r.Id).Order());
         Assert.False(Directory.Exists(bench));
     }
 
@@ -223,10 +240,10 @@ public sealed class ProjectDataTests : IDisposable
             releaser = new Thread(() => { Thread.Sleep(TimeSpan.FromSeconds(1)); stream.Dispose(); }) { IsBackground = true };
             releaser.Start();
         };
-        try { ProjectData.Migrate(instance, probe); }
+        try { ProjectData.Migrate(instance, TestHome.Folder, probe); }
         finally { probe.Off(); releaser?.Join(); }
 
-        Assert.Equal(["h1"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id));
+        Assert.Equal(["h1"], AgentStore.List(AgentStore.ChatsFolder(null, instance, TestHome.Folder)).Select(r => r.Id));
         Assert.False(Directory.Exists(bench));
     }
 
@@ -238,12 +255,12 @@ public sealed class ProjectDataTests : IDisposable
         var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
         AgentStore.Save(bench, new AgentRecord { Id = "m1", Cwd = instance }); // moved
         AgentStore.Save(bench, new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now.AddDays(-1) }); // already there, newer
-        AgentStore.Save(AgentStore.ChatsFolder(null, instance), new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now });
+        AgentStore.Save(AgentStore.ChatsFolder(null, instance, TestHome.Folder), new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now });
         AgentStore.Flush();
         var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
         var probe = new FakeAgentStoreProbe();
         probe.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) threads.Add(Environment.CurrentManagedThreadId); };
-        try { ProjectData.Migrate(instance, probe); }
+        try { ProjectData.Migrate(instance, TestHome.Folder, probe); }
         finally { probe.Off(); }
 
         Assert.Equal(2, threads.Count);
@@ -263,16 +280,16 @@ public sealed class ProjectDataTests : IDisposable
         AgentStore.Save(bench, new AgentRecord { Id = "c2", Project = "p", Cwd = instance });
         AgentStore.Flush();
 
-        ProjectData.Migrate(instance);
+        ProjectData.Migrate(instance, TestHome.Folder);
 
-        var synced = AgentStore.ChatsFolder(null, instance);
+        var synced = AgentStore.ChatsFolder(null, instance, TestHome.Folder);
         Assert.Equal(Path.Combine(instance, "synced", "chats"), synced);
         var c1 = Assert.Single(AgentStore.List(synced));
         Assert.Equal(Path.Combine(synced, "c1", "previews", "shot.png"), c1.Items.Single().Images!.Single());
         Assert.True(File.Exists(c1.Items.Single().Images!.Single()));
-        Assert.Equal(["c2"], AgentStore.List(AgentStore.ChatsFolder("p", instance)).Select(r => r.Id));
+        Assert.Equal(["c2"], AgentStore.List(AgentStore.ChatsFolder("p", instance, TestHome.Folder)).Select(r => r.Id));
         Assert.False(Directory.Exists(bench));
-        Assert.Equal("", ProjectData.Migrate(instance));
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
     }
 
     [Fact]
@@ -285,7 +302,7 @@ public sealed class ProjectDataTests : IDisposable
         Directory.CreateDirectory(instB);
         try
         {
-            var store = AgentStore.ChatsFolder(null, instA);
+            var store = AgentStore.ChatsFolder(null, instA, TestHome.Folder);
             var pic = Path.Combine(AgentStore.PicturesFolder(store, "c1"), "shot.png");
             Directory.CreateDirectory(Path.GetDirectoryName(pic)!);
             File.WriteAllText(pic, "png");
@@ -294,7 +311,7 @@ public sealed class ProjectDataTests : IDisposable
             // the synced folder travels: copy it to the other machine's instance
             CopyDir(SyncedFolder.Path(instA), SyncedFolder.Path(instB));
 
-            var r = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instB)));
+            var r = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instB, TestHome.Folder)));
             Assert.Equal(instB, r.Cwd);
             var img = r.Items.Single().Images!.Single();
             Assert.Equal(Path.Combine(SyncedFolder.Path(instB), "chats", "c1", "previews", "shot.png"), img);
@@ -320,7 +337,7 @@ public sealed class ProjectDataTests : IDisposable
         OldRecord(Path.Combine(agents, "~bench"), "c3", "unlisted", instance);
         File.WriteAllText(Path.Combine(agents, "~bench", "broken.json"), "{ not json");
 
-        var said = ProjectData.Migrate(instance);
+        var said = ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Contains("Moved 1 saved agent and 3 Fettle chats", said);
         var agentFile = Path.Combine(repo, ".darg", "agents", "a1", "agent.json");
@@ -332,13 +349,13 @@ public sealed class ProjectDataTests : IDisposable
         Assert.True(File.Exists(Path.Combine(instance, "synced", "chats", "c3", "chat.json")), "so does one of a project this instance doesn't list");
         Assert.False(Directory.Exists(Path.Combine(agents, "p")));
         Assert.Equal([Path.Combine(agents, "~bench", "broken.json")], Directory.GetFiles(Path.Combine(agents, "~bench")));
-        var a1 = Assert.Single(AgentStore.List(AgentStore.Folder("p", instance)));
+        var a1 = Assert.Single(AgentStore.List(AgentStore.Folder("p", instance, TestHome.Folder)));
         Assert.Equal(Path.Combine(repo, "src"), a1.Cwd);
-        Assert.Equal(["c1"], AgentStore.List(AgentStore.ChatsFolder("p", instance)).Select(r => r.Id));
-        Assert.Equal(["c2", "c3"], AgentStore.List(AgentStore.ChatsFolder(null, instance)).Select(r => r.Id).Order());
+        Assert.Equal(["c1"], AgentStore.List(AgentStore.ChatsFolder("p", instance, TestHome.Folder)).Select(r => r.Id));
+        Assert.Equal(["c2", "c3"], AgentStore.List(AgentStore.ChatsFolder(null, instance, TestHome.Folder)).Select(r => r.Id).Order());
 
         var before = File.ReadAllText(agentFile);
-        Assert.Equal("", ProjectData.Migrate(instance));
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
         Assert.Equal(before, File.ReadAllText(agentFile));
     }
 
@@ -346,11 +363,11 @@ public sealed class ProjectDataTests : IDisposable
     public void An_agent_already_moved_stays_as_it_is_and_its_old_file_goes()
     {
         var (instance, repo) = Setup();
-        var store = AgentStore.Folder("p", instance);
+        var store = AgentStore.Folder("p", instance, TestHome.Folder);
         AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "newer", Cwd = repo, Updated = DateTime.Now.AddHours(1) });
         OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo);
 
-        ProjectData.Migrate(instance);
+        ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Equal("newer", Assert.Single(AgentStore.List(store)).Name);
         Assert.False(File.Exists(Path.Combine(instance, "agents", "p", "a1.json")));
@@ -360,11 +377,11 @@ public sealed class ProjectDataTests : IDisposable
     public void An_old_file_saved_after_the_move_wins_over_the_moved_one()
     {
         var (instance, repo) = Setup();
-        var store = AgentStore.Folder("p", instance);
+        var store = AgentStore.Folder("p", instance, TestHome.Folder);
         AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "moved", Cwd = repo, Updated = DateTime.Now.AddHours(-1) });
         OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo); // saved now, by an older copy still running
 
-        ProjectData.Migrate(instance);
+        ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.Equal("a1", Assert.Single(AgentStore.List(store)).Name);
     }
@@ -374,14 +391,14 @@ public sealed class ProjectDataTests : IDisposable
     {
         var (instance, repo) = Setup(withRepo: false);
         OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo);
-        ProjectData.Migrate(instance);
+        ProjectData.Migrate(instance, TestHome.Folder);
         Assert.True(File.Exists(Path.Combine(instance, "projects", "p", "agents", "a1", "agent.json")));
 
         new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
-        ProjectData.Migrate(instance);
+        ProjectData.Migrate(instance, TestHome.Folder);
 
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "agents", "a1", "agent.json")));
-        Assert.Equal(repo, Assert.Single(AgentStore.List(AgentStore.Folder("p", instance))).Cwd);
+        Assert.Equal(repo, Assert.Single(AgentStore.List(AgentStore.Folder("p", instance, TestHome.Folder))).Cwd);
     }
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }

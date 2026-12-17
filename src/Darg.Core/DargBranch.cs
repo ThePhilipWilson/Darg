@@ -246,7 +246,7 @@ public static class DargBranch
 
     /// <summary>A project's first sync (DAR-0009): <see cref="Attach"/> on its first repo here, then <see cref="MoveVault"/>,
     /// so boards and notes set outside the repo come onto the branch with everything else.</summary>
-    public static DargAttach AttachProject(string instanceFolder, string projectId, string? remote = null, MachineMark? machine = null)
+    public static DargAttach AttachProject(string instanceFolder, string projectId, string? home, string? remote = null, MachineMark? machine = null)
     {
         var p = FindProject(instanceFolder, projectId, out _);
         if (p is null) return DargAttach.Refused($"The instance lists no project {projectId}.");
@@ -254,7 +254,7 @@ public static class DargBranch
             return DargAttach.Refused($"{p.Name} has no repo on this machine, so its .darg can't go on a branch.");
         var attach = Attach(repo, remote, machine, p.Name);
         if (!attach.Ok) return attach;
-        var vault = MoveVault(instanceFolder, projectId, machine);
+        var vault = MoveVault(instanceFolder, projectId, home, machine);
         return attach with { Message = vault.Message.Length > 0 ? attach.Message + " " + vault.Message : attach.Message, Vault = vault };
     }
 
@@ -268,7 +268,7 @@ public static class DargBranch
     /// and the files committed on the branch. A folder already in <c>.darg</c>, inside one of the project's repos (committed
     /// with its code), not on this machine, or holding another configured folder (another project's boards, the docs) stays
     /// where it is. Run again after a stop part way, it carries on from the renamed folder.</summary>
-    public static VaultMove MoveVault(string instanceFolder, string projectId, MachineMark? machine = null)
+    public static VaultMove MoveVault(string instanceFolder, string projectId, string? home, MachineMark? machine = null)
     {
         var p = FindProject(instanceFolder, projectId, out var config);
         if (p is null || config is null) return new VaultMove(false, $"The instance lists no project {projectId}.");
@@ -310,8 +310,8 @@ public static class DargBranch
                                             $"the board still points at {string.Join(" and ", renamed)}, renamed with {MovedMark}; rename it back to use it.",
                     copied, same, kept, renamed);
             }
-            if (boards is not null) ProjectData.Rewrite(instanceFolder, p.Id, boardsFrom!, boards);
-            if (notes is not null) ProjectData.Rewrite(instanceFolder, p.Id, notesFrom!, notes);
+            if (boards is not null) ProjectData.Rewrite(instanceFolder, home, p.Id, boardsFrom!, boards);
+            if (notes is not null) ProjectData.Rewrite(instanceFolder, home, p.Id, notesFrom!, notes);
 
             GitRunner.Default.Run(darg, "add", "-A");
             if (GitRunner.Default.Run(darg, "diff", "--cached", "--quiet").Code == 1)

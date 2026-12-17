@@ -76,7 +76,7 @@ public class TranscriptSearchTests
     public async Task Ctrl_F_finds_counts_and_steps_between_matches_and_Escape_closes()
     {
         using var app = DargApp.Make();
-        AgentStore.Save(AgentStore.Folder("proj", app.Home), new AgentRecord
+        AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), new AgentRecord
         {
             Id = "searchme", Name = "Chat to search", Cwd = app.Repo, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = "session-searchme",
             Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30), Items = Transcript(),

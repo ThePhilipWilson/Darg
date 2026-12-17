@@ -23,7 +23,7 @@ public class RunningOnTests
             Machine = Mac, TurnStarted = since, Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-2),
             Items = [new() { Kind = "user", Text = "tidy the docs" }, new() { Kind = "text", Text = "Tidying them on the Mac." }],
         };
-        AgentStore.Save(AgentStore.Folder("proj", app.Home), r);
+        AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), r);
         return r;
     }
 
@@ -81,7 +81,7 @@ public class RunningOnTests
         r.TurnStarted = null;
         r.Updated = DateTime.Now;
         r.Items.Add(new ItemRecord { Kind = "note", Text = "Turn done" });
-        AgentStore.Save(AgentStore.Folder("proj", app.Home), r);
+        AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), r);
         await app.Until(() => app.Agents.Find("macagent") is { RunningElsewhere: false, CanCompose: true }, "the record's cleared mark to reach the list");
         var agent = app.Agents.Find("macagent")!;
         Assert.Contains(agent.Items, i => i is NoteItem { Text: "Turn done" }); // the Mac's turn, read with it
@@ -91,7 +91,7 @@ public class RunningOnTests
         Assert.Contains(agent.Items, i => i is NoteItem { Text: "Carried on from the Mac." });
         await app.Until(() => agent.State == AgentState.Idle, "the turn to end");
         AgentStore.Flush();
-        var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home)))!;
+        var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), AgentStore.PlaceOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder))?.Home))!;
         Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id); // this machine's now
         Assert.Null(saved.TurnStarted); // and its turn here has ended
         Assert.Equal("", app.Crashes());
@@ -116,7 +116,7 @@ public class RunningOnTests
         Assert.True(agent.CanCompose);
         Assert.Contains(agent.Items, i => i is NoteItem n && n.Text.StartsWith("Taken over from the Mac", StringComparison.Ordinal));
         AgentStore.Flush();
-        var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home)))!;
+        var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), AgentStore.PlaceOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder))?.Home))!;
         Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id); // the Mac sees it moved, and ends its session
         Assert.Null(saved.TurnStarted);
 
@@ -134,9 +134,9 @@ public class RunningOnTests
         await app.Api("start-agent", new { project = "proj", prompt = "look at the code", name = "Look at the code" });
         var agent = app.Agents.Agents.Single();
         await app.Until(() => agent.SessionId is not null && agent.State == AgentState.Working, "the agent to be mid-turn");
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Flush();
-        var mine = AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store))!;
+        var mine = AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store, AgentStore.PlaceOf(store)?.Home))!;
         Assert.Equal(Machines.This(app.Env, app.Home).Id, mine.Machine?.Id); // marked as it started
         Assert.NotNull(mine.TurnStarted);
 
@@ -155,7 +155,7 @@ public class RunningOnTests
         await DargApp.Settle(1500);
         AgentStore.Flush();
         // nothing here wrote over the Mac's record
-        Assert.Equal(Mac.Id, AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store))!.Machine?.Id);
+        Assert.Equal(Mac.Id, AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store, AgentStore.PlaceOf(store)?.Home))!.Machine?.Id);
         Assert.Equal("", app.Crashes());
     }
 

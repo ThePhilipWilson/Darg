@@ -67,11 +67,11 @@ public sealed class AgentStoreTests : IDisposable
     {
         var instance = Path.Combine(_dir, "inst");
         Directory.CreateDirectory(instance);
-        var loose = AgentStore.ChatsFolder(null, instance);
+        var loose = AgentStore.ChatsFolder(null, instance, TestHome.Folder);
         Assert.Equal(Path.Combine(instance, "synced", "chats"), loose);
         AgentStore.Save(loose, new AgentRecord { Id = "c" });
         Assert.True(File.Exists(Path.Combine(loose, "c", "chat.json")));
-        Assert.Equal(Path.Combine(instance, "projects", "nope", "chats"), AgentStore.ChatsFolder("nope", instance));
+        Assert.Equal(Path.Combine(instance, "projects", "nope", "chats"), AgentStore.ChatsFolder("nope", instance, TestHome.Folder));
     }
 
     [Fact]

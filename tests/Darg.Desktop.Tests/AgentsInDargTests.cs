@@ -102,7 +102,7 @@ public class AgentsInDargTests
     public async Task A_chat_of_no_project_moves_to_the_project_it_carries_on_in()
     {
         using var app = DargApp.Make();
-        var loose = AgentStore.ChatsFolder(null, app.Home);
+        var loose = AgentStore.ChatsFolder(null, app.Home, app.UserHomeFolder);
         // a picture a tool sent back, in the chat's own folder (AGE-0004): it goes with the chat
         var preview = Path.Combine(Directory.CreateDirectory(AgentStore.PicturesFolder(loose, "drifter")).FullName, "shot.png");
         File.WriteAllBytes(preview, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
@@ -117,12 +117,12 @@ public class AgentsInDargTests
         await app.Until(() => !fettle.Agent!.Working, "its turn to end");
         AgentStore.Flush();
         Assert.Equal("proj", fettle.Agent!.Project);
-        Assert.True(File.Exists(AgentStore.PathOf(AgentStore.ChatsFolder("proj", app.Home), "drifter")), "saved in the project's .darg/chats");
+        Assert.True(File.Exists(AgentStore.PathOf(AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder), "drifter")), "saved in the project's .darg/chats");
         Assert.False(Directory.Exists(AgentStore.AgentFolder(loose, "drifter")), "and no longer in the instance's");
-        var moved = Path.Combine(AgentStore.PicturesFolder(AgentStore.ChatsFolder("proj", app.Home), "drifter"), "shot.png");
+        var moved = Path.Combine(AgentStore.PicturesFolder(AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder), "drifter"), "shot.png");
         Assert.True(File.Exists(moved), "its picture went with it");
         Assert.Equal(moved, fettle.Agent.Items.OfType<ToolItem>().First(t => t.Name == "mcp__x__shot").Gallery.Single().File);
-        var saved = AgentStore.List(AgentStore.ChatsFolder("proj", app.Home)).Single(r => r.Id == "drifter");
+        var saved = AgentStore.List(AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder)).Single(r => r.Id == "drifter");
         Assert.Equal([moved], saved.Items.First(i => i.Name == "mcp__x__shot").Images);
         Assert.Equal("", app.Crashes());
     }

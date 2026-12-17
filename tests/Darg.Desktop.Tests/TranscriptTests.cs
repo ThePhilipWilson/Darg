@@ -95,7 +95,7 @@ public class TranscriptTests
     public async Task Switching_agents_builds_only_a_screenful_and_opens_at_the_newest_entry()
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         Seed(store, "longone", "First long chat", app.Repo);
         Seed(store, "longtwo", "Second long chat", app.Repo);
         await app.Start();
@@ -148,7 +148,7 @@ public class TranscriptTests
     public async Task Fettle_shows_a_long_chat_a_screenful_at_a_time_and_its_steps_still_fold()
     {
         using var app = DargApp.Make();
-        Seed(AgentStore.ChatsFolder("proj", app.Home), "fettlelong", "A long Fettle chat", app.Home);
+        Seed(AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder), "fettlelong", "A long Fettle chat", app.Home);
         await app.Start();
         var fettle = app.Main.Mascot;
         fettle.ShowProject(null);
@@ -183,8 +183,8 @@ public class TranscriptTests
     public async Task Scrolling_up_to_the_start_of_an_uneven_transcript_goes_steadily_up_and_lands_on_the_first_entry()
     {
         using var app = DargApp.Make();
-        Seed(AgentStore.Folder("proj", app.Home), "steps", "The load run's chat", app.Repo, Steps());
-        Seed(AgentStore.Folder("proj", app.Home), "uneven", "An uneven chat", app.Repo, Uneven());
+        Seed(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "steps", "The load run's chat", app.Repo, Steps());
+        Seed(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "uneven", "An uneven chat", app.Repo, Uneven());
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Agents" });
         await ScrollToTheStart(app, "steps");
@@ -201,8 +201,8 @@ public class TranscriptTests
     public async Task The_scrollbar_thumb_holds_its_size_and_moves_steadily_on_an_uneven_transcript()
     {
         using var app = DargApp.Make();
-        Seed(AgentStore.Folder("proj", app.Home), "uneven", "An uneven chat", app.Repo, Uneven());
-        Seed(AgentStore.Folder("proj", app.Home), "steps", "The load run's chat", app.Repo, Steps());
+        Seed(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "uneven", "An uneven chat", app.Repo, Uneven());
+        Seed(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "steps", "The load run's chat", app.Repo, Steps());
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Agents" });
         foreach (var agent in new[] { "uneven", "steps" })

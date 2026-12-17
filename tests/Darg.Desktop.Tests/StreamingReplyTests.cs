@@ -16,7 +16,7 @@ public class StreamingReplyTests
     static List<ItemRecord> SavedTexts(DargApp app, string projectId, string agentId)
     {
         AgentStore.Flush();
-        var record = AgentStore.List(AgentStore.Folder(projectId, app.Home)).Single(r => r.Id == agentId);
+        var record = AgentStore.List(AgentStore.Folder(projectId, app.Home, app.UserHomeFolder)).Single(r => r.Id == agentId);
         return record.Items.Where(i => i.Kind == "text").ToList();
     }
 

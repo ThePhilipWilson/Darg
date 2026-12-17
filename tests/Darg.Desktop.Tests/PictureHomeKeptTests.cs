@@ -48,7 +48,7 @@ public class PictureHomeKeptTests
         File.Copy(Path.Combine(Sandbox.Repo, "assets", "logo.png"), read);
         await app.Start();
         static string Key(string folder) => Path.GetFullPath(folder).TrimEnd('\\', '/');
-        var store = Key(AgentStore.Folder("proj", app.Home));
+        var store = Key(AgentStore.Folder("proj", app.Home, app.UserHomeFolder));
         var reads = new ConcurrentQueue<(string What, bool OnUi)>();
         void Seen(string what, string folder)
         {

@@ -65,10 +65,10 @@ public static class SyncNow
 
     /// <summary>The first sync, once confirmed: where the branch goes (<see cref="DargRemote.For"/>, which may make the
     /// private <c>-darg</c> repo), the attach with the vault's boards and notes, then a round. The line says each.</summary>
-    public static (DargAttach Attach, string Line) First(IFileStore files, IHubCli hub, string instanceFolder, ProjectConfig p, string repo, MachineMark machine)
+    public static (DargAttach Attach, string Line) First(IFileStore files, IHubCli hub, string instanceFolder, string? home, ProjectConfig p, string repo, MachineMark machine)
     {
         var target = DargRemote.For(repo, p.GitHub, hub);
-        var attach = DargBranch.AttachProject(instanceFolder, p.Id, target.Remote, machine);
+        var attach = DargBranch.AttachProject(instanceFolder, p.Id, home, target.Remote, machine);
         if (!attach.Ok) return (attach, $"{p.Name}'s first sync stopped: {attach.Message}");
         var round = DargSync.Round(files, hub, repo, machine, p.GitHub);
         return (attach, $"{attach.Message} {Line(p.Name, round)}");

@@ -57,7 +57,7 @@ public class WasRunningTests
             Assert.Same(back, app.Agents.Find(agent.Id)); // not forgotten as a finished task
             Assert.Equal(AgentState.Working, back.State); // the notification ended no turn
             Assert.DoesNotContain(back.Items, i => i is NoteItem n && n.Text.StartsWith("Turn done", StringComparison.Ordinal));
-            Assert.True(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), agent.Id)));
+            Assert.True(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), agent.Id)));
             Assert.Equal("", app.Crashes());
         }
         finally { Environment.SetEnvironmentVariable("FAKE_RESUME_NOTICE", null); }
@@ -82,7 +82,7 @@ public class WasRunningTests
         Assert.Contains(card.Id, kept.Prompt);
 
         // a crash, and the card agent's record gone with it (as on 2026-12-01); its card moved on too, so nothing resumes it
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         await app.Reopen(() =>
         {
             Directory.Delete(AgentStore.AgentFolder(store, worker.Id), recursive: true);

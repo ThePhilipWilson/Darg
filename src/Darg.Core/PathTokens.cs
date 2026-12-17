@@ -51,7 +51,7 @@ public sealed class PathTokens
     /// and .darg, Fettle's chats (<see cref="AgentStore.ChatsFolder"/>) every project's repos, as they work across them, and
     /// their project's .darg; both get the instance and the home folder. A folder laid out as before AGE-0003,
     /// <c>&lt;instance&gt;/agents/&lt;project id or ~bench&gt;</c>, is read the same way. Any other folder gets the home folder only.</summary>
-    public static PathTokens ForStore(string folder, string? home = null)
+    public static PathTokens ForStore(string folder, string? home)
     {
         FileReads.Note("path tokens", folder); // reads the instance's project list: never on the UI thread (WOR-0358)
         string instance;

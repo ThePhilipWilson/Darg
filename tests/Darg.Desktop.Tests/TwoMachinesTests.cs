@@ -72,7 +72,7 @@ public class TwoMachinesTests
     static AgentRecord? Saved(string store, string id)
     {
         AgentStore.Flush();
-        return AgentStore.Read(AgentStore.PathOf(store, id), PathTokens.ForStore(store));
+        return AgentStore.Read(AgentStore.PathOf(store, id), PathTokens.ForStore(store, AgentStore.PlaceOf(store)?.Home));
     }
 
     static List<List<string>> Starts(DargApp app) =>
@@ -104,8 +104,8 @@ public class TwoMachinesTests
         var (pc, mac) = PcAndMac("TwoMachines-carry");
         using var _pc = pc;
         using var _mac = mac;
-        var pcStore = AgentStore.Folder("proj", pc.Home);
-        var macStore = AgentStore.Folder("proj", mac.Home);
+        var pcStore = AgentStore.Folder("proj", pc.Home, pc.UserHomeFolder);
+        var macStore = AgentStore.Folder("proj", mac.Home, mac.UserHomeFolder);
         var pcHere = Machines.This(pc.Env, pc.Home);
         var macHere = Machines.This(mac.Env, mac.Home);
         Assert.NotEqual(pcHere.Id, macHere.Id);
@@ -215,8 +215,8 @@ public class TwoMachinesTests
         var (pc, mac) = PcAndMac("TwoMachines-fresh");
         using var _pc = pc;
         using var _mac = mac;
-        var pcStore = AgentStore.Folder("proj", pc.Home);
-        var macStore = AgentStore.Folder("proj", mac.Home);
+        var pcStore = AgentStore.Folder("proj", pc.Home, pc.UserHomeFolder);
+        var macStore = AgentStore.Folder("proj", mac.Home, mac.UserHomeFolder);
 
         // a turn on the PC, run to its end and kept
         var onPc = await StartOnThePc(pc);

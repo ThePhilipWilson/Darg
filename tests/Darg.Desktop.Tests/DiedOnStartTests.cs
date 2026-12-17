@@ -28,7 +28,7 @@ public class DiedOnStartTests
     public async Task A_resumed_agent_whose_first_process_dies_resumes_the_same_session()
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, new AgentRecord
         {
             Id = "dies", Name = "Logo chat", Cwd = app.Repo, Purpose = AgentPurposes.Chat, SessionId = Session,

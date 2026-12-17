@@ -23,7 +23,7 @@ public class SessionCarryTests
         var claudes = SessionCarry.ConversationFile(SessionCarry.Projects(app.Env), agent.Cwd, sid);
         Assert.StartsWith(Path.GetFullPath(Sandbox.RunFolder), Path.GetFullPath(claudes), StringComparison.OrdinalIgnoreCase); // never the real ~/.claude
         Assert.True(File.Exists(claudes), "fake claude wrote its conversation under the sandbox's Claude folder");
-        var kept = Path.Combine(AgentStore.AgentFolder(AgentStore.Folder("proj", app.Home), agent.Id), "session", sid + ".jsonl");
+        var kept = Path.Combine(AgentStore.AgentFolder(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), agent.Id), "session", sid + ".jsonl");
         Assert.True(File.Exists(kept), "the conversation in the agent's .darg folder");
         Assert.StartsWith(Path.Combine(app.Repo, ".darg", "agents"), kept);
         Assert.Equal(File.ReadAllText(claudes), File.ReadAllText(kept));
@@ -36,7 +36,7 @@ public class SessionCarryTests
     {
         using var app = DargApp.Make();
         var sid = "carried-" + Guid.NewGuid().ToString("N");
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var then = DateTime.Now.AddHours(-1);
         AgentStore.Save(store, new AgentRecord
         {

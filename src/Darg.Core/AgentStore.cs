@@ -136,7 +136,7 @@ public static class AgentStore
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Place> Places = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A project's saved agents: <c>&lt;project's .darg&gt;/agents</c>.</summary>
-    public static string Folder(string projectId, string instanceFolder, string? home = null)
+    public static string Folder(string projectId, string instanceFolder, string? home)
     {
         var instance = instanceFolder;
         return Known(Path.Combine(ProjectData.Root(projectId, instance), "agents"), new Place(instance, projectId, false, home));
@@ -145,7 +145,7 @@ public static class AgentStore
     /// <summary>Fettle's chats of a project (<c>&lt;project's .darg&gt;/chats</c>), or of none
     /// (<c>&lt;instance&gt;/synced/chats</c>, PER-0006: the person's, so they travel with the settings; their paths are
     /// tokens, so a chat saved on one machine reads on another).</summary>
-    public static string ChatsFolder(string? projectId, string instanceFolder, string? home = null)
+    public static string ChatsFolder(string? projectId, string instanceFolder, string? home)
     {
         var instance = instanceFolder;
         var folder = projectId is null ? SyncedFolder.File("chats", instance) : Path.Combine(ProjectData.Root(projectId, instance), "chats");
@@ -153,7 +153,7 @@ public static class AgentStore
     }
 
     /// <summary>Every folder Fettle's chats can be in: each project's, then the one for chats of no project.</summary>
-    public static List<string> ChatFolders(IEnumerable<string> projectIds, string instanceFolder, string? home = null)
+    public static List<string> ChatFolders(IEnumerable<string> projectIds, string instanceFolder, string? home)
     {
         var instance = instanceFolder;
         return projectIds.Select(id => ChatsFolder(id, instance, home)).Append(ChatsFolder(null, instance, home))
@@ -237,7 +237,7 @@ public static class AgentStore
     public static void Save(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null)
     {
         var path = PathOf(folder, r.Id);
-        tokens ??= PathTokens.ForStore(folder);
+        tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
         lock (Gate)
         {
             Waiting.Remove(path);
@@ -312,7 +312,7 @@ public static class AgentStore
         }
         var list = pending.Values.Select(Copy).ToList();
         if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
-        tokens ??= PathTokens.ForStore(folder);
+        tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
         var name = FileName(folder);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var dir in Directory.GetDirectories(folder))
@@ -519,7 +519,7 @@ public static class AgentStore
     static PathTokens Tokens(string folder, IAgentStoreProbe? probe)
     {
         probe?.Tokens(folder);
-        return PathTokens.ForStore(folder);
+        return PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
     }
 
     /// <summary>A save written, tried again shortly when the disk refuses (WOR-0430). A save that follows a folder delete meets

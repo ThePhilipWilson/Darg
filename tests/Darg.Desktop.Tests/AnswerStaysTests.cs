@@ -92,7 +92,7 @@ public class AnswerStaysTests
     static async Task AnswerAndStay(Func<DargApp, ItemsControl, Task> answer, string picked, [System.Runtime.CompilerServices.CallerMemberName] string test = "")
     {
         using var app = DargApp.Make(test);
-        AgentStore.Save(AgentStore.Folder("proj", app.Home), new AgentRecord
+        AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), new AgentRecord
         {
             Id = "asker", Name = "Asking chat", Cwd = app.Repo, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = "session-asker",
             Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30), Items = History(),
@@ -137,7 +137,7 @@ public class AnswerStaysTests
     public async Task Answered_elsewhere_while_reading_the_history_the_view_stays_put()
     {
         using var app = DargApp.Make();
-        AgentStore.Save(AgentStore.Folder("proj", app.Home), new AgentRecord
+        AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), new AgentRecord
         {
             Id = "asker", Name = "Asking chat", Cwd = app.Repo, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = "session-asker",
             Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30), Items = History(),

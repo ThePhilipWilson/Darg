@@ -266,7 +266,7 @@ public partial class MainViewModel
             Mascot?.LetGoOfChats();
             await Task.Run(() => AgentStore.Flush());
             string line;
-            try { line = (await Task.Run(() => SyncNowCore.First(Files, Services.Hub, instance, config, plan.Repo!, machine))).Line; }
+            try { line = (await Task.Run(() => SyncNowCore.First(Files, Services.Hub, instance, Services.Home, config, plan.Repo!, machine))).Line; }
             finally { Reopen(p); }
             return Said(SyncOutcome.Done, line);
         }

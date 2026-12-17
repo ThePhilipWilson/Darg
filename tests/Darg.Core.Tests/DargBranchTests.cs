@@ -295,7 +295,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(2, BoardStore.Load(DiskFileStore.Instance, Path.Combine(boards, "Main")).AllCards.Count());
         Assert.Single(notesBefore);
 
-        var result = DargBranch.AttachProject(instance, "proj", machine: Pc);
+        var result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
 
         Assert.True(result.Ok, result.Message);
         Assert.True(DargBranch.IsAttached(repo));
@@ -336,7 +336,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal("", Status(repo));
 
         // again: nothing left to move
-        var again = DargBranch.AttachProject(instance, "proj", machine: Pc);
+        var again = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(0, again.Vault!.Copied + again.Vault.Same + again.Vault.Kept);
         Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(Proj(instance).Boards!));
@@ -354,7 +354,7 @@ public sealed class DargBranchTests : IDisposable
         Put(darg, "tasks/Main/items/VLT-0002 - Made elsewhere.md", "# VLT-0002: Made elsewhere\n");
         var vaultFirst = File.ReadAllBytes(Path.Combine(boards, "Main/items/VLT-0001 - First card.md"));
 
-        var result = DargBranch.AttachProject(instance, "proj", machine: Pc);
+        var result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
 
         Assert.True(result.Ok, result.Message);
         Assert.True(result.Vault!.Ok, result.Vault.Message);
@@ -380,7 +380,7 @@ public sealed class DargBranchTests : IDisposable
 
         DargAttach result;
         using (new FileStream(Path.Combine(boards, "Main", "board.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            result = DargBranch.AttachProject(instance, "proj", machine: Pc);
+            result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
 
         // .darg went on the branch, the boards didn't move; the notes, a folder of their own, did, and the config says so
         Assert.True(result.Ok, result.Message);
@@ -395,7 +395,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.NotEqual(before, File.ReadAllText(InstanceConfig.FilePath(instance)));
 
         // let go, and the boards follow
-        var again = DargBranch.MoveVault(instance, "proj", Pc);
+        var again = DargBranch.MoveVault(instance, "proj", TestHome.Folder, Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
         Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(Proj(instance).NotesFolder()!));
@@ -410,7 +410,7 @@ public sealed class DargBranchTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var (instance, repo, boards, notes) = VaultProject();
         using (new FileStream(Path.Combine(notes, "n1.md"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            Assert.False(DargBranch.AttachProject(instance, "proj", machine: Pc).Vault!.Ok);
+            Assert.False(DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc).Vault!.Ok);
 
         var p = Proj(instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(p.Boards!));
@@ -425,7 +425,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.True(DargBranch.Attach(repo).Ok);
         Directory.Move(boards, boards + DargBranch.MovedMark); // stopped after the rename, before the copy
 
-        var result = DargBranch.MoveVault(instance, "proj", Pc);
+        var result = DargBranch.MoveVault(instance, "proj", TestHome.Folder, Pc);
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
@@ -448,7 +448,7 @@ public sealed class DargBranchTests : IDisposable
         config.Projects.Add(new ProjectConfig { Id = "third", Name = "Third", Boards = Path.Combine(other, "board"), Repos = [other] });
         config.Save(instance);
 
-        var proj = DargBranch.AttachProject(instance, "proj", machine: Pc);
+        var proj = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
         Assert.True(proj.Ok, proj.Message);
         Assert.False(proj.Vault!.Ok);
         Assert.Contains("Proj's notes stay in", proj.Message);
@@ -457,7 +457,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance, "proj").Boards!)); // its boards still moved
         Assert.False(Directory.Exists(boards));
 
-        var third = DargBranch.AttachProject(instance, "third", machine: Pc);
+        var third = DargBranch.AttachProject(instance, "third", TestHome.Folder, machine: Pc);
         Assert.True(third.Ok, third.Message);
         Assert.True(third.Vault!.Ok, third.Vault.Message);
         Assert.Equal(0, third.Vault.Copied);

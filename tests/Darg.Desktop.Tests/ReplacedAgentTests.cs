@@ -72,7 +72,7 @@ public class ReplacedAgentTests
         // the restart keeps the card's decision, not the agent that asked it (Philip, 2026-11-22)
         using var app = DargApp.Make();
         var card = app.Card("voice mode", "For Human Attention", "Voice." + DecisionBy("asker1") + HowToCheck);
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, new AgentRecord
         {
             Id = "asker1", Name = $"{card.Id} asker", Cwd = app.Repo, CardId = card.Id, Purpose = AgentPurposes.Work, SessionId = "s1",
@@ -135,7 +135,7 @@ public class ReplacedAgentTests
         // never went, since only a turn that had ended counted as finished
         using var app = DargApp.Make();
         var card = app.Card("fix the logo aliasing", "In Progress");
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         SeedSaved(app, card, store);
         await app.Start();
         await DargApp.Settle(1500);
@@ -178,7 +178,7 @@ public class ReplacedAgentTests
         await app.Start();
         await app.Api("qa-all", new { project = "proj" });
         var qa = app.Agents.Agents.Single(a => a.CardId == card.Id && a.Purpose == AgentPurposes.Qa);
-        var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home), qa.Id);
+        var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), qa.Id);
 
         await app.Until(() => !app.Agents.Agents.Contains(qa), "the QA agent to go once its turn ended");
         await app.Until(() => qa.State == AgentState.Saved || qa.State == AgentState.Exited, "its session to end");
@@ -230,7 +230,7 @@ public class ReplacedAgentTests
     {
         using var app = DargApp.Make();
         var card = app.Card("fix the logo aliasing", "To Do");
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         void Seed(string id, string? purpose, int daysAgo, DateTimeOffset? carriesOn = null) => AgentStore.Save(store, new AgentRecord
         {
             Id = id, Name = $"{card.Id} {id}", Cwd = app.Repo, CardId = card.Id, Purpose = purpose, SessionId = "s-" + id,

@@ -30,7 +30,7 @@ public class AgentsFollowDiskTests
     public async Task The_agents_list_follows_records_added_changed_and_deleted_on_disk()
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var then = DateTime.Now.AddHours(-1);
         Arrive(store, AgentStore.AgentFile, "kept", "Kept agent", then, "Before the pull.", app.Repo);
         Arrive(store, AgentStore.AgentFile, "doomed", "Doomed agent", then.AddMinutes(-1), "Soon gone.", app.Repo);
@@ -87,7 +87,7 @@ public class AgentsFollowDiskTests
         using var app = DargApp.Make();
         var probe = new FakeAgentStoreProbe();
         app.Services = app.Services with { StoreProbe = probe };
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var then = DateTime.Now.AddHours(-1);
         string[] others = ["other-1", "other-2", "other-3", "other-4"];
         for (var i = 0; i < others.Length; i++)
@@ -130,7 +130,7 @@ public class AgentsFollowDiskTests
     public async Task Fettle_chats_follow_records_added_changed_and_deleted_on_disk()
     {
         using var app = DargApp.Make();
-        var chats = AgentStore.ChatsFolder("proj", app.Home);
+        var chats = AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder);
         var then = DateTime.Now.AddHours(-1);
         Arrive(chats, AgentStore.ChatFile, "chat-a", "First chat", then, "An old answer.", app.Home, project: "proj");
         await app.Start();
@@ -158,7 +158,7 @@ public class AgentsFollowDiskTests
         using var app = DargApp.Make();
         var probe = new FakeAgentStoreProbe();
         app.Services = app.Services with { StoreProbe = probe };
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         Arrive(store, AgentStore.AgentFile, "slowgone", "Slow to go", DateTime.Now.AddHours(-1), "Done.", app.Repo);
         await app.Start();
         var agents = app.Agents;

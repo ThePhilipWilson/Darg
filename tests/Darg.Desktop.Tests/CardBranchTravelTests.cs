@@ -83,7 +83,7 @@ public class CardBranchTravelTests
         var commit = Git(pc, "rev-parse", "HEAD");
 
         // its saved agent, synced in with .darg
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var then = DateTime.Now.AddHours(-1);
         AgentStore.Save(store, new AgentRecord
         {

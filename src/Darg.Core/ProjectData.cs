@@ -306,7 +306,7 @@ public static class ProjectData
     /// <summary>Moves what's in each project's old data folder into its repo's .darg, once: run at start, before anything
     /// opens a path (a live agent would hold the old ones). A board or notes folder that was in the old folder is
     /// repointed in the config; one set elsewhere (the vault's Tatty) stays. Returns what moved, in a line, or "".</summary>
-    public static string Migrate(string instanceFolder, IAgentStoreProbe? probe = null)
+    public static string Migrate(string instanceFolder, string? home, IAgentStoreProbe? probe = null)
     {
         var instance = instanceFolder;
         InstanceConfig config;
@@ -327,15 +327,15 @@ public static class ProjectData
                 if (n > 0)
                 {
                     moved.Add($"{p.Name} ({n})");
-                    Rewrite(instance, p.Id, old, target);
+                    Rewrite(instance, home, p.Id, old, target);
                 }
                 TryDelete(old);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         if (changed) config.Save(instance);
-        var (agents, chats) = MoveAgents(instance, config, probe);
-        var (pictures, gone, bytes) = MovePreviews(instance, config);
+        var (agents, chats) = MoveAgents(instance, home, config, probe);
+        var (pictures, gone, bytes) = MovePreviews(instance, home, config);
         var lines = new List<string>();
         if (moved.Count > 0) lines.Add($"Moved projects' working files into .darg in their repos: {string.Join(", ", moved)}.");
         if (agents + chats > 0) lines.Add($"Moved {Count(agents, "saved agent")} and {Count(chats, "Fettle chat")} into their projects' folders.");
@@ -412,7 +412,7 @@ public static class ProjectData
     /// so its paths are tokens. One already in its new place stays as it is there unless the old file was saved later (an
     /// older copy of Darg still running and saving there); the old file goes either way, so the next
     /// start finds nothing to move. A file that won't read is left where it is.</summary>
-    static (int Agents, int Chats) MoveAgents(string instance, InstanceConfig config, IAgentStoreProbe? probe)
+    static (int Agents, int Chats) MoveAgents(string instance, string? home, InstanceConfig config, IAgentStoreProbe? probe)
     {
         var root = Path.Combine(instance, "agents");
         if (!Directory.Exists(root)) return (0, 0);
@@ -425,13 +425,13 @@ public static class ProjectData
             string[] files;
             try { files = Directory.GetFiles(dir, "*.json"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             if (files.Length == 0) continue;
-            var from = PathTokens.ForStore(dir); // the old layout's roots: that project's, or every project's for ~bench
+            var from = PathTokens.ForStore(dir, home); // the old layout's roots: that project's, or every project's for ~bench
             foreach (var file in files)
             {
                 if (AgentStore.Read(file, from) is not { } r) continue;
-                var target = !isChats ? AgentStore.Folder(name, instance)
-                    : r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance)
-                    : AgentStore.ChatsFolder(null, instance);
+                var target = !isChats ? AgentStore.Folder(name, instance, home)
+                    : r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance, home)
+                    : AgentStore.ChatsFolder(null, instance, home);
                 try
                 {
                     var there = AgentStore.PathOf(target, r.Id);
@@ -443,7 +443,7 @@ public static class ProjectData
             }
             if (!isChats) TryDelete(dir);
         }
-        chats += MoveBenchChats(instance, listed, probe);
+        chats += MoveBenchChats(instance, home, listed, probe);
         TryDelete(Path.Combine(root, AgentStore.NoProject));
         TryDelete(root);
         return (agents, chats);
@@ -452,14 +452,14 @@ public static class ProjectData
     /// <summary>PER-0006: Fettle chats saved as folders in the old <c>agents/~bench</c> go to where their project says: a listed
     /// project's <see cref="AgentStore.ChatsFolder"/>, else <c>synced/chats</c> (<see cref="AgentStore.Move"/>, so their pictures and
     /// the paths to them go with them). One already in its new place stays unless the old was saved later.</summary>
-    static int MoveBenchChats(string instance, HashSet<string> listed, IAgentStoreProbe? probe)
+    static int MoveBenchChats(string instance, string? home, HashSet<string> listed, IAgentStoreProbe? probe)
     {
         var old = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
         if (!Directory.Exists(old)) return 0;
         var n = 0;
         foreach (var r in AgentStore.List(old))
         {
-            var target = r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance) : AgentStore.ChatsFolder(null, instance);
+            var target = r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance, home) : AgentStore.ChatsFolder(null, instance, home);
             try
             {
                 if (File.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None) is { } kept && kept.Updated >= r.Updated)
@@ -479,11 +479,11 @@ public static class ProjectData
     /// the rest deleted (<see cref="AgentPictures.MoveInstancePreviews"/>), after <see cref="MoveAgents"/> so every agent is in
     /// its folder. Every store this instance has: each listed project's agents and chats, and the chats of no project. A
     /// record left unread in the old agents folder keeps the pictures it names.</summary>
-    static (int Moved, int Deleted, long Bytes) MovePreviews(string instance, InstanceConfig config)
+    static (int Moved, int Deleted, long Bytes) MovePreviews(string instance, string? home, InstanceConfig config)
     {
         if (!Directory.Exists(Path.Combine(instance, AgentPictures.FolderName))) return (0, 0, 0);
-        var stores = config.Projects.SelectMany(p => new[] { AgentStore.Folder(p.Id, instance), AgentStore.ChatsFolder(p.Id, instance) })
-            .Append(AgentStore.ChatsFolder(null, instance)).ToList();
+        var stores = config.Projects.SelectMany(p => new[] { AgentStore.Folder(p.Id, instance, home), AgentStore.ChatsFolder(p.Id, instance, home) })
+            .Append(AgentStore.ChatsFolder(null, instance, home)).ToList();
         var unread = new List<string>();
         var old = Path.Combine(instance, "agents");
         try
@@ -564,7 +564,7 @@ public static class ProjectData
     /// <summary>Saved agents carry the old folders in their saved arguments (--add-dir, the report path): point them at the
     /// new ones. Wherever they are: the project's agents and chats in their folders (AGE-0003; the old data folder held them
     /// when the project had no repo, and has just moved into .darg with them), and the flat files from before that.</summary>
-    internal static void Rewrite(string instance, string projectId, string old, string target)
+    internal static void Rewrite(string instance, string? home, string projectId, string old, string target)
     {
         var places = new List<(string Folder, string[] Files)>();
         void Add(string folder, Func<string, string[]> files)
@@ -572,8 +572,8 @@ public static class ProjectData
             if (!Directory.Exists(folder)) return;
             try { places.Add((folder, files(folder))); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        Add(AgentStore.Folder(projectId, instance), f => Directory.GetFiles(f, AgentStore.AgentFile, SearchOption.AllDirectories));
-        Add(AgentStore.ChatsFolder(projectId, instance), f => Directory.GetFiles(f, AgentStore.ChatFile, SearchOption.AllDirectories));
+        Add(AgentStore.Folder(projectId, instance, home), f => Directory.GetFiles(f, AgentStore.AgentFile, SearchOption.AllDirectories));
+        Add(AgentStore.ChatsFolder(projectId, instance, home), f => Directory.GetFiles(f, AgentStore.ChatFile, SearchOption.AllDirectories));
         Add(AgentStore.LegacyFolder(projectId, instance), f => Directory.GetFiles(f, "*.json"));
         string[] Forms(string p) => [p, p.Replace('\\', '/'), p.Replace("\\", "\\\\")];
         var oldFull = Path.GetFullPath(old).TrimEnd('\\', '/');
@@ -583,7 +583,7 @@ public static class ProjectData
             var from = Forms(oldFull);
             var to = Forms(targetFull);
             // records written since AGE-0001 hold the folders as tokens ({instance}/projects/x, {darg}): those too
-            var tokens = PathTokens.ForStore(folder);
+            var tokens = PathTokens.ForStore(folder, home);
             var (tokOld, tokTarget) = (tokens.Tokenise(oldFull), tokens.Tokenise(targetFull));
             if (tokOld != oldFull && tokOld != tokTarget) { from = [.. from, tokOld]; to = [.. to, tokTarget]; }
             foreach (var file in files)

@@ -219,7 +219,7 @@ public class PathTokensTests : IDisposable
         Directory.CreateDirectory(instance);
         File.WriteAllText(Path.Combine(instance, "instance.json"),
             System.Text.Json.JsonSerializer.Serialize(new { projects = new[] { new { id = "alpha", name = "Alpha", repos = new[] { repo } } } }));
-        var store = AgentStore.Folder("alpha", instance);
+        var store = AgentStore.Folder("alpha", instance, TestHome.Folder);
         var cwd = Path.Combine(repo, "src", "Thing");
         var artifacts = Path.Combine(instance, "projects", "alpha", "artifacts", "x");
         AgentStore.Save(store, new AgentRecord { Id = "c", Cwd = cwd, Args = ["--add-dir", artifacts, "--add-dir", Path.Combine(repo, ".darg", "reports")] });

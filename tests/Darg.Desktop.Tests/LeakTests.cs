@@ -106,7 +106,7 @@ public class LeakTests
         using var app = DargApp.Make(midScroll ? nameof(A_window_closed_mid_autoscroll_is_let_go) : nameof(A_closed_window_and_its_view_models_are_let_go));
         app.Card("a card in progress", "In Progress", "Some words about it.");
         if (midScroll)
-            AgentStore.Save(AgentStore.Folder("proj", app.Home), new AgentRecord
+            AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), new AgentRecord
             {
                 Id = "longchat", Name = "Long chat", Cwd = app.Repo, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = "session-longchat",
                 Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30),

@@ -27,7 +27,7 @@ public class AgentLinkTests
         var one = app.Agents.Start("look at the code", purpose: AgentPurposes.Chat);
         var other = app.Agents.Start("look at the docs", purpose: AgentPurposes.Chat);
         app.Agents.Selected = other;
-        AgentStore.Save(AgentStore.ChatsFolder("proj", app.Home), new AgentRecord
+        AgentStore.Save(AgentStore.ChatsFolder("proj", app.Home, app.UserHomeFolder), new AgentRecord
         {
             Id = "chat-agent", Name = "Agent chat", Cwd = app.Home, Project = "proj", Created = DateTime.Now, Updated = DateTime.Now,
             Items = [new ItemRecord { Kind = "user", Text = "what is running?" }, new ItemRecord { Kind = "text", Text = $"It is [{one.Id}]({AgentLinks.Scheme}{one.Id}) on the code." }],

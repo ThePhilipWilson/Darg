@@ -31,7 +31,7 @@ public class MiddleScrollTests
     public async Task Middle_click_scrolls_by_the_pointer_and_a_click_or_Escape_ends_it()
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, new AgentRecord
         {
             Id = "longchat", Name = "Long chat", Cwd = app.Repo, Project = "proj", Purpose = AgentPurposes.Chat, SessionId = "session-longchat",

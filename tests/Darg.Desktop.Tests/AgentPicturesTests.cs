@@ -84,11 +84,11 @@ public class AgentPicturesTests
         {
             File.Delete(made);
             File.Delete(looked);
-            var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home), id);
+            var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), id);
             var text = File.ReadAllText(file);
             Assert.Contains("{darg}/agents/" + id + "/previews/", text); // as tokens, so the Mac reads them (AGE-0001)
             // its steps ran on the Mac (AGE-0006's mark); the agent itself stays this machine's, so it isn't "running on" there
-            var store = AgentStore.Folder("proj", app.Home);
+            var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
             var r = AgentStore.List(store).Single(x => x.Id == id);
             Assert.Contains(r.Items, i => i.Machine is not null);
             foreach (var i in r.Items) if (i.Machine is not null) i.Machine = Mac;
@@ -113,14 +113,14 @@ public class AgentPicturesTests
         // saved again here, the originals' paths are kept for the machine that has them
         app.Main.SaveAll();
         AgentStore.Flush();
-        var record = AgentStore.List(AgentStore.Folder("proj", app.Home)).Single(r => r.Id == id);
+        var record = AgentStore.List(AgentStore.Folder("proj", app.Home, app.UserHomeFolder)).Single(r => r.Id == id);
         Assert.True(new FileInfo(madeCopy).Length < new FileInfo(Path.Combine(Sandbox.Repo, "assets", "fettle-icon-512.png")).Length, "a thumbnail, not the whole file");
         Assert.Contains(record.Items, i => i.Images?.Contains(Fwd(made)) == true && i.ImageCopies?.Contains(madeCopy) == true && i.Machine == Mac);
         Assert.Contains(record.Items, i => i.ImagePath == Fwd(looked) && i.ImageCopy is not null);
         var trackedStep = Assert.Single(record.Items, i => i.Name == "Read" && i.ImagePath is { } p && AgentPictures.Under(p, tracked));
         Assert.Null(trackedStep.ImageCopy);
         Assert.Null(trackedStep.Images);
-        Assert.Contains("/art/tracked.png", File.ReadAllText(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), id)));
+        Assert.Contains("/art/tracked.png", File.ReadAllText(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), id)));
         Assert.Contains(back.Items.OfType<ToolItem>(), t => t.Name == "Read" && t.HasImage && t.ImagePath is { } p && AgentPictures.Under(p, tracked));
         Assert.Equal("", app.Crashes());
     }

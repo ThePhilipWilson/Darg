@@ -41,7 +41,7 @@ public class ResumeFallbackTests
     {
         // a folder per case: one shared was wiped for the next case while the last one's claude still had it as its folder
         using var app = DargApp.Make($"{nameof(A_saved_agent_whose_session_Claude_refuses_carries_on_in_a_fresh_session_from_its_transcript)}-{mode}");
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "refused"));
         await app.Start();
         var agent = app.Agents.Find("refused")!;
@@ -91,7 +91,7 @@ public class ResumeFallbackTests
     public Task What_was_sent_while_the_refused_resume_was_starting_goes_to_the_fresh_session() => Refusing("result", async () =>
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "twice"));
         await app.Start();
         var agent = app.Agents.Find("twice")!;
@@ -114,7 +114,7 @@ public class ResumeFallbackTests
     public Task A_saved_agent_with_no_session_at_all_starts_fresh_from_its_transcript() => Refusing("result", async () =>
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "nosession", session: null));
         await app.Start();
         var agent = app.Agents.Find("nosession")!;
@@ -132,7 +132,7 @@ public class ResumeFallbackTests
     public async Task A_saved_agent_whose_folder_isnt_on_this_machine_says_so_and_starts_nothing()
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var missing = Path.Combine(app.Repo, ".claude", "worktrees", "wor-9999");
         AgentStore.Save(store, Saved(app, "elsewhere", cwd: missing));
         await app.Start();
@@ -154,7 +154,7 @@ public class ResumeFallbackTests
     public async Task Forgetting_an_agent_that_fell_back_deletes_its_transcript_folder()
     {
         using var app = DargApp.Make();
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "forgotten"));
         var file = ResumeFallback.TranscriptFile(store, "forgotten");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);

@@ -97,7 +97,7 @@ public class CutOffAgentTests
         AgentStore.Flush();
 
         Assert.Null(app.Agents.Find(agent.Id));
-        Assert.False(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), agent.Id)));
+        Assert.False(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), agent.Id)));
         Assert.Equal(0, Resumes(app, session));
         Assert.Equal("", app.Crashes());
     });
@@ -107,7 +107,7 @@ public class CutOffAgentTests
     {
         using var app = DargApp.Make();
         var card = app.Card("fix the logo aliasing", "In Progress");
-        var store = AgentStore.Folder("proj", app.Home);
+        var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, new AgentRecord
         {
             Id = "nosession", Name = $"{card.Id} work", Cwd = app.Repo, CardId = card.Id, Purpose = AgentPurposes.Work,
@@ -151,7 +151,7 @@ public class CutOffAgentTests
             Assert.True(left.LeftCutOff);
             Assert.Equal(1, Resumes(app, session)); // not resumed again
             Assert.Single(left.Items, i => i is NoteItem n && n.Text == AgentViewModel.CutOffAgainNote);
-            Assert.True(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home), id)), $"its file after restart {restart}");
+            Assert.True(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), id)), $"its file after restart {restart}");
         }
         Assert.Equal("In Progress", app.Read(card.Id).Status);
 

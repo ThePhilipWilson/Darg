@@ -27,6 +27,8 @@ public sealed class DargApp : IDisposable
     /// <summary>.shots/integration/&lt;test&gt;.</summary>
     public string Folder { get; }
     public string Home { get; }
+    /// <summary>The user home folder this app reads (the sandbox's, WOR-0509), as the app hands it to the agent stores.</summary>
+    public string UserHomeFolder => UserHome.Folder(Env);
     /// <summary>What this app reads of the process: its own instance folder and the sandbox's home folder (WOR-0509).</summary>
     public AppEnvironment Env { get; }
     /// <summary>What the app is started with: <see cref="Env"/> and <see cref="Readings"/>.</summary>
@@ -654,7 +656,7 @@ public sealed class DargApp : IDisposable
     {
         Main.SaveAll();
         AgentStore.Flush();
-        var store = AgentStore.Folder("proj", Home);
+        var store = AgentStore.Folder("proj", Home, UserHomeFolder);
         string[] Files() => Directory.Exists(store) ? Directory.GetFiles(store, AgentStore.AgentFile, SearchOption.AllDirectories) : [];
         var saved = Files().ToDictionary(f => f, File.ReadAllText);
         Close();
