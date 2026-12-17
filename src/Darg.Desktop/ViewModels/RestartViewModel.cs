@@ -88,7 +88,7 @@ public partial class RestartViewModel : ObservableObject
         _saveAll = saveAll;
         _install = install ?? Updater.InstallFolder;
         Source = Updater.SourceRepo(_install);
-        Live = install is null ? LiveCopy.FromEnvironment() : live;
+        Live = install is null ? LiveCopy.FromEnvironment(services.Environment) : live;
         if (Live is { } l) Behind = l.Behind();
         else if (Source is { } repo) HasChanges = Updater.HasChanges(repo, _install);
         try { if (File.Exists(FailedFile)) Failure = File.ReadAllText(FailedFile).Trim(); }

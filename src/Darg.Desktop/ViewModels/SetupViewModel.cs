@@ -55,7 +55,7 @@ public partial class SetupViewModel : ObservableObject
         if (CloneLocation.Root(_main.Files, Services.InstanceFolder) is { } root) return root;
         if (PickFolder is not { } pick) return null;
         var start = CloneLocation.Suggest(InstanceConfig.Load(folder: Services.InstanceFolder), GitHub.ParseRemote(remote)?.Owner, _main.Files);
-        if (await pick($"Pick the folder to clone {what} into (kept as this machine's clone folder)", start) is not { Length: > 0 } picked) return null;
+        if (await pick($"Pick the folder to clone {what} into (kept as this machine's clone folder)", start is not null && _main.Files.DirectoryExists(start) ? start : null) is not { Length: > 0 } picked) return null;
         CloneLocation.SaveRoot(picked, _main.Files, Services.InstanceFolder);
         return picked;
     }

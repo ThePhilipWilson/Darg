@@ -22,7 +22,7 @@ public partial class SetupView : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return null;
         var options = new FolderPickerOpenOptions { Title = title, AllowMultiple = false };
-        if (start is not null && Directory.Exists(start)) options.SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(start);
+        if (start is not null) options.SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(start);
         var picked = await storage.OpenFolderPickerAsync(options);
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }

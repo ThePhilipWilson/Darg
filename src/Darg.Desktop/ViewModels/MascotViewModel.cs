@@ -391,7 +391,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(() => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, fileStore),
+        var p = new PictureAttachments(fileStore, () => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, fileStore),
             why => AttachNote = why);
         p.Changed += () => { AttachNote = null; OnPropertyChanged(nameof(HasAttachments)); };
         return p;

@@ -10,7 +10,7 @@ public interface IPictureTarget
     bool AttachBitmap(Bitmap image);
 }
 
-public sealed class PictureAttachments(Func<string> pastedPath, Action<string> note) : IPictureTarget
+public sealed class PictureAttachments(IFileStore files, Func<string> pastedPath, Action<string> note) : IPictureTarget
 {
     public ObservableCollection<AttachedImage> Items { get; } = [];
     public event Action? Changed;
@@ -24,7 +24,7 @@ public sealed class PictureAttachments(Func<string> pastedPath, Action<string> n
             return false;
         }
         long size;
-        try { size = new FileInfo(path).Length; } catch (Exception) { size = long.MaxValue; }
+        try { size = files.Stamp(path).Length; } catch (Exception) { size = long.MaxValue; }
         var tooBig = size > AttachedImage.MaxBytes || Math.Max(image.PixelSize.Width, image.PixelSize.Height) > AttachedImage.MaxSide;
         if (MessageImages.IsImage(path) && !tooBig) return Add(path.Replace('\\', '/'));
         return AttachBitmap(image);

@@ -2320,7 +2320,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(() => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, FileStore),
+        var p = new PictureAttachments(FileStore, () => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, FileStore),
             why => Items.Add(new NoteItem(why, true)));
         p.Changed += () => OnPropertyChanged(nameof(HasAttachments));
         return p;

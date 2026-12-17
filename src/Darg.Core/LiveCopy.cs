@@ -7,7 +7,7 @@ public sealed record LiveCopy(string Tree, string Branch, string Script, int? Ho
 {
     public const string TreeVar = "DARG_LIVE_TREE", BranchVar = "DARG_LIVE_BRANCH", ScriptVar = "DARG_LIVE_SCRIPT", HostVar = "DARG_LIVE_HOST";
 
-    public static LiveCopy? FromEnvironment() => From(Environment.GetEnvironmentVariable);
+    public static LiveCopy? FromEnvironment(IEnvironment environment) => From(environment.Variable);
 
     public static LiveCopy? From(Func<string, string?> env)
     {

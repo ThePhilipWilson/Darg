@@ -28,7 +28,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
         if (_loaded) return;
         _loaded = true;
         Status = "Reading the repos…";
-        var repos = project.Repos.Where(Directory.Exists).ToList();
+        var repos = project.Repos.Where(fileStore.DirectoryExists).ToList();
         var built = await Task.Run(() => repos.Select(r => new RepoTree(r, Repo.Files(r), Repo.Status(r, GitRunner.Default.Git))).ToList());
         foreach (var r in built)
         {

@@ -35,7 +35,7 @@ public partial class MainViewModel
             return (found, projects.Where(p => p.Config.Boards is not null).Select(p => (p.Config.Id, p.Name, Boards: p.Config.Boards!)).ToList());
         });
         var read = await Task.Run(() => boards.Select(b => (b.Id, b.Name, Cards: CardIndex.Read(Files, b.Boards))).ToList());
-        var decisions = await Task.Run(() => read.SelectMany(b => Decisions(b.Id, b.Name, b.Cards)).ToList());
+        var decisions = await Task.Run(() => read.SelectMany(b => Decisions(Files, b.Id, b.Name, b.Cards)).ToList());
         decisions = await Ui.InvokeAsync(() => decisions.Select(d =>
             Projects.FirstOrDefault(p => p.Config.Id == d.Project)?.Agents?.AskerOf(d.Card!, CardDecision.AgentOf(d.AskedBy))?.RunningMark is { } on
                 ? d with { RunningOn = on } : d).ToList());
@@ -56,12 +56,12 @@ public partial class MainViewModel
         _ => null,
     };
 
-    static IEnumerable<NeedsYouItem> Decisions(string project, string name, IReadOnlyList<BoardCard> cards)
+    static IEnumerable<NeedsYouItem> Decisions(IFileStore files, string project, string name, IReadOnlyList<BoardCard> cards)
     {
         foreach (var c in cards.Where(c => c.InAttention).DistinctBy(c => c.Card.Id))
         {
             CardDecision? d;
-            try { d = CardDecision.Read(File.ReadAllText(c.File)) is { Valid: true } valid ? valid : null; }
+            try { d = CardDecision.Read(files.ReadAllText(c.File)) is { Valid: true } valid ? valid : null; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { d = null; }
             yield return NeedsYouItem.ForDecision(project, name, c.Card, d ?? BoardViewModel.Fallback(c.Card), d is null);
         }
