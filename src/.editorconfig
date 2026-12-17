@@ -2,8 +2,8 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953, S2930; static hooks a test swaps, SEAM001; comments, CMT001, WOR-0548, in Core, Desktop, Mobile and Android), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 1047
-# files: 100
+# total: 1043
+# files: 96
 root = false
 
 [Darg.Core/Agent.cs]
@@ -32,10 +32,6 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/BoardSync.cs]
 # count RS0030: 5
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/CardDecision.cs]
-# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/CardFileCache.cs]
@@ -242,10 +238,6 @@ dotnet_diagnostic.RS0030.severity = none
 # count RS0030: 78
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Desktop/ViewModels/AgentsViewModel.WasRunning.cs]
-# count RS0030: 1
-dotnet_diagnostic.RS0030.severity = none
-
 [Darg.Desktop/ViewModels/AgentsViewModel.Worktrees.cs]
 # count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
@@ -276,10 +268,6 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Waits.cs]
 # count RS0030: 9
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/CardViewModel.Detail.cs]
-# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/CodeViewModel.cs]
@@ -339,10 +327,6 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/PictureAttachments.cs]
-# count RS0030: 1
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/PluginSection.cs]
 # count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 

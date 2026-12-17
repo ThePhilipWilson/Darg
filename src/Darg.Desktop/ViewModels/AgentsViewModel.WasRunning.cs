@@ -90,7 +90,7 @@ public partial class AgentsViewModel
         {
             if (e.Record is not { } kept) return;
             var r = kept.Clone();
-            r.Updated = DateTime.Now;
+            r.Updated = Services.Clock.GetLocalNow().DateTime;
             a = new AgentViewModel(Services, r, _store, _fileStore);
             a.ArrivedFromDisk();
             a.Items.Add(new NoteItem(RestoredNote, false));

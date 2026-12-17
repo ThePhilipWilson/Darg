@@ -4,7 +4,7 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-public partial class PluginSection(string project, PluginInfo info, IShellOpen shell) : ObservableObject
+public partial class PluginSection(string project, PluginInfo info, IShellOpen shell, TimeProvider? time = null) : ObservableObject
 {
     public PluginInfo Info { get; } = info;
     public string Project { get; } = project;
@@ -29,7 +29,7 @@ public partial class PluginSection(string project, PluginInfo info, IShellOpen s
     [RelayCommand]
     public void Reload()
     {
-        if (Address.Length > 0) Page = new Uri(Address + $"?r={DateTime.Now.Ticks}");
+        if (Address.Length > 0) Page = new Uri(Address + $"?r={(time ?? TimeProvider.System).GetLocalNow().Ticks}");
     }
 
     [RelayCommand]

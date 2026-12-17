@@ -217,8 +217,8 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
         return d with { AskedBy = $"Darg, drafted from the card ({when:yyyy-MM-dd HH:mm}); check it" };
     }
 
-    public static async Task<CardDecision?> Draft(Card card, string cardText, string attentionColumn, TimeSpan? timeout = null, IAgentLauncher? launcher = null) =>
-        ParseDraft(await Haiku.Ask(DraftPrompt(card, cardText, attentionColumn), timeout ?? TimeSpan.FromSeconds(60), launcher), DateTime.Now);
+    public static async Task<CardDecision?> Draft(Card card, string cardText, string attentionColumn, TimeSpan? timeout = null, IAgentLauncher? launcher = null, TimeProvider? time = null) =>
+        ParseDraft(await Haiku.Ask(DraftPrompt(card, cardText, attentionColumn), timeout ?? TimeSpan.FromSeconds(60), launcher), (time ?? TimeProvider.System).GetLocalNow().DateTime);
 
     public static string WhyHere(string cardText)
     {

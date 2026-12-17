@@ -952,7 +952,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         }
         if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, services, ui);
         var (plugins, problems) = PluginStore.For(config);
-        Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell)).ToList();
+        Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell, services.Clock)).ToList();
         PluginProblems = problems;
         if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore, ui: ui);
         if (PlanStore.FolderFor(config) is { } plans)
@@ -1041,7 +1041,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                     }
                     _ = Task.Run(async () =>
                     {
-                        var draft = await CardDecision.Draft(card, text, column, launcher: Agents?.Launcher);
+                        var draft = await CardDecision.Draft(card, text, column, launcher: Agents?.Launcher, time: Services.Clock);
                         if (draft is null) return;
                         Ui.Post(() =>
                         {

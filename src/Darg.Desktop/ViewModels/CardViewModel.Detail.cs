@@ -25,6 +25,7 @@ public sealed partial class CardViewModel
 
     public string Excerpt => field ??= TileText.Excerpt(Card.Description);
     public bool ShowsExcerpt => IsFull && Excerpt.Length > 0;
-    public string Age => TileText.InColumn(Card.InColumnSince, DateTime.Now);
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+    public string Age => TileText.InColumn(Card.InColumnSince, Clock.GetLocalNow().DateTime);
     public bool ShowsAge => IsFull && Age.Length > 0;
 }
