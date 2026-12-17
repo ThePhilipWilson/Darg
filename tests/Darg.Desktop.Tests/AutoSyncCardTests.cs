@@ -227,6 +227,8 @@ public class AutoSyncCardTests
         window.Closed += (_, _) => closed = true;
 
         window.Close();
+        await DargApp.Wait(() => app.Main.LeavingPanel is { AtClose: true, Busy: false }, "the leaving check to hold the close: the push found nothing to reach", DargApp.GitWorkSeconds + 15);
+        app.Main.LeavingPanel!.LeaveAnywayCommand.Execute(null);
 
         await DargApp.Wait(() => closed, "the window to close with the remote gone", DargApp.GitWorkSeconds + 15);
         Assert.Contains("1 card changed", s.Machines.Pc.LastMessage());
