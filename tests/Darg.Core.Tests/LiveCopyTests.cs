@@ -14,7 +14,7 @@ public sealed class LiveCopyTests : IDisposable
         Assert.Null(LiveCopy.From(k => env.GetValueOrDefault(k)));
         env[LiveCopy.TreeVar] = @"D:\repo\.claude\worktrees\live";
         env[LiveCopy.BranchVar] = "main";
-        Assert.Null(LiveCopy.From(k => env.GetValueOrDefault(k))); // no script to restart through
+        Assert.Null(LiveCopy.From(k => env.GetValueOrDefault(k)));
         env[LiveCopy.ScriptVar] = @"D:\repo\tools\live.ps1";
         env[LiveCopy.HostVar] = "4242";
         var live = LiveCopy.From(k => env.GetValueOrDefault(k));
@@ -47,7 +47,7 @@ public sealed class LiveCopyTests : IDisposable
         Assert.Null(live.PullIn());
         Assert.Equal("three", File.ReadAllText(Path.Combine(tree, "a.txt")));
         Assert.Equal(0, live.Behind());
-        Assert.Equal("main", Git(repo, "branch", "--show-current").Trim()); // the worktree holds no branch
+        Assert.Equal("main", Git(repo, "branch", "--show-current").Trim());
     }
 
     [Fact]

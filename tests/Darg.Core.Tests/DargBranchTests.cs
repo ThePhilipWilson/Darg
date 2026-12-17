@@ -4,14 +4,11 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>DAR-0002: a repo's plain .darg goes onto an orphan darg branch as a linked worktree, and every file it had comes
-/// along: played on throwaway repos, a bare remote standing in for GitHub and a second clone for the other machine.</summary>
 public sealed class DargBranchTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-branch-").FullName;
     static readonly MachineMark Pc = new("pc-id", "PC", "windows");
 
-    /// <summary>A repo with one commit on main and .darg excluded, as ProjectData leaves one.</summary>
     string NewRepo(string name)
     {
         var repo = Path.Combine(_dir, name);
@@ -40,7 +37,6 @@ public sealed class DargBranchTests : IDisposable
 
     static readonly byte[] Picture = [0x89, 0x50, 0x4E, 0x47, 0, 1, 2, 3, 0, 0xFF];
 
-    /// <summary>A plain .darg as one is today: a board with cards, reports, an artifact with a picture.</summary>
     static Dictionary<string, byte[]> Today() => new()
     {
         ["tasks/Main/board.json"] = Encoding.UTF8.GetBytes("{\"prefix\":\"WOR\"}\n"),
@@ -70,7 +66,6 @@ public sealed class DargBranchTests : IDisposable
         foreach (var (path, bytes) in Today()) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, path)));
         Assert.False(Directory.Exists(Path.Combine(repo, DargBranch.Aside)));
 
-        // on the branch, committed, with the attributes; an orphan with no code history
         var tracked = Git(repo, "ls-tree", "-r", "--name-only", "darg").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         foreach (var path in Today().Keys) Assert.Contains(path, tracked);
         Assert.Contains(".gitattributes", tracked);
@@ -79,12 +74,10 @@ public sealed class DargBranchTests : IDisposable
         Assert.False(Run(repo, "merge-base", "main", "darg").Ok);
         Assert.Equal("", Status(darg));
 
-        // the main checkout didn't move and sees nothing
         Assert.Equal(head, Git(repo, "rev-parse", "HEAD").Trim());
         Assert.Equal("main", Git(repo, "branch", "--show-current").Trim());
         Assert.Equal("", Status(repo));
 
-        // again, it has nothing to do
         var again = DargBranch.Attach(repo, machine: Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(0, again.Moved + again.Kept + again.Same + again.Left);
@@ -100,7 +93,6 @@ public sealed class DargBranchTests : IDisposable
         Git(seed, "remote", "add", "origin", remote);
         Git(seed, "push", "-q", "origin", "main");
 
-        // the Mac attached first and pushed its darg
         var mac = Path.Combine(_dir, "mac");
         Git(_dir, "clone", "-q", remote, mac);
         Identify(mac);
@@ -113,7 +105,6 @@ public sealed class DargBranchTests : IDisposable
         Git(macDarg, "push", "-q", "origin", "darg");
         var macCommit = Git(mac, "rev-parse", "darg").Trim();
 
-        // the PC has its own plain .darg: one card the same (in CRLF), board.json different, its own cards
         var pc = Path.Combine(_dir, "pc");
         Git(_dir, "clone", "-q", remote, pc);
         Identify(pc);
@@ -135,14 +126,12 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal("a report", Read("reports/r.md"));
         Assert.Equal("# WOR-0001: First\n\nWritten on Windows.\n", Read("tasks/Main/items/WOR-0001 - First.md").Replace("\r\n", "\n"));
         Assert.False(File.Exists(Path.Combine(darg, SyncConflicts.MineName("tasks/Main/items/WOR-0001 - First.md"))));
-        // board.json differed: the branch's in the file, this machine's beside it, the conflict recorded
         Assert.Equal("{\"prefix\":\"WOR\",\"nextId\":4}\n", Read("tasks/Main/board.json").Replace("\r\n", "\n"));
         Assert.Equal("{\"prefix\":\"WOR\",\"nextId\":9}\n", Read("tasks/Main/board.mine.json").Replace("\r\n", "\n"));
         var conflict = Assert.Single(SyncConflicts.List(darg));
         Assert.Equal("tasks/Main/board.json", conflict.Path);
         Assert.Equal(Pc, conflict.Mine);
 
-        // built on the Mac's history, all of it committed, the main checkout untouched
         Assert.True(Run(pc, "merge-base", "--is-ancestor", macCommit, "darg").Ok);
         Assert.Equal("", Status(darg));
         Assert.Equal("", Status(pc));
@@ -189,13 +178,11 @@ public sealed class DargBranchTests : IDisposable
         Assert.False(result.Ok);
         Assert.Contains("git rm -r --cached .darg", result.Message);
         Assert.Contains("branch main tracks 1 file under .darg/", result.Message);
-        // nothing touched
         Assert.False(DargBranch.IsAttached(repo));
         Assert.False(Run(repo, "rev-parse", "--verify", "--quiet", "refs/heads/darg").Ok);
         Assert.Equal("a report", File.ReadAllText(Path.Combine(darg, "reports", "r.md")));
         Assert.False(Directory.Exists(Path.Combine(repo, DargBranch.Aside)));
 
-        // only staged counts too
         var staged = NewRepo("Staged");
         Put(Path.Combine(staged, ".darg"), "tasks/x.md", "x");
         Git(staged, "add", "-f", ".darg/tasks/x.md");
@@ -205,7 +192,7 @@ public sealed class DargBranchTests : IDisposable
     [Fact]
     public void A_file_held_open_leaves_everything_as_it_was()
     {
-        if (!OperatingSystem.IsWindows()) return; // only Windows refuses to rename a folder with a file open in it
+        if (!OperatingSystem.IsWindows()) return;
         var repo = NewRepo("Repo");
         var darg = Path.Combine(repo, ".darg");
         foreach (var (path, bytes) in Today()) Put(darg, path, bytes);
@@ -227,7 +214,6 @@ public sealed class DargBranchTests : IDisposable
         foreach (var (path, bytes) in Today()) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, path)));
         Assert.Equal("", Status(repo));
 
-        // let go, and it goes
         Assert.True(DargBranch.Attach(repo).Ok);
         Assert.True(DargBranch.IsAttached(repo));
     }
@@ -239,19 +225,16 @@ public sealed class DargBranchTests : IDisposable
         var aside = Path.Combine(repo, DargBranch.Aside);
         Put(aside, "notes/n.md", "a note left aside");
         ProjectData.Exclude(repo, DargBranch.Aside);
-        Assert.True(DargBranch.Attach(repo).Ok); // .darg had nothing: the worktree is made, then what was aside comes in
+        Assert.True(DargBranch.Attach(repo).Ok);
 
         Assert.Equal("a note left aside", File.ReadAllText(Path.Combine(repo, ".darg", "notes", "n.md")));
         Assert.False(Directory.Exists(aside));
         Assert.Equal("", Status(repo));
     }
 
-    // DAR-0009: boards and notes set outside the repo (the vault) come into .darg on the project's first sync
 
     const string BoardJson = "{\"prefix\":\"VLT\",\"nextId\":3,\"columns\":[{\"id\":\"c1\",\"name\":\"To Do\"},{\"id\":\"c2\",\"name\":\"Done\"}]}\n";
 
-    /// <summary>A vault folder with a board (two cards, one written with CRLF) and a notes wall beside it (a note, an archived
-    /// one, wall.json), and an instance whose project points its boards there, leaving the notes at their default.</summary>
     (string Instance, string Repo, string Boards, string Notes) VaultProject(string? notes = null)
     {
         var repo = NewRepo("Repo");
@@ -305,20 +288,17 @@ public sealed class DargBranchTests : IDisposable
         Assert.Contains("Moved Proj's boards", result.Message);
         Assert.Contains("Moved Proj's notes", result.Message);
 
-        // every file in .darg with the same bytes
         var darg = Path.Combine(repo, ".darg");
         foreach (var (path, bytes) in boardFiles) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, "tasks", path)));
         foreach (var (path, bytes) in noteFiles) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, "notes", path)));
-        Assert.True(File.Exists(Path.Combine(darg, "reports", "20261201-0400-VLT-0001.md"))); // what .darg had stays
+        Assert.True(File.Exists(Path.Combine(darg, "reports", "20261201-0400-VLT-0001.md")));
 
-        // the config points there, and the board and wall read the same
         var p = Proj(instance);
         Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(p.Boards!));
         Assert.Equal(Path.Combine(darg, "notes"), Path.GetFullPath(p.NotesFolder()!));
         Assert.Equal(cardsBefore, Cards(Path.Combine(p.Boards!, "Main")));
         Assert.Equal(notesBefore, NoteStore.List(p.NotesFolder()!, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Select(n => n.Text).ToList());
 
-        // the vault's folders renamed, with every file still in them; the rest of the vault untouched
         Assert.False(Directory.Exists(boards));
         Assert.False(Directory.Exists(notes));
         Assert.Equal(boardFiles.Keys.Order(), Snapshot(boards + DargBranch.MovedMark).Keys.Order());
@@ -327,7 +307,6 @@ public sealed class DargBranchTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(boards)!, "Proj.md")));
         Assert.Equal(2, vault.RenamedFolders.Count);
 
-        // committed on the branch; the main checkout sees nothing
         var tracked = Git(repo, "ls-tree", "-r", "--name-only", "darg");
         Assert.Contains("tasks/Main/items/VLT-0001 - First card.md", tracked);
         Assert.Contains("notes/archive/n0.md", tracked);
@@ -335,7 +314,6 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal("", Status(darg));
         Assert.Equal("", Status(repo));
 
-        // again: nothing left to move
         var again = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(0, again.Vault!.Copied + again.Vault.Same + again.Vault.Kept);
@@ -347,8 +325,6 @@ public sealed class DargBranchTests : IDisposable
     {
         var (instance, repo, boards, _) = VaultProject();
         var darg = Path.Combine(repo, ".darg");
-        // .darg has its own copy of the board: a differing first card, the same second one (in LF), and a card of its own
-        // with an id the vault's board also uses (a different file, so both are simply there)
         Put(darg, "tasks/Main/items/VLT-0001 - First card.md", "# VLT-0001: First card\n\nEdited on the other machine.\n");
         Put(darg, "tasks/Main/items/VLT-0002 - Second card.md", File.ReadAllBytes(Path.Combine(boards, "Main/items/VLT-0002 - Second card.md")));
         Put(darg, "tasks/Main/items/VLT-0002 - Made elsewhere.md", "# VLT-0002: Made elsewhere\n");
@@ -374,7 +350,7 @@ public sealed class DargBranchTests : IDisposable
     [Fact]
     public void A_vault_file_held_open_moves_nothing_and_the_board_still_reads_the_vault()
     {
-        if (!OperatingSystem.IsWindows()) return; // only Windows refuses to rename a folder with a file open in it
+        if (!OperatingSystem.IsWindows()) return;
         var (instance, repo, boards, notes) = VaultProject();
         var before = File.ReadAllText(InstanceConfig.FilePath(instance));
 
@@ -382,7 +358,6 @@ public sealed class DargBranchTests : IDisposable
         using (new FileStream(Path.Combine(boards, "Main", "board.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
 
-        // .darg went on the branch, the boards didn't move; the notes, a folder of their own, did, and the config says so
         Assert.True(result.Ok, result.Message);
         Assert.False(result.Vault!.Ok);
         Assert.Contains("holds a file in Proj's boards folder", result.Message);
@@ -394,7 +369,6 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(p.NotesFolder()!));
         Assert.NotEqual(before, File.ReadAllText(InstanceConfig.FilePath(instance)));
 
-        // let go, and the boards follow
         var again = DargBranch.MoveVault(instance, "proj", TestHome.Folder, Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
@@ -414,7 +388,7 @@ public sealed class DargBranchTests : IDisposable
 
         var p = Proj(instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(p.Boards!));
-        Assert.Equal(notes, Path.GetFullPath(p.NotesFolder()!)); // not the default beside the boards' new place
+        Assert.Equal(notes, Path.GetFullPath(p.NotesFolder()!));
         Assert.Single(NoteStore.List(p.NotesFolder()!, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
@@ -423,7 +397,7 @@ public sealed class DargBranchTests : IDisposable
     {
         var (instance, repo, boards, _) = VaultProject();
         Assert.True(DargBranch.Attach(repo).Ok);
-        Directory.Move(boards, boards + DargBranch.MovedMark); // stopped after the rename, before the copy
+        Directory.Move(boards, boards + DargBranch.MovedMark);
 
         var result = DargBranch.MoveVault(instance, "proj", TestHome.Folder, Pc);
 
@@ -436,7 +410,6 @@ public sealed class DargBranchTests : IDisposable
     [Fact]
     public void Boards_in_a_repo_or_holding_another_projects_folder_stay_where_they_are()
     {
-        // notes set inside another project's boards: renaming that folder would take them too
         var shared = Path.Combine(_dir, "vault", "Shared");
         var (instance, repo, boards, _) = VaultProject(notes: Path.Combine(shared, "notes"));
         var config = InstanceConfig.Load(instance);
@@ -444,7 +417,6 @@ public sealed class DargBranchTests : IDisposable
         Put(other, "board/Main/board.json", BoardJson);
         config.Projects[0].Notes = Path.Combine(shared, "notes");
         config.Projects.Add(new ProjectConfig { Id = "other", Name = "Other", Boards = shared, Repos = [Path.Combine(_dir, "nowhere")] });
-        // and a third project whose boards are committed in its own repo
         config.Projects.Add(new ProjectConfig { Id = "third", Name = "Third", Boards = Path.Combine(other, "board"), Repos = [other] });
         config.Save(instance);
 
@@ -454,7 +426,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Contains("Proj's notes stay in", proj.Message);
         Assert.Contains("it is inside Other's boards", proj.Message);
         Assert.True(Directory.Exists(Path.Combine(shared, "notes")));
-        Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance, "proj").Boards!)); // its boards still moved
+        Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance, "proj").Boards!));
         Assert.False(Directory.Exists(boards));
 
         var third = DargBranch.AttachProject(instance, "third", TestHome.Folder, machine: Pc);
@@ -479,11 +451,6 @@ public sealed class DargBranchTests : IDisposable
     [Fact]
     public void Git_runs_past_its_time_are_ended()
     {
-        // WOR-0408: no bound on the whole test's time. It timed seven process starts (git, and sh for each alias), and under
-        // a loaded suite (commit at 89%) those alone took 30 s; nor could a clock see a git left running, since the call
-        // returns at its time either way. What's meant is checked instead: the call gave up at its time, and the git it
-        // started is gone, which it wouldn't be for another 20 s had it not been killed. (The msys sleep under it can
-        // outlive the kill, so only git is looked at.)
         GitRunner.Processes = [];
         GitResult r;
         List<(int Pid, DateTime Start, string[] Args)> processes;
@@ -499,7 +466,6 @@ public sealed class DargBranchTests : IDisposable
         var git = Assert.Single(processes);
         Assert.True(Ended(git.Pid, git.Start, TimeSpan.FromSeconds(10)), "the git past its time is still running");
 
-        // what a push's credential helper reads is set for that call only
         var env = new Dictionary<string, string> { ["GITRUNNER_TEST_VALUE"] = "for this call" };
         var said = GitRunner.Default.RunWith(_dir, GitRunner.DefaultTimeout, env, null, "-c", "alias.say=!echo \"$GITRUNNER_TEST_VALUE\"", "say");
         Assert.True(said.Ok, said.Text);
@@ -515,8 +481,6 @@ public sealed class DargBranchTests : IDisposable
 
     static GitResult Run(string cwd, params string[] args) => GitRunner.Default.Run(cwd, args);
 
-    /// <summary>Whether process <paramref name="pid"/>, started at <paramref name="start"/>, has ended (or ends within
-    /// <paramref name="within"/>): an id taken by a later process counts as ended.</summary>
     static bool Ended(int pid, DateTime start, TimeSpan within)
     {
         var clock = Stopwatch.StartNew();
@@ -527,16 +491,13 @@ public sealed class DargBranchTests : IDisposable
                 using var p = Process.GetProcessById(pid);
                 if (p.HasExited || p.StartTime != start) return true;
             }
-            catch (ArgumentException) { return true; } // no such process now
+            catch (ArgumentException) { return true; }
             catch (InvalidOperationException) { return true; }
             if (clock.Elapsed > within) return false;
             Thread.Sleep(100);
         }
     }
 
-    /// <summary>How long the tests' own git setup may take (WOR-0420): a local clone of a temp bare repo took over
-    /// GitRunner's 60 s while other suites saturated the disk. A slow git isn't one Windows refused to start, so
-    /// WOR-0395's retry didn't cover it; the limit is only there to stop a hung git holding the run.</summary>
     internal static readonly TimeSpan SetupWait = TimeSpan.FromMinutes(5);
 
     static string Git(string cwd, params string[] args)

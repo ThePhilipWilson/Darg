@@ -5,7 +5,6 @@ using Avalonia.VisualTree;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0256: 📷 in Fettle's box takes a screenshot of the app and attaches it to the message being typed.</summary>
 public class FettleScreenshotTests
 {
     [AvaloniaFact]

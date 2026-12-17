@@ -4,15 +4,10 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0248: a card blocked by something that isn't a card. Set from the panel or the API it goes to the backlog
-/// with its reason on its tile, Work on asks, the API refuses it and Work All leaves it out; cleared it stays in the backlog.
-/// With no manual step: a Blocked line written into a card (as its agent is told to, when it can't start) sends the card
-/// back to the backlog once its agent has stopped, and a wait whose date has come is cleared.</summary>
 public class CardWaitTests
 {
     static CardViewModel Tile(DargApp app, string id) => app.Board.Lists.SelectMany(l => l.Cards).Single(c => c.Id == id);
 
-    /// <summary>Write Blocked lines into a card file, after Labels, as a card agent is told to.</summary>
     static void WriteBlocked(DargApp app, Card card, string reason, string? until = null)
     {
         var file = Path.Combine(app.BoardFolder, "items", card.File);
@@ -43,14 +38,12 @@ public class CardWaitTests
             Assert.Equal(CardState.Blocked, Tile(app, stalls.Id).State);
             app.Shot("blocked-tile");
 
-            // the card's JSON carries it
             var card = System.Text.Json.Nodes.JsonNode.Parse(await app.Api("card", new { project = "proj", id = stalls.Id }))!;
             Assert.Equal("waits on a published build holding 4e76e82", (string?)card["blockedReason"]);
             Assert.Equal("installed 4e76e82 + 7 days", (string?)card["blockedUntil"]);
             Assert.True((bool?)card["blocked"]);
             Assert.Empty(card["blockedBy"]!.AsArray());
 
-            // Work on asks, the API refuses, Work All leaves it out
             Tile(app, stalls.Id).WorkOnCommand.Execute(null);
             await DargApp.Settle(100);
             Assert.Equal("Blocked: waits on a published build holding 4e76e82 (until installed 4e76e82 + 7 days). Start anyway?", Tile(app, stalls.Id).BlockedAsk);
@@ -62,7 +55,6 @@ public class CardWaitTests
             await app.Until(() => app.Agents.Agents.Any(a => a.CardId == free.Id), "the free card's agent");
             Assert.DoesNotContain(app.Agents.Agents, a => a.CardId == stalls.Id);
 
-            // cleared: it stays in the backlog, ready to pick up
             await app.Api("unblock", new { project = "proj", card = stalls.Id });
             Assert.Null(app.Read(stalls.Id).Blocked);
             Assert.Equal("Backlog", app.Read(stalls.Id).Status);
@@ -87,7 +79,7 @@ public class CardWaitTests
         Assert.True(panel.ShowMarkBlocked);
         Assert.False(panel.IsWaiting);
         panel.StartBlockCommand.Execute(null);
-        Assert.False(panel.BlockCommand.CanExecute(null)); // no reason, no block
+        Assert.False(panel.BlockCommand.CanExecute(null));
         panel.BlockReason = "waits on Sam's reply about the API";
         panel.BlockCommand.Execute(null);
         Assert.Null(app.Board.Editor);
@@ -101,7 +93,7 @@ public class CardWaitTests
         Assert.Equal("Blocked: waits on Sam's reply about the API", panel.WaitText);
         Assert.Contains("Nothing clears it by itself", panel.WaitEnds);
         Assert.False(panel.ShowMarkBlocked);
-        Assert.DoesNotContain(panel.BlockedByLinks, l => l.Id == ""); // the reason has its banner, not a card link
+        Assert.DoesNotContain(panel.BlockedByLinks, l => l.Id == "");
         app.Shot("blocked-panel");
         panel.UnblockCommand.Execute(null);
         Assert.Null(app.Read(card.Id).Blocked);
@@ -120,18 +112,15 @@ public class CardWaitTests
         using var turns = app.HoldTurns();
         await app.Api("work-on", new { project = "proj", card = card.Id });
         await app.Until(() => app.Read(card.Id).Status == "In Progress" && app.Agents.ForCard(card.Id) is { Working: true }, "the agent at work");
-        // the agent is told what to do when the card can't start yet
         await app.Until(() => app.Prompts().Any(p => p.Contains(card.Id)), "the card agent's prompt");
         Assert.Contains("- **Blocked:** <why, in a sentence>", app.Prompts().First(p => p.Contains(card.Id)));
 
-        // it writes the lines; while its turn runs the card stays put
         WriteBlocked(app, card, "waits on a published build holding 4e76e82 being installed for 7 days", "installed 4e76e82 + 7 days");
         var passes = app.Board.Passes;
         await app.Until(() => app.Board.Passes > passes && app.Board.Sweeps > 0, "a read of the board after the write");
         await DargApp.Settle(300);
         Assert.Equal("In Progress", app.Read(card.Id).Status);
 
-        // its turn ends: Darg returns the card to the backlog by itself
         turns.Release();
         await app.Until(() => app.Read(card.Id).Status == "Backlog", "the card back in the backlog");
         Assert.Equal("waits on a published build holding 4e76e82 being installed for 7 days", app.Read(card.Id).Blocked);

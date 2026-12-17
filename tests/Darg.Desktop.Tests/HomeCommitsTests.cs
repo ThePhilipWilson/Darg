@@ -4,7 +4,6 @@ using Avalonia.Headless.XUnit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>DAR-0002: Home's recent commits show at most a few per repo.</summary>
 public class HomeCommitsTests
 {
     [AvaloniaFact]

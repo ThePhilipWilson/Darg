@@ -1,31 +1,17 @@
 namespace Darg.Core.Sync;
 
-/// <summary>The instance's <c>synced/</c> folder (PER-0001, plan <c>docs/design/per-user-settings-sync.md</c>): what is about
-/// the person rather than a project or this machine, which a private settings repo will carry between machines. It holds
-/// <see cref="AppSettings"/>' <c>settings.json</c> (theme, Optimise tokens), <see cref="ModelProfiles"/>' <c>profiles.md</c>,
-/// <see cref="FlowStore"/>'s shared <c>flows/</c> and <see cref="LastProject"/>'s <c>last-open.json</c> (PER-0005: the
-/// project and section open last, on whichever machine), and nothing else of this machine's: a setting about the machine goes in
-/// a file outside it. A plain folder until the settings repo is connected.</summary>
 public static class SyncedFolder
 {
     public const string Name = "synced";
 
-    /// <summary>The synced folder of an instance (this one's by default).</summary>
     public static string Path(string instanceFolder) =>
         System.IO.Path.Combine(instanceFolder, Name);
 
-    /// <summary>A file or folder in it.</summary>
     public static string File(string name, string instanceFolder) => System.IO.Path.Combine(Path(instanceFolder), name);
 
-    /// <summary>What <see cref="Migrate"/> moves in from the instance folder, by name: files, then folders.</summary>
     public static readonly IReadOnlyList<string> Files = ["settings.json", "profiles.md"];
     public static readonly IReadOnlyList<string> Folders = ["flows"];
 
-    /// <summary>Moves the settings files from the instance folder into <c>synced/</c>, once: run at start, before anything
-    /// reads them. A file already in <c>synced/</c> is never overwritten: one with the same contents makes the old one
-    /// go, one that differs stays and the old one goes beside it as its <see cref="MineCopy"/> (<c>settings.mine.json</c>),
-    /// which no reader takes. A flows folder's <c>.starters</c> list is merged, not copied beside. Nothing is left behind,
-    /// so a second run moves nothing. An entry held open stays for the next start. Returns what moved, in a line, or "".</summary>
     public static string Migrate(string instanceFolder)
     {
         var instance = instanceFolder;
@@ -57,19 +43,14 @@ public static class SyncedFolder
             : line + $" {Count(kept, "file")} already there differed: the old {(kept == 1 ? "one is" : "ones are")} beside {(kept == 1 ? "it" : "them")} as .mine.";
     }
 
-    /// <summary>Lines from <see cref="MigrateEarly"/> not yet taken, by instance folder.</summary>
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Early = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary><see cref="Migrate"/> run before the app reads its first setting (the theme, as the app starts), keeping what
-    /// it says for <see cref="TakeMigrated"/> to put in the footer once the main view model is made.</summary>
     public static void MigrateEarly(string instanceFolder)
     {
         var instance = Full(instanceFolder);
         if (Migrate(instance) is { Length: > 0 } line) Early[instance] = line;
     }
 
-    /// <summary>What moved, for the footer: any line <see cref="MigrateEarly"/> kept for this instance (taken, so it shows
-    /// once), then <see cref="Migrate"/> again, which moves what it didn't (a held file, or an instance it never saw).</summary>
     public static string TakeMigrated(string instanceFolder)
     {
         var instance = Full(instanceFolder);
@@ -80,8 +61,6 @@ public static class SyncedFolder
 
     static string Full(string instanceFolder) => System.IO.Path.GetFullPath(instanceFolder).TrimEnd('\\', '/');
 
-    /// <summary>PER-0002: instance.json's <c>push</c> (the ntfy server, topic and token) into <c>synced/ntfy.json</c>, and out of
-    /// instance.json. A different <c>ntfy.json</c> already there stays, the old setting beside it as its .mine copy.</summary>
     static bool MovePush(string instance, string synced, out bool kept)
     {
         kept = false;
@@ -126,8 +105,6 @@ public static class SyncedFolder
 
     enum Outcome { None, Moved, Kept }
 
-    /// <summary>One file into place: moved when nothing is there, deleted when what's there is the same, else beside it as a
-    /// .mine copy (numbered past any copy already there).</summary>
     static Outcome MoveFile(string from, string to)
     {
         try
@@ -184,32 +161,18 @@ public static class SyncedFolder
     static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 }
 
-/// <summary>What a file in <c>synced/</c> is to the app (PER-0007), so a change arriving while it runs is applied by the one
-/// part that reads it.</summary>
 public enum SyncedKind
 {
-    /// <summary><c>settings.json</c>: theme, Optimise tokens, idle close.</summary>
     Settings,
-    /// <summary><c>profiles.md</c>: read as each agent starts, so nothing to apply.</summary>
     Profiles,
-    /// <summary>A file in <c>flows/</c>.</summary>
     Flows,
-    /// <summary><c>ntfy.json</c>: phone notifications.</summary>
     Ntfy,
-    /// <summary><c>projects.json</c>: the synced project list (PER-0003).</summary>
     Projects,
-    /// <summary><c>last-open.json</c>: read only as Darg starts, never applied while it runs (PER-0005).</summary>
     LastOpen,
 }
 
-/// <summary>Watches an instance's <c>synced/</c> folder (PER-0007) and says, once changes have stopped for <see cref="Quiet"/>,
-/// which kinds of setting changed (<see cref="SyncedWatch.KindOf"/>), on a pool thread, so the app can read the files there
-/// and apply them on the UI thread. Darg's own saves come through too, which the app takes as nothing to do when what's in
-/// the file is what it already shows. <c>last-open.json</c>, conflicts' <c>.mine</c> copies, git's folder and half-written
-/// files are never reported. A watcher that loses track (its buffer overflowed) reports every kind.</summary>
 public sealed class SyncedWatch : IDisposable
 {
-    /// <summary>How long the folder must be still before a change is reported: a pull writes several files at once.</summary>
     public static TimeSpan Quiet { get; set; } = TimeSpan.FromMilliseconds(400);
 
     readonly IFileWatcher? _watcher;
@@ -219,7 +182,6 @@ public sealed class SyncedWatch : IDisposable
     HashSet<SyncedKind> _pending = [];
     bool _disposed;
 
-    /// <summary>Starts watching <paramref name="folder"/> (made if it isn't there, so a first pull is seen).</summary>
     public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed, IFileWatch watch)
     {
         _changed = changed;
@@ -235,7 +197,6 @@ public sealed class SyncedWatch : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { _watcher?.Dispose(); _watcher = null; }
     }
 
-    /// <summary>Whether the folder is being watched (false when it couldn't be made or watched).</summary>
     public bool Watching => _watcher is not null;
 
     void Saw(string root, string path)
@@ -266,9 +227,6 @@ public sealed class SyncedWatch : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
     }
 
-    /// <summary>What a path in <c>synced/</c> (relative to it, either slash) is, or null for one nothing reads: git's own
-    /// folder, a conflict's <see cref="MineCopy"/>, a file being written (<c>.incoming</c>, <c>.tmp</c>, <c>.lock</c>, <c>~</c>),
-    /// and anything else in there (chats, previews). The <c>flows</c> folder itself counts, for a pull that adds or removes it.</summary>
     public static SyncedKind? KindOf(string relative)
     {
         var parts = relative.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);

@@ -20,14 +20,14 @@ public sealed class DocLinksTests : IDisposable
     [Theory]
     [InlineData("Other.md", "Index.md", "Other.md")]
     [InlineData("./Other.md", "Index.md", "Other.md")]
-    [InlineData("Other", "Index.md", "Other.md")]                 // a doc linked without .md
-    [InlineData("sub/Deep.md#part", "Index.md", "sub/Deep.md")]    // the heading is dropped
+    [InlineData("Other", "Index.md", "Other.md")]
+    [InlineData("sub/Deep.md#part", "Index.md", "sub/Deep.md")]
     [InlineData("My%20Notes.md", "Index.md", "My Notes.md")]
     [InlineData("<My Notes.md>", "Index.md", "My Notes.md")]
     [InlineData("Other.md \"a title\"", "Index.md", "Other.md")]
     [InlineData("../Index.md", "sub/Deep.md", "Index.md")]
-    [InlineData("Other.md", "sub/Deep.md", "sub/Other.md")]       // relative to the doc's own folder
-    [InlineData("/Other.md", "sub/Deep.md", "Other.md")]          // from the root of the docs folder
+    [InlineData("Other.md", "sub/Deep.md", "sub/Other.md")]
+    [InlineData("/Other.md", "sub/Deep.md", "Other.md")]
     [InlineData("sub\\Deep.md", "Index.md", "sub/Deep.md")]
     [InlineData("SUB/deep.MD", "Index.md", "sub/Deep.md")]
     public void Markdown_links_open_docs(string link, string from, string doc) =>
@@ -35,12 +35,12 @@ public sealed class DocLinksTests : IDisposable
 
     [Theory]
     [InlineData("wiki:Other", "Index.md", "Other.md")]
-    [InlineData("wiki:Other", "sub/Deep.md", "sub/Other.md")]      // the nearest of two with the name
+    [InlineData("wiki:Other", "sub/Deep.md", "sub/Other.md")]
     [InlineData("wiki:Other.md", "Index.md", "Other.md")]
     [InlineData("wiki:Deep#part", "Index.md", "sub/Deep.md")]
     [InlineData("wiki:Deep#^block", "Index.md", "sub/Deep.md")]
     [InlineData("wiki:sub/Deep", "Index.md", "sub/Deep.md")]
-    [InlineData("wiki:b/Plan", "Index.md", "a/b/Plan.md")]         // a partial path, as Obsidian takes it
+    [InlineData("wiki:b/Plan", "Index.md", "a/b/Plan.md")]
     [InlineData("wiki:v1.2", "Index.md", "v1.2.md")]
     [InlineData("wiki: My Notes ", "Index.md", "My Notes.md")]
     public void Wikilinks_open_docs(string link, string from, string doc) =>
@@ -84,7 +84,6 @@ public sealed class DocLinksTests : IDisposable
         Assert.Equal(new DocLink.Doc("sub/Deep.md"), Go("sub/Deep.md", from: null));
 }
 
-/// <summary>Links that leave the docs folder: into another repo, or elsewhere in the Obsidian vault it's in.</summary>
 public sealed class CrossFolderDocLinksTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("wb-crosslinks").FullName;
@@ -133,7 +132,7 @@ public sealed class CrossFolderDocLinksTests : IDisposable
     {
         var readme = Path.Combine(_repo, "README.md").Replace('\\', '/');
         Assert.Equal(At("repo", "docs", "Setup.md"), Go("docs/Setup.md", readme));
-        Assert.Equal(new DocLink.Doc("sub/Deep.md"), Go("../vault/Code/Proj/sub/Deep.md", readme)); // back into the folder
+        Assert.Equal(new DocLink.Doc("sub/Deep.md"), Go("../vault/Code/Proj/sub/Deep.md", readme));
         Assert.IsType<DocLink.Missing>(Go("docs/Nope.md", readme));
     }
 
@@ -147,7 +146,7 @@ public sealed class CrossFolderDocLinksTests : IDisposable
 
     [Fact]
     public void A_wikilink_out_of_the_folder_takes_the_nearest_of_two() =>
-        Assert.Equal(At("vault", "Code", "Other", "Plan.md"), Go("wiki:Plan")); // Code/Other is nearer Code/Proj than Research
+        Assert.Equal(At("vault", "Code", "Other", "Plan.md"), Go("wiki:Plan"));
 
     [Fact]
     public void A_doc_in_the_folder_still_wins() =>
@@ -158,7 +157,7 @@ public sealed class CrossFolderDocLinksTests : IDisposable
         Assert.Equal(new DocLink.External(Path.GetFullPath(Path.Combine(_vault, "img", "shot.png"))), Go("wiki:shot.png"));
 
     [Theory]
-    [InlineData("wiki:Gone")]       // only in .trash, which Obsidian doesn't link to
+    [InlineData("wiki:Gone")]
     [InlineData("wiki:Nowhere")]
     public void A_wikilink_to_nothing_in_the_vault_says_why(string link) =>
         Assert.IsType<DocLink.Missing>(Go(link));

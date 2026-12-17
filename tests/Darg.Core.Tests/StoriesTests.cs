@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>Wrapping a done column up into stories (WOR-0074): which cards go, and what the agent is told.</summary>
 public sealed class StoriesTests
 {
     static Card C(int n, string title, string type = "Task") =>
@@ -39,7 +38,7 @@ public sealed class StoriesTests
         var p = Stories.Prompt("Darg", "C:/b/Main", Done, [C(1, "Logo"), C(2, "Themes")], [C(9, "Look and feel", "Story")], ["WOR-0005"],
             "D:/vault/Code/Darg/Stories", "C:/r/reports", ["D:/repo"], CommitRule.Never, CommitRule.Commit);
         Assert.Contains("WOR-0001 Logo; WOR-0002 Themes", p);
-        Assert.Contains("WOR-0009 Look and feel", p);         // an existing story a card can join
+        Assert.Contains("WOR-0009 Look and feel", p);
         Assert.Contains("AskUserQuestion before changing anything", p);
         Assert.Contains("D:/vault/Code/Darg/Stories/<story name>.md", p);
         Assert.Contains("- **Type:** Story", p);

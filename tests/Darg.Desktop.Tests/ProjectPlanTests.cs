@@ -4,10 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0179: whole-project plans. A project plan lists features; each feature with a plan shows under it in the
-/// tree (by its parent, or by the project's link to it), with its cards' progress rolled up into the project's. Ticking
-/// features and pressing Draft starts a planner on each, the new plan's parent set to the project plan and the feature
-/// linked to it.</summary>
 public class ProjectPlanTests
 {
     static string ProjectPlan() => """
@@ -58,7 +54,6 @@ public class ProjectPlanTests
         var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
         var projFile = Path.Combine(design, "proj.md");
         File.WriteAllText(projFile, ProjectPlan().ReplaceLineEndings("\n"));
-        // Phone has no parent: the project's link puts it under; Themes isn't linked: its parent does
         File.WriteAllText(Path.Combine(design, "phone.md"), Feature("Phone", "", $"### {remote.Id}: Remote\nr\n\n### {pairing.Id}: Pairing\np\n"));
         File.WriteAllText(Path.Combine(design, "themes.md"), Feature("Themes", "parent: proj",
             $"### {picker.Id}: Picker\np\n\n### Dark mode\nA proposed card.\n"));
@@ -66,7 +61,6 @@ public class ProjectPlanTests
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
 
-        // the tree: the project with both features under it, its progress theirs added up
         await app.Until(() => d.Tree.Count == 1 && d.Tree[0].Children.Count == 2, "the project plan with its two features under it");
         var proj = d.Tree[0];
         Assert.Equal("Proj", proj.Title);
@@ -75,7 +69,6 @@ public class ProjectPlanTests
         Assert.Equal("0/2", proj.Children[1].Progress);
         Assert.Equal("1/4", proj.Progress);
 
-        // the page: each feature with its plan's state and progress, the ones without a plan ticked to draft
         var page = d.Page!;
         Assert.Equal(projFile, page.File);
         Assert.Contains("2 of 4 features planned", page.Summary);
@@ -94,7 +87,6 @@ public class ProjectPlanTests
         await DargApp.Settle(150);
         app.Shot("project-plan");
 
-        // Voice unticked; with a question open the first press only says so
         page.Features[3].Ticked = false;
         Assert.Equal("Draft 1 feature plan", page.MakeFeaturesText);
         page.MakeFeaturesCommand.Execute(null);
@@ -102,13 +94,12 @@ public class ProjectPlanTests
         Assert.Contains("still open", d.Status);
         Assert.DoesNotContain(app.Prompts(), p => p.Contains("Search: find any card"));
 
-        // the second press starts the planner on Search, under Proj, and links the feature to the file named for it
         page.MakeFeaturesCommand.Execute(null);
         var file = Path.Combine(design, "search.md");
         var planner = app.Agents.PlannerFor(file);
         Assert.NotNull(planner);
         Assert.Equal(AgentPurposes.Plan, planner.Purpose);
-        Assert.False(d.IsDrafting);   // the page stays on the project
+        Assert.False(d.IsDrafting);
         var text = File.ReadAllText(projFile);
         Assert.Contains("- [Search](search.md): find any card FAKE_PLAN", text);
         Assert.Contains("- Voice: talk to Fettle.", text);
@@ -120,19 +111,17 @@ public class ProjectPlanTests
         Assert.Contains("one of the Features of the project plan " + projFile, prompt);
         Assert.DoesNotContain(app.Prompts(), p => p.Contains("Voice: talk"));
 
-        // when its turn ends: the new plan's parent is the project plan, and it sits under it in the tree
         await app.Until(() => File.Exists(file) && d.Tree.Count == 1 && d.Tree[0].Children.Count == 3, "the feature plan written and under the project");
         Assert.Equal("proj", PlanDoc.Load(file, DiskFileStore.Instance).Parent);
-        Assert.Equal(file, d.Tree[0].Children[1].Plan.File);   // phone, search, themes: by file name
+        Assert.Equal(file, d.Tree[0].Children[1].Plan.File);
         await app.Until(() => d.Page is { } p && p.File == projFile && p.Features[2].HasPlan, "the project page reading Search's plan");
         Assert.Equal("draft · 0/1 cards done", d.Page!.Features[2].State);
         Assert.True(d.Page.Features[3].Proposed);
-        Assert.False(d.Page.Features[3].Ticked);   // the untick is kept across the reload
+        Assert.False(d.Page.Features[3].Ticked);
         Assert.False(d.Page.CanMakeFeatures);
         await DargApp.Settle(150);
         app.Shot("project-plan-drafted");
 
-        // Fettle and the phone do the same through the API
         var reply = JsonNode.Parse(await app.Api("plan-features", new { project = "proj", plan = "proj", only = "Voice", confirm = "true" }))!;
         var started = Assert.Single(reply["started"]!.AsArray());
         Assert.Equal("Voice", (string?)started!["feature"]);

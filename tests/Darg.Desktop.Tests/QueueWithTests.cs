@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0246: a queue can name a model profile or a flow, which every card it starts is then worked with, in place
-/// of the default agent; set when making the queue or from its lane, and shown on it.</summary>
 public class QueueWithTests
 {
     static bool HooksOff(List<string> args) =>
@@ -35,14 +33,13 @@ public class QueueWithTests
         var card = app.Card("fix the logo aliasing", "To Do");
         await app.Start();
         var claude = new MemoryClaude(app);
-        using var hold = claude.Hold(); // the agent stays at work, so it is still on its card when looked at
+        using var hold = claude.Hold();
         await app.Api("show", new { project = "proj", section = "Board" });
 
-        // an unknown profile is refused, naming the real ones
         var bad = await Assert.ThrowsAnyAsync<Exception>(() => app.Api("queue-new", new { project = "proj", name = "Q", profile = "Nope" }));
         Assert.Contains("Quiet", bad.Message);
         var made = JsonNode.Parse(await app.Api("queue-new", new { project = "proj", name = "Quiet work", profile = "quiet" }))!;
-        Assert.Equal("Quiet", (string)made["profile"]!); // spelt as the file has it
+        Assert.Equal("Quiet", (string)made["profile"]!);
         var lane = app.Project.Queues!.Queues.Single();
         Assert.Equal("Profile Quiet", lane.With);
         Assert.Contains("Profile Quiet", lane.WithChoices);
@@ -64,9 +61,8 @@ public class QueueWithTests
         File.WriteAllText(Path.Combine(FlowStore.Folder(app.Home), "solo.md"), "# Solo\n\nMax rounds: 1\n\n## Builder\nBuild what the task says.\n");
         var card = app.Card("a thing to build", "To Do");
         await app.Start();
-        using var hold = new MemoryClaude(app).Hold(); // the stage stays at work, so it is still on its card when looked at
+        using var hold = new MemoryClaude(app).Hold();
         await app.Api("show", new { project = "proj", section = "Board" });
-        // WOR-0253: naming nothing, a new queue runs Full sweep (a starter flow, written beside the others); flow none is the plain agent
         await app.Api("queue-new", new { project = "proj", name = "Flowing" });
         var q = app.Project.Queues!.All.Single();
         Assert.Equal(FlowStore.FullSweepName, q.Flow);
@@ -77,7 +73,6 @@ public class QueueWithTests
         Assert.Equal(QueueWith.Default, app.Project.Queues.Queues.Single(r => r.Name == "Plain").With);
         await app.Api("queue-delete", new { project = "proj", queue = "Plain" });
 
-        // set from the lane's box, kept in queues.json, and not both at once
         app.Project.Queues.Queues.Single().With = "Flow Solo";
         Assert.Equal("Solo", q.Flow);
         Assert.Equal("Solo", (string?)JsonNode.Parse(await app.Api("queues", new { project = "proj" }))!.AsArray().Single()!["flow"]);
@@ -88,7 +83,7 @@ public class QueueWithTests
         var stage = app.Agents.ForCard(card.Id)!;
         Assert.NotNull(stage.Flow);
         Assert.Contains("Builder", stage.Name);
-        Assert.Equal(Darg.Desktop.ViewModels.Section.Board, app.Main.Selected.Section); // a queue never takes the screen to Agents
+        Assert.Equal(Darg.Desktop.ViewModels.Section.Board, app.Main.Selected.Section);
         Assert.Equal("", app.Crashes());
     }
 }

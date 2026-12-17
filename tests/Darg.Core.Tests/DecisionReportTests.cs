@@ -4,7 +4,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0092: a card landing in Needs Attention gets a decision report.</summary>
 public class DecisionReportTests
 {
     static readonly Card C = new("WOR-0200", "Do the thing", "For Human Attention", "", "Task", [], "WOR-0200 - Do the thing.md", "Make it do the thing.");
@@ -34,7 +33,7 @@ public class DecisionReportTests
         Assert.Contains("unchecked", DecisionReport.Section(text, "Checked"));
         var decision = text.IndexOf("## Decision", StringComparison.Ordinal);
         Assert.True(decision > text.IndexOf("## Checked", StringComparison.Ordinal));
-        Assert.DoesNotContain("\n## ", text[(decision + 5)..]); // Decision is the last section
+        Assert.DoesNotContain("\n## ", text[(decision + 5)..]);
         Assert.Contains("- [ ] Approve", text);
         Assert.Contains("- [ ] Send back", text);
     }
@@ -67,7 +66,6 @@ public class DecisionReportTests
             Assert.NotNull(file);
             Assert.EndsWith("20261117-1100-WOR-0200-qa.md", file);
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
-            // landing again straight away makes no second one
             Assert.Null(DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now.AddSeconds(30), TimeSpan.FromMinutes(2)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
 
@@ -92,7 +90,6 @@ public class DecisionReportTests
             File.WriteAllText(card, CardText);
             var reports = Path.Combine(dir, "reports");
             var enteredQa = new DateTime(2026, 11, 17, 11, 0, 0);
-            // into QA: a QA report; again straight away: none
             Assert.NotNull(DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", enteredQa, TimeSpan.FromMinutes(2)));
             var qa = ReportStore.List(reports, DiskFileStore.Instance).Single();
             File.WriteAllText(qa.File, File.ReadAllText(qa.File).Replace("## Changed\n\n", "## Changed\n\nEdited X.\n\n").Replace("\r\n", "\n"));
@@ -100,8 +97,8 @@ public class DecisionReportTests
             var done = enteredQa.AddMinutes(30);
             var archived = DecisionReport.Archive(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C.Id);
             Assert.Single(archived);
-            Assert.Empty(ReportStore.List(reports, DiskFileStore.Instance));                         // gone from the list...
-            Assert.True(File.Exists(Path.Combine(reports, "archive", "20261117-1100-WOR-0200-qa.md"))); // ...but kept
+            Assert.Empty(ReportStore.List(reports, DiskFileStore.Instance));
+            Assert.True(File.Exists(Path.Combine(reports, "archive", "20261117-1100-WOR-0200-qa.md")));
             Assert.Equal("approved", ReportStore.Parse(File.ReadAllText(archived[0].File), archived[0].File, DiskFileStore.Instance).Decision);
 
             var file = DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", done, archived, TimeSpan.FromMinutes(10));
@@ -112,7 +109,6 @@ public class DecisionReportTests
             Assert.False(r.Read);
             Assert.Contains("Edited X.", DecisionReport.Section(File.ReadAllText(file!), "Done"));
             Assert.Contains("Make it do the thing.", DecisionReport.Section(File.ReadAllText(file!), "Asked"));
-            // an agent's (or an earlier) done report since the QA one means no second
             Assert.Null(DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", done.AddMinutes(5), archived, TimeSpan.FromMinutes(10)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
         }
@@ -135,7 +131,6 @@ public class DecisionReportTests
             Assert.Equal((1, 1), (archived, written));
             Assert.Equal(ReportKind.Finished, ReportStore.List(reports, DiskFileStore.Instance).Single().Kind);
             Assert.Equal((0, 0), DecisionReport.CleanUp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, [(C, card)], _ => "", now.AddMinutes(1)));
-            // a done card that never had a QA report is left alone
             var other = new Card("WOR-0999", "Old", "Done", "", "Task", [], "x.md", "");
             Assert.Equal((0, 0), DecisionReport.CleanUp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, [(other, card)], _ => "", now));
         }
@@ -160,7 +155,6 @@ public class DecisionReportTests
             Assert.Null(DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now, [], TimeSpan.FromMinutes(10)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
 
-            // Approve in Reports settles by the old path after the card's move already archived it
             var qa = DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now.AddHours(1), TimeSpan.FromMinutes(2))!;
             DecisionReport.Archive(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C.Id);
             DecisionReport.Settle(qa, DecisionReport.Approved, "ok");
@@ -178,8 +172,6 @@ public class DecisionReportTests
         foreach (var c in "<>&|\"") Assert.DoesNotContain(c, rules);
     }
 
-    /// <summary>WOR-0298: a stub done report lists and links the docs the card's commits added or changed, and a card
-    /// whose commits touch no docs gets the report it always did.</summary>
     [Fact]
     public void A_done_report_links_the_docs_the_cards_commits_wrote()
     {
@@ -198,7 +190,7 @@ public class DecisionReportTests
             File.WriteAllText(Path.Combine(repo, "src", "Code.cs"), "code");
             Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "WOR-0200: measure it");
             File.WriteAllText(Path.Combine(repo, "docs", "design", "plan.md"), "plan, changed");
-            File.Delete(Path.Combine(repo, "docs", "old.md")); // a deleted doc isn't one the card wrote
+            File.Delete(Path.Combine(repo, "docs", "old.md"));
             Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "WOR-0200: more");
             File.WriteAllText(Path.Combine(repo, "src", "Code.cs"), "code 2");
             Git(repo, "add", "-A"); Git(repo, "commit", "-q", "-m", "WOR-0201: code only");
@@ -207,7 +199,6 @@ public class DecisionReportTests
             Assert.Equal(2, commits.Count);
             var docs = DecisionReport.DocsFor(repo, commits, null);
             Assert.Equal(["docs/agent cost.md", "docs/chart.png", "docs/design/plan.md"], docs.Order(StringComparer.Ordinal));
-            // the project's docs folder, full or relative, narrows it; one outside the repo has none
             Assert.Equal(["docs/design/plan.md"], DecisionReport.DocsFor(repo, commits, Path.Combine(repo, "docs", "design")));
             Assert.Equal(["docs/design/plan.md"], DecisionReport.DocsFor(repo, commits, "docs/design"));
             Assert.Empty(DecisionReport.DocsFor(repo, commits, Path.Combine(dir, "vault", "Code")));
@@ -219,12 +210,11 @@ public class DecisionReportTests
             var done = DecisionReport.Section(File.ReadAllText(file!), "Done");
             Assert.Contains("[docs/agent cost.md](docs/agent%20cost.md)", done);
             Assert.Contains("[docs/design/plan.md](docs/design/plan.md)", done);
-            Assert.Contains("`docs/chart.png`", done); // not a markdown file: named, not linked
+            Assert.Contains("`docs/chart.png`", done);
             Assert.DoesNotContain("Code.cs", done);
             Assert.DoesNotContain("old.md", done);
             Assert.Contains("Docs: ", done);
 
-            // a card whose commits wrote no docs: just the commits, as before
             var other = C with { Id = "WOR-0201" };
             var otherFile = DecisionReport.WriteDone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, other, card, repo, new DateTime(2026, 12, 5, 10, 0, 0), [], TimeSpan.FromMinutes(10), Path.Combine(repo, "docs"));
             var otherDone = DecisionReport.Section(File.ReadAllText(otherFile!), "Done");

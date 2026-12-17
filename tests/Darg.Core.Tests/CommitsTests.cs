@@ -23,7 +23,6 @@ public class CommitsTests
         var p = With(("D:/vault", "never"), ("D:/vault/Code/Bench", "push"));
         Assert.Equal(CommitRule.Never, Commits.For(p, "D:/vault/Tatty/tasks"));
         Assert.Equal(CommitRule.Push, Commits.For(p, "D:/vault/Code/Bench/docs"));
-        // a sibling whose name starts the same is not inside
         Assert.Null(Commits.For(p, "D:/vaultish"));
     }
 
@@ -65,10 +64,9 @@ public class CommitsTests
         Assert.Contains("AskUserQuestion", Commits.Describe(CommitRule.Ask, "D:/a"));
         Assert.Contains("never commit or push", Commits.Describe(CommitRule.Never, "D:/a"));
         var lines = Commits.Describe(With(("D:/vault/Code", "push"), ("D:/vault", "never"))).ToList();
-        Assert.StartsWith("In D:/vault,", lines[0]); // the general rule first, the exception after
+        Assert.StartsWith("In D:/vault,", lines[0]);
     }
 
-    // PRO-0003: in project.json a rule names a repo by its folder name, or docs or boards, so it reads the same on every machine
 
     static ProjectConfig Machine(string root, string id = "site") => new()
     {
@@ -85,7 +83,7 @@ public class CommitsTests
         p.Commits = new() { ["Site"] = "ask", ["workspace"] = "push", ["docs"] = "commit", ["boards"] = "never", ["Workspace/public"] = "never" };
         Assert.Equal(CommitRule.Ask, Commits.For(p, "D:/A/code/Site/src"));
         Assert.Equal(CommitRule.Push, Commits.For(p, "D:/A/web/Workspace"));
-        Assert.Equal(CommitRule.Commit, Commits.For(p, @"D:\A\web\Workspace\docs\design")); // docs is deeper than its repo
+        Assert.Equal(CommitRule.Commit, Commits.For(p, @"D:\A\web\Workspace\docs\design"));
         Assert.Equal(CommitRule.Never, Commits.For(p, "D:/A/vault/tasks/Main"));
         Assert.Equal(CommitRule.Never, Commits.For(p, "D:/A/web/Workspace/public/img"));
         Assert.Null(Commits.For(p, "D:/A/code"));
@@ -109,7 +107,6 @@ public class CommitsTests
             ["E:/Elsewhere"] = "push",
         }, file);
         Assert.Equal(["E:/Elsewhere"], Commits.Unmatched(p));
-        // full paths still work before the split
         Assert.Equal(CommitRule.Push, Commits.For(p, "D:/A/web/Workspace/src"));
     }
 
@@ -121,7 +118,7 @@ public class CommitsTests
         p.Commits = new() { ["Site"] = "push", ["Gone"] = "ask", ["docs"] = "commit" };
         Assert.Equal(["Gone", "docs"], Commits.Unmatched(p));
         Assert.Single(Commits.Describe(p));
-        Assert.Equal(p.Commits, Commits.ForFile(p)); // kept, never dropped
+        Assert.Equal(p.Commits, Commits.ForFile(p));
     }
 
     [Fact]
@@ -138,7 +135,6 @@ public class CommitsTests
         var dir = Path.Combine(Path.GetTempPath(), "darg-commits-" + Guid.NewGuid().ToString("N"));
         try
         {
-            // the first machine: today's full-path keys, split out into project.json by a save
             var a = Machine(Path.Combine(dir, "pc"));
             var elsewhere = Path.Combine(dir, "pc", "elsewhere");
             a.Commits = new()
@@ -152,7 +148,6 @@ public class CommitsTests
             var read = ProjectFile.Read(fileA).File!;
             Assert.Equal(["Site", "Workspace", "docs", "boards", "Workspace/public", elsewhere], read.Commits.Keys);
 
-            // the second machine: the same repos laid out elsewhere, and only paths in its instance.json
             var mac = Path.Combine(dir, "mac");
             var b = new ProjectConfig
             {
@@ -175,8 +170,8 @@ public class CommitsTests
             Assert.Equal(CommitRule.Never, Commits.For(loaded, Path.Combine(b.Repos[1], "public", "img")));
             Assert.Equal(CommitRule.Commit, Commits.For(loaded, Path.Combine(b.Docs, "design")));
             Assert.Equal(CommitRule.Never, Commits.For(loaded, Path.Combine(b.Boards, "Main")));
-            Assert.Null(Commits.For(loaded, a.Repos[0])); // the first machine's paths mean nothing here
-            Assert.Equal([elsewhere], Commits.Unmatched(loaded)); // the one key no folder held, kept and listed
+            Assert.Null(Commits.For(loaded, a.Repos[0]));
+            Assert.Equal([elsewhere], Commits.Unmatched(loaded));
             Assert.Contains(Commits.Describe(loaded), l => l.StartsWith($"In {b.Repos[0].Replace('\\', '/')}, ask"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }

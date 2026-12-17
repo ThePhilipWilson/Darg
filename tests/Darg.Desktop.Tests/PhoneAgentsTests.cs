@@ -6,11 +6,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0005: the phone watches an agent and nudges it through the Darg API: the agents list, the transcript a
-/// page at a time from where it last read, and a message sent mid-turn.</summary>
 public class PhoneAgentsTests
 {
-    /// <summary>The app's API as the phone calls it, counting the transcript entries each answer carries.</summary>
     sealed class Phone
     {
         public readonly List<int> EntriesPerCall = [];
@@ -27,7 +24,6 @@ public class PhoneAgentsTests
         }
     }
 
-    /// <summary>Wait until the agent is idle and its transcript has had nothing new for 1.5 s.</summary>
     internal static async Task Quiet(DargApp app, AgentViewModel agent)
     {
         var (seen, at) = (-1, DateTime.UtcNow);
@@ -42,7 +38,7 @@ public class PhoneAgentsTests
     public async Task An_agent_is_watched_from_where_it_was_read_and_nudged_mid_turn()
     {
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns(); // at work until the nudge is in, then the turns end
+        using var turns = app.HoldTurns();
         {
             await app.Start();
             var phone = new Phone();
@@ -50,7 +46,6 @@ public class PhoneAgentsTests
             var agent = app.Agents.Agents.Single();
             await app.Until(() => agent.State == AgentState.Working && agent.Items.OfType<ToolItem>().Count() >= 2, "the agent to be at work");
 
-            // the list shows it at work with what it's doing
             var listed = Assert.Single(RemoteAgent.List(await phone.Call("agents", new { project = "proj" })));
             Assert.Equal(agent.Id, listed.Id);
             Assert.True(listed.Working);
@@ -64,13 +59,11 @@ public class PhoneAgentsTests
             Assert.Contains(feed.Entries, e => e.Kind == "tool" && e.Tool == "Read");
             Assert.Equal(Enumerable.Range(0, feed.Entries.Count), feed.Entries.Select(e => e.Index));
 
-            // plain say is refused mid-turn (Fettle waits); the phone's nudge goes in
             await Assert.ThrowsAsync<ApiError>(() => phone.Call("say", new { id = agent.Id, text = "too soon" }));
             await feed.Send("use the teal logo");
             await app.Until(() => app.Prompts().Contains("use the teal logo"), "the nudge to reach the agent");
             turns.Release();
 
-            // the fake works on the nudge in a second turn overlapping the first: wait until it's idle and nothing more comes
             await Quiet(app, agent);
             var before = feed.Entries.Count;
             await feed.Refresh();
@@ -79,11 +72,9 @@ public class PhoneAgentsTests
             Assert.Contains(feed.Entries, e => e.Kind == "user" && e.Text == "use the teal logo");
             Assert.All(feed.Entries, e => Assert.True(e.Settled, $"entry {e.Index} ({e.Kind}) unsettled after the turn"));
             Assert.Equal("idle", feed.Status);
-            // the second read carried only what changed since the first, not the whole transcript again
             Assert.True(phone.EntriesPerCall[^1] < feed.Entries.Count, $"the last read carried {phone.EntriesPerCall[^1]} of {feed.Entries.Count} entries");
             Assert.True(feed.Entries.Count > before);
 
-            // nothing new: an empty read
             await feed.Refresh();
             Assert.Equal(0, phone.EntriesPerCall[^1]);
             app.Shot("after-nudge");
@@ -110,7 +101,6 @@ public class PhoneAgentsTests
         Assert.Equal("Read", (string)step["tool"]!);
         Assert.True((bool)step["done"]!);
 
-        // past the end: nothing, still saying how many there are; last n still works as before
         var past = JsonNode.Parse(await app.Api("agent", new { id = agent.Id, since = total + 5 }))!;
         Assert.Empty(past["items"]!.AsArray());
         Assert.Equal(total, (int)past["next"]!);

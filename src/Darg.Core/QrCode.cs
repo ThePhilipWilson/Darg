@@ -2,11 +2,6 @@ using System.Text;
 
 namespace Darg.Core.Remote;
 
-/// <summary>A QR code for a line of text (AND-0002: the phone pairing QR), made here rather than with a package:
-/// byte mode, error correction level M, the smallest version (1 to 40) that holds it, and the mask with the lowest
-/// penalty (runs, 2x2 blocks and dark balance; the finder-lookalike rule is left out, which only ever costs a
-/// slightly worse mask). Follows the algorithm of Project Nayuki's QR Code generator (MIT).
-/// <see cref="Modules"/>[y, x] is true for a dark module; draw it with a quiet zone of 4 modules around.</summary>
 public sealed class QrCode
 {
     public int Version { get; }
@@ -58,13 +53,12 @@ public sealed class QrCode
             ApplyMask(m); DrawFormatBits(m);
             var p = Penalty();
             if (p < bestPenalty) { best = m; bestPenalty = p; }
-            ApplyMask(m); // masking twice undoes it
+            ApplyMask(m);
         }
         Mask = best;
         ApplyMask(best); DrawFormatBits(best);
     }
 
-    /// <summary>The modules as SVG path data, one unit per module, offset by the quiet zone: "M5,4h1v1h-1z...".</summary>
     public string PathData(int border = 4)
     {
         var sb = new StringBuilder();
@@ -101,7 +95,7 @@ public sealed class QrCode
                     for (var dy = -2; dy <= 2; dy++)
                         for (var dx = -2; dx <= 2; dx++)
                             Set(pos[i] + dx, pos[j] + dy, Math.Max(Math.Abs(dx), Math.Abs(dy)) != 1);
-        DrawFormatBits(0); // reserves the area; the real bits are drawn once the mask is picked
+        DrawFormatBits(0);
         if (Version >= 7)
         {
             var rem = Version;
@@ -149,7 +143,7 @@ public sealed class QrCode
         for (var i = 9; i < 15; i++) Set(14 - i, 8, Bit(i));
         for (var i = 0; i < 8; i++) Set(Size - 1 - i, 8, Bit(i));
         for (var i = 8; i < 15; i++) Set(8, Size - 15 + i, Bit(i));
-        Set(8, Size - 8, true); // the dark module
+        Set(8, Size - 8, true);
     }
 
     byte[] AddEccAndInterleave(byte[] data)
@@ -262,7 +256,7 @@ public sealed class QrCode
     int Penalty()
     {
         var p = 0;
-        for (var line = 0; line < 2; line++) // rows, then columns: runs of five or more alike
+        for (var line = 0; line < 2; line++)
             for (var a = 0; a < Size; a++)
             {
                 var run = 1;
@@ -273,7 +267,7 @@ public sealed class QrCode
                     else run = 1;
                 }
             }
-        for (var y = 0; y < Size - 1; y++) // 2x2 blocks alike
+        for (var y = 0; y < Size - 1; y++)
             for (var x = 0; x < Size - 1; x++)
             {
                 var c = Modules[y, x];
@@ -282,7 +276,7 @@ public sealed class QrCode
         var dark = 0;
         foreach (var m in Modules) if (m) dark++;
         var total = Size * Size;
-        p += Math.Max(0, (Math.Abs(dark * 20 - total * 10) + total - 1) / total - 1) * 10; // dark share off 50%, per 5%
+        p += Math.Max(0, (Math.Abs(dark * 20 - total * 10) + total - 1) / total - 1) * 10;
         return p;
     }
 }

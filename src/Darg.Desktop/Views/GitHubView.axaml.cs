@@ -8,7 +8,6 @@ public partial class GitHubView : UserControl
 {
     public GitHubView() => InitializeComponent();
 
-    /// <summary>A link in a description or comment opens in the browser.</summary>
     void OnMarkdownLoaded(object? sender, RoutedEventArgs e)
     {
         if (sender is not MarkdownView md) return;

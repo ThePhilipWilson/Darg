@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0265: a board whose cards are all done can be archived; the names are kept per project beside the shown
-/// boards, and archived boards are left out of the tabs and of Haiku's story placing.</summary>
 public sealed class ArchivedBoardsTests
 {
     readonly MemoryFileStore _files = new();
@@ -27,12 +25,12 @@ public sealed class ArchivedBoardsTests
     public void A_board_is_finished_once_every_card_is_in_its_done_column_or_Completed()
     {
         var art = Board("Art");
-        Assert.True(ArchivedBoards.Finished(BoardStore.Load(_files, art))); // empty: nothing left to do
+        Assert.True(ArchivedBoards.Finished(BoardStore.Load(_files, art)));
 
         var a = BoardStore.Create(_files, art, "paint the sky");
         var b = BoardStore.Create(_files, art, "paint the sea");
         var c = BoardStore.Create(_files, art, "paint the hills");
-        BoardStore.Move(_files, art, b.Id, "c2"); // In Progress
+        BoardStore.Move(_files, art, b.Id, "c2");
         Assert.Equal(3, ArchivedBoards.OpenCards(BoardStore.Load(_files, art)));
 
         BoardStore.MoveToDone(_files, art, a.Id);

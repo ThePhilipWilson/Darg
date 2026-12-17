@@ -4,26 +4,16 @@ using System.Text;
 
 namespace Darg.Core.Platform;
 
-/// <summary>How loaded the machine is, as words for stalls.log (WOR-0301): the commit charge and free memory
-/// (GetPerformanceInfo), pages read in from disk per second (hard faults: a trimmed or paged-out process waits on
-/// those), and per physical disk its queue now and how busy it was (PDH counters, sampled twice
-/// <see cref="Span"/> apart). Read from the stall watchdog's thread at a second into a stall, so a stall with no
-/// stack still says whether memory or the drive was the bottleneck. Windows only; elsewhere null.</summary>
 public static class MachineLoad
 {
-    /// <summary>Between the two PDH samples, which rates (busy, page reads) are taken over.</summary>
     public static TimeSpan Span { get; set; } = TimeSpan.FromMilliseconds(100);
 
     static readonly object Lock = new();
     static IntPtr _query, _queue, _idle, _pageReads;
     static bool _failed;
 
-    /// <summary>A disk busier than this (percent) has the processes doing the most I/O named under the machine line (WOR-0363).</summary>
     public const double BusyAbove = 90;
 
-    /// <summary>"commit 91%, 1.2 GB RAM free, 340 page reads/s, disk 0 C: queue 0 busy 3%, 1 D: queue 14 busy 100%"; null when nothing could be read.
-    /// When a disk is over <see cref="BusyAbove"/> busy, a second line follows naming the processes doing the most
-    /// I/O (<see cref="ProcessIo"/>, WOR-0363): "disk I/O over 0.3 s: MsMpEng (4120) read 210 MB/s, write 0.1 MB/s, 900 hard faults/s; …".</summary>
     public static string? Read()
     {
         if (!OperatingSystem.IsWindows()) return null;
@@ -43,8 +33,6 @@ public static class MachineLoad
         return parts.Count == 0 ? null : WithIo(string.Join(", ", parts), busiest, ProcessIo.Busiest);
     }
 
-    /// <summary>The machine line, and under it the busiest processes' I/O (<paramref name="io"/>, read only then)
-    /// when the busiest disk is over <see cref="BusyAbove"/>.</summary>
     public static string WithIo(string machine, double busiestDisk, Func<string?> io)
     {
         if (busiestDisk <= BusyAbove) return machine;
@@ -108,7 +96,7 @@ public static class MachineLoad
             for (var n = 0; n < count; n++)
             {
                 var item = Marshal.PtrToStructure<CounterItem>(buffer + n * itemSize);
-                if (item.Status is 0 or 1) list.Add((Marshal.PtrToStringUni(item.Name) ?? "", item.Value)); // PDH_CSTATUS_VALID_DATA, NEW_DATA
+                if (item.Status is 0 or 1) list.Add((Marshal.PtrToStringUni(item.Name) ?? "", item.Value));
             }
         }
         finally { Marshal.FreeHGlobal(buffer); }

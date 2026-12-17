@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0156: the ticket quality star beside a card's id.</summary>
 public class TicketQualityTests
 {
     const string Words = "When the board opens it should remember which columns were folded last time, so I don't have to fold " +
@@ -75,10 +74,9 @@ public class TicketQualityTests
     public void Where_and_done_when_sections_after_the_description_count_but_the_work_s_own_sections_do_not()
     {
         var improved = Parse(Words + "\n\n## Where\n\n- `src/Darg.Core/Board.cs`\n\n## Done when\n\n- it stays folded");
-        Assert.Equal(Words, improved.Description); // the description itself stops at the first heading
+        Assert.Equal(Words, improved.Description);
         Assert.Equal(3, improved.Quality.Stars);
 
-        // How to check, QA notes and a decision say what was done, not what the ticket asks
         var worked = Parse(Words + "\n\n## How to check\n\nOpen `src/Darg.Core/Board.cs`.\n\nDone when: never.\n\n" +
                            "## QA notes\n\n- [ ] checked\n\n## Decision answered 2026-11-18\n\n**Expected:** x");
         Assert.Equal(1, worked.Quality.Stars);
@@ -86,7 +84,7 @@ public class TicketQualityTests
 
     const string Full = Words + "\n\n**Where:** the Board section.\n\n**Done when:** folded columns stay folded after a restart.";
 
-    [Fact] // WOR-0460
+    [Fact]
     public void A_card_with_no_tag_rates_below_green_however_well_it_is_written()
     {
         var untagged = Parse(Full) with { Labels = [] };
@@ -95,12 +93,12 @@ public class TicketQualityTests
         Assert.True(s.Amber);
         Assert.Equal([TicketQuality.Tagged], s.Missing);
         Assert.Contains("label", s.Tip);
-        Assert.True(Parse(Full).Quality.Green); // the same card with its tag
-        Assert.False((Parse(Full) with { Labels = ["", " "] }).Quality.Green); // blank labels are no tag
-        Assert.Equal(1, (Parse(Words) with { Labels = [] }).Quality.Stars); // a thin card keeps its own score
+        Assert.True(Parse(Full).Quality.Green);
+        Assert.False((Parse(Full) with { Labels = ["", " "] }).Quality.Green);
+        Assert.Equal(1, (Parse(Words) with { Labels = [] }).Quality.Stars);
     }
 
-    [Fact] // WOR-0460
+    [Fact]
     public void A_card_left_on_the_default_board_rates_below_green_and_says_why()
     {
         var card = Parse(Full);
@@ -113,7 +111,7 @@ public class TicketQualityTests
         Assert.Equal(2, both.Stars);
     }
 
-    [Fact] // WOR-0460
+    [Fact]
     public void Improve_asks_for_a_tag_and_says_when_the_card_is_on_the_default_board()
     {
         var card = Parse(Full) with { Labels = [] };
@@ -130,7 +128,7 @@ public class TicketQualityTests
     {
         var before = Parse(Words);
         var after = Parse(Words + "\n\n## Done when\n\n- it stays folded");
-        Assert.False(before.SameAs(after)); // so the board rebuilds the tile and its star moves
+        Assert.False(before.SameAs(after));
         Assert.True(after.SameAs(Parse(Words + "\n\n## Done when\n\n- it stays folded")));
     }
 
@@ -166,7 +164,7 @@ public class TicketQualityTests
 
     static double Ratio(string a, string b) { var (x, y) = (Lum(a), Lum(b)); return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05); }
 
-    [Fact] // WOR-0181: the 0 star is black on the light themes and still 3:1 on every surface it sits on
+    [Fact]
     public void The_zero_star_is_black_and_visible_in_every_theme()
     {
         Assert.Equal("#000000", Themes.Light.Colours["Zero"]);
@@ -176,8 +174,6 @@ public class TicketQualityTests
                 Assert.True(Ratio(t.Colours["Zero"], t.Colours[surface]) >= 3, $"{t.Name}: Zero on {surface}");
     }
 
-    /// <summary>WOR-0254: new-card's floor. A one-liner is refused naming all three; amber passes; a description's own
-    /// sections count as the board counts them once written, and a How to check section doesn't.</summary>
     [Fact]
     public void New_card_refuses_a_description_under_amber_and_says_what_is_missing()
     {
@@ -194,7 +190,6 @@ public class TicketQualityTests
         Assert.DoesNotContain("where it lives", refused);
         Assert.Null(TicketQuality.Refusal(where + "\n**Done when:** a file with a row per card is saved."));
 
-        // sections in the description: ## Done when counts, ## How to check is the work's and doesn't
         Assert.Null(TicketQuality.Refusal("## Where\nThe board's menu.\n\n## Done when\n- It saves."));
         Assert.NotNull(TicketQuality.Refusal("## Where\nThe board's menu.\n\n## How to check\n- **Done when:** it saves."));
         Assert.Equal(3, TicketQuality.ScoreDescription(

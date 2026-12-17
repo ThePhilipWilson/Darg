@@ -8,7 +8,6 @@ public partial class PluginView : UserControl
 {
     public PluginView() => InitializeComponent();
 
-    // the page takes the theme's colours when it loads, so a theme switch reloads it
     void ThemeChanged() { if (DataContext is PluginSection { HasPage: true } s) s.Reload(); }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

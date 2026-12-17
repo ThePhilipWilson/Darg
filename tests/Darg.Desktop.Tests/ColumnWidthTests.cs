@@ -10,8 +10,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0257: a column's right edge drags it wider or narrower, kept for that list, and its cards show more
-/// (the description's first lines) or less (no labels, icon buttons) to suit.</summary>
 public class ColumnWidthTests
 {
     static Point Middle(Visual v, Visual top) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), top)!.Value;
@@ -60,7 +58,6 @@ public class ColumnWidthTests
         Assert.True(Labels().IsEffectivelyVisible);
         Assert.Equal("▶ Work on", WorkOn().Content);
 
-        // wider: the tile shows the description's first lines and how long it has sat there
         Drag(app, Grip(app, Todo()), 200);
         await DargApp.Settle(100);
         Assert.Equal(ColumnWidths.Default + 200, Todo().Width, 1);
@@ -69,10 +66,9 @@ public class ColumnWidthTests
         Assert.Equal(ColumnWidths.Default + 200, ColumnWidths.Load("proj", DiskFileStore.Instance, instanceFolder: app.Home)[Todo().Key], 1);
         Assert.Equal(TileDetail.Full, Card().Detail);
         Assert.True(Excerpt().IsEffectivelyVisible);
-        Assert.Equal(ColumnWidths.Default, other.Width); // only the one dragged
+        Assert.Equal(ColumnWidths.Default, other.Width);
         app.Shot("wide");
 
-        // narrow as it goes: compact, no labels, Work on an icon
         Drag(app, Grip(app, Todo()), -600);
         await DargApp.Settle(100);
         Assert.Equal(ColumnWidths.Min, Todo().Width);
@@ -83,7 +79,6 @@ public class ColumnWidthTests
         Assert.True(Tile(app, made.Id).Bounds.Width < ColumnWidths.CompactBelow);
         app.Shot("narrow");
 
-        // kept when the app opens again
         await app.Reopen();
         await app.Api("show", new { project = "proj", section = "Board" });
         await DargApp.Settle(300);
@@ -91,7 +86,6 @@ public class ColumnWidthTests
         Assert.Equal(ColumnWidths.Min, Todo().Width);
         Assert.Equal(TileDetail.Compact, Card().Detail);
 
-        // split by state, the sub-columns set its width: no edge to drag
         board.ActiveSplit = true;
         await DargApp.Settle(100);
         Assert.False(Grip(app, Todo()).IsEffectivelyVisible);
@@ -99,7 +93,6 @@ public class ColumnWidthTests
         await DargApp.Settle(100);
         Assert.Equal(ColumnWidths.Min, Todo().Width);
 
-        // a double-click on the edge puts it back (the headless pointer never counts a second click, so its command)
         Todo().ResetWidthCommand.Execute(null);
         await DargApp.Settle(100);
         Assert.Equal(ColumnWidths.Default, Todo().Width);

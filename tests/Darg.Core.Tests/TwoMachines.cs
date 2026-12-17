@@ -4,11 +4,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>Two machines syncing one project's <c>.darg</c> through a bare remote, for the sync tests (AUT-0003 and the
-/// auto-sync cards after it): <see cref="Pc"/> is this machine (a repo of its own, or a test's existing one, such as the
-/// integration tests' app's), <see cref="Mac"/> a second clone that plays the other machine. Each one's <c>.darg</c> is a
-/// worktree on the orphan <c>darg</c> branch, as the .darg-on-its-own-branch feature makes it, and both are already in
-/// step when made. Shared by the unit and integration tests.</summary>
 public sealed class TwoMachines : IDisposable
 {
     public const string Branch = "darg";
@@ -17,15 +12,10 @@ public sealed class TwoMachines : IDisposable
     readonly string _dir;
     readonly bool _ownDir;
 
-    /// <summary>The bare remote both push to.</summary>
     public string Remote { get; }
     public Side Pc { get; }
     public Side Mac { get; }
 
-    /// <param name="dir">A folder for the remote and the Mac's clone (and the PC's repo when <paramref name="pcRepo"/> is null);
-    /// a temp folder deleted on Dispose when null.</param>
-    /// <param name="pcRepo">An existing repo to be the PC (its plain <c>.darg</c>, if any, is moved onto the branch); null
-    /// makes one, as a copy of <see cref="Template"/>.</param>
     public TwoMachines(string? dir = null, string? pcRepo = null) : this(dir, pcRepo, copy: pcRepo is null) { }
 
     TwoMachines(string? dir, string? pcRepo, bool copy)
@@ -40,10 +30,6 @@ public sealed class TwoMachines : IDisposable
         else Build(pcRepo is null);
     }
 
-    /// <summary>A PC repo of its own, the remote and the Mac, made with git once per test process (WOR-0356): about 20 git
-    /// calls, two pushes and a clone, which was half a sync test's time and far more on a machine loaded with other
-    /// suites. Each <c>new TwoMachines()</c> copies it and rewrites the absolute paths git keeps (the remotes' URLs, the
-    /// worktrees' <c>gitdir</c> files), so it starts no git at all. Deleted as the process exits.</summary>
     public static readonly Lazy<string> Template = new(() =>
     {
         var dir = Directory.CreateTempSubdirectory("darg-sync-template-").FullName;
@@ -52,9 +38,6 @@ public sealed class TwoMachines : IDisposable
         return dir;
     }, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>The template's files into <paramref name="to"/>, every text file outside <c>objects</c> naming the
-    /// template's folder (in any spelling git writes: backslashes, forward slashes, a config's doubled backslashes) made
-    /// to name <paramref name="to"/> instead.</summary>
     public static void CopyFrom(string template, string to)
     {
         var slash = template.Replace('\\', '/');
@@ -102,8 +85,6 @@ public sealed class TwoMachines : IDisposable
         Git(mac, "worktree", "add", "-q", Mac.Darg, Branch);
     }
 
-    /// <summary>The PC's <c>.darg</c> onto an orphan <c>darg</c> branch in a worktree, with whatever was in the plain folder
-    /// brought in, committed and pushed.</summary>
     void AttachPc()
     {
         ProjectData.Exclude(Pc.Repo);
@@ -122,15 +103,12 @@ public sealed class TwoMachines : IDisposable
             }
             Directory.Delete(aside, true);
         }
-        if (Pc.Read("tasks/Main/board.json") is null) Pc.Write("tasks/Main/board.json", "{ \"prefix\": \"SYN\" }\n"); // a board brought in stays as it was
+        if (Pc.Read("tasks/Main/board.json") is null) Pc.Write("tasks/Main/board.json", "{ \"prefix\": \"SYN\" }\n");
         Git(Pc.Darg, "add", "-A");
         Git(Pc.Darg, "commit", "-q", "-m", "Darg: brought in this machine's .darg", "-m", SyncRound.Trailer(Pc.Mark));
         Git(Pc.Darg, "push", "-q", "origin", $"{Branch}:{Branch}");
     }
 
-    /// <summary>The settings every machine's repo gets. Written into its config file when it has one of its own (four git
-    /// processes a repo were ~0.4 s idle and seconds on a loaded machine, in every sync integration test, WOR-0360);
-    /// through git otherwise.</summary>
     static void Configure(string repo)
     {
         var config = Path.Combine(repo, ".git", "config");
@@ -145,14 +123,12 @@ public sealed class TwoMachines : IDisposable
         Git(repo, "config", "commit.gpgsign", "false");
     }
 
-    /// <summary>The branch as the remote has it: <c>git show darg:&lt;path&gt;</c>, null when it has no such file.</summary>
     public string? OnRemote(string path)
     {
         var (code, output) = TryGit(Remote, "show", $"{Branch}:{path}");
         return code == 0 ? output : null;
     }
 
-    /// <summary>One machine: its code repo, its <c>.darg</c> worktree, and how it names itself in commits.</summary>
     public sealed class Side(string repo, MachineMark mark)
     {
         public string Repo { get; } = repo;
@@ -172,25 +148,18 @@ public sealed class TwoMachines : IDisposable
 
         public void Delete(string relative) => File.Delete(PathOf(relative));
 
-        /// <summary>A card file's path on a board: <c>tasks/&lt;board&gt;/items/&lt;id&gt; - &lt;title&gt;.md</c>.</summary>
         public static string Card(string id, string title, string board = "Main") => $"tasks/{board}/items/{id} - {title}.md";
 
-        /// <summary>A round as Darg runs it on this machine, against origin. Its fetch and push to the bare remote get two
-        /// minutes: on a machine loaded with other suites a local git call ran past 20 s and the round read as Offline
-        /// (WOR-0338). A remote that is gone (<see cref="Offline"/>) still fails at once.</summary>
         public SyncResult Round(Func<SyncRequest, SyncRequest>? with = null)
         {
             var r = new SyncRequest(Darg, Mark, global::Darg.Core.Git.Adapters.HubClis.Real, Branch, "origin") { NetworkWait = TimeSpan.FromMinutes(2), LockWait = TimeSpan.FromSeconds(60) };
             return SyncRound.Run(with is null ? r : with(r));
         }
 
-        /// <summary>Plain git in this machine's <c>.darg</c>.</summary>
         public string Git(params string[] args) => TwoMachines.Git(Darg, args);
 
-        /// <summary>The newest commit's whole message.</summary>
         public string LastMessage() => Git("log", "-1", "--format=%B").Trim();
 
-        /// <summary>The remote stops answering (its URL points nowhere), until <see cref="Online"/>.</summary>
         public void Offline() => TwoMachines.Git(Repo, "remote", "set-url", "origin", Path.Combine(Path.GetDirectoryName(Repo)!, "gone", "remote.git"));
 
         public void Online(string remote) => TwoMachines.Git(Repo, "remote", "set-url", "origin", remote);

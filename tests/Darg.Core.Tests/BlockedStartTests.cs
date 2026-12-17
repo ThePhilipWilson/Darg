@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0173: the words Darg uses when it holds a blocked card back, and what a card agent is told of its blockers.</summary>
 public sealed class BlockedStartTests
 {
     static Card C(string id, string title = "a card", params string[] blockedBy) =>

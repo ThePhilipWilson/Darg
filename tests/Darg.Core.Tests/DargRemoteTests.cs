@@ -4,20 +4,16 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>DAR-0003: where a repo's darg branch is pushed. gh is tools/perf/fake_gh.py with a file of the repos GitHub
-/// has (FAKE_GH_REPOS); origin is a GitHub URL that git's insteadOf points at a bare repo in the test's folder, as is
-/// the private -darg repo's, so pushes land somewhere a test can look.</summary>
 public sealed class DargRemoteTests : IDisposable
 {
     const string Owner = "example-studio";
     readonly string _dir = Directory.CreateTempSubdirectory("darg-remote-").FullName;
-    // a name of its own per test: visibility reads are kept by owner/name for 10 minutes across the process
     readonly string _name = "Proj" + Guid.NewGuid().ToString("N")[..8];
     readonly string _account = "acct-" + Guid.NewGuid().ToString("N")[..8];
     readonly string _repo, _origin, _dargBare, _repos, _log, _gh;
     readonly GhSim _sim = new();
     IHubCli _cli;
-    bool _process; // the one end-to-end case, through tools/perf/fake_gh.py
+    bool _process;
 
     public DargRemoteTests()
     {
@@ -29,7 +25,6 @@ public sealed class DargRemoteTests : IDisposable
         Git(_dir, "init", "-q", "-b", "main", _repo);
         File.WriteAllText(Path.Combine(_repo, "a.txt"), "code");
         Git(_repo, "add", "."); Git(_repo, "commit", "-q", "-m", "code");
-        // the darg branch, as DargBranch makes it: no code history
         var root = Git(_repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "Darg").Trim();
         Git(_repo, "branch", DargRemote.Branch, root);
         _repos = Path.Combine(_dir, "repos.json");
@@ -40,7 +35,6 @@ public sealed class DargRemoteTests : IDisposable
 
     string Origin(bool ssh) => ssh ? $"git@github.com-thephilipwilson:{Owner}/{_name}.git" : $"https://github.com/{Owner}/{_name}.git";
 
-    /// <summary>origin at the GitHub URL, with git sent to the bare repos for it and for the -darg URL made from it.</summary>
     void SetOrigin(string url)
     {
         Git(_repo, "remote", "add", "origin", url);
@@ -56,7 +50,6 @@ public sealed class DargRemoteTests : IDisposable
         File.WriteAllText(_repos, o.ToJsonString());
     }
 
-    /// <summary>The repos GitHub has now, as {name: {visibility, token}}.</summary>
     JsonObject GitHubNow()
     {
         if (_process) return JsonNode.Parse(File.ReadAllText(_repos))!.AsObject();
@@ -73,7 +66,6 @@ public sealed class DargRemoteTests : IDisposable
         return new NoOp();
     }
 
-    /// <summary>The end-to-end case: the real adapter running tools/perf/fake_gh.py.</summary>
     void GhThroughProcess()
     {
         _process = true;
@@ -119,30 +111,25 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Contains($"Made the private {Owner}/{_name}-darg", target.Note);
         var made = GitHubNow()[$"{Owner}/{_name}-darg"]!;
         Assert.Equal("PRIVATE", (string?)made["visibility"]);
-        Assert.Equal($"fake-token-{_account}", (string?)made["token"]); // made as the project's account
-        // in origin's form: the SSH host alias, or HTTPS, carries over
+        Assert.Equal($"fake-token-{_account}", (string?)made["token"]);
         Assert.Equal(ssh ? $"git@github.com-thephilipwilson:{Owner}/{_name}-darg.git" : $"https://github.com/{Owner}/{_name}-darg.git",
             Git(_repo, "config", "--get", "remote.darg.url").Trim());
 
         var pushed = DargRemote.Push(_repo, _account, _cli, target);
         Assert.True(pushed.Done, pushed.Note);
         Assert.Equal(DargTip, Tip(_dargBare));
-        Assert.Null(Tip(_origin)); // never the public one
+        Assert.Null(Tip(_origin));
 
-        // the next rounds, before and after the 10 minutes are up, use the remote it made
         foreach (var later in new[] { t0.AddMinutes(1), t0.AddMinutes(11) })
         {
             var again = DargRemote.For(_repo, _account, now: later, cli: _cli);
             Assert.Equal((DargRemote.Name, ""), (again.Remote, again.Note));
-            // WOR-0374: its URL as git itself would use it, insteadOf applied, read with the remotes in one git call
             Assert.Equal(Git(_repo, "remote", "get-url", DargRemote.Name).Trim(), again.Url);
         }
         Assert.Single(GhCalls(), c => c.Contains("\"create\""));
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"switch\""));
     }
 
-    /// <summary>The one case that runs the real adapter against tools/perf/fake_gh.py: a public repo's private darg repo made
-    /// and pushed to, with the file of repos GitHub has and gh's log read back.</summary>
     [Fact]
     public void End_to_end_through_fake_gh_py_a_public_repo_gets_its_private_darg_repo()
     {
@@ -160,7 +147,6 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Single(GhCalls(), c => c.Contains("\"create\""));
     }
 
-    /// <summary>DAR-0006: the first Sync now's confirm says what would be made and added, and asking makes and adds nothing.</summary>
     [Theory]
     [InlineData(false, "Makes the private")]
     [InlineData(true, "Adds the private")]
@@ -237,11 +223,9 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Null(Tip(_dargBare));
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
 
-        // the person's "this repo is private" tick sends it to origin
         Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true, cli: _cli).Remote);
     }
 
-    /// <summary>WOR-0338: a gh failing once (a loaded machine) is tried again, so the round still pushes.</summary>
     [Fact]
     public void A_visibility_read_that_fails_once_is_tried_again()
     {
@@ -250,12 +234,10 @@ public sealed class DargRemoteTests : IDisposable
         GitHubHas((_name, "ERROR_ONCE"));
 
         var target = DargRemote.For(_repo, _account, cli: _cli);
-        Assert.True(target.Remote == "origin", target.Note); // the note says why when it isn't
+        Assert.True(target.Remote == "origin", target.Note);
         Assert.Equal(2, GhCalls().Count(c => c.Contains("\"view\"") && c.Contains($"{Owner}/{_name}\"")));
     }
 
-    /// <summary>WOR-0382: a gh that died before it ran (0xC0000142 on a loaded machine) is no answer, so it is run again
-    /// and doesn't use up the tries a failing gh gets: three deaths, then the scripted failure, still reach origin.</summary>
     [Fact]
     public void A_gh_that_dies_before_it_runs_is_run_again_without_using_a_try()
     {
@@ -268,7 +250,6 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Equal(0, _sim.Dies);
     }
 
-    /// <summary>WOR-0382: a <c>gh auth token</c> that died before it ran isn't read as no login.</summary>
     [Fact]
     public void A_token_read_whose_gh_died_is_run_again()
     {
@@ -281,19 +262,16 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Equal(0, _sim.TokenDies);
     }
 
-    /// <summary>WOR-0382: which gh results are no answer at all.</summary>
     [Theory]
-    [InlineData(-1073741502, "", true)]   // 0xC0000142, said nothing
+    [InlineData(-1073741502, "", true)]
     [InlineData(-1, "timed out", true)]
-    [InlineData(1, "", false)]            // gh's own failure
+    [InlineData(1, "", false)]
     [InlineData(1, "HTTP 502: Bad Gateway", false)]
     [InlineData(-1073741502, "HTTP 502", false)]
     [InlineData(0, "PRIVATE", false)]
     public void What_counts_as_gh_never_answering(int code, string output, bool never) =>
         Assert.Equal(never, GitHub.NeverAnswered((code, output)));
 
-    /// <summary>WOR-0338: a visibility gh couldn't read isn't kept for the 10 minutes a read is, so the next round reads
-    /// it again rather than committing here only until they are up.</summary>
     [Fact]
     public void A_visibility_that_couldnt_be_read_is_read_again_by_the_next_round()
     {
@@ -307,8 +285,6 @@ public sealed class DargRemoteTests : IDisposable
         Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(1), cli: _cli).Remote);
     }
 
-    /// <summary>WOR-0338: a <c>gh auth token</c> that found no login isn't kept either: once gh has the login, the next
-    /// round reads the visibility.</summary>
     [Fact]
     public void No_login_is_looked_for_again_by_the_next_round()
     {
@@ -338,19 +314,16 @@ public sealed class DargRemoteTests : IDisposable
         var first = DargTip;
         Assert.Equal(first, Tip(_origin));
 
-        // made public on GitHub; a new commit on the darg branch
         GitHubHas((_name, "PUBLIC"));
         Git(_repo, "branch", "-f", DargRemote.Branch, Git(_repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-p", first, "-m", "more").Trim());
 
-        // within the 10 minutes the last read stands
         Assert.Equal("origin", DargRemote.For(_repo, _account, now: t0.AddMinutes(5), cli: _cli).Remote);
 
-        // past them it is read again: no push, and it says what to do
         var pushed = DargRemote.Push(_repo, _account, now: t0.AddMinutes(11), cli: _cli);
         Assert.False(pushed.Done);
         Assert.Contains($"{Owner}/{_name} is public now and its darg branch is on origin", pushed.Note);
         Assert.Contains("delete origin's darg branch", pushed.Note);
-        Assert.Equal(first, Tip(_origin)); // origin keeps only what it had
+        Assert.Equal(first, Tip(_origin));
         Assert.Null(Tip(_dargBare));
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
         Assert.Equal(2, GhCalls().Count(c => c.Contains("\"view\"") && c.Contains($"{Owner}/{_name}\"")));
@@ -374,7 +347,6 @@ public sealed class DargRemoteTests : IDisposable
     [InlineData("ssh://git@github.com/Owner/Repo.git", "ssh://git@github.com/Owner/Repo-darg.git")]
     public void The_darg_url_keeps_origins_form(string origin, string darg) => Assert.Equal(darg, DargRemote.UrlFor(origin));
 
-    /// <summary>A gh that runs tools/perf/fake_gh.py.</summary>
     static string MakeGh(string dir)
     {
         var python = Environment.GetEnvironmentVariable("DARG_TEST_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3");

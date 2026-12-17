@@ -12,7 +12,6 @@ public sealed class ChatTitleTests
     [InlineData("hi", "Chat")]
     public void Guesses_from_the_words(string message, string title) => Assert.Equal(title, ChatTitle.Guess(message));
 
-    /// <summary>Real Haiku call. DARG_LIVE=1 to run it.</summary>
     [Fact]
     public async Task A_model_names_a_chat()
     {

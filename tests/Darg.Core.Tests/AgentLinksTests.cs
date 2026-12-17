@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0287: [id](agent:id) links to an agent.</summary>
 public class AgentLinksTests
 {
     [Theory]

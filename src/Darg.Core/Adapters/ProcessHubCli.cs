@@ -3,11 +3,8 @@ using System.Text;
 
 namespace Darg.Core.Git.Adapters;
 
-/// <summary>The real <see cref="IHubCli"/>: starts the program. <c>gh</c> is replaced by <c>GH_PATH</c> when that is set
-/// (the integration tests' fake program), or by the path this adapter was made with, given <c>env</c> too.</summary>
 public sealed class ProcessHubCli : IHubCli
 {
-    /// <summary>The one the app uses.</summary>
     public static readonly ProcessHubCli Real = new();
 
     readonly string? _gh;
@@ -15,8 +12,6 @@ public sealed class ProcessHubCli : IHubCli
 
     public ProcessHubCli() : this(null, null) { }
 
-    /// <param name="ghPath">Run this in place of <c>gh</c>.</param>
-    /// <param name="env">Given to every <c>gh</c> call it makes.</param>
     public ProcessHubCli(string? ghPath, IReadOnlyDictionary<string, string>? env)
     {
         _gh = ghPath;
@@ -43,7 +38,7 @@ public sealed class ProcessHubCli : IHubCli
         try
         {
             using var p = Process.Start(psi)!;
-            var (output, err) = Pipes.ReadBoth(p, call.Exe); // WOR-0331: on threads of their own, not the pool's
+            var (output, err) = Pipes.ReadBoth(p, call.Exe);
             if (!p.WaitForExit(call.Limit)) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } return (-1, "timed out"); }
             return (p.ExitCode, p.ExitCode == 0 ? output.Result : err.Result + output.Result);
         }
@@ -51,7 +46,6 @@ public sealed class ProcessHubCli : IHubCli
     }
 }
 
-/// <summary>The real gh seam, for the composition root and the defaults of what takes one (WOR-0508): no feature names the adapter.</summary>
 public static class HubClis
 {
     public static readonly IHubCli Real = ProcessHubCli.Real;

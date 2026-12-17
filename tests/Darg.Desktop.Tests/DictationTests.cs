@@ -7,9 +7,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>Voice in (WOR-0118): the real Dictation code, the real Whisper model, a wave file standing in for the
-/// microphone (`app.Audio`). The model is the one the app downloads to %APPDATA%/Darg/models; without it
-/// these tests can't run, and say so.</summary>
 public class DictationTests : IDisposable
 {
     public void Dispose()
@@ -18,8 +15,6 @@ public class DictationTests : IDisposable
         Dictation.QuietWarning = TimeSpan.FromSeconds(6);
     }
 
-    /// <summary>Plays the first <paramref name="seconds"/> of the fixture (16 kHz 16-bit mono) in 100 ms chunks, as
-    /// the microphone would, only faster; then stays open and quiet.</summary>
     sealed class WaveSource(double seconds, bool silent = false) : ISampleSource
     {
         public event Action<float[]>? Samples;
@@ -72,7 +67,6 @@ public class DictationTests : IDisposable
         var (mic, box) = Fettle(app);
         var source = new WaveSource(7);
         app.Audio.Source = source;
-        // the model "takes" 2 s to load, the warning waits 1.5 s: it must count from when the mic opens
         Dictation.QuietWarning = TimeSpan.FromSeconds(1.5);
         app.Audio.OpenDelay = TimeSpan.FromSeconds(2);
 
@@ -100,7 +94,7 @@ public class DictationTests : IDisposable
         Click(mic);
         await app.Until(() => LogOf(app).Contains("Listening:"), "dictation listening", 90);
         await source.Played.Task;
-        Click(mic); // stop: flushes whatever was being heard, which is nothing
+        Click(mic);
         await DargApp.Settle(1500);
 
         Assert.Equal("", box.Text ?? "");
@@ -116,7 +110,6 @@ public class DictationTests : IDisposable
         app.Main.Mascot.Open = true;
         await DargApp.Settle();
         var (mic, box) = Fettle(app);
-        // 4.4 s: the voice runs from 1.2 s to 5.4 s, so this ends in the middle of the sentence, no pause after it
         var source = new WaveSource(4.4);
         app.Audio.Source = source;
 
@@ -124,7 +117,7 @@ public class DictationTests : IDisposable
         await app.Until(() => LogOf(app).Contains("Listening:"), "dictation listening", 90);
         await source.Played.Task;
         await DargApp.Settle(300);
-        Assert.Equal("", box.Text ?? ""); // no pause yet, so nothing has been cut
+        Assert.Equal("", box.Text ?? "");
         Click(mic);
         await app.Until(() => (box.Text ?? "").Length > 0, "the unfinished phrase typed on stop", 30);
 

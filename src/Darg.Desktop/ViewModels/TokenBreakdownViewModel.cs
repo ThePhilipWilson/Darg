@@ -7,14 +7,9 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>What the usage bar opens when clicked (WOR-0249): where Darg's agents' tokens went in the 5-hour window (or
-/// today, or the week), by project, agent, queue, card, kind and model, heaviest first, from the token ledger
-/// (<see cref="TokenLedger"/>). Read off the UI thread each time it opens or the period changes.</summary>
 public partial class TokenBreakdownViewModel : ObservableObject
 {
-    /// <summary>A share bar's full width, in pixels.</summary>
     public const double BarWidth = 90;
-    /// <summary>Rows a group shows before "Show all".</summary>
     public const int Top = 5;
 
     readonly TokenLedger _ledger;
@@ -40,20 +35,14 @@ public partial class TokenBreakdownViewModel : ObservableObject
     partial void OnPeriodChanged(TokenPeriod value) => Load();
 
     public ObservableCollection<TokenGroupViewModel> Groups { get; } = [];
-    /// <summary>"4.1M tokens in 87 turns since 14:00, $6.20 at API prices."</summary>
     [ObservableProperty] public partial string Summary { get; set; } = "";
     [ObservableProperty] public partial bool Loading { get; set; }
     [ObservableProperty] public partial bool Empty { get; set; }
 
-    /// <summary>Open an agent (project id, agent id, its kind: <c>fettle</c> for a Fettle chat), set by the window: false
-    /// when it isn't listed any more (a card agent goes once its task is over).</summary>
     public Func<string, string, string?, bool>? OpenAgent { get; set; }
-    /// <summary>Open a card's panel by id, set by the window.</summary>
     public Func<string, bool>? OpenCard { get; set; }
-    /// <summary>The breakdown is done with: the flyout closes.</summary>
     public event Action? Opened;
 
-    /// <summary>Reads the ledger again for the period showing (off the UI thread); a later call wins over one still reading.</summary>
     [RelayCommand]
     public void Load()
     {
@@ -68,7 +57,7 @@ public partial class TokenBreakdownViewModel : ObservableObject
             return (entries, groups: TokenBreakdown.Groupings.Select(by => (by, rows: TokenBreakdown.Group(entries, by))).ToList());
         }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
         {
-            if (read != _reads) return; // a newer read is on its way
+            if (read != _reads) return;
             Loading = false;
             if (!t.IsCompletedSuccessfully) { Summary = "Couldn't read the token ledger."; return; }
             Show(t.Result.entries, t.Result.groups, since, now);
@@ -86,7 +75,7 @@ public partial class TokenBreakdownViewModel : ObservableObject
             ? $"No agent turns since {when}."
             : $"{TokenBreakdown.Count(tokens)} tokens in {entries.Count} turn{(entries.Count == 1 ? "" : "s")} since {when}, {Money(cost)} at API prices.";
         var shown = groups
-            .Where(g => g.rows.Count > 0 && !(g.rows.Count == 1 && g.rows[0].Key.Length == 0)) // a group that's all "none" says nothing
+            .Where(g => g.rows.Count > 0 && !(g.rows.Count == 1 && g.rows[0].Key.Length == 0))
             .Select(g => new TokenGroupViewModel(Title(g.by), g.by, g.rows.Select(r => new TokenRowViewModel(r, g.by, this)).ToList()))
             .ToList();
         Groups.Clear();
@@ -127,7 +116,6 @@ public sealed record TokenPeriod(string Key, string Label)
     public override string ToString() => Label;
 }
 
-/// <summary>One way of grouping: its heaviest rows, the rest behind Show all.</summary>
 public partial class TokenGroupViewModel : ObservableObject
 {
     readonly List<TokenRowViewModel> _all;
@@ -156,7 +144,6 @@ public partial class TokenGroupViewModel : ObservableObject
     }
 }
 
-/// <summary>A row: what it is, its share as a bar and a percent, and its tokens and turns.</summary>
 public partial class TokenRowViewModel(TokenRow row, string by, TokenBreakdownViewModel owner) : ObservableObject
 {
     public TokenRow Row { get; } = row;
@@ -169,9 +156,7 @@ public partial class TokenRowViewModel(TokenRow row, string by, TokenBreakdownVi
     public string Amount => $"{TokenBreakdown.Count(Row.Tokens)} · {Row.Turns} turn{(Row.Turns == 1 ? "" : "s")}";
     public string Tip => $"{Row.Tokens:N0} tokens in {Row.Turns} turn{(Row.Turns == 1 ? "" : "s")}, {TokenBreakdownViewModel.Money(Row.Cost)} at API prices"
         + (CanOpen ? (By == TokenBreakdown.ByCard ? ". Click to open the card." : ". Click to open the agent.") : "");
-    /// <summary>An agent or a card opens on a click; a project, queue, kind or model has nothing of its own to open.</summary>
     public bool CanOpen => Row.Key.Length > 0 && By is TokenBreakdown.ByAgent or TokenBreakdown.ByCard;
-    /// <summary>Clicked, but what it names couldn't be opened: why, shown beside it.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasGone))] public partial string Gone { get; set; } = "";
     public bool HasGone => Gone.Length > 0;
 

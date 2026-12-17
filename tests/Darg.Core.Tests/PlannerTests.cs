@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0176: the planner's prompt, the file it's given, and holding it to one part when asked to change one.</summary>
 public class PlannerTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-planner-" + Guid.NewGuid().ToString("N")[..8], "design");
@@ -19,7 +18,6 @@ public class PlannerTests : IDisposable
         Assert.Equal(Path.Combine(_dir, "plan.md"), Planner.FileFor(_dir, "!!!", DiskFileStore.Instance));
         File.WriteAllText(Path.Combine(_dir, "android-app.md"), "# Android");
         Assert.Equal(Path.Combine(_dir, "android-app-2.md"), Planner.FileFor(_dir, "Android app: again", DiskFileStore.Instance));
-        // a planner still drafting android-app-2.md holds the name though the file isn't there yet
         Assert.Equal(Path.Combine(_dir, "android-app-3.md"), Planner.FileFor(_dir, "Android app", DiskFileStore.Instance, [Path.Combine(_dir, "android-app-2.md")]));
     }
 
@@ -53,14 +51,11 @@ public class PlannerTests : IDisposable
         Assert.Contains("Darg starts a planner on each and links its plan here", project);
         Assert.DoesNotContain("one of the Features of the project plan", project);
 
-        // WOR-0179: a feature of a project plan reads that plan first and keeps to its frame
         var feature = Planner.Prompt("Proj", "Search: find cards", PlanKind.Feature, file, null, null, [], null, parent: "darg");
         Assert.Contains("parent: darg", feature);
         Assert.Contains("one of the Features of the project plan " + Path.Combine(Path.GetDirectoryName(file)!, "darg.md") + ": read it first", feature);
     }
 
-    /// <summary>The shape the prompt shows is what the Design page reads: a question with a recommended option, and a
-    /// card that scores 3 of 3, so a planner copying it can't drift from the parser.</summary>
     [Fact]
     public void The_shape_in_the_prompt_parses_as_a_plan_whose_card_scores_three()
     {
@@ -129,7 +124,6 @@ public class PlannerTests : IDisposable
     {
         var file = Path.Combine(_dir, "phone.md");
         var before = Before.ReplaceLineEndings("\r\n");
-        // it changed Goals as asked, but also tidied the Design, dropped the answer and renamed the plan
         var after = before.Replace("- Answer agents.", "- Answer agents from the sofa.\r\n- Never miss a decision.")
             .Replace("A thin client.", "A thick client.").Replace("**Answer:** This (Philip, 2026-11-21)\r\n", "").Replace("# Phone", "# Phone app");
         File.WriteAllText(file, after);
@@ -161,14 +155,11 @@ public class PlannerTests : IDisposable
         File.WriteAllText(other, Before);
         using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
 
-        // the planner, asked about Goals, changes Goals and tidies the Design too
         File.WriteAllText(file, File.ReadAllText(file).Replace("- Answer agents.", "- Answer agents from the sofa.").Replace("A thin client.", "A thick client."));
-        // meanwhile, on the page and through the API: an answer changed, the plan agreed, a card's id written, a part added
         Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", new DateTime(2026, 11, 22), DiskFileStore.Instance));
         Assert.True(PlanStore.SetProperty(file, "status", "agreed", DiskFileStore.Instance));
         Assert.True(PlanStore.SetCardId(file, "First", "AND-0009", DiskFileStore.Instance));
         Assert.True(PlanStore.SetSection(file, "Not doing", "- Tablets.", DiskFileStore.Instance));
-        // a write to another plan is nothing to this one
         Assert.True(PlanStore.SetSection(other, "Design", "Elsewhere.", DiskFileStore.Instance));
 
         var put = hold.Finish();
@@ -204,20 +195,17 @@ public class PlannerTests : IDisposable
     public void Rebase_takes_the_parts_a_write_changed_and_keeps_the_rest()
     {
         var before = Before.ReplaceLineEndings("\n");
-        var pre = before.Replace("A thin client.", "A thick client.");   // the planner's change was already on disk
+        var pre = before.Replace("A thin client.", "A thick client.");
         var post = pre.Replace("## Questions", "## Not doing\n- Tablets.\n\n## Questions").Replace("### First", "### AND-0001: First");
         var rebased = Planner.Rebase(before, pre, post);
         Assert.Equal(before.Replace("## Questions", "## Not doing\n- Tablets.\n\n## Questions").Replace("### First", "### AND-0001: First"), rebased);
         Assert.Equal(before, Planner.Rebase(before, pre, pre));
-        // a part the write dropped goes
         Assert.DoesNotContain("## Design", Planner.Rebase(before, before, before.Replace("## Design\nA thin client.\n\n", "")));
     }
 
     [Fact]
     public void A_planners_change_in_a_part_the_page_also_writes_still_goes_back()
     {
-        // QA round 2: the planner, held to Goals, rewords one question; the person answers another meanwhile. The part
-        // was taken whole from the page's write, so the rewording stood and the status didn't name Questions.
         var file = Path.Combine(_dir, "phone.md");
         var two = Before.Replace("## Design", "### Second?\n- **Yes** (recommended): y.\n- **No**: n.\n\n## Design");
         File.WriteAllText(file, two);
@@ -240,7 +228,6 @@ public class PlannerTests : IDisposable
     [Fact]
     public void A_question_the_planner_adds_after_the_last_one_goes_back_when_the_page_answers_it()
     {
-        // WOR-0191: the answer line and the planner's lines went in at the same spot, so the page's write took both
         var file = Path.Combine(_dir, "phone.md");
         File.WriteAllText(file, Qs);
         using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
@@ -288,19 +275,17 @@ public class PlannerTests : IDisposable
     [Fact]
     public void Merge3_applies_the_writes_lines_to_mine_and_the_writes_win_where_both_changed()
     {
-        const string pre = "a\nB\nc\nd\ne\nF\ng";    // the planner had changed b and f
-        const string mine = "a\nb\nc\nd\ne\nf\ng";   // as it was before the planner
-        Assert.Equal(mine + "\nh", Planner.Merge3(pre, mine, pre + "\nh"));                                    // a line added at the end
-        Assert.Equal("x\n" + mine, Planner.Merge3(pre, mine, "x\n" + pre));                                    // and at the start
-        Assert.Equal("a\nb\nc\nD\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\nD\ne\nF\ng"));                 // a line between the planner's
-        Assert.Equal("a\nb\nc\nd\nd2\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\nd\nd2\ne\nF\ng"));         // a line put in between
-        Assert.Equal("a\nb\nc\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\ne\nF\ng"));                       // a line the write took out
-        Assert.Equal("a\nB!\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB!\nc\nd\ne\nF\ng"));               // the same line: the write's stands
-        // right beside a line the planner changed: the write's line stands and the planner's still goes (WOR-0191)
+        const string pre = "a\nB\nc\nd\ne\nF\ng";
+        const string mine = "a\nb\nc\nd\ne\nf\ng";
+        Assert.Equal(mine + "\nh", Planner.Merge3(pre, mine, pre + "\nh"));
+        Assert.Equal("x\n" + mine, Planner.Merge3(pre, mine, "x\n" + pre));
+        Assert.Equal("a\nb\nc\nD\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\nD\ne\nF\ng"));
+        Assert.Equal("a\nb\nc\nd\nd2\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\nd\nd2\ne\nF\ng"));
+        Assert.Equal("a\nb\nc\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\ne\nF\ng"));
+        Assert.Equal("a\nB!\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB!\nc\nd\ne\nF\ng"));
         Assert.Equal("a\nb\nC\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nC\nd\ne\nF\ng"));
         Assert.Equal(mine, Planner.Merge3(pre, mine, pre));
         Assert.Equal("z", Planner.Merge3(mine, mine, "z"));
-        // the planner rewrote the file with LF where the plan had CRLF: lines still match, and the result keeps CRLF
         Assert.Equal("a\r\nb\r\nc\r\nD\r\ne\r\nf\r\ng", Planner.Merge3(pre, mine.Replace("\n", "\r\n"), "a\nB\nc\nD\ne\nF\ng"));
     }
 

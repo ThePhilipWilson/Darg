@@ -2,10 +2,8 @@ using Darg.Core.Platform.Adapters;
 
 namespace Darg.Core.Tests;
 
-/// <summary>One set of cases for every <see cref="IEnvironment"/>, so the fake can't drift from the real one (WOR-0498).</summary>
 public abstract class EnvironmentContract
 {
-    /// <summary>A fresh environment in which <paramref name="name"/> is set to <paramref name="value"/> (null: not set).</summary>
     protected abstract IEnvironment Make(string name, string? value);
 
     const string Var = "ENV_CONTRACT_TEST_VAR";

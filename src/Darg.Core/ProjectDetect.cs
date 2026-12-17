@@ -4,29 +4,15 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Projects;
 
-/// <summary>What <see cref="ProjectDetect.FromFolder"/> worked out: the project, a line per finding, and, when the folder's
-/// project.json names a project already here, that project (<see cref="Existing"/>, also <see cref="Project"/>), to select
-/// rather than add.</summary>
 public sealed record DetectedProject(ProjectConfig Project, List<string> Found, ProjectConfig? Existing = null)
 {
     public void Deconstruct(out ProjectConfig project, out List<string> found) { project = Project; found = Found; }
 }
 
-/// <summary>A project made from a folder someone already has: what's there decides the settings, and
-/// each finding is said in a line so Setup can show what was worked out.</summary>
 public static class ProjectDetect
 {
     static readonly string[] Palette = ["#e0a84a", "#6aa5e8", "#a784e0", "#5fbf7f", "#e06464", "#e07ab8", "#4fc1c1", "#c9c9c9"];
 
-    /// <param name="root">The project's root folder.</param>
-    /// <param name="others">The instance's other projects (their docs folders show where the vault is).</param>
-    /// <param name="ghAccounts">The gh accounts logged in on this machine.</param>
-    /// <param name="dataFolder">Where Darg keeps a new project's board and notes if the folder has none.</param>
-    /// <remarks>A folder whose repo has a <c>.darg/project.json</c> (PRO-0006) is that project: its id, name, colour,
-    /// commands, commit rules, preview, account and features come from the file, and only paths are worked out here (the
-    /// file's repos matched by folder name, else remote; any not found listed as missing). If one of
-    /// <paramref name="others"/> already has its id, that project is the answer (<see cref="DetectedProject.Existing"/>)
-    /// and nothing is made. A folder with no file, or one that won't read, is worked out as before.</remarks>
     public static DetectedProject FromFolder(string root, IReadOnlyList<ProjectConfig> others,
         IReadOnlyList<string> ghAccounts, string dataFolder, IHubCli hub)
     {
@@ -59,7 +45,6 @@ public static class ProjectDetect
         }
         else
         {
-            // repos: the folder itself, and git repos one level down (a studio folder holding several)
             if (Repo.IsGit(root)) p.Repos.Add(Fwd(root));
             foreach (var d in SafeDirs(root))
                 if (Repo.IsGit(d)) p.Repos.Add(Fwd(d));
@@ -71,12 +56,10 @@ public static class ProjectDetect
             });
         }
 
-        // boards: a folder of Tatty-style boards (subfolders with board.json) within two levels
         var boards = FindBoards(root);
         if (boards is not null) { p.Boards = Fwd(boards); found.Add($"Boards found: {p.Boards}"); }
         else if (p.Repos.Count > 0)
         {
-            // Darg's own working files go in .darg in the first repo, ignored by git (WOR-0144)
             var repo = Path.GetFullPath(p.Repos[0]);
             var isNew = !Directory.Exists(Path.Combine(repo, ProjectData.FolderName));
             var tasks = Path.Combine(repo, ProjectData.FolderName, "tasks");
@@ -93,7 +76,6 @@ public static class ProjectDetect
             found.Add($"No boards in the folder: made an empty one (Main, {Prefix(name)}-) in Darg's own data, not in your repo.");
         }
 
-        // docs: a docs folder in the repo wins (WOR-0144); else the vault's Code/<name> beside the other projects' docs
         var vaultCode = others.Select(o => o.Docs).OfType<string>().Select(d => Path.GetDirectoryName(Path.GetFullPath(d)))
             .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(Directory.Exists);
         var inVault = vaultCode is null ? null : SafeDirs(vaultCode).FirstOrDefault(d =>
@@ -106,9 +88,8 @@ public static class ProjectDetect
         else if (inVault is not null) { p.Docs = Fwd(inVault); found.Add($"Docs in the vault: {p.Docs}"); }
         else found.Add("No docs folder found; set one if the project has docs.");
 
-        if (file is not null) return new(p, found); // the account and commands are the file's
+        if (file is not null) return new(p, found);
 
-        // GitHub account: the repo's owner, when gh is logged in as them
         foreach (var r in p.Repos)
             if (GitHub.RepoOf(r, hub) is { } gh && ghAccounts.FirstOrDefault(a => a.Equals(gh.Owner, StringComparison.OrdinalIgnoreCase)) is { } acct)
             { p.GitHub = acct; found.Add($"GitHub as {acct}"); break; }
@@ -117,8 +98,6 @@ public static class ProjectDetect
         return new(p, found);
     }
 
-    /// <summary>The project.json a folder holds: in its own <c>.darg</c> when it is a repo, else in the first repo one level
-    /// down that has one (a studio folder). Holder is that repo; Error says why a file there couldn't be read.</summary>
     public static (ProjectFile? File, string? Holder, string? Error) SharedIn(string root)
     {
         root = Path.GetFullPath(root).TrimEnd('\\', '/');
@@ -131,9 +110,6 @@ public static class ProjectDetect
         return (null, null, null);
     }
 
-    /// <summary>The project's repos on this machine: the file's holder first, then each repo the file lists that is found
-    /// beside it or in the added folder, by folder name, else by remote. Those not found are named, with their remote, so
-    /// they can be cloned; the file keeps them (<see cref="ProjectData.WriteSettings"/> keeps another machine's repos).</summary>
     static void MatchRepos(ProjectConfig p, ProjectFile file, string holder, string root, List<string> found)
     {
         holder = Path.GetFullPath(holder).TrimEnd('\\', '/');
@@ -170,7 +146,6 @@ public static class ProjectDetect
             found.Add($"Not on this machine: {string.Join(", ", missing)}. Clone {(missing.Count == 1 ? "it" : "them")} and add {(missing.Count == 1 ? "its folder" : "their folders")} to Repos.");
     }
 
-    /// <summary>A remote URL reduced so the https, ssh and alias forms of one repo compare equal; null for none.</summary>
     internal static string? RemoteKey(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
@@ -178,15 +153,13 @@ public static class ProjectDetect
         var u = Regex.Replace(url.Trim().Replace('\\', '/').TrimEnd('/'), @"\.git$", "", RegexOptions.IgnoreCase);
         u = Regex.Replace(u, @"^[a-z][a-z0-9+.-]*://", "", RegexOptions.IgnoreCase);
         u = Regex.Replace(u, @"^[^@/]+@", "");
-        u = Regex.Replace(u, @"^([^/:]{2,}):(?!\d+/)", "$1/"); // scp form host:path; a drive letter (one character) stays
+        u = Regex.Replace(u, @"^([^/:]{2,}):(?!\d+/)", "$1/");
         return u.ToLowerInvariant();
     }
 
-    /// <summary>"Darg (id workbench)", from the file, else the project here.</summary>
     static string Said(ProjectFile file, ProjectConfig? here = null) =>
         $"{(file.Name.Length > 0 ? file.Name : here?.Name ?? file.Id)} (id {file.Id})";
 
-    /// <summary>What was taken from project.json, for the Found lines.</summary>
     static string FromFileText(ProjectFile f)
     {
         static string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n} {one}s";
@@ -215,7 +188,6 @@ public static class ProjectDetect
         return null;
     }
 
-    /// <summary>An empty board in Tatty's format.</summary>
     public static void NewBoard(string folder, string prefix)
     {
         if (File.Exists(Path.Combine(folder, "board.json"))) return;
@@ -231,7 +203,6 @@ public static class ProjectDetect
         File.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
-    /// <summary>Darg's own folder in a repo, under its old name too.</summary>
     static bool IsDargFolder(string d) => Path.GetFileName(d) is ".darg" or ".workbench";
 
     static IEnumerable<string> SafeDirs(string d)
@@ -242,7 +213,6 @@ public static class ProjectDetect
 
     static string Fwd(string p) => p.Replace('\\', '/');
 
-    /// <summary>"project-s" or "my_game" as "Project C", "My Game"; a name with capitals stays as it is.</summary>
     public static string Pretty(string folder)
     {
         if (folder.Any(char.IsUpper) && !folder.Contains('_') && !folder.Contains('-')) return folder;
@@ -256,7 +226,6 @@ public static class ProjectDetect
         return s.Length > 0 ? s : "project";
     }
 
-    /// <summary>A card prefix from a name: its capitals (Project C → PS), else its first three letters.</summary>
     public static string Prefix(string name)
     {
         var caps = new string(name.Where(char.IsUpper).ToArray());

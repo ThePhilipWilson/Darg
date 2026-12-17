@@ -77,7 +77,6 @@ public sealed class ProjectDetectTests : IDisposable
         Assert.Equal("beta-2", p.Id);
     }
 
-    /// <summary>A git repo at <paramref name="rel"/>, with an origin when given.</summary>
     string GitRepo(string rel, string? origin = null)
     {
         var root = Dir(rel);
@@ -103,8 +102,6 @@ public sealed class ProjectDetectTests : IDisposable
         }
         """;
 
-    /// <summary>The Darg repo on this machine with the file, Workspace beside it under the same name, Site under another
-    /// name (found by its remote, in ssh form), and Art not here.</summary>
     string SharedRepo()
     {
         var darg = GitRepo("code/Darg", "git@github.com:example-studio/Darg.git");
@@ -131,9 +128,8 @@ public sealed class ProjectDetectTests : IDisposable
         Assert.Equal(new Dictionary<string, string> { ["Darg"] = "push", ["docs"] = "commit" }, p.Commits);
         Assert.Equal(("npm run dev", "web", "http://localhost:5173"), (p.Preview!.Command, p.Preview.Cwd, p.Preview.Url));
         Assert.Equal(["board", "agents"], p.Features);
-        Assert.DoesNotContain(p.Commands, c => c.Command == "git status"); // no detected Git command added to the file's
+        Assert.DoesNotContain(p.Commands, c => c.Command == "git status");
 
-        // paths: the holder first, Workspace by name, Site by its remote; Art missing; Unrelated not taken
         string Fwd(string rel) => Path.Combine(_dir, rel).Replace('\\', '/');
         Assert.Equal([Fwd("code/Darg"), Fwd("code/Workspace"), Fwd("code/site-renamed")], p.Repos);
         Assert.Equal(Path.Combine(darg, ".darg", "tasks").Replace('\\', '/'), p.Boards);
@@ -153,7 +149,6 @@ public sealed class ProjectDetectTests : IDisposable
         var (first, _) = ProjectDetect.FromFolder(darg, [], [], data, Darg.Core.Git.Adapters.HubClis.Real);
         var others = new List<ProjectConfig> { new() { Id = "alpha", Name = "Alpha" }, first };
 
-        // the same folder, or a second clone of the repo elsewhere: same id, so it's the project already here
         var clone = GitRepo("elsewhere/Darg");
         Dir("elsewhere/Darg/.darg");
         File.Copy(Path.Combine(darg, ".darg", "project.json"), Path.Combine(clone, ".darg", "project.json"));
@@ -162,8 +157,8 @@ public sealed class ProjectDetectTests : IDisposable
         Assert.Same(first, again.Existing);
         Assert.Same(first, again.Project);
         Assert.Equal("This folder's .darg/project.json is Darg (id workbench), already a project here: selected it rather than adding it twice.", Assert.Single(again.Found));
-        Assert.False(Directory.Exists(Path.Combine(clone, ".darg", "tasks"))); // no board made for a project not added
-        Assert.Equal("workbench", first.Id); // and never renumbered to workbench-2
+        Assert.False(Directory.Exists(Path.Combine(clone, ".darg", "tasks")));
+        Assert.Equal("workbench", first.Id);
     }
 
     [Fact]

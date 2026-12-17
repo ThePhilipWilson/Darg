@@ -7,8 +7,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The Reports section (WOR-0061): what card agents filed when they finished, newest first, unread ones marked.
-/// Opening one marks it read. Each names its card (Show card) and commits (opened on GitHub when the repo is there).</summary>
 public partial class ReportsViewModel : ObservableObject, IDisposable
 {
     public string Folder { get; }
@@ -24,9 +22,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(EmptyText))] public partial bool HasReports { get; set; }
     public string EmptyText => HasReports ? "Pick a report to read it."
         : "No reports yet. A card agent that is sure its work is done moves the card to done, writes a short report here (what was asked, what it did, its commits) and is forgotten; work that needs you to check it goes to the board's QA column with a short QA report here (marked to check), and its agent stays.";
-    /// <summary>Only the unread ones in the list.</summary>
     [ObservableProperty] public partial bool UnreadOnly { get; set; }
-    /// <summary>The kind filter (WOR-0091): all, finished tasks, investigations or QA reports, each label with its count.</summary>
     public ObservableCollection<string> Kinds { get; } = [AllLabel, FinishedLabel, InvestigationLabel, QaLabel];
     const string AllLabel = "All reports", FinishedLabel = "Finished tasks", InvestigationLabel = "Investigations", QaLabel = "QA reports";
     [ObservableProperty] public partial int KindIndex { get; set; }
@@ -34,19 +30,16 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     ReportKind? KindShown => KindIndex switch { 1 => ReportKind.Finished, 2 => ReportKind.Investigation, 3 => ReportKind.Qa, _ => null };
     [ObservableProperty] public partial string Status { get; set; } = "";
 
-    /// <summary>The story filter (WOR-0113): a story is the board a report's card is on. "All stories", then each with its count.</summary>
     public ObservableCollection<string> Stories { get; } = [AllStories];
     const string AllStories = "All stories";
     List<string> _storyNames = [];
     [ObservableProperty] public partial int StoryIndex { get; set; }
     partial void OnStoryIndexChanged(int value) { if (value >= 0 && !_relabel) Apply(); }
     string? StoryShown => StoryIndex > 0 && StoryIndex <= _storyNames.Count ? _storyNames[StoryIndex - 1] : null;
-    /// <summary>Set by the project: each card's board by card id, read when the list loads.</summary>
     public Func<IReadOnlyDictionary<string, string>>? StoryMap { get; set; }
     Dictionary<string, string> _map = new(StringComparer.OrdinalIgnoreCase);
     string StoryOf(AgentReport r) => r.Story.Length > 0 ? r.Story : _map.GetValueOrDefault(r.Card, "No story");
 
-    /// <summary>Browse the archive instead of the main list: finished stories' reports, pulled out of the way.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ArchiveToggleText), nameof(CanArchive), nameof(CanRestore))] public partial bool ShowArchived { get; set; }
     partial void OnShowArchivedChanged(bool value) { StoryIndex = 0; Apply(); }
     public string ArchiveToggleText => ShowArchived ? "← Back to reports" : $"Archive ({_archived.Count})";
@@ -55,7 +48,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     List<AgentReport> _archived = [];
     [RelayCommand] void ToggleArchived() => ShowArchived = !ShowArchived;
 
-    /// <summary>Move every finished report of the picked story into the archive.</summary>
     [RelayCommand]
     void ArchiveStory()
     {
@@ -70,7 +62,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Reload();
     }
 
-    /// <summary>Bring the picked story's archived reports back (all of them with no story picked).</summary>
     [RelayCommand]
     void RestoreStory()
     {
@@ -85,21 +76,15 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Reload();
     }
 
-    /// <summary>Raised with every report after each reload: the agents that wrote them can go.</summary>
     public event Action<IReadOnlyList<AgentReport>>? Loaded;
-    /// <summary>Show a card on the board (set by the project); false: no such card there.</summary>
     public Func<string, bool>? OpenCard { get; set; }
 
-    /// <summary>Set by the project (WOR-0092): move a card to done; send one back with notes. Each returns what went wrong, or null.</summary>
     public Func<string, string?>? ApproveCard { get; set; }
     public Func<string, string, string?>? SendCardBack { get; set; }
-    /// <summary>What's typed beside Approve and Send back: the notes for the report's Decision section (and the agent, when sent back).</summary>
     [ObservableProperty] public partial string DecisionNotes { get; set; } = "";
 
-    /// <summary>The newest report for a card (its file), from the last load.</summary>
     public string? LatestFor(string card) => (_all.FirstOrDefault(r => r.Card == card) ?? _archived.FirstOrDefault(r => r.Card == card))?.File;
 
-    /// <summary>Select a report by file, showing the list unfiltered if it was hidden.</summary>
     public async Task Show(string file)
     {
         await ReloadAsync();
@@ -110,11 +95,9 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Selected = Reports.FirstOrDefault(r => SameFile(r.Report.File, file));
     }
 
-    // a path from a link (WOR-0261) may differ from the listing's in slashes or case
     static bool SameFile(string a, string b) =>
         a == b || string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    /// <summary>Set by the project (WOR-0112): archive the QA reports of done cards and write any missing done report; says what it did.</summary>
     public Func<string>? CleanUpDone { get; set; }
 
     [RelayCommand]
@@ -125,7 +108,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         try { said = CleanUpDone(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { said = $"Clean up stopped: {e.Message}"; }
         Reload();
-        Status = said; // after the reload, which sets its own line: what Clean up did stays on screen
+        Status = said;
     }
 
     [RelayCommand]
@@ -136,11 +119,8 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Settle(s, DecisionReport.Approved);
     }
 
-    /// <summary>The card was approved to done from its panel (WOR-0105): its newest unsettled report is marked approved, as Approve here would.</summary>
     public void ApprovedFromBoard(string card) => SettledFromBoard(card, DecisionReport.Approved, "");
 
-    /// <summary>The card's decision was settled from its panel (WOR-0124): approved, sent back or answered. Its newest
-    /// unsettled report says so, as Approve or Send back here would.</summary>
     public void SettledFromBoard(string card, string decision, string notes)
     {
         var r = _all.Where(x => x.Card == card).OrderByDescending(x => x.Date, StringComparer.Ordinal).FirstOrDefault();
@@ -196,15 +176,12 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     List<AgentReport> _all = [];
 
-    /// <summary>Read the folder again, off the UI thread (WOR-0228: reading it here held the window seconds at a time once
-    /// it had hundreds of reports), then show it. Asked again while a read is under way, it reads once more after that one.</summary>
     public void Reload() => _ = ReloadAsync();
 
     Task? _loading;
     bool _again;
     TaskCompletionSource? _next;
 
-    /// <summary>Done once a read started after this call has been shown.</summary>
     public Task ReloadAsync()
     {
         if (_loading is { IsCompleted: false })
@@ -235,7 +212,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Dictionary<string, string>? map = null;
         try
         {
-            // reports come through ReportCache, so only files that changed since the last read are opened
             (all, archived, map) = await Task.Run(() =>
             {
                 Dictionary<string, string>? m = null;
@@ -272,8 +248,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Selected = Reports.FirstOrDefault(r => r.Report.File == keep);
         Count();
         HasReports = _all.Count > 0;
-        // an action's message (Clean up, Archive, Approve, an error) stays a while: the files it wrote make the
-        // folder watcher reload 400 ms later, and that reload put this line over it before it could be read (WOR-0131)
         if (DateTime.UtcNow < _heldUntil) return;
         _summary = true;
         Status = _all.Count == 0 ? $"No reports yet. Card agents file them in {Folder} when they finish."
@@ -281,13 +255,11 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         _summary = false;
     }
 
-    /// <summary>How long an action's message holds the status line against reloads.</summary>
     public static TimeSpan Hold { get; set; } = TimeSpan.FromSeconds(8);
     DateTime _heldUntil;
     bool _summary;
     partial void OnStatusChanged(string value) => _heldUntil = _summary ? default : DateTime.UtcNow + Hold;
 
-    /// <summary>Put each kind's count in its label, keeping the pick (replacing an item can clear the selection).</summary>
     void RelabelKinds(List<AgentReport> source)
     {
         string[] labels = [$"{AllLabel} ({source.Count})", $"{FinishedLabel} ({source.Count(r => r.Kind == ReportKind.Finished)})",
@@ -300,7 +272,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     }
     bool _relabel;
 
-    /// <summary>The stories of the list shown, each with its count, keeping the pick by name.</summary>
     void RelabelStories(List<AgentReport> source)
     {
         var pick = StoryShown;
@@ -316,7 +287,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     void Count() => Unread = _all.Count(r => !r.Read);
 
-    /// <summary>Opening a report reads it.</summary>
     partial void OnSelectedChanged(ReportRow? value)
     {
         if (value is { Read: false }) SetRead(value, true);
@@ -327,7 +297,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         try { ReportStore.SetRead(row.Report.File, read, _fileStore); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't mark {row.Report.Id}: {e.Message}"; return; }
         row.Read = read;
-        // the file now says so too; keep the list's copy in step without reloading (the watcher will anyway)
         var i = _all.FindIndex(r => r.File == row.Report.File);
         if (i >= 0) _all[i] = _all[i] with { Read = read };
         Count();
@@ -352,7 +321,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         if (OpenCard?.Invoke(card) != true) Status = $"{card} isn't on the board shown now.";
     }
 
-    /// <summary>A commit: on GitHub when the report's repo is there, else Status says so.</summary>
     [RelayCommand]
     void OpenCommit(string? sha)
     {
@@ -381,7 +349,6 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>A report as listed: its heading, a line of date and card, whether it's been read, and its body.</summary>
 public partial class ReportRow(AgentReport r) : ObservableObject
 {
     public AgentReport Report { get; } = r;
@@ -393,13 +360,10 @@ public partial class ReportRow(AgentReport r) : ObservableObject
         Report.Commits.Count switch { 0 => "", 1 => "1 commit", var n => $"{n} commits" },
     }.Where(s => s.Length > 0));
     public string Body => Report.Body;
-    /// <summary>The report's folder, where a picture named by a relative path is looked for.</summary>
     public string? Folder => System.IO.Path.GetDirectoryName(Report.File);
     public IReadOnlyList<string> Commits => Report.Commits;
     public bool HasCommits => Report.Commits.Count > 0;
     public bool HasCard => Report.Card.Length > 0;
-    /// <summary>A decision report nobody has settled yet (WOR-0092): Approve and Send back show.</summary>
-    // an agent's own QA report has no decision property yet, so any undecided QA report for a card can be settled here
     public bool Pending => Report.Decision == DecisionReport.Pending || (Report.Qa && Report.Card.Length > 0 && Report.Decision.Length == 0);
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ReadLabel))] public partial bool Read { get; set; } = r.Read;
     public string ReadLabel => Read ? "Mark unread" : "Mark read";

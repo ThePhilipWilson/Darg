@@ -4,8 +4,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0506: Settings' Phone part takes the UI thread and its timer through <see cref="IUiThread"/> and
-/// <see cref="IUiTimers"/> (no dispatcher of its own), so the pairing countdown is advanced by a fake and nothing waits a second.</summary>
 public class PhoneViewModelSeamTests
 {
     [AvaloniaFact]

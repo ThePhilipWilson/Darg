@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0144: a project whose repo is here keeps its reports, mistakes and artifacts in <c>.darg</c> in the repo,
-/// which git ignores; what the old data folder held moves there the first time the app starts.</summary>
 public class DargFolderTests
 {
     [AvaloniaFact]

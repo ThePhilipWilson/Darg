@@ -3,11 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Tests;
 
-/// <summary>
-/// WOR-0479, docs/csharp-standards.md: nothing a feature calls outside its own scope is reached directly. The build
-/// refuses a banned API outside an adapter (BannedSymbols.txt, the Microsoft.CodeAnalysis.BannedApiAnalyzers package),
-/// and what was already there is in src/.editorconfig, per file with a count that may only go down.
-/// </summary>
 public class OutsideCallRuleTests
 {
     internal static string Repo()
@@ -18,7 +13,6 @@ public class OutsideCallRuleTests
         return d!.FullName;
     }
 
-    // A project the size of a feature: the repo's own props and symbol list, a feature class and an adapter.
     internal static (int Exit, string Output) Build(string folder)
     {
         var psi = new ProcessStartInfo("dotnet", "build -v q -nologo -nodeReuse:false")
@@ -43,7 +37,7 @@ public class OutsideCallRuleTests
         try
         {
             File.Copy(Path.Combine(repo, "NuGet.config"), Path.Combine(dir, "NuGet.config"));
-            File.Copy(Path.Combine(repo, ".editorconfig"), Path.Combine(dir, ".editorconfig"));   // RS0030 is an error here, and Adapters/ is exempt
+            File.Copy(Path.Combine(repo, ".editorconfig"), Path.Combine(dir, ".editorconfig"));
             File.WriteAllText(Path.Combine(dir, "Probe.csproj"), $$"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -55,7 +49,6 @@ public class OutsideCallRuleTests
                   <Import Project="{{Path.Combine(repo, "banned-api.props")}}" />
                 </Project>
                 """);
-            // the one place the outside is touched
             File.WriteAllText(Path.Combine(dir, "Notes", "Adapters", "RealFiles.cs"),
                 "namespace Feature; public class RealFiles { public string Read(string p) => File.ReadAllText(p); }\n");
             var feature = Path.Combine(dir, "Report.cs");
@@ -69,7 +62,7 @@ public class OutsideCallRuleTests
             Assert.NotEqual(0, badExit);
             Assert.Matches(@"Report\.cs\(\d+,\d+\): error RS0030: The symbol 'File'", badOut);
             Assert.Matches(@"Report\.cs\(\d+,\d+\): error RS0030: The symbol 'DateTime\.UtcNow'", badOut);
-            Assert.DoesNotContain("RealFiles.cs", badOut);   // the adapter is exempt
+            Assert.DoesNotContain("RealFiles.cs", badOut);
 
             File.WriteAllText(feature, Clean);
             var (backExit, backOut) = Build(dir);
@@ -87,7 +80,7 @@ public class OutsideCallRuleTests
         var files = int.Parse(lines.Select(l => Regex.Match(l, @"^# files: (\d+)$")).First(m => m.Success).Groups[1].Value);
 
         string? cur = null;
-        var counts = new Dictionary<string, int>();   // "<file>|<rule>"
+        var counts = new Dictionary<string, int>();
         foreach (var l in lines)
         {
             var s = Regex.Match(l, @"^\[(Darg\..+)\]$");
@@ -102,7 +95,7 @@ public class OutsideCallRuleTests
         {
             var file = kv.Key.Split('|')[0];
             Assert.True(File.Exists(Path.Combine(repo, "src", file)), $"{file} is in the baseline but is not a file: take it out");
-            if (!kv.Key.EndsWith("|CMT001", StringComparison.Ordinal)) Assert.DoesNotContain("/Adapters/", file);   // an adapter needs no entry for an outside call; a comment is counted there too
+            if (!kv.Key.EndsWith("|CMT001", StringComparison.Ordinal)) Assert.DoesNotContain("/Adapters/", file);
             Assert.True(kv.Value > 0, kv.Key);
             Assert.Contains(lines, l => l == $"dotnet_diagnostic.{kv.Key.Split('|')[1]}.severity = none");
         });

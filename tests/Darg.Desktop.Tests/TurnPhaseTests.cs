@@ -4,11 +4,8 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0466: while Fettle (or any agent) works, its state line names the phase it is in with seconds counting, and
-/// says "no reply for N s" once Claude has sent nothing for a while; the line clears on the next output.</summary>
 public class TurnPhaseTests
 {
-    /// <summary>A clock that moves only when told.</summary>
     sealed class ManualTime(DateTimeOffset now) : TimeProvider
     {
         DateTimeOffset _now = now;
@@ -39,11 +36,11 @@ public class TurnPhaseTests
 
             await app.Until(() => agent.Working || agent.State == AgentState.Starting, "Fettle to be at work");
             Assert.False(agent.IsQuiet);
-            clock.Advance(AgentViewModel.QuietAfter + TimeSpan.FromSeconds(1)); // 46 s of nothing from Claude
+            clock.Advance(AgentViewModel.QuietAfter + TimeSpan.FromSeconds(1));
             Assert.True(agent.IsQuiet);
             Assert.Contains("no reply for 46 s", agent.StateLine);
 
-            File.Delete(silence); // Claude speaks again
+            File.Delete(silence);
             await app.Until(() => !agent.IsQuiet && !agent.StateLine.Contains("no reply"), "the quiet line to clear on output");
             await app.Until(() => seen.Any(s => s.StartsWith("Read ", StringComparison.Ordinal)), "the running tool's name in the line");
             Assert.Contains(seen, s => System.Text.RegularExpressions.Regex.IsMatch(s, @"^(thinking|writing|Read) \d+ s"));

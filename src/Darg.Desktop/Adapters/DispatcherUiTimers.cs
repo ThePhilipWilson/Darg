@@ -3,7 +3,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Adapters;
 
-/// <summary>The one real <see cref="IUiTimers"/>: Avalonia's dispatcher timer (WOR-0491).</summary>
 public sealed class DispatcherUiTimers : IUiTimers
 {
     public IUiTimer Create(TimeSpan interval, Action tick, bool render = false)

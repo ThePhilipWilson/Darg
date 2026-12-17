@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0275: agents' worktrees go once their card is done with, unless they hold work; what a removal a held file
-/// stopped partway left is deleted; the folder's size is warned about.</summary>
 public sealed class AgentWorktreesTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-worktrees-").FullName;
@@ -24,14 +22,13 @@ public sealed class AgentWorktreesTests : IDisposable
 
     string Tree(string name) => Path.Combine(_repo, ".claude", "worktrees", name);
 
-    /// <summary>A worktree as a card agent makes one: a new branch from HEAD, with build output in it.</summary>
     string Add(string name, string? branch = null, bool detached = false)
     {
         var tree = Tree(name);
         if (detached) Git(_repo, "worktree", "add", "-q", "--detach", tree, "HEAD");
         else Git(_repo, "worktree", "add", "-q", tree, "-b", branch ?? name, "HEAD");
         Directory.CreateDirectory(Path.Combine(tree, "bin"));
-        File.WriteAllText(Path.Combine(tree, "bin", "app.dll"), new string('x', 4096)); // ignored: not work
+        File.WriteAllText(Path.Combine(tree, "bin", "app.dll"), new string('x', 4096));
         return tree;
     }
 
@@ -63,7 +60,7 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.Empty(done.Kept);
         Assert.False(Directory.Exists(tree));
         Assert.DoesNotContain(tree.Replace('\\', '/'), Git(_repo, "worktree", "list"), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("wor-0001", Git(_repo, "branch", "--list", "wor-0001")); // its commits stay on its branch
+        Assert.Contains("wor-0001", Git(_repo, "branch", "--list", "wor-0001"));
     }
 
     [Fact]
@@ -159,9 +156,6 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.True(Directory.Exists(other));
     }
 
-    /// <summary>The bug: git's own removal stopped at a held file but forgot the worktree, leaving a half-deleted folder git
-    /// no longer knows. A folder like that is deleted by the sweep, and one just made is left (git makes the folder a
-    /// moment before its .git file).</summary>
     [Fact]
     public void A_leftover_folder_git_forgot_is_deleted_and_a_new_one_is_left()
     {
@@ -170,7 +164,7 @@ public sealed class AgentWorktreesTests : IDisposable
         File.WriteAllText(Path.Combine(leftover, "src", "bin", "held.dll"), "x");
         File.SetAttributes(Path.Combine(leftover, "src", "bin", "held.dll"), FileAttributes.ReadOnly);
 
-        Assert.Empty(AgentWorktrees.Sweep(_repo, _ => false, idle: TimeSpan.Zero).LeftoversDeleted); // too new: left
+        Assert.Empty(AgentWorktrees.Sweep(_repo, _ => false, idle: TimeSpan.Zero).LeftoversDeleted);
         Assert.True(Directory.Exists(leftover));
 
         var swept = SweepNow(_repo);
@@ -178,8 +172,6 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.False(Directory.Exists(leftover));
     }
 
-    /// <summary>QA agents make their worktrees under <c>qa/&lt;agent&gt;/</c> (WOR-0277): <c>qa</c> has no .git of its own
-    /// and git doesn't list it, yet it holds live worktrees, so it is no leftover.</summary>
     [Fact]
     public void A_folder_holding_worktrees_further_down_is_no_leftover()
     {
@@ -191,11 +183,9 @@ public sealed class AgentWorktreesTests : IDisposable
 
         Assert.DoesNotContain("qa", swept.LeftoversDeleted);
         Assert.True(File.Exists(Path.Combine(qa, "half-checked.txt")));
-        Assert.Contains(swept.Kept, k => k.Name == "check"); // and its own work keeps it
+        Assert.Contains(swept.Kept, k => k.Name == "check");
     }
 
-    /// <summary>A removal that ended between deleting the folder and forgetting it: that one entry goes, and another
-    /// worktree whose folder can't be seen (a .darg on a drive not mounted, say) keeps its own, as prune wouldn't.</summary>
     [Fact]
     public void A_gone_worktrees_entry_alone_is_forgotten()
     {
@@ -212,7 +202,6 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.Contains("elsewhere", listed);
     }
 
-    /// <summary>Never a repo-wide prune (WOR-0275, the briefing's rule for .darg): it acts on every worktree of the repo.</summary>
     [Fact]
     public void Darg_never_runs_git_worktree_prune()
     {
@@ -236,12 +225,10 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.True(Directory.Exists(clone));
     }
 
-    /// <summary>The cause, on Windows: a program holding a file in the worktree (a build server, a test host, a session
-    /// still in it) made git delete what it could and give up. Now nothing is touched until nothing holds it.</summary>
     [Fact]
     public void A_worktree_something_holds_is_left_whole_and_goes_once_it_is_let_go()
     {
-        if (!OperatingSystem.IsWindows()) return; // elsewhere nothing holds a folder
+        if (!OperatingSystem.IsWindows()) return;
         var tree = Add("wor-0012");
         Git(_repo, "merge", "-q", "--ff-only", "wor-0012");
         var held = File.Open(Path.Combine(tree, "bin", "app.dll"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -250,7 +237,7 @@ public sealed class AgentWorktreesTests : IDisposable
             var kept = Assert.Single(AgentWorktrees.ForCard(_repo, "WOR-0012").Kept);
             Assert.True(kept.InUse);
             Assert.False(kept.HoldsWork);
-            Assert.True(File.Exists(Path.Combine(tree, ".git"))); // whole: not half-deleted
+            Assert.True(File.Exists(Path.Combine(tree, ".git")));
             Assert.True(File.Exists(Path.Combine(tree, "a.txt")));
         }
         finally { held.Dispose(); }
@@ -271,7 +258,7 @@ public sealed class AgentWorktreesTests : IDisposable
         {
             var swept = SweepNow(_repo);
             Assert.Equal(["wor-0013"], swept.LeftoversHeld);
-            Assert.False(File.Exists(Path.Combine(leftover, "z", "free.dll"))); // past the held file, unlike git
+            Assert.False(File.Exists(Path.Combine(leftover, "z", "free.dll")));
         }
         Assert.Equal(["wor-0013"], SweepNow(_repo).LeftoversDeleted);
     }
@@ -285,15 +272,12 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.True(size.Bytes >= 4096);
 
         Assert.Null(AgentWorktrees.Warning(size, 20));
-        Assert.Null(AgentWorktrees.Warning(new WorktreeSize(107L << 30, 149), 0)); // 0: never
+        Assert.Null(AgentWorktrees.Warning(new WorktreeSize(107L << 30, 149), 0));
         Assert.Equal("agent worktrees take 107 GB in 149 folders, over the 20 GB warning",
             AgentWorktrees.Warning(new WorktreeSize(107L << 30, 149), 20));
         Assert.Equal("1.5 GB", AgentWorktrees.Bytes(3L << 29));
     }
 
-    /// <summary>git through <see cref="GitRunner"/>, run again after each of <see cref="StartFailure.Pauses"/> when Windows
-    /// couldn't start it for want of memory (WOR-0437: an empty failure from `git init` with commit near 90% under other
-    /// agents' suites). A git that never ran changed nothing, so running it again is safe.</summary>
     static string Git(string cwd, params string[] args)
     {
         string[] all = ["-c", "user.name=t", "-c", "user.email=t@example.com", .. args];

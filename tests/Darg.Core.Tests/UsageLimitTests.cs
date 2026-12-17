@@ -4,7 +4,6 @@ namespace Darg.Core.Tests;
 
 public sealed class UsageLimitTests
 {
-    // 16 Nov 2026, 17:19 in London (GMT, so UTC+0)
     static readonly DateTimeOffset Now = new(2026, 11, 16, 17, 19, 0, TimeSpan.Zero);
 
     [Theory]
@@ -51,7 +50,6 @@ public sealed class UsageLimitTests
 
     [Fact]
     public void The_named_zone_is_used() =>
-        // 9am in New York is 2pm in London in November
         Assert.Equal(new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.FromHours(-5)),
             UsageLimit.ResetFrom("You've hit your limit · resets 9am (America/New_York)", Now));
 
@@ -82,13 +80,11 @@ public sealed class UsageLimitTests
         Assert.Equal(Now + UsageLimit.Unknown, UsageLimit.ContinueAt(null, "out of usage", Now));
     }
 
-    /// <summary>WOR-0271: a project's auto-continue on makes a turn stopped by the limit carry on by itself at the reset; off,
-    /// only a turn sent at a reset or a flow's stage does, as before, and anything else waits for the person.</summary>
     [Theory]
-    [InlineData(false, false, true, true)]   // auto-continue on: carries on by itself
-    [InlineData(false, false, false, false)] // off: waits for the person
-    [InlineData(true, false, false, true)]   // a turn sent at the reset hit a limit again
-    [InlineData(false, true, false, true)]   // a flow's stage
+    [InlineData(false, false, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
     public void Auto_continue_decides_whether_a_limited_agent_carries_on_by_itself(bool sentAtReset, bool inFlow, bool autoContinue, bool carriesOn) =>
         Assert.Equal(carriesOn, UsageLimit.CarriesOnByItself(sentAtReset, inFlow, autoContinue));
 

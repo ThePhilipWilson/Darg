@@ -3,7 +3,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>The app opens and every section draws without a crash, with a picture of each for QA to look at.</summary>
 public class SmokeTests
 {
     [AvaloniaFact]
@@ -16,8 +15,6 @@ public class SmokeTests
         Assert.Equal("", app.Crashes());
     }
 
-    // Preview and Terminal start processes (a dev server, a shell) and the Artifacts web view is a native
-    // window, so those are left to their own tests.
     [AvaloniaTheory]
     [InlineData(Section.Home)]
     [InlineData(Section.Board)]

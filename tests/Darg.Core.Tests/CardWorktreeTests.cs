@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0276: a done card's worktree is removed when safe, and stays with a reason when not. Real repos.</summary>
 public sealed class CardWorktreeTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-wt-").FullName;
@@ -39,7 +38,7 @@ public sealed class CardWorktreeTests : IDisposable
     public void A_clean_worktree_goes_and_its_branch_stays()
     {
         var tree = Make();
-        Directory.CreateDirectory(Path.Combine(tree, "bin")); File.WriteAllText(Path.Combine(tree, "bin", "x.dll"), "build"); // ignored output
+        Directory.CreateDirectory(Path.Combine(tree, "bin")); File.WriteAllText(Path.Combine(tree, "bin", "x.dll"), "build");
         var r = CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git);
         Assert.True(r.Removed, r.Why);
         Assert.False(Directory.Exists(tree));
@@ -87,11 +86,10 @@ public sealed class CardWorktreeTests : IDisposable
         Assert.False(Directory.Exists(tree));
     }
 
-    /// <summary>WOR-0275: a held file used to stop git partway through, leaving a half-deleted folder git had forgotten.</summary>
     [Fact]
     public void A_worktree_a_program_holds_stays_whole()
     {
-        if (!OperatingSystem.IsWindows()) return; // elsewhere nothing holds a folder
+        if (!OperatingSystem.IsWindows()) return;
         var tree = Make();
         using (File.Open(Path.Combine(tree, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
@@ -104,8 +102,6 @@ public sealed class CardWorktreeTests : IDisposable
         Assert.True(CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git).Removed);
     }
 
-    /// <summary>WOR-0419: on a loaded machine a git can die before it starts (0xC0000142). The status read dying was taken
-    /// as no changes, and the worktree was then removed with --force, uncommitted work and all.</summary>
     [Fact]
     public void A_status_git_couldnt_read_keeps_the_worktree()
     {
@@ -121,7 +117,6 @@ public sealed class CardWorktreeTests : IDisposable
         Assert.True(File.Exists(Path.Combine(tree, "half.txt")));
     }
 
-    /// <summary>WOR-0419: a read that dies once is run again, so the held worktree is still told apart by what holds it.</summary>
     [Fact]
     public void Reads_that_die_once_are_run_again()
     {

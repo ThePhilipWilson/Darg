@@ -36,7 +36,6 @@ public sealed class WorkTimerTests : IDisposable
     [Fact]
     public void Short_gaps_count_and_breaks_do_not()
     {
-        // 0-10 busy, 3 min reading, 13-20 busy, 40 min break, 60-70 busy
         var d = M(T0.AddHours(3), T("a", 0, 10), T("a", 13, 20), T("a", 60, 70));
         Assert.Equal(TimeSpan.FromMinutes(27), d.Busy);
         Assert.Equal(TimeSpan.FromMinutes(30), d.Active);
@@ -102,7 +101,7 @@ public sealed class WorkTimerTests : IDisposable
     {
         var home = Path.Combine(_dir, "home");
         Directory.CreateDirectory(Path.Combine(home, ".claude"));
-        Assert.Null(WorkTimer.FromConfig(home)); // not installed: no timings folder
+        Assert.Null(WorkTimer.FromConfig(home));
         Directory.CreateDirectory(Path.Combine(home, "t"));
         File.WriteAllText(Path.Combine(home, ".claude", "timer-config.json"), """{"timings_dir":"~/t","break_threshold_minutes":10}""");
         Assert.NotNull(WorkTimer.FromConfig(home));

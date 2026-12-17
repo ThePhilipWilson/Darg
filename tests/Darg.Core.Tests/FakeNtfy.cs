@@ -7,8 +7,6 @@ using Darg.Core.Remote;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An ntfy server a test drives: what a publish was given, what was deleted, a tap on the phone's button, and the
-/// status a publish gets. <see cref="FakeNtfy"/> is one over a socket, <see cref="FakeNtfyTransport"/> one with none.</summary>
 public interface INtfyServer
 {
     string Url { get; }
@@ -19,10 +17,6 @@ public interface INtfyServer
     Task<string> StreamOpened { get; }
 }
 
-/// <summary>An ntfy server for tests (AND-0006), shaped as ntfy.sh answered on 2026-11-20: POST / takes a JSON publish,
-/// DELETE /&lt;topic&gt;/&lt;sequence id&gt; deletes one, GET /&lt;topic&gt;/json streams a line per message (an "open"
-/// line first). <see cref="Reply"/> plays the phone's button tap: a message on the reply topic. Shared by the unit and
-/// integration tests.</summary>
 public sealed class FakeNtfy : INtfyServer, IDisposable
 {
     readonly HttpListener _http = new();
@@ -34,7 +28,6 @@ public sealed class FakeNtfy : INtfyServer, IDisposable
     public List<JsonObject> Published { get; } = [];
     public List<string> Deleted { get; } = [];
     public List<string> Streams { get; } = [];
-    /// <summary>The status a publish gets (tests set 400 to see a refusal reported).</summary>
     public int PublishStatus { get; set; } = 200;
 
     public FakeNtfy()
@@ -49,7 +42,6 @@ public sealed class FakeNtfy : INtfyServer, IDisposable
         _ = Task.Run(Loop);
     }
 
-    /// <summary>A tap on the phone: a message on the reply topic, as its button posts it. Returns the message's id.</summary>
     public string Reply(string message)
     {
         var id = "m" + Interlocked.Increment(ref _ids);
@@ -65,7 +57,6 @@ public sealed class FakeNtfy : INtfyServer, IDisposable
     public int StreamCount { get { lock (Streams) return Streams.Count; } }
 
     readonly TaskCompletionSource<string> _streamOpened = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    /// <summary>The first stream's path and query, once its "open" line is written, so a reply sent after it reaches it.</summary>
     public Task<string> StreamOpened => _streamOpened.Task;
 
     async Task Loop()
@@ -109,7 +100,7 @@ public sealed class FakeNtfy : INtfyServer, IDisposable
             }
             else { ctx.Response.StatusCode = 404; ctx.Response.Close(); }
         }
-        catch (Exception) { /* a client went away, or the test ended */ }
+        catch (Exception) {  }
     }
 
     static async Task Write(HttpListenerResponse res, string text)

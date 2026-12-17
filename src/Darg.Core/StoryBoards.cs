@@ -2,38 +2,17 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-/// <summary>A board per story (WOR-0087). A project's boards are its stories, with one inbox board where new cards
-/// land: the default board set from a tab's menu (<see cref="DefaultBoard"/>, WOR-0219), else one named Inbox, Main or
-/// Backlog, else the first. A card made from a note goes there, and so do Fettle's and + Card on it. Claude Haiku then
-/// reads the card and the other boards (their names and some of their cards' titles) and moves the card to a story it
-/// is plainly part of, in the background; anything less (a near fit, a shared word, unsure) stays on the inbox. The
-/// Board section can show several boards at once, one row each (<see cref="ShownBoards"/>).</summary>
 public static class StoryBoards
 {
-    /// <summary>The names an inbox board goes by, in the order they win, when no default is set.</summary>
     public static readonly IReadOnlyList<string> InboxNames = ["Inbox", "Main", "Backlog"];
 
-    /// <summary>The board new cards land on: <paramref name="preferred"/> (the default set for the project) while it is
-    /// one of the boards, else one named Inbox, Main or Backlog, else the first; null for none.</summary>
     public static string? Inbox(IReadOnlyList<string> boards, string? preferred = null) =>
         (preferred is { Length: > 0 } ? boards.FirstOrDefault(b => b.Equals(preferred.Trim(), StringComparison.OrdinalIgnoreCase)) : null)
         ?? InboxNames.Select(n => boards.FirstOrDefault(b => b.Equals(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(b => b is not null)
         ?? boards.FirstOrDefault();
 
-    /// <summary>The most card titles a board is described by in the prompt (its newest).</summary>
     public const int TitlesPerBoard = 15;
 
-    /// <summary>What Haiku is asked: which story board the card is plainly part of, or none. Strict (WOR-0219): a card
-    /// stays on the default board unless it is one more piece of a single story's work, so a near fit, a shared word or
-    /// a guess is none. Each board's name is on a line of its own after "Board:", apart from its cards' titles: with
-    /// name and titles on one line Haiku sometimes answered with a card's title, or the new card's own. Haiku says how it
-    /// decided before answering on the last line: asked for the name alone, it left a card plainly part of a story on the
-    /// default board on up to 9 tries in 10, swayed by whatever else it had loaded (measured 2026-11-26: the live test's
-    /// merge card reached its board on 1 of 10 from one folder and 10 of 10 from another). Reasoning first, story cards
-    /// reached their board on 35 of 36 tries across both folders, and the cards that fit no story stayed on 54 of 54.
-    /// What swayed it was mostly the person's CLAUDE.md and settings, which Haiku has read none of since WOR-0224's
-    /// <c>--setting-sources ""</c>: with that, the name-alone prompt also moved story cards on 22 of 24 tries and this one
-    /// on 40 of 42, so reasoning first is now a guard against the next thing to sway it more than the fix.</summary>
     public static string Prompt(Card card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)> stories)
     {
         var description = card.Description.Trim();
@@ -61,12 +40,6 @@ public static class StoryBoards
         return string.Join("\n", lines);
     }
 
-    /// <summary>A model's reply as one of the boards, or null for none or for a reply that isn't one. The answer is the
-    /// reply's last line; the lines above say how it decided and may name any board, so they are never read. What comes
-    /// back wrong from a model asked to pick from a list, and is refused or unwrapped here: wrapping (quotes, backticks,
-    /// bold, a list dash, "Answer:" or "Board:", a full stop: stripped); talk on the last line (a sentence around the
-    /// name, or the reasoning run into it: refused, since a name inside a sentence could be a mention of the wrong
-    /// board); a name not on the list or made up (refused); and "none", "no board", "N/A" (none).</summary>
     public static string? Pick(string reply, IReadOnlyList<string> boards)
     {
         var lines = reply.Replace("\r\n", "\n").Split('\n')
@@ -77,16 +50,12 @@ public static class StoryBoards
         return boards.FirstOrDefault(b => b.Equals(t, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Haiku's board for a card, or null for none (or when Claude isn't there or replies with something
-    /// <see cref="Pick"/> refuses). Never throws.</summary>
     public static async Task<string?> Suggest(Card card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)> stories, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         var reply = await Haiku.Ask(Prompt(card, stories), timeout ?? TimeSpan.FromSeconds(60), launcher);
         return reply is null ? null : Pick(reply, stories.Select(s => s.Name).ToList());
     }
 
-    /// <summary>The story boards a card on <paramref name="inbox"/> could go to, each with its newest card titles.
-    /// Archived boards (WOR-0265, <paramref name="leaveOut"/>) are no story a new card could join.</summary>
     public static List<(string Name, IReadOnlyList<string> Titles)> Stories(IFileStore files, string boardsFolder, string inbox, IReadOnlyCollection<string>? leaveOut = null) =>
         BoardStore.List(files, boardsFolder).Where(b => !b.Equals(inbox, StringComparison.OrdinalIgnoreCase))
             .Where(b => leaveOut?.Contains(b, StringComparer.OrdinalIgnoreCase) != true)
@@ -94,10 +63,6 @@ public static class StoryBoards
                 .Where(c => !c.IsStory).OrderByDescending(c => c.Number).Take(TitlesPerBoard).Select(c => c.Title).ToList()))
             .ToList();
 
-    /// <summary>Move a card just made on the inbox board to the story board it fits, if any. Left alone when there is
-    /// no other board, when the card has gone from the inbox or been moved past its first column meanwhile (someone
-    /// is on it), or when <paramref name="busy"/> says an agent holds it. Returns the board it went to, or null.
-    /// Never throws.</summary>
     public static async Task<string?> Place(IFileStore files, string boardsFolder, string inbox, string cardId, Func<string, bool>? busy = null,
         Func<Card, IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>, Task<string?>>? suggest = null,
         IReadOnlyCollection<string>? leaveOut = null, IAgentLauncher? launcher = null)
@@ -110,7 +75,6 @@ public static class StoryBoards
             if (!Waiting(files, from, cardId, out var card)) return null;
             var to = await (suggest ?? ((c, s) => Suggest(c, s, launcher: launcher)))(card, stories);
             if (to is null) return null;
-            // read again: it may have been picked up while Haiku thought
             if (!Waiting(files, from, cardId, out _) || busy?.Invoke(cardId) == true) return null;
             BoardStore.Transfer(files, from, Path.Combine(boardsFolder, to), cardId);
             return to;
@@ -118,7 +82,6 @@ public static class StoryBoards
         catch (Exception) { return null; }
     }
 
-    /// <summary>The card is still on the board, in its backlog or first column: not yet picked up.</summary>
     static bool Waiting(IFileStore files, string boardFolder, string cardId, out Card card)
     {
         card = null!;
@@ -130,16 +93,11 @@ public static class StoryBoards
     }
 }
 
-/// <summary>The project's default board (WOR-0219), set from a board tab's menu: where new cards land (a note's
-/// ticket, Fettle's new-card, + Card on the All board) and where a card Haiku isn't sure of stays. A file per project
-/// beside <see cref="ShownBoards"/> (default-board, the board's name), not in the boards folder. With none set, or
-/// once the board it names is gone or renamed, <see cref="StoryBoards.Inbox"/> goes back to the name guess.</summary>
 public static class DefaultBoard
 {
     public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor(projectId, instanceFolder))!, "default-board");
 
-    /// <summary>The board set as default, or null for none.</summary>
     public static string? Load(IFileStore files, string projectId, string instanceFolder)
     {
         try
@@ -150,7 +108,6 @@ public static class DefaultBoard
         catch (Exception) { return null; }
     }
 
-    /// <summary>Set the default board; null or blank clears it. False when the file couldn't be written.</summary>
     public static bool Save(IFileStore files, string projectId, string? board, string instanceFolder)
     {
         try
@@ -164,9 +121,6 @@ public static class DefaultBoard
     }
 }
 
-/// <summary>Which boards the Board section shows at once (WOR-0087), beside the one picked: a file per project in
-/// the instance (projects/&lt;project&gt;/shown-boards, a board name a line), not in the boards folder, which Tatty
-/// and Obsidian read.</summary>
 public static class ShownBoards
 {
     public static string FileFor(string projectId, string instanceFolder) =>
@@ -185,13 +139,10 @@ public static class ShownBoards
         catch (Exception) { return []; }
     }
 
-    // WOR-0279: writing this three-line file on a click held the UI thread 29 s on a busy drive (3 stalls, 2026-12-04). SaveLater
-    // keeps the list in memory (Load answers from it) and writes it in the background, in order; the newest list wins.
     static readonly object Gate = new();
     static readonly Dictionary<(string, string?), string[]> Waiting = [];
     static Task _writer = Task.CompletedTask;
 
-    /// <summary>Save without waiting for the disk: <see cref="Load"/> gives this list at once.</summary>
     public static void SaveLater(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
     {
         var key = (projectId, instanceFolder);
@@ -209,7 +160,6 @@ public static class ShownBoards
         }
     }
 
-    /// <summary>Wait for the saves in the background (tests, closing).</summary>
     public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
     public static void Save(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
@@ -223,10 +173,6 @@ public static class ShownBoards
     }
 }
 
-/// <summary>The order of a project's board tabs (WOR-0213): dragged into place, or sorted once by name or by age, and
-/// kept in the instance beside <see cref="ShownBoards"/> (projects/&lt;project&gt;/board-order, a board name a line), not
-/// in the boards folder. A board not in the file (new, or none set) goes after those that are, A to Z; a name in the
-/// file with no board is left out. A sort writes the whole order, so dragging afterwards carries on from it.</summary>
 public static class BoardOrder
 {
     public static string FileFor(string projectId, string instanceFolder) =>
@@ -245,13 +191,10 @@ public static class BoardOrder
         catch (Exception) { return []; }
     }
 
-    // WOR-0279: writing this three-line file on a click held the UI thread 29 s on a busy drive (3 stalls, 2026-12-04). SaveLater
-    // keeps the list in memory (Load answers from it) and writes it in the background, in order; the newest list wins.
     static readonly object Gate = new();
     static readonly Dictionary<(string, string?), string[]> Waiting = [];
     static Task _writer = Task.CompletedTask;
 
-    /// <summary>Save without waiting for the disk: <see cref="Load"/> gives this list at once.</summary>
     public static void SaveLater(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
     {
         var key = (projectId, instanceFolder);
@@ -269,7 +212,6 @@ public static class BoardOrder
         }
     }
 
-    /// <summary>Wait for the saves in the background (tests, closing).</summary>
     public static void Flush() { Task t; lock (Gate) t = _writer; t.Wait(TimeSpan.FromSeconds(10)); }
 
     public static void Save(IFileStore files, string projectId, IEnumerable<string> boards, string instanceFolder)
@@ -282,8 +224,6 @@ public static class BoardOrder
         catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
     }
 
-    /// <summary>The boards in the kept order: those named in <paramref name="saved"/> first, as there, then the rest
-    /// A to Z.</summary>
     public static List<string> Arrange(IEnumerable<string> boards, IReadOnlyList<string> saved)
     {
         var all = boards.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -293,12 +233,8 @@ public static class BoardOrder
         return [.. first, .. all.Where(b => !placed.Contains(b)).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>A to Z by name.</summary>
     public static List<string> ByName(IEnumerable<string> boards) => boards.Order(StringComparer.OrdinalIgnoreCase).ToList();
 
-    /// <summary>Oldest first, by when each board's folder was made (A to Z between boards made at the same instant).
-    /// A board whose folder can't be read goes last. A fresh clone or copy makes every folder at once, so there the
-    /// order is the order they were copied in.</summary>
     public static List<string> ByAge(IFileStore files, string boardsFolder, IEnumerable<string> boards) =>
         boards.Select(b => (Name: b, Made: Made(Path.Combine(boardsFolder, b), files)))
             .OrderBy(x => x.Made).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Name).ToList();
@@ -310,19 +246,11 @@ public static class BoardOrder
     }
 }
 
-/// <summary>How tall each board's row is when several show at once (WOR-0160). A row dragged to a height by its
-/// divider keeps it (a file per project in the instance, projects/&lt;project&gt;/board-heights, a board and its
-/// height a line, tab between); the rows not set share what is left, none smaller than <see cref="FitMin"/>, and
-/// past that the rows scroll. One row on its own fills the space whatever it was set to.</summary>
 public static class BoardRowHeights
 {
-    /// <summary>The smallest a divider makes a row: its name, its columns' heads and a card or so.</summary>
     public const double Min = 140;
-    /// <summary>The smallest the rows not set are shared down to before the rows scroll instead.</summary>
     public const double FitMin = 180;
 
-    /// <summary>Each row's height, in order: a set one as set (no less than <see cref="Min"/>), the rest sharing
-    /// what is left of <paramref name="available"/>; with every row set and room to spare, the last takes it.</summary>
     public static double[] Fit(double available, IReadOnlyList<double?> set)
     {
         if (set.Count == 0) return [];

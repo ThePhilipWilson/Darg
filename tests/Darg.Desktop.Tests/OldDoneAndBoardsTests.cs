@@ -4,7 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>DAR-0003: old Done cards and every board of the project show on the board section.</summary>
 public class OldDoneAndBoardsTests
 {
     [AvaloniaFact]
@@ -23,9 +22,6 @@ public class OldDoneAndBoardsTests
         Assert.Contains(app.Board.Lists.Single(l => l.Name == "Completed").Cards, c => c.Id == b.Id);
     }
 
-    /// <summary>What it was (2026-11-25): a commit renamed two cards' files, the checkout left the old names behind
-    /// (ignored, so git never took them away), and two files with one id made every read of the board throw "An item
-    /// with the same key has already been added", so the board never showed its Done cards or a second board's row.</summary>
     [AvaloniaFact]
     public async Task A_card_in_two_files_still_shows_the_board_and_says_which()
     {
@@ -37,7 +33,6 @@ public class OldDoneAndBoardsTests
         await app.Start();
         Assert.Contains(app.Board.Lists.Single(l => l.Name == "Done").Cards, c => c.Id == a.Id);
         Assert.Contains(app.Board.Lists.Single(l => l.Name == "In Progress").Cards, c => c.Id == mid.Id);
-        // a card finished on disk (an agent's edit) reaches the board: before the fix every read threw and the board froze
         var file = Path.Combine(app.BoardFolder, "items", mid.File);
         File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** In Progress", "**Status:** Done"));
         app.Board.Reload();

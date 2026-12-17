@@ -9,8 +9,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0269: the board's label chips stay on one row, ending in "… see n more" when they don't all fit, which
-/// opens the bar out to every chip; a chip picked from the ones it showed filters the board as before.</summary>
 public class LabelRowTests
 {
     static ChipRow Row(DargApp app) => app.Window.GetVisualDescendants().OfType<ChipRow>().Single();
@@ -49,7 +47,6 @@ public class LabelRowTests
         await DargApp.Settle();
         Assert.Equal(40, app.Board.Labels.Count);
 
-        // one row: every chip there sits at the same height, and the row ends in the control
         var row = Row(app);
         var onRow = ChipsOnRow(app);
         Assert.True(row.More.IsVisible, "the see more control shows");
@@ -64,7 +61,6 @@ public class LabelRowTests
         Assert.True(row.Bounds.Height < onRow[0].Bounds.Height * 2, $"the bar is one row high ({row.Bounds.Height})");
         app.Shot("one-row");
 
-        // see more: every chip, on more rows, and the control reads see less
         var hidden = row.ChipsPanel.Hidden.Last();
         row.More.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await DargApp.Settle();
@@ -74,13 +70,11 @@ public class LabelRowTests
         Assert.True(row.Bounds.Height > onRow[0].Bounds.Height * 2, "the bar opened out");
         app.Shot("opened-out");
 
-        // a chip that was hidden filters the board as before
         var chip = ChipsOnRow(app).Single(b => b.DataContext == hidden);
         chip.Command!.Execute(null);
         await DargApp.Settle();
         Assert.Equal(["Card with " + hidden.Name], Shown(app));
 
-        // see less: back to one row, the picked chip counted on the control while it is off the row
         row.More.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await DargApp.Settle();
         Assert.Contains(hidden, row.ChipsPanel.Hidden);

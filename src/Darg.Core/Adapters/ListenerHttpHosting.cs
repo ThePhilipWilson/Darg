@@ -3,10 +3,8 @@ using System.Net;
 
 namespace Darg.Core.Remote.Adapters;
 
-/// <summary>The real <see cref="IHttpHosting"/>: an HttpListener.</summary>
 public sealed class ListenerHttpHosting : IHttpHosting
 {
-    /// <summary>The one the app uses.</summary>
     public static readonly ListenerHttpHosting Real = new();
 
     public IHttpHost Start(string prefix)
@@ -18,7 +16,7 @@ public sealed class ListenerHttpHosting : IHttpHosting
             try { l.Start(); }
             catch (HttpListenerException e) { throw new HttpPortInUseException(e.Message, e); }
             var host = new Host(l);
-            l = null; // the host owns it now
+            l = null;
             return host;
         }
         finally { (l as IDisposable)?.Dispose(); }
@@ -28,7 +26,7 @@ public sealed class ListenerHttpHosting : IHttpHosting
     {
         public bool IsListening => listener.IsListening;
         public async Task<IHttpContextIn> GetContextAsync() => new Context(await listener.GetContextAsync());
-#pragma warning disable IDISP007 // the listener is handed to its host, which is the one that closes it
+#pragma warning disable IDISP007
         public void Dispose() { try { listener.Stop(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { } ((IDisposable)listener).Dispose(); }
 #pragma warning restore IDISP007
     }

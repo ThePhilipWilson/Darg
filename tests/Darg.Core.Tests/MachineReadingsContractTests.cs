@@ -2,7 +2,6 @@ using Darg.Core.Platform.Adapters;
 
 namespace Darg.Core.Tests;
 
-/// <summary>One set of cases for every <see cref="IMachineReadings"/> (WOR-0498): what a reading may say, whichever it is.</summary>
 public abstract class MachineReadingsContract
 {
     protected abstract IMachineReadings Make();

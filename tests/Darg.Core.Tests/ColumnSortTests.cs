@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0146: a column's sort, and the Moved line it relies on.</summary>
 public sealed class ColumnSortTests
 {
     readonly MemoryFileStore _files = new();
@@ -26,19 +25,16 @@ public sealed class ColumnSortTests
     {
         Make(1, "banana", "2026-11-10", "2026-11-12 09:00:00");
         Make(2, "apple", "2026-11-11", "2026-11-11 08:00:00");
-        Make(3, "cherry", "2026-11-12");           // no Moved: falls back to Created (midnight 11-12)
+        Make(3, "cherry", "2026-11-12");
         Make(4, "Date", "2026-11-12", "2026-11-12 15:30:00");
         var cards = Todo();
 
         Assert.Equal("apple banana cherry Date", string.Join(" ", new ColumnSort(SortBy.Title).Apply(cards).Select(c => c.Title)));
         Assert.Equal("Date cherry banana apple", string.Join(" ", new ColumnSort(SortBy.Title, true).Apply(cards).Select(c => c.Title)));
-        // newest: by Created, number breaking ties (cherry 3 and Date 4 are the same day)
         Assert.Equal(["T-0004", "T-0003", "T-0002", "T-0001"], Ids(new ColumnSort(SortBy.Newest).Apply(cards)));
         Assert.Equal(["T-0001", "T-0002", "T-0003", "T-0004"], Ids(new ColumnSort(SortBy.Newest, true).Apply(cards)));
-        // longest in column: earliest entered first: apple 11-11 08:00, cherry 11-12 00:00 (Created), banana 11-12 09:00, Date 11-12 15:30
         Assert.Equal(["T-0002", "T-0003", "T-0001", "T-0004"], Ids(new ColumnSort(SortBy.Longest).Apply(cards)));
         Assert.Equal(["T-0004", "T-0001", "T-0003", "T-0002"], Ids(new ColumnSort(SortBy.Longest, true).Apply(cards)));
-        // manual leaves board.json's order (here: by number) alone
         Assert.Equal(Ids(cards), Ids(ColumnSort.Manual.Apply(cards)));
     }
 
@@ -47,7 +43,7 @@ public sealed class ColumnSortTests
     {
         Make(1, "one", "2026-11-10", "2020-01-01 00:00:00");
         Make(2, "two", "2026-11-10");
-        BoardStore.Move(_files, _dir, "T-0001", "c1", "T-0002"); // same column: a reorder
+        BoardStore.Move(_files, _dir, "T-0001", "c1", "T-0002");
         Assert.Equal(new DateTime(2020, 1, 1), BoardStore.ReadCards(_files, _dir).Single(c => c.Id == "T-0001").Moved);
 
         var before = DateTime.Now.AddSeconds(-2);
@@ -73,18 +69,17 @@ public sealed class ColumnSortTests
     {
         Make(1, "one", "2026-11-10");
         var watch = new MovedWatch();
-        Assert.Empty(watch.Read(_files, _dir, BoardStore.Load(_files, _dir))); // the first read only learns
+        Assert.Empty(watch.Read(_files, _dir, BoardStore.Load(_files, _dir)));
         var file = _files.Files(Path.Combine(_dir, "items"))[0];
         _files.WriteAllText(file, _files.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
         Assert.Equal(["T-0001"], watch.Read(_files, _dir, BoardStore.Load(_files, _dir)));
         Assert.NotNull(BoardStore.ReadCards(_files, _dir)[0].Moved);
-        Assert.Empty(watch.Read(_files, _dir, BoardStore.Load(_files, _dir))); // and only once
+        Assert.Empty(watch.Read(_files, _dir, BoardStore.Load(_files, _dir)));
     }
 
     [Fact]
     public void Two_files_with_one_id_read_and_are_named_not_stamped()
     {
-        // DAR-0003: a renamed card's old file left beside the new one made every read of the board throw
         Make(1, "one", "2026-11-10");
         Make(2, "two", "2026-11-10");
         var file = _files.Files(Path.Combine(_dir, "items")).Single(f => Path.GetFileName(f).StartsWith("T-0001"));
@@ -99,9 +94,9 @@ public sealed class ColumnSortTests
         var watch = new MovedWatch();
         Assert.Empty(watch.Read(_files, _dir, board));
         _files.WriteAllText(file, _files.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
-        Assert.Empty(watch.Read(_files, _dir, BoardStore.Load(_files, _dir))); // ambiguous: neither file is stamped
+        Assert.Empty(watch.Read(_files, _dir, BoardStore.Load(_files, _dir)));
         var other = _files.Files(Path.Combine(_dir, "items")).Single(f => Path.GetFileName(f).StartsWith("T-0002"));
         _files.WriteAllText(other, _files.ReadAllText(other).Replace("**Status:** To Do", "**Status:** Doing"));
-        Assert.Equal(["T-0002"], watch.Read(_files, _dir, BoardStore.Load(_files, _dir))); // the rest of the board still is
+        Assert.Equal(["T-0002"], watch.Read(_files, _dir, BoardStore.Load(_files, _dir)));
     }
 }

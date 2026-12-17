@@ -7,14 +7,10 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AGE-0006: a saved agent's record names the machine that last ran it and, while a turn runs, since when. Another
-/// machine lists it as running there, sends it nothing (the box, say, decide and darg.send()), carries it on once the mark
-/// clears (or after Take over), and the machine that loses a live agent ends its session.</summary>
 public class RunningOnTests
 {
     static readonly MachineMark Mac = new("the-mac-id", "STUDIO", "mac");
 
-    /// <summary>A saved agent last run on the Mac, a turn of it running there since <paramref name="since"/> (none: free).</summary>
     static AgentRecord OnTheMac(DargApp app, DateTimeOffset? since, string? cardId = null, string id = "macagent")
     {
         var r = new AgentRecord
@@ -27,7 +23,6 @@ public class RunningOnTests
         return r;
     }
 
-    // As Machines.RunningOn says it: the weekday too when the turn began before today (a test run just after midnight).
     static string Clock(DateTimeOffset t) => t.ToLocalTime().ToString(
         t.ToLocalTime().Date == DateTime.Today ? "HH:mm" : "ddd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -46,10 +41,10 @@ public class RunningOnTests
 
         var agent = app.Agents.Find("macagent")!;
         var line = $"Running on the Mac since {Clock(since)}";
-        Assert.Equal(line, agent.StateText); // the list's line
+        Assert.Equal(line, agent.StateText);
         Assert.Equal(line, agent.RunningOn);
-        Assert.False(agent.CanCompose); // the box is greyed
-        Assert.True(agent.IsLiveOnCard); // nothing here starts a second copy of it
+        Assert.False(agent.CanCompose);
+        Assert.True(agent.IsLiveOnCard);
         app.Shot("running-on-the-mac");
 
         var listed = JsonNode.Parse(await app.Api("agents", new { project = "proj" }))!.AsArray().Single(a => (string?)a!["id"] == "macagent")!;
@@ -60,7 +55,6 @@ public class RunningOnTests
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("say", new { id = "macagent", text = "carry on" }));
         Assert.Contains("running on the Mac since", refused.Message);
-        // and the box's Send with something typed does nothing either
         agent.Compose = "carry on";
         agent.SendCommand.Execute(null);
         await DargApp.Settle(300);
@@ -77,14 +71,13 @@ public class RunningOnTests
         await app.Start();
         Assert.True(app.Agents.Find("macagent")!.RunningElsewhere);
 
-        // the Mac's turn ends and the sync brings its record: the mark is clear (the list reads it again, AGE-0007)
         r.TurnStarted = null;
         r.Updated = DateTime.Now;
         r.Items.Add(new ItemRecord { Kind = "note", Text = "Turn done" });
         AgentStore.Save(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), r);
         await app.Until(() => app.Agents.Find("macagent") is { RunningElsewhere: false, CanCompose: true }, "the record's cleared mark to reach the list");
         var agent = app.Agents.Find("macagent")!;
-        Assert.Contains(agent.Items, i => i is NoteItem { Text: "Turn done" }); // the Mac's turn, read with it
+        Assert.Contains(agent.Items, i => i is NoteItem { Text: "Turn done" });
 
         await app.Api("say", new { id = "macagent", text = "now finish the index" });
         await app.Until(() => Resumes(app, "sess-mac") == 1, "its session to be resumed here");
@@ -92,8 +85,8 @@ public class RunningOnTests
         await app.Until(() => agent.State == AgentState.Idle, "the turn to end");
         AgentStore.Flush();
         var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), AgentStore.PlaceOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder))?.Home))!;
-        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id); // this machine's now
-        Assert.Null(saved.TurnStarted); // and its turn here has ended
+        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id);
+        Assert.Null(saved.TurnStarted);
         Assert.Equal("", app.Crashes());
     }
 
@@ -101,14 +94,14 @@ public class RunningOnTests
     public async Task Take_over_asks_once_then_the_agent_is_this_machines()
     {
         using var app = DargApp.Make();
-        OnTheMac(app, DateTimeOffset.Now.AddHours(-5)); // the Mac went to sleep mid-turn
+        OnTheMac(app, DateTimeOffset.Now.AddHours(-5));
         await app.Start();
         await app.Api("show", new { project = "proj", agent = "macagent" });
         var agent = app.Agents.Find("macagent")!;
 
         agent.AskTakeOverCommand.Execute(null);
         Assert.True(agent.ConfirmingTakeOver);
-        Assert.True(agent.RunningElsewhere); // nothing yet: it asks first
+        Assert.True(agent.RunningElsewhere);
         await DargApp.Settle();
         app.Shot("take-over-asks");
         agent.TakeOverCommand.Execute(null);
@@ -117,7 +110,7 @@ public class RunningOnTests
         Assert.Contains(agent.Items, i => i is NoteItem n && n.Text.StartsWith("Taken over from the Mac", StringComparison.Ordinal));
         AgentStore.Flush();
         var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), AgentStore.PlaceOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder))?.Home))!;
-        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id); // the Mac sees it moved, and ends its session
+        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id);
         Assert.Null(saved.TurnStarted);
 
         await app.Api("say", new { id = "macagent", text = "carry on here" });
@@ -137,10 +130,9 @@ public class RunningOnTests
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Flush();
         var mine = AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store, AgentStore.PlaceOf(store)?.Home))!;
-        Assert.Equal(Machines.This(app.Env, app.Home).Id, mine.Machine?.Id); // marked as it started
+        Assert.Equal(Machines.This(app.Env, app.Home).Id, mine.Machine?.Id);
         Assert.NotNull(mine.TurnStarted);
 
-        // the Mac took it over, and the sync brought its record
         mine.Machine = Mac;
         mine.TurnStarted = DateTimeOffset.Now;
         mine.Updated = DateTime.Now.AddSeconds(1);
@@ -154,7 +146,6 @@ public class RunningOnTests
         turns.Release();
         await DargApp.Settle(1500);
         AgentStore.Flush();
-        // nothing here wrote over the Mac's record
         Assert.Equal(Mac.Id, AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store, AgentStore.PlaceOf(store)?.Home))!.Machine?.Id);
         Assert.Equal("", app.Crashes());
     }
@@ -170,17 +161,14 @@ public class RunningOnTests
         OnTheMac(app, since, card.Id);
         await app.Start();
 
-        // needs-you says where its agent runs
         var need = JsonNode.Parse(await app.Api("needs-you", new { project = "proj" }))!.AsArray().Single(n => (string?)n!["card"] == card.Id)!;
         Assert.Equal($"Running on the Mac since {Clock(since)}", (string?)need["runningOn"]!["text"]);
-        // an answer that would go to it is refused, and nothing is written into the card
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("decide", new { project = "proj", card = card.Id, answer = "The USB one" }));
         Assert.Contains("running on the Mac since", refused.Message);
         Assert.DoesNotContain("**Answer:**", File.ReadAllText(Path.Combine(app.BoardFolder, "items", card.File)));
 
-        // darg.send() from a page it made is refused with the reason
         var server = ArtifactHost.Server!;
-        var token = server.ApiUrl.TrimEnd('/').Split('/')[^1]; // the server is the process's, its token in the first test's instance
+        var token = server.ApiUrl.TrimEnd('/').Split('/')[^1];
         using var http = new HttpClient();
         var sent = await http.PostAsync($"{server.Root}reply/{token}/proj/macagent/page.html", new StringContent("picked: 3", Encoding.UTF8, "text/plain"));
         Assert.Equal(HttpStatusCode.Conflict, sent.StatusCode);

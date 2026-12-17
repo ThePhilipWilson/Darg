@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AGE-0006: the machine a saved agent ran on, kept in its record and said as "the PC" or "the Mac".</summary>
 public class MachineTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-machine-" + Guid.NewGuid().ToString("N")[..8]);
@@ -40,9 +39,9 @@ public class MachineTests : IDisposable
     {
         var today = DateTimeOffset.Now.Date.AddHours(14).AddMinutes(2);
         Assert.Equal("Running on the Mac since 14:02", Machines.RunningOn(Mac, new DateTimeOffset(today), Pc));
-        Assert.Null(Machines.RunningOn(Mac, null, Pc)); // between turns: free
-        Assert.Null(Machines.RunningOn(Pc, DateTimeOffset.Now, Pc)); // this machine's own
-        Assert.Null(Machines.RunningOn(null, DateTimeOffset.Now, Pc)); // a record from before machines were marked
+        Assert.Null(Machines.RunningOn(Mac, null, Pc));
+        Assert.Null(Machines.RunningOn(Pc, DateTimeOffset.Now, Pc));
+        Assert.Null(Machines.RunningOn(null, DateTimeOffset.Now, Pc));
         var earlier = new DateTimeOffset(today.AddDays(-2));
         Assert.Equal($"Running on the Mac since {earlier:ddd} 14:02", Machines.RunningOn(Mac, earlier, Pc));
     }
@@ -68,9 +67,7 @@ public class MachineTests : IDisposable
         Assert.Same(theirs, Assert.Single(changes.TakenOver));
         Assert.Empty(changes.Changed);
         Assert.False(changes.None);
-        // still this machine's: a live agent's record is left alone, as before
         Assert.True(StoreFollow.Diff([theirs], [live], readAt, null, Mac).None);
-        // its own save landing after the read began: not news
         Assert.True(StoreFollow.Diff([theirs], [live with { SavedAt = readAt.AddSeconds(1) }], readAt, null, Pc).None);
     }
 

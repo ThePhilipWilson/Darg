@@ -1,19 +1,11 @@
 namespace Darg.Core.Sync;
 
-/// <summary>How a row of a side-by-side diff differs: the same on both sides, changed (a line on each side, differing), or a
-/// line on one side only.</summary>
 public enum DiffKind { Same, Changed, LeftOnly, RightOnly }
 
-/// <summary>One row of a side-by-side diff: the left line and the right line (null where that side has none here).</summary>
 public sealed record DiffRow(DiffKind Kind, string? Left, string? Right);
 
-/// <summary>Two texts line by line for showing side by side (the Sync panel's two versions of a conflicted file, AUT-0007):
-/// the longest common run of lines is the same, and each stretch between is paired up row by row as changed, the longer
-/// side's rest on its own. Line ends are ignored (CRLF and LF read alike). Texts too long for the table
-/// (<see cref="MaxCells"/>) keep their common start and end and show the middle as changed.</summary>
 public static class LineDiff
 {
-    /// <summary>The most cells (left lines times right lines) the common-run table may take; past it the middle isn't matched.</summary>
     public const long MaxCells = 4_000_000;
 
     public static IReadOnlyList<string> Lines(string? text)
@@ -28,7 +20,6 @@ public static class LineDiff
     public static List<DiffRow> Rows(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
         var rows = new List<DiffRow>();
-        // the common start and end first: cheap, and usually nearly all of a card two machines both touched
         var start = 0;
         while (start < a.Count && start < b.Count && a[start] == b[start]) start++;
         var end = 0;
@@ -44,7 +35,6 @@ public static class LineDiff
         return rows;
     }
 
-    /// <summary>The longest common subsequence of the middle lines, walked to rows.</summary>
     static void Middle(List<DiffRow> rows, List<string> a, List<string> b)
     {
         var n = a.Count;
@@ -71,7 +61,6 @@ public static class LineDiff
         Pair(rows, left, right);
     }
 
-    /// <summary>A stretch that differs, as rows: changed while both sides have a line, then the longer side's rest alone.</summary>
     static void Pair(List<DiffRow> rows, List<string> left, List<string> right)
     {
         var both = Math.Min(left.Count, right.Count);

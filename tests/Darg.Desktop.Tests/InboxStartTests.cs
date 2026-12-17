@@ -4,8 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0460: a card left on the default board (Main) rates below green, and starting it from there first puts it
-/// on the board of its story.</summary>
 public class InboxStartTests
 {
     const string Full = "When the board opens it should remember which columns were folded last time, so I don't have to fold " +
@@ -39,7 +37,6 @@ public class InboxStartTests
         Assert.True(app.Board.Show(card.Id)!.Quality.Green);
     }
 
-    /// <summary>WOR-0477: the other ways in (Work All, a queue, the API's work-on) put the card on its story board first too.</summary>
     [AvaloniaFact]
     public async Task Work_All_puts_a_Main_card_on_its_story_board_before_starting_it()
     {
@@ -51,7 +48,7 @@ public class InboxStartTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
-        app.Board.Show(card.Id); // Main is the board showing
+        app.Board.Show(card.Id);
         Assert.Contains(card.Id, await app.Api("work-all", new { project = "proj" }));
         await app.Board.BatchesLanded();
 
@@ -71,7 +68,7 @@ public class InboxStartTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
-        app.Board.Show(card.Id); // Main is the board showing
+        app.Board.Show(card.Id);
         await app.Api("work-on", new { project = "proj", cards = new[] { card.Id } });
         await app.Board.BatchesLanded();
 
@@ -117,7 +114,6 @@ public class InboxStartTests
         await app.Until(() => app.Agents.ForCard(card.Id) is not null, "an agent on the card, on Main");
     }
 
-    /// <summary>Names the same story board for every card, remembering which cards it was asked about.</summary>
     sealed class FakeStoryGuess(string? board) : IStoryGuess
     {
         public List<string> Asked { get; } = [];

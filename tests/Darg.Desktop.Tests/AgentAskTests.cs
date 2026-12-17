@@ -7,9 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0243: a card whose agent asks the person something (an AskUserQuestion, a permission) while the card is
-/// In Progress shows it on the board, as a card in For Human Attention shows its decision: the question on the tile, and
-/// the question with its options at the top of the card's panel, where a pick answers the agent.</summary>
 public class AgentAskTests
 {
     static void Click(Avalonia.Visual c)
@@ -21,7 +18,6 @@ public class AgentAskTests
         Avalonia.Headless.HeadlessWindowExtensions.MouseUp(top, at, Avalonia.Input.MouseButton.Left);
     }
 
-    /// <summary>The option buttons drawn in the card panel's asks box (not the agent's transcript).</summary>
     static List<Button> PanelOptions(DargApp app) => app.Window.GetVisualDescendants().OfType<Button>()
         .Where(b => b.IsEffectivelyVisible && b.DataContext is QuestionOption
             && b.GetVisualAncestors().OfType<ItemsControl>().Any(i => i.DataContext is CardEditor && Avalonia.Automation.AutomationProperties.GetName(i) == "Its agent asks"))
@@ -31,7 +27,7 @@ public class AgentAskTests
     public async Task An_in_progress_cards_agent_question_shows_on_its_tile_and_panel_and_a_pick_there_answers_it()
     {
         using var app = DargApp.Make();
-        var card = app.Card("FAKE_ASK pick a board", "To Do"); // the title is in the agent's prompt, so it asks
+        var card = app.Card("FAKE_ASK pick a board", "To Do");
         await app.Start();
         var claude = new MemoryClaude(app);
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
@@ -43,7 +39,6 @@ public class AgentAskTests
         await app.Until(() => agent.State == AgentState.NeedsYou, "the card's agent to ask");
         Assert.Equal("In Progress", app.Read(card.Id).Status);
 
-        // the open panel picks it up as it comes, at the top, with the agent's own options
         await app.Until(() => editor.ShowAgentAsks, "the panel to show what the agent asks");
         var ask = Assert.Single(editor.AgentAsks);
         Assert.Same(agent, ask.Agent);
@@ -51,7 +46,6 @@ public class AgentAskTests
         Assert.Equal("Which board?", question.Questions.Single().Question);
         await app.Until(() => PanelOptions(app).Count == 2, "the question's options drawn in the panel");
 
-        // and the tile says what it asks
         await app.Until(() => app.Window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == "Which board?"
             && t.GetVisualAncestors().OfType<Button>().Any(b => b.Classes.Contains("agentline"))), "the tile to show the question");
         app.Shot("asks-on-card");
@@ -75,7 +69,6 @@ public class AgentAskTests
         var agent = app.Agents.Agents.Single(a => a.CardId == card.Id);
         await app.Until(() => agent.State == AgentState.NeedsYou, "the card's agent to ask to use Bash");
 
-        // opened after it asked, the panel shows it too
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         var editor = app.Board.Editor!;
         Assert.True(editor.ShowAgentAsks);

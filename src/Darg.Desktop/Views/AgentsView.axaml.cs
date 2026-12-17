@@ -12,7 +12,6 @@ public partial class AgentsView : UserControl
     readonly UserJumps _jumps;
     AgentsViewModel? _vm;
 
-    /// <summary>Search within the agent's chat (WOR-0311).</summary>
     public TranscriptFind Find { get; }
 
     public AgentsView()
@@ -20,17 +19,14 @@ public partial class AgentsView : UserControl
         InitializeComponent();
         _follow = new StickToBottom(Scroll, ToBottom);
         Find = new TranscriptFind(Transcript, _follow);
-        MiddleScroll.On(Scroll); // WOR-0310: middle-click autoscroll through a long chat
+        MiddleScroll.On(Scroll);
         _jumps = new UserJumps(Scroll, Transcript, PrevUser, NextUser, UserJumpBar);
-        // Alt+Up / Alt+Down jump between the person's messages (WOR-0309); bubbling, so a ComboBox's own Alt+Down
-        // (open its list) is left to it
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.KeyModifiers != KeyModifiers.Alt || _vm?.Shown is null) return;
             if (e.Key == Key.Up) { _jumps.Previous(); e.Handled = true; }
             else if (e.Key == Key.Down) { _jumps.Next(); e.Handled = true; }
         });
-        // an agents tab pressed with Ctrl adds or removes its board (WOR-0150); the button's click reads the flag
         AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (_vm is not null && (e.Source as Avalonia.Visual)?.GetSelfAndVisualAncestors().OfType<Button>().Any(x => x.DataContext is AgentBoardTab) == true)
@@ -57,10 +53,8 @@ public partial class AgentsView : UserControl
         Pictures = new PictureInput(ComposeBox, SendArea, AttachPicture, () => _vm?.Shown);
     }
 
-    /// <summary>Pictures pasted, dropped or picked into the send box (WOR-0400).</summary>
     public PictureInput Pictures { get; }
 
-    /// <summary>Ctrl+F: opens the search bar over the chat (or takes focus back to it), its words selected.</summary>
     public void OpenFind()
     {
         if (!FindBar.IsVisible)
@@ -72,7 +66,6 @@ public partial class AgentsView : UserControl
         FindBox.SelectAll();
     }
 
-    /// <summary>Escape: closes the search, its marks going with it, and gives the compose box the focus.</summary>
     public void CloseFind()
     {
         if (!FindBar.IsVisible) return;
@@ -95,7 +88,7 @@ public partial class AgentsView : UserControl
     void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(AgentsViewModel.Shown)) return;
-        _follow.Reset(); // another agent: start at its newest line
-        if (FindBar.IsVisible) { FindBar.IsVisible = false; Find.Close(); } // its search was in the other chat
+        _follow.Reset();
+        if (FindBar.IsVisible) { FindBar.IsVisible = false; Find.Close(); }
     }
 }

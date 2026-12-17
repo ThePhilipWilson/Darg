@@ -4,36 +4,25 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-/// <summary>One entry in a project's mistake log: a level-3 heading (date and title) and its bullet fields.</summary>
-/// <param name="Body">The entry's markdown below its heading, as written.</param>
 public sealed record Mistake(DateOnly? Date, string Title, string CaughtBy, IReadOnlyList<string> Categories, string Body)
 {
     public string Heading => Date is { } d ? $"{d:yyyy-MM-dd}: {Title}" : Title;
 }
 
-/// <summary>A project's mistake log: <c>&lt;instance&gt;/projects/&lt;project&gt;/mistakes/mistake_log.md</c>, append-only, in the
-/// schema of the mistake_log.md files kept before Darg (Beta's), so the same reading works on both. Agents
-/// write it (told how by <see cref="Briefing"/>, or asked by the Mistake button through <see cref="AskToLog"/>);
-/// Darg only reads it, and counts the categories, since three of one kind is the point to build a gate.</summary>
 public static partial class MistakeLog
 {
-    /// <summary>The name the "unlogged mistake" Stop hook already counts as a durable write.</summary>
     public const string FileName = "mistake_log.md";
-    /// <summary>How many of one category make it time for a hook or gate rather than another memory.</summary>
     public const int GateAt = 3;
 
-    /// <summary>In a folder of its own, so an agent can be given that folder (--add-dir) and not the board and notes beside it.</summary>
     public static string PathFor(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder), "mistakes", FileName);
 
-    /// <summary>The categories the log starts with; an agent may add one when none fits.</summary>
     public static readonly string[] Categories =
     [
         "workflow-skip", "default-trust", "premature-claim", "plan-drift", "convention-miss",
         "tooling-error", "scope-creep", "measurement-gap", "instruction-mishandled", "unauthorised-action",
     ];
 
-    /// <summary>Make the log with its header (when to log, the schema, the categories) if it isn't there yet.</summary>
     public static string Ensure(string path, string projectName, IFileStore files)
     {
         if (files.Exists(path)) return path;
@@ -82,14 +71,12 @@ public static partial class MistakeLog
 
         """;
 
-    /// <summary>The entries in a log file, as written (oldest first); none when there is no file.</summary>
     public static List<Mistake> Read(string path, IFileStore files)
     {
         try { return files.Exists(path) ? Parse(files.ReadAllText(path)) : []; }
         catch (IOException) { return []; }
     }
 
-    /// <summary>Every level-3 heading outside a code fence starts an entry; a level-1 or level-2 heading ends one.</summary>
     public static List<Mistake> Parse(string text)
     {
         var entries = new List<Mistake>();
@@ -129,7 +116,6 @@ public static partial class MistakeLog
         return new Mistake(date, title, Field(body, "Caught by") ?? "", SplitCategories(Field(body, "Category")), text);
     }
 
-    /// <summary>A bullet field's value: "- **Name:** value" (the colon inside or outside the bold).</summary>
     static string? Field(List<string> body, string name)
     {
         var rx = new Regex(@"^\s*[-*]\s*\*\*" + Regex.Escape(name) + @"\s*:?\*\*\s*:?\s*(.*)$", RegexOptions.IgnoreCase);
@@ -138,7 +124,6 @@ public static partial class MistakeLog
         return null;
     }
 
-    /// <summary>"`a` + `b`", "a, b (why)", "`c` (in the sense of x)": the slugs, lower case, once each.</summary>
     public static IReadOnlyList<string> SplitCategories(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return [];
@@ -149,20 +134,16 @@ public static partial class MistakeLog
             .Where(p => p.Length > 0).Distinct().ToList();
     }
 
-    /// <summary>How often each category comes up, most first (then by name).</summary>
     public static List<(string Category, int Count)> Tally(IEnumerable<Mistake> entries) =>
         entries.SelectMany(e => e.Categories).GroupBy(c => c)
             .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
 
-    /// <summary>What every agent is told about the log (appended to its system prompt). Free of the characters a
-    /// shell might take as syntax (angle brackets, double quotes, ampersands, pipes): it goes on a command line.</summary>
     public static string Briefing(string path) =>
         $"Mistake log: this project keeps one at {path}. When the person corrects or redirects you, repeats an instruction, " +
         "or points out a rule you didn't apply, or you catch your own mistake, append an entry to it in that turn, following the schema at its top " +
         "(a level-3 heading with the date and a short title, then Caught by, Category, Trigger, What I did, What was wrong, Right behaviour, Rule violated, Notes). " +
         "Never edit past entries. Create the file with a heading and an Entries section if it is missing. Darg lists the log under Mistakes and counts the categories.";
 
-    /// <summary>The message the Mistake button sends: log the reply before it, with what the person typed as what was wrong.</summary>
     public static string AskToLog(string path, string what) =>
         (what.Trim().Length == 0
             ? "Your last reply was a mistake. Work out what was wrong with it; if you can't tell, ask me with AskUserQuestion rather than guess. "

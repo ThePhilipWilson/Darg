@@ -8,7 +8,6 @@ public partial class AgentsListView : UserControl
 {
     public AgentsListView() => InitializeComponent();
 
-    // poll only while on screen
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);

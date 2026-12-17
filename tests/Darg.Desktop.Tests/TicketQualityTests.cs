@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0156: every card shows a ticket quality star beside its id, red for a bare card; Improve is told the
-/// score, and its rewrite of the card moves the star.</summary>
 public class TicketQualityTests
 {
     static TextBlock? Star(DargApp app, string id) => app.Window.GetVisualDescendants().OfType<TextBlock>()
@@ -33,13 +31,11 @@ public class TicketQualityTests
         Assert.Equal(Colour(new TextBlock { Foreground = Theme("Zero") }), Colour(star));
         Assert.Contains("Ticket quality 0/3", ToolTip.GetTip(star) as string);
 
-        // Improve is told the score and what's missing
         await app.Api("improve-card", new { project = "proj", card = card.Id });
         await app.Until(() => app.ClaudeCalls().Any(c => (string?)c["kind"] == "message"), "the Improve agent's prompt");
         var prompt = app.Prompts().Single(p => p.Contains("Improve this card"));
         Assert.Contains("ticket quality score is 0/3 (black)", prompt);
 
-        // the Improve agent rewrites the card: the board reloads it and the star goes green
         var file = Path.Combine(app.BoardFolder, "items", card.File);
         File.WriteAllText(file, File.ReadAllText(file).Replace("## Description\n",
             "## Description\n\n> fix logo aliasing\n\nThe Darg logo in the header has jagged edges at 100% scale; draw it smoothly at every scale so it looks crisp.\n\n" +
@@ -49,7 +45,6 @@ public class TicketQualityTests
         Assert.Contains("green", star.Classes);
         Assert.Equal(Colour(new TextBlock { Foreground = Theme("Ok") }), Colour(star));
 
-        // the card's panel shows it too, and follows the description as it's typed
         var vm = app.Board.Rows.SelectMany(r => r.Lists).SelectMany(l => l.Cards).First(c => c.Id == card.Id);
         app.Board.Open(vm);
         await DargApp.Settle();
@@ -82,7 +77,7 @@ public class TicketQualityTests
     static Button? ImproveButton(DargApp app, string id) => app.Window.GetVisualDescendants().OfType<Button>()
         .FirstOrDefault(b => b.IsEffectivelyVisible && b.Content as string == "✦ Improve" && b.DataContext is CardViewModel c && c.Id == id);
 
-    [AvaloniaFact] // WOR-0162: Improve beside the score of a thin card, and not beside a green one
+    [AvaloniaFact]
     public async Task A_thin_card_has_Improve_beside_its_score_and_a_green_one_has_none()
     {
         using var app = DargApp.Make();
@@ -103,7 +98,6 @@ public class TicketQualityTests
         Assert.NotNull(button);
         app.Shot("improve-beside-score");
 
-        // the panel offers it too, and it goes as the description is typed to three stars
         var tile = app.Board.Show(thin.Id)!;
         app.Board.Open(tile);
         await DargApp.Settle();
@@ -113,9 +107,8 @@ public class TicketQualityTests
         Assert.False(editor.ShowImprove);
         app.Board.Editor = null;
 
-        // pressing it does what the card's Improve button does
         tile.ImproveCommand.Execute(null);
         await app.Until(() => app.Agents.ForCard(thin.Id)?.Purpose == AgentPurposes.Improve, "an Improve agent on the thin card");
-        Assert.False(app.Board.Show(thin.Id)!.ShowImprove); // an agent is on it now
+        Assert.False(app.Board.Show(thin.Id)!.ShowImprove);
     }
 }

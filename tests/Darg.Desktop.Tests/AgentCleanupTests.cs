@@ -6,12 +6,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0170: the heavy things an agent leaves running go when its session does. One night agents left an Android
-/// emulator (started with Start-Process, whose shell then exited) and debug copies of Darg running after they were done;
-/// they lived on until Darg closed, and with the emulator leaking, Windows ran out of memory and the PC bluescreened.</summary>
 public class AgentCleanupTests
 {
-    /// <summary>The real launcher, whose processes also treat <paramref name="name"/> as left behind (what a session's end ends).</summary>
     sealed class AlsoLeftBehind(IAgentLauncher inner, string name) : IAgentLauncher
     {
         public IAgentProcess Create(AgentLaunch launch) => new Wrapped(inner.Create(launch), name);
@@ -37,7 +33,6 @@ public class AgentCleanupTests
         }
     }
 
-    /// <summary>The id the fake wrote, or null while it isn't there yet or pwsh is still writing it.</summary>
     static int? ReadPid(string file)
     {
         try { return File.Exists(file) && int.TryParse(File.ReadAllText(file).Trim(), out var id) ? id : null; }
@@ -53,7 +48,6 @@ public class AgentCleanupTests
         try
         {
             await app.Start();
-            // the fake leaves a Windows PowerShell running, standing in for an emulator: no test starts a real one
             app.Main.AgentLauncher = new AlsoLeftBehind(AgentLaunchers.Real, "powershell.exe");
             await app.Api("start-agent", new { project = "proj", prompt = $"start the emulator and leave it up FAKE_SPAWN {pidFile}" });
             var agent = app.Agents.Agents.Single();
@@ -62,7 +56,7 @@ public class AgentCleanupTests
             left = Process.GetProcessById(pid!.Value);
             await app.Until(() => agent.State == AgentState.Idle, "the agent's turn to end");
             await DargApp.Settle(500);
-            Assert.False(left.HasExited); // the turn ending leaves it: the agent may be using it next turn
+            Assert.False(left.HasExited);
 
             await app.Api("close-agents", new { ids = agent.Id });
 

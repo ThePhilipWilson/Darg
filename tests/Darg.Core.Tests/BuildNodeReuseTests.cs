@@ -5,7 +5,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-// WOR-0210: agents' dotnet builds must not leave MSBuild worker nodes running.
 public sealed class BuildNodeReuseTests
 {
     [Fact]

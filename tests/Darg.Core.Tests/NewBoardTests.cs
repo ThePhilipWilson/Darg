@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>Several boards in one project: making one, and moving cards between them.</summary>
 public sealed class NewBoardTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("wb-boards-").FullName;
@@ -33,8 +32,8 @@ public sealed class NewBoardTests : IDisposable
         var b = BoardStore.Load(DiskFileStore.Instance, ui);
         Assert.Equal("WOR", b.Prefix);
         Assert.Equal(["To Do", "In Progress", "For Human Attention", "Done"], b.Columns.Select(c => c.Name));
-        Assert.Equal("WOR-0004", BoardStore.Create(DiskFileStore.Instance, ui, "First on UI").Id); // Main's nextId is 4
-        Assert.Equal("WOR-0005", BoardStore.Create(DiskFileStore.Instance, _main, "Next on Main").Id); // and Main sees UI's
+        Assert.Equal("WOR-0004", BoardStore.Create(DiskFileStore.Instance, ui, "First on UI").Id);
+        Assert.Equal("WOR-0005", BoardStore.Create(DiskFileStore.Instance, _main, "Next on Main").Id);
     }
 
     [Fact]

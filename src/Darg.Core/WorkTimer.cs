@@ -4,21 +4,11 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Agents;
 
-/// <summary>A day's Claude time, as the header's timer shows it (WOR-0069). Active: the time any session was
-/// mid-turn, sessions that overlap counted once, plus the gaps between turns up to the break threshold
-/// (reading, thinking); a longer gap is a break. Busy: the mid-turn time alone.</summary>
 public sealed record WorkDay(TimeSpan Active, TimeSpan Busy, int Turns, int Sessions, bool Working, TimeSpan BreakAfter);
 
-/// <summary>Reads the timings claude-code-timer's hooks write (<c>~/.claude/stats/timings</c>, one jsonl per
-/// session: session_start, prompt_submit, agent_stop with a UTC ts). The hooks run in every Claude Code
-/// session, Darg's headless agents included, so this is all the Claude time on the machine. The same
-/// break threshold and folder as the timer's own config (<c>~/.claude/timer-config.json</c>).</summary>
 public sealed class WorkTimer
 {
-    /// <summary>A day runs from 04:00 to 04:00, so working past midnight stays one day.</summary>
     public static readonly TimeSpan DayStartsAt = TimeSpan.FromHours(4);
-    /// <summary>A turn with no stop yet counts up to now, but no more than this past its start: a session killed
-    /// mid-turn never writes its stop.</summary>
     public static readonly TimeSpan OpenTurnCap = TimeSpan.FromHours(2);
     public static readonly TimeSpan DefaultBreak = TimeSpan.FromMinutes(5);
 
@@ -28,7 +18,6 @@ public sealed class WorkTimer
 
     public WorkTimer(string folder, TimeSpan breakAfter) { _folder = folder; _break = breakAfter; }
 
-    /// <summary>The timer as claude-code-timer is set up here; null when it isn't installed (no timings folder).</summary>
     public static WorkTimer? FromConfig(string home)
     {
         var folder = Path.Combine(home, ".claude", "stats", "timings");
@@ -48,7 +37,6 @@ public sealed class WorkTimer
         return Directory.Exists(folder) ? new WorkTimer(folder, breakAfter) : null;
     }
 
-    /// <summary>When the day holding <paramref name="now"/> began (local 04:00).</summary>
     public static DateTimeOffset DayStart(DateTimeOffset now)
     {
         var local = now.ToLocalTime();
@@ -57,15 +45,11 @@ public sealed class WorkTimer
         return new DateTimeOffset(start, TimeZoneInfo.Local.GetUtcOffset(start));
     }
 
-    /// <summary>Today's Claude time. Files are re-read only when they've been written since last time.</summary>
     public WorkDay Today(DateTimeOffset now)
     {
         var from = DayStart(now);
         var turns = new List<Turn>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // the listing carries each file's write time, so the thousands of old files are passed over with no call each
-        // (WOR-0333: 4,000 timings files here meant 4,000 stats every 20 s); a recent one is stat'd for its own time,
-        // since NTFS can update a directory entry late while a writer has the file open (WOR-0323)
         var oldest = (from - OpenTurnCap).UtcDateTime;
         List<string> files;
         try { files = [.. new DirectoryInfo(_folder).EnumerateFiles("*.jsonl").Where(i => i.LastWriteTimeUtc >= oldest).Select(i => i.FullName)]; }
@@ -90,10 +74,8 @@ public sealed class WorkTimer
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    /// <summary>A turn: from a prompt to its stop (or the next prompt, if one was cut off); End null while it runs.</summary>
     public sealed record Turn(string Session, DateTimeOffset Start, DateTimeOffset? End);
 
-    /// <summary>The turns in one session's timing lines (lines that aren't events are skipped).</summary>
     public static List<Turn> TurnsIn(IEnumerable<string> lines)
     {
         var events = new List<(DateTimeOffset At, string Event, string Session)>();
@@ -133,8 +115,6 @@ public sealed class WorkTimer
         return turns;
     }
 
-    /// <summary>The day's figures from every session's turns: each clipped to [from, now], merged where they
-    /// overlap, with gaps up to <paramref name="breakAfter"/> between them counted as active too.</summary>
     public static WorkDay Measure(IEnumerable<Turn> turns, DateTimeOffset from, DateTimeOffset now, TimeSpan breakAfter)
     {
         var spans = new List<(DateTimeOffset S, DateTimeOffset E)>();

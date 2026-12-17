@@ -6,8 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0276: a card reaching done removes its agent's worktree when that is safe; one holding an uncommitted file or
-/// a commit nothing else has stays, and the footer says why. The branch is never deleted.</summary>
 public class CardWorktreeCleanupTests
 {
     static string Git(string cwd, params string[] args)
@@ -17,7 +15,6 @@ public class CardWorktreeCleanupTests
         return o.Trim();
     }
 
-    /// <summary>The card's worktree as its agent makes it, with a commit that is also on main (merged), so only what the test adds can hold it.</summary>
     static string Worktree(DargApp app, string branch)
     {
         var tree = Path.Combine(app.Repo, ".claude", "worktrees", branch);

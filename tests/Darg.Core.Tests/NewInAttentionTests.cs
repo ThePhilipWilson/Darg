@@ -1,7 +1,5 @@
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0264: a card arriving in a board's For Human Attention column is new until its board is seen, its panel
-/// opened or it leaves the column, and that holds across a restart (the file beside shown-boards).</summary>
 public sealed class NewInAttentionTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("darg-fresh-").FullName;
@@ -29,7 +27,7 @@ public sealed class NewInAttentionTests : IDisposable
     {
         var a = Make("Main", "First");
         var fresh = new NewInAttention(DiskFileStore.Instance, _file);
-        fresh.Read(All()); // the first read only learns
+        fresh.Read(All());
         Assert.Equal(0, fresh.Count);
 
         To("Main", a.Id, BoardStore.AttentionName);
@@ -41,7 +39,7 @@ public sealed class NewInAttentionTests : IDisposable
         Assert.False(fresh.Seen("Side"));
         Assert.True(fresh.Seen("Main"));
         Assert.Equal(0, fresh.Count);
-        fresh.Read(All()); // still in the column, but seen
+        fresh.Read(All());
         Assert.Equal(0, fresh.Count);
     }
 
@@ -57,10 +55,10 @@ public sealed class NewInAttentionTests : IDisposable
         fresh.Read(All());
         Assert.Equal(2, fresh.Count);
 
-        To("Main", a.Id, "Done"); // dealt with
+        To("Main", a.Id, "Done");
         fresh.Read(All());
         Assert.Empty(fresh.On("Main"));
-        Assert.True(fresh.SeenCard(b.Id)); // its panel opened
+        Assert.True(fresh.SeenCard(b.Id));
         Assert.Equal(0, fresh.Count);
     }
 
@@ -74,7 +72,6 @@ public sealed class NewInAttentionTests : IDisposable
         To("Main", a.Id, BoardStore.AttentionName);
         fresh.Read(All());
 
-        // closed; meanwhile another card lands
         To("Main", b.Id, BoardStore.AttentionName);
         var again = new NewInAttention(DiskFileStore.Instance, _file);
         again.Read(All());

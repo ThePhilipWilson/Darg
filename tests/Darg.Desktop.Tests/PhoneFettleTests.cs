@@ -4,13 +4,10 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0007: Fettle from the phone, through the fettle-* API commands the phone app calls. Driven with the
-/// phone's own client (<see cref="FettleRemote"/>) against the real app; fake claude plays Fettle.</summary>
 public class PhoneFettleTests
 {
     static FettleRemote Phone(DargApp app) => new((name, args) => app.Api(name, args));
 
-    /// <summary>Read the chat as the phone polls it until it shows what's wanted (never .Result on the UI thread: the API runs there).</summary>
     static async Task<FettleChat> ReadUntil(DargApp app, FettleRemote phone, string chat, Func<FettleChat, bool> done, string what)
     {
         var until = DateTime.Now.AddSeconds(30);
@@ -24,7 +21,7 @@ public class PhoneFettleTests
         }
     }
 
-    [AvaloniaFact] // the card's done-when: a card made by dictating to Fettle
+    [AvaloniaFact]
     public async Task A_dictated_message_reaches_Fettle_with_the_phone_context_and_makes_a_card()
     {
         using var app = DargApp.Make();
@@ -33,7 +30,7 @@ public class PhoneFettleTests
 
         var chat = await phone.Say("proj", "FAKE_CARD proj: Export the board as CSV", section: "Board", voice: true);
 
-        Assert.Equal("user", chat.Items[0].Kind); // the phone shows his words at once
+        Assert.Equal("user", chat.Items[0].Kind);
         Assert.Equal("FAKE_CARD proj: Export the board as CSV", chat.Items[0].Text);
         Assert.Equal("proj", chat.Project);
         await app.Until(() => app.Prompts().Any(p => p.Contains("Export the board as CSV")), "the message to reach Fettle");
@@ -44,7 +41,7 @@ public class PhoneFettleTests
         await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Any(c => c.Title == "Export the board as CSV"), "Fettle to make the card");
         var card = BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Single(c => c.Title == "Export the board as CSV");
         await ReadUntil(app, phone, chat.Id, c => c.Items.Any(i => i.Kind == "fettle" && i.Text.Contains($"(card:{card.Id})")), "the reply linking the card");
-        Assert.Contains(app.Main.Mascot.Chats, c => c.Id == chat.Id); // listed on the desktop too, to carry on there
+        Assert.Contains(app.Main.Mascot.Chats, c => c.Id == chat.Id);
     }
 
     [AvaloniaFact]
@@ -80,8 +77,6 @@ public class PhoneFettleTests
         var chat = await phone.Say("proj", "first from the phone");
         await ReadUntil(app, phone, chat.Id, c => !c.Busy, "the first turn to end");
 
-        // on the desktop, Philip opens the phone's chat from the list, then starts one of his own: leaving a chat on the
-        // desktop ends its session, but not the phone's, which is still in it
         var fettle = app.Main.Mascot;
         fettle.SelectedChat = fettle.Chats.Single(c => c.Id == chat.Id);
         Assert.Equal(chat.Id, fettle.Agent?.Id);
@@ -98,7 +93,7 @@ public class PhoneFettleTests
         await app.Until(() => app.Prompts().Any(p => p.Contains("second from the phone")), "the second message to reach Fettle");
         var pids = app.ClaudeCalls().Where(c => (string?)c["kind"] == "message" && ((string?)c["text"] ?? "").Contains("from the phone"))
             .Select(c => (int?)c["pid"]).Distinct().ToList();
-        Assert.Single(pids); // the same session heard both: it wasn't closed and resumed
+        Assert.Single(pids);
     }
 
     [AvaloniaFact]

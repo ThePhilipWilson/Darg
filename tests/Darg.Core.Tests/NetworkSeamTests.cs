@@ -11,7 +11,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>A clock a test sets (WOR-0497).</summary>
 public sealed class SetClock(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
@@ -19,7 +18,6 @@ public sealed class SetClock(DateTimeOffset now) : TimeProvider
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 }
 
-/// <summary>A connection pair in memory: what one end writes the other reads.</summary>
 public sealed class MemoryDuplex
 {
     sealed class Pipe
@@ -75,7 +73,6 @@ public sealed class MemoryDuplex
     }
 }
 
-/// <summary>An <see cref="IRemoteListening"/> with no socket: <see cref="Connect"/> is a phone dialling in.</summary>
 public sealed class FakeRemoteListening : IRemoteListening
 {
     readonly Dictionary<int, Listener> _ports = [];
@@ -91,7 +88,6 @@ public sealed class FakeRemoteListening : IRemoteListening
         }
     }
 
-    /// <summary>The phone's end of a new connection to <paramref name="port"/>.</summary>
     public Stream Connect(int port)
     {
         var d = new MemoryDuplex();
@@ -118,7 +114,6 @@ public sealed class FakeRemoteListening : IRemoteListening
     }
 }
 
-/// <summary>The cases every <see cref="IRemoteListening"/> keeps, against the real sockets and the fake.</summary>
 public abstract class RemoteListeningContract
 {
     protected abstract IRemoteListening Make();
@@ -177,7 +172,6 @@ public sealed class FakeRemoteListeningContract : RemoteListeningContract
         Task.FromResult(((FakeRemoteListening)listening).Connect(on.LocalEndpoint.Port));
 }
 
-/// <summary>RemoteServer's own behaviour, with no socket, no disk and a clock the test holds: over real TLS in memory.</summary>
 public sealed class RemoteServerSeamTests
 {
     static DargApi Api()

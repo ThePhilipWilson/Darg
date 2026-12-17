@@ -5,14 +5,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0368: a change round (the quiet time after a change) ends at its check for changes when the folder has
-/// nothing uncommitted, having fetched nothing. A focus, or a card being made, while one is at that check used to give way
-/// to it as to a round that pulls, so no round ran: SyncLineTests' focus round never came, and a card could be numbered
-/// without the pull. Now each queues one more round after it.</summary>
 public class AutoSyncSkipTests
 {
-    /// <summary>An AutoSync whose change check is held until <paramref name="release"/> is set, then says nothing changed;
-    /// its one target counts the rounds that really ran.</summary>
     static (AutoSync Sync, Func<int> Rounds) Held(TwoMachines m, ManualResetEventSlim checking, ManualResetEventSlim release)
     {
         var sync = new AutoSync(AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1), Gap = TimeSpan.Zero, Quiet = TimeSpan.FromMilliseconds(100), CardWait = TimeSpan.FromMinutes(1) })
@@ -28,7 +22,6 @@ public class AutoSyncSkipTests
         return (sync, () => Volatile.Read(ref rounds));
     }
 
-    /// <summary>A change in the folder starts a change round once the quiet time is up; wait until it is at its check.</summary>
     static async Task AtCheck(TwoMachines m, AutoSync sync, ManualResetEventSlim checking)
     {
         m.Pc.Write("notes/a.md", "a note");
@@ -52,8 +45,6 @@ public class AutoSyncSkipTests
         await DargApp.Wait(() => rounds() == 1 && !sync["proj"]!.Running, "a round after the skipped change round");
     }
 
-    /// <summary>WOR-0427: a round that threw was counted as no round at all (a null result), so a waiter on "a round ended"
-    /// never saw one. One that throws once is run again; one that keeps throwing ends with a state that says why.</summary>
     [AvaloniaTheory]
     [InlineData(1, SyncKind.Synced)]
     [InlineData(5, SyncKind.CantPush)]

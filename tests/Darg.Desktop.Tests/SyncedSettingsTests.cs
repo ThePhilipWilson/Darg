@@ -4,8 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PER-0001: the theme, Optimise tokens, model profiles and shared flows live in the instance's <c>synced/</c>
-/// folder, and an instance laid out the old way has them moved in as Darg starts.</summary>
 public class SyncedSettingsTests
 {
     [AvaloniaFact]
@@ -21,31 +19,26 @@ public class SyncedSettingsTests
         try
         {
             app.Shot("started");
-            // moved, said in the footer, nothing left behind
             Assert.Contains("Moved settings.json, profiles.md and 1 file in flows/ into synced/.", app.Main.FooterLine);
             Assert.False(File.Exists(Path.Combine(app.Home, "settings.json")));
             Assert.False(File.Exists(Path.Combine(app.Home, "profiles.md")));
             Assert.False(Directory.Exists(Path.Combine(app.Home, "flows")));
 
-            // Optimise tokens: read as the main view model is made, after the move (its field is set before the constructor's body)
             Assert.True(app.Main.Usage.OptimiseTokens, "Optimise tokens is read from synced/settings.json at start");
             Assert.True(TokenSaver.On);
             await app.Api("optimise-tokens", new { on = false });
             Assert.Contains("\"optimiseTokens\": false", File.ReadAllText(Path.Combine(synced, "settings.json")));
 
-            // the theme: the one the app applies as it starts, and the one a switch saves
             ThemeManager.ApplySaved(app.Home);
             Assert.Same(Themes.Girlypop, ThemeManager.Current);
             await app.Api("theme", new { theme = "light" });
             Assert.Contains("\"theme\": \"light\"", File.ReadAllText(Path.Combine(synced, "settings.json")));
             Assert.False(File.Exists(Path.Combine(app.Home, "settings.json")));
 
-            // ✎ Profiles opens the moved file
             app.Agents.EditProfilesCommand.Execute(null);
             Assert.Equal(Path.Combine(synced, "profiles.md"), Assert.Single(app.Shell.Opened));
             Assert.StartsWith("## Kept", File.ReadAllText(app.Shell.Opened[0]));
 
-            // the Flows list: the moved flow, the starters written beside it, and a new one dropped into synced/flows
             Assert.Contains(app.Agents.Flows, f => f.Name == "Solo" && f.File == Path.Combine(synced, "flows", "solo.md"));
             Assert.Contains(app.Agents.Flows, f => f.Name == FlowStore.FullSweepName && f.File!.StartsWith(Path.Combine(synced, "flows")));
             File.WriteAllText(Path.Combine(synced, "flows", "later.md"), "# Later\n\nMax rounds: 1\n\n## Builder\nBuild it.\n");

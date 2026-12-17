@@ -4,11 +4,8 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PRO-0008: a repo the project's project.json lists that isn't on this machine shows in Setup with its remote and a
-/// Clone button; Code and Agents say it is missing until it is cloned. A clone that fails says why and changes nothing.</summary>
 public sealed class CloneMissingRepoTests
 {
-    /// <summary>A bare repo holding one commit with a README, as a remote to clone from.</summary>
     static string BareRemote(DargApp app)
     {
         var work = Directory.CreateDirectory(Path.Combine(app.Folder, "remote-work")).FullName;
@@ -40,7 +37,6 @@ public sealed class CloneMissingRepoTests
             """);
         await app.Start();
 
-        // until it is cloned, Code and Agents say so
         Assert.Contains("Not on this machine: Workspace", app.Project.Code!.MissingText);
         Assert.Contains(remote, app.Agents.MissingRepoText);
         app.Project.OpenCommand.Execute("Agents");
@@ -56,8 +52,6 @@ public sealed class CloneMissingRepoTests
         Assert.True(row.CanClone);
         app.Shot("setup-missing");
 
-        // PER-0004: it goes beside the project's repo that is here, so no folder is asked for. A clone that fails (a folder of
-        // its name already holds something) says why and changes nothing
         var into = Path.GetDirectoryName(Path.GetFullPath(app.Repo))!;
         setup.PickFolder = (_, _) => throw new InvalidOperationException("asked for a folder though a repo of the project is here");
         var instanceBefore = File.ReadAllText(Path.Combine(app.Home, "instance.json"));
@@ -72,7 +66,6 @@ public sealed class CloneMissingRepoTests
         File.Delete(Path.Combine(taken, "something.txt"));
         Directory.Delete(taken);
 
-        // git itself refusing (a remote that isn't there): its message, no folder left, nothing saved
         var badRow = new ViewModels.MissingRepoRow(proj, new MissingRepo("Workspace", remote + "-gone"));
         await badRow.CloneCommand.ExecuteAsync(null);
         Assert.Contains("Couldn't clone Workspace", badRow.Error);
@@ -80,7 +73,6 @@ public sealed class CloneMissingRepoTests
         Assert.Equal(instanceBefore, File.ReadAllText(Path.Combine(app.Home, "instance.json")));
         app.Shot("clone-failed");
 
-        // through the button: cloned into a folder of its name beside the first repo, added after it
         await row.CloneCommand.ExecuteAsync(null);
         var cloned = Path.Combine(into, "Workspace");
         Assert.True(File.Exists(Path.Combine(cloned, "README.md")), row.Error);
@@ -89,10 +81,9 @@ public sealed class CloneMissingRepoTests
         var instance = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!;
         var repos = instance["projects"]![0]!["repos"]!.AsArray().Select(r => Path.GetFullPath((string)r!)).ToList();
         Assert.Equal([Path.GetFullPath(app.Repo), Path.GetFullPath(cloned)], repos);
-        Assert.NotNull(app.Main.Setup); // Setup stays open
+        Assert.NotNull(app.Main.Setup);
         app.Shot("setup-cloned");
 
-        // the open project now has it: Code and Agents no longer say it is missing
         Assert.Equal(2, app.Project.Config.Repos.Count);
         Assert.False(app.Project.Code!.HasMissing);
         Assert.False(app.Agents.HasMissingRepo);

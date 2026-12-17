@@ -3,29 +3,17 @@ using System.Globalization;
 
 namespace Darg.Core.Platform;
 
-/// <summary>How each run of Darg began and ended, a line each, in <c>exits.log</c> beside crash.log (WOR-0258).
-///
-/// On 2026-12-01 Darg went at 05:29 with agents running and was taken for a crash. It wasn't one: nothing in crash.log,
-/// no .NET Runtime or Application Error event, no WER report; agents.log showed its spare session ended by "Darg is
-/// closing", which only the main window's Closed runs, so the window had been asked to close and Darg shut down as
-/// it should. Nothing said who asked. Now every close says what closed it (the title bar's ×, a close from outside
-/// such as Alt+F4, the taskbar or another program's WM_CLOSE, Darg's own restart, Windows shutting down), whether Alt
-/// was held and which program was in front; the process's end is logged too, a crash on a thread other than the UI's
-/// goes to crash.log, and a run that logged neither (killed, the PC stopping) is named as the next one starts.</summary>
 public static class ExitLog
 {
     public const string FileName = "exits.log";
 
-    /// <summary>Past this the log is cut to its newer half as Darg starts.</summary>
     public const long KeepBytes = 512 * 1024;
 
     public static string PathIn(string folder) => Path.Combine(folder, FileName);
 
-    /// <summary>A line, stamped with the time and this process's id, so a run's lines can be told from another's.</summary>
     public static string Line(DateTime when, int pid, string what) =>
         $"{when.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} pid {pid} · {what}";
 
-    /// <summary>Add a line for this process. Never throws: a log that can't be written mustn't stop a close.</summary>
     public static void Write(string folder, string what, IEnvironment env)
     {
         try
@@ -36,9 +24,6 @@ public static class ExitLog
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>What closed the window, in words. <paramref name="reason"/> is Avalonia's WindowCloseReason by name;
-    /// <paramref name="programmatic"/> its IsProgrammatic (true for a Close() call in Darg's own code, false for what
-    /// Windows sends: Alt+F4, the taskbar's Close window, another program's WM_CLOSE).</summary>
     public static string Why(bool titleBarButton, string reason, bool programmatic, bool altDown = false, string? front = null)
     {
         var what = titleBarButton ? "the × in Darg's title bar"
@@ -56,12 +41,8 @@ public static class ExitLog
         return $"closing: {what} ({reason}{(programmatic ? ", programmatic" : "")}){(also.Count > 0 ? "; " + string.Join("; ", also) : "")}";
     }
 
-    /// <summary>The start line: this process, what started it and where it runs from.</summary>
     public static string Started(string? parent, string exe) => $"started from {(string.IsNullOrWhiteSpace(parent) ? "an unknown process" : parent)}: {exe}";
 
-    /// <summary>Runs before this one that began and never logged their end (no <c>ended</c> line for their pid after
-    /// their <c>started</c>), leaving out any still running (<paramref name="running"/>, by pid); what's said about
-    /// each depends on whether it got as far as closing. Read from the log's lines, oldest first.</summary>
     public static IReadOnlyList<string> Unfinished(IEnumerable<string> lines, Func<int, bool> running)
     {
         var open = new Dictionary<int, (string Started, string? Closing)>();
@@ -79,7 +60,6 @@ public static class ExitLog
 
     static (string When, int Pid, string What)? Parse(string line)
     {
-        // 2026-12-01 05:29:12.601 pid 1234 · what
         var at = line.IndexOf(" pid ", StringComparison.Ordinal);
         var dot = line.IndexOf(" · ", StringComparison.Ordinal);
         if (at < 0 || dot < at) return null;
@@ -87,8 +67,6 @@ public static class ExitLog
         return (line[..at], pid, line[(dot + 3)..]);
     }
 
-    /// <summary>As Darg starts: cut the log if it has grown past <see cref="KeepBytes"/>, name the runs before that never
-    /// logged their end, then log this one's start with what started it.</summary>
     public static void Begin(string folder, string exe, IEnvironment env)
     {
         try
@@ -105,7 +83,6 @@ public static class ExitLog
         Write(folder, Started(Parent(env), exe), env);
     }
 
-    /// <summary>Whether a process of that id is a copy of Darg running now.</summary>
     static bool IsDarg(int pid, IEnvironment env)
     {
         if (pid == env.ProcessId) return true;
@@ -117,7 +94,6 @@ public static class ExitLog
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
     }
 
-    /// <summary>This process's parent, by exe name and id ("explorer.exe 10380"), or null where it can't be read.</summary>
     static string? Parent(IEnvironment env)
     {
         var all = ChildProcesses.Snapshot();

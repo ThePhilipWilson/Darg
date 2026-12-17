@@ -7,47 +7,27 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>WOR-0214: the All board and the split by state.
-///
-/// The All board is every card of the project on one board, its lists every board's merged by name
-/// (<see cref="CardStates.MergeColumns"/>). Picking it makes every board a row, as Ctrl+clicking each tab would, so
-/// everything that works on the rows (moves, agents, picks, decisions, the reports written as cards move) works as it
-/// always has; the view then draws one row, <see cref="AllRow"/>, whose lists hold those rows' own card tiles. Each card
-/// keeps its board and its tile names it.
-///
-/// Split by state draws a list as narrow sub-columns, one per <see cref="CardState"/> its cards are in. Each board (and the
-/// All board) keeps its own switch, in the instance's board-views file (<see cref="BoardViews"/>).</summary>
 public partial class BoardViewModel
 {
     BoardViews.View? _views;
     BoardViews.View Views => Root._views ??= BoardViews.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder);
 
-    /// <summary>This is the All board's row: it reads no folder; its lists are made from the rows'.</summary>
     public bool IsAll { get; }
-    /// <summary>The name a list's sort and split are kept under: the board's, or <see cref="BoardViews.AllKey"/>.</summary>
     public string? KeyName => IsAll ? BoardViews.AllKey : SelectedBoard;
 
-    /// <summary>The All board is showing (the root's).</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(QueuesHidden), nameof(ShowsQueueToggle))] public partial bool ShowingAll { get; set; }
-    /// <summary>WOR-0463: the person hid the queue lanes strip while the All board shows, to see the board's own lists clearly.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(QueuesHidden), nameof(QueueToggleText))] public partial bool HideQueuesOnAll { get; set; }
-    /// <summary>The strip is out of the way: hidden by the toggle, and only on the All board.</summary>
     public bool QueuesHidden => ShowingAll && HideQueuesOnAll;
     public bool ShowsQueueToggle => ShowingAll && Queues is not null;
     public string QueueToggleText => HideQueuesOnAll ? "Show queues" : "Hide queues";
     [RelayCommand] void ToggleQueues() => HideQueuesOnAll = !HideQueuesOnAll;
     BoardViewModel? _allRow;
     readonly ObservableCollection<BoardViewModel> _allRows = [];
-    /// <summary>The All board's row, made the first time it's picked.</summary>
     public BoardViewModel? AllRow => _allRow;
-    /// <summary>The rows the view draws: the boards' own, or the All board alone.</summary>
     public ObservableCollection<BoardViewModel> ShownRows => ShowingAll ? _allRows : Rows;
-    /// <summary>Some board holds a card whose agent needs the person (WOR-0262): the All tab is lit.</summary>
     [ObservableProperty] public partial bool AnyNeedsYou { get; set; }
-    /// <summary>The All tab is there once the project has two boards or more.</summary>
     public bool HasAllTab => _parent is null && Boards.Count > 1;
 
-    /// <summary>The All board's row.</summary>
     BoardViewModel(BoardViewModel parent, bool all)
     {
         Ui = parent.Ui;
@@ -59,14 +39,11 @@ public partial class BoardViewModel
         SplitByState = Views.Split.Contains(BoardViews.AllKey);
     }
 
-    /// <summary>The All tab: show every card of the project on one board.</summary>
     [RelayCommand]
     void PickAllBoard() => SetAll(true);
 
-    /// <summary>The root has been made: a board picked from here on (not the first, while the All board is restored) leaves the All board.</summary>
     bool _made;
 
-    /// <summary>The picked board changed other than by its tab (which leaves the All board first): leave it, so that board shows.</summary>
     void LeaveAll()
     {
         if (_parent is not null || !_made || !ShowingAll || _keepAll) return;
@@ -90,7 +67,6 @@ public partial class BoardViewModel
         SyncRows();
     }
 
-    /// <summary>This board's columns are split by state, a narrow sub-column per state (kept per board).</summary>
     [ObservableProperty] public partial bool SplitByState { get; set; }
 
     partial void OnSplitByStateChanged(bool value)
@@ -100,19 +76,14 @@ public partial class BoardViewModel
         Root.OnPropertyChanged(nameof(ActiveSplit));
     }
 
-    /// <summary>The section header's By state switch: the All board's while it shows, else the picked board's.</summary>
     public bool ActiveSplit
     {
         get => ShowingAll && _allRow is { } a ? a.SplitByState : SplitByState;
         set { if (ShowingAll && _allRow is { } a) a.SplitByState = value; else SplitByState = value; }
     }
 
-    /// <summary>The section header carries the switch while one board shows (or the All board); with several rows, each
-    /// row's header has its own.</summary>
     public bool ShowsSectionSplit => ShowingAll || Rows.Count == 1;
 
-    /// <summary>The split view must be drawn again: agents' states changed (a turn started, a question asked). Held
-    /// a moment so a burst of changes regroups once.</summary>
     public void StatesChanged()
     {
         var root = Root;
@@ -128,8 +99,6 @@ public partial class BoardViewModel
     }
     bool _regroupPosted;
 
-    /// <summary>The All board's lists made again from the rows' (after any row is drawn): a list per name, holding each
-    /// row's cards of that name in board order, or in the All list's own sort.</summary>
     void BuildMerged()
     {
         var root = Root;
@@ -153,7 +122,7 @@ public partial class BoardViewModel
             if (old.TryGetValue(name, out var list)) list.Show(cards, count);
             else list = new ListViewModel(all, name, name, cards, count);
             list.Kind = parts.Select(p => p.Kind).FirstOrDefault(k => k.Length > 0) ?? "";
-            list.ShowGhosts(parts.SelectMany(p => p.Ghosts).Select(g => g.Tile)); // WOR-0282: every board's ghosts of that list
+            list.ShowGhosts(parts.SelectMany(p => p.Ghosts).Select(g => g.Tile));
             lists.Add(list);
         }
         ListSync.Sync(all.Lists, lists);
@@ -164,9 +133,6 @@ public partial class BoardViewModel
     }
 
 
-    /// <summary>Starting a card from the default board (WOR-0460): it is put on the board of its story first
-    /// (<see cref="StoryBoards.Place"/>, the same strict pick a new card gets), then started where it now is. When no story
-    /// is plain it stays on the default board and starts there, as it always did.</summary>
     async Task CategoriseThenStart(CardViewModel card, bool force)
     {
         var root = Root;
@@ -180,7 +146,6 @@ public partial class BoardViewModel
         await StartWorkHere(card, force);
     }
 
-    /// <summary>The board a card waiting on the default board moves to, null when no story is plain (WOR-0460's pick).</summary>
     async Task<string?> PlaceFromInbox(string id)
     {
         var root = Root;
@@ -189,8 +154,6 @@ public partial class BoardViewModel
         return null;
     }
 
-    /// <summary>A queue's next card (WOR-0477): when it is waiting on the default board, the task that puts it on its story
-    /// board (the boards are read again once it has); null when there is nothing to do, so the queue starts it as it was.</summary>
     internal Task? PlaceQueued(string id)
     {
         var root = Root;
@@ -204,11 +167,9 @@ public partial class BoardViewModel
         var to = await PlaceFromInbox(id);
         if (to is null) return;
         Root._notice = $"Put {id} on {to} before starting it";
-        Root.ReloadAll(); // the await came back on the UI thread
+        Root.ReloadAll();
     }
 
-    /// <summary>Work on N / Work All from the default board (WOR-0477): each of these cards that is waiting on this row's board
-    /// goes to its story board first. Returns the ones that moved (with the board) and those left, which start here as before.</summary>
     async Task<(List<Card> Left, List<(string Id, string To)> Moved)> PlaceFree(List<Card> cards)
     {
         var moved = new List<(string Id, string To)>();
@@ -218,8 +179,6 @@ public partial class BoardViewModel
         return (cards.Where(c => moved.All(m => m.Id != c.Id)).ToList(), moved);
     }
 
-    /// <summary>Starts the cards <see cref="PlaceFree"/> moved, each on the board it went to (that board needn't be showing),
-    /// as a queue's start does. Says what happened.</summary>
     string StartMoved(List<(string Id, string To)> moved)
     {
         if (moved.Count == 0) return "";
@@ -230,8 +189,6 @@ public partial class BoardViewModel
         return string.Join(" ", said);
     }
 
-    /// <summary>Cards dropped on an All list: each goes to the list of that name on its own board (a drop never moves a
-    /// card between boards here). A card whose board has no such list stays, named.</summary>
     void DropMerged(IReadOnlyList<CardViewModel> cards, ListViewModel list, string? beforeId)
     {
         var root = Root;
@@ -240,7 +197,6 @@ public partial class BoardViewModel
         foreach (var group in cards.GroupBy(c => c.Board))
         {
             var row = group.Key;
-            // ListOrder's items are tuples, so FirstOrDefault would never be null: look for the id
             if (row._board?.ListOrder().Where(l => l.Name.Equals(list.Name, StringComparison.OrdinalIgnoreCase)).Select(l => l.Id).FirstOrDefault() is not { } to)
             {
                 stayed.AddRange(group.Select(c => $"{c.Id} ({row.SelectedBoard} has no {list.Name})"));
@@ -256,8 +212,6 @@ public partial class BoardViewModel
     }
 }
 
-/// <summary>One state's cards in a split list (WOR-0214): a narrow sub-column with its heading and count. Cards
-/// dropped on it go to its list (its Tag is the list's key).</summary>
 public sealed partial class StateGroup(ListViewModel list, CardState state) : ObservableObject
 {
     public const double Width = 214;

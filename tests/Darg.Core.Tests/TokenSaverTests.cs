@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0159: what Optimise tokens lowers an agent to.</summary>
 public class TokenSaverTests
 {
     [Theory]
@@ -18,10 +17,10 @@ public class TokenSaverTests
     [Fact]
     public void The_default_model_goes_down_from_what_it_is()
     {
-        Assert.Equal("sonnet", TokenSaver.LowerModel(null)); // unknown default: taken as Opus
+        Assert.Equal("sonnet", TokenSaver.LowerModel(null));
         Assert.Equal("sonnet", TokenSaver.LowerModel(AgentChoices.Default, "claude-opus-5-5"));
         Assert.Equal("haiku", TokenSaver.LowerModel(null, "sonnet"));
-        Assert.Null(TokenSaver.LowerModel(null, "haiku")); // already the cheapest: stays on the default
+        Assert.Null(TokenSaver.LowerModel(null, "haiku"));
     }
 
     [Theory]

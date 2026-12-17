@@ -2,14 +2,10 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="IFileWatch"/> that watches nothing on disk: a test raises each change by hand with
-/// <see cref="Raise"/>, so it never waits for the OS to notice. Honours the folder, filter and subfolder rules of the real one.</summary>
 public sealed class FakeFileWatch : IFileWatch
 {
     readonly List<Watcher> _live = [];
-    /// <summary>Folders <see cref="Watch"/> refuses, as the real one refuses a folder that isn't there.</summary>
     public HashSet<string> Unwatchable { get; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Every watch started, disposed or not.</summary>
     public List<(string Folder, string Filter, bool Subfolders)> Started { get; } = [];
     public int Active { get { lock (_live) return _live.Count(w => !w.Disposed); } }
 
@@ -22,14 +18,12 @@ public sealed class FakeFileWatch : IFileWatch
         return w;
     }
 
-    /// <summary>Report <paramref name="change"/> to every live watch it falls under.</summary>
     public void Raise(FileChangeKind kind, string path, string? oldPath = null)
     {
         Watcher[] all; lock (_live) all = _live.ToArray();
         foreach (var w in all) w.Offer(new FileChange(kind, path, oldPath));
     }
 
-    /// <summary>Tell every live watch it lost track of changes.</summary>
     public void Lose()
     {
         Watcher[] all; lock (_live) all = _live.ToArray();

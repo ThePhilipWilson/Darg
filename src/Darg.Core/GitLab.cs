@@ -4,13 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Git;
 
-/// <summary>GitLab for a project, through the glab CLI, read-only: open merge requests, open issues and
-/// recent pipelines, in the same shape as GitHub's so one page shows either. Untested against a live
-/// GitLab here (no glab on the home PC); written for the work instance.</summary>
 public static class GitLab
 {
-    /// <summary>(host, group/project path) from an origin on a GitLab host (gitlab.com or a host with
-    /// "gitlab" in its name, ssh or https form).</summary>
     public static (string Host, string Path)? ParseRemote(string url)
     {
         var m = Regex.Match(url.Trim(), @"^(?:https?://|ssh://)?(?:[^@/]+@)?([^/:]*gitlab[^/:]*)(?::\d+)?[:/]+(.+?)(?:\.git)?/?$", RegexOptions.IgnoreCase);
@@ -41,7 +36,6 @@ public static class GitLab
         DateTime.TryParse((string?)n?["updated_at"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.MinValue,
         (n?["labels"] as JsonArray ?? []).Select(l => (string?)l).OfType<string>().ToList(), (string?)n?["description"] ?? "");
 
-    /// <summary>A pipeline as a run: GitLab's statuses mapped onto GitHub's words (success, failure, in_progress…).</summary>
     public static HubRun Run(JsonNode? n)
     {
         var status = (string?)n?["status"] ?? "";
@@ -52,7 +46,7 @@ public static class GitLab
             "canceled" => ("completed", "cancelled"),
             "skipped" => ("completed", "skipped"),
             "running" => ("in_progress", ""),
-            _ => (status, ""), // created, pending, manual, scheduled…
+            _ => (status, ""),
         };
         return new HubRun($"pipeline #{(int?)n?["id"] ?? 0}", (string?)n?["ref"] ?? "", s, c, (string?)n?["web_url"] ?? "",
             DateTime.TryParse((string?)n?["updated_at"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : DateTime.MinValue);

@@ -18,13 +18,12 @@ public sealed class StoryBoardsTests : IDisposable
     [Fact]
     public void No_boards_no_inbox() => Assert.Null(StoryBoards.Inbox([]));
 
-    // WOR-0219: a default board set from a tab's menu wins over the name guess while it's there
     [Theory]
     [InlineData(new[] { "Art", "Main", "Inbox" }, "Art", "Art")]
-    [InlineData(new[] { "Art", "Main" }, "art", "Art")]          // as the board is named
-    [InlineData(new[] { "Art", "Main" }, "Sound", "Main")]       // deleted or renamed: back to the name guess
+    [InlineData(new[] { "Art", "Main" }, "art", "Art")]
+    [InlineData(new[] { "Art", "Main" }, "Sound", "Main")]
     [InlineData(new[] { "Art", "Code" }, "Gone", "Art")]
-    [InlineData(new[] { "Art", "Main" }, null, "Main")]          // none set: as before
+    [InlineData(new[] { "Art", "Main" }, null, "Main")]
     [InlineData(new[] { "Art", "Main" }, " ", "Main")]
     public void The_default_board_is_the_inbox_while_it_exists(string[] boards, string? preferred, string expected) =>
         Assert.Equal(expected, StoryBoards.Inbox(boards, preferred));
@@ -39,7 +38,7 @@ public sealed class StoryBoardsTests : IDisposable
         Assert.Equal(Path.Combine(Path.GetDirectoryName(ShownBoards.FileFor("p", _root))!, "default-board"), DefaultBoard.FileFor("p", _root));
         Assert.True(DefaultBoard.Save(DiskFileStore.Instance, "p", null, _root));
         Assert.Null(DefaultBoard.Load(DiskFileStore.Instance, "p", _root));
-        Assert.True(DefaultBoard.Save(DiskFileStore.Instance, "p", null, _root)); // clearing none is fine
+        Assert.True(DefaultBoard.Save(DiskFileStore.Instance, "p", null, _root));
     }
 
     [Fact]
@@ -51,11 +50,10 @@ public sealed class StoryBoardsTests : IDisposable
         IReadOnlyList<(string Name, IReadOnlyList<string> Titles)>? seen = null;
         Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Art", card.Id, suggest: (_, s) => { seen = s; return Task.FromResult<string?>(null); }));
         Assert.Equal(["Main"], seen!.Select(s => s.Name));
-        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, art), c => c.Id == card.Id); // unsure: it stays on the default
+        Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, art), c => c.Id == card.Id);
         Assert.Empty(BoardStore.ReadCards(DiskFileStore.Instance, main));
     }
 
-    // WOR-0213: the board tabs' kept order
     [Fact]
     public void Board_order_puts_kept_ones_first_then_new_ones_A_to_Z_and_drops_gone_ones() =>
         Assert.Equal(["Site", "main", "Art", "Zed"], BoardOrder.Arrange(["Zed", "Art", "main", "Site"], ["Gone", "Site", "Main"]));
@@ -86,7 +84,7 @@ public sealed class StoryBoardsTests : IDisposable
         Assert.Equal(["Old", "Alpha", "Beta", "New", "Missing"], BoardOrder.ByAge(DiskFileStore.Instance, folder, ["New", "Missing", "Beta", "Old", "Alpha"]));
     }
 
-    [Theory] // replies a model gives, and the board kept
+    [Theory]
     [InlineData("Art pipeline", "Art pipeline")]
     [InlineData("art pipeline", "Art pipeline")]
     [InlineData("\"Notes wall\"", "Notes wall")]
@@ -95,7 +93,6 @@ public sealed class StoryBoardsTests : IDisposable
     [InlineData("- Notes wall", "Notes wall")]
     [InlineData("`Notes wall`\n", "Notes wall")]
     [InlineData("```\nNotes wall\n```", "Notes wall")]
-    // WOR-0219: how it decided first, the answer on the last line; boards the reasoning names are never taken
     [InlineData("The card is about post-its, which the Notes wall story builds. Art pipeline only shares a word.\n\nNotes wall", "Notes wall")]
     [InlineData("It is one more piece of the notes work.\nAnswer: Notes wall", "Notes wall")]
     [InlineData("It is one more piece of the notes work.\n**Answer:** **Notes wall**", "Notes wall")]
@@ -107,15 +104,15 @@ public sealed class StoryBoardsTests : IDisposable
     [InlineData("none")]
     [InlineData("None.")]
     [InlineData("N/A")]
-    [InlineData("Board: none")]                          // WOR-0219's prompt names boards after "Board:"
-    [InlineData("post-it shading")]                      // a card's title, not a board
+    [InlineData("Board: none")]
+    [InlineData("post-it shading")]
     [InlineData("no board fits")]
-    [InlineData("Art")]                                  // not a board on the list
-    [InlineData("Code review")]                          // made up
-    [InlineData("It belongs on Notes wall.")]            // talk around it
-    [InlineData("Notes wall\nbecause it's about notes")] // the last line isn't the answer
-    [InlineData("It looks like Notes wall's work, but only shares a word.\nnone")] // a board named only in the reasoning
-    [InlineData("Notes wall is close, but it only shares a word with it. None")] // the reasoning run into the answer
+    [InlineData("Art")]
+    [InlineData("Code review")]
+    [InlineData("It belongs on Notes wall.")]
+    [InlineData("Notes wall\nbecause it's about notes")]
+    [InlineData("It looks like Notes wall's work, but only shares a word.\nnone")]
+    [InlineData("Notes wall is close, but it only shares a word with it. None")]
     [InlineData("Notes wall or Art pipeline")]
     [InlineData("")]
     public void Refuses_none_and_anything_not_a_board(string reply) => Assert.Null(StoryBoards.Pick(reply, Boards));
@@ -128,10 +125,8 @@ public sealed class StoryBoardsTests : IDisposable
         Assert.Contains("Board: Notes wall\n  Its cards: post-it shading; column menu", p);
         Assert.Contains("Board: Art\n  Its cards: none yet", p);
         Assert.EndsWith("New card:\nTitle: polaroids look real\nDescription: tape at the top", p);
-        // WOR-0219: strict, and only a board's name back
         Assert.Contains("shares a word or a topic", p);
         Assert.Contains("Never a card's title", p);
-        // reasoning first, the answer alone on the last line: asked for the name alone, a plain story card mostly stayed
         Assert.Contains("First say in two or three short sentences how you decided", p);
         Assert.Contains("on the last line by itself", p);
     }
@@ -150,7 +145,7 @@ public sealed class StoryBoardsTests : IDisposable
         Assert.Equal("Notes wall", to);
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, wall), c => c.Id == card.Id);
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, main), c => c.Id == card.Id);
-        Assert.Equal(["post-it shading"], Assert.Single(seen!).Titles); // the inbox itself isn't offered
+        Assert.Equal(["post-it shading"], Assert.Single(seen!).Titles);
     }
 
     [Fact]
@@ -160,7 +155,7 @@ public sealed class StoryBoardsTests : IDisposable
         var card = BoardStore.Create(DiskFileStore.Instance, main, "polaroid tape");
         var asked = false;
         Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, _) => { asked = true; return Task.FromResult<string?>("Main"); }));
-        Assert.False(asked); // no story board to go to: Haiku isn't asked
+        Assert.False(asked);
         Board("Art");
         Assert.Null(await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, _) => Task.FromResult<string?>(null)));
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, main), c => c.Id == card.Id);
@@ -174,7 +169,7 @@ public sealed class StoryBoardsTests : IDisposable
         var card = BoardStore.Create(DiskFileStore.Instance, main, "paint the logo");
         var to = await StoryBoards.Place(DiskFileStore.Instance, _root, "Main", card.Id, suggest: (_, _) =>
         {
-            BoardStore.Move(DiskFileStore.Instance, main, card.Id, "c2"); // someone started on it
+            BoardStore.Move(DiskFileStore.Instance, main, card.Id, "c2");
             return Task.FromResult<string?>("Art");
         });
         Assert.Null(to);
@@ -201,21 +196,21 @@ public sealed class StoryBoardsTests : IDisposable
     }
 
     [Fact]
-    public void Rows_not_set_share_the_space_and_more_than_two_fit() // WOR-0160
+    public void Rows_not_set_share_the_space_and_more_than_two_fit()
     {
-        Assert.Equal([700], BoardRowHeights.Fit(700, [500]));            // one row fills, set or not
+        Assert.Equal([700], BoardRowHeights.Fit(700, [500]));
         Assert.Equal([350, 350], BoardRowHeights.Fit(700, [null, null]));
-        Assert.Equal([233, 233, 233], BoardRowHeights.Fit(700, [null, null, null])); // three on a 700 high screen
-        Assert.Equal([180, 180, 180, 180, 180], BoardRowHeights.Fit(700, [null, null, null, null, null])); // past that they scroll
+        Assert.Equal([233, 233, 233], BoardRowHeights.Fit(700, [null, null, null]));
+        Assert.Equal([180, 180, 180, 180, 180], BoardRowHeights.Fit(700, [null, null, null, null, null]));
     }
 
     [Fact]
     public void A_dragged_row_keeps_its_height_and_the_rest_share_what_is_left()
     {
-        Assert.Equal([400, 180, 180], BoardRowHeights.Fit(700, [400, null, null])); // never shared below FitMin: they scroll
+        Assert.Equal([400, 180, 180], BoardRowHeights.Fit(700, [400, null, null]));
         Assert.Equal([200, 250, 250], BoardRowHeights.Fit(700, [200, null, null]));
-        Assert.Equal([140, 560], BoardRowHeights.Fit(700, [20, 100]));   // no smaller than Min; every row set, the last takes the spare
-        Assert.Equal([900, 900], BoardRowHeights.Fit(700, [900, 900])); // bigger than the screen: they scroll
+        Assert.Equal([140, 560], BoardRowHeights.Fit(700, [20, 100]));
+        Assert.Equal([900, 900], BoardRowHeights.Fit(700, [900, 900]));
     }
 
     [Fact]
@@ -229,7 +224,6 @@ public sealed class StoryBoardsTests : IDisposable
         Assert.Equal(Path.Combine(_root, "projects", "workbench", "board-heights"), BoardRowHeights.FileFor("workbench", _root));
     }
 
-    // WOR-0219: this project's story boards as they stood on 2026-11-25, when a new card was put on the wrong one
     static readonly (string Name, IReadOnlyList<string> Titles)[] DargStories =
     [
         ("Agents and Fettle chats travel", ["Two machines in one test an agent carried on from the other", "Card branches are pushed at turn end and checked out on Carry on",
@@ -261,8 +255,6 @@ public sealed class StoryBoardsTests : IDisposable
             "Run the spike on this PC and record what has to be copied", "Spike script make a session, copy it under another path, resume it"]),
     ];
 
-    /// <summary>Real Haiku calls (DARG_LIVE=1): a bug about the Work All count fits no story and stays on the default
-    /// board on every try; a card plainly about a story goes there on at least 4 of 6 tries, staying put on any others.</summary>
     [Theory]
     [InlineData("In Progress Work All count should show workable backlog tickets",
         "> The In Progress column's Work All button should show the number of tickets in the backlog that can be worked on (not blocked by open cards, no live agent). On the Main board it currently shows 0 even though there are workable backlog cards.",
@@ -283,16 +275,9 @@ public sealed class StoryBoardsTests : IDisposable
     {
         if (Environment.GetEnvironmentVariable("DARG_LIVE") != "1") return;
         var card = new Card("WOR-0900", title, "Backlog", "", "Bug", [], "x.md", description);
-        // the tries run side by side: each is a whole claude -p start
         var picks = await Task.WhenAll(Enumerable.Range(0, Tries).Select(_ => StoryBoards.Suggest(card, DargStories, TimeSpan.FromSeconds(120))));
         var said = string.Join(", ", picks.Select(p => p ?? "none"));
         Console.WriteLine($"{title}: {said}");
-        // a model's pick varies, and the prompt is strict on purpose (WOR-0219, Philip's pick): a wrong board is never
-        // all right, so a card that fits no story must stay every time; a story's card stays put now and then, the safe
-        // miss, so it must reach its story on at least 4 of 6 and never another board. Measured 2026-11-26 with Haiku
-        // reasoning before its answer: story cards reached theirs on 35 of 36 tries, the others stayed on 54 of 54, so
-        // 4 of 6 fails well under 1 run in 100 by chance. Answering with the name alone, the merge card had stayed on
-        // up to 9 tries in 10, depending on the folder claude started in.
         if (expected is null)
             Assert.True(picks.All(p => p is null), $"{title} should stay on the default board every time; got {said}");
         else
@@ -302,7 +287,6 @@ public sealed class StoryBoardsTests : IDisposable
         }
     }
 
-    /// <summary>Tries per live card, and how many a story's card must reach its story on.</summary>
     const int Tries = 6, StoryAtLeast = 4;
 
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }

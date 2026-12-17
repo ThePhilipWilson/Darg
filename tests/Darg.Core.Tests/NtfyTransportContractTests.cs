@@ -3,8 +3,6 @@ using Darg.Core.Remote.Adapters;
 
 namespace Darg.Core.Tests;
 
-/// <summary>What <see cref="INtfyTransport"/> promises, run on the real adapter against <see cref="FakeNtfy"/>'s socket and on
-/// <see cref="FakeNtfyTransport"/> (WOR-0507), so the fake the client's tests use answers as the real one does.</summary>
 public abstract class INtfyTransportContract : IDisposable
 {
     readonly List<IDisposable> _own = [];

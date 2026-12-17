@@ -5,7 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>The real <see cref="ISpeechModelStore"/>: %APPDATA%/Darg/models on the disk, the model fetched over HTTP.</summary>
 public sealed class DiskSpeechModelStore(string? folder = null) : ISpeechModelStore
 {
     public static readonly DiskSpeechModelStore Real = new();

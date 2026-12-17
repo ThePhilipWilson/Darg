@@ -7,16 +7,11 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0222: a card on the board drew narrower than the others, and a thin Bug card's Bug pill sat on a line
-/// of its own under ✦ Improve and ▶ Work on.</summary>
 public class TileWidthTests
 {
     static IEnumerable<Border> Tiles(DargApp app) => app.Window.GetVisualDescendants().OfType<Border>()
         .Where(b => b.Classes.Contains("card") && b.DataContext is CardViewModel && b.IsEffectivelyVisible);
 
-    /// <summary>The cards' list was docked before the hidden By state list, the DockPanel's last child and so the one it
-    /// fills, so the list was as wide as its widest card: a column of short cards drew them narrower, and a card with a
-    /// longer title landing in it (as this card's own did) widened them all again.</summary>
     [AvaloniaFact]
     public async Task Every_tile_fills_its_column_whatever_its_cards_hold()
     {
@@ -33,14 +28,12 @@ public class TileWidthTests
         Assert.Equal(3, tiles.Count);
         foreach (var t in tiles)
         {
-            // the column's box, not the list's scroll viewer: that sat inside the list and shrank with it
             var column = t.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("list") && b.DataContext is ListViewModel);
-            var full = column.Bounds.Width - 2 - 16; // its 1 px border and the list's 8 px margin, each side
+            var full = column.Bounds.Width - 2 - 16;
             Assert.True(Math.Abs(t.Bounds.Width - full) < 0.5,
                 $"{((CardViewModel)t.DataContext!).Id} is {t.Bounds.Width:0.#} px wide in a column with room for {full:0.#}");
         }
 
-        // a card with a long title joining the short one's column changes nothing
         double Width() => Tiles(app).Single(t => ((CardViewModel)t.DataContext!).Id == shortOne.Id).Bounds.Width;
         var before = Width();
         await app.Api("work-on", new { project = "proj", card = longOne.Id });
@@ -50,9 +43,6 @@ public class TileWidthTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>A thin card in a 290 px column: id, star, ✦ Improve and its type's pill fit beside ▶ Work on on one
-    /// line. A Bug's missed by 1 px, the 6 px right margin after the last item; then Story's by 2 px and Feature's by
-    /// 12, until the header's gaps and its buttons' padding were trimmed.</summary>
     [AvaloniaTheory]
     [InlineData("Bug")]
     [InlineData("Story")]
@@ -65,7 +55,6 @@ public class TileWidthTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
         app.Board.Tabs.Single(t => t.Name == "Wide").PickCommand.Execute(null);
-        // the picked board is read off the UI thread: under a loaded machine 300 ms didn't always see its tile drawn
         await app.Until(() => Tiles(app).Any(t => ((CardViewModel)t.DataContext!).Id == bug.Id), $"{bug.Id}'s tile on the Wide board");
         await DargApp.Settle(300);
 

@@ -23,7 +23,6 @@ public partial class AgentPageView : UserControl
         if (vm is not null) vm.Entries.CollectionChanged += OnEntries;
     }
 
-    // follow the newest entry while reading at the bottom; leave the place alone while scrolled up reading
     void OnEntries(object? sender, NotifyCollectionChangedEventArgs e)
     {
         var atEnd = Scroll.Offset.Y >= Scroll.Extent.Height - Scroll.Viewport.Height - 80;

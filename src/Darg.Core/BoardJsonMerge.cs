@@ -5,20 +5,11 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-/// <summary>A column a merge renamed or removed: its id, the name it has now ("" when removed), and the names it had
-/// on either machine or the base that a card's Status may still carry.</summary>
 public sealed record ColumnChange(string Id, string Name, IReadOnlyList<string> OldNames);
 
-/// <summary>What <see cref="BoardJsonMerge.Merge"/> made: the merged board.json's text, its columns, the columns renamed
-/// and removed (so cards still naming an old name can be put right, <see cref="Stale"/>), and a sentence per thing it
-/// had to decide between the two machines.</summary>
 public sealed record BoardJsonMergeResult(string Json, IReadOnlyList<Column> Columns, IReadOnlyList<ColumnChange> Renamed,
     IReadOnlyList<ColumnChange> Removed, IReadOnlyList<string> Notes)
 {
-    /// <summary>The cards whose Status names no list on the merged board but did name a column the merge renamed (with
-    /// the column's new name) or removed (with Backlog, where <see cref="BoardStore.RemoveColumn"/> sends a removed
-    /// column's cards). A Status that names a list on the merged board is left alone, even if it was a renamed column's
-    /// old name: that name belongs to another column now.</summary>
     public IReadOnlyList<(Card Card, string Status)> Stale(IEnumerable<Card> cards)
     {
         var stale = new List<(Card, string)>();
@@ -35,28 +26,10 @@ public sealed record BoardJsonMergeResult(string Json, IReadOnlyList<Column> Col
     }
 }
 
-/// <summary>A three-way merge of a board's board.json (MER-0005), for when two machines both changed it between syncs
-/// and git's line merge stops on it. Pure: text in, text out, no files.
-/// <list type="bullet">
-/// <item>Columns by id: an add on either side is kept, a removal on either side removes (even of a column the other
-/// renamed), a rename on one side wins, and the same column renamed differently on both takes theirs and says so. Two
-/// columns added as the same id with different names both stay, this machine's under the next free id; added under the
-/// same name, they are one column. A rename or add that leaves two columns one name gives way to the other machine's.</item>
-/// <item>Column order: this machine's when only it reordered the columns both kept, else the other machine's; a column
-/// added on the other side goes after the column it followed there.</item>
-/// <item>Folded lists (<c>minimized</c>) by id: each side's fold or unfold stands, theirs when they disagree.</item>
-/// <item><c>nextId</c>: the higher, as it is a floor only (the next id comes from the card files, MER-0001).</item>
-/// <item><c>order</c>: per list, from the side that changed that list (theirs when both did); a removed column's list goes.</item>
-/// <item>Any other key (the prefix, the attention column…): from the side that changed it, theirs when both did.</item>
-/// </list>
-/// "Ours" is this machine's board.json, "theirs" the one fetched from the other machine, "base" their last common one
-/// (null or blank when the file was added on both sides).</summary>
 public static class BoardJsonMerge
 {
     const string Columns = "columns", Minimized = "minimized", Order = "order", NextId = "nextId";
 
-    /// <summary>Merge three board.json texts. Throws <see cref="JsonException"/> when ours or theirs isn't a JSON object
-    /// (the caller then keeps both sides, as any other conflict).</summary>
     public static BoardJsonMergeResult Merge(string? @base, string ours, string theirs)
     {
         var b = Parse(@base) ?? new JsonObject();
@@ -66,7 +39,6 @@ public static class BoardJsonMerge
 
         var bCols = Cols(b);
         var tCols = Cols(t);
-        // an id both sides added: one column when they gave it the same name, else this machine's moves to a free id
         var oMap = new Dictionary<string, string>();
         var taken = bCols.Keys.Concat(Cols(o).Keys).Concat(tCols.Keys).ToHashSet();
         var oFirst = Cols(o);
@@ -75,9 +47,9 @@ public static class BoardJsonMerge
             if (bCols.ContainsKey(id)) continue;
             var name = NameOf(col);
             var theirsCol = tCols.GetValueOrDefault(id);
-            if (theirsCol is not null && Same(NameOf(theirsCol), name)) continue; // the same add on both
+            if (theirsCol is not null && Same(NameOf(theirsCol), name)) continue;
             if (tCols.FirstOrDefault(c => !bCols.ContainsKey(c.Key) && !oFirst.ContainsKey(c.Key) && Same(NameOf(c.Value), name)) is { Key: { } same })
-                oMap[id] = same; // both added a column of this name: one column, the other machine's id
+                oMap[id] = same;
             else if (theirsCol is not null)
             {
                 var fresh = FreeId(taken);
@@ -89,10 +61,9 @@ public static class BoardJsonMerge
         Remap(o, oMap);
         var oCols = Cols(o);
 
-        // which columns stay, and their names
         var all = bCols.Keys.Concat(oCols.Keys).Concat(tCols.Keys).Distinct().ToList();
         var names = new Dictionary<string, string>();
-        var fromOurs = new HashSet<string>(); // named by this machine alone: gives way in a clash
+        var fromOurs = new HashSet<string>();
         var removed = new List<ColumnChange>();
         foreach (var id in all)
         {
@@ -118,7 +89,6 @@ public static class BoardJsonMerge
             }
         }
 
-        // column order: this machine's only when it alone reordered the columns all three have
         var shared = all.Where(id => bCols.ContainsKey(id) && oCols.ContainsKey(id) && tCols.ContainsKey(id)).ToHashSet();
         bool Moved(Dictionary<string, JsonObject> side) =>
             !side.Keys.Where(shared.Contains).SequenceEqual(bCols.Keys.Where(shared.Contains));
@@ -133,7 +103,6 @@ public static class BoardJsonMerge
             order.Insert(after + 1, secondIds[i]);
         }
 
-        // two columns one name: the one this machine named gives way to the other machine's
         var dropped = new Dictionary<string, string>();
         foreach (var id in order.ToList())
         {
@@ -145,7 +114,7 @@ public static class BoardJsonMerge
             var winner = loser == id ? clash : id;
             if (!bCols.ContainsKey(loser))
             {
-                dropped[loser] = winner; // an added column: it's the other machine's column of that name
+                dropped[loser] = winner;
                 notes.Add($"Both machines have a column named {names[winner]} now: kept the other machine's.");
                 continue;
             }
@@ -177,7 +146,6 @@ public static class BoardJsonMerge
         }
         var keep = order.Concat([Board.Backlog, Board.Completed, Board.Unsorted]).ToHashSet();
 
-        // every key, in the other machine's order, then this one's, then the base's
         var keys = t.Select(p => p.Key).Concat(o.Select(p => p.Key)).Concat(b.Select(p => p.Key)).Distinct().ToList();
         if (!keys.Contains(Columns)) keys.Insert(0, Columns);
         var merged = new JsonObject();
@@ -197,7 +165,6 @@ public static class BoardJsonMerge
         return new BoardJsonMergeResult(json, order.Select(id => new Column(id, names[id])).ToList(), renamed, removed, notes);
     }
 
-    /// <summary>A Status or column name as <see cref="BoardStore.PlaceOf"/> compares them.</summary>
     internal static string Norm(string? s) => Regex.Replace((s ?? "").Trim(), @"\s+", " ");
     internal static bool Same(string? a, string? b) => a is not null && b is not null && Norm(a).Equals(Norm(b), StringComparison.OrdinalIgnoreCase);
 
@@ -205,7 +172,6 @@ public static class BoardJsonMerge
         string.IsNullOrWhiteSpace(text) ? null
             : JsonNode.Parse(text) as JsonObject ?? throw new JsonException("board.json isn't a JSON object.");
 
-    /// <summary>A side's columns by id, in its order (the first of a repeated id).</summary>
     static Dictionary<string, JsonObject> Cols(JsonObject json)
     {
         var cols = new Dictionary<string, JsonObject>();
@@ -230,8 +196,6 @@ public static class BoardJsonMerge
         return $"c{n}";
     }
 
-    /// <summary>Give a side's columns new ids (its folded lists and order follow); a column mapped onto an id the side
-    /// already has is taken out, as it is that column.</summary>
     static void Remap(JsonObject json, Dictionary<string, string> map)
     {
         if (map.Count == 0) return;
@@ -251,8 +215,6 @@ public static class BoardJsonMerge
                 else order.Remove(from);
     }
 
-    /// <summary>The folded lists, three ways by id: each side's change stands, theirs when they disagree; only lists the
-    /// merged board has. Null (no key) when none is folded.</summary>
     static JsonNode? MergeSet(JsonNode? b, JsonNode? o, JsonNode? t, HashSet<string> keep)
     {
         static List<string> Ids(JsonNode? n) => (n as JsonArray ?? []).Select(x => (string?)x).OfType<string>().ToList();
@@ -267,8 +229,6 @@ public static class BoardJsonMerge
         return result.Count == 0 ? null : new JsonArray(result.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
     }
 
-    /// <summary>The cards' order, a list at a time from the side that changed that list (theirs when both did); only
-    /// lists the merged board has.</summary>
     static JsonNode? MergeOrder(JsonNode? b, JsonNode? o, JsonNode? t, HashSet<string> keep)
     {
         if (o is not JsonObject && t is not JsonObject) return Three(b, o, t)?.DeepClone();
@@ -280,7 +240,6 @@ public static class BoardJsonMerge
         return result;
     }
 
-    /// <summary>One key, three ways: the side that changed it, theirs when both did (and a note says so).</summary>
     static JsonNode? Pick(string key, JsonObject b, JsonObject o, JsonObject t, List<string> notes)
     {
         var (bv, ov, tv) = (b[key], o[key], t[key]);

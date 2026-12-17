@@ -5,10 +5,6 @@ using Darg.Core.Tests;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PER-0008: Settings' Sync part connects the settings repo. A local bare repo stands in for GitHub (git's insteadOf
-/// points the repo's https URL at it) and fake gh says what GitHub has. Instance A connects first and makes the repo, instance B
-/// then clones it: B ends up with A's theme and flows beside its own, a file both had is a conflict in the Sync panel's record,
-/// and a public repo is refused.</summary>
 public class SettingsRepoTests
 {
     const string Account = "phil";
@@ -20,7 +16,7 @@ public class SettingsRepoTests
     {
         var a = DargApp.Make("settings-repo-a");
         var b = DargApp.Make("settings-repo-b");
-        var shared = Path.Combine(Sandbox.Root, "settings-repo-remote-" + Guid.NewGuid().ToString("N")[..8]); // git's objects are read-only, so a folder isn't reused
+        var shared = Path.Combine(Sandbox.Root, "settings-repo-remote-" + Guid.NewGuid().ToString("N")[..8]);
         var bare = Path.Combine(shared, "settings.git");
         Directory.CreateDirectory(bare);
         Git(bare, "init", "--bare", "-q", "-b", "main");
@@ -47,7 +43,6 @@ public class SettingsRepoTests
             Directory.CreateDirectory(SyncedFolder.File("flows", b.Home));
             File.WriteAllText(SyncedFolder.File("flows/from-b.md", b.Home), "# From B\n");
 
-            // A: a public repo is refused and leaves nothing, then the real name makes the private repo and pushes
             await a.Start();
             a.Be();
             a.Main.OpenSettingsCommand.Execute(null);
@@ -68,11 +63,9 @@ public class SettingsRepoTests
             Assert.Contains("private", File.ReadAllText(repos), StringComparison.OrdinalIgnoreCase);
             Assert.Contains("settings.json", Git(bare, "ls-tree", "-r", "--name-only", "main"));
             Assert.Contains("flows/from-a.md", Git(bare, "ls-tree", "-r", "--name-only", "main"));
-            // the connection is this machine's: outside synced/, and never pushed
             Assert.DoesNotContain("settings-repo.json", Git(bare, "ls-tree", "-r", "--name-only", "main"));
             a.Shot("settings-repo-a");
 
-            // B: the repo is there, so it is cloned and B's own files are merged in
             await b.Start();
             b.Be();
             b.Main.OpenSettingsCommand.Execute(null);
@@ -82,15 +75,14 @@ public class SettingsRepoTests
             await bs.ConnectSyncCommand.ExecuteAsync(null);
             Assert.True(SettingsRepo.IsConnected(b.Home), bs.SyncState);
             var synced = SyncedFolder.Path(b.Home);
-            Assert.Contains(pop, File.ReadAllText(Path.Combine(synced, "settings.json"))); // A's theme
+            Assert.Contains(pop, File.ReadAllText(Path.Combine(synced, "settings.json")));
             Assert.True(File.Exists(Path.Combine(synced, "flows", "from-a.md")));
             Assert.True(File.Exists(Path.Combine(synced, "flows", "from-b.md")));
-            // profiles.md was on both sides, and differed: the repo's stays in the file, B's beside it, and the Sync panel's record lists it
             Assert.Equal("# A's profiles\n", File.ReadAllText(Path.Combine(synced, "profiles.md")));
             Assert.Equal("# B's profiles\n", File.ReadAllText(Path.Combine(synced, "profiles.mine.md")));
             var rows = SyncConflicts.List(synced);
             Assert.Equal("profiles.md", Assert.Single(rows).Path);
-            Assert.Contains("flows/from-b.md", Git(bare, "ls-tree", "-r", "--name-only", "main")); // pushed, so A can have it
+            Assert.Contains("flows/from-b.md", Git(bare, "ls-tree", "-r", "--name-only", "main"));
             Assert.Equal(Git(synced, "rev-parse", "HEAD"), Git(bare, "rev-parse", "main"));
             Assert.Contains("1 differed", bs.SyncState);
             b.Shot("settings-repo-b");
@@ -104,8 +96,6 @@ public class SettingsRepoTests
         }
     }
 
-    /// <summary>WOR-0394: a git that dies before it runs (0xC0000142, nothing said, as on a machine short of memory) is run
-    /// once more, so connecting still works; one that dies twice is refused with the step and exit code named.</summary>
     [AvaloniaFact]
     public void A_git_that_dies_before_it_runs_is_tried_once_more_and_a_second_death_names_the_step_and_code()
     {
@@ -115,9 +105,8 @@ public class SettingsRepoTests
         var bare = Path.Combine(shared, "settings.git");
         Directory.CreateDirectory(bare);
         Git(bare, "init", "--bare", "-q", "-b", "main");
-        // gh is the fake: a token, and the repo private; this test is about git
         var hub = new Darg.Core.Tests.FakeHubCli(c => c.Args[0] == "auth" ? (0, "fake-token") : (0, "PRIVATE"));
-        var name = "darg-settings-dies-" + Guid.NewGuid().ToString("N")[..8]; // GitHub.Visibility's kept reads are per name
+        var name = "darg-settings-dies-" + Guid.NewGuid().ToString("N")[..8];
         var env = new Dictionary<string, string?>
         {
             ["GIT_CONFIG_COUNT"] = "1",
@@ -127,9 +116,7 @@ public class SettingsRepoTests
         foreach (var (k, v) in env) Environment.SetEnvironmentVariable(k, v);
         try
         {
-            // the repo is there and private, as gh would say: this test is about git, so it asks gh only for the token
             GitHub.Saw(Account, name, Account, RepoVisibility.Private);
-            // B: init dies every time: refused, saying which step and how it ended
             var dying = new FaultyGit().Die("init", 50);
             var refused = SettingsRepo.Connect(b.Home, Account, name, dying, hub, b.Services.Machine);
             Assert.False(refused.Connected);
@@ -138,7 +125,6 @@ public class SettingsRepoTests
             Assert.Contains("git init exited 0xC0000142", refused.Message);
             Assert.False(SettingsRepo.IsConnected(b.Home));
 
-            // A: init dies once, then runs: connected as if nothing happened (with a file to push, as a started Darg has)
             File.WriteAllText(SyncedFolder.File("settings.json", a.Home), $"{{\"theme\":\"{Themes.Girlypop.Id}\"}}");
             var dyingOnce = new FaultyGit().Die("init", 1);
             var connected = SettingsRepo.Connect(a.Home, Account, name, dyingOnce, hub, a.Services.Machine);
@@ -147,7 +133,6 @@ public class SettingsRepoTests
             Assert.True(inits == 2, $"init run {inits} times: {connected.Message}");
             Assert.True(SettingsRepo.IsConnected(a.Home));
 
-            // a failure git explains still names the step and code, and isn't run again
             Assert.False(SettingsRepo.Died((128, "fatal: nope")));
             Assert.Equal("git push exited 1: rejected", SettingsRepo.Why("git push", (1, "hint: x\nrejected\n")));
         }

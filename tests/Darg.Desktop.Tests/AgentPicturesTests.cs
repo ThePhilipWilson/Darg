@@ -5,9 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AGE-0004: the pictures an agent's transcript shows go with it. An image a tool sends back is written into the
-/// agent's own folder in .darg, not the instance's; a picture from outside the project gets a copy there, which shows
-/// when the transcript comes back on a machine without the original, saying which machine has it.</summary>
 public class AgentPicturesTests
 {
     static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
@@ -27,13 +24,12 @@ public class AgentPicturesTests
     public async Task A_tool_image_lands_in_the_agents_folder_and_pictures_from_outside_show_from_their_copies_once_gone()
     {
         using var app = DargApp.Make();
-        var outside = Path.Combine(app.Folder, "Pictures"); // not under the repo, the instance or the home folder
+        var outside = Path.Combine(app.Folder, "Pictures");
         var shot = Picture(outside, "shot.png");
         var made = Path.Combine(outside, "made.png");
-        File.Copy(Path.Combine(Sandbox.Repo, "assets", "fettle-icon-512.png"), made); // one to see in the shot
+        File.Copy(Path.Combine(Sandbox.Repo, "assets", "fettle-icon-512.png"), made);
         var looked = Path.Combine(outside, "looked.png");
         File.Copy(Path.Combine(Sandbox.Repo, "assets", "logo.png"), looked);
-        // a picture git tracks in the project's repo: a clone has it, so nothing of it is kept with the agent
         var tracked = Path.Combine(Directory.CreateDirectory(Path.Combine(app.Repo, "art")).FullName, "tracked.png");
         File.Copy(Path.Combine(Sandbox.Repo, "assets", "logo.png"), tracked);
         Git(app.Repo, "add", "art/tracked.png");
@@ -58,36 +54,31 @@ public class AgentPicturesTests
         Assert.True(AgentPictures.Under(sent, previews), $"the tool's image is in the agent's folder: {sent}");
         Assert.True(File.Exists(sent));
         Assert.Equal(Png, File.ReadAllBytes(sent));
-        Assert.Null(screenshot.Gallery.Single().Picture.Copy); // already the agent's own: no copy
+        Assert.Null(screenshot.Gallery.Single().Picture.Copy);
         Assert.False(Directory.Exists(Path.Combine(app.Home, "previews")), "nothing written to the instance's previews");
         var madeCopy = script.Gallery.Single().Picture.Copy!;
         Assert.True(AgentPictures.Under(madeCopy, previews) && File.Exists(madeCopy), madeCopy);
         Assert.True(AgentPictures.Under(read.ImageCopy!, previews) && File.Exists(read.ImageCopy), read.ImageCopy);
-        // a Read's result carries the picture's bytes, as the real CLI's does: they are the file it points at, so they
-        // are neither written whole into .darg nor shown a second time (QA, 2026-12-01)
         Assert.True(read.HasImage);
         Assert.False(read.HasGallery, "the read picture shows once, from its file");
         Assert.True(readTracked.HasImage);
         Assert.False(readTracked.HasGallery, "the tracked picture shows once, from its file");
-        Assert.Null(readTracked.ImageCopy); // a clone has it: no copy
+        Assert.Null(readTracked.ImageCopy);
         var logo = File.ReadAllBytes(looked);
         var kept = Directory.GetFiles(previews).Select(Path.GetFullPath).Order().ToList();
         Assert.Equal(new[] { sent, madeCopy, read.ImageCopy! }.Select(Path.GetFullPath).Order(), kept);
         Assert.DoesNotContain(kept, f => File.ReadAllBytes(f).SequenceEqual(logo));
-        // each copy the size its step shows it, though they share a name's start: a Read 520 wide, a script's 260 high
         Assert.Contains("-520x", Path.GetFileName(read.ImageCopy));
         Assert.Contains("x260", Path.GetFileName(madeCopy));
         var id = agent.Id;
 
-        // the transcript comes back where the originals aren't, saved by another machine
         await app.Reopen(() =>
         {
             File.Delete(made);
             File.Delete(looked);
             var file = AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), id);
             var text = File.ReadAllText(file);
-            Assert.Contains("{darg}/agents/" + id + "/previews/", text); // as tokens, so the Mac reads them (AGE-0001)
-            // its steps ran on the Mac (AGE-0006's mark); the agent itself stays this machine's, so it isn't "running on" there
+            Assert.Contains("{darg}/agents/" + id + "/previews/", text);
             var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
             var r = AgentStore.List(store).Single(x => x.Id == id);
             Assert.Contains(r.Items, i => i.Machine is not null);
@@ -98,7 +89,7 @@ public class AgentPicturesTests
         var back = app.Agents.Agents.Single(a => a.Id == id);
         var backScript = back.Items.OfType<ToolItem>().First(t => t.Name == "Bash" && t.HasGallery);
         Assert.Equal(madeCopy, backScript.Gallery.Single().File);
-        Assert.Equal(Fwd(made), backScript.Gallery.Single().Path); // as the script printed it
+        Assert.Equal(Fwd(made), backScript.Gallery.Single().Path);
         Assert.Contains($"is on the Mac, at {Fwd(made)}", backScript.CopyNote);
         Assert.Contains("the Mac", backScript.Gallery.Single().Tip);
         var backRead = back.Items.OfType<ToolItem>().First(t => t.Name == "Read" && t.ImagePath == Fwd(looked));
@@ -110,7 +101,6 @@ public class AgentPicturesTests
         await DargApp.Settle(300);
         app.Shot("pictures-from-copies");
 
-        // saved again here, the originals' paths are kept for the machine that has them
         app.Main.SaveAll();
         AgentStore.Flush();
         var record = AgentStore.List(AgentStore.Folder("proj", app.Home, app.UserHomeFolder)).Single(r => r.Id == id);

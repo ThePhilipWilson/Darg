@@ -14,16 +14,12 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0009: with the PC off the phone shows what the desktop last answered, under a banner saying so, and sends
-/// nothing; it notices the PC is back by itself. And it wears the desktop's three themes. Run headless against the
-/// real desktop app's API, with a switch in the phone's connection that plays the PC going off.</summary>
 public class MobileOfflineTests
 {
     const string Decision =
         "Try it on the phone.\n\n## Decision\n\n**Question:** Does the offline banner read right?\n**Asked by:** agent x, 2026-11-23 00:00\n\n" +
         "- **Fine** (recommended) → done: keep it.\n- **Reword it** → back: say how.\n\n**Context:** it shows when the PC is off.\n";
 
-    /// <summary>The phone's way to the PC: through to the real app while on; off, it fails as a switched-off PC does.</summary>
     sealed class PcSwitch : DelegatingHandler
     {
         public volatile bool Off;
@@ -77,7 +73,6 @@ public class MobileOfflineTests
         await app.Start();
         var store = Saved(app);
 
-        // online: Needs you, the projects and a project's docs are read once
         var pc = new PcSwitch();
         var shell = new ShellViewModel(store, c => new DargClient(c, pc));
         var needs = Assert.IsType<NeedsYouViewModel>(shell.Page);
@@ -93,7 +88,6 @@ public class MobileOfflineTests
         var docNames = docs.Visible.Select(d => d.Name).ToList();
         Assert.False(shell.Offline);
 
-        // the PC goes off and the app is started again: everything read before shows, marked offline
         pc.Off = true;
         var off = new ShellViewModel(store, c => new DargClient(c, pc));
         var window = Phone(off);
@@ -106,14 +100,12 @@ public class MobileOfflineTests
         Assert.True(Named(window, "Offline")!.IsEffectivelyVisible);
         Shot(window, app, "1-needs-you");
 
-        // a tap sends nothing, and says so; the card is as it was
         var row = needsOff.Items.Single();
         row.Questions.Single().Options.First(o => o.Label == "Fine").TapCommand.Execute(null);
         await DargApp.Wait(() => row.Error.Length > 0, "the decision to fail");
         Assert.StartsWith("Nothing was sent:", row.Error);
         Assert.Equal(BoardStore.AttentionName, app.Read(card.Id).Status);
 
-        // the projects and the docs still open from what was kept, without asking the PC
         var projectsOff = off.OpenProjects();
         await DargApp.Wait(() => !projectsOff.Busy && projectsOff.Projects.Count == 1, "the kept projects to show");
         Assert.False(projectsOff.Bad);
@@ -126,21 +118,19 @@ public class MobileOfflineTests
         Assert.False(docsOff.Bad);
         Shot(window, app, "2-docs");
 
-        // a section never read has nothing kept: it says why, and the banner says nothing is kept
         pageOff.Section = ProjectPageViewModel.All.Single(s => s.Name == "Reports");
         var reports = Assert.IsType<ReportsViewModel>(pageOff.Content);
         await DargApp.Wait(() => !reports.Busy, "the reports to fail");
         Assert.True(reports.Bad);
         Assert.Contains("Can't reach", reports.Status);
 
-        // the PC comes back: Try again clears the banner and reads the screen again
         pc.Off = false;
         var before = pc.Sent;
         await off.TryAgainCommand.ExecuteAsync(null);
         Assert.False(off.Offline);
         Assert.False(Named(window, "Offline")!.IsEffectivelyVisible);
         await DargApp.Wait(() => !reports.Busy && !reports.Bad, "the reports to be read again");
-        Assert.True(pc.Sent > before + 1); // the try, and the section's read
+        Assert.True(pc.Sent > before + 1);
         window.Close();
     }
 
@@ -163,13 +153,11 @@ public class MobileOfflineTests
             pc.Off = true;
             await needs.Poll();
             Assert.True(shell.Offline);
-            // while off, polls answer from the phone at once rather than waiting on the PC each time
             var sw = System.Diagnostics.Stopwatch.StartNew();
             for (var i = 0; i < 5; i++) await needs.Poll();
             Assert.True(sw.ElapsedMilliseconds < 2000, $"5 offline polls took {sw.ElapsedMilliseconds} ms");
             Assert.Single(needs.Items);
 
-            // the PC comes back with something new: a later poll's background try notices, and the screen is read again
             app.Card("second", BoardStore.AttentionName, Decision);
             pc.Off = false;
             await DargApp.Wait(() => { _ = needs.Poll(); return !shell.Offline; }, "the phone to notice the PC is back");
@@ -190,7 +178,6 @@ public class MobileOfflineTests
         await DargApp.Wait(() => !projects.Busy && projects.Projects.Count == 1, "the projects to be read");
         Assert.True(Directory.EnumerateFiles(shell.Data.Answers.Folder).Any());
 
-        // a wrong token is answered (refused): an error, never the offline banner or a kept answer
         var bad = new DargClient(new Connection(store.Load()!.Address, "ffffffffffffffffffffffffffffffff"), new PcSwitch()) { Cache = shell.Data.Answers };
         var e = await Assert.ThrowsAsync<DargClientException>(() => bad.Projects());
         Assert.False(e.Unreachable);
@@ -217,11 +204,8 @@ public class MobileOfflineTests
         var window = Phone(shell);
         try
         {
-            // not Dark first: the phone starts on it, so picking it first changes nothing and applies nothing, and the test
-            // app is shared, so its colours may be whatever an earlier test left
             foreach (var theme in new[] { Themes.Light, Themes.Dark, Themes.Girlypop })
             {
-                // picked on the settings screen, as a tap does
                 var picker = Assert.IsType<ListBox>(Named(window, "Theme"));
                 picker.SelectedItem = theme;
                 Assert.Equal(theme, shell.Theme);
@@ -235,7 +219,7 @@ public class MobileOfflineTests
         }
         finally
         {
-            shell.Theme = Themes.Dark; // the shared app goes back as it was
+            shell.Theme = Themes.Dark;
             window.Close();
         }
     }

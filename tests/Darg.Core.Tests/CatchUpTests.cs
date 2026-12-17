@@ -2,7 +2,6 @@ using Darg.Core.Agents;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0503: "Catch me up" reads a copy of an agent's transcript and writes a few plain sentences.</summary>
 public class CatchUpTests
 {
     static CatchUpEntry E(string kind, string text) => new(kind, text);

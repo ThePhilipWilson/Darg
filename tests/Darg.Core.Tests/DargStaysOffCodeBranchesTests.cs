@@ -3,11 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>DAR-0001 (the darg-on-its-own-branch plan): Darg's own boards and cards stay off its code branches.
-/// DAR-0003 had force-added .darg/tasks and taken it back in with a .gitignore rule, and a checkout of a branch that
-/// tracked it in the main checkout deleted 210 card files, since git overwrites and removes ignored files without
-/// asking. So nothing under .darg is tracked here, and the .darg/ line Darg writes into .git/info/exclude is left to
-/// keep every file there (cards included) out of an agent's git add -A.</summary>
 public sealed class DargStaysOffCodeBranchesTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-dargoff-").FullName;
@@ -34,7 +29,6 @@ public sealed class DargStaysOffCodeBranchesTests : IDisposable
         File.Copy(Path.Combine(Root(), ".gitignore"), Path.Combine(repo, ".gitignore"));
         new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
 
-        // Darg makes .darg as it does on every machine, excluding it
         var reports = Directory.CreateDirectory(ReportStore.FolderFor("p", instance)).FullName;
         Assert.Contains(".darg/", File.ReadAllLines(Path.Combine(repo, ".git", "info", "exclude")));
         File.WriteAllText(Path.Combine(reports, "r.md"), "report");

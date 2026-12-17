@@ -5,8 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>The label chips' panel (WOR-0269): one row of the chips that fit, in order, the rest left off and counted in
-/// <see cref="Hidden"/>; or, <see cref="Expanded"/>, every chip, wrapped onto as many rows as they need.</summary>
 public sealed class ChipRowPanel : Panel
 {
     readonly HashSet<LabelChip> _hooked = [];
@@ -15,10 +13,8 @@ public sealed class ChipRowPanel : Panel
 
     public bool Expanded { get => _expanded; set { if (_expanded == value) return; _expanded = value; InvalidateMeasure(); } }
 
-    /// <summary>The chips left off the row at the last measure, in order.</summary>
     public List<LabelChip> Hidden { get; private set; } = [];
 
-    /// <summary>A chip's mode changed: its owner counts the picked ones among the hidden.</summary>
     public event Action? ChipChanged;
 
     static LabelChip? ChipOf(Control c) => c.DataContext as LabelChip;
@@ -35,7 +31,6 @@ public sealed class ChipRowPanel : Panel
         if (e.PropertyName == nameof(LabelChip.Mode)) ChipChanged?.Invoke();
     }
 
-    // Each chip's right and bottom margin (Button.chip) is its gap, so the panel adds none.
     protected override Size MeasureOverride(Size available)
     {
         Hook();
@@ -54,7 +49,6 @@ public sealed class ChipRowPanel : Panel
             var used = 0.0;
             foreach (var k in kids)
             {
-                // the first always, cut short if it must be, so the row never stands empty
                 if (_shown.Count > 0 && used + k.DesiredSize.Width > available.Width) break;
                 used += k.DesiredSize.Width; _shown.Add(k);
             }
@@ -65,8 +59,6 @@ public sealed class ChipRowPanel : Panel
         return new Size(width, height);
     }
 
-    /// <summary>Lays the chips out left to right, a new row when one won't fit; arranges them when <paramref name="arrange"/>
-    /// is set. Answers the widest row and the total height.</summary>
     static (double Width, double Height) Wrap(List<Control> kids, double room, Action<Control, Rect>? arrange)
     {
         double x = 0, y = 0, row = 0, widest = 0;
@@ -105,9 +97,6 @@ public sealed class ChipRowPanel : Panel
     }
 }
 
-/// <summary>The board's label chips on one row (WOR-0269): when they don't all fit, the row ends in a "… see n more"
-/// chip that opens the bar out to every chip, wrapped, and then reads "see less". The chips themselves are the same
-/// either way, so a click (any of these) and a double-click (must have) filter as before.</summary>
 public sealed class ChipRow : Panel
 {
     public ItemsControl? Items { get; set; }
@@ -116,7 +105,6 @@ public sealed class ChipRow : Panel
 
     public Button More { get; } = new() { Classes = { "chip", "more" }, VerticalAlignment = VerticalAlignment.Top, IsVisible = false };
 
-    /// <summary>The bar is opened out to every chip. Kept while the view lives, not saved.</summary>
     public bool Expanded { get; private set; }
 
     public ChipRow()
@@ -146,7 +134,6 @@ public sealed class ChipRow : Panel
             (_hooked = p).ChipChanged += InvalidateMeasure;
         }
         var w = available.Width;
-        // first, does everything fit on one row as it is? Then no control at all, opened out or not.
         if (ChipsPanel is { } first) first.Expanded = false;
         Items.Measure(new Size(w, available.Height));
         var hidden = ChipsPanel?.Hidden.Count ?? 0;
@@ -155,7 +142,6 @@ public sealed class ChipRow : Panel
             More.IsVisible = false;
             return Items.DesiredSize;
         }
-        // the control takes its place at the end of the row (as wide as its widest wording), the chips fit what's left
         var all = Items.ItemsSource is System.Collections.ICollection c ? c.Count : hidden;
         More.IsVisible = true;
         More.Content = MoreText(all, all);

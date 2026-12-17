@@ -15,7 +15,6 @@ public partial class SetupView : UserControl
             var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Pick the project's root folder", AllowMultiple = false });
             if (picked.FirstOrDefault()?.TryGetLocalPath() is { } path) setup.AddFolder(path);
         };
-        // where Clone (PRO-0008) asks for a folder, starting beside the project's first repo
         DataContextChanged += (_, _) => { if (DataContext is SetupViewModel setup) setup.PickFolder ??= Pick; };
     }
 

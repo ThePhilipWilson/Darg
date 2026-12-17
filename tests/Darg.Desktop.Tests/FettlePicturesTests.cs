@@ -14,9 +14,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0401: Fettle's box takes pictures as an agent's send box does (WOR-0400): Ctrl+V of a picture, a dropped
-/// picture or a picked file is attached with a thumbnail and goes to Fettle's session with the message as an image block,
-/// for a new chat and for one carrying on. Before, Fettle's box took text only.</summary>
 public class FettlePicturesTests
 {
     static string Logo => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Darg.Desktop", "darg.png"));
@@ -41,7 +38,7 @@ public class FettlePicturesTests
         var box = await Opened(app);
         var fettle = app.Main.Mascot;
 
-        using var logo = new Bitmap(Logo); // the headless clipboard hands back this very bitmap, so it lives until the paste
+        using var logo = new Bitmap(Logo);
         await TopLevel.GetTopLevel(box)!.Clipboard!.SetBitmapAsync(logo);
         box.Focus();
         app.Window.KeyPress(Key.V, RawInputModifiers.Control, PhysicalKey.V, "v");
@@ -50,13 +47,12 @@ public class FettlePicturesTests
         var path = fettle.Attachments[0].Path;
         Assert.True(File.Exists(path), path);
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, File.ReadAllBytes(path).Take(4).ToArray());
-        Assert.Equal("", box.Text ?? ""); // no text pasted in its place
+        Assert.Equal("", box.Text ?? "");
 
         var strip = app.Window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == "Pictures for Fettle");
         Assert.Contains(strip.GetVisualDescendants().OfType<Image>(), i => i.IsEffectivelyVisible && i.Source is not null && i.Bounds.Height > 0);
         app.Shot("attached");
 
-        // a new chat: its first message carries the picture
         fettle.Compose = "what is in this picture?";
         fettle.SendCommand.Execute(null);
         await app.Until(() => Messages(app, "what is in this picture?").Count == 1, "the message to reach Fettle");
@@ -64,8 +60,8 @@ public class FettlePicturesTests
         Assert.Equal(1, Images(sent));
         Assert.Equal("image/png", (string?)sent["images"]![0]!["media_type"]);
         Assert.Equal(new FileInfo(path).Length, (long)sent["images"]![0]!["bytes"]!);
-        Assert.Contains(MessageImages.Line(path), (string)sent["text"]!); // Fettle knows the file too
-        Assert.Empty(fettle.Attachments); // the box is clear for the next
+        Assert.Contains(MessageImages.Line(path), (string)sent["text"]!);
+        Assert.Empty(fettle.Attachments);
         Assert.False(fettle.HasAttachments);
         Assert.DoesNotContain("[image:", fettle.Agent!.Name);
 
@@ -74,7 +70,6 @@ public class FettlePicturesTests
         Assert.Single(bubble.Pictures);
         await app.Until(() => fettle.Agent.State == AgentState.Idle, "Fettle's first turn to end");
 
-        // carrying on in that chat: a dropped picture and a picked file, sent with nothing typed
         var area = app.Window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "FettleSendArea");
         var data = new DataTransfer();
         var item = new DataTransferItem();
@@ -86,8 +81,8 @@ public class FettlePicturesTests
         Assert.Equal(DragDropEffects.Copy, over.DragEffects);
         area.RaiseEvent(new DragEventArgs(DragDrop.DropEvent, data, area, new Point(10, 10), KeyModifiers.None));
         Assert.Single(fettle.Attachments);
-        Assert.StartsWith(AgentStore.PicturesFolder(fettle.Agent.StoreFolder!, fettle.Agent.Id).Replace('\\', '/'), fettle.Attachments[0].Path); // with the chat open, it goes with the chat
-        Assert.True(fettle.Attach(Logo)); // a picked file goes in as it is
+        Assert.StartsWith(AgentStore.PicturesFolder(fettle.Agent.StoreFolder!, fettle.Agent.Id).Replace('\\', '/'), fettle.Attachments[0].Path);
+        Assert.True(fettle.Attach(Logo));
         Assert.Equal(Logo.Replace('\\', '/'), fettle.Attachments[1].Path);
         await DargApp.Settle();
         app.Shot("two attached");

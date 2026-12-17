@@ -12,7 +12,6 @@ public partial class BoardSectionView : UserControl
     public BoardSectionView()
     {
         AvaloniaXamlLoader.Load(this);
-        // a long press on a card's tile puts up its move sheet; the tap that ends it then finds the sheet up and opens nothing
         AddHandler(HoldingEvent, OnHolding, RoutingStrategies.Bubble, handledEventsToo: true);
         var quick = this.FindControl<TextBox>("QuickBox")!;
         quick.KeyDown += (_, e) =>
@@ -33,7 +32,6 @@ public partial class BoardSectionView : UserControl
         if (_vm is not null) _vm.PropertyChanged += OnVmChanged;
     }
 
-    /// <summary>A swipe to a list off the strip's edge scrolls the strip so its name shows.</summary>
     void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(BoardSectionViewModel.ListIndex) || _vm is not { ListIndex: >= 0 } vm) return;

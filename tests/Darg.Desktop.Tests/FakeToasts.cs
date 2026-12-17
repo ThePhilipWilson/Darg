@@ -2,8 +2,6 @@ using Darg.Desktop;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>An <see cref="IToasts"/> that shows nothing: each toast goes to a list the test reads, and <see cref="Click"/>
-/// plays the person clicking one (WOR-0496).</summary>
 public sealed class FakeToasts(List<Notifier.Notification> shown) : IToasts
 {
     readonly ToastClicks _clicks = new();
@@ -19,6 +17,5 @@ public sealed class FakeToasts(List<Notifier.Notification> shown) : IToasts
 
     public void Clear() => Cleared++;
 
-    /// <summary>The person clicked this notification.</summary>
     public void Click(Notifier.Notification n) => _clicks.Click(n);
 }

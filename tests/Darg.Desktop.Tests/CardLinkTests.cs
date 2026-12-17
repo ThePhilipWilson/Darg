@@ -8,9 +8,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0158: Fettle's reply about a card it made links the card, and a click on the link opens the card's
-/// panel. A [ID](card:ID) link does, and so does an ID written bare (Fettle forgot the link); new-card hands Fettle
-/// the link ready-made and its briefing says to put it in the reply.</summary>
 public class CardLinkTests
 {
     static void Seed(DargApp app, string reply)
@@ -22,7 +19,6 @@ public class CardLinkTests
         });
     }
 
-    /// <summary>The links drawn in Fettle's box that open a card, by the card they open.</summary>
     static List<TextBlock> CardLinks(DargApp app, string id) => app.Window.GetVisualDescendants().OfType<TextBlock>()
         .Where(t => ToolTip.GetTip(t) as string == $"Open {id}" && t.IsEffectivelyVisible).ToList();
 
@@ -36,9 +32,9 @@ public class CardLinkTests
     }
 
     [AvaloniaTheory]
-    [InlineData("Made [{0}](card:{0}): CSV export. None of it on fire.")] // as briefed
-    [InlineData("Made {0}: CSV export.")] // the ID bare: still a link
-    [InlineData("Made **{0}**, CSV export.")] // bold
+    [InlineData("Made [{0}](card:{0}): CSV export. None of it on fire.")]
+    [InlineData("Made {0}: CSV export.")]
+    [InlineData("Made **{0}**, CSV export.")]
     public async Task A_card_named_in_Fettles_reply_opens_its_panel_when_clicked(string reply)
     {
         using var app = DargApp.Make();
@@ -47,7 +43,7 @@ public class CardLinkTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Home" });
         var fettle = app.Main.Mascot;
-        fettle.ShowProject(null); // lists the chats again, now that the saved one is in the store
+        fettle.ShowProject(null);
         fettle.SelectedChat = fettle.Chats.Single(c => c.Id == "chat-card");
         fettle.Open = true;
         await DargApp.Settle(200);

@@ -7,8 +7,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0250: dragging with the right button scrolls the view under the pointer, and a plain right-click
-/// still opens its context menu.</summary>
 public class RightDragScrollTests
 {
     static (Window win, ScrollViewer scroll, Border content, Func<int> menus) Make()
@@ -68,9 +66,6 @@ public class RightDragScrollTests
         Assert.Equal(1, menus());
     }
 
-    /// <summary>What Philip found in QA: a transcript at its very bottom (following its newest line) snapped back
-    /// to the end after every step of a right-drag, since each step moves the offset a few pixels and
-    /// StickToBottom took anything within 40 px of the end as "at the bottom, follow". A move up is the person's.</summary>
     [AvaloniaFact]
     public void A_transcript_at_its_bottom_scrolls_up_with_a_drag_in_small_steps()
     {
@@ -81,7 +76,7 @@ public class RightDragScrollTests
         RightDragScroll.Attach(win);
         win.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal(1700, scroll.Offset.Y, 1); // following: at the end
+        Assert.Equal(1700, scroll.Offset.Y, 1);
 
         HeadlessWindowExtensions.MouseDown(win, new Point(100, 100), MouseButton.Right);
         for (var y = 103; y <= 160; y += 3)
@@ -91,16 +86,13 @@ public class RightDragScrollTests
         }
         HeadlessWindowExtensions.MouseUp(win, new Point(100, 160), MouseButton.Right);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal(1700 - 60, scroll.Offset.Y, 1); // the content followed the pointer down 60 px
+        Assert.Equal(1700 - 60, scroll.Offset.Y, 1);
 
-        // and it stays there, no longer following: content growing doesn't throw it back to the end
         content.Height = 2010;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal(1700 - 60, scroll.Offset.Y, 1);
     }
 
-    /// <summary>The same in the app itself: an agent's transcript open at its newest entry, dragged with the right
-    /// button a few pixels at a time, follows the pointer and shows the go-to-newest button.</summary>
     [AvaloniaFact]
     public async Task An_agent_transcript_at_its_newest_entry_scrolls_with_a_right_drag()
     {

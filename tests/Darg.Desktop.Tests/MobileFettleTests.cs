@@ -10,8 +10,6 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0007's phone half: the phone app's Fettle chat, run headless against the real desktop over HTTP as the
-/// phone reaches it, fake claude playing Fettle. The card's done-when: a card made by dictating to Fettle.</summary>
 public class MobileFettleTests
 {
     sealed class FakeVoice(string said) : IVoiceInput
@@ -21,7 +19,6 @@ public class MobileFettleTests
         public Task<string?> Listen() { Heard++; return Task.FromResult<string?>(said); }
     }
 
-    /// <summary>The phone connected to the desktop, on the project's page.</summary>
     static async Task<(ShellViewModel shell, ProjectPageViewModel page, Window window)> OnProject(DargApp app)
     {
         var shell = new ShellViewModel(new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json")));
@@ -35,7 +32,6 @@ public class MobileFettleTests
         var projects = shell.OpenProjects();
         projects.OpenCommand.Execute(projects.Projects.Single());
         var page = Assert.IsType<ProjectPageViewModel>(shell.Page);
-        // a project opens to Home (AND-0008); these tests talk to Fettle from the Board
         page.PickCommand.Execute(page.Tabs.Single(t => t.Section.Name == "Board"));
         return (shell, page, window);
     }
@@ -61,7 +57,7 @@ public class MobileFettleTests
 
             await chat.DictateCommand.ExecuteAsync(null);
             Assert.Equal(1, voice.Heard);
-            Assert.Equal("FAKE_CARD proj: Export the board as CSV", chat.Compose); // in the box for a glance first
+            Assert.Equal("FAKE_CARD proj: Export the board as CSV", chat.Compose);
             await chat.SendCommand.ExecuteAsync(null);
             Assert.Equal("", chat.Compose);
             Assert.False(chat.Bad, chat.Status);
@@ -70,16 +66,14 @@ public class MobileFettleTests
             await app.Until(() => app.Prompts().Any(p => p.Contains("Export the board as CSV")), "the message to reach Fettle");
             var sent = app.Prompts().Single(p => p.Contains("Export the board as CSV"));
             Assert.StartsWith("[Philip is looking at: Proj › Board, on his phone]", sent);
-            Assert.Contains(PhoneFettle.Dictated, sent); // dictated, so Fettle reads past slips
+            Assert.Contains(PhoneFettle.Dictated, sent);
 
             await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Any(c => c.Title == "Export the board as CSV"), "Fettle to make the card");
             var card = BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder).Single(c => c.Title == "Export the board as CSV");
-            // the reply arrives by polling, its card link shown as the card's id
             await DargApp.Wait(() => chat.Rows.Any(r => r.IsFettle && r.Text == $"Made {card.Id}."), "the reply naming the card on the phone");
             await DargApp.Wait(() => !chat.Busy, "the turn to end on the phone");
             Shot(window, app, "3-made");
 
-            // back and in again: the same chat, carrying on
             Assert.True(shell.Back());
             page.FettleCommand.Execute(null);
             Assert.Same(chat, shell.Page);
@@ -95,10 +89,10 @@ public class MobileFettleTests
         using var app = DargApp.Make();
         await app.Start();
         var (shell, page, window) = await OnProject(app);
-        page.OpenCard = "PRJ-0001"; // as the board section sets it with a card open
+        page.OpenCard = "PRJ-0001";
         page.FettleCommand.Execute(null);
         var chat = (FettleChatViewModel)shell.Page!;
-        Assert.False(chat.CanDictate); // no recogniser here: no mic
+        Assert.False(chat.CanDictate);
         Assert.Equal("Fettle sees: Proj › Board, card PRJ-0001", chat.Sees);
 
         chat.Compose = "FAKE_ASK where should this go?";
@@ -106,14 +100,14 @@ public class MobileFettleTests
         await app.Until(() => app.Prompts().Any(p => p.Contains("where should this go")), "the message to reach Fettle");
         var sent = app.Prompts().Single(p => p.Contains("where should this go"));
         Assert.StartsWith("[Philip is looking at: Proj › Board, card PRJ-0001 open, on his phone]", sent);
-        Assert.DoesNotContain(PhoneFettle.Dictated, sent); // typed
+        Assert.DoesNotContain(PhoneFettle.Dictated, sent);
 
         await DargApp.Wait(() => chat.Rows.Any(r => r.IsQuestion && r.Pending), "Fettle's question on the phone");
         var asked = chat.Rows.Single(r => r.IsQuestion);
         var q = asked.Questions.Single();
         Assert.Equal("Which board?", q.Question);
         Assert.Equal(["Main", "Elsewhere"], q.Options.Select(o => o.Label));
-        Assert.False(asked.NeedsSendButton); // one question, one pick: a tap sends it
+        Assert.False(asked.NeedsSendButton);
         Shot(window, app, "4-question");
 
         q.Options.Single(o => o.Label == "Elsewhere").TapCommand.Execute(null);

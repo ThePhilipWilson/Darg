@@ -9,9 +9,6 @@ using NetArch = NetArchTest.Rules.Types;
 
 namespace SeamTrial;
 
-// The same two rules in both libraries, on Darg's real assemblies, to see what each can say and how long it takes.
-//   R1  nothing outside an adapter namespace depends on System.IO.File (the banned-API rule as an architecture rule)
-//   R2  Darg.Core never depends on Darg.Desktop (a layer rule: the thing BannedApiAnalyzers cannot say)
 public class ArchTests
 {
     static readonly Lazy<ArchUnitNET.Domain.Architecture> Arch = new(() => new ArchLoader()

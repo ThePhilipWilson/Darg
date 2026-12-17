@@ -5,16 +5,11 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0208: agents start with --strict-mcp-config and an --mcp-config holding only the servers ticked on the
-/// project's Context page; ticking one there reaches the next agent.</summary>
 public class McpPickTests
 {
-    /// <summary>The arguments of each claude started so far, oldest first.</summary>
     static List<List<string>> Starts(DargApp app) => app.ClaudeCalls().Where(c => (string?)c["kind"] == "start")
         .Select(c => c["args"]!.AsArray().Select(a => (string)a!).ToList()).ToList();
 
-    /// <summary>Start an agent and wait for its claude: its args, and the servers its --mcp-config file named as it started
-    /// (null: no --mcp-config). The file is the project's, rewritten by the next start, so it's read straight away.</summary>
     static async Task<(List<string> Args, List<string>? Servers)> StartOne(DargApp app, string prompt)
     {
         var before = Starts(app).Count;
@@ -30,9 +25,8 @@ public class McpPickTests
     public async Task Agents_start_only_the_servers_ticked_on_the_context_page()
     {
         using var app = DargApp.Make();
-        // the project's own .mcp.json (ticked unless unticked) and one of the person's (offered, not ticked)
         File.WriteAllText(Path.Combine(app.Repo, ".mcp.json"), """{ "mcpServers": { "repo-tool": { "command": "node", "args": ["tool.js"] } } }""");
-        var claudeJson = McpServers.Sources.Here(env: app.Env).ClaudeJson; // the sandbox's, never the real ~/.claude.json
+        var claudeJson = McpServers.Sources.Here(env: app.Env).ClaudeJson;
         Assert.StartsWith(Path.GetFullPath(Sandbox.Root), Path.GetFullPath(claudeJson), StringComparison.OrdinalIgnoreCase);
         File.WriteAllText(claudeJson, """{ "mcpServers": { "design-tool": { "command": "npx", "args": ["-y", "example-design-mcp"] } } }""");
         try
@@ -52,7 +46,6 @@ public class McpPickTests
 
             ctx.Servers.Single(s => s.Name == "design-tool").On = true;
             ctx.Servers.Single(s => s.Name == "repo-tool").On = false;
-            // saved in instance.json, definition and all
             var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!["projects"]![0]!["mcp"]!;
             Assert.Equal("npx", (string?)saved["on"]!["design-tool"]!["command"]);
             Assert.Equal("repo-tool", (string?)saved["off"]![0]);
@@ -64,7 +57,7 @@ public class McpPickTests
             ctx.Servers.Single(s => s.Name == "design-tool").On = false;
             (args, servers) = await StartOne(app, "third agent");
             Assert.Contains("--strict-mcp-config", args);
-            Assert.Null(servers); // nothing ticked: no servers at all
+            Assert.Null(servers);
             Assert.Equal("", app.Crashes());
         }
         finally { File.Delete(claudeJson); }

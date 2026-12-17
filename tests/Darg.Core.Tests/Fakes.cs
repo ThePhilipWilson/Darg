@@ -1,10 +1,8 @@
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="IShellOpen"/> that opens nothing and remembers what it was asked to (WOR-0496).</summary>
 public sealed class FakeShellOpen : IShellOpen
 {
     readonly List<string> _opened = [];
-    /// <summary>What the next opens answer; false to play a machine that can't.</summary>
     public bool Succeeds { get; set; } = true;
     public IReadOnlyList<string> Opened { get { lock (_opened) return [.. _opened]; } }
 
@@ -16,7 +14,6 @@ public sealed class FakeShellOpen : IShellOpen
     }
 }
 
-/// <summary>An <see cref="IProcessStarter"/> that starts nothing and remembers each spec (WOR-0496).</summary>
 public sealed class FakeProcessStarter : IProcessStarter
 {
     readonly List<ProcessSpec> _launched = [];
@@ -31,13 +28,9 @@ public sealed class FakeProcessStarter : IProcessStarter
     }
 
     readonly List<FakeRunningProcess> _started = [];
-    /// <summary>Every program followed with <see cref="Start"/>, in order.</summary>
     public IReadOnlyList<FakeRunningProcess> Started { get { lock (_started) return [.. _started]; } }
-    /// <summary>Plays the program: called with each new process before <see cref="Start"/> returns (say its lines, end it).</summary>
     public Action<FakeRunningProcess>? Script { get; set; }
-    /// <summary>When set, the next starts fail with this, as a program that isn't there does.</summary>
     public Exception? StartFails { get; set; }
-    /// <summary>Programs running by id, for <see cref="NameOf"/>.</summary>
     public Dictionary<int, string> Running { get; } = [];
 
     public IRunningProcess Start(ProcessSpec spec)
@@ -54,7 +47,6 @@ public sealed class FakeProcessStarter : IProcessStarter
     public string? NameOf(int pid) { lock (Running) return Running.GetValueOrDefault(pid); }
 }
 
-/// <summary>A followed program that runs nowhere: the test says its lines (<see cref="Say"/>) and ends it (<see cref="Exit"/>).</summary>
 public sealed class FakeRunningProcess : IRunningProcess
 {
     static int _ids = 40000;
@@ -71,12 +63,10 @@ public sealed class FakeRunningProcess : IRunningProcess
     public int Id { get; }
     public bool HasExited => _done.IsSet;
     public int ExitCode { get; private set; }
-    /// <summary>Kill was called (with whether for the whole tree), and whether the tree was ended through <see cref="EndWithTree"/>.</summary>
     public bool Killed { get; private set; }
     public bool KilledTree { get; private set; }
     public bool TreeEnded { get; private set; }
     public bool Disposed { get; private set; }
-    /// <summary>What was written to its standard input.</summary>
     public string InputWritten => _in.ToString();
 
     public TextReader Output => _out;
@@ -97,7 +87,6 @@ public sealed class FakeRunningProcess : IRunningProcess
     public void Say(string line) => _out.Add(line);
     public void SayError(string line) => _err.Add(line);
 
-    /// <summary>It ends: both outputs finish, and <see cref="Exited"/> is raised once.</summary>
     public void Exit(int code)
     {
         Action<int>? handlers;
@@ -118,7 +107,6 @@ public sealed class FakeRunningProcess : IRunningProcess
         public void Dispose() { owner.TreeEnded = true; owner.Exit(-1); }
     }
 
-    /// <summary>A reader whose lines are added by the test and which ends when told, as a pipe does.</summary>
     sealed class QueueReader : TextReader
     {
         readonly System.Collections.Concurrent.BlockingCollection<string> _lines = [];

@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0392: a card write meets a file another process holds for a moment; it is tried again until it is free.</summary>
 public class HeldFileTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-heldfile-" + Guid.NewGuid().ToString("N"));
@@ -15,10 +14,7 @@ public class HeldFileTests : IDisposable
     [Fact]
     public void A_write_to_a_file_held_for_a_moment_lands_once_it_is_let_go()
     {
-        // held as a board pass reading it holds it: reads go on, the write is refused
         var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        // let go on a thread of its own, not the pool: a full run on a loaded machine starves the pool, so a Task.Run
-        // delay may not run inside the wait (WOR-0423); the wait is long because it only matters when the release is late
         var let = new Thread(() => { Thread.Sleep(400); held.Dispose(); }) { IsBackground = true };
         let.Start();
 
@@ -27,17 +23,15 @@ public class HeldFileTests : IDisposable
 
         var text = File.ReadAllText(FilePath);
         Assert.Contains("## QA notes", text);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "still fails")); // written once, not once per try
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "still fails"));
     }
 
     [Fact]
     public void A_card_made_while_a_pass_holds_another_card_file_is_not_lost()
     {
-        // WOR-0448: Create ranks the list, rewriting its other cards' files; a board pass reading one held it, so the make threw
         var board = Path.Combine(_dir, "board");
         Directory.CreateDirectory(Path.Combine(board, "items"));
         File.WriteAllText(Path.Combine(board, "board.json"), """{"columns":[{"id":"c1","name":"To Do"}],"prefix":"T","order":{}}""");
-        // a card with no Rank yet: making another ranks the list as it shows, rewriting this file
         File.WriteAllText(Path.Combine(board, "items", "T-0001 - first card.md"),
             "# T-0001: first card\n\n- **Status:** Backlog\n- **Priority:**\n- **Type:** Task\n- **Labels:**\n- **Created:** 2026-11-16\n- **Done:**\n\n## Description\n\nAbout it.\n");
         var first = BoardStore.Load(DiskFileStore.Instance, board).AllCards.Single();

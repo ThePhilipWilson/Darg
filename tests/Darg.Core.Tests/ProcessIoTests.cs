@@ -3,9 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0363: on 2026-12-06 at 08:54 and 08:57 D: was 96 to 100% busy with 900 to 1350 page reads a second
-/// just after Darg started agents, and nothing said which program did it. Now a stall whose machine reading finds a
-/// disk over 90% busy names the three processes doing the most I/O, with their rates.</summary>
 public sealed class ProcessIoTests : IDisposable
 {
     static readonly long Tick = Stopwatch.Frequency / 1000;
@@ -33,13 +30,13 @@ public sealed class ProcessIoTests : IDisposable
         ];
         ProcIo[] after =
         [
-            new(4120, "MsMpEng", 100, 105 * MB, 0, 450),   // 210 MB/s read, 900 hard faults/s over 0.5 s
-            new(1234, "Darg.Desktop", 200, 11 * MB + MB / 2, 6 * 1024, 0),   // 3.0 MB/s read, 12 KB/s write
-            new(5678, "dotnet", 300, 0, 4 * MB, 0),                          // 8.0 MB/s write
-            new(42, "git", 400, MB, 0, 0),                                   // 2.0 MB/s: fourth, left out
-            new(77, "claude", 500, 0, 0, 600),                               // no bytes, 1200 hard faults/s: more than MsMpEng
-            new(99, "SearchIndexer", 9999, 900 * MB, 0, 0),                  // the id reused by a new process: not compared
-            new(8, "quiet", 700, 5 * MB, 5 * MB, 3),                         // did nothing
+            new(4120, "MsMpEng", 100, 105 * MB, 0, 450),
+            new(1234, "Darg.Desktop", 200, 11 * MB + MB / 2, 6 * 1024, 0),
+            new(5678, "dotnet", 300, 0, 4 * MB, 0),
+            new(42, "git", 400, MB, 0, 0),
+            new(77, "claude", 500, 0, 0, 600),
+            new(99, "SearchIndexer", 9999, 900 * MB, 0, 0),
+            new(8, "quiet", 700, 5 * MB, 5 * MB, 3),
         ];
 
         var line = ProcessIo.Line(before, after, TimeSpan.FromMilliseconds(500));
@@ -53,7 +50,7 @@ public sealed class ProcessIoTests : IDisposable
     public void A_line_with_nothing_moving_says_so_and_names_no_faulter_under_the_floor()
     {
         ProcIo[] before = [new(1, "a", 1, 0, 0, 0), new(2, "b", 1, 0, 0, 0)];
-        ProcIo[] after = [new(1, "a", 1, 0, 0, 0), new(2, "b", 1, 0, 0, 10)]; // 20 hard faults/s: under the floor
+        ProcIo[] after = [new(1, "a", 1, 0, 0, 0), new(2, "b", 1, 0, 0, 10)];
 
         Assert.Equal("disk I/O over 0.5 s: no process read or wrote anything", ProcessIo.Line(before, after, TimeSpan.FromMilliseconds(500)));
     }
@@ -95,8 +92,6 @@ public sealed class ProcessIoTests : IDisposable
         Assert.Equal("    disk I/O over 0.3 s: MsMpEng (4120) read 210 MB/s, write 0 KB/s", lines[at + 1]);
     }
 
-    /// <summary>Checks the reading's offsets into Windows' process list against this process: its name, its start time,
-    /// and the bytes it reads and writes.</summary>
     [Fact]
     public void The_snapshot_reads_this_processes_name_start_and_bytes()
     {

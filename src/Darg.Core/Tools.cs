@@ -6,15 +6,12 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Projects;
 
-/// <summary>A local tool Darg talks to: Forge, ComfyUI, Ollama, Pinokio, or any web UI.</summary>
 public sealed class ToolConfig
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
-    /// <summary>forge, comfyui, ollama, pinokio or web: decides what Darg can do with it.</summary>
     public string Kind { get; set; } = "web";
     public string Url { get; set; } = "";
-    /// <summary>A program that starts it (launched through the desktop shell, so it outlives Darg).</summary>
     public string? Start { get; set; }
 
     public static List<ToolConfig> Defaults()
@@ -33,17 +30,14 @@ public sealed class ToolConfig
 
 public sealed record ToolStatus(bool Up, string Detail);
 
-/// <summary>Talking to the tools over their local HTTP APIs. Every call is short and never throws:
-/// a tool that isn't running is a status, not an error.</summary>
 public static class Tools
 {
     static readonly HttpClient Http = Client(TimeSpan.FromSeconds(3));
     static readonly HttpClient Slow = Client(TimeSpan.FromMinutes(5));
 
-    /// <summary>One for the app's life: the client owns its handler and is never disposed.</summary>
     static HttpClient Client(TimeSpan timeout)
     {
-#pragma warning disable CA2000 // the client owns its handler (disposeHandler) and lives as long as the app
+#pragma warning disable CA2000
         var client = new HttpClient(new SocketsHttpHandler { ConnectCallback = FastRefusal.Connect }, disposeHandler: true);
 #pragma warning restore CA2000
         client.Timeout = timeout;
@@ -81,11 +75,9 @@ public static class Tools
 
     static string Short(string? model) => model is null ? "?" : Path.GetFileNameWithoutExtension(model.Split(' ')[0]);
 
-    // ------------------------------------------------------------ Forge
     public static async Task<List<string>> ForgeModels(string url) =>
         (await Get($"{url.TrimEnd('/')}/sdapi/v1/sd-models") as JsonArray ?? []).Select(m => (string?)m?["title"]).OfType<string>().ToList();
 
-    /// <summary>txt2img: the first image's PNG bytes, or an error.</summary>
     public static async Task<(byte[]? Png, string Error)> ForgeTxt2Img(string url, string prompt, string negative, int width, int height, int steps, long seed = -1)
     {
         try
@@ -104,8 +96,6 @@ public static class Tools
         catch (Exception e) { return (null, e.Message); }
     }
 
-    // ------------------------------------------------------------ Ollama
-    /// <summary>Models that can answer: embedding models (which only turn text into vectors) are left out.</summary>
     public static async Task<List<string>> OllamaModels(string url) =>
         ((await Get($"{url.TrimEnd('/')}/api/tags"))?["models"] as JsonArray ?? [])
             .Where(m => !IsEmbedding((string?)m?["name"] ?? "", (string?)m?["details"]?["family"] ?? ""))
@@ -122,15 +112,12 @@ public static class Tools
             var json = JsonNode.Parse(await r.Content.ReadAsStringAsync());
             if (r.IsSuccessStatusCode) return ((string?)json?["response"] ?? "", "");
             var said = (string?)json?["error"] ?? $"HTTP {(int)r.StatusCode}";
-            // out of video memory: usually Forge or ComfyUI holding a model on the same GPU
             return ("", said.Contains("memory", StringComparison.OrdinalIgnoreCase) || said.Contains("alloc", StringComparison.OrdinalIgnoreCase)
                 ? $"{said}. The GPU is probably full (Forge or ComfyUI holds a model): try a smaller model, or free the GPU first." : said);
         }
         catch (Exception e) { return ("", e.Message); }
     }
 
-    // ------------------------------------------------------------ ComfyUI
-    /// <summary>The newest output images' URLs, from ComfyUI's history.</summary>
     public static async Task<List<string>> ComfyRecent(string url, int count = 8)
     {
         var u = url.TrimEnd('/');
@@ -148,23 +135,15 @@ public static class Tools
         try { return await Slow.GetByteArrayAsync(url); } catch (Exception) { return null; }
     }
 
-    /// <summary>Start a tool's program through the desktop shell (explorer on Windows, open on macOS),
-    /// so it is not a child of Darg and keeps running when Darg closes.</summary>
     public static bool Launch(IProcessStarter starter, string program) =>
         OperatingSystem.IsWindows() ? starter.Launch(new ProcessSpec("explorer.exe", [program]))
         : OperatingSystem.IsMacOS() ? starter.Launch(new ProcessSpec("open", [program]))
         : starter.Launch(new ProcessSpec(program));
 }
 
-/// <summary>Connecting to a loopback port nothing listens on fails at once, as it does off Windows (WOR-0415).
-/// Windows answers a refused connect only after sending its SYN twice more (0.5 s, then 1 s: about 2 s each),
-/// so four tools that aren't running took 8 s to check, and past the 3 s timeout on a loaded machine.
-/// For a loopback address the socket is told to send no SYN again (SIO_TCP_INITIAL_RTO), which a lost
-/// packet can't need; any other address connects as usual.</summary>
 public static class FastRefusal
 {
-    const int SioTcpInitialRto = unchecked((int)0x98000011); // _WSAIOW(IOC_VENDOR, 17)
-    // TCP_INITIAL_RTO_PARAMETERS: USHORT Rtt (0xFFFF: unspecified), UCHAR MaxSynRetransmissions (0xFE: none).
+    const int SioTcpInitialRto = unchecked((int)0x98000011);
     static readonly byte[] NoSynRetransmits = [0xFF, 0xFF, 0xFE, 0x00];
 
     public static async ValueTask<Stream> Connect(SocketsHttpConnectionContext context, CancellationToken token)
@@ -174,7 +153,7 @@ public static class FastRefusal
         Exception? last = null;
         foreach (var address in addresses)
         {
-#pragma warning disable CA2000 // disposed in the finally unless the stream took it
+#pragma warning disable CA2000
             Socket? socket = new(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
 #pragma warning restore CA2000
             try
@@ -183,7 +162,7 @@ public static class FastRefusal
                 if (IPAddress.IsLoopback(address)) NoRetries(socket);
                 await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), token);
                 var stream = new NetworkStream(socket, ownsSocket: true);
-                socket = null; // the stream owns it now
+                socket = null;
                 return stream;
             }
             catch (Exception e) when (e is SocketException) { last = e; }
@@ -192,11 +171,10 @@ public static class FastRefusal
         throw last ?? new SocketException((int)SocketError.HostNotFound);
     }
 
-    /// <summary>Sends no SYN again after the first: a refused connect fails at once. Windows only; elsewhere it already does.</summary>
     public static void NoRetries(Socket socket)
     {
         if (!OperatingSystem.IsWindows()) return;
         try { socket.IOControl(SioTcpInitialRto, NoSynRetransmits, null); }
-        catch (SocketException) { } // an older Windows without it: the usual 2 s
+        catch (SocketException) { }
     }
 }

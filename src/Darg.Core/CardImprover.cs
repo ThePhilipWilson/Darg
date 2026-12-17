@@ -2,16 +2,11 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-/// <summary>Improve a card (WOR-0073): an agent rounds a thin card out (a note's few words, "improve ticket
-/// button") into one someone could pick up cold: what's wanted, where it lives in the code, what done looks
-/// like. It asks when the words could mean several things, and doesn't do the work itself.</summary>
 public static partial class CardImprover
 {
     [GeneratedRegex(@"From a note on the wall \(([^)\s]+)\)")]
     private static partial Regex FromNote();
 
-    /// <summary>The note a card was made from ("From a note on the wall (id)" in its description), on the
-    /// wall or in its archive; null when it names none or the note is gone.</summary>
     public static string? NoteFile(string? notesFolder, string description, IFileStore files)
     {
         if (notesFolder is null || FromNote().Match(description) is not { Success: true } m) return null;
@@ -20,8 +15,6 @@ public static partial class CardImprover
             .FirstOrDefault(files.Exists);
     }
 
-    /// <summary>What the agent is asked. <paramref name="commits"/> is the commit rule for the card's folder,
-    /// already put as an instruction; with none it doesn't commit.</summary>
     public static string Prompt(string projectName, Card card, string file, string? noteFile = null, string? commits = null, bool onInbox = false)
     {
         var lines = new List<string>
@@ -32,7 +25,7 @@ public static partial class CardImprover
             $"Card file: {file}",
         };
         if (noteFile is not null) lines.Add($"It was made from this note on the wall: {noteFile}");
-        var score = TicketQuality.Score(card, onInbox); // WOR-0460: no tag, or still on the default board, is below green
+        var score = TicketQuality.Score(card, onInbox);
         lines.Add($"Its ticket quality score is {score.Stars}/{TicketScore.Max} ({score.Colour}): " +
             (score.Missing.Count == 0 ? "it already says what's wanted, where it lives and when it's done. Check it reads clearly and is still right; change only what isn't, or nothing, and say so."
                 : $"it doesn't say {string.Join(" or ", score.Missing)}."));

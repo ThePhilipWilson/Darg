@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0151: the GitHub page's fuller reads: the repo in one GraphQL answer, a failed run's telling log lines, a pull request's conversation.</summary>
 public sealed class GitHubDetailTests
 {
     [Fact]
@@ -25,10 +24,10 @@ public sealed class GitHubDetailTests
         Assert.Equal((true, "PENDING", "APPROVED", "art", 2), (pr.Draft, pr.Checks, pr.Review, pr.Head, pr.Comments));
         Assert.Equal("pat", r.Issues.Single().Assignees.Single());
         Assert.Equal(("abcdef1", "Fix", "Pat", "FAILURE"), (r.Commits[0].Short, r.Commits[0].Headline, r.Commits[0].Author, r.Commits[0].Checks));
-        Assert.Equal(["main", "art"], r.Branches.Select(b => b.Name)); // the default branch first, then newest
+        Assert.Equal(["main", "art"], r.Branches.Select(b => b.Name));
         Assert.Equal(7, r.Branches[1].Pull);
-        Assert.Equal((new DateTime(2026, 11, 1), "a.zip"), (r.Releases[0].Date, r.Releases[0].Assets[0].Name)); // unpublished: when made
-        Assert.Equal(["2", "1"], r.Notices.Select(n => n.Id)); // unread first
+        Assert.Equal((new DateTime(2026, 11, 1), "a.zip"), (r.Releases[0].Date, r.Releases[0].Assets[0].Name));
+        Assert.Equal(["2", "1"], r.Notices.Select(n => n.Id));
         Assert.Equal(3, r.Notices[1].Number);
         Assert.Equal((9L, 4, TimeSpan.FromSeconds(210)), (r.Runs[0].Id, r.Runs[0].Number, r.Runs[0].Took));
     }
@@ -50,11 +49,11 @@ public sealed class GitHubDetailTests
         Assert.DoesNotContain("2026-11-19T", clean);
 
         var cut = GitHubDetail.LogExcerpt(clean);
-        Assert.Contains("  Failed Proj.Tests.Adds_up [3 ms]", cut); // the failure
-        Assert.DoesNotContain("Passed T79", cut); // a passing test beside it says nothing
-        Assert.DoesNotContain("Passed T119", cut); // nor do the ones leading up to the last error
-        Assert.EndsWith("✗ Process completed with exit code 1.", cut); // the runner's tidying up after it is left out
-        Assert.DoesNotContain("0 errors", cut); // a line that only looks like an error
+        Assert.Contains("  Failed Proj.Tests.Adds_up [3 ms]", cut);
+        Assert.DoesNotContain("Passed T79", cut);
+        Assert.DoesNotContain("Passed T119", cut);
+        Assert.EndsWith("✗ Process completed with exit code 1.", cut);
+        Assert.DoesNotContain("0 errors", cut);
         Assert.DoesNotContain("Passed T30\n", cut);
         Assert.Contains("…", cut);
     }
@@ -74,14 +73,14 @@ public sealed class GitHubDetailTests
             return ((JsonArray)JsonNode.Parse("""[{"path":".github","annotation_level":"warning","title":"","message":"Node 20 is deprecated"},{"path":".github","annotation_level":"failure","title":"","message":"No space left on device"}]""")!,
                     "2026-11-19T10:00:00.0Z Failed Adds_up\n2026-11-19T10:00:01.0Z ##[error]Process completed with exit code 1.");
         });
-        Assert.Equal([5L], asked); // only the failed job's log is read
+        Assert.Equal([5L], asked);
         Assert.Equal("✗ test · failure · 2m 5s", d.Parts[0].Heading);
         Assert.Equal(["✓", "✗"], d.Parts[0].Lines!.Select(l => l.Tag));
         Assert.Contains(d.Parts, p => p.Lines?.Any(l => l.Text == "No space left on device") == true);
         Assert.Contains(d.Parts, p => p.Kind == HubPartKind.Log && p.Text.Contains("Failed Adds_up"));
         Assert.Contains("No space left on device", d.Excerpt);
-        Assert.DoesNotContain("deprecated", d.Excerpt); // a warning isn't why it failed
-        Assert.Equal("No space left on device", d.Parts.First(p => p.Heading == "What GitHub says").Lines![0].Text); // failures first
+        Assert.DoesNotContain("deprecated", d.Excerpt);
+        Assert.Equal("No space left on device", d.Parts.First(p => p.Heading == "What GitHub says").Lines![0].Text);
         Assert.Contains("Failed Adds_up", d.Excerpt);
         Assert.Equal("CI · run 4 · main · failure", d.Sub);
     }
@@ -111,8 +110,6 @@ public sealed class GitHubDetailTests
     [InlineData("[xUnit.net 00:00:02.38]     Proj.Tests.DocsPathTests.Points_at_docs [FAIL]")]
     public void A_failure_tells(string line) => Assert.True(GitHubDetail.Tells(line), line);
 
-    /// <summary>The shape of a real dotnet CI log (names changed): one project fails among many passing ones,
-    /// each with a padded "Failed:     0" summary and its build output.</summary>
     [Fact]
     public void A_dotnet_log_with_many_passing_projects_cuts_to_the_one_that_failed()
     {
@@ -151,10 +148,10 @@ public sealed class GitHubDetailTests
         Assert.Contains("These still point at the old folder:", cut);
         Assert.Contains("Failed!  - Failed:     1", cut);
         Assert.EndsWith("✗ Process completed with exit code 1.", cut);
-        Assert.DoesNotContain("Passed!", cut); // no passing project's summary, there or leading up to the error
-        Assert.DoesNotContain(" -> /home", cut); // nor build output
+        Assert.DoesNotContain("Passed!", cut);
+        Assert.DoesNotContain(" -> /home", cut);
         Assert.DoesNotContain("warning RS0027", cut);
-        Assert.DoesNotContain("\n\n", cut); // a blank line left between two … is noise too
+        Assert.DoesNotContain("\n\n", cut);
         Assert.True(cut.Split('\n').Length <= 16, cut);
     }
 
@@ -172,7 +169,6 @@ public sealed class GitHubDetailTests
     [Fact]
     public void The_repo_query_asks_for_pull_requests_and_issues_bodies()
     {
-        // a card made from one carries its body; the list query is all it has until the item is picked
         var q = System.Text.RegularExpressions.Regex.Replace(GitHub.RepoQuery, @"\s+", " ");
         Assert.Contains(" body ", q[q.IndexOf("pullRequests(")..q.IndexOf("issues(")]);
         Assert.Contains(" body ", q[q.IndexOf("issues(")..q.IndexOf("releases(")]);

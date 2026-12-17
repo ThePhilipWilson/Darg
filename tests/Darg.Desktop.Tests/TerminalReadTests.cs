@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>DAR-0001: the API's terminal command reads what a console shows, so Fettle can see it.</summary>
 public class TerminalReadTests
 {
     [AvaloniaFact]

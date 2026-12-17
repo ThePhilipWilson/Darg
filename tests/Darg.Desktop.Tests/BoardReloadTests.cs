@@ -4,13 +4,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0227: the board's reload ran the agents list's RefreshCards, and each agent that forgot reloaded every row,
-/// which ran RefreshCards again inside it: stalls.log showed Board.Reload > Agents.RefreshCards > Board.Reload ten deep, one
-/// level per agent forgotten, each reading every card file of every board twice on the UI thread. Now the boards are read
-/// in one pass off the UI thread, RefreshCards answers from it, and a forgotten agent only redraws the tiles.</summary>
 public class BoardReloadTests
 {
-    /// <summary>Every StallWatch section's path as it ends, while <paramref name="body"/> runs.</summary>
     static async Task<List<string>> Sections(Func<Task> body)
     {
         var seen = new List<string>();
@@ -20,16 +15,11 @@ public class BoardReloadTests
         lock (seen) return seen.ToList();
     }
 
-    /// <summary>A section path where the board is reloaded inside RefreshCards: the re-entry.</summary>
     static bool ReEntered(string path) =>
         path.IndexOf("Agents.RefreshCards >", StringComparison.Ordinal) is var at and >= 0 && path[at..].Contains("Board.Reload", StringComparison.Ordinal);
 
     const string HowToCheck = "\n\n## How to check\n\nOpen the board and look at the logo.\n";
 
-    /// <summary>The stalls.log case: every state change of a QA agent reloads the board (so its tile's Run QA comes and
-    /// goes), and the reload's RefreshCards forgets a QA agent whose turn is over; that forget reloaded every row again,
-    /// inside the first, once per agent. Four QA runs ending together now forget their agents with no reload inside
-    /// RefreshCards, and the board is read in passes off the UI thread rather than once per row per change.</summary>
     [AvaloniaFact]
     public async Task Several_QA_agents_finishing_together_never_reload_the_board_inside_RefreshCards()
     {
@@ -48,7 +38,7 @@ public class BoardReloadTests
 
         Assert.Contains(seen, p => p.EndsWith("Agents.RefreshCards", StringComparison.Ordinal));
         Assert.DoesNotContain(seen, ReEntered);
-        Assert.All(app.Board.Lists.SelectMany(l => l.Cards), t => Assert.Null(t.Agent)); // the tiles dropped their agents
+        Assert.All(app.Board.Lists.SelectMany(l => l.Cards), t => Assert.Null(t.Agent));
         Assert.All(cards, c => Assert.Equal("QA Ready", app.Read(c.Id).Status));
         Assert.Equal("", app.Crashes());
     }
@@ -74,8 +64,6 @@ public class BoardReloadTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>A board file changed by someone else (an agent, a text editor) is read off the UI thread: the board on screen
-    /// shows it once the pass lands, and the card agents' lookups (each card's board, done cards) answer from that read.</summary>
     [AvaloniaFact]
     public async Task A_card_moved_on_disk_shows_after_the_pass_and_the_lookups_answer_from_it()
     {

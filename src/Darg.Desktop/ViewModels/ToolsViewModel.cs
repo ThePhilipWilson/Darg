@@ -8,9 +8,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>This machine's tools: whether each is running and what it has loaded, start buttons where
-/// a tool has a program to start, and the native bits: Forge draws from a prompt, Ollama answers one,
-/// ComfyUI's newest images.</summary>
 public partial class ToolsViewModel : ObservableObject
 {
     readonly MainViewModel _main;
@@ -21,7 +18,6 @@ public partial class ToolsViewModel : ObservableObject
     {
         _main = main;
         foreach (var t in tools) Cards.Add(new ToolCard(t, main.Shell, main.Processes, main.Services));
-        // claude-draw is a plugin every agent already has, not a tool someone lists: it is always here
         if (!Cards.Any(c => c.IsDraw))
             Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url }, main.Shell, main.Processes, main.Services));
         RefreshCommand.Execute(null);
@@ -51,7 +47,6 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     [ObservableProperty] public partial bool Busy { get; set; }
     public bool ShowStart => CanStart && !Up;
 
-    // Forge
     [ObservableProperty] public partial string Prompt { get; set; } = "";
     [ObservableProperty] public partial string Negative { get; set; } = "";
     [ObservableProperty] public partial int Width { get; set; } = 832;
@@ -59,7 +54,6 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     [ObservableProperty] public partial int Steps { get; set; } = 24;
     [ObservableProperty] public partial Bitmap? Picture { get; set; }
     [ObservableProperty] public partial string? SavedTo { get; set; }
-    // Ollama
     [ObservableProperty] public partial string? Model { get; set; }
     [ObservableProperty] public partial string Question { get; set; } = "";
     [ObservableProperty] public partial string Answer { get; set; } = "";
@@ -107,8 +101,6 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         if (Tool.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) shell.Open(Tool.Url);
     }
 
-    /// <summary>claude-draw: a blank canvas to draw on unasked. The drawing waits until an agent collects it
-    /// (tell one you've sent it something). Opens the canvas here if none is open anywhere.</summary>
     [RelayCommand]
     async Task NewCanvas()
     {
@@ -128,14 +120,13 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         var (png, error) = await Tools.ForgeTxt2Img(Tool.Url, Prompt, Negative, Width, Height, Steps);
         Busy = false;
         if (png is null) { Error = error; return; }
-        // keep every image: they go in the instance's folder, by date
         var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"{DateTime.Now:HHmmss}.png");
         await File.WriteAllBytesAsync(file, png);
         SavedTo = file;
         using var ms = new MemoryStream(png);
-        Picture?.Dispose(); // on the UI thread: nothing draws between this and the new one
+        Picture?.Dispose();
         Picture = new Bitmap(ms);
     }
 

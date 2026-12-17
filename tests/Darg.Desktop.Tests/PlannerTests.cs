@@ -5,9 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0176: the planner. A line typed in the Design section's + Plan box starts an agent that drafts the
-/// plan file; the page opens it when the turn ends, with the planner's chat beside it. Asked to change one part,
-/// only that part changes. The API's plan command starts one too, for Fettle and the phone.</summary>
 public class PlannerTests
 {
     [AvaloniaFact]
@@ -27,7 +24,6 @@ public class PlannerTests
         var planner = app.Agents.PlannerFor(file);
         Assert.NotNull(planner);
         Assert.Equal(AgentPurposes.Plan, planner.Purpose);
-        // while it drafts: the page says so and the chat beside it is the planner's
         Assert.Same(planner, d.Planner);
         Assert.True(d.ShowChat);
         Assert.Equal("", d.Idea);
@@ -41,14 +37,12 @@ public class PlannerTests
         Assert.Contains("Goals", d.ChangeParts);
         Assert.Contains("Cards", d.ChangeParts);
 
-        // what the planner was asked: the line, the file Darg named, every part drafted with no interview first
         var prompt = app.Prompts().Single(p => p.Contains("FAKE_PLAN"));
         Assert.Contains("> Phone app: answer agents from the sofa FAKE_PLAN", prompt);
         Assert.Contains("Plan file: " + file, prompt);
         Assert.Contains("Don't interview me", prompt);
         Assert.Contains("## Questions", prompt);
         Assert.Contains("3 of 3", prompt);
-        // it may read the plans folder and the boards
         var start = app.ClaudeCalls().First(c => (string?)c["kind"] == "start" && c["args"]!.AsArray().Any(a => (string?)a == Path.Combine(app.Docs, "design")));
         Assert.Contains(start["args"]!.AsArray(), a => (string?)a == app.Boards);
         await DargApp.Settle(150);
@@ -69,7 +63,6 @@ public class PlannerTests
         await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", DargApp.AgentStartsSeconds);
         Assert.Contains("FAKE_OLD goal", d.Page!.Goals.Markdown);
 
-        // the fake planner, asked about Goals, rewrites FAKE_OLD everywhere: Design too
         d.ChangePart = "Goals";
         d.Ask = "Make the goal sharper FAKE_REWRITE";
         d.AskPlannerCommand.Execute(null);
@@ -86,7 +79,6 @@ public class PlannerTests
         await app.Until(() => d.Page!.Goals.Markdown.Contains("FAKE_NEW"), "the page read again", DargApp.AgentStartsSeconds);
         Assert.Contains("FAKE_OLD", d.Page!.Design.Markdown);
 
-        // the whole plan picked: what it changes stands
         d.ChangePart = DesignViewModel.WholePlan;
         File.WriteAllText(file, File.ReadAllText(file).Replace("FAKE_NEW", "FAKE_OLD"));
         d.Ask = "Tidy it all FAKE_REWRITE";
@@ -100,10 +92,8 @@ public class PlannerTests
     [AvaloniaFact]
     public async Task What_the_page_writes_while_the_planner_changes_one_part_stands()
     {
-        // QA round 1: a question answered on the page during a one-part turn was wiped when the turn ended, and the
-        // status blamed the planner for it
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns(held: false); // the draft's turn is short; the one-part turn is held while the page writes
+        using var turns = app.HoldTurns(held: false);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -119,7 +109,6 @@ public class PlannerTests
         await app.Until(() => File.ReadAllText(file).Contains("FAKE_NEW goal"), "the planner at work on Goals");
         Assert.True(d.Planner!.Working);
 
-        // on the page while it works: the question answered, the other choice than the recommended one
         var q = d.Page!.Questions.Single();
         q.Options.Single(o => o.Label == "That way").PickCommand.Execute(null);
         Assert.Contains("**Answer:** That way", File.ReadAllText(file));
@@ -140,10 +129,8 @@ public class PlannerTests
     [AvaloniaFact]
     public async Task The_planners_change_in_the_part_the_page_answers_in_still_goes_back()
     {
-        // QA round 2: held to Goals, the planner also reworded an option in Questions; the person answered the question
-        // meanwhile, and the whole Questions part was taken from that write, so the rewording stood unreported
         using var app = DargApp.Make();
-        using var turns = app.HoldTurns(held: false); // the draft's turn is short; the one-part turn is held while the page writes
+        using var turns = app.HoldTurns(held: false);
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -192,7 +179,6 @@ public class PlannerTests
         Assert.Contains("kind: project", prompt);
         Assert.Contains("## Features", prompt);
 
-        // a second plan on the same words while the first's name is held gets a name of its own
         var again = JsonNode.Parse(await app.Api("plan", new { project = "proj", idea = "Themes" }))!;
         Assert.Equal(Path.Combine(app.Docs, "design", "themes-2.md"), (string)again["file"]!);
         await Assert.ThrowsAnyAsync<Exception>(() => app.Api("plan", new { project = "proj", idea = "x", kind = "story" }));

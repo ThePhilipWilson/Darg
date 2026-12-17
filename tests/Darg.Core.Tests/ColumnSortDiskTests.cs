@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0512: the Moved stamp against a card file really held open by a reader, which only a disk can play, and the sorts file (not on the file store). The rest is in <see cref="ColumnSortTests"/> on memory.</summary>
 public sealed class ColumnSortDiskTests : IDisposable
 {
     readonly string _dir = Directory.CreateDirectory(Path.Combine(Directory.CreateTempSubdirectory("wb-sort-").FullName, "board")).FullName;
@@ -27,15 +26,13 @@ public sealed class ColumnSortDiskTests : IDisposable
     [Fact]
     public void A_stamp_whose_file_is_held_is_written_by_a_later_read()
     {
-        // WOR-0346: another read of the board had the card file open as the stamp was written; the write failed, the new
-        // place was learned all the same, and the card was never stamped
         Make(1, "one", "2026-11-10");
         var watch = new MovedWatch();
         watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir));
         var file = Directory.GetFiles(Path.Combine(_dir, "items"))[0];
         File.WriteAllText(file, File.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
         var board = BoardStore.Load(DiskFileStore.Instance, _dir);
-        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) // as File.ReadAllText holds it
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, board));
             Assert.True(watch.Missed);
@@ -59,9 +56,9 @@ public sealed class ColumnSortDiskTests : IDisposable
         {
             for (var i = 1; i < MovedWatch.MaxMisses; i++) { watch.Read(DiskFileStore.Instance, _dir, board); Assert.True(watch.Missed); }
             watch.Read(DiskFileStore.Instance, _dir, board);
-            Assert.False(watch.Missed); // no pass asked for every 300 ms for ever
+            Assert.False(watch.Missed);
         }
-        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir))); // its place was taken unstamped
+        Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
     }
 
     [Fact]

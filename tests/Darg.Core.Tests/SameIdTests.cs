@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>MER-0008: card ids two card files claim across a project's boards, which of them is the newer, and renumbering
-/// that one file alone.</summary>
 public sealed class SameIdTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-sameid-").FullName;
@@ -52,8 +50,8 @@ public sealed class SameIdTests : IDisposable
         Assert.True(found[0].IsNewest(newer));
         Assert.False(found[0].IsNewest(older));
         Assert.Equal("older", found[0].Others(newer).Single().Card.Title);
-        Assert.Equal(b, found[1].Newest.File); // same Created: the file made later
-        Assert.Equal(noDate, found[2].Newest.File); // no Created line counts as the newer
+        Assert.Equal(b, found[1].Newest.File);
+        Assert.Equal(noDate, found[2].Newest.File);
         Assert.Equal("dated", found[2].Cards[0].Card.Title);
         Assert.Equal("same id as \"older\" on Main", SameId.Chip(found[0].Cards[0], "Story"));
         Assert.Equal("same id as \"older\"", SameId.Chip(found[0].Cards[0], "Main"));

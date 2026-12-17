@@ -4,18 +4,10 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>Where one integration test's time went (WOR-0360): every <see cref="DargApp"/> keeps one, and on Dispose writes
-/// it as <c>profile.json</c> in the test's folder, which <c>python tools/perf/test-profile.py --waits</c> sums across a run.
-/// It times the test from Make to Dispose, Start, each <see cref="DargApp.Until"/> / <see cref="DargApp.Wait"/> by what it
-/// waited for, the <see cref="DargApp.Settle"/>s outside them, and counts fake claude's starts and messages. With
-/// <c>DARG_TEST_PROFILE=1</c> it also points <c>GIT_TRACE2_EVENT</c> at the test's folder, so every git process (the test's,
-/// the fixture's and the app's alike) leaves a trace, and sums them by command (off by default: the traces cost writes).</summary>
 public sealed class TestProfile
 {
-    /// <summary>The profile of the app made last: Wait and Settle are static, and a process runs one test at a time.</summary>
     public static TestProfile? Current { get; private set; }
 
-    /// <summary>Whether git traces are taken (<c>DARG_TEST_PROFILE=1</c>, read once).</summary>
     public static readonly bool Traces = Environment.GetEnvironmentVariable("DARG_TEST_PROFILE") == "1";
 
     readonly string _folder;
@@ -39,7 +31,6 @@ public sealed class TestProfile
 
     public void Started(double ms) => _startMs += ms;
 
-    /// <summary>Time a wait for a condition; settles inside it aren't counted again.</summary>
     public IDisposable Waiting(string what)
     {
         _depth++;
@@ -55,7 +46,6 @@ public sealed class TestProfile
 
     sealed class Done(Action end) : IDisposable { public void Dispose() => end(); }
 
-    /// <summary>Write profile.json, and stop the git traces going into this folder.</summary>
     public void Write(int claudeStarts, int claudeMessages)
     {
         if (Current == this) Current = null;
@@ -80,10 +70,9 @@ public sealed class TestProfile
             if (Traces) json["git"] = GitTraces(Path.Combine(_folder, "git-trace"));
             File.WriteAllText(Path.Combine(_folder, "profile.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
-        catch (Exception) { } // a profile is never worth failing a test over
+        catch (Exception) { }
     }
 
-    /// <summary>git's subcommand in its arguments: past <c>-C dir</c>, <c>-c key=value</c> and other options.</summary>
     static string Subcommand(List<string> args)
     {
         for (var i = 0; i < args.Count; i++)
@@ -94,7 +83,6 @@ public sealed class TestProfile
         return "?";
     }
 
-    /// <summary>Each top-level git process's run time (its trace's exit <c>t_abs</c>) summed by subcommand.</summary>
     static JsonObject GitTraces(string dir)
     {
         var by = new Dictionary<string, (int N, double Ms)>();
@@ -116,7 +104,7 @@ public sealed class TestProfile
                     }
                 }
                 catch (Exception) { continue; }
-                if (sid is null || sid.Contains('/') || secs is null) continue; // a child of another git is counted in its parent
+                if (sid is null || sid.Contains('/') || secs is null) continue;
                 count++; total += secs.Value * 1000;
                 var key = cmd ?? "?";
                 by[key] = by.TryGetValue(key, out var v) ? (v.N + 1, v.Ms + secs.Value * 1000) : (1, secs.Value * 1000);

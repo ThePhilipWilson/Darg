@@ -3,31 +3,19 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Planning;
 
-/// <summary>What a plan card's Blocked by entry names (WOR-0201): a card in a plan (this one or one beside it under the
-/// same project), a card on a board by id (<see cref="External"/>), or nothing it can be tied to (<see cref="Problem"/>
-/// says why: no such card, or one heading in two plans).</summary>
 public sealed record PlanRef(string Text, PlanDoc? Plan, PlanCard? Card, string Problem)
 {
     public bool Found => Card is not null;
-    /// <summary>Shaped like a card id and no plan has it: a card on a board, which <see cref="Blockers"/> looks up there.</summary>
     public bool External => Card is null && Problem.Length == 0;
-    /// <summary>The id a made card's Blocked by line gets: the card's own once made, else the text as written.</summary>
     public string? Id => Card is { Made: true } c ? c.Id : External ? Text.ToUpperInvariant() : null;
 }
 
-/// <summary>The plans a Blocked by line can reach (WOR-0201): the plan's own cards first, then those of every plan in the
-/// same project (the project plan and the feature plans under it). An entry is named by the card's id once made, else by
-/// its heading as written, which may hold commas, semicolons and "and": the line is split only where what's on either
-/// side names a card or an id, never inside a heading. A heading that two plans share is written <c>Plan: heading</c>
-/// (the plan's title or file name).</summary>
 public sealed partial class PlanScope
 {
     public IReadOnlyList<PlanDoc> Plans { get; }
 
     public PlanScope(IReadOnlyList<PlanDoc> plans) => Plans = plans;
 
-    /// <summary>The scope of <paramref name="plan"/>: every plan in its tree (<see cref="PlanStore.Tree"/>) from the top,
-    /// with <paramref name="plan"/> itself standing for its file's entry. A plan in no tree is alone.</summary>
     public static PlanScope For(PlanDoc plan, IReadOnlyList<PlanDoc> all)
     {
         var list = all.Select(p => SameFile(p, plan) ? plan : p).ToList();
@@ -45,15 +33,11 @@ public sealed partial class PlanScope
     public static bool SameFile(PlanDoc a, PlanDoc b) =>
         a.File.Length > 0 && b.File.Length > 0 && string.Equals(Path.GetFullPath(a.File), Path.GetFullPath(b.File), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A plan's name in a message: its title, else its file name.</summary>
     public static string NameOf(PlanDoc p) => p.Title.Length > 0 ? p.Title : p.Slug;
 
-    /// <summary>The card's Blocked by entries, each tied to what it names.</summary>
     public IReadOnlyList<PlanRef> BlockersOf(PlanDoc from, PlanCard card) =>
         Split(card.BlockedByText, Known()).Select(r => Resolve(from, r)).ToList();
 
-    /// <summary>Every way a card in scope can be named: headings, made ids, and
-    /// <c>Plan: heading</c> for another plan's cards.</summary>
     Func<string, bool> Known()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -67,9 +51,6 @@ public sealed partial class PlanScope
         return s => names.Contains(Norm(s)) || IdRx().IsMatch(Norm(s));
     }
 
-    /// <summary>What one entry names, looked for in this order: a made card's id, a heading in <paramref name="from"/>,
-    /// <c>Plan: heading</c>, a heading in exactly one other plan; else a card id is taken as a board's, and anything else
-    /// is a problem.</summary>
     public PlanRef Resolve(PlanDoc from, string reference)
     {
         var r = Clean(reference);
@@ -99,9 +80,6 @@ public sealed partial class PlanScope
     static PlanCard? Titled(PlanDoc p, string heading) =>
         p.Cards.FirstOrDefault(c => Norm(c.Title).Equals(Norm(heading), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Cut a Blocked by line into its entries. The line is cut at commas, semicolons and "and", but a run of
-    /// pieces that together name something <paramref name="known"/> (a heading with a comma in it) stays one entry, the
-    /// longest such run first. "none" and the like are left out.</summary>
     public static List<string> Split(string text, Func<string, bool> known)
     {
         var result = new List<string>();
@@ -122,8 +100,6 @@ public sealed partial class PlanScope
         return result;
     }
 
-    /// <summary>An entry as written, without the bold, a closing full stop, or quotes or backticks around the whole of
-    /// it; backticks inside a heading (<c>Leaving check for `.darg`</c>) stay.</summary>
     public static string Clean(string s)
     {
         s = s.Trim();
@@ -147,15 +123,10 @@ public sealed partial class PlanScope
     [GeneratedRegex(@"\s+")] private static partial Regex WsRx();
 }
 
-/// <summary>Making plan cards (WOR-0177, WOR-0201): which of the rows asked for can be made and why the rest can't, the
-/// order they're made in across plans, and the making. A row can't be made when it's under 3/3, shares its heading with
-/// another row of its plan, names a blocker that is no card or is in two plans, waits on an unmade card that isn't being
-/// made (one not ticked, or one in another plan), is in a loop of Blocked by, or waits on a row that can't be made.</summary>
 public static class PlanMaking
 {
     public sealed record Row(PlanDoc Plan, PlanCard Card);
 
-    /// <summary>A row that can't be made and why, in words for the page (the card's heading is said by the page).</summary>
     public sealed record CantMake(string PlanFile, string Plan, string Card, string Reason)
     {
         public string Text => $"\"{Card}\"" + (Plan.Length > 0 ? $" ({Plan})" : "") + $": {Reason}";
@@ -163,7 +134,6 @@ public static class PlanMaking
 
     public sealed record Check(IReadOnlyList<Row> Ordered, IReadOnlyList<CantMake> Cant)
     {
-        /// <summary>The reason a row can't be made, or null when it can.</summary>
         public string? ReasonFor(PlanDoc plan, PlanCard card) =>
             Cant.FirstOrDefault(c => c.Card.Equals(card.Title, StringComparison.OrdinalIgnoreCase) && Same(c.PlanFile, plan.File))?.Reason;
     }
@@ -171,8 +141,6 @@ public static class PlanMaking
     static bool Same(string a, string b) =>
         a.Length > 0 && b.Length > 0 ? string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase) : a == b;
 
-    /// <summary>Which of <paramref name="rows"/> can be made, in the order to make them (each after every row it waits
-    /// on, across plans), and why each of the rest can't. Writes nothing.</summary>
     public static Check Plan(PlanScope scope, IReadOnlyList<Row> rows)
     {
         var several = rows.Select(r => r.Plan).Distinct().Count() > 1 || scope.Plans.Count > 1;
@@ -204,8 +172,7 @@ public static class PlanMaking
             if (why.Count > 0) reason[r] = string.Join("; ", why);
         }
 
-        // loops: each row in one is named with the loop it's in
-        var state = new Dictionary<Row, int>();   // 1 visiting, 2 done
+        var state = new Dictionary<Row, int>();
         var stack = new List<Row>();
         void Visit(Row r)
         {
@@ -226,7 +193,6 @@ public static class PlanMaking
         }
         foreach (var r in rows) if (!state.ContainsKey(r)) Visit(r);
 
-        // a row waiting on one that can't be made can't be made either; listed after the rows that are the cause
         var follows = new HashSet<Row>();
         for (var changed = true; changed;)
         {
@@ -253,13 +219,6 @@ public static class PlanMaking
         return new Check(ordered, cant);
     }
 
-    /// <summary>Make <paramref name="rows"/> (WOR-0201): each on its own plan's story board (the plan's <c>board:</c>, or one
-    /// named for it, made with the project's columns and a prefix from its name), in Blocked by order across plans, each
-    /// reference turned into the id, each id written into its plan's heading as soon as its card exists, and every plan
-    /// that got cards set to agreed. Nothing is made when a row can't be made, unless <paramref name="skipBlocked"/> (then
-    /// only the rows that can be), or when questions are open in a plan making cards, until <paramref name="confirmOpen"/>.</summary>
-    /// <summary>The label a made card carries (WOR-0478): its story board's name as a tag (<c>Android app</c> is
-    /// <c>android-app</c>), so a well-written plan card rates green under WOR-0460's label rule.</summary>
     public static string LabelFor(PlanDoc plan, string board)
     {
         var slug = System.Text.RegularExpressions.Regex.Replace((board.Length > 0 ? board : plan.Title).ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
@@ -287,7 +246,6 @@ public static class PlanMaking
         }
         if (needConfirm) return Stop("", check.Cant, confirm: true, can: check.Ordered.Count);
 
-        // every board settled before a card is made, so a folder in the way stops it with nothing made
         var making = check.Ordered.Select(r => r.Plan).Distinct().ToList();
         var boards = new Dictionary<PlanDoc, string>();
         foreach (var p in making)
@@ -320,7 +278,7 @@ public static class PlanMaking
             var folder = Path.Combine(boardsFolder, boards[r.Plan]);
             var card = BoardStore.Create(files, folder, r.Card.Title, r.Card.Ticket, [LabelFor(r.Plan, boards[r.Plan])], "", CardTypes.Guess(r.Card.Title + "\n" + r.Card.Description, []));
             ids[(r.Plan, r.Card)] = card.Id;
-            PlanStore.SetCardId(r.Plan.File, r.Card.Title, card.Id, files);   // at once, so a failure further on leaves the plan knowing what exists
+            PlanStore.SetCardId(r.Plan.File, r.Card.Title, card.Id, files);
             made.Add(new(card.Id, r.Card.Title, r.Plan.File, boards[r.Plan]));
             var waits = scope.BlockersOf(r.Plan, r.Card)
                 .Select(b => b.Card is { Made: false } c ? ids[(b.Plan!, c)] : b.Id ?? b.Text).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

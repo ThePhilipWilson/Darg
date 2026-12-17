@@ -2,12 +2,8 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>The board store on a real folder (WOR-0512): the one place a file really held open by another reader is the point,
-/// and the end-to-end check that the store's files are the ones a disk keeps. The rest of the store is in <see cref="BoardTests"/>
-/// on a memory file store.</summary>
 public sealed class BoardDiskTests : IDisposable
 {
-    // The board gets a folder of its own: %TEMP% holds other tests' boards, and Create numbers past them all.
     readonly string _root = Directory.CreateTempSubdirectory("wb-board-").FullName;
     readonly string _dir;
 
@@ -30,19 +26,14 @@ public sealed class BoardDiskTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_dir, ".deleted", "T-0003 - Third.md")));
     }
 
-    /// <summary>WOR-0253 (third QA pass, finding 5): a flow passing sets off a read of every board, and the move to done met
-    /// it. With the card file or board.json held a moment by a reader, the move waits it out and lands whole: Status, Done
-    /// date and board.json's order all say done. WOR-0378: the reader lets go on a thread of its own, not the pool: in a full
-    /// suite beside another the pool was starved, its Task.Delay never came back inside the move's 10 s, and the test failed
-    /// though the move was right.</summary>
     [Theory]
     [InlineData("card")]
     [InlineData("board")]
     public void Move_to_done_waits_out_a_reader_holding_a_file_it_writes(string held)
     {
         var path = held == "card" ? Path.Combine(_dir, "items", "T-0003 - Third.md") : Path.Combine(_dir, "board.json");
-        var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); // as File.ReadAllText opens it
-        Assert.ThrowsAny<IOException>(() => BoardStore.MoveToDone(DiskFileStore.Instance, _dir, "T-0003")); // the move alone fails, as it did
+        var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Assert.ThrowsAny<IOException>(() => BoardStore.MoveToDone(DiskFileStore.Instance, _dir, "T-0003"));
         var release = new Thread(() => { Thread.Sleep(400); reader.Dispose(); }) { IsBackground = true };
         release.Start();
         Assert.Equal("c3", BoardStore.MoveToDoneWhenFree(DiskFileStore.Instance, _dir, "T-0003", TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20)));
@@ -54,7 +45,6 @@ public sealed class BoardDiskTests : IDisposable
         Assert.Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}\r\n", text);
     }
 
-    /// <summary>A file held past the wait is still an error the caller hears of.</summary>
     [Fact]
     public void Move_to_done_gives_up_once_its_wait_is_over()
     {

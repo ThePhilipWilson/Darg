@@ -4,9 +4,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0102 end to end, the way the app does it: a card is moved on a real board folder (its Status line and
-/// board.json, as a drag, an agent or a QA check does), the board is read again, <see cref="ColumnWatch"/> says who
-/// entered which column and <see cref="ReportFlow"/> writes or archives the reports.</summary>
 public sealed class ReportFlowTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("darg-flow-").FullName;
@@ -38,8 +35,6 @@ public sealed class ReportFlowTests : IDisposable
 
     string FileOf(Card c) => Path.Combine(_board, "items", c.File);
 
-    /// <summary>Read the board again, as the app does when its files change, and act on what moved, with
-    /// <paramref name="agent"/> the purpose of an agent at work on the card (null: none).</summary>
     ColumnWatch.Moves Look(string? agent = null)
     {
         var moves = _watch.Read(_board, BoardStore.Load(DiskFileStore.Instance, _board));
@@ -66,15 +61,15 @@ public sealed class ReportFlowTests : IDisposable
         _now = _now.AddMinutes(20);
         BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c3");
         Assert.Equal(["WOR-0001"], Look().Done.Select(c => c.Id));
-        var done = Assert.Single(Listed("WOR-0001"));                  // the QA report has left the list...
+        var done = Assert.Single(Listed("WOR-0001"));
         Assert.False(done.Qa);
         Assert.Equal(ReportKind.Finished, done.Kind);
         Assert.False(done.Read);
-        var kept = Assert.Single(Archived());                            // ...and is kept in reports/archive, settled
+        var kept = Assert.Single(Archived());
         Assert.Equal(Path.GetFileName(qa.File), Path.GetFileName(kept));
         Assert.Equal(DecisionReport.Approved, ReportStore.Parse(File.ReadAllText(kept), kept, DiskFileStore.Instance).Decision);
 
-        var again = Look();                                              // reading again changes nothing
+        var again = Look();
         Assert.Empty(again.Qa); Assert.Empty(again.Done); Assert.Empty(again.Attention);
         Assert.Single(Listed("WOR-0001"));
     }
@@ -82,11 +77,11 @@ public sealed class ReportFlowTests : IDisposable
     [Fact]
     public void Moves_made_while_the_app_was_closed_make_nothing()
     {
-        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c3");          // moved before the app's first look
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c3");
         var first = Look();
         Assert.Empty(first.Qa); Assert.Empty(first.Done); Assert.Empty(first.Attention);
         Assert.False(Directory.Exists(_reports));
-        Assert.Empty(Look().Qa);                             // WOR-0003 sat in QA all along: not a move
+        Assert.Empty(Look().Qa);
     }
 
     [Fact]
@@ -108,9 +103,8 @@ public sealed class ReportFlowTests : IDisposable
         Look();
         BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0001", "c4");
         Look(agent: AgentPurposes.Work);
-        Assert.Empty(Listed("WOR-0001"));                    // its agent writes the QA report as its last step
+        Assert.Empty(Listed("WOR-0001"));
 
-        // an earlier QA report is still archived when it reaches done, but the done report is the agent's to write
         Directory.CreateDirectory(_reports);
         File.WriteAllText(Path.Combine(_reports, "20261117-1100-WOR-0001-qa.md"),
             "---\nstatus: qa\ncard: WOR-0001\ntitle: Make the thing\nagent: a1\ndate: 2026-11-17 11:00\nread: false\n---\n\n## Changed\n\nX.\n");
@@ -118,7 +112,7 @@ public sealed class ReportFlowTests : IDisposable
         Look(agent: AgentPurposes.Rework);
         Assert.Empty(Listed("WOR-0001"));
         Assert.Single(Archived());
-        foreach (var purpose in new[] { AgentPurposes.Work, AgentPurposes.Flow, AgentPurposes.Improve, "" }) // "" = saved before purposes
+        foreach (var purpose in new[] { AgentPurposes.Work, AgentPurposes.Flow, AgentPurposes.Improve, "" })
         {
             BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c3");
             Look(agent: purpose);
@@ -132,7 +126,7 @@ public sealed class ReportFlowTests : IDisposable
     public void A_qa_agent_writes_no_report_of_its_own_so_darg_writes_the_done_report_when_it_passes_the_card()
     {
         Look();
-        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0003", "c3");           // a Run QA agent, still at work, moves its card to Done
+        BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0003", "c3");
         Look(agent: AgentPurposes.Qa);
         var done = Assert.Single(Listed("WOR-0003"));
         Assert.Equal(ReportKind.Finished, done.Kind);
@@ -142,7 +136,6 @@ public sealed class ReportFlowTests : IDisposable
     public void No_second_qa_report_when_the_agent_wrote_one_in_the_last_two_minutes_or_darg_did()
     {
         Look();
-        // the agent's own QA report, written as its last step, just before its turn ended and the board was read
         Directory.CreateDirectory(_reports);
         File.WriteAllText(Path.Combine(_reports, $"{_now.AddMinutes(-1):yyyyMMdd-HHmm}-WOR-0001-qa.md"),
             $"---\nstatus: qa\ncard: WOR-0001\ntitle: Make the thing\nagent: a1\ndate: {_now.AddMinutes(-1):yyyy-MM-dd HH:mm}\nread: false\n---\n\n## Changed\n\nX.\n");
@@ -150,7 +143,6 @@ public sealed class ReportFlowTests : IDisposable
         Look();
         Assert.Single(Listed("WOR-0001"));
 
-        // Darg's own: out of QA and straight back in
         BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c4");
         Look();
         BoardStore.Move(DiskFileStore.Instance, _board, "WOR-0002", "c6");

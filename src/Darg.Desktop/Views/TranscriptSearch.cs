@@ -2,13 +2,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Finding text in a transcript (WOR-0311): every place the words occur, in the entries' own text rather
-/// than in what is drawn, since a transcript builds only the entries on screen (<see cref="TranscriptPanel"/>).
-/// Matches are in order (entry, then place in it), case-insensitive; one is current, and stepping wraps round.
-/// UI-free, so the tests drive it directly.</summary>
 public sealed class TranscriptSearch
 {
-    /// <summary>A match: the entry's index and item, and which match within that entry it is (0 for the first).</summary>
     public readonly record struct Match(int Index, object Item, int InItem);
 
     readonly List<Match> _matches = [];
@@ -16,18 +11,13 @@ public sealed class TranscriptSearch
 
     public string Query { get; private set; } = "";
     public IReadOnlyList<Match> Matches => _matches;
-    /// <summary>The entries holding a match.</summary>
     public IReadOnlySet<object> Hits => _hits;
-    /// <summary>The current match's place in <see cref="Matches"/>, -1 when there are none.</summary>
     public int Current { get; private set; } = -1;
     public Match? CurrentMatch => Current >= 0 ? _matches[Current] : null;
     public int Count => _matches.Count;
 
-    /// <summary>What the search box says: nothing until something is typed, then "3 of 12" or "No matches".</summary>
     public string Text => Query.Length == 0 ? "" : Count == 0 ? "No matches" : $"{Current + 1} of {Count}";
 
-    /// <summary>Searches <paramref name="items"/> for <paramref name="query"/>. The same query again (the transcript
-    /// grew) keeps the current match where it was; a new query starts at the match nearest the end, the newest.</summary>
     public void Find(IReadOnlyList<object?> items, string query)
     {
         query ??= "";
@@ -58,10 +48,8 @@ public sealed class TranscriptSearch
         else Current = _matches.Count - 1;
     }
 
-    /// <summary>To the next match (Enter), wrapping from the last to the first.</summary>
     public void Next() { if (Count > 0) Current = (Current + 1) % Count; }
 
-    /// <summary>To the previous match (Shift+Enter), wrapping from the first to the last.</summary>
     public void Previous() { if (Count > 0) Current = (Current - 1 + Count) % Count; }
 
     public void Clear()
@@ -72,7 +60,6 @@ public sealed class TranscriptSearch
         Current = -1;
     }
 
-    /// <summary>The text of an entry that a search looks in: what it shows, as written (a reply's markdown as it came).</summary>
     public static string TextOf(object item) => item switch
     {
         UserItem u => u.Text,

@@ -3,9 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0374: a round starts only the git processes whose answer it hasn't already got. Before, a round that pushed
-/// one change started 14 (MERGE_HEAD, HEAD and the remote's URL asked for, the stage listed three times, a merge with
-/// nothing to merge and its diff, a count of what is ahead and an update-ref), and one with nothing to do 11.</summary>
 public sealed class SyncRoundGitCountTests : SyncTestBase
 {
     static (SyncResult Result, List<string[]> Started) Counting(Func<SyncResult> round)
@@ -15,7 +12,6 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
         finally { GitRunner.Started = null; }
     }
 
-    /// <summary>The remote's URL handed to the round, as <see cref="DargSync.Round"/> hands it from <see cref="DargRemote"/>'s read.</summary>
     static Func<SyncRequest, SyncRequest> Url(TwoMachines.Side side)
     {
         var url = side.Git("remote", "get-url", "origin").Trim();
@@ -30,8 +26,8 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
     {
         Pc.Write(Card1, "start");
         Pc.Round();
-        Mac.Round(); // the Mac's first round merges its own branch in and pushes that
-        Pc.Round(); // which the PC takes: now neither has anything the other hasn't
+        Mac.Round();
+        Pc.Round();
         Pc.Write(Card1, "changed");
 
         var (r, started) = Counting(() => Pc.Round(Url(Pc)));
@@ -41,7 +37,6 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
         Assert.Equal(0, r.State.Ahead);
         Assert.Equal("Darg: 1 card changed", r.Committed);
         Assert.Equal("changed", _m.OnRemote(Card1));
-        // add, the guard's listing (which is the message's too), commit, fetch, is-ancestor, push
         Assert.True(started.Count <= 7, $"{started.Count} git processes: {Names(started)}");
         Assert.DoesNotContain(started, a => a.Contains("merge") && !a.Contains("merge-base"));
         Assert.DoesNotContain(started, a => a.Contains("rev-list"));
@@ -59,7 +54,6 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
         Assert.Equal(SyncKind.Synced, r.State.Kind);
         Assert.Null(r.Committed);
         Assert.False(r.Pushed);
-        // add, the guard's listing, fetch: HEAD and the remote's branch read from git's ref files say the rest
         Assert.True(started.Count <= 3, $"{started.Count} git processes: {Names(started)}");
     }
 
@@ -77,11 +71,10 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
         Assert.Equal(SyncKind.Synced, r.State.Kind);
         Assert.Equal("from the PC", Mac.Read(Card1));
         Assert.Contains(r.Pulled, p => p.EndsWith(".md", StringComparison.Ordinal));
-        Assert.False(r.Pushed); // a fast-forward leaves nothing of the Mac's to push
+        Assert.False(r.Pushed);
     }
 }
 
-/// <summary>WOR-0374: refs read from git's own files agree with git, loose or packed, and say when they can't.</summary>
 public sealed class RefFilesTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-reffiles-" + Guid.NewGuid().ToString("N"));
@@ -134,7 +127,7 @@ public sealed class RefFilesTests : IDisposable
         Git("commit", "-q", "-m", "two");
         Assert.Equal(Git("rev-parse", "HEAD"), RefFiles.Resolve(_dir, "HEAD").Sha);
         Assert.False(RefFiles.Same(_dir, "HEAD", "refs/remotes/origin/main"));
-        Assert.Null(RefFiles.Same(_dir, "HEAD", "refs/remotes/origin/gone")); // not there: git is asked instead
+        Assert.Null(RefFiles.Same(_dir, "HEAD", "refs/remotes/origin/gone"));
     }
 
     [Fact]
@@ -147,7 +140,7 @@ public sealed class RefFilesTests : IDisposable
         var wt = Path.Combine(_dir, "wt");
         Git("worktree", "add", "-q", "--orphan", "-b", "side", wt);
 
-        Assert.Equal(new RefFiles.Answer(true, null), RefFiles.Resolve(wt, "HEAD")); // the orphan has no commit yet
+        Assert.Equal(new RefFiles.Answer(true, null), RefFiles.Resolve(wt, "HEAD"));
         Assert.Equal(main, RefFiles.Resolve(wt, "main-worktree/HEAD").Sha);
     }
 

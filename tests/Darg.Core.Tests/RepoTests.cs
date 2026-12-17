@@ -40,8 +40,6 @@ public sealed class RepoTests
     [Fact]
     public void Status_of_a_real_repo_has_its_branch()
     {
-        // a repo of its own with one file (WOR-0395): `git status --untracked-files=all` over this whole worktree ran
-        // past Repo's 30 s on a disk busy with other suites, which is no answer about the parse
         var dir = Directory.CreateTempSubdirectory("darg-repostatus-").FullName;
         try
         {

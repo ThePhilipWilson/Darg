@@ -8,11 +8,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0340: on 2026-12-05 an 86 s stall's stack was the API's cards command reading every board on the UI thread
-/// (MainViewModel.Cards → CardIndex.Read → BoardStore.Load) while the disk was busy, and Fettle called it 54 times in that
-/// log. Now cards, card and boards take only the project and its agents on the UI thread and read the boards on a pool
-/// thread. Here every board read is slowed to 600 ms (as a busy disk makes it): the UI thread is never held past 200 ms
-/// while each command runs, each still answers with the cards and the agent on them, and no board is read on the UI thread.</summary>
 public class CardsOffUiTests
 {
     const int SlowMs = 600;
@@ -52,11 +47,9 @@ public class CardsOffUiTests
             Assert.True(slow.OffUi > 0, "the boards were read, off the UI thread");
             Assert.Equal("", app.Crashes());
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", Sandbox.FakeSeconds); } // unset, fake claude turns run 60 s (WOR-0396)
+        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", Sandbox.FakeSeconds); }
     }
 
-    /// <summary>Runs an API command and, while it runs, the UI thread's queued work a batch at a time: the answer, and the
-    /// longest a batch held the UI thread.</summary>
     static async Task<(string Body, long HeldMs)> Held(DargApp app, string command, object args)
     {
         var server = ArtifactHost.Server ?? throw new InvalidOperationException("The API didn't start.");
@@ -76,7 +69,6 @@ public class CardsOffUiTests
         return (body, held);
     }
 
-    /// <summary>Slows every read of a board under the boards folder, counting those on the UI thread and off it.</summary>
     sealed class SlowBoards : IDisposable
     {
         readonly string _boards;

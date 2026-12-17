@@ -5,9 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>WOR-0257: a card's tile (a Border with the <c>tile</c> class) tells its card how wide it is drawn, so the card
-/// shows less in a narrow column and more in a wide one (<see cref="ColumnWidths.DetailFor"/>). Told on every size change
-/// and when a virtualized list hands the tile another card.</summary>
 static class TileFit
 {
     static bool _hooked;
@@ -17,7 +14,6 @@ static class TileFit
     {
         if (_hooked) return;
         _hooked = true;
-        // app-lifetime subscriptions: kept so nothing created is ignored, never disposed
         Subscriptions.Add(Control.SizeChangedEvent.AddClassHandler<Border>((b, e) => { if (e.WidthChanged) Tell(b); }));
         Subscriptions.Add(StyledElement.DataContextProperty.Changed.AddClassHandler<Border>((b, _) => Tell(b)));
     }

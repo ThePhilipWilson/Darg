@@ -9,8 +9,6 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0003: the phone app's shell, run headless against the real desktop app's API over HTTP, as the
-/// phone reaches it through adb reverse: connect, Needs you (AND-0010), list the projects, open one, go back.</summary>
 public class MobileShellTests
 {
     [AvaloniaFact]
@@ -26,7 +24,6 @@ public class MobileShellTests
         var connect = Assert.IsType<ConnectViewModel>(shell.Page);
         Assert.False(shell.CanGoBack);
 
-        // pasting the desktop's API address fills the token in from it
         connect.Address = apiUrl;
         Assert.Equal(apiUrl[(apiUrl.LastIndexOf('/') + 1)..], connect.Token);
         Assert.DoesNotContain("/api/", connect.Address);
@@ -35,7 +32,6 @@ public class MobileShellTests
         var connecting = connect.Connect();
         await DargApp.Wait(() => connecting.IsCompleted, "the phone to connect");
         await connecting;
-        // connected, the first screen is Needs you (AND-0010); the projects are a step on, listed at once from the connect
         var needs = Assert.IsType<NeedsYouViewModel>(shell.Page);
         Assert.False(shell.CanGoBack);
         await DargApp.Wait(() => needs.Empty, "Needs you to read that nothing waits");
@@ -52,7 +48,6 @@ public class MobileShellTests
 
         shell.Show(new ProjectPageViewModel(proj));
         var page = Assert.IsType<ProjectPageViewModel>(shell.Page);
-        // the phone's sections the desktop says this project has (it has a board and docs), Home, Agents and Reports always
         var tabs = page.Tabs.Select(t => t.Section.Name).ToList();
         Assert.Equal(["Home", "Board", "Agents", "Docs", "Reports"], tabs.Where(n => n != "Notes"));
         Assert.Equal(proj.Sections.Contains("Notes"), tabs.Contains("Notes"));
@@ -67,9 +62,8 @@ public class MobileShellTests
         Assert.IsType<ProjectsViewModel>(shell.Page);
         Assert.True(shell.Back());
         Assert.IsType<NeedsYouViewModel>(shell.Page);
-        Assert.False(shell.Back()); // the first screen: Android's back leaves the app
+        Assert.False(shell.Back());
 
-        // opened again, the saved connection goes straight to Needs you, which reads the desktop
         var again = new ShellViewModel(store);
         var first = Assert.IsType<NeedsYouViewModel>(again.Page);
         await first.Refresh();
@@ -119,7 +113,6 @@ public class MobileShellTests
     [InlineData("ftp://pc/x")]
     public void Not_an_address_is_null(string text) => Assert.Null(Connection.ParseAddress(text));
 
-    /// <summary>The phone's shell in a phone-sized window, so the shots look as the phone would.</summary>
     static Window Phone(ShellViewModel shell)
     {
         var window = new Window { Width = 412, Height = 860, Content = new ShellView { DataContext = shell } };

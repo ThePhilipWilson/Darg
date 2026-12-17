@@ -3,7 +3,6 @@ using Darg.Core.Git.Adapters;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="IHubCli"/> with no process: answers from a function and records what it was asked (WOR-0497).</summary>
 public sealed class FakeHubCli(Func<HubCall, (int Code, string Output)> answer) : IHubCli
 {
     public List<HubCall> Calls { get; } = [];
@@ -15,8 +14,6 @@ public sealed class FakeHubCli(Func<HubCall, (int Code, string Output)> answer) 
     }
 }
 
-/// <summary>gh as GitHub answers it, with no process: what tools/perf/fake_gh.py does for auth token, repo view and repo
-/// create. Anything but gh (git) runs for real.</summary>
 public sealed class GhSim
 {
     public readonly Dictionary<string, (string Visibility, string Token)> Repos = new(StringComparer.Ordinal);
@@ -34,7 +31,7 @@ public sealed class GhSim
             if (isToken ? TokenDies > 0 : Dies > 0)
             {
                 if (isToken) TokenDies--; else Dies--;
-                return (-1073741502, ""); // 0xC0000142, said nothing, logged nothing
+                return (-1073741502, "");
             }
             Log.Add(System.Text.Json.JsonSerializer.Serialize(a));
             if (isToken)

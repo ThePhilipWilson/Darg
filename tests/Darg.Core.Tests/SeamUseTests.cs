@@ -2,8 +2,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>The features that moved onto <see cref="IShellOpen"/> and <see cref="IProcessStarter"/> (WOR-0496), checked on
-/// the fakes: what each asks the machine to do, with nothing started.</summary>
 public class SeamUseTests
 {
     [Fact]
@@ -29,6 +27,6 @@ public class SeamUseTests
     {
         var starter = new FakeProcessStarter { Succeeds = false };
         Assert.False(Tools.Launch(starter, "nothing"));
-        Assert.False(ClaudeDraw.Start(starter, new FakeEnvironment())); // no claude-draw daemon here, or one that failed to start: false either way
+        Assert.False(ClaudeDraw.Start(starter, new FakeEnvironment()));
     }
 }

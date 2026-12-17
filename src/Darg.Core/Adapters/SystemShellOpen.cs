@@ -2,7 +2,6 @@ using System.Diagnostics;
 
 namespace Darg.Core.Platform.Adapters;
 
-/// <summary>The real <see cref="IShellOpen"/>: the shell's own verb for the target.</summary>
 public sealed class SystemShellOpen : IShellOpen
 {
     public bool Open(string target)
@@ -13,7 +12,6 @@ public sealed class SystemShellOpen : IShellOpen
     }
 }
 
-/// <summary>The real <see cref="IProcessStarter"/>.</summary>
 public sealed class SystemProcessStarter : IProcessStarter
 {
     static ProcessStartInfo Info(ProcessSpec spec)

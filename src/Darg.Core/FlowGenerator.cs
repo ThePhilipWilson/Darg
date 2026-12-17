@@ -1,20 +1,9 @@
 namespace Darg.Core.Planning;
 
-/// <summary>A basic flow works on code and docs; an art flow makes pictures with the local image tools.</summary>
 public enum FlowKind { Basic, Art }
 
-/// <summary>The flow generator (WOR-0077): an agent writes a new flow file from a few words, for one project
-/// (its own flows folder) or shared by every project (the instance's), a basic flow or an art one. It reads
-/// the project and the flows already on file, asks when the words could make quite different flows, and
-/// writes one markdown file in <see cref="FlowStore"/>'s format.</summary>
 public static class FlowGenerator
 {
-    /// <summary>What the agent is asked.</summary>
-    /// <param name="description">What the flow is for, in Philip's words; empty: the agent asks.</param>
-    /// <param name="folder">Where the new flow goes: the project's flows folder or the shared one.</param>
-    /// <param name="shared">Whether <paramref name="folder"/> is the shared one.</param>
-    /// <param name="others">The flows folders to read first (the shared one and the project's), so it doesn't write one twice.</param>
-    /// <param name="tools">The local tools on this machine (art flows): name and address.</param>
     public static string Prompt(string projectName, FlowKind kind, string description, string folder, bool shared,
         IReadOnlyList<string> others, IReadOnlyList<ToolConfig>? tools = null)
     {

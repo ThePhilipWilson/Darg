@@ -11,15 +11,8 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AUT-0006: the footer's sync line says the project on screen's state after each kind of round, a project with a
-/// conflict carries a <c>Warn</c> dot on its tab, and a click on the line opens the Sync section. Built on
-/// <see cref="AutoSyncTests"/>' setup: the project's boards in a <c>.darg</c> on its <c>darg</c> branch, its GitHub origin
-/// pointed by insteadOf at <see cref="Core.Tests.TwoMachines"/>' bare remote.</summary>
 public class SyncLineTests
 {
-    /// <summary>A focus always syncs, and no round of the app's own runs (quiet time, timer) but those asked for (WOR-0368, as
-    /// SyncPanelTests'): a quiet timer overdue after the Mac's round held the UI thread fires at once, its round in the
-    /// focus round's way.</summary>
     static readonly (string, string)[] FocusSyncs = [("DARG_SYNC_GAP_MS", "0"), ("DARG_SYNC_QUIET_MS", "3600000"), ("DARG_SYNC_SECONDS", "3600")];
 
     static void AddOther(JsonObject json) =>
@@ -27,7 +20,6 @@ public class SyncLineTests
 
     internal static Button LineButton(DargApp app) => app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SyncLineButton");
 
-    /// <summary>What the footer shows: the line's visible text block, as drawn (it changes only when the view model says so).</summary>
     internal static string Drawn(DargApp app)
     {
         var button = LineButton(app);
@@ -39,8 +31,6 @@ public class SyncLineTests
         LineButton(app).GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsVisible).Foreground is Avalonia.Media.ISolidColorBrush b
         && b.Color == ((Avalonia.Media.ISolidColorBrush)app.Window.FindResource("Warn")!).Color;
 
-    /// <summary>A round for the project on screen, started as the window getting focus starts one, and waited for as long as
-    /// git-bound work may take (WOR-0368: beside other suites a round took 45 s, and the 30 s wait ran out on it).</summary>
     static async Task Focus(AutoSyncTests.Setup s)
     {
         var rounds = s.Target.Rounds;
@@ -71,8 +61,6 @@ public class SyncLineTests
         Assert.False(DrawnWarn(app));
         app.Shot("sync-line-synced");
 
-        // two minutes on: the line says so by itself, with nothing else changing
-        // from when the round ended (stamped by the real clock, possibly long after the fake one was made), not from when the fake began
         clock.SetUtcNow(s.Proj.LastSync!.When + TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(5));
         timers.Fire();
         await app.Until(() => Drawn(app) == "synced 2 min ago", "the line to tick on to 2 min ago");
@@ -87,7 +75,6 @@ public class SyncLineTests
         using var s = await AutoSyncTests.Make(app, FocusSyncs);
         await s.Opened();
 
-        // the remote goes away, and a card moves here
         AutoSyncTests.Git(app.Repo, "config", "--unset-all", $"url.{s.Machines.Remote.Replace('\\', '/')}.insteadOf");
         AutoSyncTests.Git(app.Repo, "config", $"url.{System.IO.Path.Combine(app.Folder, "gone", "remote.git").Replace('\\', '/')}.insteadOf", AutoSyncTests.Origin);
         BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress"));
@@ -106,7 +93,6 @@ public class SyncLineTests
         using var s = await AutoSyncTests.Make(app, FocusSyncs);
         await s.Opened();
 
-        // the remote refuses every push from now on
         File.WriteAllText(System.IO.Path.Combine(s.Machines.Remote, "hooks", "pre-receive"), "#!/bin/sh\necho 'pushes are closed today' >&2\nexit 1\n");
         BoardStore.Move(DiskFileStore.Instance, s.PcBoard, s.Card.Id, s.Column("In Progress"));
         await Focus(s);
@@ -124,8 +110,6 @@ public class SyncLineTests
         using var s = await AutoSyncTests.Make(app, FocusSyncs);
         await s.Opened();
 
-        // no round in Core ends "to push" today (a pushed round is synced, a failed one offline or can't push), so a round of
-        // the project's own folder that ends there stands in for one: what the line says is the point
         var folder = s.Target.Folder;
         app.Main.Sync.Add(new AutoSync.Target("proj", folder, DargRemote.Branch,
             () => (new SyncResult(new SyncState(SyncKind.ToPush, DateTimeOffset.Now, Ahead: 3), null, [], [], false), "")));
@@ -169,7 +153,6 @@ public class SyncLineTests
         await s.Opened();
         await app.Until(() => !s.Target.Running, "any round to end", DargApp.GitWorkSeconds);
 
-        // both machines change the same card: the Mac's goes first
         var card = s.CardFile;
         s.Machines.Mac.Write(card, s.Machines.Mac.Read(card)! + "\nChanged on the Mac.\n");
         AutoSyncTests.MacSyncs(s.Machines);
@@ -181,7 +164,6 @@ public class SyncLineTests
         Assert.True(DrawnWarn(app), "the line in the Warn colour");
         app.Shot("sync-line-conflict");
 
-        // another project on screen: the line says that one's sync (none), and the conflicted project's tab has the dot
         app.Main.Selected = app.Main.Projects.Single(p => p.Config.Id == "other");
         await DargApp.Settle();
         Assert.Equal("", Drawn(app));
@@ -192,7 +174,6 @@ public class SyncLineTests
         Assert.False(Dot("other").IsEffectivelyVisible, "no dot on a project with no conflict");
         app.Shot("sync-line-tab-dot");
 
-        // back to it, and a click on the line opens the Sync section, listing the conflict
         app.Main.Selected = s.Proj;
         await DargApp.Settle();
         Assert.NotEqual(Section.Sync, s.Proj.Section);

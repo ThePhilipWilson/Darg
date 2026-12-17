@@ -2,14 +2,10 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>One set of cases for <see cref="IFileWatch"/>, run against the real adapter and the fake: what a watch reports
-/// for its folder, its filter and its subfolders, and that a disposed one reports nothing. The fake is raised by hand
-/// (<see cref="Cause"/>); the real one is caused by touching the disk.</summary>
 public abstract class FileWatchContract : IDisposable
 {
     protected readonly string Folder = Path.Combine(Path.GetTempPath(), "darg-filewatch-" + Guid.NewGuid().ToString("N"));
     protected abstract IFileWatch Make();
-    /// <summary>Make <paramref name="kind"/> happen to <paramref name="path"/> (really, or by raising it).</summary>
     protected abstract void Cause(FileChangeKind kind, string path);
 
     protected FileWatchContract() => Directory.CreateDirectory(Folder);
@@ -101,7 +97,6 @@ public class FakeFileWatchContractTests : FileWatchContract
     readonly FakeFileWatch _fake = new();
     protected override IFileWatch Make()
     {
-        // the real one refuses a folder that isn't there; the fake is told which
         _fake.Unwatchable.Add(Path.Combine(Folder, "nope", "deeper"));
         return _fake;
     }

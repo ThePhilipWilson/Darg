@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PRO-0008: which of a project's repos aren't on this machine, where a clone goes in its list, and the clone itself.</summary>
 public sealed class MissingReposTests : IDisposable
 {
     readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "darg-missing-" + Guid.NewGuid().ToString("N")[..8])).FullName;
@@ -81,7 +80,6 @@ public sealed class MissingReposTests : IDisposable
         var darg = Folder("code/Site/.darg");
         System.IO.File.WriteAllText(ProjectFile.PathIn(darg), """{ "id": "p", "repos": [ { "folder": "Site" }, { "folder": "Workspace", "remote": "r" } ] }""");
         Assert.Equal([new MissingRepo("Workspace", "r")], MissingRepos.Of(new ProjectConfig { Id = "p", Repos = [site] }, DiskFileStore.Instance));
-        // another project's file is not this one's list
         Assert.Empty(MissingRepos.Of(new ProjectConfig { Id = "other", Repos = [site] }, DiskFileStore.Instance));
     }
 
@@ -97,19 +95,16 @@ public sealed class MissingReposTests : IDisposable
         Git(_dir, "clone", "-q", "--bare", work, bare);
         var into = Folder("into");
 
-        // a remote that isn't there: git's message, and no folder left behind
         var error = Repo.Clone(bare + "-gone", Path.Combine(into, "Gone"), null, TimeSpan.FromMinutes(1), Darg.Core.Git.Adapters.HubClis.Real);
         Assert.NotNull(error);
-        Assert.StartsWith("fatal:", error); // git's own reason, its "Cloning into" line left out
+        Assert.StartsWith("fatal:", error);
         Assert.False(Directory.Exists(Path.Combine(into, "Gone")));
 
-        // a folder already there with something in it is refused and left as it was
         var taken = Folder("into/Taken");
         System.IO.File.WriteAllText(Path.Combine(taken, "mine.txt"), "keep");
         Assert.Contains("already there", Repo.Clone(bare, taken, null, TimeSpan.FromMinutes(1), Darg.Core.Git.Adapters.HubClis.Real));
         Assert.Equal("keep", System.IO.File.ReadAllText(Path.Combine(taken, "mine.txt")));
 
-        // cloned
         Assert.Null(Repo.Clone(bare, Path.Combine(into, "Workspace"), null, TimeSpan.FromMinutes(1), Darg.Core.Git.Adapters.HubClis.Real));
         Assert.True(System.IO.File.Exists(Path.Combine(into, "Workspace", "README.md")));
         Assert.True(Repo.IsGit(Path.Combine(into, "Workspace")));

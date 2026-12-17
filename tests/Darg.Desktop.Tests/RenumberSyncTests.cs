@@ -7,10 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>MER-0007: both machines made a card S-0002 while apart. The other machine (<see cref="TwoMachines"/>' Mac) pushed
-/// first, so this machine's Sync now renumbers its own card before the merge, and the status line names both ids; the agent
-/// at work on the card takes the new id and is told. The project's boards are in its <c>.darg</c> and its origin a GitHub URL
-/// (fake gh says private) that insteadOf points at the bare remote, as in <see cref="AutoSyncTests"/>.</summary>
 public class RenumberSyncTests
 {
     const string Origin = "https://github.com/example-studio/proj.git";
@@ -29,21 +25,18 @@ public class RenumberSyncTests
         var json = JsonNode.Parse(File.ReadAllText(file))!;
         json["projects"]![0]!["boards"] = tasks;
         File.WriteAllText(file, json.ToJsonString());
-        // no round of Auto-sync's own after open (timer, changes), so Sync now is the one that meets the clash
         (string, string)[] env = [("DARG_SYNC_SECONDS", "3600"), ("DARG_SYNC_QUIET_MS", "3600000")];
         foreach (var (n, v) in env) Environment.SetEnvironmentVariable(n, v);
         try { await app.Start(); }
         finally { foreach (var (n, _) in env) Environment.SetEnvironmentVariable(n, null); }
         await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: DargApp.GitWorkSeconds);
 
-        // this machine makes S-0002 and starts work on it
         var mine = BoardStore.Create(DiskFileStore.Instance, board, "polish the coins", "");
         Assert.Equal("S-0002", mine.Id);
         using var hold = app.HoldTurns();
         await app.Api("work-on", new { project = "proj", card = mine.Id });
         await app.Until(() => app.Agents.Agents.Any(a => a.CardId == "S-0002" && a.State is AgentState.Working), "the agent at work on S-0002");
         var agent = app.Agents.Agents.Single(a => a.CardId == "S-0002");
-        // the other machine made its own S-0002 meanwhile, and pushed it first
         machines.Mac.Write(TwoMachines.Side.Card("S-0002", "stack the coins"), "# S-0002: stack the coins\n\n- **Status:** Backlog\n");
         AutoSyncTests.MacSyncs(machines);
 
@@ -58,14 +51,12 @@ public class RenumberSyncTests
         Assert.Contains("S-0002 renumbered to S-0003: the other machine has a S-0002", line);
         Assert.Contains("S-0002 renumbered to S-0003", app.Main.SyncLine);
         app.Shot("status line");
-        // two cards, two ids: the Mac's came in as S-0002, this machine's is S-0003, and the remote has both
         await app.Until(() => app.Board.Lists.SelectMany(l => l.Cards).Select(c => c.Id).Order().SequenceEqual(["S-0001", "S-0002", "S-0003"]),
             "the board to show S-0001, S-0002 and S-0003");
         Assert.Equal("stack the coins", app.Board.Lists.SelectMany(l => l.Cards).Single(c => c.Id == "S-0002").Title);
         Assert.Equal("polish the coins", app.Board.Lists.SelectMany(l => l.Cards).Single(c => c.Id == "S-0003").Title);
         Assert.NotNull(machines.OnRemote("tasks/Main/items/S-0003 - polish the coins.md"));
         Assert.NotNull(machines.OnRemote(TwoMachines.Side.Card("S-0002", "stack the coins")));
-        // the agent at work on it is on S-0003 now, and is told (the plan's second Question)
         await app.Until(() => agent.CardId == "S-0003", "the agent to take S-0003", () =>
             $"held agent {agent.Id} on {agent.CardId}, listed: {app.Agents.Agents.Contains(agent)}, gone: {agent.Gone}; " +
             $"list: {string.Join(", ", app.Agents.Agents.Select(a => $"{a.Id} on {a.CardId}"))}; project {(ReferenceEquals(project, app.Project) ? "same" : "made again")}; " +

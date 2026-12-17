@@ -4,7 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>QA scratch for WOR-0216 (not committed): real card shapes, a screenshot, and moving with the panel open.</summary>
 public class QaNotesBoxTests
 {
     [AvaloniaFact]
@@ -37,7 +36,6 @@ public class QaNotesBoxTests
         app.Shot("box-folded");
     }
 
-    /// <summary>The shape QA agents actually write (WOR-0212, WOR-0214 on the real board): newest round first.</summary>
     [AvaloniaFact]
     public async Task Newest_first_qa_agent_notes_show_the_newest_round()
     {
@@ -52,7 +50,6 @@ public class QaNotesBoxTests
         Assert.Contains("ROUND TWO", e.SendBackText);
     }
 
-    /// <summary>A heading QA agents have written 7 times on the real board.</summary>
     [AvaloniaFact]
     public async Task Dated_qa_notes_heading_shows_a_box()
     {
@@ -64,7 +61,6 @@ public class QaNotesBoxTests
         Assert.True(app.Board.Editor!.ShowSendBack);
     }
 
-    /// <summary>Panel open while the card moves into Needs more work (a QA agent moving it by file).</summary>
     [AvaloniaFact]
     public async Task Box_appears_when_the_card_moves_in_with_the_panel_open()
     {

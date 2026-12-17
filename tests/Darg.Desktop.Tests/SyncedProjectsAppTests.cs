@@ -5,9 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PER-0003: the app writes <c>synced/projects.json</c> as it starts and whenever Setup saves, and Setup's two removes
-/// do what the plan's removal Question settled: Remove from this instance leaves the project listed, Remove everywhere takes
-/// it off the list for every machine.</summary>
 public class SyncedProjectsAppTests
 {
     [AvaloniaFact]
@@ -37,14 +34,14 @@ public class SyncedProjectsAppTests
         setup.Projects.Single(p => p.Name == "Spare").RemoveCommand.Execute(null);
         setup.Selected = setup.Projects.Single();
         await DargApp.Settle(200);
-        foreach (var sv in app.Window.GetVisualDescendants().OfType<ScrollViewer>()) sv.ScrollToEnd(); // to the two removes
+        foreach (var sv in app.Window.GetVisualDescendants().OfType<ScrollViewer>()) sv.ScrollToEnd();
         await DargApp.Settle(200);
         app.Shot("setup");
         setup.SaveCommand.Execute(null);
 
         await app.Until(() => List().Removed.Any(r => r.Id == "other"), "Remove everywhere to take Other off the list");
         var list = List();
-        Assert.Equal(["proj", "spare"], list.Projects.Select(p => p.Id)); // removed here only: still listed
+        Assert.Equal(["proj", "spare"], list.Projects.Select(p => p.Id));
         Assert.Equal(["proj"], app.Main.Projects.Select(p => p.Config.Id));
         Assert.Equal(["spare"], SyncedProjects.For(list, InstanceConfig.Load(app.Home)).Missing.Select(p => p.Id));
         Assert.Equal("", app.Crashes());

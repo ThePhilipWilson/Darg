@@ -5,9 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0361: every save of a Fettle chat asked <c>MascotViewModel.StoreOf</c> where it lives, which went through
-/// <see cref="AgentStore.ChatsFolder"/> and <see cref="ProjectData.Root"/> (instance.json's stamp, each repo's folder, the
-/// .darg folder) on the UI thread. Each project's folder is now kept per project list, so a save reads nothing.</summary>
 public class FettleSaveOffDiskTests
 {
     [AvaloniaFact]
@@ -34,9 +31,9 @@ public class FettleSaveOffDiskTests
         FileReads.Reading += Seen;
         try
         {
-            chat.Save(); // of no project: stays in the instance's folder
+            chat.Save();
             chat.Project = "proj";
-            chat.Save(); // joins the project: moves to its .darg/chats
+            chat.Save();
             chat.Save();
         }
         finally { FileReads.Reading -= Seen; }

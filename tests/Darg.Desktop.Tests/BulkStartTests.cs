@@ -4,9 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0125: ▶ Work All on the backlog / To Do / In Progress columns and 🧪 QA Run All on the QA column, pressed
-/// through the columns' own commands. Turns are long here (FAKE_SECONDS) so the agents are still at work when the
-/// buttons are read and pressed again.</summary>
 public class BulkStartTests
 {
     const string HowToCheck = "\n\n## How to check\n\nOpen the board and look at the logo.\n";
@@ -32,19 +29,19 @@ public class BulkStartTests
             await DargApp.Settle(300);
 
             var inProgress = Column(app, app.ColumnId("In Progress"));
-            Assert.Equal("▶ Work All (4)", inProgress.BulkText); // WOR-0218: In Progress's takes the backlog's too
+            Assert.Equal("▶ Work All (4)", inProgress.BulkText);
             Assert.Equal("▶ Work All (2)", Column(app, app.ColumnId("To Do")).BulkText);
-            Assert.Equal("✦ Improve All (2)", Column(app, Board.Backlog).BulkText); // WOR-0215: the backlog improves, it doesn't work
+            Assert.Equal("✦ Improve All (2)", Column(app, Board.Backlog).BulkText);
             Assert.False(Column(app, app.ColumnId("Done")).HasBulk);
             Assert.False(Column(app, app.ColumnId("For Human Attention")).HasBulk);
             Assert.Equal("🧪 QA Run All (0)", Column(app, app.ColumnId("QA Ready")).BulkText);
 
             inProgress.BulkCommand.Execute(null);
-            Assert.True(inProgress.ConfirmingBulk); // 4 is more than a few: it asks first
-            Assert.Single(app.Agents.Agents); // busy's, nothing more yet
+            Assert.True(inProgress.ConfirmingBulk);
+            Assert.Single(app.Agents.Agents);
             inProgress.ConfirmBulkCommand.Execute(null);
 
-            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
+            await app.BatchesLanded();
             foreach (var c in new[] { backlog1, backlog2, todo, busy, idle })
             {
                 Assert.Single(app.Agents.Agents, a => a.CardId == c.Id);
@@ -61,10 +58,6 @@ public class BulkStartTests
         finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 
-    /// <summary>WOR-0218: with nothing in In Progress, its ▶ Work All counted 0 however many backlog cards could start
-    /// (WOR-0215 had taken the backlog out of Work All's lists). It counts the workable backlog cards now, leaves out one
-    /// blocked or with a live agent, and starts and moves the rest; the To Do's button and the backlog's Improve All keep
-    /// their own counts.</summary>
     [AvaloniaFact]
     public async Task In_Progress_Work_All_counts_and_starts_the_workable_backlog_cards()
     {
@@ -88,20 +81,19 @@ public class BulkStartTests
             await app.Api("improve-card", new { project = "proj", card = improving.Id });
             await DargApp.Settle(300);
 
-            // the To Do's button keeps to the To Do (and In Progress): the backlog isn't its
             var toDo = Column(app, app.ColumnId("To Do"));
             Assert.Equal("▶ Work All (1)", toDo.BulkText);
-            Assert.Equal("✦ Improve All (4)", Column(app, Board.Backlog).BulkText); // a, b, c, blocked: improving has its agent
+            Assert.Equal("✦ Improve All (4)", Column(app, Board.Backlog).BulkText);
             toDo.BulkCommand.Execute(null);
-            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
+            await app.BatchesLanded();
             Assert.Equal("In Progress", app.Read(todo.Id).Status);
             Assert.All(new[] { a, b, c }, x => Assert.DoesNotContain(app.Agents.Agents, g => g.CardId == x.Id));
 
             var inProgress = Column(app, app.ColumnId("In Progress"));
             Assert.Equal("▶ Work All (3, 1 blocked)", inProgress.BulkText);
             inProgress.BulkCommand.Execute(null);
-            Assert.False(inProgress.ConfirmingBulk); // three: no asking
-            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
+            Assert.False(inProgress.ConfirmingBulk);
+            await app.BatchesLanded();
 
             foreach (var x in new[] { a, b, c })
             {
@@ -110,19 +102,17 @@ public class BulkStartTests
             }
             Assert.DoesNotContain(app.Agents.Agents, g => g.CardId == blocked.Id);
             Assert.Equal("Backlog", app.Read(blocked.Id).Status);
-            Assert.Single(app.Agents.Agents, g => g.CardId == improving.Id); // its improve agent, no second one
+            Assert.Single(app.Agents.Agents, g => g.CardId == improving.Id);
             Assert.Equal("Backlog", app.Read(improving.Id).Status);
             Assert.Equal("▶ Work All (0, 1 blocked)", Column(app, app.ColumnId("In Progress")).BulkText);
             Assert.Equal("✦ Improve All (1)", Column(app, Board.Backlog).BulkText);
 
-            // the API's work-all is the same button
             Assert.Contains($"Nothing to start: left out 1 blocked: {blocked.Id}", await app.Api("work-all", new { project = "proj" }));
             Assert.Equal("", app.Crashes());
         }
         finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 
-    /// <summary>WOR-0218: the API's work-all, with no button pressed, starts the backlog's workable cards as In Progress's does.</summary>
     [AvaloniaFact]
     public async Task Work_all_through_the_API_starts_the_backlog_too()
     {
@@ -163,11 +153,11 @@ public class BulkStartTests
             var backlog = Column(app, Board.Backlog);
             Assert.Equal("✦ Improve All (4)", backlog.BulkText);
             backlog.BulkCommand.Execute(null);
-            Assert.True(backlog.ConfirmingBulk); // 4 is more than a few: it asks first
+            Assert.True(backlog.ConfirmingBulk);
             Assert.Empty(app.Agents.Agents);
 
             backlog.ConfirmBulkCommand.Execute(null);
-            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
+            await app.BatchesLanded();
             foreach (var x in new[] { a, b, c, d })
                 Assert.Single(app.Agents.Agents, g => g.CardId == x.Id);
             Assert.Equal("✦ Improve All (0)", Column(app, Board.Backlog).BulkText);
@@ -191,14 +181,14 @@ public class BulkStartTests
 
             var qa = Column(app, app.ColumnId("QA Ready"));
             Assert.Equal("🧪 QA Run All (2)", qa.BulkText);
-            qa.BulkCommand.Execute(null); // two: no asking
+            qa.BulkCommand.Execute(null);
             Assert.False(qa.ConfirmingBulk);
-            await app.BatchesLanded(); // WOR-0318: the press returns before its cards move
+            await app.BatchesLanded();
 
             Assert.Single(app.Agents.Agents, x => x.CardId == a.Id && x.Purpose == AgentPurposes.Qa);
             Assert.Single(app.Agents.Agents, x => x.CardId == b.Id && x.Purpose == AgentPurposes.Qa);
             Assert.DoesNotContain(app.Agents.Agents, x => x.CardId == waiting.Id);
-            Assert.Equal("QA Ready", app.Read(a.Id).Status); // QA leaves the card where it is
+            Assert.Equal("QA Ready", app.Read(a.Id).Status);
             Assert.Equal("🧪 QA Run All (0)", Column(app, app.ColumnId("QA Ready")).BulkText);
 
             Assert.Contains("Nothing to QA", await app.Api("qa-all", new { project = "proj" }));
@@ -207,8 +197,6 @@ public class BulkStartTests
         finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 
-    /// <summary>WOR-0272: a card in QA whose (work) agent is still mid-turn, or whose turn ended with a background task of
-    /// its own running, isn't done being worked on: QA Run All and qa-all leave it out and name it, and still run the idle ones.</summary>
     [AvaloniaFact]
     public async Task QA_Run_All_leaves_out_cards_whose_agent_is_working_or_waiting_on_a_background_task()
     {
@@ -221,7 +209,6 @@ public class BulkStartTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
 
-        // work agents (not Work on in QA, whose agent is a QA one) that move their cards to QA before they're done
         await app.Api("work-on", new { project = "proj", card = background.Id });
         var bg = app.Agents.Agents.Single(x => x.CardId == background.Id);
         await app.Until(() => bg.InBackground, "the background card's turn to end with its task running");
@@ -248,7 +235,6 @@ public class BulkStartTests
         Assert.Contains($"{background.Id} (its agent is waiting on a background task)", said);
         Assert.Equal("🧪 QA Run All (0, 2 busy)", Column(app, app.ColumnId("QA Ready")).BulkText);
 
-        // nothing left to QA but the busy two: said so, naming them
         var again = await app.Api("qa-all", new { project = "proj" });
         Assert.Contains("Nothing to QA", again);
         Assert.Contains(working.Id, again);

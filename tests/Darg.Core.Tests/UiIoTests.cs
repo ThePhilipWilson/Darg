@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0279: disk work the UI thread starts doesn't hold it when the drive is slow. Run alone (WOR-0316): one
-/// test fills the thread pool, which would starve the timing tests of other classes running beside it.</summary>
 [Collection(Alone)]
 public sealed class UiIoTests : IDisposable
 {
@@ -44,7 +42,7 @@ public sealed class UiIoTests : IDisposable
         Assert.Throws<IOException>(() => UiIo.Within(() => throw new IOException("busy")));
     }
 
-    [Fact] // WOR-0316: queued on the pool, the work waited for a free pool thread, past the wait under a full test run
+    [Fact]
     public void The_work_runs_on_a_thread_of_its_own_not_the_pool()
     {
         bool? onPool = null;
@@ -53,16 +51,13 @@ public sealed class UiIoTests : IDisposable
         Assert.False(UiIo.Within(() => Thread.CurrentThread.IsThreadPoolThread, true));
     }
 
-    [Fact] // WOR-0316: an error (and a quick answer) still comes out with every pool thread held
+    [Fact]
     public void An_error_inside_the_wait_comes_out_with_the_pool_full()
     {
-        // Never disposed: the items queued behind the running ones reach the gate after the test has returned, and a
-        // disposed ManualResetEventSlim threw on a bare pool thread there, which crashed the whole test run.
         var gate = new TaskCompletionSource();
         ThreadPool.GetMinThreads(out var workers, out _);
         try
         {
-            // More blocked items than threads: whatever isn't running yet sits ahead of anything queued after it
             for (var i = 0; i < workers + 16; i++)
                 ThreadPool.UnsafeQueueUserWorkItem(_ => gate.Task.Wait(), null);
             Assert.Throws<IOException>(() => UiIo.Within(() => throw new IOException("busy")));
@@ -76,7 +71,7 @@ public sealed class UiIoTests : IDisposable
     {
         Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "p", _root));
         ShownBoards.SaveLater(DiskFileStore.Instance, "p", ["Art", "Notes"], _root);
-        Assert.Equal(["Art", "Notes"], ShownBoards.Load(DiskFileStore.Instance, "p", _root)); // from memory, whether or not written yet
+        Assert.Equal(["Art", "Notes"], ShownBoards.Load(DiskFileStore.Instance, "p", _root));
         ShownBoards.SaveLater(DiskFileStore.Instance, "p", [], _root);
         Assert.Empty(ShownBoards.Load(DiskFileStore.Instance, "p", _root));
         ShownBoards.SaveLater(DiskFileStore.Instance, "p", ["Last"], _root);

@@ -8,28 +8,12 @@ using Avalonia.VisualTree;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>The panel of every transcript (the Agents view, Fettle, a planner's chat; WOR-0230): builds only the
-/// entries on screen and a half screen either side, as Avalonia's VirtualizingStackPanel does, but places each entry
-/// by the heights of the entries above it, measured ones as measured and the rest guessed, so the first entry is
-/// always at the top of the list. VirtualizingStackPanel keeps the positions it guessed and walks up from them by
-/// measured heights, so in a transcript of short replies and tall tool results, scrolling up to the start reached the
-/// first entry with blank space above it (226,513 px of it in the test), then threw the view forward.
-/// Each entry's height is kept against the entry itself (for the width it was measured at), so a guess is replaced
-/// once and an agent shown again starts from its known heights. When a guess above the view is replaced, everything
-/// below moves; the scroll presenter's anchoring (the entries on screen are its candidates, as with
-/// VirtualizingStackPanel) moves the offset with it, so what is on screen stays put.
-/// The scrollbar's thumb is the view over the sum of those heights, so guesses made it change size and jump as entries
-/// were built (QA, 29 Nov: 2.7%, then 0.3%, then 1.3% of the bar on a chat of short lines then tall replies). So an
-/// entry not yet measured is guessed from the measured entries of its own kind, and once the transcript shows, the
-/// entries off screen are measured a few at a time while the app is idle (<see cref="MeasureRest"/>: built, measured
-/// and given back within one slice of <see cref="Slice"/>, so no more than a screenful is ever kept), their heights
-/// taken in together every <see cref="TakeEvery"/>, until every height is known and the thumb holds still.</summary>
 public sealed class TranscriptPanel : VirtualizingPanel
 {
-    const double Guess = 60; // an entry's height before any has been measured
-    const double Buffer = 0.5; // screens built above and below the view
-    static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(8); // measuring off-screen entries, per idle turn
-    static readonly TimeSpan TakeEvery = TimeSpan.FromMilliseconds(250); // how often their heights reach the thumb
+    const double Guess = 60;
+    const double Buffer = 0.5;
+    static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(8);
+    static readonly TimeSpan TakeEvery = TimeSpan.FromMilliseconds(250);
 
     static readonly object OwnContainer = new();
     static readonly AttachedProperty<object?> RecycleKeyProperty =
@@ -38,23 +22,21 @@ public sealed class TranscriptPanel : VirtualizingPanel
     sealed class Measured { public double Width, Height; }
     readonly ConditionalWeakTable<object, Measured> _heights = new();
     readonly Dictionary<object, Stack<Control>> _pool = new();
-    List<Control?> _built = new(); // entries _first.. in order; null: to build again (its item was replaced)
-    readonly List<double> _tops = new(); // each built entry's top, as of the last measure
-    double[] _allTops = Array.Empty<double>(); // every entry's top as last placed (built ones measured, the rest guessed)
+    List<Control?> _built = new();
+    readonly List<double> _tops = new();
+    double[] _allTops = Array.Empty<double>();
     int _first;
-    double _builtTop, _builtBottom; // the span the built entries cover
+    double _builtTop, _builtBottom;
     Rect _viewport;
-    double _width = double.NaN; // the width entries were last measured at
+    double _width = double.NaN;
     IScrollAnchorProvider? _anchors;
-    bool _measuring; // a slice of MeasureRest is posted
-    readonly List<(object Item, double Width, double Height)> _measured = new(); // measured off screen, not yet taken
+    bool _measuring;
+    readonly List<(object Item, double Width, double Height)> _measured = new();
     readonly System.Diagnostics.Stopwatch _sinceTaken = new();
 
-    IReadOnlySet<object>? _hits; // a search's entries holding a match (WOR-0311)
-    object? _current; // and the one holding the current match
+    IReadOnlySet<object>? _hits;
+    object? _current;
 
-    /// <summary>Marks the entries a search found (class <c>searchhit</c> on their containers) and the one holding the
-    /// current match (<c>searchcurrent</c>), now and as entries are built while scrolling. Null clears them.</summary>
     public void Mark(IReadOnlySet<object>? hits, object? current)
     {
         _hits = hits is { Count: > 0 } ? hits : null;
@@ -71,10 +53,8 @@ public sealed class TranscriptPanel : VirtualizingPanel
         c.Classes.Set("searchcurrent", hit && ReferenceEquals(item, _current));
     }
 
-    /// <summary>How many entries have been measured off screen, for the tests.</summary>
     public int MeasuredOffScreen { get; private set; }
 
-    /// <summary>Whether every entry's height at the current width is known and taken into the extent.</summary>
     public bool AllMeasured => !double.IsNaN(_width) && !_measuring && _measured.Count == 0 && Unmeasured(Items, 0) < 0;
 
     public TranscriptPanel()
@@ -83,9 +63,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
         LayoutUpdated += (_, _) => Placing = false;
     }
 
-    /// <summary>True from a transcript placing its entries until that layout pass ends: a change of the scroll
-    /// offset meanwhile is the scroll presenter keeping what is on screen in place, not the person scrolling
-    /// (<see cref="StickToBottom"/>). UI thread only.</summary>
     public static bool Placing { get; private set; }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -104,7 +81,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
     void OnViewportChanged(object? sender, EffectiveViewportChangedEventArgs e)
     {
         var vp = e.EffectiveViewport.Intersect(new Rect(Bounds.Size));
-        if (vp.Width <= 0 || vp.Height <= 0) return; // hidden or scrolled off: keep what is built for when it shows again
+        if (vp.Width <= 0 || vp.Height <= 0) return;
         var taller = vp.Height > _viewport.Height + 1;
         _viewport = vp;
         var n = Items.Count;
@@ -116,7 +93,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
         MeasureLater();
     }
 
-    /// <summary>Posts a slice of <see cref="MeasureRest"/> when the transcript shows and an entry's height isn't known.</summary>
     void MeasureLater()
     {
         if (_measuring || _viewport.Height <= 0 || double.IsNaN(_width) || VisualRoot is null || !IsEffectivelyVisible) return;
@@ -125,8 +101,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
         UiThreads.Real.Post(MeasureRest, UiPriority.Background);
     }
 
-    /// <summary>The first entry from <paramref name="from"/> on that isn't built and has no height known at the
-    /// current width (counting those measured and not yet taken), or -1.</summary>
     int Unmeasured(IReadOnlyList<object?> items, int from)
     {
         for (var i = from; i < items.Count; i++)
@@ -140,12 +114,8 @@ public sealed class TranscriptPanel : VirtualizingPanel
         return -1;
     }
 
-    readonly HashSet<object> _pending = new(ReferenceEqualityComparer.Instance); // the items in _measured
+    readonly HashSet<object> _pending = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>One idle slice: builds entries off screen one at a time, measures each at the width the shown ones
-    /// were, gives it straight back and keeps its height aside; the heights are taken into the extent together every
-    /// <see cref="TakeEvery"/> and at the end, so the thumb settles in a few steps rather than every frame. Stops while
-    /// the transcript is hidden and carries on when it shows again.</summary>
     void MeasureRest()
     {
         _measuring = false;
@@ -169,13 +139,11 @@ public sealed class TranscriptPanel : VirtualizingPanel
         if (i >= 0 || _measured.Count > 0) MeasureLater();
     }
 
-    /// <summary>Takes the heights measured off screen into the extent (one measure pass; the scroll presenter keeps
-    /// what is on screen in place as the entries above it move).</summary>
     void Take()
     {
         foreach (var (item, width, height) in _measured)
         {
-            if (_heights.TryGetValue(item, out var known) && known.Width == width) continue; // built meanwhile: that stands
+            if (_heights.TryGetValue(item, out var known) && known.Width == width) continue;
             var m = _heights.GetOrCreateValue(item);
             m.Width = width;
             m.Height = height;
@@ -199,8 +167,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
         }
         var width = availableSize.Width;
 
-        // every entry's height: measured at this width, else measured at another, else the average of the measured
-        if (width != _width) { _measured.Clear(); _pending.Clear(); } // measured off screen at another width
+        if (width != _width) { _measured.Clear(); _pending.Clear(); }
         _width = width;
         var heights = new double[n];
         double sum = 0, staleSum = 0;
@@ -220,15 +187,12 @@ public sealed class TranscriptPanel : VirtualizingPanel
         }
         var average = count > 0 ? sum / count : staleCount > 0 ? staleSum / staleCount : Guess;
         if (average <= 0) average = Guess;
-        // an entry not measured yet is guessed as the measured entries of its own kind average (a user's line isn't a
-        // tool result), else as all of them do
         double Height(int i)
         {
             if (!double.IsNaN(heights[i])) return heights[i];
             return items[i] is { } g && kinds.TryGetValue(g.GetType(), out var k) && k.Sum > 0 ? k.Sum / k.Count : average;
         }
 
-        // the extended view: half a screen either side (just the top entry before the view is known)
         var start = Math.Max(0, _viewport.Top - _viewport.Height * Buffer);
         var end = _viewport.Height > 0 ? _viewport.Bottom + _viewport.Height * Buffer : start;
 
@@ -254,11 +218,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
             return e;
         }
 
-        // What to build is chosen in the frame the entries were last drawn in: from an entry on screen, by measured
-        // heights both ways. Guessed heights above it would move with every measure (a pixel off the average is
-        // 490 px at 490 entries), so the stretch picked by them and the screen would part, and the entry the scroll
-        // presenter anchors on could be recycled, throwing the view. With nothing built on screen (shown afresh,
-        // or the thumb dragged far) it goes by the heights above, guesses and all.
         var anchor = -1;
         double anchorTop = 0;
         for (var k = 0; k < old.Count && k < _tops.Count; k++)
@@ -299,7 +258,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
                 top += h;
                 first++;
             }
-            for (var k = 0; k < old.Count && oldFirst + k < first; k++) // free them first, to be reused below
+            for (var k = 0; k < old.Count && oldFirst + k < first; k++)
                 if (old[k] is { } c) { Recycle(c, removed: false); old[k] = null; }
             var u = top;
             var index = first;
@@ -312,8 +271,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
         _built = built;
         _first = first;
 
-        // then placed from the top of the list, so the first entry is always at 0: what was built moves by however
-        // far the guesses above it were out, all together, and the presenter's anchoring moves the offset with it
         var allTops = new double[n];
         double y = 0;
         for (var i = 0; i < first; i++) { allTops[i] = y; y += Height(i); }
@@ -340,11 +297,8 @@ public sealed class TranscriptPanel : VirtualizingPanel
             if (_built[k] is not { } e) continue;
             var rect = new Rect(0, _tops[k], finalSize.Width, e.DesiredSize.Height);
             e.Arrange(rect);
-            // every built entry is a candidate, not just those in the view as last known: the view has often moved
-            // since (a page up), and with no candidate on screen the presenter wouldn't follow the entries as the
-            // guesses above them are replaced. The presenter itself picks the one on screen nearest the top.
             try { _anchors?.RegisterAnchorCandidate(e); }
-            catch (InvalidOperationException) { } // not under the scroll presenter (being moved)
+            catch (InvalidOperationException) { }
         }
         return finalSize;
     }
@@ -357,7 +311,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
         switch (e.Action)
         {
             case NotifyCollectionChangedAction.Add when e.NewStartingIndex >= _first + count:
-                break; // after what is built: a transcript growing
+                break;
             case NotifyCollectionChangedAction.Add when e.NewStartingIndex <= _first:
                 Shift(e.NewItems!.Count);
                 break;
@@ -366,7 +320,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
             case NotifyCollectionChangedAction.Remove when e.OldStartingIndex + e.OldItems!.Count <= _first:
                 Shift(-e.OldItems!.Count);
                 break;
-            case NotifyCollectionChangedAction.Replace: // a streamed reply replaced by the whole message
+            case NotifyCollectionChangedAction.Replace:
                 for (var i = e.OldStartingIndex; i < e.OldStartingIndex + e.OldItems!.Count; i++)
                 {
                     var k = i - _first;
@@ -406,7 +360,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
             {
                 gen.PrepareItemContainer(own, own, index);
                 AddInternalChild(own);
-                own.SetValue(RecycleKeyProperty, OwnContainer)?.Dispose(); // a plain value: null, nothing to dispose
+                own.SetValue(RecycleKeyProperty, OwnContainer)?.Dispose();
                 gen.ItemContainerPrepared(own, item, index);
             }
             own.SetCurrentValue(IsVisibleProperty, true);
@@ -424,7 +378,7 @@ public sealed class TranscriptPanel : VirtualizingPanel
             return reused;
         }
         var made = gen.CreateContainer(item, index, key);
-        made.SetValue(RecycleKeyProperty, key)?.Dispose(); // a plain value: null, nothing to dispose
+        made.SetValue(RecycleKeyProperty, key)?.Dispose();
         gen.PrepareItemContainer(made, item, index);
         AddInternalChild(made);
         gen.ItemContainerPrepared(made, item, index);
@@ -458,7 +412,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
         if (ContainerFromIndex(index) is { } c) { c.BringIntoView(); return c; }
         var items = Items;
         if (index < 0 || index >= items.Count) return null;
-        // by the known and guessed heights above it; the measure that follows builds it
         double top = 0, h = Guess;
         for (var i = 0; i <= index; i++)
         {
@@ -469,10 +422,6 @@ public sealed class TranscriptPanel : VirtualizingPanel
         return null;
     }
 
-    /// <summary>Where entry <paramref name="index"/> starts, in the panel's own coordinates, as last placed: a built
-    /// entry's top is exact (its own container's, once arranged), one further off rests on guessed heights above it
-    /// and is close enough to scroll to, after which it is built and its true top known (<see cref="UserJumps"/>).
-    /// NaN for an entry added since the last measure.</summary>
     public double TopOf(int index)
     {
         if (ContainerFromIndex(index) is { IsArrangeValid: true } c && c.IsVisible) return c.Bounds.Top;

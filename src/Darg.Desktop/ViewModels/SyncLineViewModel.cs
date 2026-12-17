@@ -6,17 +6,12 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The footer's sync line (AUT-0006; the Auto-sync plan's "The footer line"): the project on screen's sync state on
-/// the right of the footer, "synced 2 min ago" (ticking), "syncing…", "3 changes to push", "offline · 3 changes to push",
-/// "can't push: …", and "1 conflict" in the <c>Warn</c> colour. A click opens the project's Sync section. A new conflict
-/// notifies nothing (the plan's answer: footer and rail only).</summary>
 public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
 {
     readonly IUiTimer _tick;
     readonly TimeProvider _clock;
     ProjectViewModel? _project;
 
-    /// <summary>The time the line says "n min ago" against, from the clock it was made with.</summary>
     public DateTimeOffset Now() => _clock.GetLocalNow();
 
     public SyncLineViewModel(TimeProvider? clock = null, IUiTimers? timers = null)
@@ -25,7 +20,6 @@ public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
         _tick = (timers ?? UiTimers.Real).Create(TimeSpan.FromSeconds(20), Changed);
     }
 
-    /// <summary>The project on screen, whose sync the line says.</summary>
     public ProjectViewModel? Project
     {
         get => _project;
@@ -44,14 +38,12 @@ public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
         if (e.PropertyName is nameof(ProjectViewModel.LastSync) or nameof(ProjectViewModel.SyncRunning)) Changed();
     }
 
-    /// <summary>Say it again: the state changed, the project did, or the clock moved on.</summary>
     public void Changed()
     {
         OnPropertyChanged(nameof(Text));
         OnPropertyChanged(nameof(Shows));
         OnPropertyChanged(nameof(IsWarn));
         OnPropertyChanged(nameof(Tip));
-        // only "synced n min ago" changes with the clock
         var ticking = Project is { SyncRunning: false, LastSync.Kind: SyncKind.Synced };
         if (ticking && !_tick.IsEnabled) _tick.Start();
         else if (!ticking && _tick.IsEnabled) _tick.Stop();
@@ -61,7 +53,6 @@ public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
 
     public bool Shows => Text.Length > 0;
 
-    /// <summary>Conflicts: the line is in the <c>Warn</c> colour.</summary>
     public bool IsWarn => Project is { SyncRunning: false, HasSyncConflict: true };
 
     public string Tip
@@ -81,9 +72,6 @@ public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The line's words: empty before a round has ended here (and none runs), "syncing…" while one runs, "synced
-    /// 2 min ago", "sync off", "not pushed: why" for a folder that pushes nowhere, else the state's own words
-    /// (<see cref="SyncState.Text"/>).</summary>
     public static string Words(SyncState? state, bool running, DateTimeOffset now)
     {
         if (running) return "syncing…";
@@ -97,7 +85,6 @@ public sealed partial class SyncLineViewModel : ObservableObject, IDisposable
         };
     }
 
-    /// <summary>Open the project's Sync section.</summary>
     [RelayCommand]
     void Open() => Project?.OpenCommand.Execute(nameof(Section.Sync));
 

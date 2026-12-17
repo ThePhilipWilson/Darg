@@ -8,13 +8,8 @@ using System.Web;
 
 namespace Darg.Mobile;
 
-/// <summary>What the desktop's pairing QR holds (AND-0011; docs/REMOTE.md):
-/// <c>darg://pair?v=1&amp;name=&amp;hosts=a,b&amp;port=47818&amp;code=ABCDEFGH&amp;fp=&lt;sha256 hex&gt;</c>. The phone tries the hosts
-/// in order and trusts the one certificate whose SHA-256 is <see cref="Fingerprint"/>.</summary>
 public sealed record PairingLink(string Name, IReadOnlyList<string> Hosts, int Port, string Code, string Fingerprint)
 {
-    /// <summary>Reads the link as scanned or pasted. Null when it isn't one, or lacks what pairing needs: a host, the code,
-    /// or a 64-digit fingerprint (without which the certificate couldn't be pinned).</summary>
     public static PairingLink? Parse(string? text)
     {
         text = text?.Trim();
@@ -29,16 +24,11 @@ public sealed record PairingLink(string Name, IReadOnlyList<string> Hosts, int P
     }
 }
 
-/// <summary>The certificate check of the phone route: the desktop's self-signed certificate is trusted when its SHA-256 is the
-/// one pinned and by no other test, so a different certificate (someone on the Wi-Fi standing in for the PC) is refused
-/// whoever signed it, and the desktop's own is accepted with no authority or domain behind it.</summary>
 public static class PinnedTls
 {
     public static string Fingerprint(System.Security.Cryptography.X509Certificates.X509Certificate cert) =>
         Convert.ToHexString(SHA256.HashData(cert.GetRawCertData())).ToLowerInvariant();
 
-    /// <summary>A handler that talks TLS only to the certificate with this fingerprint. <paramref name="mismatch"/> is
-    /// called when the server showed another one, so the caller can say why the connection failed.</summary>
     public static HttpMessageHandler Handler(string fingerprint, Action<string>? mismatch = null) => new SocketsHttpHandler
     {
         ConnectTimeout = TimeSpan.FromSeconds(8),
@@ -55,7 +45,6 @@ public static class PinnedTls
         },
     };
 
-    /// <summary>True when a failed call died on the certificate check, however deep the framework buried it.</summary>
     public static bool IsCertificateFailure(Exception e)
     {
         for (var x = e; x is not null; x = x.InnerException) if (x is AuthenticationException) return true;
@@ -63,8 +52,6 @@ public static class PinnedTls
     }
 }
 
-/// <summary>Trades a pairing code for a token (AND-0011): <c>POST /pair {code, name}</c> to each host of the link in turn,
-/// over TLS pinned to the link's fingerprint, and gives back the <see cref="Connection"/> to keep.</summary>
 public static class Pairer
 {
     public static async Task<Connection> Pair(PairingLink link, string deviceName, CancellationToken ct = default)

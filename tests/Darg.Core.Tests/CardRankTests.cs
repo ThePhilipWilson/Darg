@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>MER-0002: fractional rank keys.</summary>
 public class CardRankTests
 {
     static int Cmp(string a, string b) => string.CompareOrdinal(a, b);
@@ -49,7 +48,7 @@ public class CardRankTests
             var n = CardRank.Between(a, b);
             Assert.True(Cmp(a, n) < 0 && Cmp(n, b) < 0, $"{a} {n} {b}");
             Assert.True(n.Length < 20, n);
-            if (nextToLeft) b = n; else a = n; // each new card goes right after a, or right before b
+            if (nextToLeft) b = n; else a = n;
         }
     }
 

@@ -3,7 +3,6 @@ using Avalonia.Media;
 
 namespace Darg.Mobile.Views;
 
-/// <summary>A note's paper colour, the desktop wall's own (fixed whatever the theme, as post-its are).</summary>
 public static class NotePaper
 {
     static readonly Dictionary<string, IBrush> Paper = new(StringComparer.OrdinalIgnoreCase)

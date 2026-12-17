@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0504: a long agent name or state line ran on under the neighbouring controls (the header's pickers and Stop / Close
-/// buttons, the list row's ×) and a name with line breaks piled its lines onto the rows below. Each is one trimmed line now.</summary>
 public class AgentsChromeOverlapTests
 {
     static double Left(Visual v, Visual top) => v.TranslatePoint(new Point(0, 0), top)!.Value.X;

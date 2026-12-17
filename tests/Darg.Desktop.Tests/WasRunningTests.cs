@@ -4,11 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0259: after Darg crashed on 2026-12-01 the Agents list was empty in every project. Card agents cut off by it
-/// were resumed (WOR-0221), and Claude Code's first line on that resume, a task notification for a background task left over
-/// from before, taken without a turn, ended their turns as they began: as finished tasks they were forgotten, session killed
-/// and record deleted (WOR-0183). Now that line ends nothing, and which agents run is kept on disk as they start and stop,
-/// so after a crash the Agents view lists what was running, each with Restart, whether or not its own record survived.</summary>
 public class WasRunningTests
 {
     static async Task Slow(Func<Task> body)
@@ -29,7 +24,6 @@ public class WasRunningTests
         return agent.SessionId!;
     }
 
-    /// <summary>Start a chat agent through the API (as Fettle does); its id, from the reply.</summary>
     static async Task<string> StartChat(DargApp app, string prompt, string name) =>
         System.Text.RegularExpressions.Regex.Match(await app.Api("start-agent", new { project = "proj", prompt, name }), @"\(id (\w+)\)").Groups[1].Value;
 
@@ -54,8 +48,8 @@ public class WasRunningTests
             Assert.NotNull(back);
             await app.Until(() => back.Items.OfType<ToolItem>().Count() > agent.Items.OfType<ToolItem>().Count(), "the resumed turn's work");
             await DargApp.Settle(1000);
-            Assert.Same(back, app.Agents.Find(agent.Id)); // not forgotten as a finished task
-            Assert.Equal(AgentState.Working, back.State); // the notification ended no turn
+            Assert.Same(back, app.Agents.Find(agent.Id));
+            Assert.Equal(AgentState.Working, back.State);
             Assert.DoesNotContain(back.Items, i => i is NoteItem n && n.Text.StartsWith("Turn done", StringComparison.Ordinal));
             Assert.True(File.Exists(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), agent.Id)));
             Assert.Equal("", app.Crashes());
@@ -81,7 +75,6 @@ public class WasRunningTests
         Assert.Equal(workSession, kept.Session);
         Assert.Contains(card.Id, kept.Prompt);
 
-        // a crash, and the card agent's record gone with it (as on 2026-12-01); its card moved on too, so nothing resumes it
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         await app.Reopen(() =>
         {
@@ -105,7 +98,6 @@ public class WasRunningTests
         await DargApp.Settle(300);
         app.Shot("was-running");
 
-        // Restart on the lost one lists it again from the record of running agents and resumes its own session
         agents.RestartWasRunningCommand.Execute(lost);
         var again = agents.Find(worker.Id);
         Assert.NotNull(again);
@@ -115,18 +107,14 @@ public class WasRunningTests
         await app.Until(() => Resumes(app, workSession) == 1, "the lost agent's own session to be resumed");
         await app.Until(() => app.Prompts().Contains(AgentViewModel.CutOffMessage), "the carry-on message to be sent");
 
-        // and on the one still listed, it resumes as a message would
         agents.RestartWasRunningCommand.Execute(stopped);
         await app.Until(() => Resumes(app, chatSession) == 1, "the chat's session to be resumed");
-        Assert.False(agents.HasWasRunning); // both seen to: the list is gone, on disk too
+        Assert.False(agents.HasWasRunning);
         RunningAgents.For(app.Home).Flush();
         Assert.Empty(RunningAgents.Read(Path.Combine(app.Home, RunningAgents.WasFileName)));
         Assert.Equal("", app.Crashes());
     });
 
-    /// <summary>QA, 2026-12-01: once a listed card agent Darg resumed by itself had finished (and was forgotten as a finished
-    /// task, WOR-0183), its row went back to "no longer listed… ↻ Restart" and Restart all took it in, so a finished card
-    /// would be told to carry on. A row whose agent carried on says it finished and offers no Restart, after a reopen too.</summary>
     [AvaloniaFact]
     public async Task A_listed_agent_that_carried_on_and_finished_offers_no_restart()
     {
@@ -145,14 +133,13 @@ public class WasRunningTests
             await MidTurn(app, app.Agents.Find(chatA)!);
             await MidTurn(app, app.Agents.Find(chatB)!);
 
-            // a crash: the card agent is resumed by Darg itself (its card is still In Progress), the chats wait to be restarted
             await app.Reopen();
             var carrying = app.Agents.WasRunning.Single(r => r.Entry.Id == workerId);
             await app.Until(() => carrying.Now == "carrying on now", "the cut-off card agent to carry on");
             Assert.False(carrying.CanRestart);
-            Assert.True(app.Agents.CanRestartAll); // the two chats
+            Assert.True(app.Agents.CanRestartAll);
 
-            turns.Release(); // the resumed turn ends, and the finished task is forgotten (WOR-0183)
+            turns.Release();
             await app.Until(() => app.Agents.Find(workerId) is null, "the finished card agent to be forgotten");
         }
         var row = app.Agents.WasRunning.Single(r => r.Entry.Id == workerId);
@@ -163,7 +150,6 @@ public class WasRunningTests
         await DargApp.Settle(300);
         app.Shot("carried-on-finished");
 
-        // Restart all restarts the two chats and leaves the finished card agent be
         var resumesBefore = app.Prompts().Count(p => p == AgentViewModel.CutOffMessage);
         app.Agents.RestartAllWasRunningCommand.Execute(null);
         Assert.Null(app.Agents.Find(workerId));
@@ -172,7 +158,6 @@ public class WasRunningTests
         await DargApp.Settle(1500);
         Assert.Null(app.Agents.Find(workerId));
 
-        // kept on disk: after another start it still says it finished
         await app.Until(() => app.Agents.Find(chatA) is { RunningHere: false } && app.Agents.Find(chatB) is { RunningHere: false }, "the chats' turns to end");
         await app.Reopen();
         await DargApp.Settle(500);
@@ -192,9 +177,8 @@ public class WasRunningTests
         await app.Until(() => app.Agents.Find(done) is { State: AgentState.Idle, SessionId: not null }, "a short turn to end");
         var running = RunningAgents.For(app.Home);
         running.Flush();
-        Assert.Empty(running.Now()); // a turn that ended leaves nothing running
+        Assert.Empty(running.Now());
 
-        // one still at work when Darg stops: only that one is listed next time
         string busy;
         Environment.SetEnvironmentVariable("FAKE_SECONDS", "60");
         try
@@ -212,15 +196,13 @@ public class WasRunningTests
 
         app.Agents.DismissWasRunningCommand.Execute(null);
         Assert.False(app.Agents.HasWasRunning);
-        Assert.NotNull(app.Agents.Find(busy)); // dismissing leaves the agent as it was
+        Assert.NotNull(app.Agents.Find(busy));
         await app.Reopen();
         await DargApp.Settle(300);
-        Assert.Empty(app.Agents.WasRunning); // dismissed stays dismissed
+        Assert.Empty(app.Agents.WasRunning);
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>WOR-0458: Restart all resumes sessions, each a claude process, so under a cap of 2 it starts two and leaves
-    /// the rest waiting in the line (as Continue all saved does), showing them as waiting to start.</summary>
     [AvaloniaFact]
     public Task Restart_all_stops_at_the_cap_and_leaves_the_rest_waiting() => Slow(async () =>
     {
@@ -250,7 +232,7 @@ public class WasRunningTests
         await app.Until(() => app.ClaudeCalls().Count(c => (string?)c["kind"] == "start") - before >= 2, "the two started agents' processes to be logged");
         await DargApp.Settle(500);
         Assert.Equal(2, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start") - before);
-        Assert.Empty(agents.WasRunning); // each restart was asked for, so none is left listed
+        Assert.Empty(agents.WasRunning);
         Assert.Equal("", app.Crashes());
     });
 }

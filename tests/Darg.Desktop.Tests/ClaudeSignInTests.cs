@@ -2,7 +2,6 @@ using Avalonia.Headless.XUnit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0456: the Terminal section shows whether Claude is signed in, and Sign in runs the browser login with no console.</summary>
 public class ClaudeSignInTests
 {
     [AvaloniaFact]
@@ -24,7 +23,7 @@ public class ClaudeSignInTests
             await app.Until(() => !consoles.CanSignIn && consoles.AuthText.Contains("fake@example.com"), "the account after signing in");
 
             Assert.Contains("Max 5x", consoles.AuthText);
-            Assert.Equal(tabs, consoles.Tabs.Count); // no console was opened for it
+            Assert.Equal(tabs, consoles.Tabs.Count);
             Assert.Equal("in", File.ReadAllText(state).Trim());
         }
         finally { Environment.SetEnvironmentVariable("FAKE_AUTH", null); }

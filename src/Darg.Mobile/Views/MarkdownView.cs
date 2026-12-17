@@ -8,20 +8,14 @@ using Span = Darg.Core.Platform.Span;
 
 namespace Darg.Mobile.Views;
 
-/// <summary>The phone's markdown (AND-0008): Darg.Core.Platform.Markdown's blocks drawn at phone sizes, as the desktop's
-/// MarkdownView draws them but for a finger. A tap on a link raises <see cref="LinkTapped"/> with its target
-/// ("wiki:Name" for [[Name]], else the URL); the page decides where it goes. Pictures are named, not drawn: they
-/// are files on the PC. Colours by the Core theme keys, read from the app's resources as the blocks are built.</summary>
 public sealed class MarkdownView : StackPanel
 {
     public static readonly StyledProperty<string?> MarkdownProperty = AvaloniaProperty.Register<MarkdownView, string?>(nameof(Markdown));
     public string? Markdown { get => GetValue(MarkdownProperty); set => SetValue(MarkdownProperty, value); }
 
-    /// <summary>The base text size; headings and code scale from it. 16 reads at arm's length on a phone.</summary>
     public static readonly StyledProperty<double> BaseSizeProperty = AvaloniaProperty.Register<MarkdownView, double>(nameof(BaseSize), 16);
     public double BaseSize { get => GetValue(BaseSizeProperty); set => SetValue(BaseSizeProperty, value); }
 
-    /// <summary>Text colour for the whole view (a note's dark ink on its paper); unset, the theme's Ink.</summary>
     public static readonly StyledProperty<IBrush?> InkProperty = AvaloniaProperty.Register<MarkdownView, IBrush?>(nameof(Ink));
     public IBrush? Ink { get => GetValue(InkProperty); set => SetValue(InkProperty, value); }
 
@@ -71,7 +65,6 @@ public sealed class MarkdownView : StackPanel
         _ => new Border { Height = 1, Background = Brush("Line"), Margin = new Thickness(0, 4) },
     };
 
-    /// <summary>A row of pictures as named chips: the files are on the PC, and a phone has no business loading them.</summary>
     Control Pictures(MdImages row)
     {
         var panel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
@@ -105,7 +98,6 @@ public sealed class MarkdownView : StackPanel
             {
                 run.Foreground = Brush("Info");
                 run.TextDecorations = TextDecorations.Underline;
-                // the run in a small text block of its own that takes the tap, its target kept in Tag (tests read it there)
                 var link = new TextBlock { Tag = target, FontSize = tb.FontSize };
                 link.Inlines!.Add(run);
                 link.Tapped += (_, e) => { e.Handled = true; LinkTapped?.Invoke(target); };
@@ -117,7 +109,6 @@ public sealed class MarkdownView : StackPanel
         return tb;
     }
 
-    /// <summary>Every link drawn, by target, in reading order: what a tap on each would follow.</summary>
     public IEnumerable<TextBlock> Links() =>
         Descendants(this).OfType<TextBlock>().Where(t => t.Tag is string);
 
@@ -149,7 +140,6 @@ public sealed class MarkdownView : StackPanel
         return grid;
     }
 
-    /// <summary>A table scrolls sideways rather than squeezing its columns to a word each.</summary>
     Control Table(MdTable t)
     {
         var cols = t.Rows.Max(r => r.Count);

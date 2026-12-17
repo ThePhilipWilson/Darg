@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>LEA-0001: the leaving check's report, built from fake repo statuses, rules, agents and .darg state.</summary>
 public sealed class LeavingCheckTests
 {
     const string Repo = "D:/code/Site";
@@ -74,7 +73,7 @@ public sealed class LeavingCheckTests
     {
         var f = Only(Check(RepoWith(Clean("spike", upstream: null), headUnpushed: 3)), LeavingKind.NoUpstream);
         Assert.Equal("Site: branch spike tracks no remote branch, and 3 commits on it are on no remote, so the Mac won't have it.", f.Sentence);
-        Assert.False(f.FixableByPush); // pushing would make it an upstream, which the push step never does
+        Assert.False(f.FixableByPush);
 
         var unknown = Only(Check(RepoWith(Clean("spike", upstream: null), headUnpushed: null)), LeavingKind.NoUpstream);
         Assert.Equal("Site: branch spike tracks no remote branch, so the Mac won't have it.", unknown.Sentence);

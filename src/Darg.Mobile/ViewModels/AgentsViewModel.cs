@@ -6,15 +6,12 @@ using Darg.Core;
 
 namespace Darg.Mobile.ViewModels;
 
-/// <summary>Something the phone polls while it's on screen: its view starts it when shown and stops it when it goes.</summary>
 public interface IPolled
 {
     void StartPolling();
     void StopPolling();
 }
 
-/// <summary>A project's Agents section on the phone (AND-0005): its agents, needs-you first, each with its state and what
-/// it's doing; tapping one opens its transcript. Polls every few seconds while shown.</summary>
 public sealed partial class AgentsListViewModel : ObservableObject, IPolled
 {
     public static TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(3);
@@ -73,9 +70,6 @@ public sealed partial class AgentsListViewModel : ObservableObject, IPolled
     public void StopPolling() => _timer?.Stop();
 }
 
-/// <summary>One agent's transcript on the phone (AND-0005): its state and what it's doing at the top, the conversation
-/// below with long replies folded to a screenful and steps as one line each (tap for the detail), and a box to nudge
-/// it, mid-turn too. Reads only what changed on each poll (<see cref="AgentFeed"/>).</summary>
 public sealed partial class AgentPageViewModel : PageViewModel, IPolled
 {
     public static TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(2);
@@ -95,8 +89,6 @@ public sealed partial class AgentPageViewModel : PageViewModel, IPolled
     [ObservableProperty] bool _needsYou;
     [ObservableProperty] string _status = "";
     [ObservableProperty] bool _bad;
-    /// <summary>Until the first read lands (or fails): the page says it's reading rather than looking like an agent with
-    /// nothing in it, since a long transcript takes seconds to come and draw on a phone.</summary>
     [ObservableProperty] bool _loading = true;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SendCommand))] string _compose = "";
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SendCommand))] bool _sending;
@@ -112,7 +104,6 @@ public sealed partial class AgentPageViewModel : PageViewModel, IPolled
 
     partial void OnWorkingChanged(bool value) => OnPropertyChanged(nameof(SendHint));
 
-    /// <summary>Read what's new. A poll while a read is under way is skipped (the next one catches up).</summary>
     [RelayCommand]
     public Task Refresh() => _reading ?? Read();
 
@@ -129,7 +120,6 @@ public sealed partial class AgentPageViewModel : PageViewModel, IPolled
         try
         {
             var from = await _feed.Refresh();
-            // rows before from are as they were; from there on the feed has new or changed entries
             while (Entries.Count > from) Entries.RemoveAt(Entries.Count - 1);
             for (var i = from; i < _feed.Entries.Count; i++) Entries.Add(new EntryRow(_feed.Entries[i]));
             Working = _feed.Working;
@@ -139,7 +129,6 @@ public sealed partial class AgentPageViewModel : PageViewModel, IPolled
             Status = NeedsYou ? "It's waiting on a question or a permission: answer it on the PC." : "";
         }
         catch (Exception e) when (e is DargClientException or ApiError) { Bad = true; Status = e.Message; }
-        // anything else (an answer in a shape this build doesn't expect) says so rather than leaving the reading line up for good
         catch (Exception e) { Bad = true; Status = $"Couldn't read it: {e.GetType().Name}: {e.Message}"; }
         finally { Loading = false; }
     }
@@ -157,7 +146,6 @@ public sealed partial class AgentPageViewModel : PageViewModel, IPolled
             Compose = "";
             Bad = false;
             Status = "";
-            // a read under way started before the message went: wait it out, then read again so the message shows now
             if (_reading is { } running) await running;
             await Read();
         }
@@ -175,8 +163,6 @@ public sealed partial class AgentPageViewModel : PageViewModel, IPolled
     public void StopPolling() => _timer?.Stop();
 }
 
-/// <summary>A transcript entry as the phone shows it: what's said in full up to a screenful (Show more for the rest),
-/// a step as one line with its result or diff a tap away.</summary>
 public sealed partial class EntryRow : ObservableObject
 {
     public TranscriptEntry Entry { get; }
@@ -203,21 +189,16 @@ public sealed partial class EntryRow : ObservableObject
     public bool IsAsk => Entry.Kind is "permission" or "question";
     public bool IsBad => Entry.Error;
 
-    /// <summary>A step's line; an ask's heading.</summary>
     public string Line => IsStep ? Entry.StepLine
         : Entry.Kind == "permission" ? $"{(Entry.Pending ? "Asks to use" : "Asked to use")} {Entry.Tool}{(Entry.Result is { } r ? $" · {r}" : "")}"
         : Entry.Pending ? "Asks you" : "Asked you";
 
-    /// <summary>Lines left out of <see cref="Text"/> while folded.</summary>
     public int Hidden { get; }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Text), nameof(MoreLabel), nameof(ShowText))] bool _expanded;
 
-    /// <summary>The entry's text, folded to a screenful until opened; a step's result or diff.</summary>
     public string Text => Expanded || Hidden == 0 ? _detail : TranscriptEntry.FoldText(_detail).Shown;
-    /// <summary>The text below the line: not for what Philip sent (its bubble shows it), a step's only once opened.</summary>
     public bool ShowText => _detail.Length > 0 && !IsUser && (!IsStep || Expanded);
-    /// <summary>Show more / less under a long text (a step opens by tapping its line instead).</summary>
     public bool ShowMore => CanExpand && !IsStep;
     public bool CanExpand => IsStep ? _detail.Length > 0 : Hidden > 0;
     public string MoreLabel => IsStep ? (Expanded ? "Hide" : "Show") : Expanded ? "Show less" : $"Show {Hidden} more line{(Hidden == 1 ? "" : "s")}";

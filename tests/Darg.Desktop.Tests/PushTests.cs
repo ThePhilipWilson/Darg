@@ -5,9 +5,6 @@ using Darg.Core.Tests;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0006: a decision raised on the desktop goes to the phone with its options as buttons, and a tap on one
-/// answers the card as picking it on the panel does. ntfy is played by <see cref="FakeNtfy"/>; the tap by a message on
-/// the reply topic, which is what the phone's button posts.</summary>
 public class PushTests
 {
     static void PushTo(DargApp app, FakeNtfy ntfy)
@@ -37,11 +34,10 @@ public class PushTests
         Assert.Equal(["Yes ★", "Not yet"], buttons.Select(b => (string?)b!["label"]));
         Assert.Equal($"{ntfy.Url}/darg-test-reply", (string?)buttons[0]!["url"]);
 
-        ntfy.Reply((string)buttons[0]!["body"]!); // tapping Yes on the lock screen
+        ntfy.Reply((string)buttons[0]!["body"]!);
         await app.Until(() => app.Read(card.Id).Status == "Done", "the card answered Yes and moved to Done");
         Assert.Contains("**Answer:** Yes", File.ReadAllText(Path.Combine(app.BoardFolder, "items", card.File)));
         Assert.Contains("you picked Yes on the phone", app.Main.PushLast);
-        // a second tap of the same button (or ntfy replaying it) does nothing more
         ntfy.Reply((string)buttons[0]!["body"]!);
         await DargApp.Settle(300);
         Assert.Equal("Done", app.Read(card.Id).Status);
@@ -64,7 +60,7 @@ public class PushTests
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Yes" });
         await app.Until(() => ntfy.DeletedSnapshot().Contains($"darg-test/proj-{card.Id.ToLowerInvariant()}"), "the phone's notification deleted");
-        ntfy.Reply(notYet); // a stale tap after it was answered here
+        ntfy.Reply(notYet);
         await DargApp.Settle(300);
         Assert.Equal("Done", app.Read(card.Id).Status);
     }

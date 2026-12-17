@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>HOM-0001: a project's plugins, read from their folders, and their commands run for their pages.</summary>
 public class PluginsTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-plugins-" + Guid.NewGuid().ToString("N"));
@@ -59,7 +58,7 @@ public class PluginsTests : IDisposable
         var folder = Plugin("echo", """{"name": "Echo", "command": "cmd /c run.cmd"}""");
         File.WriteAllText(Path.Combine(folder, "run.cmd"),
             "@echo off\r\nif \"%1\"==\"wait\" (echo waiting & waitfor /t 30 %2 >nul 2>&1 & exit /b 0)\r\necho first %1\r\necho second %2\r\necho oops 1>&2\r\nexit /b 3\r\n");
-        var runner = new PluginRunner(new Darg.Core.Platform.Adapters.SystemProcessStarter()); // the one end-to-end run on real processes
+        var runner = new PluginRunner(new Darg.Core.Platform.Adapters.SystemProcessStarter());
         var plugin = PluginStore.Load(folder);
 
         var job = runner.Start(plugin, ["a", "b c"]);
@@ -73,8 +72,6 @@ public class PluginsTests : IDisposable
         Assert.Contains("oops", errors);
         Assert.Equal(["second \"b c\""], job.Read(1).Lines);
 
-        // WOR-0380: a signal name of this run's own. waitfor on a name another process already waits on
-        // (this test in a second suite beside this one) fails at once, so the run ended before Stop.
         var slow = runner.Start(plugin, ["wait", "darg" + Guid.NewGuid().ToString("N")]);
         await Until(() => slow.Read(0).Lines.Count > 0);
         Assert.False(slow.Done, $"the waiting run ended by itself, exit {slow.Read(0).Exit}");

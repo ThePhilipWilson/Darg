@@ -5,10 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The Leaving check panel (LEA-0005, docs/design/leaving-check.md): every project's findings as sentences, the
-/// project on screen first, each with what can be done about it; ⇡ Push runs the push step on what the commit rules let
-/// Darg push and says what went (the pushed-just-now note); Check again reads it all again. Opening it only reads: nothing
-/// is pushed until Push is pressed. The check itself is <see cref="MainViewModel.RunLeaving"/>, as the API's.</summary>
 public partial class LeavingCheckViewModel : ObservableObject
 {
     readonly MainViewModel _main;
@@ -20,41 +16,32 @@ public partial class LeavingCheckViewModel : ObservableObject
     }
     readonly TimeProvider _clock;
 
-    /// <summary>A box per project with something left, in the check's order.</summary>
     public ObservableCollection<LeavingProjectGroup> Groups { get; } = [];
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Title)), NotifyCanExecuteChangedFor(nameof(CheckAgainCommand), nameof(PushCommand))]
     public partial bool Busy { get; set; }
 
-    /// <summary>What it is doing, or what the last run found, in a line.</summary>
     [ObservableProperty] public partial string Status { get; set; } = "";
 
-    /// <summary>What the last push sent, and when ("Pushed just now (10:42): Site main → origin/main, 1 commit."); empty before one.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPushed))] public partial string PushedNote { get; set; } = "";
     public bool HasPushed => PushedNote.Length > 0;
 
-    /// <summary>A push that pushed nothing and failed, in a line (its findings say which).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPushProblem))] public partial string PushProblem { get; set; } = "";
     public bool HasPushProblem => PushProblem.Length > 0;
 
-    /// <summary>The last run found nothing left anywhere.</summary>
     [ObservableProperty] public partial bool Clean { get; set; }
 
-    /// <summary>How many findings a push may fix.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PushLabel)), NotifyCanExecuteChangedFor(nameof(PushCommand))]
     public partial int Fixable { get; set; }
 
-    /// <summary>Projects with nothing left, named in a line under the boxes.</summary>
     [ObservableProperty] public partial string CleanProjects { get; set; } = "";
 
     public string Title => Busy ? "Leaving check · checking…" : "Leaving check";
     public string PushLabel => Fixable > 0 ? $"⇡ Push what Darg may ({Fixable})" : "⇡ Push what Darg may";
 
-    /// <summary>Reads every project again, pushing nothing.</summary>
     [RelayCommand(CanExecute = nameof(Idle))]
     public Task CheckAgain() => Run(push: false);
 
-    /// <summary>The push step on every project: only repos whose commit rule is push, never forced.</summary>
     [RelayCommand(CanExecute = nameof(CanPush))]
     public Task Push() => Run(push: true);
 
@@ -118,7 +105,6 @@ public partial class LeavingCheckViewModel : ObservableObject
     internal static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
 }
 
-/// <summary>One project's box in the panel: its name and its findings.</summary>
 public sealed class LeavingProjectGroup(string name, List<LeavingRowViewModel> rows)
 {
     public string Name { get; } = name;
@@ -126,8 +112,6 @@ public sealed class LeavingProjectGroup(string name, List<LeavingRowViewModel> r
     public string Heading => $"{Name} · {LeavingCheckViewModel.Count(Rows.Count, "thing")} left";
 }
 
-/// <summary>One finding: a line saying what it is (its kind, repo and branch, or the agent), the check's sentence, what can
-/// be done about it, and a button to go there (the repo's code, or the agent).</summary>
 public partial class LeavingRowViewModel : ObservableObject
 {
     readonly MainViewModel _main;
@@ -156,7 +140,6 @@ public partial class LeavingRowViewModel : ObservableObject
     readonly Action? _go;
 
     public LeavingFinding Finding { get; }
-    /// <summary>What the row is about, as a stranger would tell rows apart: "Commits not pushed · Site · main".</summary>
     public string What { get; }
     public string Sentence => Finding.Sentence;
     public string Remedy { get; }
@@ -203,7 +186,6 @@ public partial class LeavingRowViewModel : ObservableObject
         _ => kind.ToString(),
     };
 
-    /// <summary>What can be done about it, in a line.</summary>
     public static string RemedyFor(LeavingFinding f) => f.Kind switch
     {
         LeavingKind.Unpushed or LeavingKind.CardBranch when f.FixableByPush => "⇡ Push sends it: the commit rule here is push.",

@@ -16,13 +16,13 @@ public class ModelProfilesTests
         Assert.All(set.Profiles, p => Assert.NotEmpty(p.UseFor));
         Assert.True(set.AskHaiku);
         Assert.Null(set.Otherwise);
-        Assert.Equal(3, set.Rules.Count); // the prose lines in Rules aren't taken for rules
+        Assert.Equal(3, set.Rules.Count);
     }
 
-    [Fact] // WOR-0236: a profile can start its agents without the person's hooks; every other keeps them
+    [Fact]
     public void HooksOffIsReadPerProfile()
     {
-        Assert.All(Starter.Profiles, p => Assert.True(p.Hooks)); // the starter's Hooks line is prose, above the profiles
+        Assert.All(Starter.Profiles, p => Assert.True(p.Hooks));
         var set = ModelProfiles.Parse("""
             ## Fast
             Model: sonnet
@@ -60,7 +60,7 @@ public class ModelProfilesTests
             - kind: fettle -> Missing
             - project: work -> Deep
             """);
-        Assert.Equal(4, set.Rules.Count); // the rule naming a missing profile is dropped
+        Assert.Equal(4, set.Rules.Count);
         Assert.Equal("Deep", ModelProfiles.ByRule(set, new AgentJob(JobKinds.Card, "x", "Bug", ["deep"]))?.Profile.Name);
         Assert.Equal("Quick", ModelProfiles.ByRule(set, new AgentJob(JobKinds.Card, "x", "BUG", []))?.Profile.Name);
         Assert.Equal("Quick", ModelProfiles.ByRule(set, new AgentJob(JobKinds.Flow, "x", Role: "qa"))?.Profile.Name);
@@ -95,7 +95,7 @@ public class ModelProfilesTests
     }
 
     [Theory]
-    [InlineData("Quickly done, I think Standard or Deep")] // two names: no pick
+    [InlineData("Quickly done, I think Standard or Deep")]
     [InlineData("I can't tell")]
     [InlineData("")]
     public void RefusesAnUnclearReply(string reply) => Assert.Null(ModelProfiles.ReadReply(Starter, reply));
@@ -110,7 +110,7 @@ public class ModelProfilesTests
         Assert.Null(await ModelProfiles.Pick(set with { Otherwise = null }, new AgentJob(JobKinds.Chat, "hi")));
     }
 
-    [Fact] // WOR-0302: a flow stage never waits on a Haiku pick; a rule still wins, else Otherwise
+    [Fact]
     public async Task FlowStageIsNotPickedByHaiku()
     {
         var set = ModelProfiles.Parse("Otherwise: B\n## A\nModel: haiku\n## B\nModel: opus\n## Rules\n- role: QA -> A\n");
@@ -126,7 +126,7 @@ public class ModelProfilesTests
         Assert.True(ModelProfiles.AsksHaiku(set, new AgentJob(JobKinds.Card, "build the thing")));
     }
 
-    [Fact] // WOR-0233: whether Haiku is asked is known before its pick, and the hooks an agent starts with meanwhile
+    [Fact]
     public async Task StartPickSaysFirstWhetherHaikuIsAsked()
     {
         var set = ModelProfiles.Parse("Otherwise: B\n## A\nModel: haiku\nHooks: off\n## B\nModel: opus\n## Rules\n- kind: fettle -> A\n");
@@ -139,7 +139,6 @@ public class ModelProfilesTests
         Assert.False(ModelProfiles.AsksHaiku(set with { AskHaiku = false }, new AgentJob(JobKinds.Chat, "hi")));
         var allOff = ModelProfiles.Parse("## A\nModel: haiku\nHooks: off\n## B\nModel: opus\nHooks: off\n");
         Assert.True(ModelProfiles.AsksHaiku(allOff, new AgentJob(JobKinds.Chat, "hi")));
-        // a queue's profile (WOR-0246) is the pick at once; one that's gone leaves Haiku to pick
         Assert.False(ModelProfiles.AsksHaiku(set, new AgentJob(JobKinds.Chat, "hi", Profile: "B")));
         Assert.True(ModelProfiles.AsksHaiku(set, new AgentJob(JobKinds.Chat, "hi", Profile: "Gone")));
         var named = ModelProfiles.StartPick(new AgentJob(JobKinds.Chat, "hi", Profile: "B"), () => set);
@@ -147,11 +146,11 @@ public class ModelProfilesTests
         Assert.Equal("B", (await named.Result)?.Profile.Name);
 
         var failing = ModelProfiles.StartPick(new AgentJob(JobKinds.Chat, "hi"), () => throw new IOException("unreadable"));
-        Assert.Null(await failing.Waiting); // settled even when the read fails, so nothing waits on it for ever
+        Assert.Null(await failing.Waiting);
         await Assert.ThrowsAsync<IOException>(() => failing.Result);
     }
 
-    [Fact] // WOR-0321: a kept Haiku reply is the pick at once, keyed on profiles.md's text and the whole question
+    [Fact]
     public async Task KeptPickIsReusedUntilTheTextOrProfilesChange()
     {
         var set = ModelProfiles.Parse("## A\nModel: haiku\n## B\nModel: opus\n");
@@ -161,13 +160,12 @@ public class ModelProfilesTests
         ModelProfiles.PickCache.Put(set, ModelProfiles.AskPrompt(set, job), "B | big job");
 
         var picking = ModelProfiles.StartPick(job, () => set);
-        Assert.Null(await picking.Waiting); // nothing to wait for: the session starts on the kept pick
+        Assert.Null(await picking.Waiting);
         var pick = await picking.Result;
         Assert.Equal("B", pick?.Profile.Name);
         Assert.Contains("big job", pick!.Why);
         Assert.Contains("picked before", pick.Why);
 
-        // another purpose, other words, or an edited profiles.md is another question
         Assert.False(ModelProfiles.PickCache.Has(set, ModelProfiles.AskPrompt(set, job with { Purpose = AgentPurposes.Qa })));
         Assert.False(ModelProfiles.PickCache.Has(set, ModelProfiles.AskPrompt(set, job with { Text = job.Text + "!" })));
         var edited = ModelProfiles.Parse("## A\nModel: haiku\n## B\nModel: opus\n# edited\n");
@@ -182,7 +180,7 @@ public class ModelProfilesTests
         var set = ModelProfiles.Parse("## A\nModel: haiku\n## B\nModel: opus\n" + Guid.NewGuid());
         for (var i = 0; i <= ModelProfiles.PickCache.Limit + 5; i++) ModelProfiles.PickCache.Put(set, "q" + i, "A");
         Assert.True(ModelProfiles.PickCache.Count <= ModelProfiles.PickCache.Limit);
-        Assert.NotNull(ModelProfiles.PickCache.Get(set, "q" + (ModelProfiles.PickCache.Limit + 5))); // the newest stays
+        Assert.NotNull(ModelProfiles.PickCache.Get(set, "q" + (ModelProfiles.PickCache.Limit + 5)));
     }
 
     [Fact]
@@ -208,26 +206,26 @@ public class ModelProfilesTests
         Assert.EndsWith("Fix the typo in the header", p);
     }
 
-    [Fact] // WOR-0263: Haiku is told the bar for the dearest profile, and that several files, tests or a bug don't reach it
+    [Fact]
     public void AskPromptSaysWhatTheDearestIsFor()
     {
         var p = ModelProfiles.AskPrompt(Starter, new AgentJob(JobKinds.Card, "Fix the sync", "Bug"));
         Assert.Contains(ModelProfiles.HowToPick, p);
         Assert.Contains("cheapest first", p);
-        Assert.DoesNotContain("What the agent does", p); // a work agent's task is the card's words
+        Assert.DoesNotContain("What the agent does", p);
     }
 
-    [Fact] // WOR-0263: profiles go cheapest first whatever order the file has them in; a default-model one keeps its place
+    [Fact]
     public void ProfilesAreListedCheapestFirst()
     {
         var set = ModelProfiles.Parse("## Big\nModel: opus\n## Mine\n## Small\nModel: haiku\n## Mid\nModel: sonnet\n");
         Assert.Equal(["Small", "Mine", "Mid", "Big"], ModelProfiles.ByCost(set.Profiles).Select(p => p.Name));
         var p = ModelProfiles.AskPrompt(set, new AgentJob(JobKinds.Chat, "x"));
         Assert.True(p.IndexOf("- Small") < p.IndexOf("- Mid") && p.IndexOf("- Mid") < p.IndexOf("- Big"));
-        Assert.Contains("Small | a one-line fix", p); // the example names the cheapest
+        Assert.Contains("Small | a one-line fix", p);
     }
 
-    [Theory] // WOR-0263: a card's QA, rework and Improve agents read the card's words too; Haiku is told their smaller job
+    [Theory]
     [InlineData(AgentPurposes.Qa, "checks work another agent has already done")]
     [InlineData(AgentPurposes.Rework, "fixes what a check found wrong")]
     [InlineData(AgentPurposes.Improve, "it writes no code")]
@@ -238,7 +236,7 @@ public class ModelProfilesTests
         Assert.Contains(says, p);
     }
 
-    [Fact] // WOR-0263: a rule can pick by what a card's agent does
+    [Fact]
     public void RulesMatchPurpose()
     {
         var set = ModelProfiles.Parse("## Quick\nModel: haiku\n## Deep\nModel: opus\n## Rules\n- purpose: qa -> Quick\n");
@@ -247,8 +245,6 @@ public class ModelProfilesTests
         Assert.Equal("rule purpose: qa", ModelProfiles.ByRule(set, new AgentJob(JobKinds.Card, "x", Purpose: "qa"))?.Why);
     }
 
-    /// <summary>Real Haiku calls (DARG_LIVE=1), WOR-0263: ordinary cards (features and bug fixes across a few files, with
-    /// tests: each picked Deep by the old prompt) mostly get a cheaper profile than Deep, and a QA run never gets Deep.</summary>
     [Fact]
     public async Task A_live_pick_keeps_ordinary_cards_off_the_dearest()
     {
@@ -259,7 +255,6 @@ public class ModelProfilesTests
             ModelProfiles.Pick(Starter, new AgentJob(JobKinds.Card, c.Text, c.Type, Purpose: AgentPurposes.Qa), TimeSpan.FromSeconds(120))));
         string Said(ProfilePick?[] ps) => string.Join("; ", ps.Select(p => p is null ? "none" : $"{p.Profile.Name} ({p.Why})"));
         Console.WriteLine($"work: {Said(picks)}\nqa: {Said(qa)}");
-        // measured 2026-12-01 on these cards: the old prompt picked Deep for all six
         Assert.True(picks.Count(p => p?.Profile.Name == "Deep") <= 1, $"ordinary cards went to Deep: {Said(picks)}");
         Assert.True(qa.All(p => p?.Profile.Name != "Deep"), $"a QA run went to Deep: {Said(qa)}");
     }

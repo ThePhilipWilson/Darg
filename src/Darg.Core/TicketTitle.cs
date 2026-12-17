@@ -2,13 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-/// <summary>A title for a card made from a post-it, written by Claude Haiku after the card exists (WOR-0082).
-/// The card is made at once with <see cref="NoteStore.TicketText"/>'s title, which loses no words; Haiku then
-/// retitles it in the background, about ten seconds later. Tiny local models were tried first and failed:
-/// qwen3:1.7b titled a quarter of the wall "bug", mistral 7B invented things the note never said.</summary>
 public static class TicketTitle
 {
-    /// <summary>At most this many Haiku calls at once, so making twenty tickets doesn't start twenty processes.</summary>
     static readonly SemaphoreSlim Slots = new(3);
 
     public static string Prompt(string note)
@@ -22,11 +17,6 @@ public static class TicketTitle
 
     static readonly Regex Word = new(@"[\p{L}\p{N}']+");
 
-    /// <summary>A model's reply as a title, or null when it isn't one. What comes back wrong from a model asked for
-    /// a title, and is refused here: wrapped (quotes, backticks, a code fence, "Title:", bold, a heading, a full
-    /// stop: stripped); talk around it (a second line, "Here's a title"); too long or too short; and words the
-    /// note never said (an invented feature, an echo of the instructions), caught by needing more than half of
-    /// the title's longer words to start as one of the note's words do.</summary>
     public static string? Clean(string reply, string note)
     {
         var lines = reply.Replace("\r\n", "\n").Split('\n')
@@ -43,8 +33,6 @@ public static class TicketTitle
         return t;
     }
 
-    /// <summary>Haiku's title for a note, or null when Claude isn't there, is slow, or replies with something
-    /// <see cref="Clean"/> refuses. Never throws.</summary>
     public static async Task<string?> Suggest(string note, TimeSpan? timeout = null, IAgentLauncher? launcher = null)
     {
         await Slots.WaitAsync();
@@ -56,10 +44,6 @@ public static class TicketTitle
         finally { Slots.Release(); }
     }
 
-    /// <summary>Give a card made from a note Haiku's title, if the card still has the title it was made with
-    /// (someone renaming it meanwhile wins). A title that wasn't cut ("…") was the note's own words, so it goes
-    /// to the top of the description to keep them on the card. The card as saved, or null if left alone.
-    /// Never throws.</summary>
     public static async Task<Card?> Retitle(IFileStore files, string boardFolder, string cardId, string madeAs, string note, Func<string, Task<string?>>? suggest = null, IAgentLauncher? launcher = null)
     {
         try

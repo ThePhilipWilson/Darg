@@ -4,9 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The phone's Needs you screen (AND-0010): <c>needs-you</c> lists what waits on Philip in every project (agents'
-/// questions and permission asks, cards in For Human Attention with their decisions) and <c>answer</c> answers an agent's
-/// ask as its buttons in the transcript do. A decision is answered with <c>decide</c>, as before.</summary>
 public partial class MainViewModel
 {
     void RegisterNeedsYouApi(DargApi api)
@@ -23,7 +20,6 @@ public partial class MainViewModel
 
     async Task<string> NeedsYouApi(ApiArgs a)
     {
-        // asks are read on the UI thread, where transcripts change; card files off it, as the phone polls this
         var (asks, boards) = await Ui.InvokeAsync(() =>
         {
             var projects = a.Get("project") is null ? Projects.ToList() : [FindProject(a)];
@@ -31,7 +27,7 @@ public partial class MainViewModel
             foreach (var p in projects)
                 foreach (var agent in p.Agents?.Agents ?? [])
                 {
-                    if (!agent.Open) continue; // a saved agent's old ask has no session to answer it
+                    if (!agent.Open) continue;
                     var items = agent.Items.ToList();
                     for (var i = 0; i < items.Count; i++)
                         if (AskOf(p, agent, items[i], i) is { } ask) found.Add(ask);
@@ -40,7 +36,6 @@ public partial class MainViewModel
         });
         var read = await Task.Run(() => boards.Select(b => (b.Id, b.Name, Cards: CardIndex.Read(Files, b.Boards))).ToList());
         var decisions = await Task.Run(() => read.SelectMany(b => Decisions(b.Id, b.Name, b.Cards)).ToList());
-        // AGE-0006: a decision whose answer would go to an agent running on another machine says so (decide refuses it)
         decisions = await Ui.InvokeAsync(() => decisions.Select(d =>
             Projects.FirstOrDefault(p => p.Config.Id == d.Project)?.Agents?.AskerOf(d.Card!, CardDecision.AgentOf(d.AskedBy))?.RunningMark is { } on
                 ? d with { RunningOn = on } : d).ToList());
@@ -61,8 +56,6 @@ public partial class MainViewModel
         _ => null,
     };
 
-    /// <summary>A project's cards in For Human Attention, each with its open decision, or the board's fallback (Approve or
-    /// Send back) for one that has none, as the card panel shows it.</summary>
     static IEnumerable<NeedsYouItem> Decisions(string project, string name, IReadOnlyList<BoardCard> cards)
     {
         foreach (var c in cards.Where(c => c.InAttention).DistinctBy(c => c.Card.Id))
@@ -92,8 +85,6 @@ public partial class MainViewModel
         return Json(new JsonObject { ["id"] = agent.Id, ["name"] = agent.Name, ["state"] = agent.StateText, ["answered"] = $"Answered \"{agent.Name}\"." });
     }
 
-    /// <summary>Answers a question (<c>answers</c>: question text to label) or a permission ask (<c>allow</c>), as their
-    /// buttons do: Fettle's chats from the phone and project agents both come here.</summary>
     static void AnswerPending(TranscriptItem waiting, ApiArgs a)
     {
         switch (waiting)
@@ -103,9 +94,8 @@ public partial class MainViewModel
                 try { given = a.Get("answers") is { } json ? JsonNode.Parse(json) as JsonObject : null; }
                 catch (System.Text.Json.JsonException) { given = null; }
                 if (given is null || given.Count == 0) throw new ApiError("Missing \"answers\": each question's text to the label picked.");
-                // every answer found before any is given: a part-answered ask would send what it has at the last pick
                 var picks = q.Questions.Select(g => (g.Question, Answer: (string?)given[g.Question]
-                                 ?? (q.Questions.Count == 1 && given.Count == 1 ? (string?)given.First().Value : null) // one question: its text needn't match exactly
+                                 ?? (q.Questions.Count == 1 && given.Count == 1 ? (string?)given.First().Value : null)
                                  ?? throw new ApiError($"No answer for \"{g.Question}\"."))).ToList();
                 foreach (var (question, answer) in picks) q.Pick(question, answer);
                 break;

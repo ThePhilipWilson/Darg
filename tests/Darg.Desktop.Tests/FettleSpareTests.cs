@@ -6,9 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0235: a new Fettle chat's first reply waited on Claude Code starting up. Darg keeps one Fettle session
-/// started and idle, as the next chat would start it, hands it to the next new chat and starts another; one whose
-/// MCP ticks or briefing changed is replaced, never used. The sandbox has spares off; these tests turn them on.</summary>
 public class FettleSpareTests
 {
     static List<JsonObject> Starts(DargApp app) => app.ClaudeCalls().Where(c => (string?)c["kind"] == "start").ToList();
@@ -19,7 +16,6 @@ public class FettleSpareTests
         catch (ArgumentException) { return false; }
     }
 
-    /// <summary>Spares on, at once, for the test; off again after it (the sandbox's way).</summary>
     static async Task WithSpares(Func<Task> test)
     {
         MascotViewModel.SpareAfter = TimeSpan.Zero;
@@ -36,14 +32,13 @@ public class FettleSpareTests
         await app.Until(() => fettle.Spare is not null && Starts(app).Count == 1, "a spare Fettle session to start");
         var spare = Starts(app)[0];
         await DargApp.Settle();
-        Assert.Empty(app.Prompts()); // nothing is sent to a spare: it costs no model call
+        Assert.Empty(app.Prompts());
 
         fettle.Compose = "what's on the board?";
         fettle.SendCommand.Execute(null);
         var chat = fettle.Agent!;
         await app.Until(() => app.Prompts().Any(p => p.Contains("what's on the board?")), "the message to reach claude");
 
-        // one process start for the chat, not two: the message went to the spare's process
         var message = app.ClaudeCalls().First(c => (string?)c["kind"] == "message");
         Assert.Equal(Pid(spare), Pid(message));
         var calls = app.ClaudeCalls();
@@ -51,12 +46,10 @@ public class FettleSpareTests
 
         await app.Until(() => chat.State == AgentState.Idle, "Fettle's turn to end");
         Assert.Contains("--append-system-prompt-file", spare["args"]!.AsArray().Select(a => (string)a!));
-        // and another starts for the chat after, while the first runs on as the chat's
         await app.Until(() => Starts(app).Count == 2 && fettle.Spare is not null, "the next spare to start");
         Assert.NotEqual(Pid(spare), Pid(Starts(app)[1]));
         Assert.True(Alive(Pid(spare)), "the chat's session (the old spare) runs on");
 
-        // agents.log: the chat's first turn has no process start of its own, so its start-up reads as none
         await AgentTimings.Writer.Flush();
         var lines = File.ReadAllLines(Path.Combine(app.Home, "agents.log")).Where(l => l.Contains($" {chat.Id} +")).ToList();
         Assert.Contains(lines, l => l.Contains(" · took spare session spare-"));
@@ -66,7 +59,7 @@ public class FettleSpareTests
         Assert.Equal("", app.Crashes());
     });
 
-    [AvaloniaFact] // WOR-0236: a Fettle profile with Hooks: off has its spare started without hooks too, so a chat still takes it
+    [AvaloniaFact]
     public Task A_spare_on_a_hooks_off_profile_starts_without_hooks_and_is_taken() => WithSpares(async () =>
     {
         using var app = DargApp.Make();
@@ -91,12 +84,12 @@ public class FettleSpareTests
         fettle.Compose = "what's on the board?";
         fettle.SendCommand.Execute(null);
         await app.Until(() => app.Prompts().Any(p => p.Contains("what's on the board?")), "the message to reach claude");
-        Assert.Equal(Pid(spare), Pid(app.ClaudeCalls().First(c => (string?)c["kind"] == "message"))); // taken, not replaced
+        Assert.Equal(Pid(spare), Pid(app.ClaudeCalls().First(c => (string?)c["kind"] == "message")));
         Assert.True(fettle.Agent!.NoHooks);
         Assert.Equal("", app.Crashes());
     });
 
-    [AvaloniaFact] // WOR-0467: a Fettle profile with MCP: none has its spare started without servers too, so a chat still takes it
+    [AvaloniaFact]
     public Task A_spare_on_an_mcp_none_profile_starts_without_servers_and_is_taken() => WithSpares(async () =>
     {
         using var app = DargApp.Make();
@@ -118,12 +111,12 @@ public class FettleSpareTests
         var spare = Starts(app)[0];
         var args = spare["args"]!.AsArray().Select(a => (string)a!).ToList();
         Assert.Contains("--strict-mcp-config", args);
-        Assert.DoesNotContain("--mcp-config", args); // repo-tool is ticked by default, the profile says none
+        Assert.DoesNotContain("--mcp-config", args);
 
         fettle.Compose = "what's on the board?";
         fettle.SendCommand.Execute(null);
         await app.Until(() => app.Prompts().Any(p => p.Contains("what's on the board?")), "the message to reach claude");
-        Assert.Equal(Pid(spare), Pid(app.ClaudeCalls().First(c => (string?)c["kind"] == "message"))); // taken, not replaced
+        Assert.Equal(Pid(spare), Pid(app.ClaudeCalls().First(c => (string?)c["kind"] == "message")));
         Assert.True(fettle.Agent!.NoMcp);
         Assert.Equal("", app.Crashes());
     });
@@ -136,9 +129,8 @@ public class FettleSpareTests
         var fettle = app.Main.Mascot;
         await app.Until(() => fettle.Spare is not null && Starts(app).Count == 1, "a spare Fettle session to start");
         var spare = Starts(app)[0];
-        Assert.Contains("--mcp-config", spare["args"]!.AsArray().Select(a => (string)a!)); // repo-tool, ticked by default
+        Assert.Contains("--mcp-config", spare["args"]!.AsArray().Select(a => (string)a!));
 
-        // repo-tool unticked on the Context page, which only writes instance.json: the spare was started with it
         var config = InstanceConfig.Load(folder: app.Home);
         config.Projects[0].Mcp = new McpChoice { Off = ["repo-tool"] };
         config.Save(folder: app.Home);
@@ -149,9 +141,8 @@ public class FettleSpareTests
         var message = app.ClaudeCalls().First(c => (string?)c["kind"] == "message");
         Assert.NotEqual(Pid(spare), Pid(message));
         var chatStart = Starts(app).Single(s => Pid(s) == Pid(message));
-        Assert.DoesNotContain("--mcp-config", chatStart["args"]!.AsArray().Select(a => (string)a!)); // nothing ticked now
+        Assert.DoesNotContain("--mcp-config", chatStart["args"]!.AsArray().Select(a => (string)a!));
         await app.Until(() => !Alive(Pid(spare)), "the stale spare to end");
-        // its replacement is started as a chat now would be
         await app.Until(() => fettle.Spare is not null && Starts(app).Count == 3, "a fresh spare");
         Assert.DoesNotContain("--mcp-config", Starts(app)[2]["args"]!.AsArray().Select(a => (string)a!));
     });
@@ -165,7 +156,6 @@ public class FettleSpareTests
         await app.Until(() => fettle.Spare is not null && Starts(app).Count == 1, "a spare Fettle session to start");
         var first = Pid(Starts(app)[0]);
 
-        // a project added in Setup: the briefing lists it, so the spare started before is stale
         var config = InstanceConfig.Load(folder: app.Home);
         var extra = Directory.CreateDirectory(Path.Combine(app.Folder, "other")).FullName;
         fettle.Projects = [.. config.Projects, new ProjectConfig { Id = "other", Name = "Other Thing", Repos = [extra] }];

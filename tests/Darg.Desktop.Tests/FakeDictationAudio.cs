@@ -2,8 +2,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>An <see cref="IDictationAudio"/> with no microphone (WOR-0507): hands dictation the <see cref="Source"/> a test
-/// set, after <see cref="OpenDelay"/> (which stands in for a slow model load: the mic opens after it).</summary>
 public sealed class FakeDictationAudio : IDictationAudio
 {
     public bool Available { get; set; }

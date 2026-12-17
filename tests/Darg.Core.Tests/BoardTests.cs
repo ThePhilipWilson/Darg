@@ -4,7 +4,6 @@ namespace Darg.Core.Tests;
 
 public sealed class BoardTests
 {
-    // The board gets a folder of its own: %TEMP% holds other tests' boards, and Create numbers past them all.
     readonly MemoryFileStore _files = new();
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-mem-board");
     readonly string _dir;
@@ -50,7 +49,6 @@ public sealed class BoardTests
         Assert.DoesNotContain("\n\n\n", text.Replace("\r\n", "\n"));
     }
 
-    /// <summary>WOR-0253: a flow that passes moves its card to the done column, with a Done date, as an agent is told to.</summary>
     [Fact]
     public void Move_to_done_goes_to_the_last_column_with_a_Done_date()
     {
@@ -77,9 +75,9 @@ public sealed class BoardTests
         BoardStore.Delete(_files, _dir, "T-0002");
         var b = BoardStore.Load(_files, _dir);
         Assert.DoesNotContain(b.AllCards, c => c.Id == "T-0002");
-        Assert.Equal(["T-0001"], b.Lists[Board.Backlog].Select(c => c.Id)); // the order's stale id names no card
+        Assert.Equal(["T-0001"], b.Lists[Board.Backlog].Select(c => c.Id));
         Assert.True(_files.Exists(Path.Combine(_dir, ".deleted", "T-0002 - Second.md")));
-        Assert.Equal(json, _files.ReadAllBytes(Path.Combine(_dir, "board.json"))); // MER-0003: a delete writes only the card
+        Assert.Equal(json, _files.ReadAllBytes(Path.Combine(_dir, "board.json")));
     }
 
     [Fact]

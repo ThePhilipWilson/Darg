@@ -23,7 +23,6 @@ public sealed class BulkStartTests
     [Fact]
     public void ToDoCountsAsWaitingToo()
     {
-        // Work on moves a card out of the first column as it does out of the backlog
         Assert.Equal(["c1", "c2"], BulkStart.WorkLists(Default));
         Assert.Equal(BulkStart.Kind.Work, BulkStart.For("c1", Default));
     }
@@ -31,7 +30,6 @@ public sealed class BulkStartTests
     [Fact]
     public void InProgressWorkAllTakesTheBacklogAndToDoDoesNot()
     {
-        // WOR-0218: a board whose first column is In Progress counted nothing, the backlog being Improve All's
         Assert.Equal(["c2", Board.Backlog], BulkStart.Sources("c2", Philips));
         Assert.Equal(["c1", "c2", Board.Backlog], BulkStart.Sources("c2", Default));
         Assert.Equal(["c1", "c2"], BulkStart.Sources("c1", Default));
@@ -80,13 +78,11 @@ public sealed class BulkStartTests
     [Fact]
     public void QaRunAllLeavesOutACardWhoseAgentIsStillAtIt()
     {
-        // WOR-0272: a QA card whose agent is mid-turn or waiting on a background task isn't ready to check
         Assert.Equal("its agent is working", BulkStart.Busy(live: true, working: true, background: false, needsYou: false, pending: false));
         Assert.Equal("its agent is waiting on a background task", BulkStart.Busy(live: true, working: false, background: true, needsYou: false, pending: false));
         Assert.Equal("its agent is waiting on you", BulkStart.Busy(live: true, working: false, background: false, needsYou: true, pending: false));
         Assert.Equal("its agent is waiting to start", BulkStart.Busy(live: true, working: false, background: false, needsYou: false, pending: true));
         Assert.Equal("its agent is still on it", BulkStart.Busy(live: true, working: false, background: false, needsYou: false, pending: false));
-        // no agent, or one whose turn ended with nothing left running: QA runs
         Assert.Null(BulkStart.Busy(live: false, working: false, background: false, needsYou: false, pending: false));
     }
 

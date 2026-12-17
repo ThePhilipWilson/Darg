@@ -3,30 +3,18 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>Settings that change in <c>synced/</c> while Darg is open (PER-0007; a pull from the settings repo, another
-/// machine's change): <see cref="SyncedWatch"/> says which kinds changed once the folder is still, the files are read off the
-/// UI thread and each is applied by the part that shows it. The theme through <see cref="ThemeManager"/>, Optimise tokens
-/// through <see cref="TokenSaver"/> (running agents take it from their next turn, as the toggle does), idle close, every
-/// project's Flows list read again, phone notifications restarted on the new topic, and <see cref="SyncedProjectsChanged"/>
-/// for Setup's list of projects on the other machine. Profiles need nothing: they are read as each agent starts.
-/// <c>last-open.json</c> is never applied while running. What already matches what shows (Darg's own saves coming back
-/// through the watcher) does nothing.</summary>
 public partial class MainViewModel
 {
     SyncedWatch? _syncedWatch;
     bool _optimiseFromDisk;
-    int _optimiseSaves; // counts the toggle's own saves: a read of settings.json begun before one is stale for Optimise tokens (WOR-0426)
+    int _optimiseSaves;
 
-    /// <summary>Raised on the UI thread when <c>synced/projects.json</c> changed (PER-0003's list): Setup's "On your other
-    /// machine" reads it again.</summary>
     public event Action? SyncedProjectsChanged;
 
-    /// <summary>What the last synced change applied, in a line; empty before any.</summary>
     public string SyncedApplied { get; private set; } = "";
 
     void WatchSynced() { _syncedWatch?.Dispose(); _syncedWatch = new SyncedWatch(SyncedFolder.Path(instanceFolder: Services.InstanceFolder), kinds => _ = ReadSynced(kinds), _files); }
 
-    /// <summary>On a pool thread: reads what changed, then applies it on the UI thread.</summary>
     async Task ReadSynced(IReadOnlySet<SyncedKind> kinds)
     {
         try
@@ -55,7 +43,7 @@ public partial class MainViewModel
 
     void ApplySynced(AppSettings? settings, PushRead? push, Dictionary<AgentsViewModel, List<Flow>>? flows, bool projects, int savesBefore = -1)
     {
-        if (_syncedWatch is null) return; // closed meanwhile
+        if (_syncedWatch is null) return;
         var did = new List<string>();
         if (settings is not null)
         {
@@ -91,7 +79,6 @@ public partial class MainViewModel
                 SettingsPage?.CapFromDisk();
                 did.Add($"most agents at once {(AgentCap.InstanceMax > 0 ? AgentCap.InstanceMax : "no limit")}");
             }
-            // a file read before the toggle (or the API) last saved holds the old value and would put it back; that save's own watcher event brings the current one
             if ((savesBefore < 0 || savesBefore == Volatile.Read(ref _optimiseSaves))
                 && (settings.OptimiseTokens != TokenSaver.On || Usage.OptimiseTokens != settings.OptimiseTokens))
             {
@@ -116,7 +103,7 @@ public partial class MainViewModel
         }
         if (projects)
         {
-            Setup?.RefreshOtherMachine(); // the open Setup page's "On your other machine" (a closed one reads it as it opens)
+            Setup?.RefreshOtherMachine();
             SyncedProjectsChanged?.Invoke();
             did.Add("project list");
         }

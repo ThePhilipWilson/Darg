@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0208: agents start only the MCP servers ticked for their project.</summary>
 public sealed class McpServersTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("darg-mcp-").FullName;
@@ -16,7 +15,6 @@ public sealed class McpServersTests : IDisposable
         _repo = Directory.CreateDirectory(Path.Combine(_root, "repo")).FullName;
         _instance = Directory.CreateDirectory(Path.Combine(_root, "instance")).FullName;
         _from = new McpServers.Sources(_claudeDir, Path.Combine(_root, "user", ".claude.json"));
-        // the person's: two npx ones, a Unity editor one on localhost and coplay through uvx
         Write(_from.ClaudeJson, new JsonObject
         {
             ["mcpServers"] = new JsonObject
@@ -32,7 +30,6 @@ public sealed class McpServersTests : IDisposable
                 [Path.Combine(_root, "elsewhere")] = new JsonObject { ["mcpServers"] = new JsonObject { ["other"] = new JsonObject { ["type"] = "http", ["url"] = "https://other.example.com" } } },
             },
         });
-        // claude-draw is a plugin folder in ~/.claude/skills, as it is installed here
         var draw = Directory.CreateDirectory(Path.Combine(_claudeDir, "skills", "claude-draw")).FullName;
         Write(Path.Combine(draw, ".claude-plugin", "plugin.json"), new JsonObject { ["name"] = "claude-draw" });
         Write(Path.Combine(draw, ".mcp.json"), new JsonObject
@@ -64,12 +61,10 @@ public sealed class McpServersTests : IDisposable
         var offered = McpServers.Offered(p, _from);
 
         Assert.Equal(["github", "repo-tool", "design-tool", "google-sheets", "unity-mcp", "coplay-mcp", "claude-draw"], offered.Select(s => s.Name));
-        Assert.DoesNotContain(offered, s => s.Name == "other"); // another folder's
+        Assert.DoesNotContain(offered, s => s.Name == "other");
         Assert.Equal(["github", "repo-tool", "claude-draw"], McpServers.Chosen(p, _from).Keys);
-        // the plugin's own folder is filled in, as only a plugin load would
         var draw = (string)McpServers.Chosen(p, _from)["claude-draw"]["args"]![0]!;
         Assert.Equal(Path.Combine(_claudeDir, "skills", "claude-draw").Replace('\\', '/') + "/server/mcp.js", draw);
-        // the tooltip never shows env (tokens)
         Assert.DoesNotContain("secret", Server(p, "google-sheets").Runs);
     }
 
@@ -96,7 +91,6 @@ public sealed class McpServersTests : IDisposable
         Assert.Equal(["github", "design-tool"], McpServers.Chosen(p, _from).Keys);
         Assert.Equal(["claude-draw"], p.Mcp!.Off);
 
-        // gone from ~/.claude.json: Darg's copy still starts
         var json = JsonNode.Parse(File.ReadAllText(_from.ClaudeJson))!.AsObject();
         json["mcpServers"]!.AsObject().Remove("design-tool");
         Write(_from.ClaudeJson, json);
@@ -105,7 +99,6 @@ public sealed class McpServersTests : IDisposable
         Assert.True(row.On);
         Assert.Equal("npx", (string?)McpServers.Chosen(p, _from)["design-tool"]["command"]);
 
-        // and it survives a save and a load of instance.json
         var config = new InstanceConfig { Projects = [p] };
         config.Save(_instance);
         var back = InstanceConfig.Load(_instance).Projects.Single();
@@ -127,11 +120,9 @@ public sealed class McpServersTests : IDisposable
         Assert.Equal(["--strict-mcp-config", "--mcp-config"], args.Take(2));
         var servers = JsonNode.Parse(File.ReadAllText(args[2]))!["mcpServers"]!.AsObject();
         Assert.Equal(["google-sheets"], servers.Select(kv => kv.Key));
-        Assert.Equal("secret", (string?)servers["google-sheets"]!["env"]!["TOKEN"]); // the server still gets its env
+        Assert.Equal("secret", (string?)servers["google-sheets"]!["env"]!["TOKEN"]);
     }
 
-    /// <summary>Every file and folder under the test's root written an hour ago, as files are by the time a second agent
-    /// starts: one written in the last moments isn't trusted by its stamp (WOR-0319).</summary>
     void Age()
     {
         var then = DateTime.UtcNow.AddHours(-1);
@@ -139,7 +130,6 @@ public sealed class McpServersTests : IDisposable
         foreach (var d in Directory.EnumerateDirectories(_root, "*", SearchOption.AllDirectories)) Directory.SetLastWriteTimeUtc(d, then);
     }
 
-    /// <summary>What <paramref name="act"/> read whole and which --mcp-config files it wrote, under this test's root.</summary>
     (List<string> Read, List<string> Wrote) Watch(Action act)
     {
         var read = new List<string>();
@@ -180,7 +170,6 @@ public sealed class McpServersTests : IDisposable
         Age();
         Assert.Equal(["github", "claude-draw"], Servers(McpServers.LaunchArgs(p, _instance, _from)));
 
-        // ~/.claude.json edited: a server set up for this folder
         var json = JsonNode.Parse(File.ReadAllText(_from.ClaudeJson))!.AsObject();
         json["projects"]![_repo.Replace('\\', '/')]!["mcpServers"]!.AsObject()["local-two"] = new JsonObject { ["command"] = "node" };
         Write(_from.ClaudeJson, json);
@@ -188,16 +177,13 @@ public sealed class McpServersTests : IDisposable
         Assert.Contains(_from.ClaudeJson, edited.Read);
         Assert.Single(edited.Wrote);
 
-        // a tick, with nothing on disk changed
         Age();
         McpServers.Tick(p, Server(p, "design-tool"), true);
         Assert.Equal(["github", "local-two", "design-tool", "claude-draw"], Servers(McpServers.LaunchArgs(p, _instance, _from)));
 
-        // the repo gains a .mcp.json it didn't have
         Write(Path.Combine(_repo, ".mcp.json"), new JsonObject { ["mcpServers"] = new JsonObject { ["repo-tool"] = new JsonObject { ["command"] = "node" } } });
         Assert.Contains("repo-tool", Servers(McpServers.LaunchArgs(p, _instance, _from)));
 
-        // a new plugin folder in ~/.claude/skills
         Age();
         var other = Directory.CreateDirectory(Path.Combine(_claudeDir, "skills", "painter")).FullName;
         Write(Path.Combine(other, ".claude-plugin", "plugin.json"), new JsonObject { ["name"] = "painter" });
@@ -205,13 +191,11 @@ public sealed class McpServersTests : IDisposable
         McpServers.Tick(p, McpServers.Offered(p, _from).Single(s => s.Name == "painter"), true);
         Assert.Contains("painter", Servers(McpServers.LaunchArgs(p, _instance, _from)));
 
-        // a plugin folder taken away, ticks as they were: only the folder's listing can say
         Age();
         Assert.Contains("claude-draw", Servers(McpServers.LaunchArgs(p, _instance, _from)));
         Directory.Delete(Path.Combine(_claudeDir, "skills", "claude-draw"), recursive: true);
         Assert.DoesNotContain("claude-draw", Servers(McpServers.LaunchArgs(p, _instance, _from)));
 
-        // untick everything: no --mcp-config at all
         foreach (var s in McpServers.Offered(p, _from)) McpServers.Tick(p, s, false);
         Assert.Equal(["--strict-mcp-config"], McpServers.LaunchArgs(p, _instance, _from));
     }
@@ -237,10 +221,10 @@ public sealed class McpServersTests : IDisposable
     public void A_file_written_in_the_last_moments_is_read_again()
     {
         var p = Project();
-        McpServers.LaunchArgs(p, _instance, _from); // the test's files were all just written
+        McpServers.LaunchArgs(p, _instance, _from);
         var again = Watch(() => McpServers.LaunchArgs(p, _instance, _from));
         Assert.Contains(_from.ClaudeJson, again.Read);
-        Assert.Empty(again.Wrote); // the same text, so the file stays as it was
+        Assert.Empty(again.Wrote);
     }
 
     [Fact]
@@ -264,6 +248,6 @@ public sealed class McpServersTests : IDisposable
         Assert.False(helper.DefaultOn);
         Assert.Equal("plugin helper", helper.Source);
         Assert.EndsWith("plugins/data/helper-m", (string)helper.Definition["args"]![1]!);
-        Assert.DoesNotContain(McpServers.Offered(p, _from), s => s.Name == "claude-draw"); // turned off in settings
+        Assert.DoesNotContain(McpServers.Offered(p, _from), s => s.Name == "claude-draw");
     }
 }

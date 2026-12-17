@@ -2,9 +2,6 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PER-0003: <c>synced/projects.json</c> lists every project with each repo's remote and no paths; another machine
-/// reads it to learn which projects and repos it lacks, and a removal follows the plan's answer (here only, or everywhere).
-/// Two throwaway instances, A and B, share the file as the settings repo would carry it.</summary>
 public class SyncedProjectsTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-syncedprojects-" + Guid.NewGuid().ToString("N"));
@@ -22,7 +19,6 @@ public class SyncedProjectsTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    /// <summary>A git repo at <paramref name="folder"/> with origin <paramref name="origin"/> (none when null).</summary>
     string Repo(string folder, string? origin)
     {
         Directory.CreateDirectory(folder);
@@ -31,7 +27,6 @@ public class SyncedProjectsTests : IDisposable
         return folder;
     }
 
-    /// <summary>The settings repo's sync, played: B's synced/projects.json becomes A's.</summary>
     void Carry(string from, string to)
     {
         Directory.CreateDirectory(SyncedFolder.Path(to));
@@ -69,23 +64,22 @@ public class SyncedProjectsTests : IDisposable
         var text = File.ReadAllText(SyncedProjects.FilePath(A));
         Assert.Equal(Path.Combine(A, "synced", "projects.json"), SyncedProjects.FilePath(A));
         Assert.DoesNotContain(_root.Replace("\\", "\\\\"), text);
-        Assert.DoesNotContain(Path.GetFileName(_root), text); // no path, in either slash
+        Assert.DoesNotContain(Path.GetFileName(_root), text);
         Assert.DoesNotContain("secret-token", text);
-        Assert.DoesNotContain("nowhere", text); // boards and docs paths aren't listed
+        Assert.DoesNotContain("nowhere", text);
 
         var list = SyncedProjects.Read(A)!;
-        Assert.Equal(["site", "alpha", "beta", "notes"], list.Projects.Select(p => p.Id)); // tab order
+        Assert.Equal(["site", "alpha", "beta", "notes"], list.Projects.Select(p => p.Id));
         var site = list.Projects[0];
         Assert.Equal("Site", site.Name);
         Assert.Equal("example-studio", site.Account);
         Assert.Equal(["Site", "Workspace"], site.Repos.Select(r => r.Name));
         Assert.Equal("https://github.com/example-studio/Site.git", site.Repos[0].Remote);
         Assert.Equal("git@github.com:example-studio/Workspace.git", site.Repos[1].Remote);
-        Assert.Equal("https://github.com/example-studio/Alpha.git", list.Projects[1].Repos[0].Remote); // the token left out
-        Assert.Null(list.Projects[2].Repos[0].Remote); // a folder on A is no remote anywhere else
-        Assert.Empty(list.Projects[3].Repos); // listed with no remotes: shown, not clonable
+        Assert.Equal("https://github.com/example-studio/Alpha.git", list.Projects[1].Repos[0].Remote);
+        Assert.Null(list.Projects[2].Repos[0].Remote);
+        Assert.Empty(list.Projects[3].Repos);
 
-        // a start with nothing new writes nothing, so it makes nothing to sync
         var written = File.GetLastWriteTimeUtc(SyncedProjects.FilePath(A));
         Assert.False(SyncedProjects.Write(a, A, machine: "PC"));
         Assert.Equal(written, File.GetLastWriteTimeUtc(SyncedProjects.FilePath(A)));
@@ -97,7 +91,6 @@ public class SyncedProjectsTests : IDisposable
         SyncedProjects.Write(MachineA(), A, machine: "PC");
         Carry(A, B);
 
-        // B has Site with only its Site repo, and Alpha cloned into a folder of another name
         var mac = Path.Combine(_root, "b", "code");
         var b = new InstanceConfig
         {
@@ -105,7 +98,7 @@ public class SyncedProjectsTests : IDisposable
             [
                 Project("site", "Site", "example-studio",
                     Repo(Path.Combine(mac, "Site"), "https://github.com/example-studio/Site"),
-                    Path.Combine(mac, "Workspace")), // listed, but not on this machine
+                    Path.Combine(mac, "Workspace")),
                 Project("alpha-mac", "Alpha", "example-studio", Repo(Path.Combine(mac, "alpha-game"), "git@github.com:example-studio/Alpha.git")),
             ],
         };
@@ -117,7 +110,7 @@ public class SyncedProjectsTests : IDisposable
         Assert.Equal("site", repo.Here.Id);
         Assert.Equal("Workspace", repo.Repo.Name);
         Assert.Equal("git@github.com:example-studio/Workspace.git", repo.Repo.Remote);
-        Assert.Equal("example-studio", repo.Listed.Account); // what PER-0004 clones it as
+        Assert.Equal("example-studio", repo.Listed.Account);
         Assert.Empty(here.RemovedElsewhere);
     }
 
@@ -131,18 +124,18 @@ public class SyncedProjectsTests : IDisposable
         SyncedProjects.Write(b, B, machine: "Mac");
         Carry(B, A);
 
-        a.Projects.RemoveAll(p => p.Id == "alpha"); // Setup's Remove from this instance
+        a.Projects.RemoveAll(p => p.Id == "alpha");
         SyncedProjects.Write(a, A, machine: "PC");
         Carry(A, B);
 
         var list = SyncedProjects.Read(B)!;
-        Assert.Equal(["site", "alpha", "beta", "notes"], list.Projects.Select(p => p.Id)); // where it was in the order
+        Assert.Equal(["site", "alpha", "beta", "notes"], list.Projects.Select(p => p.Id));
         Assert.Empty(list.Removed);
-        Assert.Equal("https://github.com/example-studio/Alpha.git", list.Projects[1].Repos.Single().Remote); // kept from A's write
+        Assert.Equal("https://github.com/example-studio/Alpha.git", list.Projects[1].Repos.Single().Remote);
         Assert.Equal("", SyncedProjects.DropRemoved(b, B));
         Assert.Contains(b.Projects, p => p.Id == "alpha");
         Assert.DoesNotContain(SyncedProjects.For(list, b).Missing, p => p.Id == "alpha");
-        Assert.Contains(SyncedProjects.For(SyncedProjects.Read(A)!, a).Missing, p => p.Id == "alpha"); // A: on your other machine
+        Assert.Contains(SyncedProjects.For(SyncedProjects.Read(A)!, a).Missing, p => p.Id == "alpha");
     }
 
     [Fact]
@@ -154,7 +147,7 @@ public class SyncedProjectsTests : IDisposable
         var b = new InstanceConfig { Projects = [Project("alpha", "Alpha", "example-studio"), Project("beta", "Beta", null)] };
         b.Save(B);
 
-        a.Projects.RemoveAll(p => p.Id == "alpha"); // Setup's Remove everywhere
+        a.Projects.RemoveAll(p => p.Id == "alpha");
         SyncedProjects.Write(a, A, removeEverywhere: ["alpha"], machine: "PC");
         Carry(A, B);
 
@@ -164,14 +157,12 @@ public class SyncedProjectsTests : IDisposable
         Assert.Equal(("alpha", "Alpha", "PC"), (gone.Id, gone.Name, gone.By));
         Assert.Equal(["alpha"], SyncedProjects.For(list, b).RemovedElsewhere.Select(p => p.Id));
 
-        // B's start: Alpha goes from instance.json, and B's write doesn't put it back
         var line = SyncedProjects.DropRemoved(b, B);
         Assert.Equal("Took Alpha off this machine: removed everywhere on PC. Its files are as they were.", line);
         Assert.Equal(["beta"], InstanceConfig.Load(B).Projects.Select(p => p.Id));
         SyncedProjects.Write(new InstanceConfig { Projects = [Project("alpha", "Alpha", null), Project("beta", "Beta", null)] }, B, machine: "Mac");
-        Assert.DoesNotContain(SyncedProjects.Read(B)!.Projects, p => p.Id == "alpha"); // even from a config that still had it
+        Assert.DoesNotContain(SyncedProjects.Read(B)!.Projects, p => p.Id == "alpha");
 
-        // added back in Setup on B: listed again, and no longer removed
         SyncedProjects.Write(new InstanceConfig { Projects = [Project("beta", "Beta", null), Project("alpha", "Alpha", null)] }, B, added: ["alpha"], machine: "Mac");
         Carry(B, A);
         var again = SyncedProjects.Read(A)!;
@@ -202,7 +193,6 @@ public class SyncedProjectsTests : IDisposable
 
         var list = SyncedProjects.Build(old, here, [], [], _ => null, "PC", DateTimeOffset.Now);
 
-        // x stays first; y and z stay after a, the furthest of the projects here they followed; c, new, comes last
         Assert.Equal(["x", "b", "a", "y", "z", "c"], list.Projects.Select(p => p.Id));
 
         static SyncedProject Listed(string id) => new() { Id = id, Name = id };

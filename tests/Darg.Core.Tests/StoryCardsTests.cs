@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0217: reading which cards a story holds, from its Cards: line (in the shapes agents write it), a ## Cards
-/// section, and the Story: lines of the cards it wraps.</summary>
 public sealed class StoryCardsTests
 {
     static Card C(string id, string description = "", string type = "Task", string sections = "") =>

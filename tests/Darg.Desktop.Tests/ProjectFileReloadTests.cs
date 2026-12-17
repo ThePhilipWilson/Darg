@@ -5,12 +5,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PRO-0010: a project's <c>.darg/project.json</c> changing under a running Darg (a pull, a text editor) reloads that
-/// project at once, as Setup's Apply does, leaving the others running; Darg's own writes reload nothing, and while Setup has
-/// unsaved edits to the project the change waits, said in the footer.</summary>
 public class ProjectFileReloadTests
 {
-    /// <summary>A second project, "Other", with a folder of its own, added to the instance before the app starts.</summary>
     static string AddOther(DargApp app)
     {
         var folder = Directory.CreateDirectory(Path.Combine(app.Folder, "other", "repo")).FullName;
@@ -24,7 +20,6 @@ public class ProjectFileReloadTests
         return folder;
     }
 
-    /// <summary>Proj's project.json, as another machine or a hand edit left it, with a commit rule for its repo.</summary>
     static string WriteProjectFile(DargApp app, string rule, string name = "Proj")
     {
         var path = ProjectFile.PathIn(Path.Combine(app.Repo, ProjectData.FolderName));
@@ -32,10 +27,9 @@ public class ProjectFileReloadTests
         var json = new JsonObject
         {
             ["version"] = 1, ["id"] = "proj", ["name"] = name, ["color"] = "#e07ab8",
-            ["commits"] = new JsonObject { [Path.GetFileName(app.Repo)] = rule }, // keyed by the repo's folder name, as Darg writes it
+            ["commits"] = new JsonObject { [Path.GetFileName(app.Repo)] = rule },
             ["repos"] = new JsonArray(new JsonObject { ["folder"] = "repo" }),
         };
-        // as an editor writes it: straight over the file, no temp file and rename
         File.WriteAllText(path, "// edited by hand\n" + json.ToJsonString(new() { WriteIndented = true }));
         return path;
     }
@@ -66,9 +60,9 @@ public class ProjectFileReloadTests
         await app.Until(() => app.Main.SettingsReloads == 1, "the edited project.json to be taken in");
         Assert.Contains("commit rules", app.Main.FooterLine);
         Assert.Contains("Proj", app.Main.FooterLine);
-        var kept = ProjectData.KeptCopy(app.Home, "proj"); // PRO-0009's copy follows what this machine now runs with
+        var kept = ProjectData.KeptCopy(app.Home, "proj");
         await app.Until(() => File.Exists(kept) && File.ReadAllText(kept).Contains("\"push\""), "the kept copy to take the new rule");
-        Assert.Same(proj, Proj(app)); // a commit rule alone is taken in place: the project and its agents carry on
+        Assert.Same(proj, Proj(app));
         Assert.Same(other, Other(app));
         Assert.Same(chat, Assert.Single(other.Agents!.Agents));
         Assert.Equal(AgentState.Working, chat.State);
@@ -79,7 +73,6 @@ public class ProjectFileReloadTests
         var prompt = app.Prompts().Single(p => p.Contains(card.Id));
         Assert.Contains(Commits.Describe(CommitRule.Push, app.Repo), prompt);
         Assert.DoesNotContain(Commits.Describe(CommitRule.Never, app.Repo), prompt);
-        // the other project's agent wasn't started again: the only new process is the card agent's
         Assert.Equal(starts + 1, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start"));
         Assert.Equal("", app.Crashes());
     }
@@ -97,7 +90,7 @@ public class ProjectFileReloadTests
         WriteProjectFile(app, "never", name: "Renamed");
 
         await app.Until(() => app.Main.SettingsReloads == 1, "the edited project.json to be taken in");
-        Assert.NotSame(proj, Proj(app)); // the name isn't read live: the project is made again, as Setup's Apply does
+        Assert.NotSame(proj, Proj(app));
         Assert.Equal("Renamed", Proj(app).Name);
         Assert.Same(other, Other(app));
         Assert.Contains("name", app.Main.FooterLine);
@@ -117,7 +110,7 @@ public class ProjectFileReloadTests
         setup.Selected!.CommitsText = "push " + app.Repo;
         setup.Selected.CommandsText = "Hello: echo hi";
         setup.SaveCommand.Execute(null);
-        Assert.Contains("echo hi", File.ReadAllText(path)); // Darg did write the file
+        Assert.Contains("echo hi", File.ReadAllText(path));
         var proj = Proj(app);
 
         await DargApp.Settle(MainViewModel.SettingsQuietMs + 1200);
@@ -137,7 +130,7 @@ public class ProjectFileReloadTests
         await app.Start();
         app.Main.OpenSetupCommand.Execute(null);
         var setup = app.Main.Setup!;
-        setup.Selected!.CommandsText = "Hello: echo hi"; // typed, not saved
+        setup.Selected!.CommandsText = "Hello: echo hi";
 
         WriteProjectFile(app, "push");
 
@@ -145,7 +138,7 @@ public class ProjectFileReloadTests
         Assert.Contains("commit rules", app.Main.FooterLine);
         Assert.Equal(0, app.Main.SettingsReloads);
         Assert.Equal(CommitRule.Never, Commits.For(Proj(app).Config, app.Repo));
-        Assert.Same(setup, app.Main.Setup); // Setup stays open, with what was typed
+        Assert.Same(setup, app.Main.Setup);
 
         setup.CloseCommand.Execute(null);
 
@@ -167,7 +160,7 @@ public class ProjectFileReloadTests
 
         await app.Until(() => app.Main.SettingsReloads == 1, "the change to be taken in with Setup open");
         Assert.Same(setup, app.Main.Setup);
-        Assert.Contains("push", setup.Selected!.CommitsText); // a Save now won't write the old rule back
+        Assert.Contains("push", setup.Selected!.CommitsText);
         Assert.Equal("", app.Crashes());
     }
 }

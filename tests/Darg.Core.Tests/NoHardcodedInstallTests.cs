@@ -2,7 +2,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0198: the docs and scripts name no fixed install folder and no outside project; the install path is derived.</summary>
 public class NoHardcodedInstallTests
 {
     static string Root()

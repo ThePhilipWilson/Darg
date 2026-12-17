@@ -2,20 +2,15 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0212: a named queue of cards, worked one at a time: its order from Blocked by lines (no model), what it
-/// does next as cards move, the QA check's reply, and the file it's kept in.</summary>
 public sealed class CardQueueTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-queue-" + Guid.NewGuid().ToString("N")[..8]);
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 
-    /// <summary>A card where the queue sees it: board, column (Backlog, In Progress, QA Ready, For Human Attention, Done).</summary>
     static BoardCard C(string id, string column = "Backlog", string board = "Story", params string[] blockedBy) =>
         new(new Card(id, id + " title", column, "", "Task", [], id + ".md", "") { BlockedBy = blockedBy },
             board, column, id + ".md", column == "QA Ready", column == "For Human Attention", column == "Done");
 
-    /// <summary>WOR-0282: a lane tile's mark: finished in done, needs more work in a needs-more-work column or when sent back
-    /// from QA (its QA notes) and not yet back in QA or waiting on the person; nothing otherwise.</summary>
     [Fact]
     public void A_lane_mark_says_finished_or_needs_more_work()
     {
@@ -50,11 +45,11 @@ public sealed class CardQueueTests : IDisposable
             C("S-3", blockedBy: ["S-2"]),
             C("S-1"),
             C("S-2", blockedBy: ["M-9"]),
-            C("S-4", "Done"),           // done: not queued
-            C("S-5", "QA Ready"),       // already worked: not queued
-            C("M-9", board: "Main"),    // another board's card S-2 waits on: queued first
-            C("M-8", board: "Main"),    // another board's card nothing here waits on: left out
-            C("S-6", blockedBy: ["S-5"]), // its blocker is in QA, so cleared: not pulled in
+            C("S-4", "Done"),
+            C("S-5", "QA Ready"),
+            C("M-9", board: "Main"),
+            C("M-8", board: "Main"),
+            C("S-6", blockedBy: ["S-5"]),
         };
         Assert.Equal(["S-1", "M-9", "S-2", "S-3", "S-6"], QueueOrder.ForBoard("Story", cards));
     }
@@ -89,7 +84,6 @@ public sealed class CardQueueTests : IDisposable
         w.Move("A-1", "In Progress"); w.Agents["A-1"] = QueueAgent.Working;
         Assert.IsType<QueueStep.Wait>(w.Next(q));
 
-        // done: the next starts
         w.Move("A-1", "Done"); w.Agents.Remove("A-1");
         Assert.Equal(new QueueStep.Start("A-2"), w.Next(q));
         QueueRun.Started(q, "A-2");
@@ -97,7 +91,6 @@ public sealed class CardQueueTests : IDisposable
         Assert.IsType<QueueStep.Finished>(w.Next(q));
     }
 
-    /// <summary>WOR-0237: cards already in a queue move to where they are dropped, keeping their own order.</summary>
     [Fact]
     public void MoveBefore_reorders_queued_cards_and_ignores_others()
     {
@@ -118,25 +111,19 @@ public sealed class CardQueueTests : IDisposable
         QueueRun.Resume(q);
         QueueRun.Started(q, "A-1");
 
-        // still at work in QA (merging, writing its report): wait for the turn to end
         w.Move("A-1", "QA Ready"); w.Agents["A-1"] = QueueAgent.Working;
         Assert.IsType<QueueStep.Wait>(w.Next(q));
         w.Agents.Remove("A-1");
         Assert.Equal(new QueueStep.CheckQa("A-1", "A-2"), w.Next(q));
 
-        // blocking: wait for done
         q.Gates["A-1"] = new QaGate(true, "A-2", "same screen");
         Assert.Contains("same screen", Assert.IsType<QueueStep.Wait>(w.Next(q)).Why);
-        // reordered: the answer was about another card, so it asks again
         QueueOrder.Shift(q, "A-3", -1);
         Assert.Equal(new QueueStep.CheckQa("A-1", "A-3"), w.Next(q));
-        // not blocking: the next starts with A-1 still in QA
         q.Gates["A-1"] = new QaGate(false, "A-3", "separate");
         Assert.Equal(new QueueStep.Start("A-3"), w.Next(q));
     }
 
-    /// <summary>WOR-0244: a batch of 3 keeps 3 cards at work; a card leaving work (QA, failed, done) lets the next start at
-    /// once, with no QA check and no pause; a card with an open blocker is passed over until it clears.</summary>
     [Fact]
     public void A_batch_queue_keeps_N_at_work_and_starts_the_next_as_soon_as_one_leaves()
     {
@@ -145,13 +132,11 @@ public sealed class CardQueueTests : IDisposable
         QueueRun.Resume(q);
         void Begin(string id) { QueueRun.Started(q, id); w.Move(id, "In Progress"); w.Agents[id] = QueueAgent.Working; }
         foreach (var id in new[] { "A-1", "A-2", "A-3" }) { Assert.Equal(new QueueStep.Start(id), w.Next(q)); Begin(id); }
-        Assert.IsType<QueueStep.Wait>(w.Next(q)); // full
+        Assert.IsType<QueueStep.Wait>(w.Next(q));
 
-        // A-2 reaches QA: no check is asked, the next free card (A-4 waits on A-3, so A-5) starts
         w.Move("A-2", "QA Ready");
         Assert.Equal(new QueueStep.Start("A-5"), w.Next(q));
         Begin("A-5");
-        // A-1's agent fails: it leaves the batch, nothing pauses; A-4 still waits on A-3, so A-6
         w.Agents["A-1"] = QueueAgent.Failed;
         Assert.Equal(new QueueStep.Start("A-6"), w.Next(q));
         Begin("A-6");
@@ -160,7 +145,6 @@ public sealed class CardQueueTests : IDisposable
         var wait = Assert.IsType<QueueStep.Wait>(w.Next(q));
         Assert.Contains("3 of 3", wait.Why);
 
-        // A-3 done: A-4 is free and starts
         w.Move("A-3", "Done"); w.Agents.Remove("A-3");
         Assert.Equal(new QueueStep.Start("A-4"), w.Next(q));
         Begin("A-4");
@@ -224,15 +208,12 @@ public sealed class CardQueueTests : IDisposable
         Assert.Contains(said, pause.Why);
         QueueRun.Pause(q, pause.Why, pause.Id);
         Assert.IsType<QueueStep.Held>(w.Next(q));
-        // its tile says what its line says (third QA pass, finding 3: a stopped agent read "failed" on the tile)
         Assert.Equal(agent == QueueAgent.Failed ? "failed" : QueueRun.StoppedHere, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], agent));
 
         QueueRun.Resume(q);
         Assert.Equal(new QueueStep.Start("A-2"), w.Next(q));
     }
 
-    /// <summary>QA, 2026-11-25: a card that couldn't be started (the app pauses on it with "Couldn't start") was picked
-    /// again on every Resume, since only started cards were passed over. Resume moves on past it as it does a failed one.</summary>
     [Fact]
     public void A_card_that_failed_to_start_is_moved_on_from_by_Resume()
     {
@@ -240,7 +221,7 @@ public sealed class CardQueueTests : IDisposable
         var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2"] };
         QueueRun.Resume(q);
         Assert.Equal(new QueueStep.Start("A-1"), w.Next(q));
-        QueueRun.Pause(q, "Couldn't start A-1: no agent started.", "A-1"); // as QueuesViewModel.Step does
+        QueueRun.Pause(q, "Couldn't start A-1: no agent started.", "A-1");
         Assert.Equal("failed", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.None));
 
         QueueRun.Resume(q);
@@ -251,11 +232,9 @@ public sealed class CardQueueTests : IDisposable
         Assert.IsType<QueueStep.Finished>(w.Next(q));
     }
 
-    /// <summary>QA round 2, 2026-11-25: a card the queue had moved on from stayed "moved on" for good, even taken out (✕)
-    /// and added back, since Remove left it in Started and Released. Taking a card out forgets it; added back, it runs.</summary>
     [Theory]
-    [InlineData(true)]  // its start failed
-    [InlineData(false)] // its agent failed
+    [InlineData(true)]
+    [InlineData(false)]
     public void A_card_moved_on_from_runs_again_once_taken_out_and_added_back(bool startFailed)
     {
         var w = new World(C("A-1"), C("A-2"));
@@ -272,7 +251,6 @@ public sealed class CardQueueTests : IDisposable
         Assert.IsType<QueueStep.Finished>(w.Next(q));
         Assert.Equal("moved on", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.None));
 
-        // seen to by hand, then taken out and added back
         w.Agents.Remove("A-1"); w.Move("A-1", "Backlog");
         Assert.True(QueueOrder.Remove(q, "A-1"));
         Assert.DoesNotContain("A-1", q.Started);
@@ -327,7 +305,6 @@ public sealed class CardQueueTests : IDisposable
     [InlineData("`non-blocking`", false, "no reason given")]
     [InlineData("Answer: blocking — same test", true, "same test")]
     [InlineData("\n\n  \"Not Blocking: unrelated\"\nmore words", false, "unrelated")]
-    // QA round 2: apostrophes inside the reason stay (real Haiku replies lost them)
     [InlineData("BLOCKING: AGE-0003's saved-agent folder move", true, "AGE-0003's saved-agent folder move")]
     [InlineData("**NOT BLOCKING**: WOR-0215’s Backlog Work All button.", false, "WOR-0215’s Backlog Work All button")]
     [InlineData("'Blocking': it's the same view'", true, "it's the same view")]
@@ -354,13 +331,12 @@ public sealed class CardQueueTests : IDisposable
         var back = Assert.Single(QueueStore.Load(DiskFileStore.Instance, file));
         Assert.Equal(["A-1", "A-2"], back.Cards);
         Assert.False(back.Paused);
-        Assert.False(back.Gates["A-1"].Blocking); // case aside, after a load too
+        Assert.False(back.Gates["A-1"].Blocking);
         Assert.Equal("travel 2", QueueStore.NameFor(" travel ", [back]));
         Assert.Equal("Queue", QueueStore.NameFor("", []));
         Assert.Empty(QueueStore.Load(DiskFileStore.Instance, Path.Combine(_root, "none.json")));
     }
 
-    /// <summary>WOR-0220: a queue renamed in its lane keeps names unique; dragged, it moves among the queues.</summary>
     [Fact]
     public void A_queue_renames_to_a_free_name_and_moves_among_the_queues()
     {
@@ -371,7 +347,7 @@ public sealed class CardQueueTests : IDisposable
         Assert.Equal("There's a queue called fixes already.", QueueStore.Rename(a, " fixes ", all));
         Assert.Equal("A queue needs a name.", QueueStore.Rename(a, "  ", all));
         Assert.Equal("Travel", a.Name);
-        Assert.Null(QueueStore.Rename(a, "travel", all)); // its own name in another case
+        Assert.Null(QueueStore.Rename(a, "travel", all));
         Assert.Null(QueueStore.Rename(a, " Trips ", all));
         Assert.Equal("Trips", a.Name);
 
@@ -379,14 +355,12 @@ public sealed class CardQueueTests : IDisposable
         Assert.Equal([b, c, a], all);
         Assert.True(QueueStore.Move(all, 2, 0));
         Assert.Equal([a, b, c], all);
-        Assert.True(QueueStore.Move(all, 1, 99)); // past the end: last
+        Assert.True(QueueStore.Move(all, 1, 99));
         Assert.Equal([a, c, b], all);
         Assert.False(QueueStore.Move(all, 1, 1));
         Assert.False(QueueStore.Move(all, 5, 0));
     }
 
-    /// <summary>WOR-0253: the lane's line says which card and what its agent is at, why a pause is, on which card, and
-    /// that Resume moves on past it; a card whose agent is at work again reads as working, not failed.</summary>
     [Fact]
     public void The_line_says_which_card_what_its_agent_is_at_and_why_it_paused()
     {
@@ -407,10 +381,9 @@ public sealed class CardQueueTests : IDisposable
         var held = QueueRun.HeldText(q);
         Assert.Equal($"Paused: {pause.Why} ▶ Resume moves on past A-1.", held);
         Assert.Equal(QueueRun.StoppedHere, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Stopped));
-        Assert.Equal("working", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Working)); // started again by hand
+        Assert.Equal("working", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Working));
         Assert.Equal("waits on you", QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.Asking));
 
-        // Resume moves on and doesn't come back to it, however its agent reads
         QueueRun.Resume(q);
         Assert.Equal(new QueueStep.Start("A-2"), Next());
         QueueRun.Started(q, "A-2");
@@ -419,12 +392,10 @@ public sealed class CardQueueTests : IDisposable
         w.Move("A-2", "Done");
         Assert.Equal(new QueueStep.Start("A-3"), Next());
 
-        // paused by hand: the reason alone
         QueueRun.Pause(q, "Paused by you.");
         Assert.Equal("Paused by you.", QueueRun.HeldText(q));
     }
 
-    /// <summary>WOR-0253: a batch's line names the cards at work and what each is at.</summary>
     [Fact]
     public void A_batch_line_names_the_cards_at_work()
     {
@@ -442,8 +413,6 @@ public sealed class CardQueueTests : IDisposable
     QueueAgentFacts F(bool live = false, bool limited = false, bool cutShort = false, bool failed = false) =>
         new(live, false, false, new DateTime(2026, 12, 3), failed, limited, cutShort);
 
-    /// <summary>WOR-0284: an agent waiting out a usage limit is out of usage, not at work or failed; one whose work was cut
-    /// short (Darg closed under it, a limit with nothing to carry it on) is cut short, not failed or stopped.</summary>
     [Fact]
     public void A_usage_limit_wait_and_work_cut_short_read_as_neither_working_nor_failed()
     {
@@ -453,9 +422,6 @@ public sealed class CardQueueTests : IDisposable
         Assert.Equal(QueueAgent.Failed, QueueAgents.Of([F(failed: true)]));
     }
 
-    /// <summary>WOR-0284: Darg closed with a queue running and its card's agent cut short. Opening again holds the queue for
-    /// the person, saying what was left, never "Paused" with a failure, and starts nothing; Resume starts the cut-short card
-    /// again (it isn't moved on past) and goes on.</summary>
     [Fact]
     public void A_queue_running_when_Darg_closed_waits_for_you_and_Resume_starts_the_cut_short_card_again()
     {
@@ -475,9 +441,8 @@ public sealed class CardQueueTests : IDisposable
         Assert.Contains("Resume starts A-1 again", line);
         Assert.DoesNotContain("Paused", line);
         Assert.DoesNotContain("failed", line);
-        Assert.IsType<QueueStep.Held>(w.Next(q)); // nothing starts by itself
+        Assert.IsType<QueueStep.Held>(w.Next(q));
         Assert.Equal(QueueRun.CutShortHere, QueueRun.StateOf(q, "A-1", w.Cards["A-1"], QueueAgent.CutShort));
-        // opened again while held: nothing changes
         Assert.False(QueueRun.Reopened(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards));
 
         QueueRun.Resume(q, id => w.Agents.GetValueOrDefault(id));
@@ -485,8 +450,6 @@ public sealed class CardQueueTests : IDisposable
         Assert.Equal(new QueueStep.Start("A-1"), w.Next(q));
     }
 
-    /// <summary>WOR-0284: what Darg closing left, said per card: one cut short, one whose agent carries on by itself. A
-    /// queue with nothing left stays as it was, and a real failure still pauses on its card.</summary>
     [Fact]
     public void Opening_again_names_what_carries_on_leaves_a_finished_queue_be_and_still_pauses_on_a_failure()
     {
@@ -497,7 +460,7 @@ public sealed class CardQueueTests : IDisposable
         w.Agents["A-1"] = QueueAgent.CutShort; w.Agents["A-2"] = QueueAgent.Working;
         Assert.True(QueueRun.Reopened(q, id => w.Cards.GetValueOrDefault(id), id => w.Agents.GetValueOrDefault(id), w.Cards));
         Assert.Contains("A-1 was cut short; A-2 carries on by itself", QueueRun.HeldText(q));
-        Assert.DoesNotContain("A-3", q.Started); // nothing new was started
+        Assert.DoesNotContain("A-3", q.Started);
 
         var done = new World(C("B-1", "Done"));
         var finished = new CardQueue { Name = "f", Cards = ["B-1"] };
@@ -516,11 +479,9 @@ public sealed class CardQueueTests : IDisposable
         Assert.False(failing.CutShort);
         Assert.StartsWith("Paused: C-1's agent failed", QueueRun.HeldText(failing));
         QueueRun.Resume(failing, id => bad.Agents.GetValueOrDefault(id));
-        Assert.Equal(new QueueStep.Start("C-2"), bad.Next(failing)); // moved on past the failure
+        Assert.Equal(new QueueStep.Start("C-2"), bad.Next(failing));
     }
 
-    /// <summary>WOR-0284: Resume on a queue held after a close carries on through every card it can reach, one after
-    /// another, passing over a card whose blocker is still open until it clears, and says Finished when none are left.</summary>
     [Fact]
     public void Resume_after_a_close_runs_on_through_the_remaining_cards_to_Finished()
     {
@@ -539,7 +500,6 @@ public sealed class CardQueueTests : IDisposable
             if (step is QueueStep.Finished) break;
             if (step is QueueStep.Start s) { QueueRun.Started(q, s.Id); started.Add(s.Id); w.Agents[s.Id] = QueueAgent.Working; w.Move(s.Id, "In Progress"); continue; }
             Assert.IsType<QueueStep.Wait>(step);
-            // the card at work finishes; once A-4 has started, the blocker clears too
             foreach (var id in started.Where(id => w.Agents.GetValueOrDefault(id) == QueueAgent.Working)) { w.Move(id, "Done"); w.Agents.Remove(id); }
             if (started.Contains("A-4")) w.Move("X-1", "Done");
         }
@@ -548,8 +508,6 @@ public sealed class CardQueueTests : IDisposable
         Assert.False(q.Paused);
     }
 
-    /// <summary>WOR-0284: a card whose agent waits out a usage limit holds the queue as one at work does, saying so, and a
-    /// batch starts nothing new meanwhile; work cut short while the queue runs holds it for the person, not as a failure.</summary>
     [Fact]
     public void A_usage_limit_waits_rather_than_pausing_and_work_cut_short_holds_without_a_failure()
     {
@@ -568,7 +526,7 @@ public sealed class CardQueueTests : IDisposable
         QueueRun.Started(batch, "B-1");
         b.Agents["B-1"] = QueueAgent.OutOfUsage;
         Assert.Contains("nothing more starts until the usage limit resets", Assert.IsType<QueueStep.Wait>(b.Next(batch)).Why);
-        b.Agents["B-1"] = QueueAgent.CutShort; // in a batch too: kept, not moved on from
+        b.Agents["B-1"] = QueueAgent.CutShort;
         var hold = Assert.IsType<QueueStep.Hold>(b.Next(batch));
         Assert.Equal(["B-1"], hold.Ids);
         Assert.False(batch.IsReleased("B-1"));
@@ -582,7 +540,6 @@ public sealed class CardQueueTests : IDisposable
         Assert.Equal(new QueueStep.Start("A-1"), w.Next(q));
     }
 
-    /// <summary>WOR-0284: a queue held because its work was cut short says so after a save and load.</summary>
     [Fact]
     public void A_hold_survives_a_save_and_load()
     {
@@ -597,7 +554,6 @@ public sealed class CardQueueTests : IDisposable
     }
 }
 
-/// <summary>WOR-0246: what a queue works its cards with.</summary>
 public class QueueWithCoreTests
 {
     [Fact]
@@ -650,9 +606,6 @@ public class QueueWithCoreTests
         finally { try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch (IOException) { } }
     }
 
-    /// <summary>WOR-0253: a card's agents as the queue reads them. One carrying on though not live (a flow between stages,
-    /// an agent cut off by a restart that Darg resumes) is still at work: read as stopped, it paused the queue on a card
-    /// that was carrying on, and Resume moved on past it while it worked.</summary>
     [Fact]
     public void A_card_whose_flow_or_cut_off_agent_carries_on_is_still_at_work()
     {
@@ -663,11 +616,8 @@ public class QueueWithCoreTests
         Assert.Equal(QueueAgent.None, QueueAgents.Of([]));
         Assert.Equal(QueueAgent.Working, QueueAgents.Of([A(live: true)]));
         Assert.Equal(QueueAgent.Asking, QueueAgents.Of([A(live: true), A(asking: true, at: 1)]));
-        // a flow's engineer stopped, its QA not yet started: the flow is still running
         Assert.Equal(QueueAgent.Working, QueueAgents.Of([A(carriesOn: true)]));
-        // an older stage failed but the flow (or a cut-off agent) carries on
         Assert.Equal(QueueAgent.Working, QueueAgents.Of([A(failed: true, at: 2), A(carriesOn: true)]));
-        // nothing carries on: the newest says how it ended
         Assert.Equal(QueueAgent.Failed, QueueAgents.Of([A(at: 0), A(failed: true, at: 1)]));
         Assert.Equal(QueueAgent.Stopped, QueueAgents.Of([A(failed: true, at: 0), A(at: 1)]));
     }

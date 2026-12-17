@@ -3,11 +3,8 @@ using System.Text;
 
 namespace Darg.Core.Agents;
 
-/// <summary>What a new Claude agent starts with by default, written out so the person can read it: the arguments
-/// Darg adds to every agent, and the CLAUDE.md files Claude Code loads for the agent's folder.</summary>
 public static class DefaultContext
 {
-    /// <summary>The folder and file names are shown as they would be for a real agent, with a placeholder for its id.</summary>
     const string AgentPlaceholder = "<agent id>";
 
     public static string Build(ProjectConfig project, string folder, IFileStore files, string userHome, string instanceFolder, McpServers.Sources mcpSources)
@@ -52,8 +49,6 @@ public static class DefaultContext
         return sb.ToString();
     }
 
-    /// <summary>The CLAUDE.md and CLAUDE.local.md files (and the .claude/CLAUDE.md variants) that exist for a folder,
-    /// in the order Claude Code reads them: the user's file, then each ancestor from the root down to the folder.</summary>
     public static List<string> ClaudeFiles(string folder, IFileStore files, string userHome)
     {
         var found = new List<string>();
@@ -63,7 +58,7 @@ public static class DefaultContext
 
         var chain = new List<string>();
         for (var dir = Path.GetFullPath(folder); dir is not null; dir = Path.GetDirectoryName(dir))
-            chain.Insert(0, dir); // root first
+            chain.Insert(0, dir);
         foreach (var dir in chain)
         {
             foreach (var candidate in new[] { Path.Combine(dir, "CLAUDE.md"), Path.Combine(dir, "CLAUDE.local.md"), Path.Combine(dir, ".claude", "CLAUDE.md") })
@@ -74,7 +69,6 @@ public static class DefaultContext
         return found;
     }
 
-    /// <summary>Writes the report to default-context.md in the instance folder and returns its path.</summary>
     public static string Write(ProjectConfig project, string folder, IFileStore files, string instanceFolder, string userHome, McpServers.Sources mcpSources)
     {
         var dir = instanceFolder;

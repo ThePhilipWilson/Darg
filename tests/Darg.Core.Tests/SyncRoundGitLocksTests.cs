@@ -2,11 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0334: a round's <c>git commit</c> on a loaded machine ran past its 60 s, was ended, and left
-/// <c>index.lock</c> in the <c>.darg</c> worktree's git folder; every round after failed "Unable to create … index.lock: File
-/// exists", so the folder never synced again. A git ended mid-write (by the round, Darg being killed, the PC stopping) leaves
-/// its locks: the round that ended it takes them away, and a round holding the sync lock takes away any old enough to be a
-/// dead git's. A lock a live git may still hold stays.</summary>
 public sealed class SyncRoundGitLocksTests : IDisposable
 {
     readonly TwoMachines _m = new();
@@ -76,12 +71,8 @@ public sealed class SyncRoundGitLocksTests : IDisposable
     public void A_git_commit_ended_for_taking_too_long_takes_its_index_lock_with_it()
     {
         Pc.Write(Card, "a card");
-        // a git that takes the index lock as git does on its first commit and then never answers (ended for taking too long)
         var hung = false;
         var git = new FaultyGit().Hang("commit", 1, before: () => { File.WriteAllText(IndexLock, ""); hung = true; });
-        // an old lock the round clears first: Windows then gives every index.lock made in the next 15 s its creation time
-        // (file name tunnelling), as git add's lock already does git commit's, so a lock is told the ended git's by its
-        // write time; read by creation time, the hung commit's lock was kept
         Lock("index.lock", TimeSpan.FromMinutes(10));
 
         SyncResult r;
@@ -92,7 +83,6 @@ public sealed class SyncRoundGitLocksTests : IDisposable
         Assert.True(hung, "the fake git never hung, so this tested nothing");
         Assert.False(File.Exists(IndexLock), "the ended git's index.lock is still there, refusing every round after");
 
-        // the next round, git now answering, commits and pushes what the first couldn't
         var next = Pc.Round();
         Assert.Equal(SyncKind.Synced, next.State.Kind);
         Assert.NotNull(_m.OnRemote(Card));

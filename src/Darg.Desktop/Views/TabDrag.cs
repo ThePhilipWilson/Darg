@@ -9,15 +9,6 @@ using Avalonia.VisualTree;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Tabs in a row (a ListBox, or any ItemsControl, laid out horizontally) that move by dragging, as in a
-/// browser: the tab under the pointer follows it along the row, the others slide aside to show where it will land,
-/// and letting go puts it there (<c>move(from, to)</c>, item indices, which moves the item in the list's
-/// collection). A press and release without dragging is still a plain click; presses on a button inside a tab (its
-/// ×) belong to the button, unless the tab is itself a button (<c>tabIsButton</c>, the board tabs, WOR-0213): then
-/// a drag takes the press from it, so it doesn't click. Only tabs on show take part (a row that keeps some off it,
-/// as the board tabs' overflow does, is dragged among those it shows). <c>vertical</c> works the same down a column (the
-/// queue lanes, WOR-0220), and <c>grip</c> limits a drag to presses on part of an item (its handle), so the rest of it,
-/// cards and all, keeps its own presses.</summary>
 public sealed class TabDrag
 {
     readonly ItemsControl _list;
@@ -54,13 +45,11 @@ public sealed class TabDrag
         var item = source?.GetSelfAndVisualAncestors().OfType<Control>().FirstOrDefault(c => _list.IndexFromContainer(c) >= 0);
         if (item is null) return;
         if (_grip is not null && !source!.GetSelfAndVisualAncestors().TakeWhile(v => v != item).Any(_grip)) return;
-        // a button inside the tab (its ×) keeps its press; with the tab a button itself, only one nested in it would
         var buttons = source!.GetSelfAndVisualAncestors().TakeWhile(v => v != item).OfType<Button>().Count();
         if (buttons > (_tabIsButton ? 1 : 0)) return;
         _pressed = item;
         _pressAt = e.GetPosition(_list);
-        if (_grip is not null) e.Handled = true; // a grip is only for dragging
-        // the press goes on to the list, so the tab is picked as usual
+        if (_grip is not null) e.Handled = true;
     }
 
     void Moved(object? sender, PointerEventArgs e)
@@ -88,7 +77,6 @@ public sealed class TabDrag
     {
         var all = Enumerable.Range(0, _list.ItemCount).Select(i => _list.ContainerFromIndex(i)).ToList();
         if (all.Any(c => c is null)) return false;
-        // the tabs on show, left to right (a hidden one is left out of the row's hit testing)
         _tabs = all.OfType<Control>().Where(c => c.IsVisible && c.IsHitTestVisible).OrderBy(c => Start(c.Bounds)).ToList();
         _from = _tabs.IndexOf(_pressed!);
         if (_from < 0 || _tabs.Count < 2) return false;
@@ -96,10 +84,8 @@ public sealed class TabDrag
         _to = _from;
         _centres = _tabs.Select(t => Start(t.Bounds) + Size(t.Bounds) / 2).ToArray();
         var me = _tabs[_from];
-        // a tab's slot is its width and the gap to the next (margins, the panel's spacing)
         var gap = _tabs.Count > 1 ? Math.Max(0, Start(_tabs[1].Bounds) - End(_tabs[0].Bounds)) : 0;
         _slot = Size(me.Bounds) + gap;
-        // the tab can go as far as either end of the row, no further
         _minDx = Start(_tabs[0].Bounds) - Start(me.Bounds);
         _maxDx = End(_tabs[^1].Bounds) - End(me.Bounds);
         var slide = new Transitions { new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(120) } };
@@ -113,8 +99,6 @@ public sealed class TabDrag
     void Follow(double dx)
     {
         var me = _tabs[_from].Bounds;
-        // where it lands: its leading edge past the middle of a neighbour is past that neighbour (its centre would
-        // never pass a narrower tab at the end of the row, as far as the tab can go)
         _to = _from;
         for (var j = _from + 1; j < _tabs.Count && End(me) + dx > _centres[j]; j++) _to = j;
         for (var j = _from - 1; j >= 0 && Start(me) + dx < _centres[j]; j--) _to = j;
@@ -132,7 +116,6 @@ public sealed class TabDrag
 
     ITransform Shift(double x) => TransformOperations.Parse($"{(_vertical ? "translateY" : "translateX")}({x.ToString(System.Globalization.CultureInfo.InvariantCulture)}px)");
 
-    // the axis it drags along: across a row, or down a column
     double Along(Point p) => _vertical ? p.Y : p.X;
     double Start(Rect r) => _vertical ? r.Y : r.X;
     double End(Rect r) => _vertical ? r.Bottom : r.Right;
@@ -156,7 +139,6 @@ public sealed class TabDrag
         var list = _list as Avalonia.Controls.Primitives.SelectingItemsControl;
         var selected = list?.SelectedItem;
         _move(from, to);
-        // a moved item can come back unpicked; keep whatever was picked before
         if (list is not null && selected is not null && list.SelectedItem != selected) list.SelectedItem = selected;
     }
 }

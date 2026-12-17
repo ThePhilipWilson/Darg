@@ -13,7 +13,6 @@ public partial class ShellView : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Android's back button (and gesture) goes a screen back; at the first screen it's left alone so the app closes.</summary>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -40,13 +39,6 @@ public partial class ShellView : UserControl
     void OnInputPane(object? sender, InputPaneStateEventArgs e) =>
         FitAbove(e.NewState == InputPaneState.Open ? e.EndRect : default);
 
-    /// <summary>Keeps every screen above the phone's soft keyboard (AND-0004's QA: it covered the board's quick-add box and
-    /// what was typed in it). Android draws the keyboard over the app rather than shrinking it, so the shell lifts its
-    /// content by however much of it the keyboard covers: the bars docked at the bottom (quick-add, Fettle's box, the
-    /// sections) then sit right above the keyboard. <paramref name="keyboard"/> is where the keyboard is, in the
-    /// window's coordinates; an empty rect (closed, or floating) puts everything back. The lift goes on the panel inside,
-    /// not on this view's Padding: the TopLevel keeps the status and navigation bars' insets there (AutoSafeAreaPadding),
-    /// and overwriting them put the header under the clock and the tabs under the gesture bar.</summary>
     public void FitAbove(Rect keyboard)
     {
         double lift = 0;

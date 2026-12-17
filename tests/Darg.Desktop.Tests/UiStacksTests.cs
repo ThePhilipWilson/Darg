@@ -3,7 +3,6 @@ using Darg.Desktop;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0161: the watchdog's stack of a held thread, read from a snapshot of this very process with ClrMD.</summary>
 public sealed class UiStacksTests
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -31,7 +30,6 @@ public sealed class UiStacksTests
         var frames = stack.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Contains(frames, f => f.Contains("UiStacksTests.HeldInHere"));
         Assert.Contains(frames, f => f.Contains("ManualResetEventSlim.Wait"));
-        // innermost first: the wait comes before the method that waits
         Assert.True(Array.FindIndex(frames, f => f.Contains("ManualResetEventSlim.Wait")) < Array.FindIndex(frames, f => f.Contains("HeldInHere")), stack);
     }
 }

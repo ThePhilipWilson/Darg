@@ -2,9 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>One real-disk end-to-end check per feature (WOR-0512): the stores' behaviour is pinned on a <see cref="MemoryFileStore"/>
-/// in the feature's own tests; each test here saves, reads back and changes through <see cref="DiskFileStore"/> on a real folder,
-/// so the file format and the adapter are still seen working together once.</summary>
 public sealed class FileStoreDiskEndToEndTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("darg-e2e-").FullName;

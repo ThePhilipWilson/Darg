@@ -4,7 +4,6 @@ namespace Darg.Core.Tests;
 
 public class MistakeLogTests
 {
-    // The shape of the logs kept before Darg: a schema example in a code fence, then entries.
     const string Log = """
         # Example mistake log
 
@@ -63,7 +62,7 @@ public class MistakeLogTests
         Assert.Equal(["workflow-skip", "measurement-gap"], entries[0].Categories);
         Assert.Equal(["scope-creep"], entries[1].Categories);
         Assert.Equal(["plan-drift", "workflow-skip"], entries[2].Categories);
-        Assert.Equal(["verification-skipped", "other"], entries[3].Categories); // colon outside the bold
+        Assert.Equal(["verification-skipped", "other"], entries[3].Categories);
     }
 
     [Fact]
@@ -83,9 +82,9 @@ public class MistakeLogTests
             var path = MistakeLog.PathFor("proj", dir);
             Assert.Equal(Path.Combine(dir, "projects", "proj", "mistakes", MistakeLog.FileName), path);
             MistakeLog.Ensure(path, "Proj", files);
-            Assert.Empty(MistakeLog.Read(path, files)); // the schema's example heading is in a fence
+            Assert.Empty(MistakeLog.Read(path, files));
             files.WriteAllText(path, files.Text(path) + "\n### 2026-11-16: Guessed a menu path\n\n- **Caught by:** user\n- **Category:** `default-trust`\n");
-            MistakeLog.Ensure(path, "Proj", files); // already there: left alone
+            MistakeLog.Ensure(path, "Proj", files);
             var e = Assert.Single(MistakeLog.Read(path, files));
             Assert.Equal("Guessed a menu path", e.Title);
             Assert.Equal(["default-trust"], e.Categories);

@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>The cases every <see cref="IFileStore"/> keeps, run against the disk and the in-memory fake so the fake can't drift (WOR-0499).</summary>
 public abstract class FileStoreContract : IDisposable
 {
     protected abstract IFileStore Make();

@@ -5,8 +5,6 @@ using Darg.Desktop.Adapters;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>What every <see cref="IUiThread"/> does, run against the real adapter and the fake (WOR-0493), so the fake
-/// cannot drift from Avalonia's dispatcher. <see cref="Pump"/> runs what the implementation has queued.</summary>
 public abstract class UiThreadContract
 {
     protected abstract IUiThread Make();

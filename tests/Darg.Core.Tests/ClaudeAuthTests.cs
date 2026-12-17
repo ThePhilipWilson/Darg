@@ -2,7 +2,6 @@ using Darg.Core.Agents;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0456: what `claude auth status` says, as the Terminal section shows it.</summary>
 public class ClaudeAuthTests
 {
     [Fact]

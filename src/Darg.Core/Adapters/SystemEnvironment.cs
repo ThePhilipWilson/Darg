@@ -1,7 +1,5 @@
 namespace Darg.Core.Platform.Adapters;
 
-/// <summary>The real <see cref="IEnvironment"/>: this process's own environment. The only code that calls
-/// <c>System.Environment</c> for these (WOR-0498).</summary>
 public sealed class SystemEnvironment : IEnvironment
 {
     public string? Variable(string name) => Environment.GetEnvironmentVariable(name);

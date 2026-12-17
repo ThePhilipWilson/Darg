@@ -7,9 +7,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The Mistakes section: a project's mistake log, newest entry first, with each category counted on the
-/// left. A category that has come up <see cref="MistakeLog.GateAt"/> times or more is marked: that is the point to
-/// build a hook or gate instead of writing another rule down. Picking a category shows only its entries.</summary>
 public partial class MistakesViewModel : ObservableObject, IDisposable
 {
     public string File { get; }
@@ -40,7 +37,6 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
         try
         {
-            // agents append to it while the app runs: show each entry as it lands
             var dir = Path.GetDirectoryName(file)!;
             Directory.CreateDirectory(dir);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(dir, MistakeLog.FileName);
@@ -72,7 +68,6 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     void Apply()
     {
         var pick = SelectedCategory?.Name;
-        // newest first: by date, and among one day's entries the later-written one first
         var shown = _all.Select((m, i) => (m, i))
             .Where(x => pick is null || x.m.Categories.Contains(pick))
             .OrderByDescending(x => x.m.Date ?? DateOnly.MinValue).ThenByDescending(x => x.i)
@@ -82,7 +77,6 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         HasEntries = _all.Count > 0;
     }
 
-    /// <summary>Open the log in the app markdown files open in (to read it whole, or fix a typo in a new entry).</summary>
     [RelayCommand]
     void OpenFile()
     {
@@ -101,19 +95,16 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>A row of the tally: a category and how many entries have it (null name: all entries).</summary>
 public sealed class MistakeCategory(string? name, int count)
 {
     public string? Name { get; } = name;
     public int Count { get; } = count;
     public string Label => Name ?? "All";
-    /// <summary>Come up often enough that a gate is due (never for the All row).</summary>
     public bool Due => Name is not null && Count >= MistakeLog.GateAt;
     public string Tip => Name is null ? "Every entry in the log"
         : Due ? $"{Count} times: a rule written down hasn't held, so this wants a hook or gate" : $"{Count} {(Count == 1 ? "entry" : "entries")}";
 }
 
-/// <summary>An entry as shown: its title, a line of date, who caught it and its categories, and its body.</summary>
 public sealed class MistakeEntry(Mistake m)
 {
     public string Title { get; } = m.Title;

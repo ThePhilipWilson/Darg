@@ -4,15 +4,13 @@ namespace Darg.Core.Tests;
 
 public sealed class TicketTitleTests : IDisposable
 {
-    // The board gets a folder of its own: Create numbers past every board beside it, and %TEMP% holds other
-    // tests' boards (a T board left there by a killed run made this file's card T-0002 for weeks).
     readonly string _root = Directory.CreateTempSubdirectory("wb-tt-").FullName;
     string _dir => Path.Combine(_root, "board");
 
     const string Perf = "performance issues. noticeable hanging, particularly when starting multiple tickets";
     const string Truncate = "when turning a note into a ticket don't truncate out the title";
 
-    [Theory] // replies a model gave, or could, and what's kept of them
+    [Theory]
     [InlineData("performance: hangs when starting multiple tickets", Perf, "performance: hangs when starting multiple tickets")]
     [InlineData("\"performance: hangs when starting multiple tickets\"", Perf, "performance: hangs when starting multiple tickets")]
     [InlineData("Title: hanging when starting multiple tickets.", Perf, "hanging when starting multiple tickets")]
@@ -24,15 +22,15 @@ public sealed class TicketTitleTests : IDisposable
         Assert.Equal(expected, TicketTitle.Clean(reply, note));
 
     [Theory]
-    [InlineData("broken link in marketing page", Truncate)]          // mistral 7B, invented
-    [InlineData("refactor login page layout", Truncate)]             // mistral 7B, invented
-    [InlineData("at most 60 characters", Truncate)]                  // qwen3:1.7b, the instructions echoed
-    [InlineData("Here's a title: don't truncate the title", Truncate)] // talk around it
+    [InlineData("broken link in marketing page", Truncate)]
+    [InlineData("refactor login page layout", Truncate)]
+    [InlineData("at most 60 characters", Truncate)]
+    [InlineData("Here's a title: don't truncate the title", Truncate)]
     [InlineData("Sure! don't truncate the title", Truncate)]
-    [InlineData("don't truncate the title\nIt keeps the words.", Truncate)] // a second line
+    [InlineData("don't truncate the title\nIt keeps the words.", Truncate)]
     [InlineData("", Truncate)]
     [InlineData("ok", Truncate)]
-    [InlineData("when turning a note into a ticket don't truncate out the title, keep every word of it on the card", Truncate)] // too long
+    [InlineData("when turning a note into a ticket don't truncate out the title, keep every word of it on the card", Truncate)]
     public void Refuses_a_reply_that_isnt_a_title_from_the_note(string reply, string note) =>
         Assert.Null(TicketTitle.Clean(reply, note));
 

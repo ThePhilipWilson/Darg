@@ -5,8 +5,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Adapters;
 
-/// <summary>The one real <see cref="IDictationAudio"/> (WOR-0507): the default microphone through NAudio on Windows, nothing
-/// elsewhere (the dictation button stays hidden).</summary>
 public sealed class WindowsMicrophone : IDictationAudio
 {
     public bool Available { get; } = Probe();
@@ -52,8 +50,6 @@ public sealed class WindowsMicrophone : IDictationAudio
         int raised;
         void Raise() { if (Interlocked.Exchange(ref raised, 1) == 0) Stopped?.Invoke(); }
 
-        /// <summary>NAudio's recording thread sets its state to Capturing as it starts, so a Stop made straight after Start is
-        /// overwritten and the thread never ends, never raising RecordingStopped (WOR-0541). Ask again until it ends.</summary>
         public void Stop()
         {
             mic.StopRecording();

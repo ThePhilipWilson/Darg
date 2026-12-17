@@ -5,24 +5,17 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Jumps a transcript to the next or previous message the person typed (WOR-0309), so in a long chat they can
-/// find where each turn began without scrolling. The next one is the first <see cref="UserItem"/> starting below the
-/// top of the view, the previous the last starting above it; past the first or last there is none and nothing moves.
-/// The transcript is virtualised (<see cref="TranscriptPanel"/>): an entry far off rests on guessed heights, so the
-/// jump goes by those, and once the layout has built the entry there it is put right by its true place (a few times
-/// at most, as the guesses above settle). The buttons, given, are enabled only while there is one to go to.</summary>
 public sealed class UserJumps
 {
-    const double Gap = 6; // left above the message once jumped to, so its top edge shows
-    const double Slack = 2; // a message this close to the top of the view counts as at it
+    const double Gap = 6;
+    const double Slack = 2;
     readonly ScrollViewer _sv;
     readonly ItemsControl _list;
     readonly Button? _previous, _next;
     readonly Control? _bar;
-    int _settling; // the index being put right after a jump, or -1
+    int _settling;
     int _tries;
 
-    /// <param name="bar">What holds the buttons: hidden while there is no message of the person's to go to either way.</param>
     public UserJumps(ScrollViewer sv, ItemsControl list, Button? previous = null, Button? next = null, Control? bar = null)
     {
         _bar = bar;
@@ -39,17 +32,14 @@ public sealed class UserJumps
 
     TranscriptPanel? Panel => _list.ItemsPanelRoot as TranscriptPanel;
 
-    /// <summary>Where the panel's top sits in the scrolled content, or null before it is laid out.</summary>
     double? PanelTop()
     {
         if (Panel is not { } panel || _sv.Presenter is not Visual presenter) return null;
         return panel.TranslatePoint(default, presenter) is { } p ? p.Y + _sv.Offset.Y : null;
     }
 
-    /// <summary>The top of the view in the panel's coordinates.</summary>
     double ViewTop(double panelTop) => _sv.Offset.Y - panelTop;
 
-    /// <summary>The index of the person's next (<paramref name="down"/>) or previous message from the view, or -1.</summary>
     public int Target(bool down)
     {
         if (Panel is not { } panel || PanelTop() is not { } panelTop) return -1;
@@ -90,14 +80,12 @@ public sealed class UserJumps
         if (Math.Abs(_sv.Offset.Y - y) > 0.5) _sv.Offset = new Vector(_sv.Offset.X, y);
     }
 
-    /// <summary>After a jump's layout: the entry is built now, so its true top is known; move to it if the guess
-    /// was out, until it is where it should be.</summary>
     void Settle()
     {
         if (_settling < 0) return;
         var index = _settling;
         if (++_tries > 8 || index >= _list.Items.Count) { _settling = -1; return; }
-        if (_list.ContainerFromIndex(index) is not { IsArrangeValid: true }) return; // not built yet: next layout
+        if (_list.ContainerFromIndex(index) is not { IsArrangeValid: true }) return;
         if (Panel is not { } panel || PanelTop() is not { } panelTop) return;
         var max = Math.Max(0, _sv.Extent.Height - _sv.Viewport.Height);
         var want = Math.Clamp(panelTop + panel.TopOf(index) - Gap, 0, max);

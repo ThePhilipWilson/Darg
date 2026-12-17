@@ -5,8 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0140: the API's cards and card commands answer board questions in one call each, instead of Fettle
-/// grepping card files and joining them against the agents list.</summary>
 public class CardReadTests
 {
     const string HowToCheck = "\n\n## How to check\n\nOpen the board and look at the logo.\n";
@@ -45,7 +43,6 @@ public class CardReadTests
             Assert.Equal("Main", (string)row["board"]!);
             Assert.True(File.Exists((string)row["file"]!));
 
-            // no filter: every card, each with its column; an unknown column says which there are
             var all = JsonNode.Parse(await app.Api("cards", new { project = "proj" }))!.AsArray();
             Assert.Equal(5, all.Count);
             Assert.Equal("To Do", (string)all.Single(c => (string)c!["id"]! == todo.Id)!["column"]!);

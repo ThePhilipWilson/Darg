@@ -10,15 +10,13 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>HOM-0001: a project's plugin folder shows as a rail section, its page served with a bridge that runs the
-/// plugin's own command; a folder that can't be read is named in the footer.</summary>
 public class PluginSectionTests
 {
     [AvaloniaFact]
     public async Task A_plugin_folder_is_a_rail_section_whose_page_runs_the_plugins_command()
     {
         using var app = DargApp.Make();
-        app.UseRealProcesses(); // the end-to-end run of a plugin's command; the runner itself is tested on the fake
+        app.UseRealProcesses();
         var folder = Directory.CreateDirectory(Path.Combine(app.Folder, "plugins", "echo")).FullName;
         File.WriteAllText(Path.Combine(folder, "plugin.json"), """{"name": "Echo", "icon": "✺", "tip": "says it back", "command": "cmd /c run.cmd"}""");
         File.WriteAllText(Path.Combine(folder, "index.html"), "<html><head><title>Echo</title></head><body>the plugin page body</body></html>");
@@ -37,7 +35,7 @@ public class PluginSectionTests
         var button = app.Window.GetVisualDescendants().OfType<ToggleButton>().Single(b => AutomationProperties.GetName(b) == "Echo");
         Assert.True(button.IsEffectivelyVisible);
         Assert.False(button.IsChecked);
-        Assert.Null(section.Page); // nothing loads until it's opened
+        Assert.Null(section.Page);
 
         button.Command!.Execute(button.CommandParameter);
         await DargApp.Settle(100);
@@ -48,7 +46,6 @@ public class PluginSectionTests
         var page = section.Page ?? throw new InvalidOperationException("The plugin's page wasn't set when it was opened.");
         app.Shot("plugin-open");
 
-        // the page is served with the bridge, which runs the plugin's command as the page would
         using var http = new HttpClient();
         var html = await http.GetStringAsync(page);
         Assert.Contains("the plugin page body", html);
@@ -68,7 +65,6 @@ public class PluginSectionTests
         Assert.Equal(0, (int)state["exit"]!);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await http.PostAsJsonAsync($"{root}/prun/not-the-token/proj/echo", new[] { "x" })).StatusCode);
 
-        // another section hides it; opening it again keeps the page that was loaded
         app.Project.OpenCommand.Execute("Board");
         Assert.False(section.Showing);
         Assert.False(app.Project.OnPlugin);

@@ -5,8 +5,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>The cases every <see cref="IUiTimers"/> keeps (WOR-0491): the real dispatcher timer and the fake agree, so a
-/// feature tested on the fake behaves the same on the real one.</summary>
 public abstract class UiTimersContract
 {
     protected abstract IUiTimers Make();
@@ -29,9 +27,9 @@ public abstract class UiTimersContract
         Assert.Equal(TimeSpan.FromSeconds(3), t.Interval);
         t.Stop();
         Assert.False(t.IsEnabled);
-        t.Stop(); // stopping a stopped one is harmless
+        t.Stop();
         t.Start();
-        t.Start(); // so is starting a running one
+        t.Start();
         Assert.True(t.IsEnabled);
         t.Stop();
     }

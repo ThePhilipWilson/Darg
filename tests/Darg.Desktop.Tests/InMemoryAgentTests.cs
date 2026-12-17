@@ -5,9 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0492: an agent on an in-memory claude (<see cref="FakeAgentLauncher"/>), so what the board, queues and
-/// reports do with an agent that reports its states needs no python and no process. The tests that play the real
-/// stream-json protocol through tools/perf/fake_claude.py stay for the start paths themselves.</summary>
 public class InMemoryAgentTests
 {
 
@@ -26,9 +23,8 @@ public class InMemoryAgentTests
         var process = claude.Agents[0];
         Assert.Contains("--permission-prompt-tool", process.Launch.Args);
         await app.Until(() => process.Written.Any(w => w.Contains(card.Id)), "the agent to be sent its card");
-        // its turn ended well, so a work agent is forgotten (the same as with the real protocol): nothing is left on the card
         await app.Until(() => !app.Agents.Agents.Any(a => a.CardId == card.Id), "the finished card agent to leave the list");
-        Assert.Equal(starts, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start")); // fake_claude.py was never started for it
+        Assert.Equal(starts, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start"));
     }
 
     [AvaloniaFact]

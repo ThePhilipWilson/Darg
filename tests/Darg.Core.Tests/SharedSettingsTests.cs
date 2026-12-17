@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PRO-0005: a project's settings compared, kept and described in their two parts, shared (project.json) and
-/// this machine's (instance.json).</summary>
 public class SharedSettingsTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("darg-shared-").FullName;
@@ -74,7 +72,6 @@ public class SharedSettingsTests : IDisposable
     {
         var opened = Project();
         Assert.True(ProjectData.WriteSettings(opened, _root));
-        // the other machine changes the name and the commands in the file
         var path = ProjectData.SettingsFile(opened)!;
         var file = ProjectFile.Read(path).File!;
         file.Name = "Renamed there";
@@ -82,7 +79,7 @@ public class SharedSettingsTests : IDisposable
         file.Write(path);
 
         var edited = Project();
-        edited.Name = "Renamed here"; // the person's own change
+        edited.Name = "Renamed here";
         var taken = SharedSettings.TakeUnchanged(edited, opened, _root);
 
         Assert.Equal(["commands"], taken);
@@ -117,7 +114,7 @@ public class SharedSettingsTests : IDisposable
         File.WriteAllText(after.File!, "{ not json");
         var broken = SharedSettings.Place(p);
         Assert.False(broken.Shared);
-        Assert.Equal(after.File, broken.File); // there to open and mend
+        Assert.Equal(after.File, broken.File);
         Assert.Contains("won't read", broken.Line);
 
         var nowhere = SharedSettings.Place(new ProjectConfig { Id = "proj", Repos = [Path.Combine(_root, "missing")] });

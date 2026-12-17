@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PRO-0004: the first start after project.json arrived moves each project's own settings out of instance.json
-/// into its repo's <c>.darg/project.json</c>, keeps instance.json.bak, and the footer says so.</summary>
 public class ProjectSettingsMoveTests
 {
     [AvaloniaFact]

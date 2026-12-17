@@ -4,9 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The API's card reads (WOR-0140): <c>cards</c> lists a project's cards across its boards with the agent on
-/// each, <c>card</c> gives one card whole (text, decision, QA notes, reports, agents). Fettle used to answer board
-/// questions by grepping card files and joining them against <c>agents</c> by hand.</summary>
 public partial class MainViewModel
 {
     const string CardsUsage = "a project's cards across all its boards: {project, column?, label?, text?, agent?}. column is a column's name, or qa, attention " +
@@ -17,15 +14,13 @@ public partial class MainViewModel
     const string CardUsage = "one card whole: {project, id}. What cards gives, plus its text (the file), decision (the open Decision it waits on, or null), " +
         "qaNotes, the reports filed for it (archived ones too), every agent on it with what it's doing, and when duplicate, sameId: the other cards with its id (title, board, column, file) and newer, whether this one is the newer (the one to renumber).";
 
-    /// <summary>A card link was clicked (WOR-0158; Fettle's reply naming a card it made, an agent's, a doc's): its
-    /// panel opens, on the project on screen if that has it, else the first project that does. False when none has.</summary>
     public bool OpenCardLink(string id)
     {
         var order = Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected));
         foreach (var p in order)
         {
             if (p.Config.Boards is null || p.Board is null || !CardIndex.Read(Files, p.Config.Boards).Any(c => c.Card.Id == id)) continue;
-            Setup = null; ToolsPage = null; // a page over the tabs would hide it, as the API's show
+            Setup = null; ToolsPage = null;
             Selected = p;
             if (!p.Board.OpenById(id)) return false;
             p.OpenCommand.Execute(nameof(Section.Board));
@@ -34,15 +29,13 @@ public partial class MainViewModel
         return false;
     }
 
-    /// <summary>An agent link was clicked (WOR-0287; Fettle's reply naming an agent): the Agents section opens on the
-    /// project that has it (the one on screen first) with that agent selected. False when no project has it.</summary>
     public bool OpenAgentLink(string id)
     {
         var order = Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected));
         foreach (var p in order)
         {
             if (p.Agents?.Find(id) is not { } agent) continue;
-            Setup = null; ToolsPage = null; // a page over the tabs would hide it, as the API's show
+            Setup = null; ToolsPage = null;
             Selected = p;
             p.OpenCommand.Execute(nameof(Section.Agents));
             p.Agents.Selected = agent;
@@ -54,8 +47,6 @@ public partial class MainViewModel
     HashSet<string>? _cardPrefixes;
     DateTime _cardPrefixesRead;
 
-    /// <summary>Whether an ID prefix (WOR) is one of the projects' boards', so a bare card ID in a transcript links to its card.
-    /// Read from the board.json files at most once every 30 s: markdown asks it on every redraw of a streaming reply.</summary>
     public bool IsCardPrefix(string prefix)
     {
         if (_cardPrefixes is null || DateTime.UtcNow - _cardPrefixesRead > TimeSpan.FromSeconds(30))
@@ -66,17 +57,12 @@ public partial class MainViewModel
         return _cardPrefixes.Contains(prefix);
     }
 
-    /// <summary>An agent on a card as the card commands give it, taken on the UI thread so the boards can be read off it.</summary>
     sealed record CardAgent(string Id, string? CardId, string State, string? Purpose, bool Live, string Name, string? Doing, bool Open, string? Flow)
     {
         public JsonObject Short() => new() { ["id"] = Id, ["state"] = State, ["purpose"] = Purpose, ["live"] = Live };
         public JsonObject Brief() => new() { ["id"] = Id, ["state"] = State, ["purpose"] = Purpose };
     }
 
-    /// <summary>What the card commands need from the app, taken on the UI thread: the project, its boards folder and the
-    /// agents on its cards. What they read from disk (every board's card files, the card's text, its reports) is read on a
-    /// pool thread (WOR-0340: cards, called 54 times in one log, read every board on the UI thread, which held it 86 s
-    /// while the disk was busy).</summary>
     sealed record CardsContext(string Id, string Name, string Boards, IReadOnlyList<CardAgent> Agents, IFileStore Files, string InstanceFolder)
     {
         public List<CardAgent> On(string cardId) => Agents.Where(x => string.Equals(x.CardId, cardId, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -91,7 +77,6 @@ public partial class MainViewModel
         return new CardsContext(p.Config.Id, p.Name, p.Config.Boards, agents, Files, Services.InstanceFolder);
     }
 
-    /// <summary>A card command: its context on the UI thread, then <paramref name="run"/> on a pool thread.</summary>
     async Task<string> OffUi(ApiArgs a, Func<ApiArgs, CardsContext, string> run)
     {
         var context = await Ui.InvokeAsync(() => CardContext(a));
@@ -176,7 +161,6 @@ public partial class MainViewModel
         return Json(row);
     }
 
-    /// <summary>MER-0008: the project's cards that share an id with another card file, by file.</summary>
     static Dictionary<string, SameId> SameIdFiles(IFileStore files, IReadOnlyList<BoardCard> all) =>
         CardIndex.Duplicates(files, all).SelectMany(d => d.Cards.Select(c => (c.File, d))).ToDictionary(x => x.File, x => x.d, StringComparer.OrdinalIgnoreCase);
 
@@ -192,12 +176,9 @@ public partial class MainViewModel
         return row;
     }
 
-    /// <summary>WOR-0172: a card's blockedBy (each blocker: id, found, cleared, cycle, and its title, board and column when
-    /// found), blocked (any still open), and blocks (the cards waiting on it), so the phone can show them too.</summary>
     static void AddBlockers(JsonObject row, Card card, IReadOnlyDictionary<string, BoardCard> index, IEnumerable<BoardCard> all)
     {
         var states = Blockers.Of(card, index);
-        // WOR-0248: blocked by something that isn't a card: why, and what ends it
         if (card.Blocked is { } reason)
         {
             row["blockedReason"] = reason;

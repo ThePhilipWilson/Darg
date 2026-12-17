@@ -5,8 +5,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0468: while the window is away, routine finishes aren't toasted one by one; coming back lists one recap
-/// line per project and shows the notifications tab.</summary>
 public class AwayRecapTests
 {
     [Fact]
@@ -37,14 +35,14 @@ public class AwayRecapTests
         try
         {
             app.Main.WindowActive = true;
-            app.Main.WindowActive = false; // looked away
+            app.Main.WindowActive = false;
             var before = Sandbox.Notifications.Count;
             var agents = Enumerable.Range(0, 3).Select(i => app.Agents.Start("say hello", app.Repo, name: "hello" + i)).ToList();
             await app.Until(() => agents.All(a => a.State == AgentState.Idle), "the turns to end");
             await app.Until(() => app.Main.Notifications.Count(n => n.What == "finished") >= 3, "the finishes to be logged");
-            lock (Sandbox.Notifications) Assert.Equal(before, Sandbox.Notifications.Count); // none toasted
+            lock (Sandbox.Notifications) Assert.Equal(before, Sandbox.Notifications.Count);
 
-            app.Main.WindowActive = true; // back
+            app.Main.WindowActive = true;
 
             var recap = app.Main.Notifications.Where(n => n.What == AwayRecap.Heading).ToList();
             Assert.Single(recap);
@@ -60,8 +58,8 @@ public class AwayRecapTests
         using var app = DargApp.Make();
         await app.Start();
         app.Main.WindowActive = true;
-        app.Main.WindowActive = false; // away for less than AwayAfter (5 min)
-        var agent = app.Agents.Start("FAKE_TURN_ERROR", app.Repo, name: "hello"); // a failure pings (WOR-0469: a finish doesn't)
+        app.Main.WindowActive = false;
+        var agent = app.Agents.Start("FAKE_TURN_ERROR", app.Repo, name: "hello");
         await app.Until(() => { lock (Sandbox.Notifications) return Sandbox.Notifications.Any(n => n.AgentId == agent.Id && n.Title.Contains("stopped with an error")); }, "the toast");
     }
 }

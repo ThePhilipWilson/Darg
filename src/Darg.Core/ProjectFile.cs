@@ -5,17 +5,14 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Projects;
 
-/// <summary>A saved command in project.json: <see cref="Os"/> ("windows", "mac") limits it to one OS, none runs everywhere.</summary>
 public sealed class ProjectCommand
 {
     public string Name { get; set; } = "";
     public string Command { get; set; } = "";
-    /// <summary>Relative to a repo (PRO-0002 makes it so); kept as written here.</summary>
     public string? Cwd { get; set; }
     public string? Os { get; set; }
 }
 
-/// <summary>The dev server, as <see cref="PreviewConfig"/> but with the cwd relative to a repo.</summary>
 public sealed class ProjectPreview
 {
     public string? Command { get; set; }
@@ -23,26 +20,16 @@ public sealed class ProjectPreview
     public string? Url { get; set; }
 }
 
-/// <summary>A repo in project.json: its folder's name and remote URL, never a path on a machine. The first holds the file.</summary>
 public sealed class ProjectRepo
 {
     public string Folder { get; set; } = "";
     public string? Remote { get; set; }
 }
 
-/// <summary>What reading a project.json found: the file, or why it couldn't be read. A missing file is neither.</summary>
 public sealed record ProjectFileRead(ProjectFile? File, string? Error, bool Exists);
 
-/// <summary>What a write did: <see cref="Wrote"/> false with no <see cref="Error"/> means nothing had changed.</summary>
 public sealed record ProjectFileWrite(bool Wrote, string? Error);
 
-/// <summary>
-/// A project's own settings, shared through the repo: <c>.darg/project.json</c> (PRO-0001; plan
-/// <c>docs/design/project-settings-in-the-repo.md</c>). camelCase, comments and trailing commas read as instance.json's do.
-/// Keys this Darg doesn't know are kept on a rewrite (<see cref="Extra"/>, and whatever is on disk at the time), so a newer
-/// Darg's fields survive an older one. A file that can't be read is reported and never written over; a write goes to a temp
-/// file then a rename, and is skipped when the content on disk already says the same.
-/// </summary>
 public sealed class ProjectFile
 {
     public const string FileName = "project.json";
@@ -58,19 +45,14 @@ public sealed class ProjectFile
     public string Name { get; set; } = "";
     public string? Color { get; set; }
     public List<ProjectCommand> Commands { get; set; } = [];
-    /// <summary>Folder (a repo's folder name, "docs" or "boards") to "push", "commit", "ask" or "never".</summary>
     public Dictionary<string, string> Commits { get; set; } = [];
     public ProjectPreview? Preview { get; set; }
     public string? GitHub { get; set; }
-    /// <summary>Features the project uses; empty means all, as <see cref="ProjectConfig.Features"/>.</summary>
     public List<string> Features { get; set; } = [];
-    /// <summary>Favour Sonnet (WOR-0289): see <see cref="ProjectConfig.FavourSonnet"/>. Written only when on.</summary>
     public bool FavourSonnet { get; set; }
     public List<ProjectRepo> Repos { get; set; } = [];
-    /// <summary>Keys this Darg doesn't know, as read.</summary>
     public JsonObject Extra { get; set; } = new();
 
-    /// <summary>The file in a project's <c>.darg</c> folder.</summary>
     public static string PathIn(string dargFolder) => Path.Combine(dargFolder, FileName);
 
     public static ProjectFileRead Read(string path)
@@ -83,7 +65,6 @@ public sealed class ProjectFile
         }
     }
 
-    /// <summary>A project.json's text, read as <see cref="Read"/> reads the file; null text is a missing file.</summary>
     public static ProjectFileRead FromText(string? text, string name = FileName)
     {
         if (text is null) return new(null, null, false);
@@ -94,20 +75,13 @@ public sealed class ProjectFile
         }
     }
 
-    /// <summary>What this process last wrote to each project.json, by full path (PRO-0010), so a watcher can tell Darg's
-    /// own write from a pull's or an editor's.</summary>
     static readonly ConcurrentDictionary<string, string> Written = new(StringComparer.OrdinalIgnoreCase);
 
     static string Key(string path) { try { return Path.GetFullPath(path); } catch (Exception) { return path; } }
 
-    /// <summary>Whether <paramref name="text"/>, found in the file at <paramref name="path"/>, is what this process last wrote
-    /// there. Asked once per change seen: the record is forgotten either way, so an outside edit that later puts the same
-    /// text back isn't taken for Darg's.</summary>
     public static bool TakeWritten(string path, string? text) =>
         Written.TryRemove(Key(path), out var mine) && text is not null && mine == text;
 
-    /// <summary>Writes it to <paramref name="path"/>. A file there that can't be read is left as it was (an error); one that
-    /// already says the same is left alone (no write, no new modified time).</summary>
     public ProjectFileWrite Write(string path)
     {
         JsonObject? disk = null;
@@ -128,7 +102,7 @@ public sealed class ProjectFile
             {
                 var text = node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
                 File.WriteAllText(temp, text, new UTF8Encoding(false));
-                Written[Key(path)] = text; // before the rename, so a watcher seeing the new file finds it was Darg's
+                Written[Key(path)] = text;
                 File.Move(temp, path, overwrite: true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -172,7 +146,6 @@ public sealed class ProjectFile
         return f;
     }
 
-    /// <summary>The JSON to write: this file's own keys, then the unknown keys read and those of the file on disk.</summary>
     JsonObject ToNode(JsonObject? disk)
     {
         var o = new JsonObject { ["version"] = Version, ["id"] = Id, ["name"] = Name };
@@ -210,12 +183,8 @@ public sealed class ProjectFile
     }
 }
 
-/// <summary>What a change to a running project's project.json means (<see cref="ProjectFileWatch.Changed"/>): the project's
-/// settings as the file now has them (<see cref="Config"/>, a copy; the running one is never touched), which of them changed,
-/// or why the file couldn't be read.</summary>
 public sealed record ProjectFileChange(ProjectConfig Config, IReadOnlyList<string> Changed, string? Error)
 {
-    /// <summary>"commit rules and commands": what changed, for the footer line.</summary>
     public string What => Changed.Count switch
     {
         0 => "nothing Darg uses",
@@ -224,25 +193,14 @@ public sealed record ProjectFileChange(ProjectConfig Config, IReadOnlyList<strin
     };
 }
 
-/// <summary>
-/// A project.json changing under a running Darg (PRO-0010; the plan's answer: the project reloads at once, as Setup's Apply
-/// does). Pure over the texts: the desktop's watcher keeps the text its running project was last read or written from,
-/// and asks this when the file's text changes.
-/// </summary>
 public static class ProjectFileWatch
 {
-    /// <summary>What each of <see cref="ProjectData.SharedKeys"/> is called in the footer, in the order they're named.</summary>
     static readonly Dictionary<string, string> Labels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["name"] = "name", ["color"] = "colour", ["commands"] = "commands", ["commits"] = "commit rules",
         ["preview"] = "preview", ["gitHub"] = "GitHub account", ["features"] = "features", ["favourSonnet"] = "favour Sonnet",
     };
 
-    /// <summary>The project's settings with what the file says now, or null when there's nothing to take in: the text is the
-    /// same, the file is gone (the settings stay as they are), it names another project's id, or it differs only in what Darg
-    /// doesn't use (layout, another machine's repos, a newer Darg's keys). <paramref name="seen"/> is the text the running
-    /// project was read from (null: there was no file), so what changed is told by the two files, not by how this machine's
-    /// copy differs from them (a cwd kept absolute, say). A file that won't read is a change with its <see cref="ProjectFileChange.Error"/>.</summary>
     public static ProjectFileChange? Changed(ProjectConfig current, string? seen, string? now)
     {
         if (now is null || now == seen) return null;
@@ -256,12 +214,8 @@ public static class ProjectFileWatch
         return changed.Count == 0 ? null : new(after, changed, null);
     }
 
-    /// <summary>The labels of the shared settings that differ between two copies of a project, compared as project.json
-    /// holds them (<see cref="SharedSettings.Changed"/>: a path spelt another way, or a rule keyed by path or by repo name,
-    /// is no change).</summary>
     public static List<string> Differ(ProjectConfig a, ProjectConfig b) =>
         SharedSettings.Changed(a, b).Select(k => Labels.GetValueOrDefault(k, k)).ToList();
 
-    /// <summary>A deep copy of a project's settings.</summary>
     public static ProjectConfig Copy(ProjectConfig p) => JsonSerializer.Deserialize<ProjectConfig>(JsonSerializer.Serialize(p))!;
 }

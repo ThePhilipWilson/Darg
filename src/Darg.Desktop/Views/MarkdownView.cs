@@ -10,23 +10,15 @@ using Span = Darg.Core.Platform.Span;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Draws markdown (Darg.Core.Platform.Markdown's blocks) as selectable text: headings, lists,
-/// code blocks, quotes, tables and rules, with bold, italic, inline code and links. Code copies in one
-/// click: a code block has a Copy button, and a plain click on inline code copies it, so a command an
-/// agent says to type goes straight to the clipboard.</summary>
 public sealed class MarkdownView : StackPanel
 {
     public static readonly StyledProperty<string?> MarkdownProperty = AvaloniaProperty.Register<MarkdownView, string?>(nameof(Markdown));
     public string? Markdown { get => GetValue(MarkdownProperty); set => SetValue(MarkdownProperty, value); }
-    /// <summary>The folder a picture's relative path is taken from (a README's repo, a doc's folder). Unset, only
-    /// pictures with a full path show; the rest are links.</summary>
     public static readonly StyledProperty<string?> BaseFolderProperty = AvaloniaProperty.Register<MarkdownView, string?>(nameof(BaseFolder));
     public string? BaseFolder { get => GetValue(BaseFolderProperty); set => SetValue(BaseFolderProperty, value); }
 
     static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");
-    /// <summary>One hand for every link and code span: a cursor a control is given is the control's to use, not to dispose.</summary>
     static readonly Avalonia.Input.Cursor HandCursor = new(Avalonia.Input.StandardCursorType.Hand);
-    // the theme's colours, read as the blocks are built; a theme switch rebuilds them (Retheme)
     static IBrush CodeBg => ThemeManager.Brush("Sunk");
     static IBrush InlineCodeBg => ThemeManager.Brush("LabelBg");
     static IBrush Line => ThemeManager.Brush("Line");
@@ -35,26 +27,19 @@ public sealed class MarkdownView : StackPanel
     static IBrush Accent => ThemeManager.Brush("Accent");
     static IBrush HeaderRow => ThemeManager.Brush("Panel2");
 
-    /// <summary>A link was clicked: its target ("wiki:Name" for an Obsidian [[link]], else the URL). Card links
-    /// (card:WOR-0158) go to <see cref="IMarkdownLinks.OpenCard"/> instead, in every view.</summary>
     public event Action<string>? LinkClicked;
 
-    /// <summary>What a link, a card id or a backticked path opens, set once on the window and inherited by every markdown view under it
-    /// (WOR-0544: it was six static callbacks the window set and unset). Unset (a view outside a window), links draw as plain text
-    /// that does nothing, as the callbacks did.</summary>
     public static readonly AttachedProperty<IMarkdownLinks?> LinksProperty =
         AvaloniaProperty.RegisterAttached<MarkdownView, Control, IMarkdownLinks?>("Links", null, inherits: true);
     public static IMarkdownLinks? GetLinks(Control c) => c.GetValue(LinksProperty);
     public static void SetLinks(Control c, IMarkdownLinks? links) => c.SetValue(LinksProperty, links);
     IMarkdownLinks? Links => GetValue(LinksProperty);
-    /// <summary>A link to a markdown file: a path ending in .md or .markdown (fragment and query left off); web, mail,
-    /// card, wiki and other-scheme links aren't. A drive path (D:/x.md) and a file: link are.</summary>
     public static bool IsDocLink(string link)
     {
         link = link.Trim().Trim('<', '>');
         if (link.StartsWith("wiki:", StringComparison.Ordinal) || CardLinks.IdOf(link) is not null || AgentLinks.IdOf(link) is not null) return false;
         var colon = link.IndexOf(':');
-        if (colon > 1 && !link.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return false; // another scheme
+        if (colon > 1 && !link.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return false;
         var path = link.Split('#', '?')[0];
         return path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase);
     }
@@ -113,9 +98,6 @@ public sealed class MarkdownView : StackPanel
 
     static readonly HashSet<string> Drawable = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
 
-    /// <summary>A row of pictures: each one on this machine drawn (no wider than the page, never blown up), a click
-    /// opening its link or the picture itself; one on the web or in a format Avalonia can't draw (SVG badges) is a
-    /// link named by its alt text.</summary>
     Control Pictures(MdImages row)
     {
         var panel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, HorizontalAlignment = row.Centred ? HorizontalAlignment.Center : HorizontalAlignment.Left };
@@ -127,12 +109,10 @@ public sealed class MarkdownView : StackPanel
             Control shown;
             if (bitmap is not null)
             {
-                // one picture alone may fill the page; several in a row stay small enough to sit together
                 shown = new Image
                 {
                     Source = bitmap, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
                     MaxHeight = row.Images.Count == 1 ? 560 : 220,
-                    // the width an HTML img asks for, as GitHub shows it
                     MaxWidth = image.Width ?? (row.Images.Count == 1 ? double.PositiveInfinity : 420),
                 };
             }
@@ -152,15 +132,13 @@ public sealed class MarkdownView : StackPanel
                 if (e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left) return;
                 e.Handled = true;
                 if (image.Link is not null) Open(image.Link);
-                else Shell(file ?? image.Src); // the picture itself, full size, in the person's viewer
+                else Shell(file ?? image.Src);
             };
             panel.Children.Add(shown);
         }
         return panel;
     }
 
-    /// <summary>A picture's file on this machine: a full path, or one relative to <see cref="BaseFolder"/>
-    /// ("/docs/x.png" too, as GitHub reads it from the repo's top). Null for a URL or a file that isn't there.</summary>
     string? LocalFile(string src)
     {
         if (src.Contains("://", StringComparison.Ordinal) || src.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return null;
@@ -201,7 +179,6 @@ public sealed class MarkdownView : StackPanel
         };
         var block = new Border
         {
-            // room on the right so the button never sits over the first line's text
             Background = CodeBg, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8, 70, 8),
             Child = new ScrollViewer
             {
@@ -223,7 +200,6 @@ public sealed class MarkdownView : StackPanel
 
     SelectableTextBlock Text(IReadOnlyList<Span> spans, double size = 0, bool bold = false, IBrush? brush = null)
     {
-        // a fixed line height clips the descenders of a line holding a link (an embedded control), so those size themselves
         if (Links is { } links) spans = CardLinks.Link(spans, links.IsCardPrefix);
         var tb = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = size > 0 || spans.Any(s => s.Link is not null) ? double.NaN : 21 };
         var codes = new List<(int Start, int End, string Text)>();
@@ -243,13 +219,10 @@ public sealed class MarkdownView : StackPanel
                 run.Foreground = Link; run.TextDecorations = TextDecorations.Underline;
                 if (LinkClicked is not null || IsWeb(linkTo) || (Links is not null && (IsDocLink(linkTo) || CardLinks.IdOf(linkTo) is not null || AgentLinks.IdOf(linkTo) is not null)))
                 {
-                    // a clickable link: the run inside a small text block that takes the click
                     var target = linkTo;
                     var link = new TextBlock { Cursor = HandCursor };
                     ToolTip.SetTip(link, CardLinks.IdOf(target) is { } cardId ? $"Open {cardId}" : AgentLinks.IdOf(target) is { } agentId ? $"Open agent {agentId}" : target.StartsWith("wiki:", StringComparison.Ordinal) ? target[5..] : target);
                     link.Inlines!.Add(run);
-                    // The link takes the press itself. Left to bubble, SelectableTextBlock's OnPointerPressed captures
-                    // the pointer, and the release then goes to the paragraph, not the link: clicks were lost.
                     link.PointerPressed += (_, e) =>
                     {
                         if (!e.GetCurrentPoint(link).Properties.IsLeftButtonPressed) return;
@@ -261,10 +234,10 @@ public sealed class MarkdownView : StackPanel
                         if (e.InitialPressMouseButton != Avalonia.Input.MouseButton.Left || e.Pointer.Captured != link) return;
                         e.Pointer.Capture(null);
                         e.Handled = true;
-                        if (new Rect(link.Bounds.Size).Contains(e.GetPosition(link))) Open(target); // let go off the link: no click
+                        if (new Rect(link.Bounds.Size).Contains(e.GetPosition(link))) Open(target);
                     };
                     tb.Inlines!.Add(new InlineUIContainer(link));
-                    at += 1; // an embedded control takes one character of the laid-out text
+                    at += 1;
                     continue;
                 }
             }
@@ -276,9 +249,6 @@ public sealed class MarkdownView : StackPanel
         return tb;
     }
 
-    /// <summary>Inline code naming a markdown file that exists here (`reports\survey.md`, WOR-0261): the file's full
-    /// path, so the code opens it as a link would (a report in Reports, else Docs). Only where links go to
-    /// <see cref="IMarkdownLinks.OpenDoc"/> (transcripts, Fettle); elsewhere, and for any other code, null: it copies on a click.</summary>
     string? CodePath(Span s) =>
         s.Code && LinkClicked is null && Links is { } links && s.Text.Length < 400
             && !s.Text.Contains('\n') && IsDocLink(s.Text) ? links.FindFile(s.Text) : null;
@@ -287,8 +257,6 @@ public sealed class MarkdownView : StackPanel
         link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
         || link.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A card link opens the card, wherever it is (WOR-0158). Otherwise a view that handles links (Docs)
-    /// gets every click; anywhere else (agent transcripts, Tools answers) a web or mail link opens in the browser.</summary>
     void Open(string target)
     {
         if (CardLinks.IdOf(target) is { } card) { Links?.OpenCard(card); return; }
@@ -298,8 +266,6 @@ public sealed class MarkdownView : StackPanel
         Links?.OpenExternal(target);
     }
 
-    /// <summary>Inline code under the pointer shows a hand and copies on a plain click (a drag still selects).
-    /// Found by hit-testing the laid-out text, so the paragraph still wraps and selects as one piece.</summary>
     void CopyOnClick(SelectableTextBlock tb, List<(int Start, int End, string Text)> codes)
     {
         string? CodeAt(Avalonia.Input.PointerEventArgs e)

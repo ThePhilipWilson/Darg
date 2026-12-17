@@ -13,9 +13,6 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0010: the phone's first screen, Needs you, run headless against the real desktop app's API. A card
-/// waiting on a decision, an agent's question and an agent's permission ask all show there, and a tap answers each,
-/// the PC seeing the answer (the card moved and answered, the fake agent told what was picked).</summary>
 public class MobileNeedsYouTests
 {
     const string Decision =
@@ -34,7 +31,6 @@ public class MobileNeedsYouTests
         await app.Until(() => asker.Items.OfType<QuestionItem>().Any(q => q.Pending) && permitter.Items.OfType<PermissionItem>().Any(p => p.Pending),
             "both agents to ask");
 
-        // the phone, with a saved connection, opens to Needs you
         var shell = new ShellViewModel(Saved(app));
         var window = Phone(shell);
         var needs = Assert.IsType<NeedsYouViewModel>(shell.Page);
@@ -42,7 +38,7 @@ public class MobileNeedsYouTests
         Assert.Equal("Needs you", shell.Title);
         await DargApp.Wait(() => needs.Items.Count == 3, "the three things waiting to show");
         Assert.Equal([NeedKind.Question, NeedKind.Permission, NeedKind.Decision], needs.Items.Select(x => x.Item.Kind).OrderBy(k => k));
-        Assert.Equal(NeedKind.Decision, needs.Items[^1].Item.Kind); // asks first: an agent is held up mid-turn
+        Assert.Equal(NeedKind.Decision, needs.Items[^1].Item.Kind);
         var decision = needs.Items.Single(x => x.IsDecision);
         Assert.Equal("Does dictation work for you?", decision.Heading);
         Assert.Equal(["Works", "Still fails"], decision.Questions.Single().Options.Select(o => o.Label));
@@ -51,7 +47,6 @@ public class MobileNeedsYouTests
         await DargApp.Settle(200);
         Shot(window, app, "1-needs-you");
 
-        // the question: one tap on Main sends it, the agent hears Main
         var question = needs.Items.Single(x => x.IsQuestion);
         Assert.Equal(asker.Id, question.Item.Agent);
         Click(window, Button(window, "Main"));
@@ -59,19 +54,16 @@ public class MobileNeedsYouTests
         await app.Until(() => !needs.Items.Contains(question), "the answered question to leave the Needs you list");
         Assert.False(asker.Items.OfType<QuestionItem>().Single().Pending);
 
-        // the permission: Allow lets the tool run
         var permission = needs.Items.Single(x => x.IsPermission);
         Assert.Contains("echo fake", permission.Item.Detail);
         permission.AllowCommand.Execute(null);
         await app.Until(() => (string?)Logged(app, "permitted")?["behavior"] == "allow", "the agent to be allowed Bash");
         await app.Until(() => !needs.Items.Contains(permission), "the allowed permission to leave the Needs you list");
 
-        // an ask answered is refused if tapped again (a stale screen can't answer a newer ask by mistake)
         var again = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             app.Api("answer", new { id = permitter.Id, at = permission.Item.At, allow = true }));
         Assert.Contains("already answered", again.Message);
 
-        // the decision: a tap on Works writes the answer into the card and moves it to Done, as the panel's button does
         Click(window, Button(window, "Works"));
         await app.Until(() => app.Read(card.Id).Status == "Done", "the card to move to Done");
         var text = File.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(card.Id).File));
@@ -83,7 +75,6 @@ public class MobileNeedsYouTests
         await DargApp.Settle(200);
         Shot(window, app, "2-all-answered");
 
-        // the projects are a step on, and back returns here
         needs.OpenProjectsCommand.Execute(null);
         var projects = Assert.IsType<ProjectsViewModel>(shell.Page);
         await DargApp.Wait(() => projects.Projects.Count == 1, "the projects to list");
@@ -105,7 +96,6 @@ public class MobileNeedsYouTests
         Assert.True(item.NoDecision);
         Assert.Equal(["Approve", "Send back"], item.Questions.Single().Options.Select(o => o.Label));
 
-        // tapped with no notes, Send back says why it can't, and the options can be tapped again
         var needs = new NeedsYouViewModel(new ShellViewModel(Saved(app)));
         await needs.Refresh();
         var row = Assert.Single(needs.Items);
@@ -115,7 +105,6 @@ public class MobileNeedsYouTests
         Assert.Null(row.Questions.Single().Chosen);
         Assert.Equal(BoardStore.AttentionName, app.Read(card.Id).Status);
 
-        // Approve moves it to Done
         row.Questions.Single().Options.Single(o => o.Label == "Approve").TapCommand.Execute(null);
         await app.Until(() => app.Read(card.Id).Status == "Done", "the card to be approved");
         await app.Until(() => needs.Items.Count == 0, "the approved card to leave the Needs you list");
@@ -129,7 +118,6 @@ public class MobileNeedsYouTests
         return app.Agents.Agents.Single(a => reply.Contains(a.Id));
     }
 
-    /// <summary>The phone's connection, saved as tools/android.ps1 writes it: the desktop's API address and token.</summary>
     static ConnectionStore Saved(DargApp app)
     {
         var parsed = Connection.ParseAddress(ArtifactHost.Server!.ApiUrl)!.Value;
@@ -174,10 +162,8 @@ public class MobileNeedsYouTests
     }
 }
 
-/// <summary>The phone's first screen after connecting is Needs you (AND-0010); tests of other screens step on from it.</summary>
 static class PhoneSteps
 {
-    /// <summary>Checks the page is Needs you and opens the projects from it (listed at once after a connect, read fresh otherwise).</summary>
     public static ProjectsViewModel OpenProjects(this ShellViewModel shell)
     {
         var needs = Assert.IsType<NeedsYouViewModel>(shell.Page);

@@ -3,9 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0248: a card blocked by something that isn't a card. Its Blocked and Blocked until lines, setting and clearing
-/// them (setting moves it to the backlog), the shapes of Blocked until Darg can check, the sweep that keeps blocked cards in
-/// the backlog and clears ended waits, and the reason counting as an open blocker wherever work starts.</summary>
 public sealed class CardWaitTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-wait-" + Guid.NewGuid().ToString("N")[..8]);
@@ -16,7 +13,7 @@ public sealed class CardWaitTests : IDisposable
     {
         try
         {
-            foreach (var f in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); // git's read-only objects
+            foreach (var f in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
             Directory.Delete(_root, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -42,9 +39,7 @@ public sealed class CardWaitTests : IDisposable
         Assert.Null(quoted.Blocked);
         Assert.Null(quoted.BlockedUntil);
         Assert.False(quoted.HasBlockers);
-        // an empty line is no block
         Assert.Null(BoardStore.Parse("# T-0004: z\n\n- **Status:** To Do\n- **Blocked:**\n", "z.md")!.Blocked);
-        // a change to the reason is a change to the card (the tile is made again)
         Assert.False(card.SameAs(card with { Blocked = "something else" }));
     }
 
@@ -66,7 +61,6 @@ public sealed class CardWaitTests : IDisposable
         Assert.Equal("- **Blocked:** waits on a published build holding 4e76e82", lines[labels + 1]);
         Assert.Equal("- **Blocked until:** installed 4e76e82 + 7 days", lines[labels + 2]);
 
-        // set again: replaced where they are, not added twice; no until takes that line out
         BoardStore.SetBlocked(DiskFileStore.Instance, main, card.Id, "waits on the release", null);
         Assert.Single(File.ReadAllLines(file), l => l.StartsWith("- **Blocked:**"));
         Assert.DoesNotContain(File.ReadAllLines(file), l => l.StartsWith("- **Blocked until:**"));
@@ -107,8 +101,8 @@ public sealed class CardWaitTests : IDisposable
             C("T-1", "In Progress", "waits on the release"),
             C("T-2", "To Do", "waits on Sam"),
             C("T-3", "Backlog", "already there"),
-            C("T-4", "In Progress"),                          // not blocked
-            C("T-5", "Done", "finished anyway", done: true),  // done: left alone
+            C("T-4", "In Progress"),
+            C("T-5", "Done", "finished anyway", done: true),
         };
         var steps = CardWait.Sweep(cards, Now, id => id == "T-2", _ => null);
         Assert.Equal(["T-1"], steps.Select(s => s.Card.Card.Id));
@@ -133,16 +127,13 @@ public sealed class CardWaitTests : IDisposable
     public void An_installed_wait_pins_its_end_date_once_the_commit_is_installed_and_clears_when_the_days_are_up()
     {
         var card = C("T-1", "Backlog", "a week of stalls", "installed 4e76e82 + 7 days");
-        // not installed yet: nothing
         Assert.Empty(CardWait.Sweep([card], Now, _ => false, _ => null));
 
-        // installed two days ago: the until becomes the date it ends, so a newer publish can't restart the count
         var step = Assert.Single(CardWait.Sweep([card], Now, _ => false, c => c == "4e76e82" ? Now.AddDays(-2) : null));
         Assert.Equal(WaitAction.SetUntil, step.Action);
         Assert.StartsWith("2026-12-04 (installed copy has 4e76e82 since 2026-11-27", step.Until);
         Assert.Equal(UntilKind.Date, CardWait.ParseUntil(step.Until).Kind);
 
-        // installed eight days ago: cleared
         Assert.Equal(WaitAction.Clear, Assert.Single(CardWait.Sweep([card], Now, _ => false, _ => Now.AddDays(-8))).Action);
     }
 
@@ -188,7 +179,6 @@ public sealed class CardWaitTests : IDisposable
         index["T-2"] = index["T-2"] with { Done = true };
         Assert.IsType<QueueStep.Wait>(QueueRun.Next(q, id => index.GetValueOrDefault(id), _ => QueueAgent.None, index));
 
-        // a card agent started anyway is told about it
         var lines = BlockedStart.PromptLines(open, _ => null);
         Assert.StartsWith("This card is marked blocked: waits on the release (until 2026-12-06).", lines[0]);
         Assert.DoesNotContain(lines, l => l.Contains("Blocked by line"));
@@ -212,7 +202,6 @@ public sealed class CardWaitTests : IDisposable
         Assert.False(InstalledCopy.Contains(repo, first, second[..7]));
         Assert.Null(InstalledCopy.Contains(repo, second, "0123456789abcdef0123456789abcdef01234567"));
 
-        // a folder with no Darg in it has no build to tell of
         Assert.Null(InstalledCopy.Build(_root));
         Assert.Null(InstalledCopy.Since(first, [repo], _root));
     }
@@ -220,8 +209,6 @@ public sealed class CardWaitTests : IDisposable
     [Fact]
     public void A_copy_not_running_from_the_install_folder_finds_it_by_the_record_or_the_shortcut()
     {
-        // WOR-0248's QA: the live copy (no source.txt beside it) found no installed copy in D:/Apps/Darg, so an installed wait
-        // was only ever checked by the installed copy itself
         var dargInstall = Environment.GetEnvironmentVariable("DARG_INSTALL");
         try
         {
@@ -231,9 +218,8 @@ public sealed class CardWaitTests : IDisposable
             var inst = Directory.CreateDirectory(Path.Combine(_root, "Apps", "Darg")).FullName;
             File.Copy(typeof(InstalledCopy).Assembly.Location, Path.Combine(inst, "Darg.Desktop.dll"));
             File.WriteAllText(Path.Combine(inst, "Darg.Desktop.exe"), "");
-            Assert.Null(InstalledCopy.Folder(at)); // this test's own folder isn't a published copy, and nothing names one
+            Assert.Null(InstalledCopy.Folder(at));
 
-            // a Darg with no source.txt beside it (a debug build) isn't the installed copy, and doesn't note itself
             Assert.False(InstalledCopy.NoteThisCopy(inst, at));
             Assert.False(File.Exists(at.RecordFile));
             Directory.CreateDirectory(Path.GetDirectoryName(at.RecordFile)!);
@@ -241,19 +227,16 @@ public sealed class CardWaitTests : IDisposable
             Assert.Null(InstalledCopy.Folder(at));
             File.Delete(at.RecordFile);
 
-            // published: it notes itself as it starts (once), and any copy then finds it
             File.WriteAllText(Path.Combine(inst, Updater.SourceFile), _root);
             Assert.True(InstalledCopy.NoteThisCopy(inst + Path.DirectorySeparatorChar, at));
             Assert.Equal(inst, File.ReadAllText(at.RecordFile).Trim());
             Assert.False(InstalledCopy.NoteThisCopy(inst, at));
             Assert.Equal(inst, InstalledCopy.Folder(at));
 
-            // a record naming a folder that has gone is passed over
             File.WriteAllText(at.RecordFile, Path.Combine(_root, "gone"));
             Assert.Null(InstalledCopy.Folder(at));
             File.Delete(at.RecordFile);
 
-            // installed before the record existed: publish.ps1's Darg.lnk shortcut says where
             if (!OperatingSystem.IsWindows()) return;
             var lnk = Path.Combine(links, "Darg.lnk");
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
@@ -263,7 +246,7 @@ public sealed class CardWaitTests : IDisposable
             link.Save();
             Assert.Equal(Path.Combine(inst, "Darg.Desktop.exe"), InstalledCopy.ShortcutTarget(lnk), ignoreCase: true);
             Assert.Equal(inst, InstalledCopy.Folder(at), ignoreCase: true);
-            Assert.Null(InstalledCopy.ShortcutTarget(Path.Combine(inst, Updater.SourceFile))); // not a shortcut
+            Assert.Null(InstalledCopy.ShortcutTarget(Path.Combine(inst, Updater.SourceFile)));
         }
         finally
         {

@@ -42,7 +42,6 @@ public sealed class GitHubTests
         Assert.Equal((41, "Split art", "pw", "tooling", "why"), (i.Number, i.Title, i.Author, i.Labels[0], i.Body));
     }
 
-    /// <summary>Real call. DARG_LIVE_REPO=path and DARG_LIVE_GH=account to run it.</summary>
     [Fact]
     public void Loads_a_real_repo_under_its_own_account()
     {

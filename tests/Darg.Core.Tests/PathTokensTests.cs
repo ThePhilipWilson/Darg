@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AGE-0001: a saved agent's paths as tokens that read on both machines.</summary>
 public class PathTokensTests : IDisposable
 {
     const string WinRepo = @"D:\GitHub\ThePhilipWilson\Darg";
@@ -28,15 +27,14 @@ public class PathTokensTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
-    // Every spelling the plan lists, of one file in the repo
     public static TheoryData<string> WindowsSpellings => new()
     {
-        @"D:\GitHub\ThePhilipWilson\Darg\docs\design\plan.md",        // back slashes
-        "D:/GitHub/ThePhilipWilson/Darg/docs/design/plan.md",          // forward slashes
-        @"D:/GitHub/ThePhilipWilson/Darg/docs\design\plan.md",         // mixed, as a saved planner had it
-        @"D:\\GitHub\\ThePhilipWilson\\Darg\\docs\\design\\plan.md",   // JSON-doubled back slashes
-        @"d:\github\thephilipwilson\darg\docs\design\plan.md",         // drive and folder case
-        @"D:\GitHub\ThePhilipWilson\Darg\\docs/design\\plan.md",       // every separator at once
+        @"D:\GitHub\ThePhilipWilson\Darg\docs\design\plan.md",
+        "D:/GitHub/ThePhilipWilson/Darg/docs/design/plan.md",
+        @"D:/GitHub/ThePhilipWilson/Darg/docs\design\plan.md",
+        @"D:\\GitHub\\ThePhilipWilson\\Darg\\docs\\design\\plan.md",
+        @"d:\github\thephilipwilson\darg\docs\design\plan.md",
+        @"D:\GitHub\ThePhilipWilson\Darg\\docs/design\\plan.md",
     };
 
     [Theory]
@@ -72,8 +70,8 @@ public class PathTokensTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"D:\GitHub\ThePhilipWilson\Darg\.darg\artifacts\abc", "{darg}/artifacts/abc")] // .darg wins over its repo
-    [InlineData(@"C:\Users\Philip\AppData\Roaming\Darg\home\previews\p.png", "{instance}/previews/p.png")] // the instance over home
+    [InlineData(@"D:\GitHub\ThePhilipWilson\Darg\.darg\artifacts\abc", "{darg}/artifacts/abc")]
+    [InlineData(@"C:\Users\Philip\AppData\Roaming\Darg\home\previews\p.png", "{instance}/previews/p.png")]
     [InlineData(@"C:\Users\Philip\Pictures\x.png", "{home}/Pictures/x.png")]
     [InlineData(@"D:\GitHub\ThePhilipWilson\Darg\.claude\worktrees\age-0001", "{repo:Darg}/.claude/worktrees/age-0001")]
     public void The_deepest_root_wins(string path, string token) => Assert.Equal(token, Win.Tokenise(path));
@@ -81,9 +79,9 @@ public class PathTokensTests : IDisposable
     [Theory]
     [InlineData(@"E:\Elsewhere\pic.png")]
     [InlineData("/opt/tools/x")]
-    [InlineData(@"D:\GitHub\ThePhilipWilson\Darg-old\docs")] // a sibling whose name starts the same isn't under the repo
+    [InlineData(@"D:\GitHub\ThePhilipWilson\Darg-old\docs")]
     [InlineData(@"D:\GitHub\ThePhilipWilson\Darg.old")]
-    [InlineData(@"X:\D:\GitHub\ThePhilipWilson\Darg")] // the root inside another path
+    [InlineData(@"X:\D:\GitHub\ThePhilipWilson\Darg")]
     [InlineData("--add-dir")]
     [InlineData("")]
     public void A_path_under_no_root_stays_as_it_is(string path)
@@ -102,12 +100,10 @@ public class PathTokensTests : IDisposable
         var unc = new PathTokens(null, null, null, [@"\\nas\share\Site"]);
         Assert.Equal("{repo:Site}/src/a.cs", unc.Tokenise(path));
         Assert.Equal(@"\\nas\share\Site\src\a.cs", unc.Expand("{repo:Site}/src/a.cs"));
-        Assert.Equal(@"\nas\share\Site\src\a.cs", unc.Tokenise(@"\nas\share\Site\src\a.cs")); // one slash is another place
+        Assert.Equal(@"\nas\share\Site\src\a.cs", unc.Tokenise(@"\nas\share\Site\src\a.cs"));
         Assert.Equal("/nas/share/Site/src/a.cs", unc.Tokenise("/nas/share/Site/src/a.cs"));
     }
 
-    // ProjectDetect writes every repo with forward slashes, so a share found at \\nas\share\Site is listed in instance.json
-    // as //nas/share/Site. On Windows that's the same share; on the Mac POSIX reads //x as /x, so it stays a plain path there.
     [Theory]
     [InlineData(@"\\nas\share\Site\src\a.cs")]
     [InlineData("//nas/share/Site/src/a.cs")]
@@ -119,7 +115,7 @@ public class PathTokensTests : IDisposable
         var unc = new PathTokens(null, null, null, ["//nas/share/Site"]);
         Assert.Equal("{repo:Site}/src/a.cs", unc.Tokenise(path));
         Assert.Equal(@"\\nas\share\Site\src\a.cs", unc.Expand("{repo:Site}/src/a.cs"));
-        Assert.Equal("/nas/share/Site/src/a.cs", unc.Tokenise("/nas/share/Site/src/a.cs")); // one slash is another place
+        Assert.Equal("/nas/share/Site/src/a.cs", unc.Tokenise("/nas/share/Site/src/a.cs"));
         Assert.Equal(@"\nas\share\Site\src\a.cs", unc.Tokenise(@"\nas\share\Site\src\a.cs"));
     }
 
@@ -134,7 +130,7 @@ public class PathTokensTests : IDisposable
     public void A_token_with_no_root_here_is_kept_for_a_machine_that_has_it()
     {
         Assert.Equal("{repo:Gamma}/src", Mac.Expand("{repo:Gamma}/src"));
-        Assert.Equal("{repo:Gamma}/src", Mac.Tokenise("{repo:Gamma}/src")); // and saved again as it was
+        Assert.Equal("{repo:Gamma}/src", Mac.Tokenise("{repo:Gamma}/src"));
         Assert.Equal("{repo:Gamma}/src", PathTokens.None.Expand("{repo:Gamma}/src"));
     }
 
@@ -145,7 +141,7 @@ public class PathTokensTests : IDisposable
         var token = Win.Tokenise(briefing);
         Assert.Equal("write a self-contained HTML file into {instance}/artifacts/545a, one file per artifact; see {repo:Darg}/docs/design.", token);
         Assert.Equal("write a self-contained HTML file into /Users/philip/Library/Application Support/Darg/home/artifacts/545a, one file per artifact; see /Users/philip/Code/Darg/docs/design.", Mac.Expand(token));
-        Assert.DoesNotContain(@"\", Win.Expand(token)); // forward slashes inside text on Windows too
+        Assert.DoesNotContain(@"\", Win.Expand(token));
     }
 
     [Fact]
@@ -170,7 +166,7 @@ public class PathTokensTests : IDisposable
                 "--add-dir", "D:/GitHub/ThePhilipWilson/Website/Workspace/", "--add-dir", @"E:\Elsewhere"],
             Items =
             [
-                new() { Kind = "user", Text = @"look at D:\GitHub\ThePhilipWilson\Darg\x" }, // text isn't a path field: left alone
+                new() { Kind = "user", Text = @"look at D:\GitHub\ThePhilipWilson\Darg\x" },
                 new() { Kind = "tool", ImagePath = @"c:\users\philip\AppData\Roaming\Darg\home\previews\p1.png", Images = [@"D:\\GitHub\\ThePhilipWilson\\Darg\\shot.png", "/opt/elsewhere.png"] },
             ],
         };
@@ -180,7 +176,6 @@ public class PathTokensTests : IDisposable
         Assert.DoesNotContain(@"C:\\Users", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ThePhilipWilson/Darg", raw);
         Assert.Contains("{darg}/reports", raw);
-        // the agent's own record is untouched by the save
         Assert.Equal(@"D:\GitHub\ThePhilipWilson\Darg\.claude\worktrees\age-0001", record.Cwd);
         Assert.Equal(@"c:\users\philip\AppData\Roaming\Darg\home\previews\p1.png", record.Items[1].ImagePath);
 
@@ -193,7 +188,6 @@ public class PathTokensTests : IDisposable
         Assert.Equal("/Users/philip/Library/Application Support/Darg/home/previews/p1.png", mac.Items[1].ImagePath);
         Assert.Equal(["/Users/philip/Code/Darg/shot.png", "/opt/elsewhere.png"], mac.Items[1].Images);
 
-        // and back on Windows, every path where it was
         var win = Assert.Single(AgentStore.List(_dir, Win));
         Assert.Equal(record.Cwd, win.Cwd);
         Assert.Equal(@"D:\GitHub\ThePhilipWilson\Darg\docs\design\agents.md", win.Plan);
@@ -205,7 +199,7 @@ public class PathTokensTests : IDisposable
     public void A_record_saved_in_the_background_is_tokenised_too()
     {
         AgentStore.SaveLater(_dir, new AgentRecord { Id = "b", Cwd = WinRepo + @"\src" }, Win);
-        AgentStore.Flush(TimeSpan.FromSeconds(120)); // WOR-0407: until the save is written, not a time a loaded machine can outlast
+        AgentStore.Flush(TimeSpan.FromSeconds(120));
         Assert.Contains("{repo:Darg}/src", File.ReadAllText(AgentStore.PathOf(_dir, "b")));
         Assert.Equal(MacRepo + "/src", Assert.Single(AgentStore.List(_dir, Mac)).Cwd);
     }

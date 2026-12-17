@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="IFileStore"/> with no disk (WOR-0499): files in a dictionary, folders implied by the files and any made with CreateDirectory.</summary>
 public sealed class MemoryFileStore : IFileStore
 {
     readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
@@ -16,7 +15,6 @@ public sealed class MemoryFileStore : IFileStore
     static string Key(string p) => p.Replace('/', '\\').TrimEnd('\\');
     static string? Parent(string p) => Path.GetDirectoryName(p)?.Replace('/', '\\').TrimEnd('\\');
 
-    /// <summary>Puts a file in, as a test sets one up.</summary>
     public MemoryFileStore With(string file, string text) { WriteAllText(file, text); return this; }
     public IEnumerable<string> Paths => _files.Keys;
     public string? Text(string file) => _files.GetValueOrDefault(Key(file));
@@ -52,7 +50,6 @@ public sealed class MemoryFileStore : IFileStore
     public byte[] ReadAllBytes(string file) =>
         _bytes.TryGetValue(Key(file), out var b) ? b : System.Text.Encoding.UTF8.GetBytes(ReadAllText(file));
 
-    /// <summary>Kept as the bytes, with a one-character-a-byte text beside them so listings and stamps work.</summary>
     public void WriteAllBytes(string file, byte[] bytes)
     {
         WriteAllText(file, System.Text.Encoding.Latin1.GetString(bytes));
@@ -95,7 +92,6 @@ public sealed class MemoryFileStore : IFileStore
         for (var d = Parent(file); !string.IsNullOrEmpty(d); d = Parent(d)) yield return d;
     }
 
-    /// <summary>The wildcards Directory.GetFiles takes: * for any run, ? for one character (WOR-0512: T-0001* was matched only as a name).</summary>
     static bool Matches(string name, string pattern) =>
         pattern == "*" || System.Text.RegularExpressions.Regex.IsMatch(name, "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 

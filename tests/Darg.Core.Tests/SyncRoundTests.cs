@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AUT-0003: a sync round safe to run with nobody watching, on two clones of a bare remote (<see cref="TwoMachines"/>).
-/// Split into several classes so they run side by side: each test makes its own two clones.</summary>
 public abstract class SyncTestBase : IDisposable
 {
     protected readonly TwoMachines _m = new();
@@ -17,7 +15,6 @@ public abstract class SyncTestBase : IDisposable
     public void Dispose() => _m.Dispose();
 }
 
-/// <summary>What a round commits and pulls.</summary>
 public sealed class SyncRoundTests : SyncTestBase
 {
     [Fact]
@@ -38,7 +35,6 @@ public sealed class SyncRoundTests : SyncTestBase
         Assert.Contains("Machine: PC (pc-machine, windows)", message);
         foreach (var word in new[] { "secret", "launch", "Hidden", "codename", "grocery", "SYN-0001" })
             Assert.DoesNotContain(word, message, StringComparison.OrdinalIgnoreCase);
-        // git reads the trailer as one
         Assert.Equal("PC (pc-machine, windows)", Pc.Git("log", "-1", "--format=%(trailers:key=Machine,valueonly)").Trim());
         Assert.Equal("# SYN-0001: The secret launch plan\n", _m.OnRemote(Card1));
     }
@@ -65,7 +61,6 @@ public sealed class SyncRoundTests : SyncTestBase
             var raised = Assert.Single(pulled);
             Assert.Equal(r.Pulled, raised.Files);
 
-            // nothing new: no event, nothing pushed
             pulled.Clear();
             var again = Pc.Round();
             Assert.Equal(SyncKind.Synced, again.State.Kind);
@@ -77,7 +72,6 @@ public sealed class SyncRoundTests : SyncTestBase
 
 }
 
-/// <summary>Conflicts, offline, and a file written during the round.</summary>
 public sealed class SyncRoundMergeTests : SyncTestBase
 {
     [Fact]
@@ -99,7 +93,7 @@ public sealed class SyncRoundMergeTests : SyncTestBase
         var row = Assert.Single(r.Conflicts);
         Assert.Equal(Card1, row.Path);
         Assert.Equal(ConflictKind.Edited, row.Kind);
-        Assert.Equal("pc-machine", row.Theirs?.Id); // read from the PC's commit trailer
+        Assert.Equal("pc-machine", row.Theirs?.Id);
         Assert.Equal("mac-machine", row.Mine?.Id);
         var mine = SyncConflicts.MineName(Card1);
         Assert.Equal("moved to Done on the PC", Mac.Read(Card1));
@@ -110,7 +104,6 @@ public sealed class SyncRoundMergeTests : SyncTestBase
         Assert.Contains("Machine: the Mac (mac-machine, mac)", Mac.LastMessage());
         Assert.DoesNotContain("secret", Mac.LastMessage(), StringComparison.OrdinalIgnoreCase);
 
-        // the PC pulls both sides and the record, so it shows the conflict too
         var pc = Pc.Round();
         Assert.Equal(SyncKind.Conflict, pc.State.Kind);
         Assert.Equal("moved to QA on the Mac", Pc.Read(mine));
@@ -120,7 +113,6 @@ public sealed class SyncRoundMergeTests : SyncTestBase
     [Fact]
     public void A_fetch_from_a_folder_on_this_disk_that_runs_out_of_time_is_not_offline()
     {
-        // WOR-0444: under a paging machine the fetch from the local bare remote timed out and the round said Offline
         var card = TwoMachines.Side.Card("SYN-0008", "Made while the machine crawled");
         Mac.Write(card, "work");
 
@@ -189,7 +181,6 @@ public sealed class SyncRoundMergeTests : SyncTestBase
 
 }
 
-/// <summary>Remotes: one that moved meanwhile, a branch made apart, none, and sync switched off.</summary>
 public sealed class SyncRoundRemoteTests : SyncTestBase
 {
     [Fact]
@@ -221,7 +212,6 @@ public sealed class SyncRoundRemoteTests : SyncTestBase
     [Fact]
     public void Two_branches_made_apart_merge()
     {
-        // the Mac's .darg was put on a branch of its own while offline: an orphan with no history in common
         Mac.Git("checkout", "-q", "--orphan", "mac-own");
         Mac.Git("rm", "-r", "-q", "--cached", ".");
         foreach (var f in Directory.EnumerateFiles(Mac.Darg, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".git")))
@@ -273,7 +263,6 @@ public sealed class SyncRoundRemoteTests : SyncTestBase
 
 }
 
-/// <summary>The sync lock: another copy of Darg holding it, one left by a crash, and two rounds in one process.</summary>
 public sealed class SyncLockTests : SyncTestBase
 {
     [Fact]
@@ -286,7 +275,6 @@ public sealed class SyncLockTests : SyncTestBase
         Assert.Equal("", Pc.Git("status", "--porcelain").Trim());
     }
 
-    /// <summary>Deletes a lock file the waiting round may have open for a moment; retries on a sharing violation (WOR-0344).</summary>
     static void DeleteWhenFree(string file)
     {
         for (var i = 0; ; i++)
@@ -306,9 +294,9 @@ public sealed class SyncLockTests : SyncTestBase
         var round = Task.Run(() => Pc.Round(q => q with { LockWait = TimeSpan.FromSeconds(30) }));
         Thread.Sleep(1500);
         Assert.False(round.IsCompleted, "the round should wait while the other process holds the lock");
-        Assert.Contains(Card1.Split('/')[^1], Pc.Git("status", "--porcelain", "-uall")); // nothing committed meanwhile
+        Assert.Contains(Card1.Split('/')[^1], Pc.Git("status", "--porcelain", "-uall"));
 
-        DeleteWhenFree(SyncLock.FileFor(Pc.Darg)!); // the other copy's round ends
+        DeleteWhenFree(SyncLock.FileFor(Pc.Darg)!);
         var r = round.Wait(BoundedGit.Limit) ? round.Result : throw new TimeoutException("the round never went");
         Assert.Equal(SyncKind.Synced, r.State.Kind);
         Assert.Equal("waited", _m.OnRemote(Card1));
@@ -334,7 +322,7 @@ public sealed class SyncLockTests : SyncTestBase
     {
         var gone = OtherProcess();
         var holder = HoldFor(gone, taken: DateTimeOffset.Now.AddMinutes(-3));
-        gone.Dispose(); // ended without letting go: a crash
+        gone.Dispose();
         Assert.False(SyncLock.IsLive(holder));
         Pc.Write(Card1, "after a crash");
 
@@ -353,7 +341,6 @@ public sealed class SyncLockTests : SyncTestBase
         Pc.Write(Card1, "x");
 
         Assert.Equal(SyncKind.Syncing, Pc.Round(q => q with { LockWait = TimeSpan.FromMilliseconds(400) }).State.Kind);
-        // the same lock with the take-over time passed
         Assert.Equal(SyncKind.Synced, Pc.Round(q => q with { LockWait = TimeSpan.Zero, TakeOverAfter = TimeSpan.FromSeconds(20) }).State.Kind);
     }
 
@@ -370,14 +357,12 @@ public sealed class SyncLockTests : SyncTestBase
             Thread.Sleep(300);
             Interlocked.Decrement(ref inRound);
         };
-        // the second waits out the first, which under a loaded suite took longer than TwoMachines' 10 s lock wait (DAR-0006's run)
         var rounds = Enumerable.Range(0, 2).Select(_ => Task.Run(() => Pc.Round(q => q with { BeforeMerge = watch, LockWait = TimeSpan.FromSeconds(50) }))).ToArray();
         Task.WaitAll(rounds, TimeSpan.FromSeconds(60));
         Assert.Equal(1, most);
         Assert.All(rounds, t => Assert.Equal(SyncKind.Synced, t.Result.State.Kind));
     }
 
-    /// <summary>A second process standing in for another copy of Darg mid-round: git waiting on its input, alive until disposed.</summary>
     static OtherCopy OtherProcess()
     {
         var psi = new ProcessStartInfo("git") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
@@ -385,7 +370,6 @@ public sealed class SyncLockTests : SyncTestBase
         return new OtherCopy(Process.Start(psi)!);
     }
 
-    /// <summary>Writes the PC's lock as <paramref name="holder"/>'s, taken at <paramref name="taken"/> (now by default).</summary>
     SyncLock.Holder HoldFor(OtherCopy holder, DateTimeOffset? taken = null)
     {
         var h = new SyncLock.Holder(holder.Id, holder.Started, "other-copy", taken ?? DateTimeOffset.Now);
@@ -394,7 +378,6 @@ public sealed class SyncLockTests : SyncTestBase
         return h;
     }
 
-    /// <summary>The other process; disposing it ends it, without letting the lock go (as a crash would).</summary>
     sealed class OtherCopy(Process p) : IDisposable
     {
         public int Id { get; } = p.Id;
@@ -409,7 +392,6 @@ public sealed class SyncLockTests : SyncTestBase
     }
 }
 
-/// <summary>The round's words: commit messages, the machine trailer, and each state as the footer says it. No git.</summary>
 public sealed class SyncWordsTests
 {
     [Fact]

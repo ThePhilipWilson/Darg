@@ -2,11 +2,8 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AGE-0002: which failures of a resumed session mean the conversation won't carry on, and what the fresh
-/// session is given instead.</summary>
 public class ResumeFallbackTests
 {
-    // recorded from Claude Code 2.1.326 on 2026-11-29, `claude -p ... --resume <id>` (usage trimmed)
     const string NoConversation = """{"type":"result","subtype":"error_during_execution","duration_ms":0,"duration_api_ms":0,"is_error":true,"num_turns":0,"stop_reason":null,"session_id":"3f2c9a7e-1b4d-4e8a-9c6f-0a1b2c3d4e5f","total_cost_usd":0,"modelUsage":{},"permission_denials":[],"uuid":"9fe51c54-e980-4279-ae4f-a9890db81086","errors":["No conversation found with session ID: 3f2c9a7e-1b4d-4e8a-9c6f-0a1b2c3d4e5f"],"result_index":0}""";
     const string NotAUuid = """{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"session_id":"c9d55990-b657-4bc2-a8ea-14f8a6d08d57","total_cost_usd":0,"errors":["Error: --resume requires a valid session ID or session title when used with --print. Usage: claude -p --resume <session-id|title>. Provided value \"fake-12345\" is not a UUID and does not match any session title."]}""";
 
@@ -80,10 +77,8 @@ public class ResumeFallbackTests
     [Fact]
     public void A_process_Windows_couldnt_start_is_not_a_refusal()
     {
-        // WOR-0416: 0xC0000142 (DLLs failed to load) and 0xC000012D (commit limit), each having said nothing
         Assert.Null(ResumeFallback.RefusedExit(false, unchecked((int)0xC0000142), ""));
         Assert.Null(ResumeFallback.RefusedExit(false, unchecked((int)0xC000012D), "  \n"));
-        // a code Windows gives with something said, or claude's own code, is still Claude's answer
         Assert.NotNull(ResumeFallback.RefusedExit(false, unchecked((int)0xC0000142), "No conversation found"));
         Assert.NotNull(ResumeFallback.RefusedExit(false, 1, ""));
     }
@@ -102,13 +97,13 @@ public class ResumeFallbackTests
         var o = ResumeFallback.Opening(@"C:\store\abc\transcript.md", "No conversation found", History, "carry on please");
         Assert.Contains(@"C:\store\abc\transcript.md", o);
         Assert.Contains("No conversation found", o);
-        Assert.DoesNotContain("The person: one", o); // only the last three
+        Assert.DoesNotContain("The person: one", o);
         Assert.DoesNotContain("reply one", o);
         Assert.Contains("The person: two", o);
         Assert.Contains("You: reply three", o);
         Assert.Contains("The person: four", o);
-        Assert.DoesNotContain("a.cs", o); // tool steps are in the file, not quoted
-        Assert.Contains(new string('x', ResumeFallback.QuoteChars) + " […]", o); // a long reply is cut
+        Assert.DoesNotContain("a.cs", o);
+        Assert.Contains(new string('x', ResumeFallback.QuoteChars) + " […]", o);
         Assert.DoesNotContain(new string('x', ResumeFallback.QuoteChars + 1), o);
         Assert.EndsWith("carry on please", o);
     }

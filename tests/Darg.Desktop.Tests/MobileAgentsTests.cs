@@ -12,8 +12,6 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0005: the phone's Agents section against the real desktop app over HTTP: the list shows an agent at work
-/// with what it's doing, its transcript opens with long text folded, and a message sent mid-turn reaches the agent.</summary>
 public class MobileAgentsTests
 {
     [AvaloniaFact]
@@ -24,7 +22,7 @@ public class MobileAgentsTests
         try
         {
             using var app = DargApp.Make();
-            using var turns = app.HoldTurns(); // at work until the nudge is in, then the turns end
+            using var turns = app.HoldTurns();
             await app.Start();
             var prompt = "tidy the header\n" + string.Join("\n", Enumerable.Range(1, 29).Select(i => $"step {i} of the brief"));
             await app.Api("start-agent", new { project = "proj", prompt, name = "header" });
@@ -45,12 +43,8 @@ public class MobileAgentsTests
             await app.Until(() => list.Agents.Count == 1 && list.Agents[0].Working && list.Agents[0].Doing.Length > 0, "the list to show the agent at work");
             Assert.Equal("header", list.Agents[0].Name);
             Shot(window, app, "1-agents");
-            // the row spans the phone's width (a thumb hits it anywhere), not docked to the left at its text's width
             var row = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("row"));
             Assert.True(row.Bounds.Width > 360, $"the agent's row is {row.Bounds.Width} wide in a 412 phone");
-            // the list scrolls past its last row far enough that the page's ✦ Fettle button can't sit over it: the list's
-            // own height (margin and all, what the scroller scrolls) runs on below the last row by the button's height.
-            // (The scroller's Extent is no use here: with one row it is the whole viewport, room or no room.)
             var fab = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("fab") && b.IsEffectivelyVisible);
             var items = row.FindAncestorOfType<ItemsControl>()!;
             var rowBottom = row.TranslatePoint(new Point(0, row.Bounds.Height), items)!.Value.Y;
@@ -102,9 +96,6 @@ public class MobileAgentsTests
         }
     }
 
-    /// <summary>AND-0005's QA: a long transcript took 6 to 10 s to show on the emulator with nothing on the page, which read as
-    /// an agent with nothing in it. The page says it's reading until the first read lands, and drops it whether that read
-    /// brings entries or fails.</summary>
     [AvaloniaFact]
     public async Task The_transcript_says_it_is_reading_until_the_first_read_lands()
     {
@@ -133,8 +124,6 @@ public class MobileAgentsTests
             Assert.False(page.Loading);
             Assert.False(Reading(window)?.IsEffectivelyVisible ?? false, "the reading line goes once the entries are in");
 
-            // a first read that fails: the line goes too, and the page says why instead. A phone of its own, since this one
-            // now keeps the answer above and would show that with the PC off (AND-0009)
             var refused = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             refused.SetException(new HttpRequestException("refused"));
             var store2 = new ConnectionStore(Path.Combine(folder, "fresh", "connection.json"));
@@ -154,7 +143,6 @@ public class MobileAgentsTests
     static TextBlock? Reading(Window window) =>
         window.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Text == "Reading the transcript…");
 
-    /// <summary>Answers the agent command when the test lets it (<paramref name="agent"/>), anything else at once with an empty list.</summary>
     sealed class Held(Func<Task<string>> agent) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>

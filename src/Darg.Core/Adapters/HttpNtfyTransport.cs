@@ -4,9 +4,6 @@ using System.Text;
 
 namespace Darg.Core.Remote.Adapters;
 
-/// <summary>The one real <see cref="INtfyTransport"/> (WOR-0507): <see cref="HttpClient"/> against an ntfy server. One client
-/// for the whole process, as an HttpClient is meant to be (it is never disposed); a call's time limit is a cancellation, since
-/// a shared client's own timeout can't differ per caller.</summary>
 public sealed class HttpNtfyTransport : INtfyTransport
 {
     static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };

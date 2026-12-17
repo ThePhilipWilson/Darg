@@ -5,8 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0291: the idle limit is set in Settings (and the API), saved to synced/settings.json, and taken at once by
-/// agents already idle; an agent asking the person is never closed as idle.</summary>
 public class IdleLimitTests
 {
     static bool Alive(int pid)
@@ -64,7 +62,6 @@ public class IdleLimitTests
             await app.Until(() => a.State == AgentState.Idle, "the turn to end");
             var pid = StartPid(app, 0);
 
-            // turned off while its timer runs: it keeps its process past the old limit
             Assert.Contains("never", await app.Api("idle-close", new { minutes = 0 }));
             Assert.Equal(0, AppSettings.Load(instanceFolder: app.Home).IdleCloseMinutes);
             await Task.Delay(2500);
@@ -72,7 +69,6 @@ public class IdleLimitTests
             Assert.Equal(AgentState.Idle, a.State);
             Assert.True(Alive(pid));
 
-            // a limit it has already sat past closes it at once, counted from when it went idle
             IdleClose.Limit = TimeSpan.FromMilliseconds(500);
             a.IdleLimitChanged();
             await app.Until(() => a.State == AgentState.Saved && a.Resting, "the new limit to close it");
@@ -98,7 +94,7 @@ public class IdleLimitTests
             var a = app.Agents.Start("FAKE_ASK which one?", app.Repo, name: "asking");
             await app.Until(() => a.State == AgentState.NeedsYou, "the agent to ask");
             var pid = StartPid(app, 0);
-            await Task.Delay(2000); // four times the limit
+            await Task.Delay(2000);
             await DargApp.Settle();
             Assert.Equal(AgentState.NeedsYou, a.State);
             Assert.False(a.Resting);

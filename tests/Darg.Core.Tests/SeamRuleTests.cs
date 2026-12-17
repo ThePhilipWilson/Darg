@@ -2,11 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Tests;
 
-/// <summary>
-/// WOR-0485, docs/csharp-standards.md: SEAM001 (a static field or property a test can swap) and SEAM002 (<c>new</c> of an
-/// [Adapter] outside a [CompositionRoot]) are errors in the build, from tools/SeamAnalyzers through the root banned-api.props.
-/// The static hooks that were already there are in src/.editorconfig with a count that may only go down.
-/// </summary>
 public class SeamRuleTests
 {
     const string Markers = "namespace Probe; public sealed class AdapterAttribute : System.Attribute { } public sealed class CompositionRootAttribute : System.Attribute { }\n";
@@ -17,7 +12,7 @@ public class SeamRuleTests
         var dir = Path.Combine(Path.GetTempPath(), "darg-seam-" + name + "-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         File.Copy(Path.Combine(repo, "NuGet.config"), Path.Combine(dir, "NuGet.config"));
-        File.Copy(Path.Combine(repo, ".editorconfig"), Path.Combine(dir, ".editorconfig"));   // SEAM001 and SEAM002 are errors here
+        File.Copy(Path.Combine(repo, ".editorconfig"), Path.Combine(dir, ".editorconfig"));
         File.WriteAllText(Path.Combine(dir, "Probe.csproj"), $$"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
@@ -140,8 +135,6 @@ public class SeamRuleTests
         Assert.True(typeof(CompositionRootAttribute).IsSealed);
     }
 
-    /// <summary>WOR-0525: the real git is chosen in one place. SyncRound and SettingsRepo take their IGit as they are made;
-    /// no code outside GitRunner (the composition root) names ProcessGit.Shared or calls the old GitRunner.On / Run / Read statics (WOR-0534), and no parameter is an optional IGit that falls back to the real one (WOR-0525): every git caller is handed an IGit.</summary>
     [Fact]
     public void Only_the_git_composition_root_names_the_real_git()
     {
@@ -154,7 +147,7 @@ public class SeamRuleTests
         Assert.True(offenders.Count == 0, "these reach the real git themselves: " + string.Join(", ", offenders));
     }
 
-    [Fact] // WOR-0544: the 16 static hooks were replaced with interfaces, so SEAM001 is a plain error with no counted sites
+    [Fact]
     public void SEAM001_has_no_baseline_left_so_a_new_static_hook_is_a_plain_error()
     {
         var repo = OutsideCallRuleTests.Repo();

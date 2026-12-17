@@ -13,7 +13,6 @@ public class MainApplication : AvaloniaAndroidApplication<App>
 
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
-        // the connection lives in the app's private files folder, where tools/android.ps1 writes it (run-as) to pair over USB
         App.ConnectionFile = Path.Combine(FilesDir!.AbsolutePath, "connection.json");
         return base.CustomizeAppBuilder(builder).WithInterFont();
     }

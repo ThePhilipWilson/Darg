@@ -8,24 +8,14 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The Design section (WOR-0175, docs/FEATURE-PLANNING.md "The Design section"): the project's plans in
-/// <c>docs/design/</c> as a tree by <c>parent</c>, and the picked one as a page in its parts. The plan file is the
-/// source and the page a view and editor of it, as the Notes wall is of its notes: Goals, Not doing and Design are
-/// edited as text, a question is answered by tapping an option (an <c>**Answer:**</c> line), and a made card's row
-/// shows its column, agent and open blockers read from the board each time, never written into the plan. Every edit the
-/// page makes is committed at once, the plan file alone, and pushed where the project's rule says push (WOR-0199,
-/// <see cref="PlanCommits"/>; Philip's call, 2026-11-24, reversing 2026-11-20's "the page commits nothing"), and the
-/// page keeps its own state in the plan too: the unticked rows and its planner chat's session.</summary>
 public sealed partial class DesignViewModel : ObservableObject
 {
     readonly ProjectConfig _config;
     readonly IFileStore _files;
     int _generation;
     bool _pending, _again;
-    /// <summary>Test seam: runs on the reading thread after the files are read, before the result is applied.</summary>
     public Action? AfterRead { get; set; }
 
-    /// <summary>The plans folder, <c>design/</c> in the project's docs folder.</summary>
     public string Folder { get; }
     public ObservableCollection<PlanNode> Tree { get; } = [];
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasPage))] public partial PlanNode? SelectedNode { get; set; }
@@ -39,21 +29,13 @@ public sealed partial class DesignViewModel : ObservableObject
         $"No plans yet. A plan is a markdown file in {Folder}: goals, what it isn't doing, the questions only you can answer, " +
         "the design, and the cards it makes. Each one opens here in its parts.";
 
-    /// <summary>The live agent on a card, if any (the project's agents).</summary>
     public Func<string, AgentViewModel?>? AgentFor { get; set; }
-    /// <summary>Open a card's panel on the board; false if no board has it.</summary>
     public Func<string, bool>? OpenCard { get; set; }
-    /// <summary>Show a board by name in the Board section.</summary>
     public Action<string>? OpenBoard { get; set; }
-    /// <summary>Send a card back with notes (the board's send-back); returns why it couldn't, or null.</summary>
     public Func<string, string, string?>? SendBack { get; set; }
-    /// <summary>Open a report in the Reports section.</summary>
     public Action<string>? OpenReport { get; set; }
-    /// <summary>The boards changed on disk (cards were made): the Board section reads them again.</summary>
     public Action? BoardsChanged { get; set; }
-    /// <summary>How cards are made (AUT-0005): the project's, which syncs before and after.</summary>
     public CardMaking CardMaking { get; set; }
-    /// <summary>The project's reports folder, for the Log (null without agents).</summary>
     public string? ReportsFolder { get; set; }
 
     readonly IShellOpen _shell;
@@ -70,33 +52,21 @@ public sealed partial class DesignViewModel : ObservableObject
         Folder = folder;
     }
 
-    // ---- the planner (WOR-0176): + Plan drafts one from a line; its chat sits beside the page ----
 
     public const string WholePlan = "Whole plan";
     public IReadOnlyList<string> Kinds { get; } = ["Feature", "Project"];
     [ObservableProperty] public partial string Kind { get; set; } = "Feature";
-    /// <summary>The + Plan box: a line saying what to plan.</summary>
     [ObservableProperty] public partial string Idea { get; set; } = "";
-    /// <summary>Start a planner on a line (the project's <see cref="ProjectViewModel.StartPlan"/>); null without agents.</summary>
     public Func<string, PlanKind, AgentViewModel>? StartPlanner { get; set; }
     public bool CanPlan => StartPlanner is not null;
-    /// <summary>A plan file's planner, if one is listed.</summary>
     public Func<string, AgentViewModel?>? PlannerFor { get; set; }
-    /// <summary>Start a planner on a plan that has none, with the first message for it.</summary>
     public Func<string, string, AgentViewModel?>? StartReviser { get; set; }
-    /// <summary>List the planner chat a plan's <c>planner:</c> names (its session) when no listed agent has the plan: a
-    /// fresh instance finds the chat from the plan file alone (WOR-0199). Null without agents.</summary>
     public Func<string, string, AgentViewModel?>? AdoptPlanner { get; set; }
-    /// <summary>Start a planner on a project plan's feature (WOR-0179): the feature's line and the project plan's name for
-    /// its <c>parent:</c>, leaving the page where it is; returns the agent and the file Darg named for the plan.</summary>
     public Func<string, string, (AgentViewModel Agent, string File)>? StartFeaturePlanner { get; set; }
-    /// <summary>The agent the chat beside the page talks to: the shown plan's planner, or the one drafting a new plan.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowChat), nameof(HasPlanner), nameof(NoPlanner), nameof(PlannerText), nameof(PlannerWaiting))] public partial AgentViewModel? Planner { get; set; }
-    /// <summary>What the plan's planner is doing now, for the page's progress line whether its chat shows or not (WOR-0200).</summary>
     public string PlannerText => Planner is { } a ? "planner: " + PlannerState(a, IsDrafting) : "";
     public bool PlannerWaiting => Planner is { NeedsYou: true };
 
-    /// <summary>"drafting", "working · 3 steps", "waiting on you", "idle", "out of usage…", "stopped".</summary>
     internal static string PlannerState(AgentViewModel a, bool drafting) => a.State switch
     {
         AgentState.NeedsYou => "waiting on you",
@@ -107,7 +77,6 @@ public sealed partial class DesignViewModel : ObservableObject
         _ => "idle",
     };
 
-    /// <summary>What a planner waiting on the person asks, for a Needs you row; null when it isn't waiting.</summary>
     internal static string? PlannerAsk(AgentViewModel? a)
     {
         if (a is not { NeedsYou: true }) return null;
@@ -124,7 +93,6 @@ public sealed partial class DesignViewModel : ObservableObject
         _watchedPlanner = value;
         if (value is null) return;
         value.PropertyChanged += PlannerPropertyChanged;
-        // a planner started from the chat after the plans were read is watched for asking too
         if (_planners.TryAdd(value, value.NeedsYou)) value.PropertyChanged += WatchedPlannerChanged;
     }
 
@@ -135,8 +103,6 @@ public sealed partial class DesignViewModel : ObservableObject
         OnPropertyChanged(nameof(PlannerWaiting));
     }
 
-    /// <summary>Every listed planner of a plan in the tree, and whether it waits on the person: one starting or
-    /// stopping waiting reads the plans again, so the page's Needs you and the tree's counts follow it.</summary>
     readonly Dictionary<AgentViewModel, bool> _planners = [];
 
     void WatchPlanners(IEnumerable<PlanDoc> plans)
@@ -159,9 +125,7 @@ public sealed partial class DesignViewModel : ObservableObject
     }
     public bool HasPlanner => Planner is not null;
     public bool ShowChat => CanPlan && (Planner is not null || Page is not null);
-    /// <summary>A plan shown with no planner: a message from the chat starts one that reads the plan first.</summary>
     public bool NoPlanner => Planner is null && Page is not null;
-    /// <summary>The chat's box, and which part the message is about (only that part may change).</summary>
     [ObservableProperty] public partial string Ask { get; set; } = "";
     public ObservableCollection<string> ChangeParts { get; } = [WholePlan];
     [ObservableProperty] public partial string? ChangePart { get; set; } = WholePlan;
@@ -169,7 +133,6 @@ public sealed partial class DesignViewModel : ObservableObject
 
     (AgentViewModel Agent, string File)? _draft;
     string? _selectAfter;
-    /// <summary>A new plan is being drafted and nothing else picked since: the page says so and the chat is its planner's.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Empty), nameof(DraftingText), nameof(PlannerText))] public partial bool IsDrafting { get; private set; }
     public string DraftingText => _draft is { } d
         ? $"The planner is drafting {Path.GetFileName(d.File)} from your line. It opens here when its turn ends; its chat is on the right." : "";
@@ -184,7 +147,6 @@ public sealed partial class DesignViewModel : ObservableObject
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { Status = e.Message; }
     }
 
-    /// <summary>A planner has started on a new plan file: show its chat and, when its turn ends, the plan.</summary>
     internal void Drafting(AgentViewModel agent, string file)
     {
         _draft = (agent, file);
@@ -203,8 +165,6 @@ public sealed partial class DesignViewModel : ObservableObject
         });
     }
 
-    /// <summary>Send the chat's box to the planner. With a part picked, only that part may change: what it changes
-    /// elsewhere is put back when its turn ends (<see cref="Core.Planning.Planner.KeepOnly"/>).</summary>
     [RelayCommand]
     void AskPlanner()
     {
@@ -214,8 +174,6 @@ public sealed partial class DesignViewModel : ObservableObject
         if (file is null) return;
         if (Planner is { Working: true }) { Status = "The planner is at work: wait for its turn to end."; return; }
         var part = ChangePart is { } p && p != WholePlan ? p : null;
-        // what Darg writes to the plan meanwhile (answers, edits, Make cards) is the person's and stands; only the
-        // planner's changes outside the part are put back
         PlanHold? hold = null;
         if (part is not null)
             try { hold = PlanHold.Start(file, part, _files); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -268,16 +226,12 @@ public sealed partial class DesignViewModel : ObservableObject
         if (value is not null)
         {
             var listed = PlannerFor?.Invoke(value.File);
-            // none listed (a fresh instance, another machine's plan): the chat the plan names, if it names one
             Planner = listed ?? (value.Plan.PlannerSession is { Length: > 0 } session ? AdoptPlanner?.Invoke(value.File, session) : null);
-            // a planner from before plans named theirs: written in now, once its turn is over
             if (listed is { Working: false } && listed.SessionId is { } sid && sid != value.Plan.PlannerSession) NotePlanner(listed);
         }
         else if (!IsDrafting) Planner = null;
     }
 
-    /// <summary>Write the planner's session into its plan's <c>planner:</c> property (and commit it), so the plan names its
-    /// chat wherever it goes; nothing when the plan already names it, isn't written yet, or the planner has no session.</summary>
     void NotePlanner(AgentViewModel agent)
     {
         if (agent.Plan is not { } file || agent.SessionId is not { Length: > 0 } session || !File.Exists(file)) return;
@@ -289,14 +243,10 @@ public sealed partial class DesignViewModel : ObservableObject
         Commit(file, "its planner chat", quiet: true);
     }
 
-    /// <summary>The project's commit rule for the plan's folder (<see cref="Commits"/>); null when none is set.</summary>
     CommitRule? RuleFor(string file) => Commits.For(_config, Path.GetDirectoryName(file));
 
-    /// <summary>The page's last commit, for the tests to wait on.</summary>
     public Task<PlanCommits.Result> LastCommit { get; private set; } = Task.FromResult(new PlanCommits.Result(PlanCommits.Outcome.Nothing));
 
-    /// <summary>Commit the plan file alone, in the background (<see cref="PlanCommits"/>), and add how it went to the status
-    /// line if that still says what it did when the commit was asked for.</summary>
     void Commit(string file, string what, bool quiet = false)
     {
         var said = Status;
@@ -310,7 +260,6 @@ public sealed partial class DesignViewModel : ObservableObject
         }), TaskScheduler.Default);
     }
 
-    /// <summary>Read the plans and the boards again, in the background; calls made while one runs fold into one more.</summary>
     public void Reload()
     {
         if (_pending) { _again = true; return; }
@@ -333,7 +282,7 @@ public sealed partial class DesignViewModel : ObservableObject
             {
                 _pending = false;
                 if (gen == _generation) Apply(plans, cards, log);
-                if (_again) { _again = false; Reload(); } // asked for while this one read: one more, reading the files as they are now
+                if (_again) { _again = false; Reload(); }
             });
         });
     }
@@ -356,11 +305,10 @@ public sealed partial class DesignViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPlans));
         OnPropertyChanged(nameof(Empty));
         Loaded = true;
-        if (IsDrafting) return; // the page says a plan is being drafted until it's written or another is picked
+        if (IsDrafting) return;
         var pick = Flatten(Tree).FirstOrDefault(n => string.Equals(n.Plan.File, keep, StringComparison.OrdinalIgnoreCase)) ?? Tree.FirstOrDefault();
         if (Page is { Editing: true } open && pick is not null && string.Equals(open.File, pick.Plan.File, StringComparison.OrdinalIgnoreCase))
         {
-            // a part is being edited: keep its text, refresh only what the board says
             open.RefreshCards(pick.Plan, index, pick.SubPlans, plans);
             _selecting = true; SelectedNode = pick; _selecting = false;
             return;
@@ -374,19 +322,15 @@ public sealed partial class DesignViewModel : ObservableObject
     {
         if (_selecting) return;
         if (value is not null) IsDrafting = false;
-        // picking another plan reads it fresh, with the board as it is now
         Page = value is null ? null : new PlanPage(this, value.Plan, Blockers.Index(CardIndex.Read(_files, _config.Boards)),
             ReportsFolder is null ? [] : ReportStore.List(ReportsFolder, _files), _plans, value.SubPlans);
     }
 
     static IEnumerable<PlanNode> Flatten(IEnumerable<PlanNode> nodes) => nodes.SelectMany(n => Flatten(n.Children).Prepend(n));
 
-    /// <summary>"3/7": made cards done of the plan's cards, or "" with none.</summary>
     internal static (int Done, int Total) Count(PlanDoc plan, IReadOnlyDictionary<string, BoardCard> index) =>
         (plan.Cards.Count(c => c.Made && index.TryGetValue(c.Id, out var b) && b.Done), plan.Cards.Count);
 
-    /// <summary>A plan's cards done of its cards, plus those of every feature plan under it (WOR-0179: a project plan
-    /// has no cards of its own, its progress is its features'), or "" with none.</summary>
     static string Progress(PlanStore.Node node, IReadOnlyDictionary<string, BoardCard> index)
     {
         int done = 0, total = 0;
@@ -400,13 +344,10 @@ public sealed partial class DesignViewModel : ObservableObject
         return total == 0 ? "" : $"{done}/{total}";
     }
 
-    /// <summary>What waits on the person in a plan and every plan under it (WOR-0200): its <see cref="PlanNeeds"/>
-    /// and its planner, if one is asking.</summary>
     int NeedsCount(PlanStore.Node node, IReadOnlyDictionary<string, BoardCard> index) =>
         PlanNeeds.Of(node.Plan, index, _files).Count + (PlannerAsk(PlannerFor?.Invoke(node.Plan.File)) is null ? 0 : 1)
         + node.Children.Sum(c => NeedsCount(c, index));
 
-    /// <summary>A plan's Needs you rows: its own items, then each plan's under it with that plan's title in front.</summary>
     internal List<PlanNeedRow> NeedsOf(PlanDoc plan, IReadOnlyList<PlanDoc> sub, IReadOnlyDictionary<string, BoardCard> index)
     {
         var rows = new List<PlanNeedRow>();
@@ -420,13 +361,9 @@ public sealed partial class DesignViewModel : ObservableObject
         return rows;
     }
 
-    /// <summary>Raised when a Needs you row lands on a question: the view scrolls it into sight.</summary>
     public event Action<PlanQuestionRow>? QuestionShown;
-    /// <summary>Raised when a Needs you row is the planner's ask: the view shows the chat's newest line.</summary>
     public event Action? ChatShown;
 
-    /// <summary>A Needs you row clicked: a question (or an agent's choice) is scrolled to and lit on its plan's page,
-    /// a card opens on the board, a planner's ask shows its plan with the chat beside it.</summary>
     internal void OpenNeed(PlanNeedRow row)
     {
         var need = row.Need;
@@ -444,7 +381,6 @@ public sealed partial class DesignViewModel : ObservableObject
         QuestionShown?.Invoke(question);
     }
 
-    /// <summary>Write an answer into the plan as its <c>**Answer:**</c> line.</summary>
     internal void Answer(PlanQuestionRow q, string answer, string? what = null)
     {
         if (string.IsNullOrWhiteSpace(answer) || Page is not { } page) return;
@@ -455,7 +391,6 @@ public sealed partial class DesignViewModel : ObservableObject
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't write the answer: {e.Message}"; return; }
         Status = $"Answered \"{q.Question}\": {answer.Trim()}. Saved to {Path.GetFileName(page.File)}.";
-        // changing what an agent chose: its card goes back with the new answer as the notes (WOR-0178)
         var changed = q.ByAgent && !answer.Trim().Equals(q.Chosen, StringComparison.OrdinalIgnoreCase);
         if (changed && q.DecidedCard is { } card)
         {
@@ -467,10 +402,8 @@ public sealed partial class DesignViewModel : ObservableObject
         Reload();
     }
 
-    /// <summary>Keep what an agent chose: the answer stays, now with the person's name on it instead of the agent's.</summary>
     internal void Keep(PlanQuestionRow q) => Answer(q, q.Chosen, $"kept the agent's answer to \"{q.Question}\": {q.Chosen}");
 
-    /// <summary>Write a part edited as text back into the plan.</summary>
     internal bool Save(PlanTextPart part, string text)
     {
         if (Page is not { } page) return false;
@@ -484,9 +417,6 @@ public sealed partial class DesignViewModel : ObservableObject
 
     readonly Dictionary<string, HashSet<string>> _wroteUnticked = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The rows a plan's page has unticked: the plan's <c>unticked</c> (or <c>unticked-features</c>) property
-    /// (WOR-0199), unless this page wrote another since and the file as read doesn't have it yet (a read begun before
-    /// the write); once a read agrees, the file alone says.</summary>
     internal HashSet<string> UntickedFor(string file, bool features, IReadOnlyList<string> inFile)
     {
         var key = features ? file + "#features" : file;
@@ -497,7 +427,6 @@ public sealed partial class DesignViewModel : ObservableObject
         return read;
     }
 
-    /// <summary>A row ticked or unticked: the plan's list of unticked rows written and committed.</summary>
     internal void SetUnticked(string file, bool features, IReadOnlyCollection<string> titles)
     {
         _wroteUnticked[features ? file + "#features" : file] = new(titles, StringComparer.OrdinalIgnoreCase);
@@ -510,14 +439,9 @@ public sealed partial class DesignViewModel : ObservableObject
         Commit(file, titles.Count == 0 ? $"every {(features ? "feature" : "card")} ticked" : $"unticked {rows}: {string.Join(", ", titles)}", quiet: true);
     }
 
-    /// <summary>Make a plan's ticked cards on its story board (WOR-0177, <see cref="PlanStore.MakeCards"/>), then read the plans
-    /// and boards again. Open questions need a second press (<paramref name="confirmOpen"/>). Sets <see cref="Status"/> to
-    /// what happened, or why nothing did.</summary>
     public Task<PlanStore.MadeCards> Make(string file, IEnumerable<string>? only, bool confirmOpen, bool skipBlocked = false) =>
         Making([file], boards => CardMaking.PlanCards(file, boards, _files, only, confirmOpen, skipBlocked));
 
-    /// <summary>Make all (WOR-0201, <see cref="PlanStore.MakeAll"/>): every ticked card of a project plan's features' plans,
-    /// each on its feature's board, in Blocked by order across them; then the plans that changed are committed.</summary>
     public Task<PlanStore.MadeCards> MakeAll(string file, bool confirmOpen, bool skipBlocked = false)
     {
         IReadOnlyList<string> files;
@@ -531,8 +455,6 @@ public sealed partial class DesignViewModel : ObservableObject
         return Making(files, boards => CardMaking.PlanAll(file, boards, _files, confirmOpen, skipBlocked));
     }
 
-    /// <summary>Run a make, then say what happened (or why nothing did) in <see cref="Status"/>, commit each plan that got
-    /// ids, and read the plans and boards again.</summary>
     async Task<PlanStore.MadeCards> Making(IReadOnlyList<string> files, Func<string, Task<PlanStore.MadeCards>> make)
     {
         PlanStore.MadeCards result;
@@ -544,15 +466,15 @@ public sealed partial class DesignViewModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             Status = $"Couldn't make the cards: {e.Message}";
-            foreach (var f in files) Commit(f, "made some cards before it failed");   // the ids written so far, so the plan knows what exists
+            foreach (var f in files) Commit(f, "made some cards before it failed");
             Reload();
-            BoardsChanged?.Invoke();   // a part may have been made before it failed
+            BoardsChanged?.Invoke();
             return new PlanStore.MadeCards("", [], e.Message, false, [], false);
         }
         if (result.NeedsConfirm && result.Problem.Length == 0)
         {
             Status = $"{result.OpenQuestions.Count} {(result.OpenQuestions.Count == 1 ? "question is" : "questions are")} still open. Press again to make the cards anyway.";
-            return result;   // nothing changed: no reload, so the page keeps its second press
+            return result;
         }
         if (result.Problem.Length > 0) { Status = result.Problem; return result; }
         var boardsMade = result.Detail.Select(m => m.Board).Distinct().ToList();
@@ -567,24 +489,14 @@ public sealed partial class DesignViewModel : ObservableObject
         return result;
     }
 
-    /// <summary>A planner is still drafting the plan file named <paramref name="slug"/>: it isn't written yet and its
-    /// planner is at work, or waits on the person.</summary>
     internal bool IsDraftingPlan(string slug)
     {
         var path = Path.Combine(Folder, slug + ".md");
         return !File.Exists(path) && PlannerFor?.Invoke(path) is { IsLiveOnCard: true };
     }
 
-    /// <summary>What <see cref="MakeFeatures"/> started, or why it started nothing.</summary>
     public sealed record MadeFeatures(IReadOnlyList<(string Title, string File, string Agent)> Started, string Problem, bool NeedsConfirm, IReadOnlyList<string> OpenQuestions);
 
-    /// <summary>Draft a plan for each of a project plan's features still without one (WOR-0179, docs/FEATURE-PLANNING.md
-    /// "Whole projects"): those in <paramref name="only"/> by title, else all. A planner starts on each with the feature's
-    /// line and <c>parent:</c> set to the project plan, and the feature's title in the project plan is linked to the file
-    /// Darg named for it at once, so the row reads as drafting and the plan sits under its project however the planner
-    /// titles it. Open questions in the project plan need a second press (<paramref name="confirmOpen"/>), as Make cards
-    /// does; the project plan is set to agreed. The page stays on the project; each plan shows in the tree as its planner's
-    /// turn ends.</summary>
     public MadeFeatures MakeFeatures(string file, IEnumerable<string>? only, bool confirmOpen)
     {
         MadeFeatures Stop(string problem, IReadOnlyList<string>? open = null) { Status = problem; return new([], problem, false, open ?? []); }
@@ -644,7 +556,6 @@ public sealed partial class DesignViewModel : ObservableObject
         SelectedNode = node;
     }
 
-    /// <summary>Show the plan in this file again (back and forward); one that's gone leaves the page as it is.</summary>
     internal void ShowFile(string file)
     {
         if (Flatten(Tree).FirstOrDefault(n => string.Equals(n.Plan.File, file, StringComparison.OrdinalIgnoreCase)) is { } node) SelectedNode = node;
@@ -665,25 +576,20 @@ public sealed partial class DesignViewModel : ObservableObject
     }
 }
 
-/// <summary>A plan in the tree: its title, what kind and state it is, its cards' progress, its feature plans under it.</summary>
 public sealed partial class PlanNode : ObservableObject
 {
     public PlanDoc Plan { get; }
     public string Title => Plan.Title.Length > 0 ? Plan.Title : Plan.Slug;
-    /// <summary>Draft and dropped are marked; agreed is the normal state and says nothing.</summary>
     public string Mark => Plan.Status is "agreed" ? "" : Plan.Status;
     public bool HasMark => Mark.Length > 0;
     public bool Dropped => Plan.Status == "dropped";
     public string Progress { get; }
-    /// <summary>The title in full first: the row cuts a long one short to keep its count and n/m in view.</summary>
     public string Tip => $"{Title}\n{(Plan.IsProject ? "Project" : "Feature")} plan · {Plan.Status}" + (Progress.Length > 0 ? $" · {Progress} cards done" + (Plan.IsProject ? ", with its features'" : "") : "") + $"\n{Plan.File}";
-    /// <summary>Things waiting on the person in this plan and the plans under it (WOR-0200).</summary>
     public int Needs { get; }
     public bool HasNeeds => Needs > 0;
     public string NeedsText => $"● {Needs}";
     public string NeedsTip => $"{Needs} waiting on you" + (Children.Count > 0 ? ", with the plans under it" : "");
     public ObservableCollection<PlanNode> Children { get; }
-    /// <summary>Every plan under this one, for the page's Needs you.</summary>
     public IReadOnlyList<PlanDoc> SubPlans => Children.SelectMany(c => c.SubPlans.Prepend(c.Plan)).ToList();
     [ObservableProperty] public partial bool IsExpanded { get; set; } = true;
 
@@ -696,7 +602,6 @@ public sealed partial class PlanNode : ObservableObject
     }
 }
 
-/// <summary>The picked plan as a page: its header, then Goals, Not doing, Questions, Design, Cards (or Features) and Log.</summary>
 public sealed partial class PlanPage : ObservableObject
 {
     readonly DesignViewModel _owner;
@@ -705,12 +610,9 @@ public sealed partial class PlanPage : ObservableObject
     public string Title => Plan.Title.Length > 0 ? Plan.Title : Plan.Slug;
     public string Intro => Plan.Intro;
     public bool HasIntro => Intro.Length > 0;
-    /// <summary>The kind, then features planned, drafting and proposed, then cards made and done (WOR-0200).</summary>
     [ObservableProperty] public partial string Summary { get; private set; } = "";
-    /// <summary>draft, agreed, building, built or dropped.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Built))] public partial string State { get; private set; } = "";
     public bool Built => State == "built";
-    /// <summary>What waits on the person here and in the plans under it (WOR-0200), shown as a strip at the top.</summary>
     public ObservableCollection<PlanNeedRow> Needs { get; } = [];
     public bool HasNeeds => Needs.Count > 0;
     public string NeedsHeading => $"Needs you · {Needs.Count}";
@@ -729,9 +631,7 @@ public sealed partial class PlanPage : ObservableObject
     public bool ShowFeatures => Plan.IsProject;
     public bool HasFeatures => Features.Count > 0;
 
-    // ---- Make features (WOR-0179): the ticked features without a plan each get a planner, parent set to this plan ----
 
-    /// <summary>Titles of the features the person unticked (all are ticked to start), kept in the plan (WOR-0199).</summary>
     internal HashSet<string> UntickedFeatures { get; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(MakeFeaturesText), nameof(FeaturesOpenText))] public partial bool ConfirmingFeatures { get; set; }
     public int FeatureMakeCount => Features.Count(f => f.Proposed && f.Ticked);
@@ -756,7 +656,6 @@ public sealed partial class PlanPage : ObservableObject
         OnPropertyChanged(nameof(HasProposedFeatures)); OnPropertyChanged(nameof(HasFeaturesOpenQuestions)); OnPropertyChanged(nameof(FeaturesOpenText));
     }
 
-    /// <summary>One press starts a planner on each ticked feature; with questions still open, the first press only says so.</summary>
     [RelayCommand]
     void MakeFeatures()
     {
@@ -770,11 +669,9 @@ public sealed partial class PlanPage : ObservableObject
     public bool HasLog => Log.Count > 0;
     public bool Editing => Goals.Editing || NotDoing.Editing || Design.Editing;
 
-    /// <summary>Headings of the proposed cards the person unticked (all are ticked to start), kept in the plan (WOR-0199).</summary>
     internal HashSet<string> Unticked { get; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(MakeText))] public partial bool Confirming { get; set; }
     public int MakeCount => Cards.Count(c => c.Proposed && c.Ticked);
-    /// <summary>What Make cards would do with the ticks as they are (WOR-0201): the rows it can make, and why the rest can't.</summary>
     PlanMaking.Check _check = new([], []);
     public int CantCount => _check.Cant.Count;
     public int CanCount => _check.Ordered.Count;
@@ -795,11 +692,10 @@ public sealed partial class PlanPage : ObservableObject
     {
         if (row.Ticked) Unticked.Remove(row.Title); else Unticked.Add(row.Title);
         _owner.SetUnticked(File, features: false, Unticked.Where(t => Cards.Any(c => c.Proposed && c.Title.Equals(t, StringComparison.OrdinalIgnoreCase))).ToList());
-        Confirming = false;   // a different set of cards: the question is asked again
+        Confirming = false;
         NotifyMake();
     }
 
-    /// <summary>Check the ticked rows again and mark each that can't be made with why.</summary>
     void Recheck()
     {
         var rows = Cards.Where(c => c.Proposed && c.Ticked)
@@ -818,8 +714,6 @@ public sealed partial class PlanPage : ObservableObject
         OnPropertyChanged(nameof(CantCount)); OnPropertyChanged(nameof(CanCount)); OnPropertyChanged(nameof(HasCant)); OnPropertyChanged(nameof(CantText));
     }
 
-    /// <summary>One press makes the ticked cards, or with some that can't be made, the rest of them. With questions still
-    /// open the first press only says so and the second makes them.</summary>
     [RelayCommand]
     async Task MakeCards()
     {
@@ -830,12 +724,10 @@ public sealed partial class PlanPage : ObservableObject
         NotifyMake();
     }
 
-    // ---- Make all (WOR-0201): every ticked card of the features' plans, each on its feature's board, in one go ----
 
     PlanMaking.Check _all = new([], []);
     int _allRows;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(MakeAllText))] public partial bool ConfirmingAll { get; set; }
-    /// <summary>Features with a plan of their own, whose cards Make all makes.</summary>
     public int FeaturePlanCount => Plan.IsProject ? PlanStore.FeaturePlans(Plan, _plans).Count : 0;
     public bool ShowMakeAll => Plan.IsProject && FeaturePlanCount > 0;
     public bool CanMakeAll => _all.Ordered.Count > 0;
@@ -844,7 +736,6 @@ public sealed partial class PlanPage : ObservableObject
           + (ConfirmingAll && _all.Ordered.Count > 0 ? " anyway" : "");
     public string MakeAllHint => _allRows == 0 ? "Every ticked card in the features' plans has an id."
         : $"Makes the ticked cards of the {FeaturePlanCount} feature plans, each on its own board, in the order they unblock each other, with the new ids in their Blocked by lines.";
-    /// <summary>Why each card Make all leaves out can't be made, a line each (plan, card, reason).</summary>
     public IReadOnlyList<string> AllCant => _all.Cant.Select(c => $"Can't be made yet: {c.Text}.").ToList();
     public bool HasAllCant => _all.Cant.Count > 0;
     public IReadOnlyList<string> AllOpenQuestions =>
@@ -888,26 +779,22 @@ public sealed partial class PlanPage : ObservableObject
         string raw;
         try { raw = System.IO.File.ReadAllText(plan.File); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { raw = ""; }
         Goals = new PlanTextPart(owner, "Goals", PlanText.Section(raw, "Goals"), "What is different when it's done, a few lines.");
-        // the heading the file uses: the parser takes Non-goals and Out of scope as Not doing too
         var notDoing = new[] { "Not doing", "Non-goals", "Out of scope" }.FirstOrDefault(h => PlanText.Has(raw, h)) ?? "Not doing";
         NotDoing = new PlanTextPart(owner, notDoing, PlanText.Section(raw, notDoing), "What is out, so a card agent doesn't drift into it.") { Label = "Not doing" };
         Design = new PlanTextPart(owner, "Design", plan.Design, "The approach, the parts, what it builds on, risks.");
         Questions = plan.Questions.Select(q => new PlanQuestionRow(owner, q)).ToList();
         Features = plan.Features.Select(f => new PlanFeatureRow(owner, this, plan, f, _plans, index)).ToList();
         var ids = plan.Cards.Where(c => c.Made).Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // what has happened since: the made cards' reports, newest first (built here, never written into the plan)
         Log = reports.Where(r => ids.Contains(r.Card)).OrderByDescending(r => r.Date, StringComparer.Ordinal)
             .Select(r => new PlanLogRow(owner, r)).ToList();
         RefreshCards(plan, index, sub ?? []);
     }
 
-    /// <summary>Read the cards' rows and Needs you again from the board, the rest of the page left as it is.</summary>
     public void RefreshCards(PlanDoc plan, IReadOnlyDictionary<string, BoardCard> index, IReadOnlyList<PlanDoc> sub, IReadOnlyList<PlanDoc>? plans = null)
     {
         Plan = plan;
         if (plans is not null) _plans = plans;
         var scope = Scope;
-        // rows that read the same keep their controls (ListSync compares by reference)
         var want = plan.Cards.Select(c => new PlanCardRow(_owner, plan, c, index, this, scope))
             .Select(row => Cards.FirstOrDefault(old => old.Key == row.Key && old.Same(row)) ?? row).ToList();
         ListSync.Sync(Cards, want);
@@ -916,7 +803,6 @@ public sealed partial class PlanPage : ObservableObject
         RecheckAll();
         var (done, total) = DesignViewModel.Count(plan, index);
         var made = plan.Cards.Count(c => c.Made);
-        // a project's progress is its features' plans' cards (WOR-0179)
         var featurePlans = plan.IsProject ? plan.Features.Select(f => PlanStore.FeaturePlan(plan, f, _plans)).OfType<PlanDoc>().Distinct().ToList() : [];
         foreach (var fp in featurePlans)
         {
@@ -925,7 +811,6 @@ public sealed partial class PlanPage : ObservableObject
         }
         State = plan.Status == "agreed" && made > 0 ? (done == total && total > 0 ? "built" : "building") : plan.Status;
         int drafting = Features.Count(f => f.Drafting), proposed = Features.Count(f => f.Proposed);
-        // what waits on the person is in Needs you, not here: this line is only how far the plan has got
         Summary = string.Join(" · ", new[]
         {
             $"{(plan.IsProject ? "Project" : "Feature")} plan",
@@ -942,12 +827,9 @@ public sealed partial class PlanPage : ObservableObject
     void OpenBoard() { if (HasBoard) _owner.ShowBoard(Plan.Board); }
 }
 
-/// <summary>A part edited as text in place: shown as markdown, ✎ Edit turns it into a box with Save and Cancel.</summary>
 public sealed partial class PlanTextPart(DesignViewModel owner, string name, string markdown, string hint) : ObservableObject
 {
-    /// <summary>The part's heading in the file, which Save writes under.</summary>
     public string Name { get; } = name;
-    /// <summary>What the page calls it.</summary>
     public string Label { get; init; } = name;
     public string Hint { get; } = hint;
     public string Markdown { get; } = markdown.Trim();
@@ -963,7 +845,7 @@ public sealed partial class PlanTextPart(DesignViewModel owner, string name, str
     [RelayCommand]
     void Save()
     {
-        Editing = false; // before the reload Save starts, so the page is rebuilt with the new text
+        Editing = false;
         if (Draft.Trim() == Markdown) return;
         if (!owner.Save(this, Draft)) Editing = true;
     }
@@ -972,7 +854,6 @@ public sealed partial class PlanTextPart(DesignViewModel owner, string name, str
     void Cancel() => Editing = false;
 }
 
-/// <summary>A question only the person can answer: its options as buttons, recommended first; a tap writes the answer.</summary>
 public sealed partial class PlanQuestionRow : ObservableObject
 {
     readonly DesignViewModel _owner;
@@ -981,17 +862,14 @@ public sealed partial class PlanQuestionRow : ObservableObject
     public bool HasContext => Context.Length > 0;
     public string Answer { get; }
     public bool Answered => Answer.Length > 0;
-    /// <summary>An agent's choice, not the person's: shown with Keep and Change (WOR-0178).</summary>
     public bool ByAgent { get; }
     public string? DecidedCard { get; }
     public string Chosen { get; }
     public string DecidedText => $"Decided by {(DecidedCard is null ? "an agent" : DecidedCard + "'s agent")}: {Chosen}. Keep it, or change it and its card goes back with your answer.";
     public IReadOnlyList<PlanOptionRow> Options { get; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Asking))] public partial bool Changing { get; set; }
-    /// <summary>The options show while it's open, or while an answer is being changed.</summary>
     public bool Asking => !Answered || Changing;
     [ObservableProperty] public partial string OwnAnswer { get; set; } = "";
-    /// <summary>Lit by a Needs you row that jumped here (WOR-0200).</summary>
     [ObservableProperty] public partial bool Highlighted { get; set; }
 
     public PlanQuestionRow(DesignViewModel owner, PlanQuestion q)
@@ -1029,15 +907,12 @@ public sealed partial class PlanOptionRow(PlanQuestionRow question, DecisionOpti
     void Pick() => question.Pick(option.Label);
 }
 
-/// <summary>A card in the plan. Proposed: its ticket score and what it waits on. Made: its id, then its column, live agent
-/// and open blockers as the board has them now; clicking it opens the card's panel.</summary>
 public sealed partial class PlanCardRow : ObservableObject
 {
     readonly DesignViewModel _owner;
     readonly PlanPage? _page;
     public string Key { get; }
     public string Id { get; }
-    /// <summary>Ticked to be made (proposed rows only; on by default).</summary>
     [ObservableProperty] public partial bool Ticked { get; set; } = true;
     partial void OnTickedChanged(bool value) => _page?.TickChanged(this);
     public string Title { get; }
@@ -1049,20 +924,17 @@ public sealed partial class PlanCardRow : ObservableObject
     public string Done { get; }
     public bool HasWhere => Where.Length > 0;
     public bool HasDone => Done.Length > 0;
-    /// <summary>The board's column ("In Progress"), with the board when it isn't the plan's; "not on any board" if it's gone.</summary>
     public string Column { get; }
     public bool OnBoard { get; }
     public bool IsDone { get; }
     public string Agent { get; }
     public bool HasAgent => Agent.Length > 0;
-    /// <summary>What it still waits on: a made card's open blockers from the board, a proposed one's Blocked by line.</summary>
     public string Blockers { get; }
     public bool HasBlockers => Blockers.Length > 0;
     public bool BlockerWarning { get; }
     public TicketScore? Quality { get; }
     public bool HasQuality => Quality is not null;
     public string Tip => Made ? $"Open {Id} on the board" : Quality?.Tip ?? "";
-    /// <summary>Why Make cards can't make this ticked row (WOR-0201), or "": set by the page as ticks change.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCantMake), nameof(CantMakeText))] public partial string CantMake { get; set; } = "";
     public bool HasCantMake => CantMake.Length > 0;
     public string CantMakeText => "Can't be made yet: " + CantMake + ".";
@@ -1077,7 +949,6 @@ public sealed partial class PlanCardRow : ObservableObject
         Title = card.Title;
         Made = card.Made;
         Description = card.Description;
-        // code spans read as plain text on a row
         Where = card.Where.Replace("`", "");
         Done = card.Done.Replace("`", "");
         if (Made && index.TryGetValue(card.Id, out var b))
@@ -1100,8 +971,6 @@ public sealed partial class PlanCardRow : ObservableObject
             Column = "";
             Agent = "";
             Quality = card.Score;
-            // a proposed card's blockers: those made and not yet cleared, those not made yet (naming the plan when it's
-            // another one), and what names no card (WOR-0201)
             var refs = (scope ?? new PlanScope([plan])).BlockersOf(plan, card);
             var waits = refs.Select(b =>
             {
@@ -1123,8 +992,6 @@ public sealed partial class PlanCardRow : ObservableObject
     void Open() { if (Made) _owner.ShowCard(Id); }
 }
 
-/// <summary>A feature of a project plan (WOR-0179). With a plan of its own: that plan's state and its cards' progress, and a
-/// click opens it. A planner drafting it: "drafting". Neither: a tick, for Make features to start a planner on it.</summary>
 public sealed partial class PlanFeatureRow : ObservableObject
 {
     readonly DesignViewModel _owner;
@@ -1132,12 +999,10 @@ public sealed partial class PlanFeatureRow : ObservableObject
     public string Title { get; }
     public string Description { get; }
     public bool HasDescription => Description.Length > 0;
-    /// <summary>Its own plan, found by its link or by title under this project.</summary>
     public PlanDoc? Plan { get; }
     public bool HasPlan => Plan is not null;
     public bool Drafting { get; }
     public bool Proposed => !HasPlan && !Drafting;
-    /// <summary>"agreed · 2/5 cards done", "drafting", or "proposed".</summary>
     public string State { get; }
     [ObservableProperty] public partial bool Ticked { get; set; } = true;
     partial void OnTickedChanged(bool value) => _page?.FeatureTickChanged(this);
@@ -1165,14 +1030,11 @@ public sealed partial class PlanFeatureRow : ObservableObject
     void Open() { if (Plan is { } p) _owner.ShowPlan(p.Slug); }
 }
 
-/// <summary>A row of the page's Needs you strip (WOR-0200): what waits, which plan under this one it's in, and a click
-/// that lands on it.</summary>
 public sealed partial class PlanNeedRow(DesignViewModel owner, PlanNeed need, string from, bool planner = false)
 {
     public PlanNeed Need { get; } = need;
     public bool Planner { get; } = planner;
     public string Text => from.Length > 0 ? $"{from}: {Need.Text}" : Need.Text;
-    /// <summary>What kind of wait it is, a word or two for the row's corner.</summary>
     public string Kind => Planner ? "planner" : Need.Kind switch
     {
         PlanNeedKind.Question => "question",
@@ -1196,7 +1058,6 @@ public sealed partial class PlanLogRow(DesignViewModel owner, AgentReport report
     void Open() => owner.ShowReport(report.File);
 }
 
-/// <summary>A part's text as written, for the editor: everything under its <c>##</c> heading up to the next.</summary>
 public static class PlanText
 {
     public static bool Has(string text, string part) =>

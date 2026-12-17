@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0467: a profile with <c>MCP: none</c> starts its agents with no MCP servers (<c>--strict-mcp-config</c>
-/// alone), the others keep the project's ticked set, and an old profiles.md parses as before.</summary>
 public class ProfileMcpTests
 {
     static List<string> Args(JsonObject call) => call["args"]!.AsArray().Select(a => (string)a!).ToList();
@@ -70,7 +68,7 @@ public class ProfileMcpTests
         await app.Until(() => app.ClaudeCalls().Count(c => (string?)c["kind"] == "start") == 2, "the card agent's process to start");
         var cardArgs = Args(app.ClaudeCalls().Where(c => (string?)c["kind"] == "start").ElementAt(1));
         Assert.Contains("--strict-mcp-config", cardArgs);
-        Assert.Contains("--mcp-config", cardArgs); // repo-tool, ticked by default
+        Assert.Contains("--mcp-config", cardArgs);
         Assert.Equal("", app.Crashes());
     }
 }

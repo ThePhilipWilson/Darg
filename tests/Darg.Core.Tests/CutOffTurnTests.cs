@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0221: a work or rework agent cut off mid-turn carries on only while its card is still being worked: in its
-/// board's working column or its needs-more-work column, on whichever of the project's boards holds it.</summary>
 public sealed class CutOffTurnTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-cutoff-" + Guid.NewGuid().ToString("N")[..8]);

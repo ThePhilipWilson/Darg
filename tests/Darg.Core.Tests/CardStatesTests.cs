@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0214: a card's state for the board's split view, the sub-columns it makes, the All board's merged
-/// columns and where the view's choices are kept.</summary>
 public class CardStatesTests
 {
     static CardState Of(bool working = false, bool asking = false, bool failed = false, bool qa = false, bool attention = false, bool blocked = false) =>
@@ -14,11 +12,11 @@ public class CardStatesTests
     {
         Assert.Equal(CardState.Ready, Of());
         Assert.Equal(CardState.Blocked, Of(blocked: true));
-        Assert.Equal(CardState.Working, Of(working: true, blocked: true)); // started anyway: it's at work
+        Assert.Equal(CardState.Working, Of(working: true, blocked: true));
         Assert.Equal(CardState.RunningQa, Of(working: true, qa: true));
-        Assert.Equal(CardState.NeedsYou, Of(working: true, asking: true, qa: true)); // a QA agent asking asks
+        Assert.Equal(CardState.NeedsYou, Of(working: true, asking: true, qa: true));
         Assert.Equal(CardState.NeedsYou, Of(attention: true, blocked: true));
-        Assert.Equal(CardState.Working, Of(working: true, attention: true)); // an agent at work on it in attention
+        Assert.Equal(CardState.Working, Of(working: true, attention: true));
         Assert.Equal(CardState.Failed, Of(failed: true, blocked: true));
         Assert.Equal(CardState.NeedsYou, Of(failed: true, attention: true));
     }

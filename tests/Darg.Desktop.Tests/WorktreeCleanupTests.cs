@@ -8,13 +8,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0275: a card's worktree goes once its agent has finished and is forgotten, unless it holds work, which is
-/// kept and flagged in Setup; past the size warning the footer and Setup say so.</summary>
 public class WorktreeCleanupTests
 {
     static string MakeWorktree(DargApp app, string card)
     {
-        // build output is ignored, as a real repo's .gitignore has it: not work (the exclude file is shared by worktrees)
         var exclude = Path.Combine(app.Repo, ".git", "info", "exclude");
         if (!File.ReadAllText(exclude).Contains("bin/")) File.AppendAllText(exclude, "\nbin/\n.claude/worktrees/\n");
         var tree = Path.Combine(app.Repo, ".claude", "worktrees", card.ToLowerInvariant());
@@ -24,7 +21,6 @@ public class WorktreeCleanupTests
         return tree;
     }
 
-    /// <summary>A work agent on the card, run to the end of its turn and gone from the list (as a finished task goes).</summary>
     static async Task FinishAgentOn(DargApp app, Card card)
     {
         var agent = app.Agents.Start($"Work on {card.Id}: {card.Title}", cardId: card.Id, name: card.Id, purpose: AgentPurposes.Work);
@@ -46,15 +42,14 @@ public class WorktreeCleanupTests
             var dirtyTree = MakeWorktree(app, dirty.Id);
             File.WriteAllText(Path.Combine(dirtyTree, "half-done.txt"), "not committed");
             var tending = app.Agents.Worktrees;
-            app.Main.WorktreeWarnGb = 0.000001; // a few KB: the build output is past it
+            app.Main.WorktreeWarnGb = 0.000001;
 
             await FinishAgentOn(app, clean);
-            // the note is written once the removal has finished (git deletes the folder before it forgets the worktree)
             await app.Until(() => { clock.Advance(TimeSpan.FromSeconds(1)); return tending.Note.Length > 0; }, "the finished card's worktree to be looked at");
             Assert.False(Directory.Exists(cleanTree), $"the finished card's worktree is still there: {tending.Note} " +
                 string.Join("; ", tending.Kept.Select(k => k.Text)) + $" (agents on it: {string.Join(", ", app.Agents.Agents.Where(a => a.CardId == clean.Id).Select(a => a.State))})");
             Assert.DoesNotContain(clean.Id.ToLowerInvariant(), Git(app.Repo, "worktree", "list"));
-            Assert.Contains(clean.Id.ToLowerInvariant(), Git(app.Repo, "branch", "--list", clean.Id.ToLowerInvariant())); // the branch stays
+            Assert.Contains(clean.Id.ToLowerInvariant(), Git(app.Repo, "branch", "--list", clean.Id.ToLowerInvariant()));
 
             await FinishAgentOn(app, dirty);
             await app.Until(() => { clock.Advance(TimeSpan.FromSeconds(1)); return tending.Kept.Any(k => k.Card == dirty.Id); }, "the card with unsaved work to be kept and listed");
@@ -63,7 +58,6 @@ public class WorktreeCleanupTests
             Assert.Contains("1 change not committed", kept.Text);
             Assert.True(File.Exists(Path.Combine(dirtyTree, "half-done.txt")));
 
-            // the size, past the warning: the footer says it, and Setup shows it with the kept worktree flagged
             await tending.MeasureNow();
             Assert.NotNull(tending.Warning);
             Assert.Contains("agent worktrees take", app.Project.StatusLine);

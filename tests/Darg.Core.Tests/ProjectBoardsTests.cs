@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0227: every board of a project read once, answering what the agents list asks after each reload (each card's
-/// board, the done cards, whether a card is still being worked) as the per-question reads of every card file did.</summary>
 public sealed class ProjectBoardsTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-projectboards-" + Guid.NewGuid().ToString("N")[..8]);
@@ -37,7 +35,7 @@ public sealed class ProjectBoardsTests : IDisposable
         Assert.Equal("Main", map[working.Id]);
         Assert.Equal("Other", map[shipped.Id.ToLowerInvariant()]);
         Assert.Equal(5, map.Count);
-        map.Clear(); // a copy: the next caller still gets every card
+        map.Clear();
         Assert.Equal(5, all.CardBoards().Count);
 
         Assert.Equal(new[] { done.Id, shipped.Id }.Order(), all.DoneCards().Select(d => d.Card.Id).Order());

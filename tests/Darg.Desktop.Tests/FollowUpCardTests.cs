@@ -4,8 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0303: card agents are told to make a backlog card (through the API's new-card, in their own project)
-/// for each piece of work they leave undone and to name it in their report; QA agents for what they notice outside the card.</summary>
 public class FollowUpCardTests
 {
     const string HowToCheck = "\n\n## How to check\n\nOpen the board and look at the logo.\n";
@@ -25,7 +23,6 @@ public class FollowUpCardTests
         Assert.Contains("$DARG_API/new-card", prompt);
         Assert.Contains($"a follow-up from {card.Id}", prompt);
         Assert.Contains("make none and say Left: None", prompt);
-        // the done report's Left section names them
         Assert.Contains("each with the id of the follow-up card you made for it", prompt);
         Assert.Equal("", app.Crashes());
     }

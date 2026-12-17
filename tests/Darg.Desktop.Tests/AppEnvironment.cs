@@ -3,16 +3,12 @@ using Darg.Core.Platform.Adapters;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>The environment a test's app is given (WOR-0509): the process's own, with this app's instance folder as DARG_HOME
-/// and the sandbox's home folder over it, so no test sets DARG_HOME or the home folder process-wide, and two apps open at
-/// once each read their own. Anything else (the FAKE_ switches, CLAUDE_PATH, the DARG_ settings a test sets) reads through.</summary>
 public sealed class AppEnvironment : IEnvironment
 {
     readonly SystemEnvironment _real = new();
 
     public AppEnvironment(string instanceFolder) { Variables["DARG_HOME"] = instanceFolder; }
 
-    /// <summary>What this app reads instead of the process's own value (null: not set).</summary>
     public Dictionary<string, string?> Variables { get; } = new(StringComparer.Ordinal);
 
     public string? Variable(string name) => Variables.TryGetValue(name, out var v) ? v : _real.Variable(name);
@@ -25,8 +21,6 @@ public sealed class AppEnvironment : IEnvironment
     public void Exit(int code) => _real.Exit(code);
 }
 
-/// <summary>Services for a test that builds a view model without an app: a fake environment whose DARG_HOME is the folder
-/// given, and plenty of disk and a low commit charge (WOR-0509).</summary>
 public static class TestServices
 {
     public static DesktopSeams In(string instanceFolder)

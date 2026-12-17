@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>MER-0005: board.json merged three ways when two machines both changed it between syncs.</summary>
 public sealed class BoardJsonMergeTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("wb-boardmerge-").FullName;
@@ -122,8 +121,8 @@ public sealed class BoardJsonMergeTests : IDisposable
     public void Folded_lists_changed_on_both_keep_each_sides_change()
     {
         var b = With(Base, o => o["minimized"] = new JsonArray("backlog", "c4"));
-        var ours = With(b, o => o["minimized"] = new JsonArray("backlog", "c4", "c1")); // folds To Do
-        var theirs = With(b, o => { o["minimized"] = new JsonArray("backlog", "c3"); Remove(o, "c4"); }); // unfolds and removes Done, folds QA
+        var ours = With(b, o => o["minimized"] = new JsonArray("backlog", "c4", "c1"));
+        var theirs = With(b, o => { o["minimized"] = new JsonArray("backlog", "c3"); Remove(o, "c4"); });
         var r = BoardJsonMerge.Merge(b, ours, theirs);
         Assert.Equal(["backlog", "c3", "c1"], Json(r)["minimized"]!.AsArray().Select(x => (string?)x));
 
@@ -152,7 +151,7 @@ public sealed class BoardJsonMergeTests : IDisposable
         Assert.Equal("THEIRS", (string?)json["prefix"]);
         Assert.True((bool?)json["attentionColumn"]);
         Assert.Equal(2, (int?)json["version"]);
-        Assert.Equal(9, (int?)json["nextId"]); // a floor: the higher
+        Assert.Equal(9, (int?)json["nextId"]);
         Assert.Contains(r.Notes, n => n.Contains("prefix"));
     }
 
@@ -175,7 +174,6 @@ public sealed class BoardJsonMergeTests : IDisposable
         Assert.Equal("c1:To Do, c2:In Progress, c3:QA, c4:Done, c5:Blocked", Names(r));
     }
 
-    // the board on disk: the merged board.json written into a folder with cards from both machines
 
     string Board(string json, params (int N, string Status)[] cards)
     {
@@ -191,7 +189,6 @@ public sealed class BoardJsonMergeTests : IDisposable
     [Fact]
     public void A_card_made_on_one_machine_in_a_column_the_other_renamed_shows_in_that_column()
     {
-        // this machine renamed QA to Review (its own cards were rewritten then); the other made T-0006 in QA
         var ours = With(Base, o => Rename(o, "c3", "Review"));
         var r = BoardJsonMerge.Merge(Base, ours, Base);
         var dir = Board(r.Json, (5, "Review"), (6, "QA"), (7, "In Progress"));
@@ -203,7 +200,7 @@ public sealed class BoardJsonMergeTests : IDisposable
         Assert.Empty(board.Lists[Darg.Core.Boards.Board.Unsorted]);
         Assert.Equal(["T-0005", "T-0006"], board.Lists["c3"].Select(c => c.Id));
         Assert.Contains("- **Status:** Review\r\n", File.ReadAllText(Path.Combine(dir, "items", "T-0006 - Card 6.md")));
-        Assert.Empty(BoardStore.FixStatuses(DiskFileStore.Instance, dir, r)); // nothing left to put right
+        Assert.Empty(BoardStore.FixStatuses(DiskFileStore.Instance, dir, r));
     }
 
     [Fact]
@@ -224,14 +221,13 @@ public sealed class BoardJsonMergeTests : IDisposable
         Assert.Equal(["T-0001", "T-0002"], fixedCards.Select(c => c.Id).Order());
         var board = BoardStore.Load(DiskFileStore.Instance, dir);
         Assert.Equal(["T-0001", "T-0002"], board.Lists[Darg.Core.Boards.Board.Backlog].Select(c => c.Id));
-        Assert.Equal(["T-0003"], board.Lists[Darg.Core.Boards.Board.Unsorted].Select(c => c.Id)); // never a column's name: left alone
+        Assert.Equal(["T-0003"], board.Lists[Darg.Core.Boards.Board.Unsorted].Select(c => c.Id));
         Assert.Contains("- **Moved:** ", File.ReadAllText(Path.Combine(dir, "items", "T-0001 - Card 1.md")));
     }
 
     [Fact]
     public void Cards_moved_to_the_backlog_keep_number_order_when_the_clock_ticks_between_them()
     {
-        // WOR-0347: each card was stamped with the time it was written, so two either side of a second came out T-0002, T-0001
         var r = BoardJsonMerge.Merge(Base, With(Base, o => Rename(o, "c3", "Review")), With(Base, o => Remove(o, "c3")));
         var dir = Board(r.Json, (1, "Review"), (2, "QA"));
         var at = new DateTime(2026, 12, 6, 10, 0, 0);
@@ -243,7 +239,6 @@ public sealed class BoardJsonMergeTests : IDisposable
     [Fact]
     public void An_old_name_another_column_now_has_is_left_alone()
     {
-        // this machine renamed QA to Review and made a new column named QA
         var r = BoardJsonMerge.Merge(Base, With(Base, o => { Rename(o, "c3", "Review"); Add(o, "c5", "QA"); }), Base);
         Assert.Equal(["QA"], Assert.Single(r.Renamed).OldNames);
         var dir = Board(r.Json, (1, "QA"));

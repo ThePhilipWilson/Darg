@@ -2,11 +2,6 @@ using System.Diagnostics;
 
 namespace Darg.Core.Tests;
 
-/// <summary>
-/// WOR-0488: the counted baseline covers every rule banned-api.survey.globalconfig names, not only RS0030. A rule gaining
-/// a hit in a baselined or a new file fails tools/banned-baseline.ps1 -Check, and the build fails on a new violation of a
-/// kept IDisposableAnalyzers rule in a file that has no baseline section.
-/// </summary>
 public class CountedBaselineTests
 {
     static string Repo()
@@ -114,7 +109,7 @@ public class CountedBaselineTests
         {
             Line("src/Darg.Core/Notes/Adapters/RealFiles.cs", 3, "RS0030"),
             Line("src/Darg.Core/Board.cs", 60, "CS8602"),
-            Line("src/Darg.Core/Board.cs", 61, "IDISP012"), // an IDisposableAnalyzers rule nobody counts
+            Line("src/Darg.Core/Board.cs", 61, "IDISP012"),
         }).ToArray());
         Assert.True(exit == 0, o);
     }
@@ -163,7 +158,6 @@ public class CountedBaselineTests
             Assert.NotEqual(0, badExit);
             Assert.Matches(@"Report\.cs\(\d+,\d+\): error IDISP004", badOut);
 
-            // the same file with a baseline section is let through, as src/.editorconfig does for an existing one
             File.AppendAllText(Path.Combine(dir, ".editorconfig"), "\n[Report.cs]\ndotnet_diagnostic.IDISP004.severity = none\n");
             var (inExit, inOut) = Build(dir);
             Assert.True(inExit == 0, "a baselined file builds:\n" + inOut);

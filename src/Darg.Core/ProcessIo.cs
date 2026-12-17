@@ -4,23 +4,14 @@ using System.Text;
 
 namespace Darg.Core.Platform;
 
-/// <summary>One process's I/O counters at a moment: bytes read and written by its I/O calls (to disk, and to
-/// network and devices too, as Windows counts them) and the page faults it had to read in from disk.</summary>
 public sealed record ProcIo(int Pid, string Name, long Created, ulong ReadBytes, ulong WriteBytes, uint HardFaults);
 
-/// <summary>Which processes are doing the most I/O (WOR-0363), for the line under a stall's machine reading when a
-/// disk is over <see cref="MachineLoad.BusyAbove"/> busy: so what saturated D: just after agents started is named in
-/// stalls.log rather than guessed. Read from every process at once with NtQuerySystemInformation's process list, as
-/// Task Manager does, so no process has to be opened (a service or an elevated one would refuse). Windows, 64-bit only.</summary>
 public static class ProcessIo
 {
-    /// <summary>Between the two readings the rates are taken over.</summary>
     public static TimeSpan Span { get; set; } = TimeSpan.FromMilliseconds(300);
 
-    /// <summary>How many processes the line names.</summary>
     public const int Top = 3;
 
-    /// <summary>The line for stalls.log, read over <see cref="Span"/>; null when the counters can't be read here.</summary>
     public static string? Busiest()
     {
         if (Snapshot() is not { } before) return null;
@@ -30,10 +21,6 @@ public static class ProcessIo
         return Line(before, after, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
 
-    /// <summary>"disk I/O over 0.3 s: MsMpEng (4120) read 210 MB/s, write 0.1 MB/s, 900 hard faults/s; Darg.Desktop (1234) read 3.0 MB/s, write 12 KB/s; …",
-    /// the <see cref="Top"/> processes by bytes read and written a second between the two readings (a process is
-    /// matched by its id and start time, so one that ended and had its id reused isn't), then the process with the
-    /// most hard faults a second when it isn't among them and had at least <see cref="HardFaultsWorthNaming"/>.</summary>
     public static string Line(IReadOnlyList<ProcIo> before, IReadOnlyList<ProcIo> after, TimeSpan span)
     {
         var secs = Math.Max(span.TotalSeconds, 0.001);
@@ -59,12 +46,10 @@ public static class ProcessIo
         return sb.ToString();
     }
 
-    /// <summary>Hard faults a second below which the process with the most isn't named on its own.</summary>
     public const double HardFaultsWorthNaming = 50;
 
     static string Name(ProcIo p) => $"{(p.Name.Length > 0 ? p.Name : "?")} ({p.Pid})";
 
-    /// <summary>"210 MB/s", "3.0 MB/s", "12 KB/s", "0 KB/s".</summary>
     public static string Rate(double bytesPerSecond)
     {
         var mb = bytesPerSecond / (1 << 20);
@@ -73,15 +58,12 @@ public static class ProcessIo
         return $"{bytesPerSecond / 1024:0} KB/s";
     }
 
-    // SYSTEM_PROCESS_INFORMATION on 64-bit Windows: the offsets of the fields read (winternl.h, and as Process
-    // Hacker's ntexapi.h names them; stable since Windows 7)
     const int OffNext = 0, OffHardFaults = 16, OffCreate = 32, OffNameLength = 56, OffNameBuffer = 64, OffPid = 80,
         OffReadBytes = 232, OffWriteBytes = 240;
     const int SystemProcessInformation = 5;
     const uint StatusInfoLengthMismatch = 0xC0000004;
     static int _size = 1 << 20;
 
-    /// <summary>Every process's counters now; null off Windows, on 32-bit, or when the call fails.</summary>
     public static IReadOnlyList<ProcIo>? Snapshot()
     {
         if (!OperatingSystem.IsWindows() || IntPtr.Size != 8) return null;

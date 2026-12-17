@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0524: every Haiku question (chat title, model pick, story placing, ticket title, card decision draft) goes
-/// through the launcher it is handed, so none starts a claude process: the fake launcher sees each prompt on stdin.</summary>
 public class HaikuOnFakeTests
 {
     static FakeAgentLauncher Answering(string text) => new()
@@ -22,7 +20,7 @@ public class HaikuOnFakeTests
         Assert.Contains(contains, string.Join("\n", p.Written));
         Assert.Equal("fake-claude", p.Launch.FileName);
         Assert.True(p.Launch.HasArg("haiku"));
-        Assert.Null(p.Launch.WorkingDirectory); // the fake has no disk to make Haiku's scratch folder on
+        Assert.Null(p.Launch.WorkingDirectory);
     }
 
     [Fact]

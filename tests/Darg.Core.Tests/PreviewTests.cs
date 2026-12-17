@@ -49,15 +49,11 @@ public sealed class DevServerTests
     public async Task Reads_the_address_and_stopping_ends_everything_it_started()
     {
         if (!OperatingSystem.IsWindows()) return;
-        // like npm: a shell that starts another shell that starts the long-running thing
         using var s = new DevServer(new Darg.Core.Platform.Adapters.SystemProcessStarter(), "echo   Local  http://localhost:65000/ && cmd /c ping -n 60 127.0.0.1 >nul", Path.GetTempPath());
         var found = new TaskCompletionSource<string>();
         s.UrlFound += u => found.TrySetResult(u);
         Assert.Same(found.Task, await Task.WhenAny(found.Task, Task.Delay(10000)));
         Assert.Equal("http://localhost:65000/", await found.Task);
-        // WOR-0354: only what this server started. Counting every PING started since the test began took in the three
-        // that SharedConsoleTests' child process runs alongside (and other suites' copies of this test), which stop
-        // rightly left running, so a loaded suite failed with three ids.
         var started = new List<(int Id, string Name)>();
         for (var i = 0; i < 100 && !started.Any(p => p.Name.Equals("PING.EXE", StringComparison.OrdinalIgnoreCase)); i++)
         {
@@ -66,7 +62,6 @@ public sealed class DevServerTests
         }
         Assert.Contains(started, p => p.Name.Equals("PING.EXE", StringComparison.OrdinalIgnoreCase));
         s.Stop();
-        // ended by the job at once, but a loaded machine may take a moment to take them off its list
         var left = started;
         for (var i = 0; i < 50 && left.Count > 0; i++)
         {
@@ -77,7 +72,6 @@ public sealed class DevServerTests
         Assert.Empty(left);
     }
 
-    /// <summary>The processes under <paramref name="root"/>, by parent id, the root included.</summary>
     static List<(int Id, string Name)> Descendants(int root)
     {
         var snap = ChildProcesses.Snapshot();

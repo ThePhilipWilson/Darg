@@ -3,8 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AGE-0005: an agent's Claude conversation is kept in its .darg folder after a turn and copied back under this
-/// machine's key before a resume, as the resume spike measured Claude Code doing it (docs/resume-spike-findings.md).</summary>
 public class SessionCarryTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-sessioncarry-" + Guid.NewGuid().ToString("N"));
@@ -28,7 +26,6 @@ public class SessionCarryTests : IDisposable
     [Fact]
     public void A_key_over_200_characters_is_cut_and_given_the_hash_claude_gave_it()
     {
-        // the 220-character folder of the spike's run (RES-0002): Claude Code 2.1.326 filed it under this key
         var path = @"D:\GitHub\ThePhilipWilson\Darg\.claude\worktrees\age-0005\.shots\resume-spike\long-" + new string('x', 50) + @"\" + new string('y', 86);
         Assert.Equal(220, path.Length);
         var key = SessionCarry.KeyOf(path);
@@ -39,15 +36,13 @@ public class SessionCarryTests : IDisposable
     [Fact]
     public void A_session_kept_on_one_machine_is_brought_in_under_the_other_machines_key_before_resume()
     {
-        // two machines: each its own home (its ~/.claude/projects) and its own path to the same project
         var pcProjects = Path.Combine(Folder("pc-home"), ".claude", "projects");
         var macProjects = Path.Combine(Folder("mac-home"), ".claude", "projects");
         var pcCwd = Folder(@"pc\GitHub\Darg");
         var macCwd = Folder("mac code/Darg");
-        var agent = Path.Combine(Folder("darg"), "agents", "a1"); // the agent's folder in .darg, synced between them
+        var agent = Path.Combine(Folder("darg"), "agents", "a1");
         const string sid = "4f1c-session";
 
-        // on the PC, Claude wrote the conversation under the PC folder's key; the turn ends
         var pcFile = SessionCarry.ConversationFile(pcProjects, pcCwd, sid);
         Assert.Equal(Path.Combine(pcProjects, SessionCarry.Key(pcCwd), sid + ".jsonl"), pcFile);
         Directory.CreateDirectory(Path.GetDirectoryName(pcFile)!);
@@ -55,18 +50,16 @@ public class SessionCarryTests : IDisposable
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
         var saved = Path.Combine(agent, "session", sid + ".jsonl");
         Assert.Equal(File.ReadAllText(pcFile), File.ReadAllText(saved));
-        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(pcProjects, pcCwd, sid, agent)); // nothing new
+        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
 
-        // on the Mac, before --resume: none under its key, so the saved one is copied in there
         var macFile = SessionCarry.ConversationFile(macProjects, macCwd, sid);
         Assert.NotEqual(Path.GetFileName(Path.GetDirectoryName(pcFile)), Path.GetFileName(Path.GetDirectoryName(macFile)));
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(macProjects, macCwd, sid, agent));
         Assert.Equal(File.ReadAllText(pcFile), File.ReadAllText(macFile));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(macFile)!, "*.copying"));
 
-        // the Mac's turn grows its copy; kept, then the PC's own copy is shorter, so the PC brings the Mac's in
         File.AppendAllText(macFile, "{\"type\":\"user\",\"on\":\"mac\"}\n");
-        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(macProjects, macCwd, sid, agent)); // only the new line, WOR-0324
+        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(macProjects, macCwd, sid, agent));
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(pcProjects, pcCwd, sid, agent));
         Assert.Contains("\"on\":\"mac\"", File.ReadAllText(pcFile));
     }
@@ -87,7 +80,7 @@ public class SessionCarryTests : IDisposable
         Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(projects, cwd, sid, agent));
         Assert.Equal("a longer conversation\n", File.ReadAllText(local));
 
-        File.WriteAllText(local, "short\n"); // as long: also stays
+        File.WriteAllText(local, "short\n");
         Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(projects, cwd, sid, agent));
     }
 
@@ -111,7 +104,6 @@ public class SessionCarryTests : IDisposable
         var agent = Folder("agent");
         Directory.CreateDirectory(Path.Combine(agent, "session"));
         File.WriteAllText(Path.Combine(agent, "session", "s-old.jsonl"), "old\n");
-        // Claude resolved the folder some other way than Darg spells it: found by its session id anyway
         var elsewhere = Path.Combine(projects, "C--somewhere-else", "s-new.jsonl");
         Directory.CreateDirectory(Path.GetDirectoryName(elsewhere)!);
         File.WriteAllText(elsewhere, "new\n");
@@ -120,7 +112,6 @@ public class SessionCarryTests : IDisposable
         Assert.Equal(["s-new.jsonl"], Directory.GetFiles(Path.Combine(agent, "session")).Select(f => Path.GetFileName(f)!).ToArray());
     }
 
-    /// <summary>Conversation lines <paramref name="from"/> on, <paramref name="count"/> of them, about 1 KB each.</summary>
     static string Lines(int from, int count, string tag) =>
         string.Concat(Enumerable.Range(from, count).Select(i => $"{{\"type\":\"assistant\",\"n\":{i},\"on\":\"{tag}\",\"text\":\"{new string('x', 1000)}\"}}\n"));
 
@@ -135,17 +126,15 @@ public class SessionCarryTests : IDisposable
         const string sid = "s-big";
         var file = SessionCarry.ConversationFile(pcProjects, pcCwd, sid);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, Lines(0, 4000, "pc")); // ~4 MB
+        File.WriteAllText(file, Lines(0, 4000, "pc"));
         Assert.True(new FileInfo(file).Length > 4_000_000);
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(pcProjects, pcCwd, sid, agent)); // first: whole
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
         var saved = Path.Combine(agent, "session", sid + ".jsonl");
 
         for (var turn = 0; turn < 3; turn++)
         {
-            File.AppendAllText(file, Lines(4000 + turn * 3, 3, "pc")); // a turn: ~3 KB
+            File.AppendAllText(file, Lines(4000 + turn * 3, 3, "pc"));
             var before = new FileInfo(saved).Length;
-            // a reader holding the kept copy without delete sharing: a whole copy's rename over it would fail on
-            // Windows, so this passing shows the copy was added to in place, not written again
             using (new FileStream(saved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
             Assert.InRange(new FileInfo(saved).Length - before, 3000, 3200);
@@ -154,7 +143,6 @@ public class SessionCarryTests : IDisposable
         Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
         Assert.Empty(Directory.GetFiles(Path.Combine(agent, "session"), "*.copying"));
 
-        // the other machine's resume reads the whole conversation, every appended turn in it
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(macProjects, macCwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(SessionCarry.ConversationFile(macProjects, macCwd, sid)));
     }
@@ -172,24 +160,20 @@ public class SessionCarryTests : IDisposable
         SessionCarry.Keep(projects, cwd, sid, agent);
         var saved = Path.Combine(agent, "session", sid + ".jsonl");
 
-        // longer, but a line well inside what was kept changed: copied whole
         File.WriteAllText(file, Lines(0, 100, "a") + Lines(100, 1, "b") + Lines(101, 210, "a"));
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
 
-        // only the last kept byte but one differs: still caught
         var bytes = File.ReadAllBytes(file);
         bytes[^2] = (byte)'y';
         File.WriteAllBytes(file, [.. bytes, .. System.Text.Encoding.UTF8.GetBytes(Lines(400, 2, "a"))]);
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
 
-        // shorter (written afresh): copied whole
         File.WriteAllText(file, Lines(0, 5, "c"));
         Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
 
-        // and from there it grows: appended again
         File.AppendAllText(file, Lines(5, 1, "c"));
         Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
@@ -208,7 +192,6 @@ public class SessionCarryTests : IDisposable
         Assert.Equal(SessionCarry.Outcome.Nothing, await SessionCarry.KeepLater(projects, cwd, "s-bg", gone, () => false));
         Assert.False(Directory.Exists(gone), "a forgotten agent's folder isn't made again");
 
-        // forgotten while its copy was made: the folder the copy made goes again
         var forgetting = Path.Combine(_dir, "forgetting");
         var asked = 0;
         await SessionCarry.KeepLater(projects, cwd, "s-bg", forgetting, () => ++asked == 1);
@@ -218,13 +201,13 @@ public class SessionCarryTests : IDisposable
         var kept = SessionCarry.KeepLater(projects, cwd, "s-bg", agent, () => true);
         var brought = SessionCarry.BringLater(Path.Combine(Folder("other-home"), "projects"), Folder("other-repo"), "s-bg", agent);
         Assert.Equal(SessionCarry.Outcome.Copied, await kept);
-        Assert.Equal(SessionCarry.Outcome.Copied, await brought); // in order: it found what the keep wrote
+        Assert.Equal(SessionCarry.Outcome.Copied, await brought);
     }
 
     [Fact]
     public void The_real_path_is_what_claude_keys_a_junction_and_a_folder_in_the_wrong_case_by()
     {
-        var real = SessionCarry.RealPath(Folder("Real-Folder")); // the temp folder may be a short (8.3) name
+        var real = SessionCarry.RealPath(Folder("Real-Folder"));
         Assert.EndsWith(Path.DirectorySeparatorChar + "Real-Folder", real);
         Assert.Equal(real, SessionCarry.RealPath(real + Path.DirectorySeparatorChar));
         if (!OperatingSystem.IsWindows()) return;
@@ -236,6 +219,6 @@ public class SessionCarryTests : IDisposable
         mk.WaitForExit();
         Assert.Equal(real, SessionCarry.RealPath(link));
         Assert.Equal(SessionCarry.Key(real), SessionCarry.Key(link));
-        Directory.Delete(link); // the junction, not its target
+        Directory.Delete(link);
     }
 }

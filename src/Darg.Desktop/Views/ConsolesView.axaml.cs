@@ -8,8 +8,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>One TerminalControl per console tab, all kept in the tree (so each keeps running) with only
-/// the selected one visible. Closing a tab ends its process.</summary>
 public partial class ConsolesView : UserControl
 {
     readonly Dictionary<ConsoleTab, TerminalControl> _terms = [];
@@ -51,7 +49,7 @@ public partial class ConsolesView : UserControl
         {
             Process = t.Process, StartingDirectory = t.Cwd, FontSize = 13, BufferSize = 10000,
             Background = Brushes.Black, Margin = new Thickness(6), IsVisible = false,
-            ProcessArgs = t.Args.ToList(), // its default list is a fixed-size array: replace it, don't add to it
+            ProcessArgs = t.Args.ToList(),
         };
         term.ProcessExited += (_, _) => t.Ended = true;
         t.Reader = n => ReadLines(term, n);
@@ -59,7 +57,6 @@ public partial class ConsolesView : UserControl
         Hosts.Children.Add(term);
     }
 
-    /// <summary>The last n lines of the console's text, scrollback included, trailing blank lines dropped.</summary>
     static string ReadLines(TerminalControl term, int n)
     {
         var lines = UiThreads.Real.Invoke(() => Collect(term));
@@ -77,7 +74,6 @@ public partial class ConsolesView : UserControl
     static List<string> Collect(TerminalControl term)
     {
         var lines = new List<string>();
-        // the control's terminal exists only once it has been drawn and started: before that there's nothing to read
         var buf = Buffer(term);
         if (buf is null) return lines;
         for (var i = 0; i < buf.Lines.Length; i++)

@@ -5,29 +5,18 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Sync;
 
-/// <summary>One sync round as this machine ran it (AUT-0007, the Sync panel's last syncs): when it ended, the state it ended in
-/// (its words and reason), what came in (the files the merge changed, counted by kind: "2 cards, 1 report"), what went out
-/// (this round's commit counts, "1 card changed", and whether it was pushed), and how many conflicts it met.</summary>
 public sealed record SyncHistoryEntry(DateTimeOffset When, SyncKind Kind, string Text, string Reason, string In, string Out, bool Pushed, int Met)
 {
-    /// <summary>Rounds this entry stands for: rounds that moved nothing and ended alike are one entry (the timer's every 5
-    /// minutes would otherwise push every round that did something out of the last 50).</summary>
     public int Times { get; init; } = 1;
 
-    /// <summary>When the first of <see cref="Times"/> rounds ended.</summary>
     public DateTimeOffset? Since { get; init; }
 
-    /// <summary>Nothing came in or went out and no conflict was met.</summary>
     public bool Idle => In.Length == 0 && Out.Length == 0 && Met == 0;
 
-    /// <summary>A later round is folded into this one: both moved nothing and ended in the same words.</summary>
     public bool Folds(SyncHistoryEntry later) => Idle && later.Idle && Kind == later.Kind && Text == later.Text && Reason == later.Reason;
 
-    /// <summary>A failed round: the remote unreachable, or refusing, or the round unable to commit or merge.</summary>
     public bool Failed => Kind is SyncKind.Offline or SyncKind.CantPush;
 
-    /// <summary>The round in a line, without its time: "in 2 cards · out 1 card changed" or "nothing to sync", and the failure
-    /// or the conflicts when there were any.</summary>
     public string Line
     {
         get
@@ -73,9 +62,6 @@ public sealed record SyncHistoryEntry(DateTimeOffset When, SyncKind Kind, string
     }
 }
 
-/// <summary>The last <see cref="Keep"/> sync rounds of each project on this machine (AUT-0007), kept in the instance folder
-/// (<c>sync-history/&lt;project&gt;.json</c>), never in <c>.darg</c>, which would then always have a change to commit.
-/// Newest first.</summary>
 public static class SyncHistory
 {
     public const int Keep = 50;
@@ -86,8 +72,6 @@ public static class SyncHistory
     public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(instanceFolder, "sync-history", ProjectData.Safe(projectId) + ".json");
 
-    /// <summary>A round's result as an entry. What came in leaves out the conflict record and copies the round wrote here
-    /// for the conflicts it met, which "1 conflict met" already says.</summary>
     public static SyncHistoryEntry Of(SyncResult r)
     {
         var ours = r.Conflicts.SelectMany(c => c.MineFiles).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -97,11 +81,9 @@ public static class SyncHistory
             Summary(pulled), Outgoing(r.Committed), r.Pushed, r.Conflicts.Count);
     }
 
-    /// <summary>A commit message (or several joined with "; ") without its "Darg: " prefixes; "" for none.</summary>
     static string Outgoing(string? committed) =>
         committed is null ? "" : string.Join(", ", committed.Split("; ").Select(m => m.StartsWith("Darg: ", StringComparison.Ordinal) ? m[6..] : m).Where(m => m.Length > 0));
 
-    /// <summary>Files counted by kind, as the commit messages count them: "2 cards, 1 report"; "" for none.</summary>
     public static string Summary(IEnumerable<string> paths)
     {
         var list = paths.ToList();
@@ -110,7 +92,6 @@ public static class SyncHistory
         return message["Darg: ".Length..].Replace(" changed", "", StringComparison.Ordinal);
     }
 
-    /// <summary>The project's rounds, newest first; none when there is no file or it doesn't read.</summary>
     public static List<SyncHistoryEntry> Read(string projectId, string instanceFolder)
     {
         var file = FileFor(projectId, instanceFolder);
@@ -127,8 +108,6 @@ public static class SyncHistory
         }
     }
 
-    /// <summary>Add a round, keeping the newest <see cref="Keep"/>; one that moved nothing and ended as the newest did is
-    /// folded into it (<see cref="SyncHistoryEntry.Folds"/>). Answers the list as written, newest first.</summary>
     public static List<SyncHistoryEntry> Add(string projectId, SyncHistoryEntry entry, string instanceFolder)
     {
         var file = FileFor(projectId, instanceFolder);

@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0144: a project's working files go in .darg in its first repo, ignored by git, and the old data folder is moved in.</summary>
 public sealed class ProjectDataTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-pdata-").FullName;
@@ -78,10 +77,9 @@ public sealed class ProjectDataTests : IDisposable
         var after = InstanceConfig.Load(instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), after.Projects[0].Boards);
         Assert.Equal("C:/vault/Tatty", after.Projects[1].Boards);
-        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder)); // nothing left to move
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
     }
 
-    /// <summary>The old folder with an artifact, a report, a note and a board in it, the config's board pointing there.</summary>
     static string Legacy(string instance)
     {
         var old = Path.Combine(instance, "projects", "p");
@@ -100,11 +98,9 @@ public sealed class ProjectDataTests : IDisposable
     [Fact]
     public void Migrate_moves_the_old_folder_onto_another_drive()
     {
-        // WOR-0152: the instance is on C: and the repo on D:, where Directory.Move throws; nothing moved, so the
-        // project's artifacts, reports and notes vanished from Darg. The test's bin folder is on the repo's drive.
         var instance = Dir("inst");
         var repo = Path.Combine(AppContext.BaseDirectory, "wb-pdata-xvol-" + Guid.NewGuid().ToString("N")[..8]);
-        if (string.Equals(Path.GetPathRoot(instance), Path.GetPathRoot(repo), StringComparison.OrdinalIgnoreCase)) return; // one drive here: nothing to show
+        if (string.Equals(Path.GetPathRoot(instance), Path.GetPathRoot(repo), StringComparison.OrdinalIgnoreCase)) return;
         try
         {
             Directory.CreateDirectory(Path.Combine(repo, ".git"));
@@ -141,7 +137,6 @@ public sealed class ProjectDataTests : IDisposable
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "reports", "r.md")));
         Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);
 
-        // the next start takes what was left
         Assert.Contains("P (1)", ProjectData.Migrate(instance, TestHome.Folder));
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "artifacts", "a1", "page.html")));
         Assert.False(Directory.Exists(old));
@@ -168,7 +163,7 @@ public sealed class ProjectDataTests : IDisposable
         var old = Legacy(instance);
         var store = AgentStore.Folder("p", instance, TestHome.Folder);
         AgentStore.Save(store, new AgentRecord { Id = "a1", Cwd = repo, Args = ["--add-dir", Path.Combine(old, "artifacts", "a1"), "--add-dir", Path.Combine(old, "reports")] });
-        Assert.Contains("{instance}/projects/p/artifacts/a1", File.ReadAllText(AgentStore.PathOf(store, "a1"))); // AGE-0001
+        Assert.Contains("{instance}/projects/p/artifacts/a1", File.ReadAllText(AgentStore.PathOf(store, "a1")));
 
         ProjectData.Migrate(instance, TestHome.Folder);
 
@@ -177,7 +172,7 @@ public sealed class ProjectDataTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "reports"), saved.Args[3]);
     }
 
-    [Fact] // WOR-0537: the home folder reaches the agent stores Migrate writes, so a moved record keeps its {home} tokens
+    [Fact]
     public void Migrate_keeps_the_home_tokens_of_a_moved_agent_and_a_moved_chat()
     {
         var (instance, _) = Setup();
@@ -194,7 +189,6 @@ public sealed class ProjectDataTests : IDisposable
         Assert.Contains("{home}/work", chat);
         Assert.DoesNotContain(home.Replace('\\', '/'), agent.Replace("\\\\", "/").Replace('\\', '/'));
     }
-    /// <summary>A saved agent as written before AGE-0003 (and AGE-0001): a flat file of absolute paths.</summary>
     static void OldRecord(string folder, string id, string? project, string cwd, params string[] args)
     {
         Directory.CreateDirectory(folder);
@@ -202,8 +196,7 @@ public sealed class ProjectDataTests : IDisposable
             new { id, name = id, cwd, project, args, updated = DateTime.Now }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
     }
 
-    [Fact] // WOR-0364: a chat's old folder slow to delete (a busy drive); ~bench is removed only once those deletes are done
-    // (WOR-0328), so it doesn't stay behind empty
+    [Fact]
     public void Migrate_removes_bench_even_when_the_chat_folders_are_slow_to_delete()
     {
         var (instance, _) = Setup();
@@ -221,8 +214,7 @@ public sealed class ProjectDataTests : IDisposable
         Assert.False(Directory.Exists(bench));
     }
 
-    [Fact] // WOR-0405: a chat folder's file held open past Delete's ~0.75 s of tries (a virus scan or the indexer on a machine
-    // at full CPU): the migration's inline delete tries for a few seconds, so ~bench still goes
+    [Fact]
     public void Migrate_removes_bench_when_a_chat_folders_file_is_held_a_moment()
     {
         var (instance, _) = Setup();
@@ -247,14 +239,13 @@ public sealed class ProjectDataTests : IDisposable
         Assert.False(Directory.Exists(bench));
     }
 
-    [Fact] // WOR-0372: the chat moves deleted their old folders on the pool, which a loaded machine (a full test run beside
-    // other suites, 95% commit) didn't give a thread within FlushDeletes' 10 s, so ~bench stayed. Now on Migrate's own thread.
+    [Fact]
     public void Migrate_deletes_the_old_chat_folders_on_its_own_thread_not_the_pool()
     {
         var (instance, _) = Setup();
         var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
-        AgentStore.Save(bench, new AgentRecord { Id = "m1", Cwd = instance }); // moved
-        AgentStore.Save(bench, new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now.AddDays(-1) }); // already there, newer
+        AgentStore.Save(bench, new AgentRecord { Id = "m1", Cwd = instance });
+        AgentStore.Save(bench, new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now.AddDays(-1) });
         AgentStore.Save(AgentStore.ChatsFolder(null, instance, TestHome.Folder), new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now });
         AgentStore.Flush();
         var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
@@ -308,7 +299,6 @@ public sealed class ProjectDataTests : IDisposable
             File.WriteAllText(pic, "png");
             AgentStore.Save(store, new AgentRecord { Id = "c1", Cwd = instA, Items = [new ItemRecord { Kind = "tool", Images = [pic] }] });
             AgentStore.Flush();
-            // the synced folder travels: copy it to the other machine's instance
             CopyDir(SyncedFolder.Path(instA), SyncedFolder.Path(instB));
 
             var r = Assert.Single(AgentStore.List(AgentStore.ChatsFolder(null, instB, TestHome.Folder)));
@@ -379,7 +369,7 @@ public sealed class ProjectDataTests : IDisposable
         var (instance, repo) = Setup();
         var store = AgentStore.Folder("p", instance, TestHome.Folder);
         AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "moved", Cwd = repo, Updated = DateTime.Now.AddHours(-1) });
-        OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo); // saved now, by an older copy still running
+        OldRecord(Path.Combine(instance, "agents", "p"), "a1", null, repo);
 
         ProjectData.Migrate(instance, TestHome.Folder);
 

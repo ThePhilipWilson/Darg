@@ -14,9 +14,9 @@ public class NavHistoryTests
         h.Visit(Board); h.Visit(Agents); h.Visit(Site);
         Assert.Equal(Agents, h.Back());
         Assert.Equal(Board, h.Back());
-        Assert.Null(h.Back()); // nothing before the first
+        Assert.Null(h.Back());
         Assert.Equal(Agents, h.Forward());
-        h.Visit(new NavPlace("wb", "Docs", "Plan.md")); // somewhere new drops what was ahead
+        h.Visit(new NavPlace("wb", "Docs", "Plan.md"));
         Assert.False(h.CanGoForward);
         Assert.Equal(Agents, h.Back());
     }
@@ -36,8 +36,8 @@ public class NavHistoryTests
         var h = new NavHistory();
         h.Visit(Board);
         h.Visit(new NavPlace("wb", "Docs"));
-        h.Visit(new NavPlace("wb", "Docs", "Plan.md")); // replaces the empty Docs step
-        h.Visit(new NavPlace("wb", "Docs", "Notes.md")); // a second doc is a step of its own
+        h.Visit(new NavPlace("wb", "Docs", "Plan.md"));
+        h.Visit(new NavPlace("wb", "Docs", "Notes.md"));
         Assert.Equal(new NavPlace("wb", "Docs", "Plan.md"), h.Back());
         Assert.Equal(Board, h.Back());
     }
@@ -60,6 +60,6 @@ public class NavHistoryTests
         h.Back();
         h.Landed(new NavPlace("wb", "Docs"));
         Assert.Equal(new NavPlace("wb", "Docs"), h.Current);
-        Assert.Equal(Site, h.Forward()); // the step ahead is still there
+        Assert.Equal(Site, h.Forward());
     }
 }

@@ -9,9 +9,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0002: a phone reaches the running app's API. Pairing from Settings shows a QR; the phone, pinned to the
-/// certificate the QR names, trades the code for a token and reads projects, cards and agents with it; without a token,
-/// with a command off its list, or once revoked from Settings, it's refused.</summary>
 public class PhoneAccessTests
 {
     [AvaloniaFact]
@@ -21,7 +18,6 @@ public class PhoneAccessTests
         var card = app.Card("fix the logo", "In Progress");
         await app.Start();
 
-        // Fettle's phone-pair (and Settings' Pair a phone): Settings opens with the QR
         var pair = JsonNode.Parse(await app.Api("phone-pair"))!;
         var phone = app.Main.SettingsPage?.Phone ?? throw new InvalidOperationException("Settings didn't open.");
         Assert.True(phone.Pairing);
@@ -34,7 +30,7 @@ public class PhoneAccessTests
         var (port, code, fingerprint) = (q["port"]!, q["code"]!, q["fp"]!);
         Assert.Equal(RemoteHost.Server!.Fingerprint, fingerprint);
         Assert.True(System.Net.IPAddress.IsLoopback(RemoteHost.Server!.LocalEndpoint.Address), "tests keep phone access off the network, so no firewall prompt");
-        Assert.NotEqual(RemoteAccess.PreferredPort.ToString(), port); // the real app's port is left alone, whatever ran before
+        Assert.NotEqual(RemoteAccess.PreferredPort.ToString(), port);
         using var http = new HttpClient(new HttpClientHandler
         {
             ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert is not null && RemoteCert.Fingerprint(cert) == fingerprint,
@@ -61,38 +57,33 @@ public class PhoneAccessTests
         var agents = await Send(http, HttpMethod.Get, $"{root}/api/agents?project=proj");
         Assert.Equal(HttpStatusCode.OK, agents.Status);
         Assert.StartsWith("[", agents.Body.TrimStart());
-        Assert.Equal(HttpStatusCode.OK, (await Send(http, HttpMethod.Get, $"{root}/api/docs?project=proj")).Status); // AND-0008's read views too
-        Assert.Equal(HttpStatusCode.OK, (await Send(http, HttpMethod.Get, $"{root}/api/fettle-chats?project=proj")).Status); // and AND-0007's Fettle
+        Assert.Equal(HttpStatusCode.OK, (await Send(http, HttpMethod.Get, $"{root}/api/docs?project=proj")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Send(http, HttpMethod.Get, $"{root}/api/fettle-chats?project=proj")).Status);
         Assert.Equal(HttpStatusCode.OK, (await Send(http, HttpMethod.Post, $"{root}/api/move-card", new { project = "proj", card = card.Id, column = "QA Ready" })).Status);
         await app.Until(() => app.Read(card.Id).Status == "QA Ready", "the card moved from the phone to reach QA Ready on disk");
 
-        // off the phone's list: refused even paired
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(http, HttpMethod.Post, $"{root}/api/run-command", new { project = "proj", command = "x" })).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(http, HttpMethod.Post, $"{root}/api/phone-pair")).Status);
 
-        // a second phone, paired from Settings' button this time
         phone.PairCommand.Execute(null);
         Assert.True(phone.Pairing);
-        var second = await Send(http, HttpMethod.Post, $"{root}/pair", new { code = phone.Code, name = "Tablet" }); // typed, with its dash
+        var second = await Send(http, HttpMethod.Post, $"{root}/pair", new { code = phone.Code, name = "Tablet" });
         Assert.Equal(HttpStatusCode.OK, second.Status);
         var token2 = JsonNode.Parse(second.Body)!["token"]!.GetValue<string>();
         await app.Until(() => phone.Devices.Count == 2, "Settings to list both phones");
 
-        // the first revoked from Settings: its next call is refused, the other's still works
         phone.Devices.Single(d => d.Name == "Test phone").RevokeCommand.Execute(null);
         await app.Until(() => phone.Devices.Count == 1, "Settings to drop the revoked phone");
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(http, HttpMethod.Get, $"{root}/api/projects")).Status);
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token2);
         Assert.Equal(HttpStatusCode.OK, (await Send(http, HttpMethod.Get, $"{root}/api/projects")).Status);
 
-        // the last one revoked through the API: nothing paired and no pairing open, so it stops listening
         await app.Api("phone-revoke", new { device = "Tablet" });
         Assert.Empty(RemoteHost.Devices.All());
         Assert.Null(RemoteHost.Server);
         await Assert.ThrowsAsync<HttpRequestException>(() => Send(http, HttpMethod.Get, $"{root}/api/projects"));
     }
 
-    /// <summary>A request from off the UI thread (the server's handlers come back to it), with the app pumped meanwhile.</summary>
     static async Task<(HttpStatusCode Status, string Body)> Send(HttpClient http, HttpMethod method, string url, object? body = null)
     {
         var task = Task.Run(async () =>

@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0291: the idle limit as Settings and the API set it.</summary>
 public class IdleCloseSettingTests
 {
     [Theory]
@@ -35,7 +34,7 @@ public class IdleCloseSettingTests
             Assert.Equal(TimeSpan.Zero, IdleClose.Limit);
             Assert.Equal(0, AppSettings.Load(folder).IdleCloseMinutes);
 
-            IdleClose.Set(99999, folder); // brought inside
+            IdleClose.Set(99999, folder);
             Assert.Equal(IdleClose.MaxMinutes, AppSettings.Load(folder).IdleCloseMinutes);
         }
         finally

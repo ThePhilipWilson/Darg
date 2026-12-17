@@ -2,14 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Platform;
 
-/// <summary>Image files a tool's input or output mentions: what a generator saved, a script printed, an
-/// upscale wrote. Finds absolute paths (Windows or Unix, plain or JSON-escaped) and relative ones (taken
-/// against the agent's folder), keeps those that exist, in order, without repeats.</summary>
 public static class ImagePaths
 {
     static readonly string Ext = @"\.(?:png|jpe?g|webp|gif|bmp)";
-    // a drive path (D:\… or D:/…, with JSON's doubled backslashes too), a Unix path, or a relative one;
-    // ends at the extension, so quotes, commas and brackets around it don't matter
     static readonly Regex Path = new(
         @"(?:[A-Za-z]:(?:\\\\|\\|/)|/|\.{0,2}[\\/]|\b)[^\s""'<>|*?\r\n,;()\[\]{}]*?" + Ext + @"\b",
         RegexOptions.IgnoreCase);

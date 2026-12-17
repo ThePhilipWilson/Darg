@@ -19,7 +19,7 @@ public class ReportArchiveTests
             Write(files, f, "20261117-1000-WOR-1", "done", "WOR-1");
             Write(files, f, "20261117-1001-WOR-2", "qa", "WOR-2");
             var all = ReportStore.List(f, files);
-            Assert.Equal(1, ReportArchive.Archive(f, "Story: A/B", all, files)); // the QA one stays; odd characters are made safe
+            Assert.Equal(1, ReportArchive.Archive(f, "Story: A/B", all, files));
             Assert.Single(ReportStore.List(f, files));
             var archived = ReportArchive.List(f, files);
             Assert.Single(archived);
@@ -31,8 +31,6 @@ public class ReportArchiveTests
         }
     }
 
-    // WOR-0261: a link to a report lands on Reports only for a file the section lists; the report flow's flat archive
-    // (archive/<file>) and anything deeper isn't, nor a sync conflict's copy or a file outside the folder
     [Theory]
     [InlineData("20261117-1000-WOR-1.md", true)]
     [InlineData("archive/Printing/20261117-1000-WOR-1.md", true)]
@@ -45,7 +43,6 @@ public class ReportArchiveTests
     {
         var f = Path.Combine(Path.GetTempPath(), "darg-reports-x", "reports");
         Assert.Equal(expected, ReportArchive.Lists(f, Path.Combine(f, rel)));
-        // the folder with a trailing slash and the file in forward slashes, as a link writes it
         Assert.Equal(expected, ReportArchive.Lists(f + Path.DirectorySeparatorChar, Path.Combine(f, rel).Replace(Path.DirectorySeparatorChar, '/')));
     }
 }

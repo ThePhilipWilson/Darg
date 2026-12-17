@@ -1,7 +1,5 @@
 namespace Darg.Core.Tests;
 
-/// <summary>PER-0001: the settings that travel with the person live in the instance's <c>synced/</c> folder, and an old
-/// instance folder's are moved in once.</summary>
 public class SyncedFolderTests : IDisposable
 {
     readonly string _instance = Path.Combine(Path.GetTempPath(), "darg-synced-" + Guid.NewGuid().ToString("N"), "home");
@@ -38,7 +36,7 @@ public class SyncedFolderTests : IDisposable
         Write(Old("profiles.md"), "## Only\nModel: sonnet\n");
         Write(Old(Path.Combine("flows", "solo.md")), "# Solo\n\n## Builder\nBuild it.\n");
         Write(Old(Path.Combine("flows", ".starters")), "designer-engineer-qa.md\n");
-        Write(Old("instance.json"), "{}"); // stays: it is this machine's
+        Write(Old("instance.json"), "{}");
 
         var line = SyncedFolder.Migrate(_instance);
 
@@ -65,7 +63,7 @@ public class SyncedFolderTests : IDisposable
         Write(Synced("profiles.md"), "same\n");
         Write(Old("settings.json"), """{ "theme": "girlypop" }""");
         Write(Old(Path.Combine("flows", "solo.md")), "# Solo\n\n## Mine\nOld one.\n");
-        Write(Old("profiles.md"), "same\n"); // the same as what's there: nothing to keep
+        Write(Old("profiles.md"), "same\n");
 
         var line = SyncedFolder.Migrate(_instance);
 
@@ -79,10 +77,8 @@ public class SyncedFolderTests : IDisposable
         Assert.False(Directory.Exists(Old("flows")));
         Assert.Contains("2 files already there differed", line);
         Assert.Contains(".mine", line);
-        // the .mine flow isn't listed as a second Solo
         Assert.Single(FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, FlowStore.Folder(_instance)), f => f.Name == "Solo");
 
-        // a later conflict numbers its copy rather than overwriting the first
         Write(Old("settings.json"), """{ "theme": "dark" }""");
         SyncedFolder.Migrate(_instance);
         Assert.Equal("""{ "theme": "girlypop" }""", File.ReadAllText(Synced("settings.mine.json")));

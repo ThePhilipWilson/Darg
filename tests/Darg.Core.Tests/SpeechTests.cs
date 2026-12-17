@@ -4,7 +4,6 @@ namespace Darg.Core.Tests;
 
 public sealed class SpeechTests
 {
-    // 1 s of a 200 Hz tone at the given amplitude, or silence (amp 0), as 16 kHz samples
     static float[] Tone(double seconds, float amp) =>
         Enumerable.Range(0, (int)(seconds * SpeechSegmenter.Rate)).Select(i => amp * (float)Math.Sin(2 * Math.PI * 200 * i / SpeechSegmenter.Rate)).ToArray();
 

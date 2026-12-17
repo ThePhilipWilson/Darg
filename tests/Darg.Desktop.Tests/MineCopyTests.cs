@@ -4,9 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AUT-0002: a sync conflict's <c>.mine</c> copy beside a card (this machine's version, the card file holding the
-/// other machine's) never shows as a second tile. Without the skip it read as the card in two files: a second tile in
-/// the copy's column and the board's "is in 2 card files" notice.</summary>
 public class MineCopyTests
 {
     static void MineCopyOf(DargApp app, Card card, string status)
@@ -32,7 +29,6 @@ public class MineCopyTests
         Assert.Equal(["In Progress"], TilesOf(app, card.Id));
         Assert.DoesNotContain("2 card files", app.Board.Status);
 
-        // a copy landing while the board shows (a pull's conflict), read by the board's own reload
         MineCopyOf(app, other, "In Progress");
         app.Board.Reload();
         await DargApp.Settle(500);

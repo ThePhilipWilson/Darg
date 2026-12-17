@@ -5,14 +5,11 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The app's own settings (the header's ⚙ Settings): the theme (a pick shows at once and is saved to
-/// settings.json in the instance's synced/ folder), how long an idle agent keeps its claude process (WOR-0291), phone notifications through ntfy (AND-0006, kept in synced/ntfy.json), and phone access (<see cref="PhoneViewModel"/>, AND-0002).</summary>
 public partial class SettingsViewModel : ObservableObject
 {
     readonly MainViewModel _main;
     internal DesktopSeams Services => _main.Services;
     public IReadOnlyList<ThemeChoice> Themes { get; }
-    /// <summary>Pairing a phone and the paired ones (AND-0002).</summary>
     public PhoneViewModel Phone { get; }
     [ObservableProperty] public partial string? Status { get; set; }
 
@@ -33,9 +30,7 @@ public partial class SettingsViewModel : ObservableObject
         MemoryFromDisk();
     }
 
-    /// <summary>The Idle agents part (WOR-0291): minutes an agent may sit idle before its claude process is closed (0: never).</summary>
     [ObservableProperty] public partial string IdleMinutes { get; set; } = "";
-    /// <summary>What the idle limit is now, or why what was typed wasn't taken.</summary>
     [ObservableProperty] public partial string IdleState { get; set; } = "";
 
     static string IdleWords() => IdleClose.Minutes <= 0
@@ -44,7 +39,6 @@ public partial class SettingsViewModel : ObservableObject
           "It stays listed as resting and carries on with its conversation when sent a message. Never one mid-turn, one asking you something, " +
           "or one waiting on a background task.";
 
-    /// <summary>Save the typed minutes; every agent idle now takes them at once.</summary>
     [RelayCommand] void SaveIdle()
     {
         if (IdleClose.Parse(IdleMinutes) is not { } minutes || minutes < 0 || minutes > IdleClose.MaxMinutes)
@@ -57,7 +51,6 @@ public partial class SettingsViewModel : ObservableObject
         IdleState = IdleWords() + (why is null ? "" : $" Couldn't save it: {why}");
     }
 
-    /// <summary>The idle limit changed in <c>synced/settings.json</c> (PER-0007, another machine's) or through the API: show it.</summary>
     public void IdleFromDisk()
     {
         IdleMinutes = IdleClose.Minutes.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -65,7 +58,6 @@ public partial class SettingsViewModel : ObservableObject
         MemoryFromDisk();
     }
 
-    /// <summary>The Memory part (WOR-0294): the commit charge in percent above which new agents wait (0: never).</summary>
     [ObservableProperty] public partial string MemoryPercent { get; set; } = "";
     [ObservableProperty] public partial string MemoryState { get; set; } = "";
 
@@ -81,7 +73,6 @@ public partial class SettingsViewModel : ObservableObject
         if (why is not null) MemoryState += $" Couldn't save it: {why}";
     }
 
-    /// <summary>The threshold changed in <c>synced/settings.json</c>: show it.</summary>
     public void MemoryFromDisk()
     {
         MemoryPercent = MemoryCharge.HoldAbovePercent.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -89,7 +80,6 @@ public partial class SettingsViewModel : ObservableObject
         CapFromDisk();
     }
 
-    /// <summary>The Agents at once part (WOR-0332): the most agents at work across every project (0: no limit).</summary>
     [ObservableProperty] public partial string InstanceMax { get; set; } = "";
     [ObservableProperty] public partial string InstanceMaxState { get; set; } = "";
 
@@ -105,14 +95,12 @@ public partial class SettingsViewModel : ObservableObject
         if (why is not null) InstanceMaxState += $" Couldn't save it: {why}";
     }
 
-    /// <summary>The instance's cap changed in <c>synced/settings.json</c> or through the API: show it.</summary>
     public void CapFromDisk()
     {
         InstanceMax = AgentCap.InstanceMax.ToString(System.Globalization.CultureInfo.InvariantCulture);
         InstanceMaxState = AgentCap.InstanceWords(AgentCap.InstanceMax);
     }
 
-    /// <summary>The Sync part (PER-0008): the gh account and repo name the settings repo is under, and Connect.</summary>
     public System.Collections.ObjectModel.ObservableCollection<string> SyncAccounts { get; } = [];
     [ObservableProperty] public partial string? SyncAccount { get; set; }
     [ObservableProperty] public partial string SyncRepo { get; set; } = "";
@@ -131,7 +119,6 @@ public partial class SettingsViewModel : ObservableObject
         if (now is not null) SyncAccounts.Add(now.Account);
         SyncState = SyncConnected ? Connected(now!) : "Not connected: settings stay on this machine.";
         if (SyncConnected) return;
-        // the accounts gh knows, read off the UI thread (gh auth status)
         Task.Run(() => GitHub.Accounts(Services.Hub)).ContinueWith(t => _main.Ui.Post(() =>
         {
             if (t.IsFaulted) return;
@@ -140,7 +127,6 @@ public partial class SettingsViewModel : ObservableObject
         }), TaskScheduler.Default);
     }
 
-    /// <summary>Connect the settings repo (<see cref="SettingsRepo.Connect"/>), off the UI thread; the answer is the state line.</summary>
     [RelayCommand] public async Task ConnectSync()
     {
         if (SyncBusy) return;
@@ -153,22 +139,19 @@ public partial class SettingsViewModel : ObservableObject
             SyncConnected = SettingsRepo.IsConnected(instance);
             SyncState = result.Message;
             _connectSaid = SyncConnected ? result.Message : null;
-            if (SyncConnected) _main.SettingsConnected(); // kept synced from now on (PER-0009)
+            if (SyncConnected) _main.SettingsConnected();
         }
         finally { SyncBusy = false; }
     }
 
     string? _connectSaid;
 
-    /// <summary>A settings round started or ended (PER-0009): the line says how it stands.</summary>
     void SyncChanged()
     {
         if (!SyncConnected || SettingsRepo.Read(InstanceConfig.Folder(env: Services.Environment)) is not { } now) return;
         SyncState = Connected(now);
     }
 
-    /// <summary>The connected line: the repo, then the last round as the footer says a project's (last synced, changes
-    /// waiting to push, offline, can't push, a conflict), and what Connect said until a round has ended.</summary>
     string Connected(SettingsRepo.Connection now)
     {
         var line = $"Connected to {now.Account}/{now.Repo}. ";
@@ -179,8 +162,6 @@ public partial class SettingsViewModel : ObservableObject
         return line + SyncWords(state, Services.Clock.GetLocalNow());
     }
 
-    /// <summary>A settings round's end in a sentence: "Synced 2 min ago.", "Offline · 1 change to push: it goes once the repo
-    /// answers.", "1 conflict: …".</summary>
     public static string SyncWords(Core.Sync.SyncState state, DateTimeOffset now)
     {
         var words = SyncLineViewModel.Words(state, false, now);
@@ -193,15 +174,12 @@ public partial class SettingsViewModel : ObservableObject
         };
     }
 
-    /// <summary>The ntfy topic phone notifications go to (blank: off).</summary>
     [ObservableProperty] public partial string PushTopic { get; set; } = "";
     [ObservableProperty] public partial string PushServer { get; set; } = PushConfig.DefaultServer;
-    /// <summary>How phone notifications stand: on or off, where to subscribe, the last answer and any problem.</summary>
     [ObservableProperty] public partial string PushState { get; set; } = "";
 
     void ShowPush() => _main.Ui.Post(() => PushState = _main.PushStatus());
 
-    /// <summary>A fresh secret topic, saved and on at once.</summary>
     [RelayCommand] void NewPushTopic()
     {
         PushTopic = PushConfig.NewTopic();
@@ -228,10 +206,8 @@ public partial class SettingsViewModel : ObservableObject
         Mark();
     }
 
-    /// <summary>The theme changed elsewhere (the API, or synced from another machine): tick the one now on.</summary>
     public void Refresh() => Mark();
 
-    /// <summary>The phone notification settings changed in <c>synced/ntfy.json</c> (PER-0007, another machine's): show them.</summary>
     public void PushFromDisk()
     {
         PushTopic = _main.PushConfig?.Topic ?? "";
@@ -251,7 +227,6 @@ public partial class SettingsViewModel : ObservableObject
     }
 }
 
-/// <summary>A theme as a card to click: its name, a line on it, and a little picture of a window in its colours.</summary>
 public partial class ThemeChoice(Theme theme, IRelayCommand pick) : ObservableObject
 {
     public Theme Theme { get; } = theme;

@@ -2,7 +2,6 @@ using Avalonia.Headless.XUnit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0165: Home's Agents heading carries the number of agents running, as the rail's Agents icon does.</summary>
 public class HomeAgentCountTests
 {
     [AvaloniaFact]
@@ -21,6 +20,6 @@ public class HomeAgentCountTests
             var running = app.Agents.Agents.Count(a => a.Working);
             await app.Until(() => app.Project.Home.AgentsTitle.StartsWith($"Agents · {running} running"), "Home's heading counting it");
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); } // the Sandbox default: unset, fake claude turns run 60 s
+        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 }

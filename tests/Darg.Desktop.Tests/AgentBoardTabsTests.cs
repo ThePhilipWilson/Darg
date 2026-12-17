@@ -6,8 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0150: the Agents list has the board tabs too; a plain click shows the agents on one board's cards,
-/// Ctrl+click combines several.</summary>
 public class AgentBoardTabsTests
 {
     static string Listed(DargApp app) => string.Join(",", app.Agents.Listed.Select(a => a.CardId).Order());
@@ -50,19 +48,19 @@ public class AgentBoardTabsTests
             Assert.Equal(string.Join(",", new[] { android.Id, site.Id }.Order()), Listed(app));
             Assert.Equal("Android,Site", Lit(app));
 
-            Click(app, "Android", ctrl: true); // takes it off
+            Click(app, "Android", ctrl: true);
             Assert.Equal(site.Id, Listed(app));
 
-            Click(app, "Main"); // plain: only that board
+            Click(app, "Main");
             Assert.Equal(main.Id, Listed(app));
 
-            Click(app, "Main", ctrl: true); // the last one off: all again
+            Click(app, "Main", ctrl: true);
             Assert.Equal(4, app.Agents.Listed.Count);
             Assert.Equal("All", Lit(app));
 
             Assert.Equal("", app.Crashes());
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); } // the Sandbox default: unset, fake claude turns run 60 s
+        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 
     [AvaloniaFact]
@@ -85,7 +83,7 @@ public class AgentBoardTabsTests
             Assert.Contains("Agents boards dropdown", names);
             app.Shot("agent-board-tabs");
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); } // the Sandbox default: unset, fake claude turns run 60 s
+        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 
     [AvaloniaFact]
@@ -110,22 +108,22 @@ public class AgentBoardTabsTests
             Assert.True(vm.ShowingAll);
             Assert.Equal("−,−,−", string.Join(",", vm.Choices.Select(t => t.Sign)));
 
-            Toggle("Android"); // out of view
+            Toggle("Android");
             Assert.Equal(string.Join(",", new[] { main.Id, site.Id }.Order()), Listed(app));
             Assert.Equal("+", vm.Choices.Single(t => t.Name == "Android").Sign);
             Assert.False(vm.ShowingAll);
-            Toggle("Android"); // back: every board again
+            Toggle("Android");
             Assert.Equal(3, vm.Listed.Count);
             Assert.True(vm.ShowingAll);
 
-            vm.ToggleAllBoardsCommand.Execute(null); // everything showing: nothing
+            vm.ToggleAllBoardsCommand.Execute(null);
             Assert.Empty(vm.Listed);
             Assert.Equal("+,+,+", string.Join(",", vm.Choices.Select(t => t.Sign)));
-            Toggle("Site"); // from nothing, one back
+            Toggle("Site");
             Assert.Equal(site.Id, Listed(app));
-            vm.ToggleAllBoardsCommand.Execute(null); // not all showing: everything
+            vm.ToggleAllBoardsCommand.Execute(null);
             Assert.Equal(3, vm.Listed.Count);
-            Toggle("Android"); Toggle("Main"); Toggle("Site"); // the last one off: none
+            Toggle("Android"); Toggle("Main"); Toggle("Site");
             Assert.Empty(vm.Listed);
             Assert.Equal("", app.Crashes());
         }

@@ -3,7 +3,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0142: the line Fettle is sent names an open card's column and file, so it needn't hunt for them.</summary>
 public class WhereTests
 {
     [AvaloniaFact]

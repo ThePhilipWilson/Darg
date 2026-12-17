@@ -5,8 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0141: the API's overview command, one call for "what's going on in this project?": Home's tiles
-/// as JSON plus the board's column counts, unread reports and each repo's uncommitted files.</summary>
 public class OverviewTests
 {
     static string Report(string card, string title, bool read, bool qa = false) =>

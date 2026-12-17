@@ -5,8 +5,6 @@ using Darg.Mobile.ViewModels;
 
 namespace Darg.Mobile.Views;
 
-/// <summary>The Needs you screen (AND-0010). It reads the desktop again each time it comes on screen and every
-/// <see cref="Every"/> while it stays there; another screen over it (a project) stops the reading.</summary>
 public partial class NeedsYouView : UserControl
 {
     public static TimeSpan Every { get; set; } = TimeSpan.FromSeconds(5);

@@ -2,8 +2,6 @@ using Darg.Core.Git;
 
 namespace Darg.Core.Tests;
 
-/// <summary>GitHub.Clone's refusals (WOR-0507), on a <see cref="MemoryFileStore"/>: the folder checks come before gh runs, so
-/// these need no folder, no gh and no network.</summary>
 public class GitHubCloneFilesTests
 {
     static readonly string Parent = Path.Combine(Path.GetTempPath(), "darg-clone-seam", "code");

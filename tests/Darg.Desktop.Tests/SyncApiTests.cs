@@ -7,9 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AUT-0008: the API's <c>sync</c> (state, conflicts, last syncs), <c>sync-now</c> and <c>sync-keep</c>, with
-/// <see cref="TwoMachines"/> playing the other machine. The project's board is in its <c>.darg</c> on the <c>darg</c> branch,
-/// and origin is a GitHub URL (fake gh says private) that insteadOf points at the bare remote, as in <c>AutoSyncTests</c>.</summary>
 public class SyncApiTests
 {
     const string Origin = "https://github.com/example-studio/proj.git";
@@ -35,13 +32,10 @@ public class SyncApiTests
         File.WriteAllText(file, json.ToJsonString());
 
         await app.Start();
-        // the round at open ends first, so nothing the test does races it (two minutes: a round is a dozen git and gh
-        // processes, which ran past 30 s on a machine loaded with other suites, WOR-0338)
         await app.Until(() => app.Main.Sync["proj"] is { Rounds: >= 1, Running: false }, "the round at open to end", seconds: DargApp.GitWorkSeconds);
         return new Setup(machines, BoardStore.ReadCards(DiskFileStore.Instance, board).Single(c => c.Id == card.Id), board);
     }
 
-    /// <summary>Both machines change the card; the Mac pushes first, so the PC's next round meets the conflict.</summary>
     static async Task Conflict(DargApp app, Setup s)
     {
         s.Machines.Mac.Round();
@@ -69,19 +63,16 @@ public class SyncApiTests
         var row = Assert.Single(sync["conflicts"]!.AsArray())!;
         Assert.Equal(s.CardFile, (string?)row["path"]);
         Assert.Equal("edited", (string?)row["kind"]);
-        Assert.Equal("the Mac", (string?)row["theirs"]!["name"]); // from the Mac's commit trailer
+        Assert.Equal("the Mac", (string?)row["theirs"]!["name"]);
         var mineFile = Assert.Single(row["mineFiles"]!.AsArray())!.ToString();
         Assert.Equal("the PC's version", s.Machines.Pc.Read(mineFile));
         Assert.Contains(s.CardFile, (string?)sync["text"]);
-        // the last syncs, as the Sync panel lists them: the sync-now round that met the conflict first (written in the
-        // background, so it may land a moment after the round's answer)
         await app.Until(() => SyncHistory.Read("proj", instanceFolder: app.Home) is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs", DargApp.GitWorkSeconds);
         sync = Sync(await app.Api("sync", new { project = "proj" }));
         var newest = sync["last"]!.AsArray()[0]!;
         Assert.Equal("conflict", (string?)newest["kind"]);
         Assert.Contains("1 conflict met", (string?)newest["line"]);
 
-        // keep mine: the PC's version goes back in the file, the .mine copy and the row go, and a round pushes it
         var kept = await app.Api("sync-keep", new { project = "proj", path = s.CardFile, keep = "mine" });
         Assert.Contains("Kept the version of", kept);
         Assert.Equal("the PC's version", s.Machines.Pc.Read(s.CardFile));
@@ -95,7 +86,6 @@ public class SyncApiTests
         Assert.Empty(sync["conflicts"]!.AsArray());
         Assert.Equal("synced", (string?)sync["state"]!["kind"]);
 
-        // and the Mac takes it
         AutoSyncTests.MacSyncs(s.Machines);
         Assert.Equal("the PC's version", s.Machines.Mac.Read(s.CardFile));
         Assert.Empty(SyncConflicts.List(s.Machines.Mac.Darg));
@@ -108,7 +98,6 @@ public class SyncApiTests
         using var app = DargApp.Make();
         using var s = await Make(app);
         await app.Api("move-card", new { project = "proj", card = s.Card.Id, column = "In Progress" });
-        // the move is in the card's own file (its Status line; MER-0003 left board.json alone)
         var card = s.Machines.Pc.Read(s.CardFile)!.Replace("\r", "");
         Assert.Contains("In Progress", card);
         Assert.NotEqual(card, s.Machines.OnRemote(s.CardFile)?.Replace("\r", ""));
@@ -148,13 +137,11 @@ public class SyncApiTests
         Assert.Contains("isn't a path inside", await Refused("sync-keep", new { project = "proj", path = "../escape.md", keep = "mine" }));
         var unknown = await Refused("sync-keep", new { project = "proj", path = "tasks/Main/items/none.md", keep = "theirs" });
         Assert.Contains("No sync conflict recorded", unknown);
-        Assert.Contains(s.CardFile, unknown); // names the ones there are
+        Assert.Contains(s.CardFile, unknown);
         Assert.Contains("theirs, mine or done", await Refused("sync-keep", new { project = "proj", path = s.CardFile, keep = "both" }));
         Assert.Contains("Missing \"path\"", await Refused("sync-keep", new { project = "proj", keep = "mine" }));
 
-        // nothing was settled
         Assert.Single(SyncConflicts.List(s.Machines.Pc.Darg));
-        // and a full path inside .darg is taken, theirs leaving the Mac's version in the file
         var kept = await app.Api("sync-keep", new { project = "proj", path = s.Machines.Pc.PathOf(s.CardFile), keep = "theirs" });
         Assert.Contains("from the Mac", kept);
         Assert.Equal("the Mac's version", s.Machines.Pc.Read(s.CardFile));

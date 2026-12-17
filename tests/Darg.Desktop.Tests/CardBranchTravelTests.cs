@@ -6,14 +6,10 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AGE-0008: a card agent's branch is pushed when its turn ends, and carrying the agent on where the branch and its
-/// worktree aren't fetches it and checks it out at <c>.claude/worktrees/&lt;branch&gt;</c> before resuming. The repo's origin is a
-/// GitHub URL (fake gh says it's private) that git's insteadOf points at a bare repo in the test's folder.</summary>
 public class CardBranchTravelTests
 {
     const string Origin = "https://github.com/example-studio/proj.git";
 
-    /// <summary>A bare remote standing in for GitHub, as the repo's origin, with main pushed to it.</summary>
     static string Remote(DargApp app)
     {
         var bare = Path.Combine(app.Folder, "remote.git");
@@ -34,10 +30,8 @@ public class CardBranchTravelTests
         await app.Start();
 
         using var turns = app.HoldTurns();
-        // a card agent that stays listed once its turn ends (a task agent goes, WOR-0183, but its branch is pushed all the same)
         var agent = app.Agents.Start("work on the coins", app.Repo, cardId: card.Id, name: $"{card.Id} coins");
         await app.Until(() => agent.State == AgentState.Working, "the agent to be at work");
-        // its work, as a card agent does it: a worktree on the card's branch, one commit, and a file left uncommitted
         var tree = Path.Combine(app.Repo, ".claude", "worktrees", branch);
         Git(app.Repo, "worktree", "add", "-q", tree, "-b", branch, "HEAD");
         File.WriteAllText(Path.Combine(tree, "coins.txt"), "round");
@@ -50,7 +44,6 @@ public class CardBranchTravelTests
         Assert.Equal(Git(tree, "rev-parse", "HEAD"), Git(bare, "rev-parse", $"refs/heads/{branch}"));
         Assert.Contains(agent.Items.OfType<NoteItem>(), n => n.Text.StartsWith($"1 uncommitted change in .claude/worktrees/{branch} stays on this machine", StringComparison.Ordinal));
 
-        // WOR-0325: a turn that moves nothing is skipped after one look, and the turn after it that commits still pushes
         await app.Until(() => agent.State == AgentState.Idle, "the first turn to end");
         agent.Compose = "check it over"; agent.SendCommand.Execute(null);
         await app.Until(() => agent.State == AgentState.Idle && app.Prompts().Any(p => p.Contains("check it over")), "a turn that changes nothing");
@@ -73,7 +66,6 @@ public class CardBranchTravelTests
         var bare = Remote(app);
         var card = app.Card("make the coins round", "In Progress");
         var branch = card.Id.ToLowerInvariant();
-        // the other machine's work: pushed to the remote from a clone of its own; this repo has never seen the branch
         var pc = Path.Combine(app.Folder, "pc");
         Git(app.Folder, "clone", "-q", bare, pc);
         Git(pc, "checkout", "-q", "-b", branch);
@@ -82,7 +74,6 @@ public class CardBranchTravelTests
         Git(pc, "push", "-q", "origin", branch);
         var commit = Git(pc, "rev-parse", "HEAD");
 
-        // its saved agent, synced in with .darg
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var then = DateTime.Now.AddHours(-1);
         AgentStore.Save(store, new AgentRecord
@@ -103,7 +94,6 @@ public class CardBranchTravelTests
         Assert.Equal(commit, Git(tree, "rev-parse", "HEAD"));
         Assert.Equal("round", File.ReadAllText(Path.Combine(tree, "coins.txt")));
         Assert.Contains(agent.Items.OfType<NoteItem>(), n => n.Text == $"Checked {branch} out from origin in .claude/worktrees/{branch}, where its work was.");
-        // checked out before claude started, not after
         var start = app.ClaudeCalls().First(c => (string?)c["kind"] == "start");
         var args = start["args"]!.AsArray().Select(a => (string)a!).ToList();
         Assert.Contains("--resume", args);

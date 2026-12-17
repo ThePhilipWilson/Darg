@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Platform;
 
-/// <summary>A run of inline text with its styling.</summary>
 public sealed record Span(string Text, bool Bold = false, bool Italic = false, bool Code = false, string? Link = null);
 
 public abstract record MdBlock;
@@ -13,38 +12,28 @@ public sealed record MdParagraph(IReadOnlyList<Span> Spans) : MdBlock;
 public sealed record MdList(bool Ordered, int Start, IReadOnlyList<IReadOnlyList<Span>> Items) : MdBlock;
 public sealed record MdCode(string Language, string Text) : MdBlock;
 public sealed record MdQuote(IReadOnlyList<Span> Spans) : MdBlock;
-public sealed record MdTable(IReadOnlyList<IReadOnlyList<IReadOnlyList<Span>>> Rows) : MdBlock; // first row is the header
+public sealed record MdTable(IReadOnlyList<IReadOnlyList<IReadOnlyList<Span>>> Rows) : MdBlock;
 public sealed record MdRule : MdBlock;
-/// <summary>A picture: its alt text, its source (a path relative to the doc, an absolute one, or a URL) and,
-/// for a badge or a picture wrapped in a link, where clicking it goes. Width is an HTML img's width in pixels.</summary>
 public sealed record MdImage(string Alt, string Src, string? Link = null, int? Width = null);
-/// <summary>A line (or lines) holding nothing but pictures: a screenshot, a row of badges. Centred when the HTML
-/// around them says so (&lt;p align="center"&gt;, as READMEs put a logo).</summary>
 public sealed record MdImages(IReadOnlyList<MdImage> Images, bool Centred = false) : MdBlock
 {
     public bool Equals(MdImages? other) => other is not null && Centred == other.Centred && Images.SequenceEqual(other.Images);
     public override int GetHashCode() => HashCode.Combine(Images.Count, Centred);
 }
 
-/// <summary>The markdown Claude writes, as blocks to draw: headings, paragraphs, lists, fenced code,
-/// quotes, tables and rules, with bold, italic, inline code and links inside them. Not a full
-/// CommonMark parser: enough for transcripts, and anything it doesn't know stays plain text.</summary>
 public static class Markdown
 {
     static readonly Regex Bullet = new(@"^\s*[-*+]\s+(.*)$");
     static readonly Regex Numbered = new(@"^\s*(\d+)[.)]\s+(.*)$");
     static readonly Regex Heading = new(@"^(#{1,6})\s+(.*?)\s*#*\s*$");
-    // ![alt](src "title") and [![alt](src)](link); READMEs also centre pictures with HTML <img src="..." alt="...">
     const string Target = @"\(\s*<?(?<{0}>[^)\s>]+)>?(?:\s+""[^""]*"")?\s*\)";
     static readonly Regex MdImg = new(
         @"\[!\[(?<alt>[^\]]*)\]" + string.Format(CultureInfo.InvariantCulture, Target, "src") + @"\]" + string.Format(CultureInfo.InvariantCulture, Target, "link")
         + @"|!\[(?<alt>[^\]]*)\]" + string.Format(CultureInfo.InvariantCulture, Target, "src"));
-    // only the tags READMEs wrap pictures in, so <https://…>, List<string> or a lone <T> in a transcript stays text
     static readonly Regex HtmlTag = new(@"</?(?:a|img|p|div|br|center|picture|source|span|sub|sup)(?:\s[^>]*)?/?>", RegexOptions.IgnoreCase);
     static readonly Regex Attr = new(@"\b(?<name>src|alt|href|width|align)\s*=\s*(?:""(?<v>[^""]*)""|'(?<v>[^']*)'|(?<v>[^\s>]+))", RegexOptions.IgnoreCase);
     static readonly Regex TableSep = new(@"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$");
 
-    /// <summary>Text without Obsidian's properties block (a --- fenced block at the very top).</summary>
     public static string StripProperties(string text)
     {
         var t = text.Replace("\r\n", "\n");
@@ -60,7 +49,6 @@ public static class Markdown
         var para = new List<string>();
         void Flush()
         {
-            // a line break inside a paragraph stays a line break (as chat and GitHub comments show it), not a space
             if (para.Count > 0) blocks.Add(new MdParagraph(Inline(string.Join("\n", para.Select(l => l.Trim())))));
             para.Clear();
         }
@@ -80,7 +68,6 @@ public static class Markdown
             if (string.IsNullOrWhiteSpace(line)) { Flush(); continue; }
             if (Pictures(line, out var centred) is { } pictures)
             {
-                // a line of pictures (or of HTML that only wraps pictures) and those straight after it: one row
                 Flush();
                 var row = new List<MdImage>(pictures);
                 while (i + 1 < lines.Length && !string.IsNullOrWhiteSpace(lines[i + 1]) && Pictures(lines[i + 1], out var c) is { } more)
@@ -125,7 +112,7 @@ public static class Markdown
                     var b = Bullet.Match(lines[i]); var n = Numbered.Match(lines[i]);
                     if (ordered ? n.Success : b.Success) items.Add((ordered ? n.Groups[2] : b.Groups[1]).Value);
                     else if (items.Count > 0 && lines[i].Length > 0 && char.IsWhiteSpace(lines[i][0]) && !string.IsNullOrWhiteSpace(lines[i]))
-                        items[^1] += " " + lines[i].Trim(); // a wrapped or nested line joins its item
+                        items[^1] += " " + lines[i].Trim();
                     else break;
                 }
                 i--;
@@ -138,10 +125,6 @@ public static class Markdown
         return blocks;
     }
 
-    /// <summary>The pictures on a line that holds nothing else: markdown images (bare or linked) and HTML
-    /// &lt;img&gt;, with only whitespace and HTML tags (&lt;p align="center"&gt;, &lt;a href&gt;, &lt;br&gt;) around them.
-    /// An empty list for a line of HTML tags alone (it draws nothing); null for a line with any text on it.
-    /// Centred when a tag on it says align="center" (or is &lt;center&gt;).</summary>
     public static List<MdImage>? Pictures(string line, out bool centred)
     {
         var centre = false;
@@ -151,9 +134,9 @@ public static class Markdown
         var rest = MdImg.Replace(line, m =>
         {
             found.Add((m.Index, new MdImage(m.Groups["alt"].Value, m.Groups["src"].Value, m.Groups["link"].Success ? m.Groups["link"].Value : null)));
-            return new string(' ', m.Length); // keeps the positions of what follows, so pictures stay in order
+            return new string(' ', m.Length);
         });
-        string? href = null; // an <a href> around an <img> is the picture's link
+        string? href = null;
         rest = HtmlTag.Replace(rest, m =>
         {
             var tag = m.Value;
@@ -167,7 +150,6 @@ public static class Markdown
         });
         if (rest.Trim().Length > 0) return null;
         centred = centre;
-        // nothing but tags draws nothing; a line of only markdown is never that (it had a picture)
         return found.OrderBy(f => f.At).Select(f => f.Image).ToList();
 
         static string? Get(string tag, string name) =>
@@ -182,8 +164,6 @@ public static class Markdown
         return t.Split('|').Select(c => (IReadOnlyList<Span>)Inline(c.Trim())).ToList();
     }
 
-    /// <summary>Inline styling: `code`, **bold**, *italic* / _italic_, [text](url), [[wikilinks]], &lt;https://…&gt; and
-    /// bare https:// links. Unclosed markers stay as text.</summary>
     public static List<Span> Inline(string s)
     {
         var spans = new List<Span>();
@@ -201,7 +181,6 @@ public static class Markdown
             }
             if ((c == '!' && i + 1 < s.Length && s[i + 1] == '[') || (c == '[' && i + 1 < s.Length && s[i + 1] == '!'))
             {
-                // a picture inside a sentence: a link to it (or to where a linked badge goes), named by its alt text
                 var m = MdImg.Match(s, i);
                 if (m.Success && m.Index == i)
                 {
@@ -215,7 +194,6 @@ public static class Markdown
             }
             if (c == '[' && i + 1 < s.Length && s[i + 1] == '[')
             {
-                // Obsidian's [[note]] or [[note|shown text]]
                 var end = s.IndexOf("]]", i + 2, StringComparison.Ordinal);
                 if (end > i)
                 {
@@ -241,7 +219,6 @@ public static class Markdown
             }
             if (c == '<' && Url(s, i + 1) is { } inAngles && i + 1 + inAngles < s.Length && s[i + 1 + inAngles] == '>')
             {
-                // <https://example.com>
                 Emit();
                 var url = s.Substring(i + 1, inAngles);
                 spans.Add(new Span(url, bold, italic, Link: url));
@@ -250,7 +227,6 @@ public static class Markdown
             }
             if ((c == 'h' || c == 'H') && (i == 0 || !char.IsLetterOrDigit(s[i - 1])) && Url(s, i) is { } bare)
             {
-                // a bare https://example.com/page, without the full stop or bracket after it
                 var url = s.Substring(i, bare).TrimEnd('.', ',', ';', ':', '!', '?', '\'', '"', '*');
                 while (url.EndsWith(')') && url.Count(ch => ch == ')') > url.Count(ch => ch == '(')) url = url[..^1];
                 Emit();
@@ -273,7 +249,6 @@ public static class Markdown
         return spans;
     }
 
-    /// <summary>The length of an http(s) URL starting at <paramref name="at"/> (up to whitespace or &lt;&gt;), or null.</summary>
     static int? Url(string s, int at)
     {
         var rest = s.AsSpan(at);
@@ -284,8 +259,6 @@ public static class Markdown
         return n > scheme ? n : null;
     }
 
-    /// <summary>The ')' that closes a link target opened just before <paramref name="from"/>, allowing
-    /// balanced brackets inside it (https://en.wikipedia.org/wiki/Foo_(bar)) and a &lt;target in angles&gt;; -1 if none.</summary>
     static int CloseParen(string s, int from)
     {
         if (from < s.Length && s[from] == '<')

@@ -7,15 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0492: agents with no claude process. Installs a <see cref="FakeAgentLauncher"/> in the app whose claude answers
-/// each message at once (a turn that ends well), or, between <see cref="Hold"/> and the hold's <see cref="Turns.Release"/>,
-/// starts it and ends nothing, so a test can catch an agent mid-turn. <see cref="Prompts"/> and <see cref="Starts"/> read
-/// what the real fake_claude's log gives (<see cref="DargApp.Prompts"/>, its "start" lines). It survives
-/// <see cref="DargApp.Reopen"/> (WOR-0540): a --resume carries on the session it names, a turn caught mid-turn has taken a
-/// tool step. A message can script the turn as fake_claude.py's words do (WOR-0539): FAKE_ASK asks "Which board?" (an
-/// AskUserQuestion) and FAKE_PERMIT asks to use Bash, each waiting for the host's answer (<see cref="Answers"/>);
-/// FAKE_VERDICT PASS|FAIL ends this process's turns with a VERDICT line; FAKE_LIMIT n stops the turn on the usage limit,
-/// resetting n seconds on. The tests whose point is the stream-json protocol, or a start path, keep using tools/perf/fake_claude.py.</summary>
 public sealed class MemoryClaude
 {
     const string Init = """{"type":"system","subtype":"init","session_id":"mem-{0}","model":"haiku","cwd":"."}""";
@@ -33,13 +24,11 @@ public sealed class MemoryClaude
     {
         Launcher.OnCreate = p =>
         {
-            // a one-shot question to Haiku (a model pick, a title): no answer to give, so the caller falls back at once
             if (p.Launch.Args.SequenceEqual(Haiku.Args))
             {
                 p.OnInputClosed = q => { q.Say("""{"type":"result","is_error":true,"result":""}"""); q.Exit(0); };
                 return;
             }
-            // a --resume carries on that session, as the real CLI does; else a session of its own
             var args = p.Launch.Args;
             var at = args.ToList().IndexOf("--resume");
             var session = at >= 0 && at + 1 < args.Count ? args[at + 1] : "mem-" + Interlocked.Increment(ref _ids);
@@ -50,15 +39,13 @@ public sealed class MemoryClaude
         if (app.HasWindow) Install(app.Main);
     }
 
-    /// <summary>Make this the launcher of a (re)opened app: <see cref="DargApp.Start"/> does it for every window after the first.</summary>
     internal void Install(MainViewModel main) => main.AgentLauncher = Launcher;
 
-    /// <summary>One agent's process: what its messages script that outlasts a turn, and the asks it waits on.</summary>
     sealed class Scripted(string session)
     {
         public string Session { get; } = session;
         public bool Said;
-        public string? Verdict; // FAKE_VERDICT PASS|FAIL, kept for the process's later turns as fake_claude keeps it
+        public string? Verdict;
         public int Asks, Steps;
         public readonly Dictionary<string, Action<JsonNode?>> Waiting = [];
     }
@@ -70,7 +57,7 @@ public sealed class MemoryClaude
         catch (JsonException) { return; }
         switch ((string?)o?["type"])
         {
-            case "control_response": // the host answering an ask
+            case "control_response":
                 var r = o!["response"] as JsonObject;
                 Action<JsonNode?>? then;
                 lock (_lock) { var rid = (string?)r?["request_id"]; then = rid is not null && a.Waiting.Remove(rid, out var t) ? t : null; }
@@ -91,7 +78,6 @@ public sealed class MemoryClaude
         }
     }
 
-    /// <summary>A turn as fake_claude.py plays it from the words in the message.</summary>
     void Turn(FakeAgentProcess q, Scripted a, string text)
     {
         if (Regex.Match(text, "FAKE_VERDICT (PASS|FAIL)") is { Success: true } v) a.Verdict = v.Groups[1].Value;
@@ -142,7 +128,6 @@ public sealed class MemoryClaude
             q.Say(Done);
         }
         if (hold is null) { End(); return; }
-        // mid-turn: a step has been taken (a tool call and its result), as a turn the cut-off tests catch has
         var id = "t" + Interlocked.Increment(ref a.Steps);
         q.Say(JsonSerializer.Serialize(new { type = "assistant", message = new { content = new[] { new { type = "tool_use", id, name = "Read", input = new { file_path = "src/File.cs" } } } } }));
         q.Say(JsonSerializer.Serialize(new { type = "user", message = new { content = new[] { new { type = "tool_result", tool_use_id = id, content = "x" } } } }));
@@ -152,8 +137,6 @@ public sealed class MemoryClaude
     static void Say(FakeAgentProcess q, string text) =>
         q.Say(new JsonObject { ["type"] = "assistant", ["message"] = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) } }.ToJsonString());
 
-    /// <summary>The agent asks the host to use a tool (AskUserQuestion needs the person, so it says it requires them) and goes on
-    /// with <paramref name="then"/> once the host's control_response comes back.</summary>
     void Ask(FakeAgentProcess q, Scripted a, string tool, JsonObject input, Action<JsonNode?> then)
     {
         string rid;
@@ -163,19 +146,14 @@ public sealed class MemoryClaude
         q.Say(new JsonObject { ["type"] = "control_request", ["request_id"] = rid, ["request"] = request }.ToJsonString());
     }
 
-    /// <summary>What the host answered each ask with, as JSON, in order (fake_claude's "answered" and "permitted" log lines).</summary>
     public IReadOnlyList<string> Answers() { lock (_lock) return [.. _answers]; }
 
-    /// <summary>What every agent was sent, in order, as <see cref="DargApp.Prompts"/> gives it.</summary>
     public IReadOnlyList<string> Prompts() { lock (_lock) return [.. _prompts]; }
 
-    /// <summary>The agents' claude processes made so far (not the one-shot questions to Haiku).</summary>
     public IReadOnlyList<FakeAgentProcess> Agents => [.. Launcher.Made.Where(p => !p.Launch.Args.SequenceEqual(Haiku.Args))];
 
-    /// <summary>How many agent claude processes have been made.</summary>
     public int Starts => Agents.Count;
 
-    /// <summary>Agents sent a message from now on stay mid-turn until the returned hold is released.</summary>
     public Turns Hold()
     {
         var t = new Turns();
@@ -195,7 +173,6 @@ public sealed class MemoryClaude
             if (now) end();
         }
 
-        /// <summary>Their turns end, and any message sent to a held agent later is answered at once.</summary>
         public void Release()
         {
             Action[] all;

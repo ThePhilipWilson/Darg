@@ -6,8 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0217: a story's panel lists the cards it holds, each a link that opens the card; a named card no board
-/// has shows as not found; a card that names the story in its Story: line shows too; a plain card's panel has no list.</summary>
 public class StoryCardsTests
 {
     static CardViewModel Vm(DargApp app, string id) =>
@@ -40,14 +38,12 @@ public class StoryCardsTests
         Assert.True(editor.StoryLinks[2].IsWarning);
         Assert.Equal("Contains 4 cards", editor.StoryHeading);
 
-        // drawn in the panel, one button per card
         var buttons = StoryButtons(app);
         Assert.Equal(4, buttons.Count);
         Assert.Contains(app.Window.GetVisualDescendants().OfType<TextBlock>(),
             t => t.IsEffectivelyVisible && t.Text == $"{themes.Id}: Themes picker (QA Ready on Main)");
         app.Shot("story-panel");
 
-        // each link opens its card
         buttons[1].Command!.Execute(null);
         await DargApp.Settle();
         Assert.Equal(themes.Id, app.Board.Editor!.CardId);
@@ -60,7 +56,6 @@ public class StoryCardsTests
         await DargApp.Settle();
         Assert.Equal(logo.Id, app.Board.Editor!.CardId);
 
-        // a plain card's panel has no list
         app.Board.Open(Vm(app, plain.Id));
         await DargApp.Settle();
         Assert.False(app.Board.Editor!.IsStoryCard);

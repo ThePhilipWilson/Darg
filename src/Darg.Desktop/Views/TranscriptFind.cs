@@ -8,23 +8,16 @@ using Avalonia.VisualTree;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Search within a chat (WOR-0311): runs a <see cref="TranscriptSearch"/> over a transcript's items, marks
-/// the entries holding a match through its <see cref="TranscriptPanel"/>, and takes the view to the current match:
-/// the entry is scrolled into view (built first if it was off screen), then the words themselves are found among its
-/// text blocks, selected (a <see cref="SelectableTextBlock"/>'s selection is the highlight) and brought into view, so a
-/// match far down a long reply shows too. As the transcript grows the search runs again, keeping the current match.</summary>
 public sealed class TranscriptFind
 {
     readonly ItemsControl _list;
     readonly StickToBottom? _follow;
     SelectableTextBlock? _selected;
     bool _refreshing;
-    int _showing; // which Show is latest, so a late post for an older one does nothing
+    int _showing;
 
     public TranscriptSearch Search { get; } = new();
-    /// <summary>The count or current match changed: what the box says is <see cref="TranscriptSearch.Text"/>.</summary>
     public event Action? Changed;
-    /// <summary>The search is in use (the bar is open).</summary>
     public bool Active { get; private set; }
 
     public TranscriptFind(ItemsControl list, StickToBottom? follow = null)
@@ -37,11 +30,10 @@ public sealed class TranscriptFind
     IReadOnlyList<object?> Items => _list.Items;
     TranscriptPanel? Panel => _list.ItemsPanelRoot as TranscriptPanel;
 
-    /// <summary>Searches for <paramref name="query"/> and goes to the newest match.</summary>
     public void Find(string query)
     {
         Active = true;
-        Search.Clear(); // a new query: start from the newest match
+        Search.Clear();
         Search.Find(Items, query);
         Show(scroll: true);
     }
@@ -49,7 +41,6 @@ public sealed class TranscriptFind
     public void Next() { Search.Next(); Show(scroll: true); }
     public void Previous() { Search.Previous(); Show(scroll: true); }
 
-    /// <summary>Closes the search: no marks, no selection left behind.</summary>
     public void Close()
     {
         Active = false;
@@ -68,8 +59,8 @@ public sealed class TranscriptFind
             _refreshing = false;
             if (!Active) return;
             var current = Search.CurrentMatch;
-            Search.Find(Items, Search.Query); // the same query: the current match stays put
-            Show(scroll: current is null && Search.Count > 0); // only the first match arriving takes the view there
+            Search.Find(Items, Search.Query);
+            Show(scroll: current is null && Search.Count > 0);
         }, UiPriority.Background);
     }
 
@@ -81,7 +72,6 @@ public sealed class TranscriptFind
         if (!scroll || Search.CurrentMatch is not { } m) { if (Search.Count == 0) Unselect(); return; }
         _follow?.Hold();
         _list.ScrollIntoView(m.Index);
-        // built and placed by the next layout pass; tried once more if a guessed height put it short of the view
         UiThreads.Real.Post(() => Reveal(showing, m, again: true), UiPriority.Loaded);
     }
 
@@ -117,9 +107,6 @@ public sealed class TranscriptFind
         _selected = null;
     }
 
-    /// <summary>The text block in <paramref name="container"/> showing match <paramref name="nth"/> of
-    /// <paramref name="query"/> and where in its laid-out text it starts. The search counts matches in the entry's
-    /// text as written, which markdown drawing can change, so with fewer matches drawn it takes the last one drawn.</summary>
     public static (TextBlock Block, int At)? Locate(Control container, string query, int nth)
     {
         (TextBlock, int)? last = null;
@@ -138,8 +125,6 @@ public sealed class TranscriptFind
         return last;
     }
 
-    /// <summary>A text block's text as laid out: its inlines' text when it has them, an embedded control (a link)
-    /// taking one character as it does in the layout.</summary>
     public static string PlainText(TextBlock block)
     {
         if (block.Inlines is not { Count: > 0 } inlines) return block.Text ?? "";

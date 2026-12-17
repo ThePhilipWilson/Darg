@@ -2,8 +2,6 @@ using Avalonia.Threading;
 
 namespace Darg.Desktop.Adapters;
 
-/// <summary>The one place the UI dispatcher is reached (WOR-0493): <see cref="IUiThread"/> over Avalonia's
-/// <c>Dispatcher.UIThread</c>. Built by the composition root (the window); nothing else makes one.</summary>
 public sealed class AvaloniaUiThread : IUiThread
 {
     public bool CheckAccess() => Dispatcher.UIThread.CheckAccess();
@@ -21,8 +19,6 @@ public sealed class AvaloniaUiThread : IUiThread
 
     public Task<T> InvokeAsync<T>(Func<Task<T>> func) => Dispatcher.UIThread.InvokeAsync(func);
 
-    /// <summary>A bug in one view must not take the app down: the handler gets each exception thrown on the UI thread and
-    /// says whether it dealt with it (the app logs it to crash.log and carries on). Only the app's startup sets it.</summary>
     public void OnUnhandledException(Func<Exception, bool> handled) =>
         Dispatcher.UIThread.UnhandledException += (_, e) => { if (handled(e.Exception)) e.Handled = true; };
 }

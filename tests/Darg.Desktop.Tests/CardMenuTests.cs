@@ -8,8 +8,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>MER-0010: a card's right-click menu lists only its board's queues, has Move to state and Move to board as
-/// submenus, and with several cards picked every entry acts on all of them.</summary>
 public class CardMenuTests
 {
     static CardViewModel? Tile(DargApp app, string id) =>
@@ -35,8 +33,7 @@ public class CardMenuTests
         var tile = Tile(app, m2.Id)!;
         var labels = tile.MoveTargets.Select(m => m.Label).ToList();
         Assert.Contains("⏵ Add to queue Main Q", labels);
-        Assert.DoesNotContain("⏵ Add to queue Android Q", labels); // a queue of the Android board's cards
-        // no flat Move to entries: two submenus
+        Assert.DoesNotContain("⏵ Add to queue Android Q", labels);
         Assert.DoesNotContain(labels, l => l.StartsWith("Move to ", StringComparison.Ordinal) && l is not "Move to state" and not "Move to board");
         Assert.Null(Entry(tile, "Move to state").Command);
         var states = Entry(tile, "Move to state").Items!.Select(m => m.Label).ToList();
@@ -44,7 +41,6 @@ public class CardMenuTests
         Assert.All(DargApp.Columns, col => Assert.Contains(col, states));
         Assert.Equal(["Android"], Entry(tile, "Move to board").Items!.Select(m => m.Label).ToList());
 
-        // the real menu, right-clicked: its submenu opens with the lists in it
         await DargApp.Settle(200);
         var border = app.Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("tile") && b.DataContext == tile);
         var at = border.TranslatePoint(new Point(border.Bounds.Width / 2, 12), app.Window)!.Value;
@@ -87,7 +83,6 @@ public class CardMenuTests
         var board = app.Board;
         void Pick(params Card[] cards) { foreach (var x in cards) { var t = Tile(app, x.Id)!; t.Board.Click(t, Avalonia.Input.KeyModifiers.Shift); } }
 
-        // shift-pick two: the menu counts them, and Move to state moves both
         Pick(a, b);
         Assert.Equal("2 picked", board.PickedText);
         var labels = Tile(app, b.Id)!.MoveTargets.Select(m => m.Label).ToList();
@@ -98,26 +93,22 @@ public class CardMenuTests
         await app.Until(() => app.Read(a.Id).Status == "In Progress" && app.Read(b.Id).Status == "In Progress", "both picked cards in In Progress");
         Assert.Equal("Backlog", app.Read(c.Id).Status);
 
-        // the queue entry adds both
         await app.Until(() => Tile(app, a.Id)?.IsPicked == true && Tile(app, b.Id)?.IsPicked == true, "the picks kept");
         Entry(Tile(app, a.Id)!, "⏵ Add to queue Q").Command!.Execute(null);
         Assert.Equal([c.Id, a.Id, b.Id], app.Project.Queues!.All.Single().Cards.OrderBy(x => x == c.Id ? 0 : 1).ThenBy(x => x).ToList());
 
-        // Move to board takes both to the other board
         await app.Until(() => Tile(app, b.Id)?.IsPicked == true, "the picks kept");
         Sub(Tile(app, b.Id)!, "Move to board", "Android").Command!.Execute(null);
         await app.Until(() => BoardStore.ReadCards(DiskFileStore.Instance, android).Count(x => x.Id == a.Id || x.Id == b.Id) == 2, "both cards on Android");
         Assert.DoesNotContain(BoardStore.ReadCards(DiskFileStore.Instance, app.BoardFolder), x => x.Id == a.Id || x.Id == b.Id);
         board.ClearPicked();
 
-        // Approve approves both picked cards in QA
         await app.Until(() => Tile(app, q1.Id) is not null && Tile(app, q2.Id) is not null, "the QA tiles");
         Pick(q1, q2);
         Entry(Tile(app, q1.Id)!, "✓ Approve 2: move to done").Command!.Execute(null);
         await app.Until(() => app.Read(q1.Id).Status == "Done" && app.Read(q2.Id).Status == "Done", "both approved");
         board.ClearPicked();
 
-        // Send back opens the clicked card's panel, whose Send back sends the other back with the same notes
         await app.Until(() => Tile(app, q3.Id) is not null && Tile(app, q4.Id) is not null, "the QA tiles");
         Pick(q3, q4);
         Entry(Tile(app, q4.Id)!, "↩ Send 2 back with notes…").Command!.Execute(null);

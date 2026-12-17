@@ -5,8 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>MER-0008: two card files with one id (made by hand, by another board app, by an agent picking an id) are chipped
-/// on their tiles, said once in the status line, flagged by the API, and the newer one's panel renumbers it.</summary>
 public class SameIdTests
 {
     static IEnumerable<CardViewModel> Tiles(BoardViewModel board, string id) =>
@@ -22,7 +20,6 @@ public class SameIdTests
         File.SetCreationTimeUtc(Path.Combine(app.BoardFolder, "items", first.File), DateTime.UtcNow.AddHours(-2));
         var blocked = app.Card("waits on the first");
         BoardStore.SetBlockedBy(DiskFileStore.Instance, app.BoardFolder, blocked.Id, ["T-0005"]);
-        // a second T-0005, written by hand (as another board app or an agent would)
         var second = Path.Combine(app.BoardFolder, "items", "T-0005 - made by hand.md");
         File.WriteAllText(second, $"# T-0005: made by hand\n\n- **Status:** Backlog\n- **Priority:**\n- **Type:** Task\n- **Labels:**\n- **Created:** {DateTime.Now:yyyy-MM-dd}\n- **Done:**\n\n## Description\n\nT-0005 was written by hand.\n");
         await app.Start();
@@ -36,7 +33,6 @@ public class SameIdTests
         app.Project.Section = Section.Board;
         app.Shot("chipped");
 
-        // the API flags both, and says which is the newer
         var cards = JsonNode.Parse(await app.Api("cards", new { project = "proj" }))!.AsArray();
         Assert.Equal(2, cards.Count(c => (string?)c!["id"] == "T-0005" && (bool?)c["duplicate"] == true));
         Assert.All(cards.Where(c => (string?)c!["id"] != "T-0005"), c => Assert.False((bool?)c!["duplicate"]));
@@ -44,13 +40,11 @@ public class SameIdTests
         Assert.True((bool?)one["duplicate"]);
         Assert.Single(one["sameId"]!.AsArray());
 
-        // the older card's panel names the other and offers no Renumber
         app.Board.Open(tiles.Single(t => t.Title == "the first one"));
         Assert.True(app.Board.Editor!.HasSameId);
         Assert.False(app.Board.Editor.CanRenumber);
         Assert.Contains("\"made by hand\"", app.Board.Editor.SameIdText);
 
-        // the newer one's renumbers it to the next free id
         app.Board.Open(tiles.Single(t => t.Title == "made by hand"));
         var editor = app.Board.Editor!;
         Assert.True(editor.CanRenumber);
@@ -68,7 +62,6 @@ public class SameIdTests
         Assert.StartsWith("# T-0007: made by hand", text);
         Assert.Contains("- **Renumbered from:** T-0005", text);
         Assert.Contains("T-0007 was written by hand.", text);
-        // what pointed at T-0005 still means the older card, which keeps the id
         Assert.Equal(["T-0005"], app.Read(blocked.Id).BlockedBy);
         Assert.DoesNotContain("card files", app.Board.Status);
         Assert.Contains("T-0005 renumbered to T-0007", app.Board.Status);
@@ -90,7 +83,6 @@ public class SameIdTests
         await app.Until(() => Tiles(app.Board, mine.Id).Any(t => t.HasSameId), "the main board's tile chipped");
         Assert.Equal("same id as \"picked by an agent\" on Story two", Tiles(app.Board, mine.Id).Single().SameIdChips.Single().Chip);
         Assert.Contains($"{mine.Id} is in 2 card files", app.Board.Status);
-        // the other card has no Created line, so it counts as the newer: this one's panel offers nothing
         app.Board.Open(Tiles(app.Board, mine.Id).Single());
         Assert.False(app.Board.Editor!.CanRenumber);
     }

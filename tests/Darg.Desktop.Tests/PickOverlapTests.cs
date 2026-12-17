@@ -6,16 +6,10 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0233: a new agent's claude starts while Haiku picks its model, on the person's own settings, and its
-/// first message waits for the pick: the picked model and effort go first. Fake claude's FAKE_PICK_HOLD (<see cref="PickHold"/>)
-/// holds the pick's answer back until the test lets it go and logs "answer" when it gives it, and it logs every control
-/// request but initialize. WOR-0411: a fixed 2 s hold (FAKE_PICK_SECONDS) ran out on a loaded machine before the claude
-/// started meanwhile had logged its start, so "claude started during the pick" failed while the app did nothing wrong.</summary>
 public class PickOverlapTests
 {
     const string PickSeconds = "2";
 
-    /// <summary>Hold every model pick until <see cref="Release"/>, and give the app that long to wait for it.</summary>
     sealed class PickHold : IDisposable
     {
         readonly string _file;
@@ -25,7 +19,7 @@ public class PickOverlapTests
             _file = Path.Combine(app.Folder, "pick-hold");
             File.WriteAllText(_file, "");
             Environment.SetEnvironmentVariable("FAKE_PICK_HOLD", _file);
-            ModelProfiles.PickWait = TimeSpan.FromSeconds(DargApp.AgentStartsSeconds); // a held pick is never Haiku timing out
+            ModelProfiles.PickWait = TimeSpan.FromSeconds(DargApp.AgentStartsSeconds);
         }
         public void Release() => File.Delete(_file);
         public void Dispose()
@@ -36,7 +30,6 @@ public class PickOverlapTests
         }
     }
 
-    /// <summary>Wait for claude to start during the held pick, then let the pick answer.</summary>
     static async Task StartedThenAnswer(DargApp app, PickHold pick)
     {
         await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "start"), "claude to start during the pick", DargApp.AgentStartsSeconds);
@@ -44,7 +37,6 @@ public class PickOverlapTests
         pick.Release();
     }
 
-    /// <summary>Wait for the agent's prompt; a timeout says how far it got.</summary>
     static Task Prompted(DargApp app, AgentViewModel? agent = null) =>
         app.Until(() => app.Prompts().Count > 0, "the agent to be sent its prompt",
             () => $"{agent?.State} ({agent?.Activity}); fake claude so far: {string.Join(", ", app.ClaudeCalls().Select(Kind))}",
@@ -76,7 +68,6 @@ public class PickOverlapTests
             Assert.True(start < answer, $"claude started before the pick ended: {order}");
             Assert.True(answer < setModel && answer < setEffort, $"the model and effort went after the pick: {order}");
             Assert.True(setModel < message && setEffort < message, $"the message went after the model and effort: {order}");
-            // the starter profiles' Standard, which fake Haiku picks: sent, not given on its command line
             Assert.Equal("sonnet", (string?)calls[setModel]["request"]!["model"]);
             Assert.Equal("medium", (string?)calls[setEffort]["request"]!["settings"]!["effortLevel"]);
             Assert.DoesNotContain("--model", Args(calls[start]));
@@ -107,7 +98,7 @@ public class PickOverlapTests
             var models = calls.Where(c => Kind(c) == "control" && (string?)c["subtype"] == "set_model").Select(c => (string?)c["request"]!["model"]).ToList();
             Assert.Equal(["opus"], models);
             Assert.True(Index(calls, c => Kind(c) == "control" && (string?)c["subtype"] == "set_model") < Index(calls, c => Kind(c) == "message"), order);
-            Assert.Equal("", agent.Profile); // the hand pick wins over the profile, as before
+            Assert.Equal("", agent.Profile);
         }
     }
 
@@ -131,7 +122,7 @@ public class PickOverlapTests
             await app.Until(() => app.ClaudeCalls().Any(c => Kind(c) == "answer"), "the pick to answer", DargApp.AgentStartsSeconds);
             await Task.Delay(500);
             Assert.Empty(app.Prompts());
-            Assert.Single(app.ClaudeCalls(), c => Kind(c) == "start"); // and none started once the pick came in
+            Assert.Single(app.ClaudeCalls(), c => Kind(c) == "start");
             Assert.False(agent.Open);
         }
     }
@@ -161,9 +152,9 @@ public class PickOverlapTests
         var calls = app.ClaudeCalls();
         var start = Assert.Single(calls, c => Kind(c) == "start");
         var args = Args(start);
-        Assert.Equal("opus", args[args.IndexOf("--model") + 1]); // on its command line, so a spare with the same still fits (WOR-0235)
+        Assert.Equal("opus", args[args.IndexOf("--model") + 1]);
         Assert.DoesNotContain(calls, c => Kind(c) == "control" && (string?)c["subtype"] == "set_model");
-        Assert.DoesNotContain(calls, c => Kind(c) == "ask"); // no Haiku
+        Assert.DoesNotContain(calls, c => Kind(c) == "ask");
         Assert.Equal("Deep", Assert.Single(app.Agents.Agents).Profile);
     }
 
@@ -189,8 +180,6 @@ public class PickOverlapTests
         {
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = Assert.Single(app.Agents.Agents);
-            // three processes one after another (the pick, the claude started meanwhile, the one started again without
-            // hooks): on a loaded machine that outlasts the default wait (WOR-0411), so the timeout says how far it got
             await StartedThenAnswer(app, pick);
             await Prompted(app, agent);
 
@@ -198,7 +187,7 @@ public class PickOverlapTests
             var order = string.Join(", ", calls.Select(Kind));
             var starts = calls.Where(c => Kind(c) == "start").ToList();
             Assert.Equal(2, starts.Count);
-            Assert.DoesNotContain("--settings", Args(starts[0])); // with hooks while Haiku picks: Deep keeps them
+            Assert.DoesNotContain("--settings", Args(starts[0]));
             Assert.True(Index(calls, c => Kind(c) == "start") < Index(calls, c => Kind(c) == "answer"), $"the first started during the pick: {order}");
             var second = Args(starts[1]);
             Assert.Equal(Path.GetFullPath(ModelProfiles.NoHooksFile), Path.GetFullPath(second[second.IndexOf("--settings") + 1]));
@@ -242,7 +231,7 @@ public class PickOverlapTests
         }
     }
 
-    [AvaloniaFact] // with WOR-0245: a pending agent's model is picked while it waits, but no claude starts for it until it may
+    [AvaloniaFact]
     public async Task An_agent_waiting_past_the_cap_starts_no_claude_during_its_pick()
     {
         using var app = DargApp.Make();
@@ -270,7 +259,7 @@ public class PickOverlapTests
             var starts = app.ClaudeCalls().Where(c => Kind(c) == "start").ToList();
             Assert.Equal(2, starts.Count);
             var second = Args(starts[1]);
-            Assert.Equal("sonnet", second[second.IndexOf("--model") + 1]); // its pick was in: started on it, as before
+            Assert.Equal("sonnet", second[second.IndexOf("--model") + 1]);
         }
         finally { Environment.SetEnvironmentVariable("FAKE_PICK_SECONDS", null); }
     }

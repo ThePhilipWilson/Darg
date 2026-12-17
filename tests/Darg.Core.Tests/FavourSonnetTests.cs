@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0289: a project can favour Sonnet in the automatic model pick.</summary>
 public class FavourSonnetTests
 {
     static ProfileSet Starter => ModelProfiles.Parse(ModelProfiles.Starter);
@@ -62,8 +61,6 @@ public class FavourSonnetTests
     [InlineData("Designer")]
     public async Task A_flow_stage_that_would_run_on_the_persons_own_settings_gets_standard(string role)
     {
-        // the starter's Otherwise: default and no kind: flow rule; a flow stage never asks Haiku (WOR-0302), so without
-        // the setting it runs on the person's own settings, which may be Opus (the QA's round-1 finding)
         var job = new AgentJob(JobKinds.Flow, "Fix the logo", Role: role, Purpose: "flow");
         Assert.Null(Starter.Otherwise);
         Assert.Null(await ModelProfiles.Pick(Starter, job));

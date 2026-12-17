@@ -7,17 +7,13 @@ using Darg.Core;
 
 namespace Darg.Mobile.ViewModels;
 
-/// <summary>A screen of the phone app: what the header shows above it.</summary>
 public abstract partial class PageViewModel : ObservableObject
 {
     public abstract string Title { get; }
 
-    /// <summary>Android's back on this page: true when the page dealt with it itself (closed something open on it).</summary>
     public virtual bool HandleBack() => false;
 }
 
-/// <summary>The phone app's root (AND-0003): a stack of screens with a back step, starting at Needs you (AND-0010; the
-/// projects are a step on from it) when a connection is saved and at the connection screen when not. Android's back button calls <see cref="Back"/>.</summary>
 public sealed partial class ShellViewModel : ObservableObject
 {
     readonly Stack<PageViewModel> _stack = new();
@@ -26,13 +22,10 @@ public sealed partial class ShellViewModel : ObservableObject
     public ConnectionStore Store { get; }
     public DargClient? Client { get; private set; }
 
-    /// <summary>The theme and the desktop's last answers, kept beside the connection (AND-0009).</summary>
     public PhoneData Data { get; }
 
-    /// <summary>The desktop's themes, which the settings screen offers.</summary>
     public IReadOnlyList<Theme> Themes => Darg.Core.Platform.Themes.All;
 
-    /// <summary>The theme in use; setting it restyles the app at once and is remembered.</summary>
     public Theme Theme
     {
         get => _theme;
@@ -45,8 +38,6 @@ public sealed partial class ShellViewModel : ObservableObject
     }
     Theme _theme;
 
-    /// <summary>The PC isn't answering (AND-0009): the banner under the header says so, and what shows is what it
-    /// answered last.</summary>
     [ObservableProperty] bool _offline;
     [ObservableProperty] string _offlineText = "";
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(TryAgainCommand))] bool _trying;
@@ -55,7 +46,6 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty] bool _canGoBack;
     [ObservableProperty] string _title = "Darg";
 
-    /// <summary>Whether the header offers the connection screen (everywhere but on it).</summary>
     [ObservableProperty] bool _canOpenSettings;
 
     public ShellViewModel(ConnectionStore store, Func<Connection, DargClient>? clientFor = null)
@@ -68,13 +58,11 @@ public sealed partial class ShellViewModel : ObservableObject
         if (saved is { IsComplete: true })
         {
             Watch(ClientFor(saved));
-            Show(new NeedsYouViewModel(this)); // its view reads the desktop as it comes on screen
+            Show(new NeedsYouViewModel(this));
         }
         else Show(new ConnectViewModel(this, saved));
     }
 
-    /// <summary>Saves a connection that has just answered and goes to the first screen, Needs you (AND-0010), with the
-    /// projects a step on from it (the list it fetched shows there at once).</summary>
     internal void Connected(Connection c, DargClient client, IReadOnlyList<ProjectInfo> projects)
     {
         Store.Save(c);
@@ -84,7 +72,6 @@ public sealed partial class ShellViewModel : ObservableObject
         Show(new NeedsYouViewModel(this, projects));
     }
 
-    /// <summary>A client for a connection, keeping its reads' answers for when the PC is off.</summary>
     internal DargClient ClientFor(Connection c)
     {
         var client = _clientFor(c);
@@ -92,7 +79,6 @@ public sealed partial class ShellViewModel : ObservableObject
         return client;
     }
 
-    /// <summary>Makes a client the one in use and follows its offline state into the banner.</summary>
     void Watch(DargClient client)
     {
         Client = client;
@@ -118,12 +104,11 @@ public sealed partial class ShellViewModel : ObservableObject
         OfflineText = Client is not { Offline: true } c ? ""
             : c.ShowingFrom is { } at ? $"Offline: the PC isn't answering. What shows is from {PhoneData.When(at, DateTimeOffset.Now)}; nothing can be sent."
             : "Offline: the PC isn't answering, and this phone has nothing kept to show here.";
-        if (was && !Offline) _ = RefreshShowing(); // back: what's on screen is old, so read it again
+        if (was && !Offline) _ = RefreshShowing();
     }
 
     bool CanTryAgain() => !Trying;
 
-    /// <summary>The banner's Try again: asks the PC now rather than at the next poll.</summary>
     [RelayCommand(CanExecute = nameof(CanTryAgain))]
     async Task TryAgain()
     {
@@ -133,7 +118,6 @@ public sealed partial class ShellViewModel : ObservableObject
         finally { Trying = false; SyncOffline(); }
     }
 
-    /// <summary>Reads the screen showing again (the PC came back).</summary>
     internal Task RefreshShowing() => Page switch
     {
         ProjectsViewModel p => p.Refresh(),
@@ -150,7 +134,6 @@ public sealed partial class ShellViewModel : ObservableObject
         Sync();
     }
 
-    /// <summary>One screen back; false at the first screen, so Android's back button can leave the app there.</summary>
     [RelayCommand]
     void GoBack() => Back();
 
@@ -163,8 +146,6 @@ public sealed partial class ShellViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>A pairing link has arrived (scanned in the app, or opened from the phone's camera): open the connection
-    /// screen with it filled in and pair at once.</summary>
     public Task PairWith(string link)
     {
         if (Page is not ConnectViewModel connect)
@@ -176,12 +157,10 @@ public sealed partial class ShellViewModel : ObservableObject
         return connect.Pair();
     }
 
-    /// <summary>Forgets this phone's connection and goes back to the connection screen. The desktop still lists the phone
-    /// until it's revoked in Settings; pairing again makes a new entry.</summary>
     internal void Forget()
     {
         Store.Clear();
-        Data.Answers.Clear(); // what this desktop said isn't kept once the phone has forgotten it
+        Data.Answers.Clear();
         Unwatch(Client);
         Client?.Dispose();
         Client = null;
@@ -190,7 +169,6 @@ public sealed partial class ShellViewModel : ObservableObject
         Show(new ConnectViewModel(this, null));
     }
 
-    /// <summary>A page's title changed after it showed (a doc's real title once it's read): the header follows.</summary>
     internal void Retitle(PageViewModel page)
     {
         if (ReferenceEquals(Page, page)) Title = page.Title;
@@ -214,12 +192,10 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 }
 
-/// <summary>The connection screen: the desktop's address and token, and a Connect that proves them by listing projects.</summary>
 public sealed partial class ConnectViewModel : PageViewModel
 {
     readonly ShellViewModel _shell;
 
-    /// <summary>"Settings" once connected (the header's ⚙ opens it, with the theme), "Connect to Darg" before.</summary>
     public override string Title => HasConnection ? "Settings" : "Connect to Darg";
 
     [ObservableProperty] string _address;
@@ -229,13 +205,10 @@ public sealed partial class ConnectViewModel : PageViewModel
     [ObservableProperty] bool _bad;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(PairCommand))] bool _busy;
 
-    /// <summary>How the phone is connected now, when it is (the pairing, certificate and address), else empty.</summary>
     public string Current { get; }
 
-    /// <summary>Whether this phone has a connection saved, for the Forget button.</summary>
     public bool HasConnection => Current.Length > 0;
 
-    /// <summary>The look: Dark, Light or Girlypop, the desktop's themes; picking one restyles the app at once.</summary>
     public IReadOnlyList<Theme> Themes => _shell.Themes;
 
     public Theme Theme
@@ -244,7 +217,6 @@ public sealed partial class ConnectViewModel : PageViewModel
         set { _shell.Theme = value; OnPropertyChanged(); }
     }
 
-    /// <summary>Whether the host can scan a QR in the app (Android sets <see cref="App.Scanner"/>).</summary>
     public bool CanScan => App.Scanner is not null;
 
     public string PairHelp =>
@@ -270,7 +242,7 @@ public sealed partial class ConnectViewModel : PageViewModel
         try
         {
             var text = await scan();
-            if (string.IsNullOrWhiteSpace(text)) return; // cancelled
+            if (string.IsNullOrWhiteSpace(text)) return;
             PairText = text;
             await Pair();
         }
@@ -282,8 +254,6 @@ public sealed partial class ConnectViewModel : PageViewModel
 
     bool CanPair() => !Busy;
 
-    /// <summary>Pairs with the link in the box: the code for a token over TLS pinned to the QR's certificate, kept with
-    /// the pin; then the project list proves it.</summary>
     [RelayCommand(CanExecute = nameof(CanPair))]
     public async Task Pair()
     {
@@ -307,10 +277,8 @@ public sealed partial class ConnectViewModel : PageViewModel
         finally { Busy = false; }
     }
 
-    /// <summary>A pasted API address carries the token: split it into the two boxes as it lands.</summary>
     partial void OnAddressChanged(string value)
     {
-        // only a whole token (Darg's are 32 hex digits), so one being typed into the box isn't snatched away mid-word
         if (Connection.ParseAddress(value) is { Token: { Length: >= 32 } token } parsed)
         {
             Token = token;
@@ -341,7 +309,6 @@ public sealed partial class ConnectViewModel : PageViewModel
     void Fail(string message) { Bad = true; Status = message; }
 }
 
-/// <summary>The desktop's projects; tapping one opens it.</summary>
 public sealed partial class ProjectsViewModel(ShellViewModel shell) : PageViewModel
 {
     public override string Title => "Projects";
@@ -354,7 +321,6 @@ public sealed partial class ProjectsViewModel(ShellViewModel shell) : PageViewMo
 
     public string Where => shell.Client?.Connection.Route ?? "";
 
-    /// <summary>The desktop no longer knows this phone (revoked): Pair again goes to the connection screen.</summary>
     [ObservableProperty] bool _unpaired;
 
     [RelayCommand]
@@ -382,14 +348,10 @@ public sealed partial class ProjectsViewModel(ShellViewModel shell) : PageViewMo
     void Open(ProjectInfo project) => shell.Show(new ProjectPageViewModel(project, shell));
 }
 
-/// <summary>A section the phone has for a project, and the card that fills it in.</summary>
 public sealed record PhoneSection(string Name, string Glyph, string Card, string What);
 
-/// <summary>A project: its phone sections along the bottom, the picked one above (each a placeholder until its card lands).</summary>
 public sealed partial class ProjectPageViewModel : PageViewModel
 {
-    /// <summary>What the phone offers of a project (docs/ANDROID.md's v1), in bar order. Board, Notes and Docs only
-    /// where the desktop says the project has them; Terminal, Code, Preview and the rest stay desktop-only.</summary>
     public static readonly IReadOnlyList<PhoneSection> All =
     [
         new("Home", "⌂", "AND-0008", "what's going on in this project"),
@@ -414,33 +376,24 @@ public sealed partial class ProjectPageViewModel : PageViewModel
     FettleChatViewModel? _fettle;
     AgentsListViewModel? _agents;
 
-    /// <summary>The card or doc open in the section showing, which Fettle is told about: set by the section that opens
-    /// one (AND-0004's card panel, AND-0008's doc reader).</summary>
     [ObservableProperty] string? _openCard;
     [ObservableProperty] string? _openDoc;
 
-    /// <summary>What this page shows, as Fettle is told it with each message.</summary>
     public PhoneView Showing => new(Section.Name, OpenCard, OpenDoc);
 
     public bool CanTalkToFettle => _shell?.Client is not null;
 
     readonly Dictionary<string, ReadSection> _read = [];
 
-    /// <summary>The picked section's own view model where its card has landed (Home, Notes, Docs and Reports:
-    /// AND-0008); null shows the placeholder. Each is made on its first showing and kept, read again with ⟳.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasContent))] [NotifyPropertyChangedFor(nameof(ShowsPlaceholder))] object? _content;
     public bool HasContent => Content is not null;
 
-    /// <summary>The placeholder shows for a section whose card has not landed: no content and not the board.</summary>
     public bool ShowsPlaceholder => !HasContent && !ShowsBoard;
 
-    /// <summary>Fettle's button shows when connected, but not over the board's move sheet, whose buttons it would cover.</summary>
     public bool FettleShows => CanTalkToFettle && !(ShowsBoard && Board!.SheetUp);
 
-    /// <summary>The Board section (AND-0004), when the project has a board and the phone is connected.</summary>
     public BoardSectionViewModel? Board { get; }
 
-    /// <summary>Whether the board is what shows above the bar (else the section's placeholder).</summary>
     public bool ShowsBoard => Section.Name == "Board" && Board is not null;
 
     public ProjectPageViewModel(ProjectInfo project, ShellViewModel? shell = null)
@@ -450,7 +403,6 @@ public sealed partial class ProjectPageViewModel : PageViewModel
         if (shell?.Client is { } client && project.Sections.Contains("Board", StringComparer.OrdinalIgnoreCase))
         {
             Board = new BoardSectionViewModel((command, args) => client.Call(command, args), project.Id);
-            // the card open on the board is the one Fettle is told this page shows
             Board.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(BoardSectionViewModel.Open) && ShowsBoard) OpenCard = Board.Open?.Card.Id;
@@ -467,7 +419,6 @@ public sealed partial class ProjectPageViewModel : PageViewModel
 
     public override bool HandleBack() => ShowsBoard && Board!.HandleBack();
 
-    /// <summary>Reads the section showing again (the PC came back after being off).</summary>
     internal Task RefreshShowing() =>
         ShowsBoard ? Board!.Refresh()
         : Content switch { ReadSection r => r.Refresh(), AgentsListViewModel a => a.Refresh(), _ => Task.CompletedTask };
@@ -478,15 +429,15 @@ public sealed partial class ProjectPageViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowsBoard));
         OnPropertyChanged(nameof(FettleShows));
         OnPropertyChanged(nameof(ShowsPlaceholder));
-        if (Board is not null) OpenCard = ShowsBoard ? Board.Open?.Card.Id : null; // a card left open on the board isn't what another section shows
-        if (ShowsBoard) _ = Board!.Refresh(); // each visit reads it again: the PC may have moved cards meanwhile
+        if (Board is not null) OpenCard = ShowsBoard ? Board.Open?.Card.Id : null;
+        if (ShowsBoard) _ = Board!.Refresh();
         Content = ContentFor(value);
     }
 
     object? ContentFor(PhoneSection section)
     {
         if (_shell is null) return null;
-        if (section.Name == "Agents") return _agents ??= new AgentsListViewModel(_shell, Project.Id); // AND-0005
+        if (section.Name == "Agents") return _agents ??= new AgentsListViewModel(_shell, Project.Id);
         if (!_read.TryGetValue(section.Name, out var read))
         {
             read = section.Name switch
@@ -508,15 +459,13 @@ public sealed partial class ProjectPageViewModel : PageViewModel
     [RelayCommand]
     void Pick(SectionTab tab) => Section = tab.Section;
 
-    /// <summary>Opens Fettle full screen (AND-0007); the same chat each time for this page, so it carries on.</summary>
     [RelayCommand]
     public void Fettle()
     {
-        OpenDoc = null; // from the page itself no doc is open; a doc page's own button sets it (FettleFrom)
+        OpenDoc = null;
         ShowFettle();
     }
 
-    /// <summary>Fettle from a doc or report this page opened (AND-0008): told the doc that's open, if it's one.</summary>
     internal void FettleFrom(ReadPageViewModel page)
     {
         OpenDoc = page.DocPath;
@@ -531,7 +480,6 @@ public sealed partial class ProjectPageViewModel : PageViewModel
     }
 }
 
-/// <summary>A section's button in the bottom bar, lit when it's the one showing.</summary>
 public sealed partial class SectionTab(PhoneSection section) : ObservableObject
 {
     public PhoneSection Section { get; } = section;

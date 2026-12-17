@@ -5,13 +5,12 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0327: Darg's claude processes share one hidden console instead of a conhost each.</summary>
 public class SharedConsoleTests
 {
     [Fact]
     public void A_process_with_a_console_of_its_own_keeps_CreateNoWindow()
     {
-        if (!OperatingSystem.IsWindows() || SharedConsole.ConsoleProcesses() == 0) return; // the test host has a console here
+        if (!OperatingSystem.IsWindows() || SharedConsole.ConsoleProcesses() == 0) return;
         Assert.False(SharedConsole.Make());
         Assert.False(SharedConsole.Attached);
         var psi = new ProcessStartInfo("cmd.exe") { CreateNoWindow = true };
@@ -19,9 +18,6 @@ public class SharedConsoleTests
         Assert.True(psi.CreateNoWindow);
     }
 
-    /// <summary>The real thing in a process with no console, as Darg is: this test assembly's own Main
-    /// (<see cref="Program"/>), run by dotnet started detached, makes the console, starts three children through
-    /// <see cref="SharedConsole.Use"/> and counts the conhosts they made. Before WOR-0327 each made one.</summary>
     [Fact]
     public void Children_share_the_one_console_a_console_less_process_makes()
     {
@@ -32,8 +28,6 @@ public class SharedConsoleTests
         {
             var result = Path.Combine(dir, "result.json");
             var dll = typeof(Program).Assembly.Location;
-            // WOR-0395: on a machine at its commit limit Windows can fail to start dotnet, or one of its children
-            // (StartFailure), which says nothing about the console: run it again after each pause, as GitRunner does
             var code = 0;
             foreach (var pause in StartFailure.Pauses.Prepend(TimeSpan.Zero))
             {
@@ -47,16 +41,15 @@ public class SharedConsoleTests
             using var json = JsonDocument.Parse(File.ReadAllText(result));
             var r = json.RootElement;
             if (r.TryGetProperty("error", out var err)) Assert.Fail(err.GetString());
-            Assert.Equal(0, r.GetProperty("before").GetInt32()); // detached: no console of its own
+            Assert.Equal(0, r.GetProperty("before").GetInt32());
             Assert.True(r.GetProperty("made").GetBoolean(), r.GetProperty("why").ToString());
-            Assert.Equal(0, r.GetProperty("conhosts").GetInt32()); // none of the three made a console
+            Assert.Equal(0, r.GetProperty("conhosts").GetInt32());
             Assert.False(r.GetProperty("createNoWindow").GetBoolean());
-            Assert.True(r.GetProperty("on").GetInt32() >= 4, $"on the console: {r.GetProperty("on")}"); // it and the three
+            Assert.True(r.GetProperty("on").GetInt32() >= 4, $"on the console: {r.GetProperty("on")}");
         }
         finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
     }
 
-    /// <summary>The dotnet running the tests (dotnet test sets DOTNET_HOST_PATH), else dotnet on PATH.</summary>
     static string Dotnet()
     {
         if (Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host)) return host;
@@ -65,8 +58,6 @@ public class SharedConsoleTests
         return "dotnet.exe";
     }
 
-    /// <summary>Start a process with no console at all (DETACHED_PROCESS), as a GUI program is, and wait for it.</summary>
-    /// Its exit code, or 259 (STILL_ACTIVE) when it ran past <paramref name="wait"/>.
     static int RunDetached(string exe, string args, TimeSpan wait)
     {
         var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };

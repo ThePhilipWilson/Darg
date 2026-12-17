@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0008: the phone's read-only notes, docs and reports, as JSON from Core.</summary>
 public sealed class ReadViewsTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("wb-readviews-").FullName;

@@ -4,7 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0216: a card in Needs more work shows why it came back, the newest QA notes entry, at the top of its panel.</summary>
 public class SendBackReasonTests
 {
     [AvaloniaFact]
@@ -26,7 +25,6 @@ public class SendBackReasonTests
         Assert.True(editor.SendBackFullOpen);
         Assert.Contains("still jagged at 150% zoom", editor.QaNotesFull);
 
-        // a second send-back: the box shows the new entry, the old one only under Full QA notes
         QaNotes.Add(Path.Combine(app.BoardFolder, "items", app.Read(card.Id).File), "now the edges are fine but the shadow is wrong", DateTime.Now.AddMinutes(5), DiskFileStore.Instance);
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         editor = app.Board.Editor!;
@@ -35,7 +33,6 @@ public class SendBackReasonTests
         Assert.Contains("still jagged", editor.QaNotesFull);
     }
 
-    /// <summary>QA agents write their rounds newest first (the class: order of entries differs by writer).</summary>
     [AvaloniaFact]
     public async Task Newest_first_agent_notes_show_the_newest_round()
     {
@@ -62,8 +59,6 @@ public class SendBackReasonTests
         Assert.Equal("", CardIndex.QaNotesOf("## QA notes for later\n\nnot it\n"));
     }
 
-    /// <summary>Send back on a card whose QA notes an agent headed with a date adds to that section, not a second one the box
-    /// would never read, and the box shows the new entry.</summary>
     [AvaloniaFact]
     public async Task Send_back_adds_to_an_agents_dated_qa_notes_and_the_box_shows_it()
     {

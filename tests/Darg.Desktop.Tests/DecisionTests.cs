@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0124: a card in For Human Attention shows the decision it waits on, picking an option acts on it,
-/// and a card that lands there without one gets one asked for.</summary>
 public class DecisionTests
 {
     static string Decision(string agent = "") =>
@@ -36,7 +34,7 @@ public class DecisionTests
         Assert.True(editor.ShowDecision);
         Assert.False(editor.MissingDecision);
         Assert.False(editor.DescriptionOpen);
-        Assert.False(editor.CanQaVerdict); // the options replace Approve and Send back
+        Assert.False(editor.CanQaVerdict);
         Assert.Equal("Does dictation work for you?", editor.DecisionQuestion);
         Assert.Equal(["Works", "Still fails", "Not tried yet"], editor.DecisionChoices.Select(c => c.Label));
         Assert.True(editor.DecisionChoices[0].Recommended);
@@ -45,8 +43,6 @@ public class DecisionTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>WOR-0168: a long option label ran under "→ send back" in its corner: the label sat in a horizontal
-    /// StackPanel, which lets a child be as wide as it likes, so it never wrapped. It wraps before the corner now.</summary>
     [AvaloniaFact]
     public async Task A_long_option_label_wraps_before_its_action_text()
     {
@@ -67,7 +63,6 @@ public class DecisionTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>WOR-0147: "does this look okay" with nothing to look at is no use: a picture in the card file shows in the decision box.</summary>
     [AvaloniaFact]
     public async Task The_decision_box_shows_a_screenshot_from_the_card()
     {
@@ -93,7 +88,6 @@ public class DecisionTests
             Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Opaque);
         using (var frame = bitmap.Lock())
         {
-            // a gradient with a frame round it, so a shot shows the whole picture and where it ends
             var row = new int[width];
             for (var y = 0; y < height; y++)
             {
@@ -119,8 +113,6 @@ public class DecisionTests
     static void Key(DargApp app, Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical) =>
         Avalonia.Headless.HeadlessWindowExtensions.KeyPress(app.Window, key, Avalonia.Input.RawInputModifiers.None, physical, null);
 
-    /// <summary>WOR-0167: a screenshot in the decision box is cut down to fit; a click on it shows it at full size over
-    /// the board, the arrows step to the next, and a click on it or Escape closes it.</summary>
     [AvaloniaFact]
     public async Task Clicking_a_decision_picture_shows_it_full_size_until_clicked_or_escaped()
     {
@@ -132,7 +124,7 @@ public class DecisionTests
         await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
         var editor = app.Board.Editor!;
         Assert.Equal(2, editor.DecisionPictures.Count);
-        Assert.Equal(720, editor.DecisionPictures[0].Picture.PixelSize.Width); // the box's copy is cut down
+        Assert.Equal(720, editor.DecisionPictures[0].Picture.PixelSize.Width);
 
         List<Avalonia.Controls.Button> Thumbs() => app.Window.GetVisualDescendants().OfType<Avalonia.Controls.Button>()
             .Where(b => b.Classes.Contains("enlarge") && b.IsEffectivelyVisible).ToList();
@@ -144,7 +136,7 @@ public class DecisionTests
         Click(Thumbs()[0]);
         Assert.True(editor.IsEnlarged);
         Assert.True(Lightbox().IsVisible);
-        Assert.Equal(1600, editor.Enlarged!.PixelSize.Width); // the file at its own size
+        Assert.Equal(1600, editor.Enlarged!.PixelSize.Width);
         Assert.Contains("1 of 2", editor.EnlargedCaption);
         app.Shot("enlarged");
 
@@ -152,7 +144,7 @@ public class DecisionTests
         Assert.Equal(300, editor.Enlarged!.PixelSize.Width);
         Key(app, Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
         Assert.False(editor.IsEnlarged);
-        Assert.Same(editor, app.Board.Editor); // Escape closed the picture, not the card
+        Assert.Same(editor, app.Board.Editor);
 
         Click(Thumbs()[1]);
         Assert.Equal(300, editor.Enlarged!.PixelSize.Width);
@@ -162,8 +154,6 @@ public class DecisionTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>QA found a "## decision" card shown and moved to Done with its answer never written, so it came back
-    /// still asking. Written by the QA agent (.shots/qa-0124); failed before the fix.</summary>
     [AvaloniaFact]
     public async Task A_lowercase_decision_heading_is_answered_like_any_other()
     {
@@ -192,7 +182,7 @@ public class DecisionTests
         Assert.False(editor.ShowDecision);
         Assert.True(editor.MissingDecision);
         Assert.True(editor.DescriptionOpen);
-        Assert.True(editor.CanQaVerdict); // Approve and Send back are the fallback
+        Assert.True(editor.CanQaVerdict);
         Assert.Equal("Click the mic and speak.", editor.WhyHere);
         app.Shot("no-decision");
     }
@@ -254,7 +244,7 @@ public class DecisionTests
         var card = app.Card("voice mode", BoardStore.AttentionName, Body(Decision("0fa5c0cd01")));
         await app.Start();
         var claude = new MemoryClaude(app);
-        using var turns = claude.Hold(); // the new agent stays at work, so it is on the list when looked at
+        using var turns = claude.Hold();
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Use Whisper instead" });
 
@@ -274,15 +264,13 @@ public class DecisionTests
         var card = app.Card("voice mode", "In Progress", Body());
         await app.Start();
         var claude = new MemoryClaude(app);
-        // it writes its decision and moves the card while at work, as its rules say
         var asker = await WorkMovingTo(app, claude, card, () =>
         {
             File.WriteAllText(FileOf(app, card), File.ReadAllText(FileOf(app, card)).Replace("## How to check", Decision(app.Agents.ForCard(card.Id)!.Id) + "\n## How to check"));
             Assert.Null(app.Board.MoveToAttention(card.Id));
         });
-        // the asker goes once its turn ends, though its card waits on the person (Philip, 2026-11-22): the decision is on the card
         await app.Until(() => !app.Agents.Agents.Contains(asker), "the asker to leave the list once its turn ended");
-        using var freshTurn = claude.Hold(); // the agent the answer starts stays at work, so it is on the list when looked at
+        using var freshTurn = claude.Hold();
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Use Whisper instead", notes = "the small model" });
 
@@ -290,15 +278,13 @@ public class DecisionTests
         var fresh = Assert.Single(app.Agents.Agents);
         Assert.NotEqual(asker.Id, fresh.Id);
         Assert.Equal(card.Id, fresh.CardId);
-        Assert.DoesNotContain(claude.Prompts(), p => p.Contains("decision: you asked")); // the asker, gone, isn't resumed
+        Assert.DoesNotContain(claude.Prompts(), p => p.Contains("decision: you asked"));
         var said = claude.Prompts().Single(p => p.Contains("I have answered it"));
         Assert.Contains("My answer: Use Whisper instead", said);
         Assert.Contains("My notes: the small model", said);
         Assert.Equal("In Progress", app.Read(card.Id).Status);
     }
 
-    /// <summary>The card is moved while the agent is still at work, as a card agent's rules have it. Returns once its turn
-    /// has ended (a task agent then leaves the list, WOR-0183, unless Darg holds it to ask for a missing decision).</summary>
     static async Task<AgentViewModel> WorkMovingTo(DargApp app, MemoryClaude claude, Card card, Action move)
     {
         using var turns = claude.Hold();
@@ -306,21 +292,17 @@ public class DecisionTests
         var agent = app.Agents.ForCard(card.Id)!;
         await app.Until(() => agent.State == AgentState.Working, "the card agent to start working");
         move();
-        await DargApp.Settle(1000); // the board read and the move acted on while the agent is still at work
+        await DargApp.Settle(1000);
         turns.Release();
-        // idle, waiting on the person, or already off the list and saved (WOR-0183)
         await app.Until(() => agent.State is not (AgentState.Starting or AgentState.Working), "the card agent's turn to end");
         return agent;
     }
 
-    /// <summary>WOR-0169: a card with its agent, which has written the decision and moved the card to For Human
-    /// Attention, as a card agent's rules say, and is still at work: a task agent leaves the list once its turn ends
-    /// (WOR-0183), so the decision shows on it only while it runs.</summary>
     static async Task<(Card Card, AgentViewModel Agent)> AgentAsks(DargApp app)
     {
         var card = app.Card("voice mode", "In Progress", Body());
         await app.Start();
-        new MemoryClaude(app).Hold(); // its turn goes on until the app closes
+        new MemoryClaude(app).Hold();
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.ForCard(card.Id)!;
         await app.Until(() => agent.State == AgentState.Working, "the card agent to start working");
@@ -344,7 +326,7 @@ public class DecisionTests
         await DargApp.Settle(200);
         app.Shot("decision-on-agent");
 
-        item.Options[0].Command.Execute(null); // Works → done
+        item.Options[0].Command.Execute(null);
         Assert.False(item.Open);
         Assert.Equal("You picked: Works", item.Outcome);
         Assert.Equal("Done", app.Read(card.Id).Status);
@@ -352,8 +334,7 @@ public class DecisionTests
         Assert.Contains("**Answer:** Works", text);
         Assert.Null(CardDecision.Read(text));
         await DargApp.Settle(300);
-        Assert.Empty(agent.OpenDecisions); // and the board's next read doesn't put it back
-        // a saved agent keeps the answered decision as a line in its transcript (still at work here, it goes when its turn ends)
+        Assert.Empty(agent.OpenDecisions);
         agent.Save();
         AgentStore.Flush();
         var saved = AgentStore.List(agent.StoreFolder!).Single(r => r.Id == agent.Id);
@@ -371,7 +352,6 @@ public class DecisionTests
 
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Works" });
 
-        // answered through the API: it closes on the agent too, saying how
         Assert.False(item.Open);
         Assert.Contains("approved", item.Outcome);
         Assert.Equal("Done", app.Read(card.Id).Status);
@@ -406,11 +386,9 @@ public class DecisionTests
         Assert.Contains("no open decision", item.Outcome);
     }
 
-    /// <summary>WOR-0225: a QA agent writes the card's decision, moves the card to For Human Attention and then asks the
-    /// same question in its chat (AskUserQuestion), so it sits waiting on the person. Returns once it is.</summary>
     static async Task<(Card Card, AgentViewModel Asker, MemoryClaude Claude)> QaAsksInChatToo(DargApp app)
     {
-        var card = app.Card("FAKE_ASK voice mode", "QA Ready", Body()); // the title is in the agent's prompt, so it asks
+        var card = app.Card("FAKE_ASK voice mode", "QA Ready", Body());
         await app.Start();
         var claude = new MemoryClaude(app);
         await app.Api("qa-all", new { project = "proj" });
@@ -434,7 +412,7 @@ public class DecisionTests
 
         var editor = app.Board.Editor!;
         Assert.True(editor.ShowDecision);
-        Assert.NotEmpty(editor.AgentAsks); // WOR-0243: the asker's question is there, but the card's decision stands for it
+        Assert.NotEmpty(editor.AgentAsks);
         Assert.False(editor.ShowAgentAsks);
     }
 
@@ -448,7 +426,6 @@ public class DecisionTests
 
         Assert.Equal("In Progress", app.Read(card.Id).Status);
         Assert.Contains("Does dictation work for you? I picked: Still fails. the box said no sound", File.ReadAllText(FileOf(app, card)));
-        // the asker's question in its chat is settled, not left waiting on Philip, and it's told Darg has acted on it
         Assert.False(AskPending(asker), "the asker still waits on the same question in its chat");
         Assert.NotEqual(AgentState.NeedsYou, asker.State);
         Assert.DoesNotContain(asker.OpenDecisions, d => d.CardId == card.Id);
@@ -456,19 +433,15 @@ public class DecisionTests
         var told = claude.Answers()[0];
         Assert.Contains("deny", told);
         Assert.Contains("started an agent to rework it", told);
-        // nothing about it is left on Needs you
         var needs = System.Text.Json.Nodes.JsonNode.Parse(await app.Api("needs-you", new { project = "proj" }))!.AsArray();
         Assert.DoesNotContain(needs, n => (string?)n!["agent"] == asker.Id);
         Assert.DoesNotContain(needs, n => (string?)n!["kind"] == "decision");
-        // and an agent reworks the card from the notes, as Send back does
         var rework = Assert.Single(app.Agents.Agents, a => a.Purpose == AgentPurposes.Rework);
         Assert.Equal(card.Id, rework.CardId);
         await app.Until(() => claude.Prompts().Any(p => p.Contains("the box said no sound")), "the rework agent to be sent the notes");
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>WOR-0392: a pick of a back option failed with "Couldn't write the notes into the card: … being used by another
-    /// process" when something (a board pass, a sync) held the card file just then. The writes wait it out now.</summary>
     [AvaloniaFact]
     public async Task A_send_back_pick_waits_out_a_card_file_held_for_a_moment()
     {
@@ -476,7 +449,6 @@ public class DecisionTests
         var card = app.Card("voice mode", BoardStore.AttentionName, Body(Decision()));
         await app.Start();
 
-        // held as a reader holds it (a board pass's ReadAllText): other readers go on, a write is refused
         var held = new FileStream(FileOf(app, card), FileMode.Open, FileAccess.Read, FileShare.Read);
         var let = Task.Run(async () => { await Task.Delay(700); held.Dispose(); });
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Still fails", notes = "the box said no sound" });
@@ -532,10 +504,9 @@ public class DecisionTests
         lock (Sandbox.Notifications) note = Sandbox.Notifications.Single(n => n.AgentId == MainViewModel.CardPrefix + card.Id);
         Assert.Equal("Does dictation work for you?", note.Detail);
         Assert.Contains("needs your decision", note.Title);
-        Assert.True(note.NeedsYou, "the toast for a card's decision isn't marked as waiting on you"); // WOR-0163
+        Assert.True(note.NeedsYou, "the toast for a card's decision isn't marked as waiting on you");
         Assert.Contains(app.Main.Notifications, n => n.AgentId == MainViewModel.CardPrefix + card.Id && n.IsAsk);
 
-        // answering it takes it off Fettle's list
         await app.Api("decide", new { project = "proj", card = card.Id, answer = "Works" });
         await DargApp.Settle(100);
         Assert.DoesNotContain(app.Main.Notifications, n => n.AgentId == MainViewModel.CardPrefix + card.Id);
@@ -554,8 +525,7 @@ public class DecisionTests
         var nudge = claude.Prompts().Single(p => p.Contains("has no ## Decision section"));
         Assert.Contains(card.Id, nudge);
         Assert.Contains("**Question:**", nudge);
-        Assert.DoesNotContain(app.Agents.Agents, a => a != agent); // it was asked, rather than a new agent started
-        // held only for that (WOR-0183): it goes once the turn it was asked in has ended
+        Assert.DoesNotContain(app.Agents.Agents, a => a != agent);
         await app.Until(() => !app.Agents.Agents.Contains(agent), "the agent to go once the turn it was asked in ended");
     }
 

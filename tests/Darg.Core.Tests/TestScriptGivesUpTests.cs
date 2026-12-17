@@ -3,10 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>tools/test.ps1 giving up on a wait fails the run (WOR-0317): a run that tested nothing must never read as
-/// passing to an agent or script looking only at the exit code. Runs a copy of the script in a throwaway folder, with
-/// LOCALAPPDATA pointed there too so the machine's real test slots are never touched, and -WaitMinutes 0 so it gives
-/// up within a couple of seconds, before anything is built.</summary>
 public sealed class TestScriptGivesUpTests : IDisposable
 {
     readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "darg-testps1-" + Guid.NewGuid().ToString("N")[..8])).FullName;
@@ -51,10 +47,9 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.True(code != 0, $"exit code {code}: {output}");
     }
 
-    // WOR-0443: a memory reading WMI refuses must never end the run
     [Theory]
-    [InlineData("1")]   // throws once, then reads
-    [InlineData("9")]   // never reads: taken as not over the threshold after a few tries
+    [InlineData("1")]
+    [InlineData("9")]
     public void A_failed_memory_reading_does_not_end_the_run(string fails)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -75,7 +70,6 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.NotEqual(0, code);
     }
 
-    // WOR-0388: a saturated drive holds a run (filtered ones too) and it starts once the drive drops
     Dictionary<string, string> DiskEnv(string reading)
     {
         var file = Path.Combine(_dir, "disk-reading.txt");
@@ -101,7 +95,6 @@ public sealed class TestScriptGivesUpTests : IDisposable
         {
             if (l is null) return;
             lock (text) text.AppendLine(l);
-            // lower the reading only once the script has been seen holding on the saturated one, however slow it started
             if (l.Contains("waiting for it to drop")) { File.WriteAllText(env["DARG_TEST_DISK_READING"], "20 0"); waiting.Set(); }
         }
         using var p = new Process { StartInfo = psi };
@@ -124,9 +117,9 @@ public sealed class TestScriptGivesUpTests : IDisposable
     }
 
     [Theory]
-    [InlineData("20 0")]    // not busy
-    [InlineData("99 2")]    // busy but a short queue: one suite alone does this
-    [InlineData("99 2 0.4")]   // and a loaded drive writes 20 small files in under a second
+    [InlineData("20 0")]
+    [InlineData("99 2")]
+    [InlineData("99 2 0.4")]
     public void A_drive_that_is_not_saturated_does_not_hold_the_run(string reading)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -148,8 +141,6 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.Equal(0, code);
     }
 
-    // WOR-0472: 2026-12-13 two suites froze every test host 36 to 77 s on a git commit with D: 100% busy at a queue of 1 to 2;
-    // a queue that short never held a run, the time 20 small files took to write does
     [Fact]
     public void A_drive_too_slow_to_write_small_files_holds_the_run_whatever_its_queue()
     {
@@ -174,7 +165,6 @@ public sealed class TestScriptGivesUpTests : IDisposable
         Assert.Equal(0, code);
     }
 
-    // WOR-0474: runs start one at a time, and a start held up by another run's admission never ends the run
     [Fact]
     public void Another_run_holding_the_start_lock_past_the_wait_limit_does_not_end_the_run()
     {

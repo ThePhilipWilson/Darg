@@ -11,13 +11,10 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0311: Ctrl+F in an agent's chat finds words in its transcript, says how many, highlights the entries
-/// holding them, and Enter / Shift+Enter step between matches with the current one scrolled into view (built first,
-/// since the transcript builds only what is on screen); Escape closes it.</summary>
 public class TranscriptSearchTests
 {
     const int Long = 300;
-    static readonly int[] Needles = [12, 150, 150, 290]; // entry 150 holds it twice
+    static readonly int[] Needles = [12, 150, 150, 290];
 
     static List<ItemRecord> Transcript() => Enumerable.Range(0, Long).Select(i =>
     {
@@ -39,7 +36,7 @@ public class TranscriptSearchTests
         Assert.Equal("", s.Text);
         s.Find(items, "needle");
         Assert.Equal(4, s.Count);
-        Assert.Equal("4 of 4", s.Text); // starts at the newest
+        Assert.Equal("4 of 4", s.Text);
         Assert.Equal(3, s.CurrentMatch!.Value.Index);
         s.Next();
         Assert.Equal("1 of 4", s.Text);
@@ -48,7 +45,6 @@ public class TranscriptSearchTests
         Assert.Equal((2, 1), (s.CurrentMatch!.Value.Index, s.CurrentMatch!.Value.InItem));
         Assert.Equal(3, s.Hits.Count);
 
-        // the transcript grows: the same query keeps the current match
         items.Add(new TextItem("one more needle"));
         s.Find(items, "needle");
         Assert.Equal("3 of 5", s.Text);
@@ -92,7 +88,7 @@ public class TranscriptSearchTests
         var count = view.FindControl<TextBlock>("FindCount")!;
         Assert.False(bar.IsVisible);
 
-        view.FindControl<TextBox>("ComposeBox")!.Focus(); // typing to the agent, say
+        view.FindControl<TextBox>("ComposeBox")!.Focus();
         app.Window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, "f");
         await DargApp.Settle(30);
         Assert.True(bar.IsVisible, "Ctrl+F opens the search");
@@ -102,11 +98,9 @@ public class TranscriptSearchTests
         await app.Until(() => Shows(list, 290) && Current(list, 290), "the newest match to show, marked current");
         app.Shot("search-newest");
 
-        // Enter: to the next, wrapping to the first, far up the transcript (not built until scrolled to)
         app.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await app.Until(() => count.Text == "1 of 4" && Shows(list, 12) && Current(list, 12), "the first match to be scrolled into view");
         Assert.Contains("searchhit", list.ContainerFromIndex(12)!.Classes);
-        // its words are selected in the entry
         var spot = TranscriptFind.Locate(list.ContainerFromIndex(12)!, "needle", 0);
         Assert.NotNull(spot);
         app.Shot("search-first");
@@ -116,14 +110,12 @@ public class TranscriptSearchTests
         app.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await app.Until(() => count.Text == "3 of 4" && Shows(list, 150), "the second match in the same entry");
 
-        // Shift+Enter: back
         app.Window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
         await app.Until(() => count.Text == "2 of 4", "back one");
         app.Window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
         app.Window.KeyPress(Key.Enter, RawInputModifiers.Shift, PhysicalKey.Enter, null);
         await app.Until(() => count.Text == "4 of 4" && Shows(list, 290), "back round to the newest");
 
-        // the view stays on the match it was taken to as the agent writes on (it doesn't follow to the end)
         app.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await app.Until(() => count.Text == "1 of 4" && Shows(list, 12), "to the first again");
         app.Agents.Find("searchme")!.Items.Add(new NoteItem("a new line with another needle", false));
@@ -131,7 +123,6 @@ public class TranscriptSearchTests
         Assert.Equal("1 of 5", count.Text);
         Assert.True(Shows(list, 12), "the view stays on the match");
 
-        // Escape: closed, nothing marked
         app.Window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         await DargApp.Settle(30);
         Assert.False(bar.IsVisible, "Escape closes the search");

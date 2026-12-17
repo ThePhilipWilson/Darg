@@ -6,9 +6,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0228: reading the reports folder held the window seconds at a time once it had hundreds of reports. Starting
-/// work on a card with blockers opens only those blockers' reports, and the Reports list reads off the UI thread, opening
-/// only the files that changed.</summary>
 public class ReportReadingTests
 {
     sealed class Opens : IDisposable
@@ -25,10 +22,6 @@ public class ReportReadingTests
         public void Dispose() => ReportCache.Opened -= Add;
     }
 
-    /// <summary>How long a command held the UI thread (WOR-0391): the longest wait, while it ran, for a probe posted to the
-    /// UI thread from another thread every few ms, which is how long a click or a frame would have waited. With it, each
-    /// section the UI thread ran and the thread's own CPU time, so a hold over the cap says whether Darg's code took it or
-    /// the thread was kept waiting (a file read on a loaded drive, the machine busy).</summary>
     sealed class UiHold : IDisposable
     {
         readonly int _thread = Environment.CurrentManagedThreadId;
@@ -53,7 +46,6 @@ public class ReportReadingTests
                 var posted = System.Diagnostics.Stopwatch.StartNew();
                 var ran = new ManualResetEventSlim();
                 Dispatcher.UIThread.Post(() => { Note(posted.Elapsed); ran.Set(); }, DispatcherPriority.Send);
-                // a probe the UI thread hasn't reached when the command ends still counts what it waited
                 while (!ran.Wait(5)) { Note(posted.Elapsed); if (_stop.IsCancellationRequested) return; }
                 Thread.Sleep(2);
             }
@@ -88,7 +80,6 @@ public class ReportReadingTests
         File.WriteAllText(Path.Combine(folder, name), $"---\ncard: {card}\ntitle: {card} work\nagent: 0000000000\ncommits: \n" +
                                                      $"date: {at:yyyy-MM-dd HH:mm}\nread: true\n---\n\n## Asked\n\nIt.\n\n## Done\n\nDone.\n\n## Left\n\nNone\n");
 
-    /// <summary>400 reports of cards no board here has, as a project that has run a while has.</summary>
     static void Fill(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -116,12 +107,10 @@ public class ReportReadingTests
         Write(folder, older, scaffold.Id, DateTime.Now.AddMinutes(-9));
         var newest = Path.Combine(ReportArchive.Folder(folder), $"{DateTime.Now.AddMinutes(-5):yyyyMMdd-HHmm}-{scaffold.Id}-qa.md");
         Write(ReportArchive.Folder(folder), Path.GetFileName(newest), scaffold.Id, DateTime.Now.AddMinutes(-5));
-        // the folder watcher's reload of all that has been and gone, off the UI thread
         await DargApp.Settle(600);
         await app.Project.Reports.ReloadAsync();
 
         using var opens = new Opens(folder);
-        // a cold cache, as when the app has just started
         foreach (var f in Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddSeconds(-30));
         opens.Clear();
         using var hold = new UiHold();
@@ -132,19 +121,7 @@ public class ReportReadingTests
         Assert.Contains($"- {scaffold.Id}: the scaffold (QA Ready, cleared). Its newest report: {Path.GetFullPath(newest).Replace('\\', '/')}", prompt);
         Assert.Contains($"- {api.Id}: the API (QA Ready, cleared). It has no report yet.", prompt);
         var onUi = opens.Seen.Where(o => o.OnUi).Select(o => o.File).Distinct().Order(StringComparer.Ordinal).ToList();
-        // the blocker's reports and nothing else: before WOR-0228 every report in the folder and its archive was read here.
-        // Not always both (WOR-0391): work-on awaits the card's move on the pool, and the Reports list's reload, set off by the
-        // write times changed above, may have read the older one into the cache off the UI thread meanwhile
         Assert.Subset(new HashSet<string>([Path.GetFileName(newest), older]), onUi.ToHashSet());
-        // WOR-0391: work-on moves the card on the pool and the boards are read in a pass off the UI thread, awaited by the
-        // command, so its own time isn't how long it held the window: the probe's longest wait is. Before, the card's move and
-        // a read of its board ran here, and that read waited 330 ms on a loaded drive (459 and 496 ms held, the UI thread's
-        // own CPU under 100 ms of it). The Settle after the command isn't counted (WOR-0307); claude's Process.Start is off
-        // the UI thread
-        // WOR-0391: on a machine the suite itself calls loaded (commit over 85%, as test.ps1 waits for) the thread is kept waiting
-        // by paging and scheduling, not by anything it does: 3.8 s held on 203 ms of its own CPU, in sections that read no
-        // file (Agent.Model 729 ms). There the cap is on the thread's own CPU time, which a wait can't inflate (the read that
-        // did, 330 ms in Board.Reload, is off the thread now); on a machine that isn't loaded, the wall time as before
         var loaded = MemoryCharge.Read() is > 85;
         var measured = loaded ? hold.CpuMs : hold.LongestMs;
         Assert.True(measured < 200, $"work-on held the UI {hold.LongestMs:0} ms (cap on {(loaded ? "its CPU " + hold.CpuMs.ToString("0") + " ms, machine loaded" : "wall time")}; the command took {heldMs} ms). {hold}");

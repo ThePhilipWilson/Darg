@@ -12,10 +12,10 @@ public sealed class UpdaterTests : IDisposable
     {
         var install = Directory.CreateDirectory(Path.Combine(_dir, "install")).FullName;
         var repo = Path.Combine(_dir, "repo");
-        Assert.Null(Updater.SourceRepo(install)); // a debug build: no source.txt
+        Assert.Null(Updater.SourceRepo(install));
 
         File.WriteAllText(Path.Combine(install, Updater.SourceFile), repo + "\r\n");
-        Assert.Null(Updater.SourceRepo(install)); // names a folder that isn't Darg's repo
+        Assert.Null(Updater.SourceRepo(install));
 
         Directory.CreateDirectory(Path.Combine(repo, "src", "Darg.Desktop"));
         File.WriteAllText(Path.Combine(repo, "src", "Darg.Desktop", "Darg.Desktop.csproj"), "<Project/>");
@@ -30,12 +30,11 @@ public sealed class UpdaterTests : IDisposable
         var src = Directory.CreateDirectory(Path.Combine(repo, "src", "App")).FullName;
         var cs = Path.Combine(src, "A.cs");
         File.WriteAllText(cs, "class A {}");
-        Assert.Null(Updater.HasChanges(repo, install)); // no stamp: can't tell
+        Assert.Null(Updater.HasChanges(repo, install));
 
         Updater.WriteStamp(install, Updater.SourceStamp(repo));
         Assert.False(Updater.HasChanges(repo, install));
 
-        // build output doesn't count
         Directory.CreateDirectory(Path.Combine(src, "bin"));
         File.WriteAllText(Path.Combine(src, "bin", "x.dll"), "x");
         File.SetLastWriteTimeUtc(Path.Combine(src, "bin", "x.dll"), DateTime.UtcNow.AddHours(1));
@@ -46,7 +45,7 @@ public sealed class UpdaterTests : IDisposable
     }
 
     [Fact]
-    public void A_built_update_goes_stale_when_the_repo_changes_after_it() // WOR-0104
+    public void A_built_update_goes_stale_when_the_repo_changes_after_it()
     {
         var install = Directory.CreateDirectory(Path.Combine(_dir, "install3")).FullName;
         var staging = Directory.CreateDirectory(Updater.StagingFolder(install)).FullName;
@@ -55,15 +54,15 @@ public sealed class UpdaterTests : IDisposable
         var cs = Path.Combine(src, "A.cs");
         File.WriteAllText(cs, "class A {}");
         File.SetLastWriteTimeUtc(cs, DateTime.UtcNow.AddMinutes(-10));
-        Updater.WriteStamp(install, Updater.SourceStamp(repo) - 1); // the install is behind: an update was wanted
+        Updater.WriteStamp(install, Updater.SourceStamp(repo) - 1);
 
-        Assert.False(Updater.StagedBuildIsStale(repo, install)); // nothing built yet: no stamp in staging, can't be stale
-        Updater.WriteStamp(staging, Updater.SourceStamp(repo)); // the update built from the repo as it is
+        Assert.False(Updater.StagedBuildIsStale(repo, install));
+        Updater.WriteStamp(staging, Updater.SourceStamp(repo));
         Assert.False(Updater.StagedBuildIsStale(repo, install));
 
-        File.SetLastWriteTimeUtc(cs, DateTime.UtcNow); // an edit after the build
+        File.SetLastWriteTimeUtc(cs, DateTime.UtcNow);
         Assert.True(Updater.StagedBuildIsStale(repo, install));
-        Assert.True(Updater.HasChanges(repo, install)); // and the install is still behind as well
+        Assert.True(Updater.HasChanges(repo, install));
     }
 
     [Fact]
@@ -77,8 +76,6 @@ public sealed class UpdaterTests : IDisposable
         Assert.Contains("done", Updater.Failure(["Restoring...", "done"], 1));
     }
 
-    /// <summary>The helper for real: process gone, new build copied over the old (files the build doesn't
-    /// have left alone), staging removed, and the app started again with its arguments, spaces and all.</summary>
     [Fact]
     public void The_helper_copies_the_new_build_in_and_starts_the_app_again()
     {
@@ -108,8 +105,6 @@ public sealed class UpdaterTests : IDisposable
         Assert.True(Appears(marker, out var took), $"the app wasn't started again ({took.TotalSeconds:0} s)");
     }
 
-    /// <summary>WOR-0395: an app Windows couldn't start for want of memory (it ends at once with an NTSTATUS code, here
-    /// 0xC000012D, the commit limit) is started again, so the update doesn't leave Darg closed.</summary>
     [Fact]
     public void The_helper_starts_the_app_again_when_Windows_could_not_start_it()
     {
@@ -127,8 +122,6 @@ public sealed class UpdaterTests : IDisposable
         Assert.Equal(2, File.ReadAllLines(tries).Length);
     }
 
-    /// <summary>Run the helper script in pwsh and wait for it, running it again when Windows couldn't start pwsh itself
-    /// (<see cref="StartFailure"/>), which a loaded machine does (WOR-0395).</summary>
     void RunHelper(string pwsh, string script)
     {
         var file = Path.Combine(_dir, "restart.ps1");
@@ -142,11 +135,6 @@ public sealed class UpdaterTests : IDisposable
         }
     }
 
-    /// <summary>Wait for the restarted app's marker. The helper's Start-Process returns once the restarted pwsh is
-    /// made and waits at most 30 s on it, so a pwsh still loading cold in a console of its own on a loaded machine
-    /// writes the marker after the helper has ended: a Store pwsh took over 20 s with two integration suites
-    /// running (WOR-0348, WOR-0395), and the 10 s this once waited failed in the whole unit suite at 86% commit
-    /// (WOR-0386). Nothing else writes the marker, so the long bound costs time only when the helper is broken.</summary>
     static bool Appears(string marker, out TimeSpan took)
     {
         var waited = Stopwatch.StartNew();
@@ -155,7 +143,6 @@ public sealed class UpdaterTests : IDisposable
         return File.Exists(marker);
     }
 
-    /// <summary>How long a pwsh start may take on a machine under other agents' builds and suites.</summary>
     static readonly TimeSpan Loaded = TimeSpan.FromMinutes(2);
 
     static string FindOnPath(string exe) =>

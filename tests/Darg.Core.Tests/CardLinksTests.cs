@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0158: card links in markdown, written as [ID](card:ID) or as a bare ID.</summary>
 public sealed class CardLinksTests
 {
     static bool Wor(string prefix) => prefix == "WOR";
@@ -23,7 +22,7 @@ public sealed class CardLinksTests
     [InlineData("card://WOR-0158", "WOR-0158")]
     [InlineData("CARD:WOR-7", "WOR-7")]
     [InlineData("card:<WOR-0158>", "WOR-0158")]
-    [InlineData("card:wor-0158", null)] // a branch name, not an ID
+    [InlineData("card:wor-0158", null)]
     [InlineData("card:", null)]
     [InlineData("https://example.com/WOR-0158", null)]
     [InlineData("wiki:WOR-0158", null)]
@@ -39,12 +38,12 @@ public sealed class CardLinksTests
         Assert.Equal(expected, Show(CardLinks.Link(Markdown.Inline(text), Wor)));
 
     [Theory]
-    [InlineData("on branch wor-0160")] // lower case: a branch
-    [InlineData("ABC-0160 is another instance's")] // no board has the prefix
-    [InlineData("see XWOR-0160 or WOR-0160x or WOR-0160-2")] // part of a longer word
-    [InlineData("run `git log --grep WOR-0160`")] // code stays code
-    [InlineData("[the card](https://example.com/WOR-0160)")] // already a link
-    [InlineData("[WOR-0160](card:WOR-0160)")] // already a card link: not linked twice
+    [InlineData("on branch wor-0160")]
+    [InlineData("ABC-0160 is another instance's")]
+    [InlineData("see XWOR-0160 or WOR-0160x or WOR-0160-2")]
+    [InlineData("run `git log --grep WOR-0160`")]
+    [InlineData("[the card](https://example.com/WOR-0160)")]
+    [InlineData("[WOR-0160](card:WOR-0160)")]
     [InlineData("a plain sentence")]
     public void Anything_else_stays_as_it_was(string text)
     {

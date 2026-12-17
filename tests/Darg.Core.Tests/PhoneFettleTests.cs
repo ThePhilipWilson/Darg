@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0007: Fettle from the phone. What the phone sends (its context line, the dictation note) and the chat it reads back.</summary>
 public class PhoneFettleTests
 {
     [Fact]
@@ -48,11 +47,11 @@ public class PhoneFettleTests
         Assert.Equal("question", q.Kind);
         Assert.Equal(["Main", "Elsewhere"], q.Questions.Single().Options.Select(o => o.Label));
         Assert.Equal("the inbox", q.Questions.Single().Options[0].Description);
-        Assert.Equal(3, chat.NextFrom); // the question may still change: read again from it
+        Assert.Equal(3, chat.NextFrom);
 
         var settled = chat with { Items = [chat.Items[0], q with { Pending = false }] };
         Assert.Null(settled.Waiting);
-        Assert.Equal(4, settled.NextFrom); // nothing open: from the end
+        Assert.Equal(4, settled.NextFrom);
     }
 
     [Fact]
@@ -73,7 +72,7 @@ public class PhoneFettleTests
         Assert.Equal("Board", (string?)say["section"]);
         Assert.Equal("AND-0007", (string?)say["card"]);
         Assert.True((bool?)say["voice"]);
-        Assert.Null(say["chat"]); // no chat: a new one
+        Assert.Null(say["chat"]);
         Assert.Equal(5, (int?)sent[1].Args["from"]);
         Assert.Equal("Main", (string?)sent[2].Args["answers"]!["Which board?"]);
         Assert.False((bool?)sent[3].Args["allow"]);

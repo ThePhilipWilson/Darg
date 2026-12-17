@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0199: every edit the Design page makes to a plan is committed at once, the plan file alone, and pushed
-/// where the project's rule says push; the unticked rows and the plan's planner chat are kept in the plan file.</summary>
 public class PlanCommitTests
 {
     static string PhonePlan() => """
@@ -82,8 +80,6 @@ public class PlanCommitTests
         - Sounds: a chime when an agent asks.
         """;
 
-    /// <summary>The project's docs folder made a git repo of its own, with a bare remote it pushes to, and the
-    /// project's commit rule for it set to push.</summary>
     static (string Remote, string Design) DocsRepo(DargApp app)
     {
         var remote = Path.Combine(app.Folder, "remote.git");
@@ -111,7 +107,6 @@ public class PlanCommitTests
         using var app = DargApp.Make();
         var (remote, design) = DocsRepo(app);
         var phone = Path.Combine(design, "phone.md");
-        // other work in the repo, changed and staged, which no plan commit may take
         File.AppendAllText(Path.Combine(app.Docs, "PLAN.md"), "Someone else's edit.\n");
         File.WriteAllText(Path.Combine(app.Docs, "notes.txt"), "staged by someone else\n");
         Git(app.Docs, "add", "notes.txt");
@@ -123,8 +118,6 @@ public class PlanCommitTests
         await app.Until(() => d.Page?.File == phone, "the phone plan open");
         var commits = Count(app.Docs);
 
-        // one commit per action, touching only that plan, on the remote too, other work left as it was (a commit and push is
-        // a handful of git processes in the background, waited for as git-bound work: WOR-0368)
         async Task Committed(string what, string file = "design/phone.md")
         {
             var asked = DateTimeOffset.Now;
@@ -144,7 +137,6 @@ public class PlanCommitTests
             Assert.DoesNotContain("design/", status);
         }
 
-        // editing a part
         var page = d.Page!;
         page.Goals.EditCommand.Execute(null);
         page.Goals.Draft = "- Answer agents from the sofa.\n- Never miss a decision.";
@@ -153,14 +145,12 @@ public class PlanCommitTests
         Assert.Contains("Never miss a decision", File.ReadAllText(phone));
         await app.Until(() => d.Status.Contains("Committed and pushed."), "the status saying it was committed and pushed");
 
-        // answering a question
         await app.Until(() => d.Page != page, "the page read again");
         page = d.Page!;
         page.Questions.Single(q => q.Question.StartsWith("How does")).Options[0].PickCommand.Execute(null);
         await Committed("an answer");
         Assert.Contains("**Answer:** Tailscale", File.ReadAllText(phone));
 
-        // Keep: the agent's answer stays, with the person's name on it
         await app.Until(() => d.Page != page, "the page read again");
         page = d.Page!;
         var port = page.Questions.Single(q => q.Question == "Which port?");
@@ -169,7 +159,6 @@ public class PlanCommitTests
         await Committed("Keep");
         Assert.DoesNotContain("47818 (decided by agent", File.ReadAllText(phone));
 
-        // Change: a new answer for the agent's choice
         await app.Until(() => d.Page != page, "the page read again");
         page = d.Page!;
         var shell = page.Questions.Single(q => q.Question == "Which shell runs commands?");
@@ -179,7 +168,6 @@ public class PlanCommitTests
         await Committed("Change");
         Assert.Contains("**Answer:** pwsh", File.ReadAllText(phone));
 
-        // unticking a row: kept in the plan, committed, and read back by a page built afresh (as after a restart)
         await app.Until(() => d.Page != page, "the page read again");
         page = d.Page!;
         page.Cards.Single(c => c.Title == "Pairing in the app").Ticked = false;
@@ -193,14 +181,12 @@ public class PlanCommitTests
         Assert.True(fresh.Page.Cards.Single(c => c.Title == "Remote access").Ticked);
         Assert.Equal(1, fresh.Page.MakeCount);
 
-        // Make cards: the ticked one is made and its id committed
         page.MakeCardsCommand.Execute(null);
         await Committed("Make cards");
         var made = PlanDoc.Load(phone, DiskFileStore.Instance);
         Assert.True(made.Cards.Single(c => c.Title == "Remote access").Made);
         Assert.False(made.Cards.Single(c => c.Title == "Pairing in the app").Made);
 
-        // Draft feature plans, on the project plan: the feature's link committed
         Show(d, "proj");
         await app.Until(() => d.Page?.File == Path.Combine(design, "proj.md"), "the project plan open");
         page = d.Page!;
@@ -230,8 +216,6 @@ public class PlanCommitTests
         await app.Until(() => d.Page?.File == file && planner is { Working: false, SessionId: not null }, "the drafted plan open, its planner's turn over");
         await app.Until(() => PlanDoc.Load(file, DiskFileStore.Instance).PlannerSession == planner.SessionId, "the planner's session in the plan's planner: property");
         Assert.Contains($"planner: {planner.SessionId}", File.ReadAllText(file));
-        // the docs folder isn't a repo of its own here (it sits in Darg's ignored .shots, or in no repo): nothing to
-        // commit, and nothing fails
         Assert.Contains((await d.LastCommit).Outcome, new[] { PlanCommits.Outcome.Nothing, PlanCommits.Outcome.NotInGit });
     }
 
@@ -257,7 +241,6 @@ public class PlanCommitTests
         Assert.Equal("Plan: Phone", planner.Name);
         Assert.False(d.NoPlanner);
 
-        // a message carries the conversation on: the session resumed, with the plan and board folders to read
         d.Ask = "Sharpen the goals";
         d.AskPlannerCommand.Execute(null);
         await app.Until(() => app.Prompts().Any(p => p.Contains("Sharpen the goals")), "the message at the planner");
@@ -268,13 +251,11 @@ public class PlanCommitTests
         Assert.Equal("fake-session-from-another-instance", args[at + 1]);
         Assert.Contains(design, args);
         Assert.Contains(app.Boards, args);
-        // seen again, the same chat, not another
         Show(d, "phone");
         Assert.Same(planner, d.Planner);
         Assert.Single(app.Agents.Agents);
     }
 
-    /// <summary>Pick a plan in the tree by its file name, as clicking it does.</summary>
     static void Show(DesignViewModel d, string slug)
     {
         static IEnumerable<PlanNode> All(IEnumerable<PlanNode> nodes) => nodes.SelectMany(n => All(n.Children).Prepend(n));

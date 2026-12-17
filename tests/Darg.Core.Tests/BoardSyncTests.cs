@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>MER-0006: between fetch and merge, the cards this machine made that the other machine also numbered, on two
-/// clones of a bare remote (<see cref="TwoMachines"/>: the PC pushes, the Mac fetches and looks).</summary>
 public sealed class BoardSyncTests : IDisposable
 {
     const string Fetched = "refs/remotes/origin/darg";
@@ -49,7 +47,6 @@ public sealed class BoardSyncTests : IDisposable
         Assert.Equal("WOR-0201", c.NewId);
         Assert.Equal("The Mac's card", c.Title);
         Assert.Equal(Mac.PathOf(Card("WOR-0200", "The Mac's card")), Assert.Single(c.Files));
-        // it only reads: nothing committed, merged or written
         Assert.Equal(head, Mac.Git("rev-parse", "HEAD"));
         Assert.Equal(status, Mac.Git("status", "--porcelain"));
     }
@@ -60,7 +57,7 @@ public sealed class BoardSyncTests : IDisposable
         Make(Pc, "WOR-0200", "The PC's card");
         Commit(Pc);
         Push(Pc);
-        Make(Mac, "WOR-0200", "The Mac's card"); // left uncommitted
+        Make(Mac, "WOR-0200", "The Mac's card");
         Fetch(Mac);
 
         var c = Assert.Single(MacClashes());
@@ -82,10 +79,10 @@ public sealed class BoardSyncTests : IDisposable
         Assert.Equal(("WOR-0200", "WOR-0201"), (r.From, r.To));
         Assert.NotNull(Mac.Read(Card("WOR-0201", "The Mac's card")));
         Assert.Null(Mac.Read(Card("WOR-0200", "The Mac's card")));
-        Assert.Equal("", Mac.Git("status", "--porcelain").Trim()); // all committed
+        Assert.Equal("", Mac.Git("status", "--porcelain").Trim());
         Assert.StartsWith("Darg: WOR-0200 renumbered to WOR-0201, clash with the other machine's WOR-0200", Mac.LastMessage());
         Assert.Contains("Machine: the Mac (mac-machine, mac)", Mac.LastMessage());
-        Assert.Empty(MacClashes()); // nothing left to settle
+        Assert.Empty(MacClashes());
     }
 
     [Fact]
@@ -94,7 +91,7 @@ public sealed class BoardSyncTests : IDisposable
         Make(Pc, "WOR-0200", "The PC's card");
         Commit(Pc);
         Push(Pc);
-        Make(Mac, "WOR-0200", "The Mac's card"); // never committed
+        Make(Mac, "WOR-0200", "The Mac's card");
         Fetch(Mac);
 
         var r = Assert.Single(BoardSync.BeforeMerge(DiskFileStore.Instance, Mac.Darg, Fetched));
@@ -117,7 +114,6 @@ public sealed class BoardSyncTests : IDisposable
         Assert.Equal(SyncKind.Synced, round.State.Kind);
         var r = Assert.Single(round.Renumbered);
         Assert.Equal(("WOR-0200", "WOR-0201"), (r.From, r.To));
-        // both cards, each with its own id, here and on the remote; what pointed at the Mac's card follows it
         Assert.StartsWith("# WOR-0200: The PC's card", Mac.Read(Card("WOR-0200", "The PC's card")));
         Assert.StartsWith("# WOR-0201: The Mac's card", Mac.Read(Card("WOR-0201", "The Mac's card")));
         Assert.Null(Mac.Read(Card("WOR-0200", "The Mac's card")));
@@ -125,16 +121,12 @@ public sealed class BoardSyncTests : IDisposable
         Assert.NotNull(_m.OnRemote(Card("WOR-0200", "The PC's card")));
         Assert.NotNull(_m.OnRemote(Card("WOR-0201", "The Mac's card")));
         Assert.Contains("Darg: WOR-0200 renumbered to WOR-0201, clash with the other machine's WOR-0200", Mac.Git("log", "--format=%s"));
-        // and the PC's next round brings the Mac's card in under its new id, with no clash the other way
         var back = Pc.Round(q => q with { Clashes = theirs => BoardSync.BeforeMerge(DiskFileStore.Instance, Pc.Darg, theirs, machine: Pc.Mark) });
         Assert.Empty(back.Renumbered);
         Assert.NotNull(Pc.Read(Card("WOR-0201", "The Mac's card")));
         Assert.NotNull(Pc.Read(Card("WOR-0200", "The PC's card")));
     }
 
-    /// <summary>WOR-0338: when git can't list the commit both sides share (a timeout on a loaded machine; here its tree is
-    /// gone), that is no answer: read as "no cards in common" it renumbered a card the remote had from this very machine.
-    /// Now nothing is renumbered and the round stops before the merge, saying why.</summary>
     [Fact]
     public void A_shared_commit_git_cant_read_renumbers_nothing_and_stops_the_round()
     {
@@ -149,7 +141,6 @@ public sealed class BoardSyncTests : IDisposable
         Make(Pc, "WOR-0201", "Only the PC's");
         Commit(Pc);
         Fetch(Pc);
-        // the shared commit's own tree goes from the PC's objects: merge-base still answers, listing that commit fails
         var tree = Pc.Git("rev-parse", shared + "^{tree}").Trim();
         var objects = Path.Combine(Pc.Git("rev-parse", "--path-format=absolute", "--git-common-dir").Trim(), "objects");
         var loose = Path.Combine(objects, tree[..2], tree[2..]);
@@ -165,7 +156,7 @@ public sealed class BoardSyncTests : IDisposable
         Assert.NotEqual(SyncKind.Synced, round.State.Kind);
         Assert.Empty(round.Renumbered);
         Assert.NotNull(Pc.Read(Card("WOR-0200", "Made on the Mac")));
-        Assert.Equal(head, Pc.Git("rev-parse", "HEAD")); // nothing renumbered, committed or merged
+        Assert.Equal(head, Pc.Git("rev-parse", "HEAD"));
     }
 
     [Fact]
@@ -188,7 +179,6 @@ public sealed class BoardSyncTests : IDisposable
         Commit(Mac);
         Push(Mac);
         Pc.Git("pull", "-q", "origin", "darg");
-        // the PC moves it to another board and retitles it; the Mac deletes it
         Pc.Git("rm", "-q", Card("WOR-0200", "Made on the Mac"));
         Make(Pc, "WOR-0200", "Retitled on the PC", "Other");
         Commit(Pc);
@@ -233,7 +223,6 @@ public sealed class BoardSyncTests : IDisposable
 
         Assert.Equal("WOR-0208", Assert.Single(MacClashes()).NewId);
 
-        // and the Mac's own highest wins when it is higher
         Make(Mac, "WOR-0210", "Mac later");
         Assert.Equal("WOR-0211", Assert.Single(MacClashes()).NewId);
     }
@@ -278,7 +267,6 @@ public sealed class BoardSyncTests : IDisposable
         Make(Pc, "WOR-0201", "The PC's own");
         Commit(Pc);
         Push(Pc);
-        // the Mac's branch was made apart, with no commit in common
         Mac.Git("checkout", "-q", "--orphan", "apart");
         Mac.Git("rm", "-r", "-q", "--cached", ".");
         foreach (var d in Directory.GetDirectories(Mac.Darg).Where(d => !d.EndsWith(".git"))) Directory.Delete(d, true);

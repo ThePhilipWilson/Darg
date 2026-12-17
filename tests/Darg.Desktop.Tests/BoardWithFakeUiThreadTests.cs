@@ -5,8 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0493: the board view models take their UI thread in the constructor, so one runs with no MainWindow and no
-/// Skia: a read lands on the board only when the test runs what the board posted.</summary>
 public class BoardWithFakeUiThreadTests
 {
     [AvaloniaFact]

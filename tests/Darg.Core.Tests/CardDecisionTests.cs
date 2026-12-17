@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0124: a card in For Human Attention carries the decision it waits on, as a ## Decision section.</summary>
 public class CardDecisionTests
 {
     static readonly Card C = new("WOR-0200", "Voice mode", "For Human Attention", "", "Task", [], "WOR-0200 - Voice mode.md", "Dictate into the box.");
@@ -39,7 +38,6 @@ public class CardDecisionTests
         Assert.Null(d.OptionFor("something else"));
     }
 
-    // the shapes agents drift into when writing an option line by hand
     [Theory]
     [InlineData("- **Works (Recommended)** → done: words land", "Works", true, DecisionAction.Done, "words land")]
     [InlineData("- **Works** (recommended) -> done - words land", "Works", true, DecisionAction.Done, "words land")]
@@ -64,7 +62,6 @@ public class CardDecisionTests
         Assert.Null(CardDecision.Read(CardText()));
         Assert.False(CardDecision.Read(CardText("## Decision\n\n**Question:** Ship it?\n\n- **Yes** → done\n\n"))!.Valid);
         Assert.False(CardDecision.Read(CardText("## Decision\n\n- **Yes** → done\n- **No** → back\n\n"))!.Valid);
-        // a question as a bare line still counts
         Assert.True(CardDecision.Read(CardText("## Decision\n\nShip it?\n\n- **Yes** → done\n- **No** → back\n\n"))!.Valid);
     }
 
@@ -87,8 +84,6 @@ public class CardDecisionTests
         Assert.Contains("## How to check\n\nClick the mic.", text);
     }
 
-    /// <summary>WOR-0124 QA: reading took any case and answering only "## Decision", so a "## decision" card was shown and
-    /// moved but its answer never written. Whatever heading Read takes, Answer and WriteTo must take too.</summary>
     [Theory]
     [InlineData("## decision")]
     [InlineData("## DECISION")]
@@ -106,7 +101,7 @@ public class CardDecisionTests
             CardDecision.Parse("Question: Ship it?\n- **Yes** → done\n- **No** → back\n").WriteTo(DiskFileStore.Instance, file);
             var text = File.ReadAllText(file);
             Assert.Equal("Ship it?", CardDecision.Read(text)!.Question);
-            Assert.DoesNotContain("in a build from 5b85baa", text); // replaced, not a second section
+            Assert.DoesNotContain("in a build from 5b85baa", text);
 
             Assert.Equal("Ship it?", CardDecision.Answer(DiskFileStore.Instance, file, "Yes", "", new DateTime(2026, 11, 18, 9, 12, 0))!.Question);
             text = File.ReadAllText(file);
@@ -122,7 +117,7 @@ public class CardDecisionTests
         File.WriteAllText(file, "# WOR-0200: Voice mode\r\n\r\n- **Status:** For Human Attention\r\n");
         CardDecision.Parse(Section).WriteTo(DiskFileStore.Instance, file);
         var text = File.ReadAllText(file);
-        Assert.Contains("\r\n## Decision\r\n", text); // a CRLF card stays CRLF
+        Assert.Contains("\r\n## Decision\r\n", text);
         Assert.True(CardDecision.Read(text)!.Valid);
     }
 
@@ -135,12 +130,11 @@ public class CardDecisionTests
         var answered = CardDecision.Answer(DiskFileStore.Instance, file, "Still fails", "the box said no sound", when);
         Assert.Equal("Does dictation work for you in a build from 5b85baa?", answered!.Question);
         var text = File.ReadAllText(file);
-        Assert.Null(CardDecision.Read(text)); // no open decision left
+        Assert.Null(CardDecision.Read(text));
         Assert.Contains("## Decision answered 2026-11-18 09:12", text);
         Assert.Contains("**Answer:** Still fails (2026-11-18 09:12)\n**Notes:** the box said no sound\n\n## How to check", text);
-        Assert.Null(CardDecision.Answer(DiskFileStore.Instance, file, "Works", "", when)); // nothing open to answer
+        Assert.Null(CardDecision.Answer(DiskFileStore.Instance, file, "Works", "", when));
 
-        // the next round gets a fresh one, and the answered one stays as the record
         CardDecision.Parse("Question: Now?\n- **Yes** → done\n- **No** → back\n").WriteTo(DiskFileStore.Instance, file);
         text = File.ReadAllText(file);
         Assert.Equal("Now?", CardDecision.Read(text)!.Question);
@@ -159,11 +153,10 @@ public class CardDecisionTests
 
         Assert.Null(CardDecision.ParseDraft(null, when));
         Assert.Null(CardDecision.ParseDraft("Standard | ordinary work", when));
-        Assert.Null(CardDecision.ParseDraft("Question: Is it right?\n- Approve → done", when)); // one option
-        Assert.Null(CardDecision.ParseDraft("Question: Is it right\n- Approve → done\n- Back → back", when)); // no question mark
-        Assert.Null(CardDecision.ParseDraft("Sure! Here's a decision:\nQuestion: Is it right?\n- Approve → done\n- Back → back", when)); // chatter
-        Assert.Null(CardDecision.ParseDraft("Question: Pick?\n- A → done\n- B → back\n- C → stay\n- D\n- E", when)); // too many
-        // two marked recommended: the first keeps it
+        Assert.Null(CardDecision.ParseDraft("Question: Is it right?\n- Approve → done", when));
+        Assert.Null(CardDecision.ParseDraft("Question: Is it right\n- Approve → done\n- Back → back", when));
+        Assert.Null(CardDecision.ParseDraft("Sure! Here's a decision:\nQuestion: Is it right?\n- Approve → done\n- Back → back", when));
+        Assert.Null(CardDecision.ParseDraft("Question: Pick?\n- A → done\n- B → back\n- C → stay\n- D\n- E", when));
         var two = CardDecision.ParseDraft("Question: Pick?\n- A (recommended) → done\n- B (recommended) → back", when)!;
         Assert.Equal([true, false], two.Options.Select(o => o.Recommended));
     }
@@ -180,7 +173,6 @@ public class CardDecisionTests
         Assert.DoesNotContain(">", rules);
         Assert.DoesNotContain("&", rules);
         Assert.DoesNotContain("|", rules);
-        // the agent's rules carry it wherever the attention column is mentioned
         Assert.Contains("## Decision", ReportStore.Rules("C:/r", C, "QA Ready", "abc123", "For Human Attention"));
         Assert.DoesNotContain("## Decision", ReportStore.Rules("C:/r", C, "QA Ready", "abc123"));
         Assert.Contains("## Decision", ReportStore.QaRunPrompt("P", C, "f.md", "Done", "For Human Attention", "needs more work"));
@@ -201,7 +193,7 @@ public class CardDecisionTests
         var decision = DecisionReport.Section(text, "Decision");
         Assert.StartsWith("**Question:** Does dictation work", decision);
         Assert.Contains("- **Works** (recommended) → done: words land in the box.", decision);
-        Assert.Contains("- [ ] Approve", decision); // Reports' Approve and Send back still settle it
+        Assert.Contains("- [ ] Approve", decision);
         Assert.DoesNotContain("**Recommendation:**", decision);
     }
 }

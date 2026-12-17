@@ -1,4 +1,3 @@
-// WOR-0486: Darg.Core's features each have a namespace; code that uses Core sees them all.
 global using Darg.Core.Agents;
 global using Darg.Core.Boards;
 global using Darg.Core.Git;

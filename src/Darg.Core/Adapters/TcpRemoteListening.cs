@@ -3,10 +3,8 @@ using System.Net.Sockets;
 
 namespace Darg.Core.Remote.Adapters;
 
-/// <summary>The real <see cref="IRemoteListening"/>: a TcpListener.</summary>
 public sealed class TcpRemoteListening : IRemoteListening
 {
-    /// <summary>The one the app uses.</summary>
     public static readonly TcpRemoteListening Real = new();
 
     public IRemoteListener Listen(IPAddress address, int port, bool dualMode)
@@ -17,7 +15,7 @@ public sealed class TcpRemoteListening : IRemoteListening
             if (dualMode) l.Server.DualMode = true;
             l.Start();
             var listener = new Listener(l);
-            l = null; // the listener owns it now
+            l = null;
             return listener;
         }
         finally { l?.Dispose(); }
@@ -57,7 +55,7 @@ public sealed class TcpRemoteListening : IRemoteListening
             catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { }
         }
 
-#pragma warning disable IDISP007 // the accepted client is handed to its connection, which is the one that closes it
+#pragma warning disable IDISP007
         public void Dispose() => client.Dispose();
 #pragma warning restore IDISP007
     }

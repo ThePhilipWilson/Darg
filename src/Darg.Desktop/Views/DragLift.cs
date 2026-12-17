@@ -11,17 +11,6 @@ using Avalonia.VisualTree;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Drag and drop that looks like picking something up: the item lifts (a picture of it follows
-/// the pointer, tilted, with a shadow), its place dims, the list under the pointer lights up, and a line
-/// shows where it will land. Done inside the app with pointer capture, not the OS's drag.
-///
-/// Items are Borders with <paramref name="itemClass"/> whose Tag is the item; lists are Borders with
-/// <paramref name="listClass"/> whose Tag is the list's id and whose DataContext gives its items in
-/// order (<paramref name="itemsOf"/>). A press and release with no drag is a click, passed with the keys
-/// held at the press (Ctrl or Shift for picking more than one).
-///
-/// An item can carry others with it (<paramref name="carried"/>: the picked items, when the one pressed
-/// is picked): they all dim, the picture says how many, and the drop is passed the lot.</summary>
 public sealed class DragLift
 {
     readonly Control _host;
@@ -42,11 +31,9 @@ public sealed class DragLift
     Border? _target;
     string? _targetList;
     object? _before;
-    /// <summary>What is being carried: the item pressed and any others going with it, in their order.</summary>
     List<object> _carry = [];
     readonly List<Border> _dimmed = [];
 
-    /// <param name="ordered">Whether the drop place within a list matters (a line is shown and "before" passed).</param>
     public DragLift(Control host, Canvas overlay, string itemClass, string listClass, Func<object?, IReadOnlyList<object>> itemsOf,
         Action<IReadOnlyList<object>, string, object?> drop, Action<object, KeyModifiers> click, bool ordered = true,
         Func<object, IReadOnlyList<object>>? carried = null, bool horizontal = false)
@@ -66,7 +53,6 @@ public sealed class DragLift
     void Pressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(_host).Properties.IsLeftButtonPressed) return;
-        // presses on a button or a text box belong to them
         if (Up<Control>(e.Source, c => c is Button or TextBox) is not null) { _pressed = null; return; }
         _pressed = Up<Border>(e.Source, b => b.Classes.Contains(_itemClass));
         _pressAt = e.GetPosition(_host);
@@ -98,12 +84,10 @@ public sealed class DragLift
     {
         _dragging = true;
         var card = _pressed!;
-        // the carried items in their own order (so they land in it), the pressed one always among them
         _carry = [.. _carried?.Invoke(card.Tag!) ?? []];
         if (!_carry.Contains(card.Tag!)) _carry.Insert(0, card.Tag!);
         var others = _carry.Count - 1;
         _grab = _pressAt - (card.TranslatePoint(new Point(0, 0), _host) ?? default);
-        // a picture of the item, drawn at the screen's scale so it stays sharp
         var scale = TopLevel.GetTopLevel(_host)?.RenderScaling ?? 1;
         var size = card.Bounds.Size;
         var bmp = new RenderTargetBitmap(new PixelSize(Math.Max(1, (int)(size.Width * scale)), Math.Max(1, (int)(size.Height * scale))), new Vector(96 * scale, 96 * scale));
@@ -117,7 +101,6 @@ public sealed class DragLift
         if (others == 0) { picture.RenderTransform = new RotateTransform(2.5); picture.IsHitTestVisible = false; _ghost = picture; }
         else
         {
-            // a stack: a plain sheet behind the picture for the others, and a badge with how many
             var grid = new Panel { Width = size.Width + 8, Height = size.Height + 8, IsHitTestVisible = false, RenderTransform = new RotateTransform(2.5) };
             grid.Children.Add(new Border
             {
@@ -151,7 +134,6 @@ public sealed class DragLift
         Canvas.SetLeft(_ghost!, at.X - _grab.X);
         Canvas.SetTop(_ghost!, at.Y - _grab.Y);
 
-        // what's under the pointer (the ghost and line take no hits)
         var hit = _host.InputHitTest(at) as Visual;
         var list = Up<Border>(hit, b => b.Classes.Contains(_listClass));
         if (list != _target)
@@ -164,12 +146,9 @@ public sealed class DragLift
         _before = null;
         if (list is null || !_ordered) { _line!.IsVisible = false; return; }
 
-        // where in the list: before the item under the pointer (upper half) or the one after it
-        // (never next to something being carried: it is leaving its place too)
         var borders = list.GetVisualDescendants().OfType<Border>()
             .Where(b => b.Classes.Contains(_itemClass) && b.Tag is not null && !_carry.Contains(b.Tag)).ToList();
         Border? lineAt = null; var above = true;
-        // a queue lane lays its cards along a row, whatever the board lists do (WOR-0237)
         var horizontal = _horizontal || list.Classes.Contains("queuelane");
         foreach (var b in borders)
         {
@@ -179,8 +158,6 @@ public sealed class DragLift
         }
         if (_before is null && lineAt is not null)
         {
-            // past the last card drawn: a virtualized list draws only what's in view, so the next card
-            // down has no control yet; "before" is the next carried-free item after it in list order
             var items = _itemsOf(list.DataContext);
             var at0 = -1;
             for (var i = 0; i < items.Count; i++) if (Equals(items[i], lineAt.Tag)) { at0 = i; break; }
@@ -190,7 +167,7 @@ public sealed class DragLift
         }
         if (lineAt is null)
         {
-            _line!.IsVisible = false; // an empty list: it lights up, that's enough
+            _line!.IsVisible = false;
             return;
         }
         if (horizontal)

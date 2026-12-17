@@ -1,7 +1,5 @@
 namespace Darg.Desktop.Adapters;
 
-/// <summary>The real <see cref="IToasts"/>. Windows: toasts (Action Center), which also reopen the app if it has been
-/// closed. Elsewhere: not yet (the tab badge still shows), to do with macOS's UserNotifications.</summary>
 public sealed class WindowsToasts : IToasts
 {
     readonly ToastClicks _clicks = new();
@@ -22,7 +20,6 @@ public sealed class WindowsToasts : IToasts
     public void Show(string projectId, string agentId, string title, string agentName, string detail, bool needsYou = false, string? cardId = null)
     {
 #if WINDOWS
-        // off the UI thread: a toast takes about 100 ms to show, and five agents finishing together froze the window (WOR-0076)
         Task.Run(() =>
         {
             try
@@ -38,7 +35,7 @@ public sealed class WindowsToasts : IToasts
                 if (needsYou) toast.AddAttributionText("● " + Notifier.NeedsYouLine);
                 toast.Show();
             }
-            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"WindowsToasts: {swallowed.Message}"); /* notifications off or unavailable: the tab badge still shows */ }
+            catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"WindowsToasts: {swallowed.Message}");  }
         });
 #endif
     }

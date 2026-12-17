@@ -2,17 +2,12 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0406: a burst writer's Flush (closing: running-agents.json, usage.json) writes at once with every pool thread
-/// held, and never alongside the writer's own loop. Run with UiIoTests, alone: filling the pool would starve the timing tests
-/// of other classes running beside it.</summary>
 [Collection(UiIoTests.Alone)]
 public sealed class BurstWriterPoolTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("wb-burst-").FullName;
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 
-    /// <summary>Holds every pool thread, with more items queued behind them, until disposed. The gate is never disposed:
-    /// queued items reach it after the test returns (see UiIoTests).</summary>
     sealed class FullPool : IDisposable
     {
         readonly TaskCompletionSource _gate = new();
@@ -61,14 +56,12 @@ public sealed class BurstWriterPoolTests : IDisposable
             var now = Interlocked.Increment(ref inside);
             InterlockedMax(ref most, now);
             if (flushing.Value) Interlocked.Increment(ref byFlush); else Interlocked.Increment(ref byLoop);
-            Thread.Sleep(3); // long enough for a second writer to overlap if it could
+            Thread.Sleep(3);
             Interlocked.Decrement(ref inside);
         }, TimeSpan.FromMilliseconds(1));
 
         using (new FullPool())
         {
-            // Threads of their own (the pool is held), for a while: some only ask, so the loop writes, and some ask and
-            // flush, so Flush writes on the caller while the loop may be writing too
             var until = Environment.TickCount64 + 1500;
             var threads = Enumerable.Range(0, 8).Select(n => new Thread(() =>
             {
@@ -89,7 +82,6 @@ public sealed class BurstWriterPoolTests : IDisposable
             writer.Flush(TimeSpan.FromSeconds(30));
         }
 
-        // Both kinds of write ran, so the race was really there to lose
         Assert.True(byLoop > 0, "the loop never wrote");
         Assert.True(byFlush > 0, "no Flush wrote");
         Assert.Equal(1, most);

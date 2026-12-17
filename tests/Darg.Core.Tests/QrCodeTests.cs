@@ -6,9 +6,6 @@ using Xunit.Abstractions;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0002: the pairing QR is drawn by Darg's own encoder, so it is checked against a real decoder: OpenCV's,
-/// from a Python that has it, named by DARG_TEST_QR_PYTHON (on Philip's PC, Forge's venv). Without one, only the shape is
-/// checked, and the test says so in its output.</summary>
 public sealed class QrCodeTests(ITestOutputHelper output)
 {
     [Theory]
@@ -22,14 +19,14 @@ public sealed class QrCodeTests(ITestOutputHelper output)
         Assert.Equal(size, qr.Size);
         foreach (var (x, y) in new[] { (0, 0), (qr.Size - 7, 0), (0, qr.Size - 7) })
         {
-            for (var i = 0; i < 7; i++) // a finder's dark outer ring and its light inner one
+            for (var i = 0; i < 7; i++)
             {
                 Assert.True(qr.Modules[y, x + i] && qr.Modules[y + 6, x + i] && qr.Modules[y + i, x] && qr.Modules[y + i, x + 6]);
                 if (i is >= 1 and <= 5) Assert.False(qr.Modules[y + 1, x + i]);
             }
             Assert.True(qr.Modules[y + 3, x + 3]);
         }
-        Assert.True(qr.Modules[qr.Size - 8, 8]); // the dark module
+        Assert.True(qr.Modules[qr.Size - 8, 8]);
         Assert.InRange(qr.Mask, 0, 7);
         Assert.StartsWith("M", qr.PathData());
     }
@@ -69,7 +66,6 @@ public sealed class QrCodeTests(ITestOutputHelper output)
         Directory.Delete(dir, true);
     }
 
-    /// <summary>The code as a 24-bit BMP, 6 pixels a module with the 4-module quiet zone.</summary>
     static byte[] Bmp(QrCode qr, int scale = 6, int border = 4)
     {
         var px = (qr.Size + border * 2) * scale;
@@ -82,7 +78,7 @@ public sealed class QrCodeTests(ITestOutputHelper output)
         for (var row = 0; row < px; row++)
             for (var col = 0; col < px; col++)
             {
-                int my = (px - 1 - row) / scale - border, mx = col / scale - border; // BMP rows go bottom up
+                int my = (px - 1 - row) / scale - border, mx = col / scale - border;
                 var dark = my >= 0 && mx >= 0 && my < qr.Size && mx < qr.Size && qr.Modules[my, mx];
                 var at = 54 + row * stride + col * 3;
                 bytes[at] = bytes[at + 1] = bytes[at + 2] = dark ? (byte)0 : (byte)255;

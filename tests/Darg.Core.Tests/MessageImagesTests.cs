@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0400: the pictures a message to an agent carries, named on lines of their own.</summary>
 public class MessageImagesTests
 {
     [Fact]
@@ -20,7 +19,7 @@ public class MessageImagesTests
     public void Only_a_whole_line_naming_a_picture_counts()
     {
         var text = "see [image: C:/a/one.png] inline\n[image: C:/a/notes.txt]\n  [image: C:/a/x.webp]  \n[image: C:/a/x.webp]";
-        Assert.Equal(["C:/a/x.webp"], MessageImages.Named(text)); // inline and not-a-picture left alone, a repeat once
+        Assert.Equal(["C:/a/x.webp"], MessageImages.Named(text));
         Assert.Equal("see [image: C:/a/one.png] inline\n[image: C:/a/notes.txt]", MessageImages.Words(text));
         Assert.Empty(MessageImages.Named(null));
     }
@@ -36,7 +35,7 @@ public class MessageImagesTests
             Assert.Equal(Path.Combine(AgentStore.PicturesFolder(store, "a1"), "pasted-20261207-100000-000.png").Replace('\\', '/'), at);
             File.WriteAllBytes(at, [1]);
             var again = MessageImages.PastedPath(store, "a1", Path.Combine(dir, "shots"), new DateTime(2026, 12, 7, 10, 0, 0), DiskFileStore.Instance);
-            Assert.EndsWith("pasted-20261207-100000-000-2.png", again); // never over one already there
+            Assert.EndsWith("pasted-20261207-100000-000-2.png", again);
             Assert.StartsWith(Path.Combine(dir, "shots").Replace('\\', '/'), MessageImages.PastedPath(null, "a1", Path.Combine(dir, "shots"), DateTime.Now, DiskFileStore.Instance));
 
             var sent = MessageImages.With("look", [at, Path.Combine(dir, "gone.png")]);

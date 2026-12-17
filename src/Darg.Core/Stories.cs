@@ -1,36 +1,17 @@
 using System.Globalization;
 namespace Darg.Core.Boards;
 
-/// <summary>Wrapping up a board's done column into stories (WOR-0074), so done isn't every card ever finished.
-/// An agent groups the done cards into a few stories (a feature, an area of work), asks, then writes each one
-/// twice: a doc in the project's docs folder under Stories/ (what was built, from the cards, their reports and
-/// commits) and a card of type Story in the done column that names its cards and links the doc. The cards
-/// themselves go to Completed, Tatty's archive list (hidden on the board unless asked for), files kept.</summary>
 public static class Stories
 {
-    /// <summary>Where a project's story docs go: Stories/ in its docs folder; null when it has none (then a
-    /// story is its card alone, with the write-up in the card).</summary>
     public static string? Folder(ProjectConfig project) =>
         string.IsNullOrWhiteSpace(project.Docs) ? null : Path.Combine(project.Docs, "Stories");
 
-    /// <summary>The done column's cards that a wrap-up would fold away: everything in it but story cards
-    /// (those are the stories) and cards an agent is still on.</summary>
     public static List<Card> ToWrap(IEnumerable<Card> doneColumn, IEnumerable<string> busy)
     {
         var skip = busy.ToHashSet(StringComparer.OrdinalIgnoreCase);
         return doneColumn.Where(c => !c.IsStory && !skip.Contains(c.Id)).ToList();
     }
 
-    /// <summary>What the wrap-up agent is asked.</summary>
-    /// <param name="boardFolder">The board (its board.json and items folder); the agent's working folder.</param>
-    /// <param name="done">The board's done column (its last).</param>
-    /// <param name="cards">The done column's cards to wrap up (<see cref="ToWrap"/>).</param>
-    /// <param name="stories">The story cards already in the done column, which new cards can join.</param>
-    /// <param name="busy">Cards with a live agent: left where they are.</param>
-    /// <param name="storiesFolder">Where the story docs go (<see cref="Folder"/>); null for none.</param>
-    /// <param name="reportsFolder">The project's agent reports (WOR-0061), read for what each card did.</param>
-    /// <param name="repos">The project's repos, for the commits.</param>
-    /// <param name="plans">Plan files (WOR-0178) some of the cards were made from: a story doc links the plan its cards came from.</param>
     public static string Prompt(string projectName, string boardFolder, Column done, IReadOnlyList<Card> cards, IReadOnlyList<Card> stories,
         IReadOnlyList<string> busy, string? storiesFolder, string? reportsFolder, IReadOnlyList<string> repos,
         CommitRule? boardCommits = null, CommitRule? docsCommits = null, IReadOnlyList<string>? plans = null, TimeProvider? clock = null)

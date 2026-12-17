@@ -7,9 +7,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>A project's Home section (WOR-0054), where it opens: the project's README drawn with its pictures,
-/// and above it what's going on: cards in progress, agents at work or waiting, the newest artifacts and the last
-/// commits, each one a click away from where it lives.</summary>
 public partial class HomeViewModel : ObservableObject
 {
     readonly ProjectViewModel _project;
@@ -18,14 +15,12 @@ public partial class HomeViewModel : ObservableObject
 
     public string Name => _project.Name;
     public Avalonia.Media.IBrush Brush => _project.Brush;
-    /// <summary>The project's repos by name, else its working folder.</summary>
     public string Where { get; }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasReadme), nameof(NoReadme), nameof(ReadmeName))] public partial string? ReadmePath { get; set; }
     [ObservableProperty] public partial string ReadmeText { get; set; } = "";
     public bool HasReadme => ReadmePath is not null;
     public bool NoReadme => ReadmePath is null && !Loading;
-    /// <summary>Where the README is, shown over it: its repo and file name.</summary>
     public string ReadmeName => ReadmePath is null ? "" : $"{Path.GetFileName(Path.GetDirectoryName(ReadmePath))}/{Path.GetFileName(ReadmePath)}";
     public string? ReadmeFolder => ReadmePath is null ? null : Path.GetDirectoryName(ReadmePath);
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(NoReadme))] public partial bool Loading { get; set; } = true;
@@ -45,7 +40,6 @@ public partial class HomeViewModel : ObservableObject
     public ObservableCollection<HomeArtifact> Artifacts { get; } = [];
     [ObservableProperty] public partial string ArtifactsEmpty { get; set; } = "";
 
-    /// <summary>How many recent commits Home shows for each repo.</summary>
     public const int CommitsPerRepo = 3;
     public bool ShowsCommits => _project.Config.ExistingRepos().Any(Repo.IsGit);
     public ObservableCollection<HomeCommit> Commits { get; } = [];
@@ -59,18 +53,14 @@ public partial class HomeViewModel : ObservableObject
         var repos = project.Config.ExistingRepos();
         Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder(project.Services.Home);
         if (project.Board is not null) project.Board.Reloaded += () => { if (Shown) Glance(); };
-        // agents change state on their own: while Home is on screen, look again every few seconds
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { if (Shown) Glance(); });
         _tick.Start();
     }
 
     bool Shown => _project.IsActive && _project.OnHome;
 
-    /// <summary>The project is closing: stop looking. A running timer is held by the dispatcher, and with it this,
-    /// its project and every view bound to them (WOR-0226).</summary>
     public void Stop() => _tick.Stop();
 
-    /// <summary>Read everything again: the README and commits off the UI thread, the rest from what the app holds.</summary>
     [RelayCommand]
     public async Task Load()
     {
@@ -91,7 +81,7 @@ public partial class HomeViewModel : ObservableObject
                 .OrderByDescending(x => x.Commit.When).ToList();
             return (path, body, log);
         });
-        if (mine != _loading) return; // a newer load started meanwhile
+        if (mine != _loading) return;
         ReadmePath = readme;
         ReadmeText = text;
         OnPropertyChanged(nameof(ReadmeFolder));
@@ -105,7 +95,6 @@ public partial class HomeViewModel : ObservableObject
         Status = readme is null ? "" : $"README: {readme}";
     }
 
-    /// <summary>The live part: cards, agents, artifacts. Cheap, so it runs on the timer while Home shows.</summary>
     void Glance()
     {
         using var timing = StallWatch.Shared.Section("Home.Glance");
@@ -119,7 +108,6 @@ public partial class HomeViewModel : ObservableObject
         }
         if (_project.Agents is { } agents)
         {
-            // the ones to act on first, then the ones at work
             var live = agents.Agents.Where(a => a.NeedsYou || a.Working).OrderBy(a => a.NeedsYou ? 0 : 1).ToList();
             Sync(Agents, live);
             var needs = live.Count(a => a.NeedsYou);
@@ -131,7 +119,6 @@ public partial class HomeViewModel : ObservableObject
         if (_project.Artifacts is { } artifacts)
         {
             var now = DateTime.Now;
-            // the Artifacts section's own read, kept current by its watcher: Home reads no folder on the UI thread (WOR-0231)
             var list = artifacts.All.Take(5)
                 .Select(a => new HomeArtifact(a.Path, a.Title, ProjectHome.Ago(a.Modified, now))).ToList();
             Sync(Artifacts, list);
@@ -139,7 +126,6 @@ public partial class HomeViewModel : ObservableObject
         }
     }
 
-    /// <summary>Make a list show these items, touching it only where it differs (no flicker on every tick).</summary>
     static void Sync<T>(ObservableCollection<T> shown, IReadOnlyList<T> items)
     {
         if (shown.SequenceEqual(items)) return;
@@ -167,8 +153,6 @@ public partial class HomeViewModel : ObservableObject
         if (_project.Artifacts is { } artifacts && await artifacts.Show(artifact.Path)) _project.OpenCommand.Execute(nameof(Section.Artifacts));
     }
 
-    /// <summary>Edit the README: in Docs, where it can be read, edited and saved like any doc; without Docs, in
-    /// whatever edits markdown on this machine.</summary>
     [RelayCommand]
     void EditReadme()
     {
@@ -182,7 +166,6 @@ public partial class HomeViewModel : ObservableObject
         Shell(ReadmePath);
     }
 
-    /// <summary>No README: an agent writes a first one from the code, for Philip to judge rather than write.</summary>
     [RelayCommand]
     async Task DraftReadme()
     {
@@ -193,19 +176,16 @@ public partial class HomeViewModel : ObservableObject
                      " Read the code and any CLAUDE.md first. Say what the project is in a sentence or two, then how to build and run it and how it is laid out." +
                      " If the repo already has a screenshot or logo, show it near the top with a relative path. Keep it short and plain." +
                      " It is shown as the project's Home page in Darg.";
-        // A card first, so the work shows on the board and the agent is a card agent that files its report.
         if (_project.Board is null || !await _project.Board.StartNewCard($"README for {Name}", prompt, repo))
             _project.Agents.Start(prompt, repo, name: $"README for {Name}");
         _project.OpenCommand.Execute(nameof(Section.Agents));
     }
 
-    /// <summary>A link in the README: a web or mail link in the browser; a markdown file in Docs (as a doc
-    /// outside the docs folder, if need be); any other file or folder in its own app.</summary>
     public void OpenLink(string link)
     {
         if (link.StartsWith("wiki:", StringComparison.Ordinal)) link = link[5..] + ".md";
         if (link.Contains("://", StringComparison.Ordinal) || link.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) { Shell(link); return; }
-        if (link.StartsWith('#')) return; // a heading on this page
+        if (link.StartsWith('#')) return;
         string full;
         try { full = Path.GetFullPath(Path.Combine(ReadmeFolder ?? _project.Config.WorkingFolder(_project.Services.Home), Uri.UnescapeDataString(link.Split('#')[0]).TrimStart('/', '\\'))); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException) { Status = $"Can't open {link}"; return; }

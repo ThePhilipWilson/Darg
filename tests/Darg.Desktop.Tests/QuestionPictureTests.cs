@@ -3,7 +3,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0184: an agent's question that points at a screenshot shows the picture above it.</summary>
 public class QuestionPictureTests
 {
     static async Task<QuestionItem> Ask(DargApp app, string text)

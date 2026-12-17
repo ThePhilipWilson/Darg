@@ -1,15 +1,9 @@
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0533 (after WOR-0511): the disk's file store is chosen once, where the app is composed, and handed to what
-/// needs it as a required parameter. A store that reaches for <c>DiskFileStore.Instance</c> itself is the optional
-/// parameter with a disk default again (a test then can't tell it touches the disk), so no file under src names it
-/// but the adapter and the two composition roots. <see cref="StillToMove"/> is the files not yet moved over (the other
-/// stores' follow-up cards): it may only shrink, and a file that has been moved must come off it.</summary>
 public class FileStoreCompositionTests
 {
     static readonly string[] Allowed = ["DiskFileStore.cs", "DiskProjectData.cs", "Program.cs", "App.axaml.cs"];
 
-    /// <summary>Files that still default to the disk; take each out as its store is made to require the file store.</summary>
     static readonly string[] StillToMove = [];
 
     static Dictionary<string, int> Naming()
@@ -22,7 +16,6 @@ public class FileStoreCompositionTests
         foreach (var f in Directory.EnumerateFiles(Path.Combine(d!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
                      .Where(f => !f.Contains($"{sep}obj{sep}") && !f.Contains($"{sep}bin{sep}")))
         {
-            // a comment saying what the old default was isn't a use
             var uses = File.ReadLines(f).Count(l => l.Contains("DiskFileStore.Instance") && !l.TrimStart().StartsWith("//", StringComparison.Ordinal));
             if (uses > 0) named[Path.GetFileName(f)] = uses;
         }

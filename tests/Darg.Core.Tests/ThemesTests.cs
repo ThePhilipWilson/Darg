@@ -33,10 +33,10 @@ public class ThemesTests : IDisposable
     [Fact]
     public void SettingsSaveBesideTheInstanceAndDefaultToDark()
     {
-        Assert.Equal("dark", AppSettings.Load(dir).Theme); // no file yet
+        Assert.Equal("dark", AppSettings.Load(dir).Theme);
         Assert.Null(new AppSettings { Theme = "girlypop" }.Save(dir));
         Assert.Equal("girlypop", AppSettings.Load(dir).Theme);
         File.WriteAllText(AppSettings.FilePath(dir), "{ not json");
-        Assert.Equal("dark", AppSettings.Load(dir).Theme); // a broken file doesn't stop the app opening
+        Assert.Equal("dark", AppSettings.Load(dir).Theme);
     }
 }

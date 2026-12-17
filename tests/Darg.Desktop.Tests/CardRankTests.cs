@@ -3,14 +3,11 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>MER-0003: a card's place in its column is the Rank line in its own file, not board.json's order, so a drag on the
-/// board, and the phone's move-card with a before id, land where they were dropped and stay there after a reload.</summary>
 public class CardRankTests
 {
     static string Ids(DargApp app, string column) =>
         string.Join(" ", app.Board.Lists.Single(l => l.Name == column).Cards.Select(c => c.Id));
 
-    /// <summary>board.json without its order: what is left must come from the cards' own files.</summary>
     static void DropOrder(DargApp app)
     {
         var path = Path.Combine(app.BoardFolder, "board.json");

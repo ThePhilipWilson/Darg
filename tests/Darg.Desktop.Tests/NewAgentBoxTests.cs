@@ -5,8 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0238: the new-agent box has Start and Profiles only; the default-context button went when
-/// the Context page took over its job.</summary>
 public class NewAgentBoxTests
 {
     [AvaloniaFact]

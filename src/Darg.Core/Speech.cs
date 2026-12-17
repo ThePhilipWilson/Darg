@@ -2,16 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Platform;
 
-/// <summary>Cuts a stream of 16 kHz mono samples into spoken phrases for a speech-to-text model (WOR-0118): a phrase
-/// starts when the level rises above the room's noise and ends after a pause. Pure, so it is tested without a mic.</summary>
 public sealed class SpeechSegmenter
 {
     public const int Rate = 16000;
-    const int Frame = Rate / 50;             // 20 ms
-    const int PreRollFrames = 15;            // 300 ms kept from before the level rose, so a first word isn't clipped
-    readonly int endFrames;                  // silence that ends a phrase
-    readonly int maxFrames;                  // a phrase is cut here however long it runs
-    const int MinVoicedFrames = 10;          // under 200 ms of voice is a click or cough, not a phrase
+    const int Frame = Rate / 50;
+    const int PreRollFrames = 15;
+    readonly int endFrames;
+    readonly int maxFrames;
+    const int MinVoicedFrames = 10;
 
     readonly List<float> carry = new();
     readonly Queue<float[]> preRoll = new();
@@ -25,13 +23,10 @@ public sealed class SpeechSegmenter
         maxFrames = maxSeconds * 50;
     }
 
-    /// <summary>Level of the latest frame, 0 to 1 (RMS).</summary>
     public double Level { get; private set; }
-    /// <summary>True while a phrase is being heard.</summary>
     public bool Hearing => phrase.Count > 0;
     double Threshold => Math.Max(0.012, floor * 4);
 
-    /// <summary>Adds samples (-1..1); returns each phrase completed by them.</summary>
     public List<float[]> Feed(ReadOnlySpan<float> samples)
     {
         var done = new List<float[]>();
@@ -47,7 +42,6 @@ public sealed class SpeechSegmenter
         return done;
     }
 
-    /// <summary>The phrase in progress, if long enough to be speech, when the mic is stopped.</summary>
     public float[]? Flush()
     {
         var p = Hearing && voiced >= MinVoicedFrames ? Take() : null;
@@ -89,7 +83,6 @@ public sealed class SpeechSegmenter
 
     float[] Take()
     {
-        // drop most of the trailing silence; the model needs a little, not 700 ms of it
         var keep = Math.Max(1, phrase.Count - Math.Max(0, silent - 8));
         var all = new float[keep * Frame];
         for (var i = 0; i < keep; i++) phrase[i].CopyTo(all, i * Frame);
@@ -97,9 +90,6 @@ public sealed class SpeechSegmenter
     }
 }
 
-/// <summary>Tidies what a speech model returns. Whisper-style models answer silence and noise with text that was never
-/// said; the class: bracketed or starred sound tags ("[BLANK_AUDIO]", "(music)", "*coughs*"), sign-off phrases learned
-/// from subtitles ("Thanks for watching."), and a word looped many times. Each gives an empty string.</summary>
 public static partial class SpeechText
 {
     static readonly string[] Phantoms =
@@ -119,7 +109,6 @@ public static partial class SpeechText
         return t;
     }
 
-    /// <summary>One word or short phrase repeated over and over ("the the the the the the").</summary>
     static bool Looped(string bare)
     {
         var w = bare.Split(' ', StringSplitOptions.RemoveEmptyEntries);

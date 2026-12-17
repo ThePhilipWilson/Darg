@@ -4,10 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0416: a claude Windows couldn't start (0xC0000142 on a machine short of memory: an exit code outside 0 to
-/// 255, nothing said) was read as a refused resume, so the agent dropped its conversation and started fresh from its
-/// transcript, and a new agent whose first process died ended Exited with its message unsent. Now the session starts it
-/// again a moment later and sends it what the dead one was sent. Fake claude's FAKE_DIE_ON_START dies once.</summary>
 public class DiedOnStartTests
 {
     const string Session = "7d1e2f30-4a5b-4c6d-8e9f-a0b1c2d3e4f5";
@@ -45,13 +41,12 @@ public class DiedOnStartTests
         });
 
         Assert.Single(app.ClaudeCalls(), c => (string?)c["kind"] == "died");
-        // the process that ran was started with the same --resume, and the conversation carried on
         var started = Assert.Single(Starts(app));
         Assert.Equal(Session, started[started.IndexOf("--resume") + 1]);
         Assert.Equal(Session, agent.SessionId);
         Assert.DoesNotContain(agent.Items.OfType<NoteItem>(), n => n.Text.StartsWith("Couldn't resume", StringComparison.Ordinal) || n.Bad);
         Assert.False(File.Exists(ResumeFallback.TranscriptFile(store, agent.Id)), "no transcript fallback was written");
-        Assert.Equal("now make it blue", app.Prompts().Last()); // sent as it was, not wrapped in a fresh session's opening
+        Assert.Equal("now make it blue", app.Prompts().Last());
         Assert.Equal("", app.Crashes());
     }
 

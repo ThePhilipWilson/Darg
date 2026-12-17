@@ -2,11 +2,8 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0234: replies shown as they are written, from Claude Code's --include-partial-messages stream.</summary>
 public sealed class StreamingTests
 {
-    // recorded from Claude Code 2.1.326 (claude -p --output-format stream-json --verbose --include-partial-messages, Haiku),
-    // 2026-11-26; the usage objects cut short, and a few deltas left out of the middle
     static readonly string[] Recorded =
     [
         """{"type":"stream_event","event":{"type":"message_start","message":{"model":"claude-haiku-5-5","id":"msg_011ChRymQMqnJPkGg6iwt4rK","type":"message","role":"assistant","content":[],"stop_reason":null}},"session_id":"844cf62a-a8ca-4199-af1c-d45701bc5572","parent_tool_use_id":null,"uuid":"0a1b","api_message_id":"msg_011ChRymQMqnJPkGg6iwt4rK"}""",
@@ -35,7 +32,7 @@ public sealed class StreamingTests
         Assert.Equal("Rivers carry water to the sea.", string.Concat(events.OfType<AssistantDelta>().Select(d => d.Text)));
     }
 
-    [Theory] // not text the person reads, or not this session's own reply
+    [Theory]
     [InlineData("""{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}},"parent_tool_use_id":null,"api_message_id":"m"}""")]
     [InlineData("""{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"file"}},"parent_tool_use_id":null,"api_message_id":"m"}""")]
     [InlineData("""{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"a subagent's"}},"parent_tool_use_id":"toolu_01","api_message_id":"m"}""")]
@@ -50,7 +47,6 @@ public sealed class StreamingTests
         Assert.Equal(new AssistantText("hi"), Assert.Single(StreamParser.Parse("""{"type":"assistant","message":{"content":[{"type":"text","text":" hi "}]}}""")));
     }
 
-    /// <summary>An inbox whose posts wait until the test runs them, as the UI thread would get to them.</summary>
     sealed class Ui
     {
         readonly Queue<Action> _posted = new();
@@ -76,16 +72,13 @@ public sealed class StreamingTests
     {
         var ui = new Ui(TimeSpan.FromMilliseconds(30));
         for (var i = 0; i < 50; i++) ui.Inbox.Add(new AssistantDelta("m1", 0, "ab"));
-        // the batch's timer, waited for rather than slept on: 300 ms fixed failed with several suites loading the machine
         var until = DateTime.UtcNow.AddSeconds(10);
         while (ui.Pending == 0 && DateTime.UtcNow < until) await Task.Delay(20);
-        await Task.Delay(100); // time for a second post, were there one
-        Assert.Equal(1, ui.Pending); // fifty pieces, one post
+        await Task.Delay(100);
+        Assert.Equal(1, ui.Pending);
         ui.Run();
         Assert.Equal(new AssistantDelta("m1", 0, string.Concat(Enumerable.Repeat("ab", 50))), Assert.Single(ui.Seen));
 
-        // the whole message is posted at once and takes the pieces before it along, in order; the next message's pieces
-        // queued after it come after it, as their own run
         ui.Seen.Clear();
         ui.Inbox.Add(new AssistantDelta("m1", 0, "c"));
         ui.Inbox.Add(new AssistantText("abc", "m1"));
@@ -117,7 +110,7 @@ public sealed class StreamingTests
         Assert.Equal(2, ui.Pending);
         ui.Run();
         Assert.Equal([new SessionStarted("s", "m", "c"), new TurnFinished(false, "done", null)], ui.Seen);
-        Assert.Equal(1, ui.Deliveries); // the second post found nothing left to hand over
+        Assert.Equal(1, ui.Deliveries);
     }
 
     [Fact]

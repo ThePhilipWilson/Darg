@@ -4,9 +4,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>tools/test-select.ps1 (WOR-0505): which tests a change needs. A change in one area runs that area's tests, a
-/// change to shared code, a project file or tooling runs everything, a docs-only change runs nothing, and every test class
-/// is in some area (a class in none would run only in the full suite, which is how it would quietly go unrun).</summary>
 public sealed class TestSelectTests
 {
     static JsonElement Select(params string[] files)
@@ -31,11 +28,11 @@ public sealed class TestSelectTests
     }
 
     [Theory]
-    [InlineData("src/Darg.Core/Board.cs")]                      // code many areas use
-    [InlineData("src/Darg.Core/Darg.Core.csproj")]              // a project file
-    [InlineData("tools/test.ps1")]                              // the runner
-    [InlineData("tests/Darg.Desktop.Tests/DargApp.cs")]         // a shared test helper
-    [InlineData("src/Darg.Core/SomethingNoAreaNamesAtAll.cs")]  // unknown source: the safe answer is everything
+    [InlineData("src/Darg.Core/Board.cs")]
+    [InlineData("src/Darg.Core/Darg.Core.csproj")]
+    [InlineData("tools/test.ps1")]
+    [InlineData("tests/Darg.Desktop.Tests/DargApp.cs")]
+    [InlineData("src/Darg.Core/SomethingNoAreaNamesAtAll.cs")]
     public void Shared_code_unknown_code_and_tooling_pick_the_whole_suite(string file)
     {
         if (!OperatingSystem.IsWindows()) return;

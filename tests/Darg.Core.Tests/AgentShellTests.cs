@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0313: the shell an agent gets, and the briefing line that goes with it.</summary>
 public class AgentShellTests
 {
     [Fact]
@@ -23,8 +22,6 @@ public class AgentShellTests
         Assert.Contains(AgentShell.Tools, AgentShell.Briefing);
     }
 
-    /// <summary>The briefing goes on a command line (--append-system-prompt), so none of the characters a shell or
-    /// claude.cmd might take as syntax.</summary>
     [Fact]
     public void The_briefing_is_safe_on_a_command_line()
     {

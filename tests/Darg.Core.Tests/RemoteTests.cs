@@ -9,9 +9,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0002: phone access to the Darg API. Devices keep only a token's hash, a pairing code works once and
-/// not after it runs out or is guessed at, and the server, over real TLS, refuses anything without a paired token,
-/// and anything not on the phone's list even with one.</summary>
 public sealed class RemoteTests : IDisposable
 {
     readonly string _home = Directory.CreateTempSubdirectory("darg-remote-").FullName;
@@ -47,15 +44,15 @@ public sealed class RemoteTests : IDisposable
 
         var code = p.Begin(now);
         Assert.Matches("^[A-HJ-NP-Z2-9]{8}$", code);
-        Assert.Equal(RemotePairing.Result.Paired, p.Redeem($"{code[..4].ToLowerInvariant()}-{code[4..]}", now)); // as typed on a phone
-        Assert.Equal(RemotePairing.Result.NoPairing, p.Redeem(code, now)); // once only
+        Assert.Equal(RemotePairing.Result.Paired, p.Redeem($"{code[..4].ToLowerInvariant()}-{code[4..]}", now));
+        Assert.Equal(RemotePairing.Result.NoPairing, p.Redeem(code, now));
 
         code = p.Begin(now);
         Assert.Equal(RemotePairing.Result.NoPairing, p.Redeem(code, now + RemoteAccess.PairingLasts));
 
         code = p.Begin(now);
         for (var i = 0; i < RemoteAccess.WrongTries; i++) Assert.Equal(RemotePairing.Result.Wrong, p.Redeem("WRONGONE", now));
-        Assert.Equal(RemotePairing.Result.NoPairing, p.Redeem(code, now)); // too many wrong: the right one is no good now
+        Assert.Equal(RemotePairing.Result.NoPairing, p.Redeem(code, now));
     }
 
     [Fact]
@@ -87,7 +84,6 @@ public sealed class RemoteTests : IDisposable
 
     static HttpClient Client(string fingerprint) => new(new HttpClientHandler
     {
-        // what the phone does: trust exactly the certificate whose fingerprint the QR carried
         ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert is not null && RemoteCert.Fingerprint(cert) == fingerprint,
     }) { Timeout = TimeSpan.FromSeconds(20) };
 
@@ -98,7 +94,6 @@ public sealed class RemoteTests : IDisposable
         using var http = Client(server.Fingerprint);
         var root = $"https://127.0.0.1:{server.Port}";
 
-        // nobody paired: refused, with or without a made-up token
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"{root}/api/projects")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"{root}/api")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"{root}/anything")).StatusCode);
@@ -106,7 +101,6 @@ public sealed class RemoteTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(guess)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"{root}/hello")).StatusCode);
 
-        // pairing: no code open, then a wrong one, then the right one
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"{root}/pair", Json(new { code = "ABCDEFGH", name = "Pixel" }))).StatusCode);
         var code = server.Pairing.Begin();
         Assert.Contains($"code={code}", server.PairUri());
@@ -124,9 +118,8 @@ public sealed class RemoteTests : IDisposable
         Assert.Equal("[{\"project\":\"proj\"}]", await cards.Content.ReadAsStringAsync());
         Assert.Equal("[{\"project\":\"q\"}]", await http.GetStringAsync($"{root}/api/cards?project=q"));
         Assert.Equal("[]", await http.GetStringAsync($"{root}/api/agents"));
-        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync($"{root}/api/cards")).StatusCode); // an ApiError still reads
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync($"{root}/api/cards")).StatusCode);
 
-        // what isn't on the phone's list stays refused, token or not, and isn't listed
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"{root}/api/run-command", Json(new { }))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"{root}/api/phone-pair", Json(new { }))).StatusCode);
         var help = await http.GetStringAsync($"{root}/api");
@@ -134,7 +127,6 @@ public sealed class RemoteTests : IDisposable
         Assert.DoesNotContain("run-command", help);
         Assert.DoesNotContain("phone-pair", help);
 
-        // revoked: refused on the next call
         server.Devices.Revoke("Pixel");
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"{root}/api/projects")).StatusCode);
     }
@@ -146,11 +138,8 @@ public sealed class RemoteTests : IDisposable
         int port;
         using (var server = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), DiskFileStore.Instance, port: 0, loopbackOnly: true)) { fingerprint = server.Fingerprint; port = server.Port; }
         using var again = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), DiskFileStore.Instance, port: 0, loopbackOnly: true);
-        Assert.Equal(fingerprint, again.Fingerprint); // a paired phone's pin stays good
+        Assert.Equal(fingerprint, again.Fingerprint);
 
-        // WOR-0442: the same server answers a phone with the right pin first, so a server that is only slow or dead
-        // can't make the refusal below pass; and on a starved thread pool the refusal can come as HttpClient's timeout
-        // (TaskCanceledException) rather than an HttpRequestException. Either is a refusal; a connection is not.
         using var right = Client(fingerprint);
         Assert.Equal(HttpStatusCode.OK, (await right.GetAsync($"https://127.0.0.1:{again.Port}/hello")).StatusCode);
 
@@ -172,9 +161,6 @@ public sealed class RemoteTests : IDisposable
         Assert.Equal((HttpStatusCode)431, (await http.SendAsync(big)).StatusCode);
     }
 
-    /// <summary>WOR-0399: the server answers a refused head after reading 16 KB of it. A head far bigger than the socket
-    /// buffers is still being sent when the answer goes, which is what a loaded machine made of the 20 KB one: closing
-    /// with it unread sent a reset and the client got a send error, not the 431.</summary>
     [Fact]
     public async Task A_head_still_arriving_when_it_is_refused_still_gets_its_431()
     {
@@ -193,13 +179,9 @@ public sealed class RemoteTests : IDisposable
     {
         using (var local = RemoteServer.Start(Api(), () => _home, new FakeEnvironment(), DiskFileStore.Instance, port: 0, loopbackOnly: true))
             Assert.Equal(IPAddress.Loopback, local.LocalEndpoint.Address);
-        // the default isn't started here: binding every address is what makes Windows ask about the firewall
         Assert.Equal(IPAddress.IPv6Any, RemoteServer.BindAddress(loopbackOnly: false));
     }
 
-    /// <summary>WOR-0182, the class not the instance: a test that listens beyond loopback makes Windows ask about the
-    /// firewall. Every RemoteServer a test starts passes loopbackOnly, every TcpListener binds a loopback address and no
-    /// HttpListener prefix takes every host (+ or *). A new test that forgets fails here instead of raising a prompt.</summary>
     [Fact]
     public void No_test_listens_beyond_loopback()
     {

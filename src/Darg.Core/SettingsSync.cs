@@ -3,33 +3,20 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Sync;
 
-/// <summary>Keeping the settings repo synced (PER-0009, plan <c>docs/design/per-user-settings-sync.md</c>): once
-/// <see cref="SettingsRepo.Connect"/> has made <c>synced/</c> a clone, each round is the Auto-sync engine's
-/// (<see cref="SyncRound.Run"/>) on that folder, its branch and <c>origin</c>, signed in as the connection's account, with a
-/// commit message made from what changed (<see cref="Message"/>: "Darg settings: theme, 2 flows"), which the engine's
-/// check (<see cref="SyncRound.Refuses"/>) passes or refuses like any other. The app runs it as one more Auto-sync target
-/// (<see cref="Key"/>). Blocking: off the UI thread.</summary>
 public static class SettingsSync
 {
-    /// <summary>The settings repo's key among Auto-sync's targets (a project's id never starts with <c>~</c>).</summary>
     public const string Key = "~settings";
 
-    /// <summary>How long after the last change in <c>synced/</c> the round runs: "a few seconds", not a project's 30.</summary>
     public static readonly TimeSpan Quiet = TimeSpan.FromSeconds(5);
 
-    /// <summary>How long opening waits for the first pull, before the last project and section are picked from what it
-    /// brought; past it Darg opens with what it has and the round carries on.</summary>
     public static readonly TimeSpan StartWait = TimeSpan.FromSeconds(3);
 
-    /// <summary>The round asked for an instance whose settings repo is connected; null when it isn't (no connection kept,
-    /// or <c>synced/</c> isn't a clone).</summary>
     public static SyncRequest? Request(string instanceFolder, IHubCli hub, MachineMark machine)
     {
         var folder = SyncedFolder.Path(instanceFolder);
         if (SettingsRepo.Read(instanceFolder) is not { } c || !DiskProjectData.IsSynced(folder)) return null;
         var head = CardTravel.Git(folder, "symbolic-ref", "--short", "HEAD");
         var branch = head.Code == 0 && head.Output.Trim() is { Length: > 0 } b ? b : "main";
-        // the engine commits with git's own identity; a machine with none set still commits, as Connect does
         if (CardTravel.Git(folder, "config", "user.email").Output.Trim().Length == 0)
         {
             CardTravel.Git(folder, "config", "user.name", "Darg");
@@ -38,14 +25,9 @@ public static class SettingsSync
         return new SyncRequest(folder, machine, hub, branch, "origin", c.Account) { Describe = changes => Message(folder, changes) };
     }
 
-    /// <summary>One round for the instance's settings repo; off, saying so, when it isn't connected.</summary>
     public static SyncResult Round(string instanceFolder, IHubCli hub, MachineMark machine) =>
         Request(instanceFolder, hub, machine) is { } r ? SyncRound.Run(r) : new SyncResult(SyncState.Off("the settings repo isn't connected"), null, [], [], false);
 
-    /// <summary>A commit message for these changes in <c>synced/</c> (git's status letter and the path relative to it): what
-    /// changed, named by what it is to the person and counted, never a file's or a flow's own name, so nothing from the
-    /// never-commit list can get in: "Darg settings: theme, Optimise tokens, model profiles, 2 flows". Which settings in
-    /// <c>settings.json</c> changed is read against the last commit's copy.</summary>
     public static string Message(string folder, IEnumerable<(char Status, string Path)> changes)
     {
         var settings = new List<string>();
@@ -90,8 +72,6 @@ public static class SettingsSync
         return "Darg settings: " + (parts.Count == 0 ? "nothing changed" : string.Join(", ", parts));
     }
 
-    /// <summary>The settings in <c>settings.json</c> whose value differs from the last commit's, as the person knows them;
-    /// "other settings" for a key Darg doesn't name here, "settings file" for one deleted, rewritten the same or unreadable.</summary>
     static IEnumerable<string> SettingsChanged(string folder, char status)
     {
         if (status == 'D') return ["settings file"];
@@ -114,7 +94,6 @@ public static class SettingsSync
         catch (JsonException) { return null; }
     }
 
-    /// <summary><c>settings.json</c>'s keys (<see cref="AppSettings"/>) as a commit message names them.</summary>
     static readonly Dictionary<string, string> SettingNames = new()
     {
         ["theme"] = "theme",
@@ -123,8 +102,6 @@ public static class SettingsSync
         ["installedRebuildMinutes"] = "installed rebuild",
     };
 
-    /// <summary>Every word <see cref="Message"/> and <see cref="SettingsRepo.Connect"/>'s commit can use, for the engine's
-    /// check (<see cref="SyncRound.Words"/>).</summary>
     internal static readonly string[] Words =
     [
         "settings", "theme", "optimise", "tokens", "idle", "close", "installed", "rebuild", "model", "profiles", "flow", "flows",

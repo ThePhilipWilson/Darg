@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AGE-0004: the pictures an agent's transcript shows go with it: previews in its own folder, a copy of one another
-/// machine won't have, and the instance's old previews folder moved into the agents that show them, the rest deleted.</summary>
 public sealed class AgentPicturesTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-pics-").FullName;
@@ -42,7 +40,6 @@ public sealed class AgentPicturesTests : IDisposable
         var shared = Picture(previews, "20261120-101012-cccccc.png");
         var orphan = Picture(previews, "20261120-101013-dddddd.png");
         var named = Picture(previews, "20261120-101014-eeeeee.png");
-        // an agent still in the old layout (AGE-0003 moves it first), a project chat already in .darg, a chat of no project
         var legacy = Path.Combine(instance, "agents", "p");
         Directory.CreateDirectory(legacy);
         File.WriteAllText(Path.Combine(legacy, "a1.json"), JsonSerializer.Serialize(new
@@ -52,7 +49,6 @@ public sealed class AgentPicturesTests : IDisposable
         }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         AgentStore.Save(AgentStore.ChatsFolder("p", instance, TestHome.Folder), new AgentRecord { Id = "c1", Cwd = instance, Items = [Tool(imagePath: b)] });
         AgentStore.Save(AgentStore.ChatsFolder(null, instance, TestHome.Folder), new AgentRecord { Id = "c2", Cwd = instance, Items = [Tool(null, shared)] });
-        // a record that won't read still names one: it stays
         File.WriteAllText(Path.Combine(instance, "agents", "p", "broken.json"), "{ not json " + Path.GetFileName(named));
 
         var said = ProjectData.Migrate(instance, TestHome.Folder);
@@ -74,7 +70,7 @@ public sealed class AgentPicturesTests : IDisposable
         }
         Assert.Contains("{darg}/chats/c1/previews/", File.ReadAllText(AgentStore.PathOf(AgentStore.ChatsFolder("p", instance, TestHome.Folder), "c1")));
         Assert.False(File.Exists(orphan), "a preview no saved agent shows is deleted");
-        Assert.Equal([named], Directory.GetFiles(previews)); // the unread record's
+        Assert.Equal([named], Directory.GetFiles(previews));
 
         Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
     }
@@ -115,7 +111,6 @@ public sealed class AgentPicturesTests : IDisposable
         Assert.NotEqual(one, AgentPictures.CopyName(@"D:\art\other\00001.png"));
         Assert.EndsWith(".png", AgentPictures.CopyName(@"D:\art\photo.jpg"));
         Assert.EndsWith(".jpg", AgentPictures.CopyName(@"D:\art\photo.jpg", full: true));
-        // a thumbnail's size is in its name, so two steps showing one original at two sizes keep two copies; a whole copy is one
         Assert.NotEqual(AgentPictures.CopyName("D:/art/out/00001.png", size: "520x335"), AgentPictures.CopyName("D:/art/out/00001.png", size: "403x260"));
         Assert.EndsWith("-520x335.png", AgentPictures.CopyName("D:/art/out/00001.png", size: "520x335"));
         Assert.Equal(AgentPictures.CopyName("D:/art/photo.jpg", true, "520x335"), AgentPictures.CopyName("D:/art/photo.jpg", true, "403x260"));
@@ -134,7 +129,7 @@ public sealed class AgentPicturesTests : IDisposable
         AgentStore.Save(from, r);
 
         AgentStore.Move(from, to, r);
-        AgentStore.FlushDeletes(); // the old folder's delete may outlast Delete's wait on a loaded machine (WOR-0328)
+        AgentStore.FlushDeletes();
 
         Assert.False(Directory.Exists(AgentStore.AgentFolder(from, "c1")));
         var moved = Assert.Single(AgentStore.List(to)).Items.Single();
@@ -171,7 +166,7 @@ public sealed class AgentPicturesTests : IDisposable
     {
         try
         {
-            foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); // git's objects are read-only
+            foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
             Directory.Delete(_dir, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

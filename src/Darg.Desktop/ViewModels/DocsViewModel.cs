@@ -9,9 +9,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>A project's docs: the markdown in its docs folder (the Obsidian vault's, usually), read
-/// rendered, edited as text, saved back. [[Wikilinks]] open the doc they name. Changes made in
-/// Obsidian show here too.</summary>
 public partial class DocsViewModel : ObservableObject, IDisposable
 {
     readonly List<string> _all = [];
@@ -19,9 +16,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     readonly DispatcherTimer _debounce;
 
     public string Folder { get; }
-    /// <summary>Search results (shown instead of the tree while Find has text).</summary>
     public ObservableCollection<DocEntry> Files { get; } = [];
-    /// <summary>The folder tree: folders first (each with its doc count), then docs.</summary>
     public ObservableCollection<DocNode> Tree { get; } = [];
     readonly HashSet<string> _open = new(StringComparer.OrdinalIgnoreCase);
     [ObservableProperty] public partial DocNode? SelectedNode { get; set; }
@@ -29,7 +24,6 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     public bool Searching => Find.Trim().Length > 0;
     public bool Browsing => !Searching;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(DocFolder))] public partial DocEntry? Selected { get; set; }
-    /// <summary>The open doc's folder: where its pictures' relative paths start.</summary>
     public string? DocFolder => Selected is null ? null : Path.GetDirectoryName(Path.GetFullPath(Path.Combine(Folder, Selected.Path)));
     [ObservableProperty] public partial string Text { get; set; } = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Reading))] public partial bool Editing { get; set; }
@@ -59,7 +53,6 @@ public partial class DocsViewModel : ObservableObject, IDisposable
         catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"DocsViewModel: {swallowed.Message}"); }
     }
 
-    /// <summary>The project is closing (or letting go of its folders for a first sync, DAR-0006): stop watching.</summary>
     public void Dispose() { _watch?.Dispose(); _debounce.Stop(); }
 
     void Scan()
@@ -75,7 +68,6 @@ public partial class DocsViewModel : ObservableObject, IDisposable
         Status = Directory.Exists(Folder) ? $"{_all.Count} docs in {Folder}" : $"No folder at {Folder}";
     }
 
-    /// <summary>The tree from the file list, with folders that were open still open.</summary>
     void BuildTree()
     {
         Tree.Clear();
@@ -100,7 +92,6 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     internal IEnumerable<DocNode> ChildrenOf(DocNode folder) => Children(folder.Path);
     internal void Opened(DocNode folder, bool open) { if (open) _open.Add(folder.Path); else _open.Remove(folder.Path); }
 
-    /// <summary>Open the folders down to a doc and select it in the tree.</summary>
     void Reveal(string path)
     {
         var parts = path.Split('/');
@@ -124,7 +115,6 @@ public partial class DocsViewModel : ObservableObject, IDisposable
         if (Selected?.Path != value.Path) Selected = new DocEntry(value.Path);
     }
 
-    /// <summary>Files came or went, or one changed: list again, and show the open one again unless it's being edited.</summary>
     void Refresh()
     {
         using var timing = Darg.Core.Platform.StallWatch.Shared.Section("Docs.Refresh");
@@ -136,7 +126,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     partial void OnFindChanged(string value)
     {
         Filter();
-        if (!Searching && Selected is not null) Reveal(Selected.Path); // back to the tree: show where the open doc lives
+        if (!Searching && Selected is not null) Reveal(Selected.Path);
     }
 
     void Filter()
@@ -152,7 +142,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     partial void OnSelectedChanged(DocEntry? value)
     {
         if (value is null) return;
-        if (Editing) Editing = false; // leaving a doc ends its edit (unsaved text is dropped, as the doc changed)
+        if (Editing) Editing = false;
         Load(value.Path);
     }
 
@@ -188,13 +178,8 @@ public partial class DocsViewModel : ObservableObject, IDisposable
 
     [RelayCommand] void Cancel() => Editing = false;
 
-    /// <summary>Set by the app: show a markdown doc outside this folder in the project whose docs hold it.
-    /// False if no other project's do, and it opens here.</summary>
     public Func<string, bool>? OpenElsewhere { get; set; }
 
-    /// <summary>Open a doc: one in the folder (relative path) selected in the tree, or one outside it (its full
-    /// path, e.g. another repo's README or a doc elsewhere in the vault) read, edited and saved here all the same,
-    /// its full path in the header. True if there was a doc to open.</summary>
     public bool Show(string doc)
     {
         Find = "";
@@ -210,15 +195,11 @@ public partial class DocsViewModel : ObservableObject, IDisposable
         if (!File.Exists(full)) { Status = $"No doc at {full}"; return false; }
         var path = full.Replace('\\', '/');
         if (!path.Equals(Selected?.Path, StringComparison.OrdinalIgnoreCase)) Selected = new DocEntry(path);
-        _revealing = true; SelectedNode = null; _revealing = false; // it isn't in the tree
+        _revealing = true; SelectedNode = null; _revealing = false;
         Status = $"Outside the docs folder: {path}";
         return true;
     }
 
-    /// <summary>A link in a doc: a doc in the folder opens here (a [[wikilink]] or a relative markdown link, as
-    /// DocLinks resolves it); a markdown doc outside the folder (another repo, elsewhere in the vault) opens in
-    /// the project whose docs hold it, else here; a web link, mail link or other file opens in its own app; one
-    /// that goes nowhere says why.</summary>
     public void OpenLink(string link)
     {
         switch (Core.Projects.DocLinks.Resolve(link, Selected?.Path, _all, Folder, _fileStore))
@@ -230,7 +211,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
                 Show(hit);
                 break;
             case Core.Projects.DocLink.Elsewhere(var full):
-                if (OpenElsewhere?.Invoke(full) == true) break; // another project's docs hold it: shown there
+                if (OpenElsewhere?.Invoke(full) == true) break;
                 Show(full);
                 break;
             case Core.Projects.DocLink.External(var target):
@@ -243,7 +224,6 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>A folder or a doc in the docs tree. A folder's children are made when it is first opened.</summary>
 public sealed partial class DocNode : ObservableObject
 {
     readonly DocsViewModel _docs;
@@ -258,7 +238,7 @@ public sealed partial class DocNode : ObservableObject
     public DocNode(DocsViewModel docs, string name, string path, bool isDir, int count)
     {
         _docs = docs; Name = name; Path = path; IsDir = isDir; Count = isDir ? count.ToString(CultureInfo.InvariantCulture) : "";
-        if (isDir) Children.Add(new DocNode(docs, "…", "", false, 0)); // a placeholder so it shows an arrow
+        if (isDir) Children.Add(new DocNode(docs, "…", "", false, 0));
     }
 
     partial void OnIsExpandedChanged(bool value)
@@ -271,7 +251,7 @@ public sealed partial class DocNode : ObservableObject
         foreach (var c in _docs.ChildrenOf(this)) Children.Add(c);
     }
 
-    public override string ToString() => Path; // what screen readers read for the row
+    public override string ToString() => Path;
 }
 
 public sealed class DocEntry(string path)
@@ -279,5 +259,5 @@ public sealed class DocEntry(string path)
     public string Path { get; } = path;
     public string Name { get; } = System.IO.Path.GetFileNameWithoutExtension(path);
     public string Where { get; } = System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') ?? "";
-    public override string ToString() => Path; // what screen readers (and UI Automation) read for the row
+    public override string ToString() => Path;
 }

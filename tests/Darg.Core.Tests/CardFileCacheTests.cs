@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0323: a board read opens only the card files that changed since the last read (<see cref="CardFileCache"/>),
-/// and the Moved stamp a read writes is known as its own (<see cref="MovedWatch.Wrote"/>), so it sets off no second pass.</summary>
 public sealed class CardFileCacheTests : IDisposable
 {
     readonly string _dir = Directory.CreateDirectory(Path.Combine(Directory.CreateTempSubdirectory("wb-cardcache-").FullName, "board")).FullName;
@@ -30,7 +28,7 @@ public sealed class CardFileCacheTests : IDisposable
     {
         var file = Path.Combine(_dir, "items", $"T-{n:0000} - {title}.md");
         File.WriteAllText(file, $"# T-{n:0000}: {title}\n\n- **Status:** {status}\n- **Priority:**\n- **Type:** Task\n- **Labels:**\n- **Created:** 2026-12-01\n- **Done:**\n\n## Description\n\nx\n");
-        File.SetLastWriteTimeUtc(file, at ?? DateTime.UtcNow.AddMinutes(-5)); // written a while ago: past the racy window
+        File.SetLastWriteTimeUtc(file, at ?? DateTime.UtcNow.AddMinutes(-5));
         return file;
     }
 
@@ -41,12 +39,11 @@ public sealed class CardFileCacheTests : IDisposable
     {
         for (var i = 1; i <= 6; i++) Make(i, $"card {i}");
         Assert.Equal(6, BoardStore.Load(DiskFileStore.Instance, _dir).AllCards.Count());
-        Assert.Equal(6, Opened().Count); // the first read opens each
+        Assert.Equal(6, Opened().Count);
 
         Assert.Equal(6, BoardStore.Load(DiskFileStore.Instance, _dir).AllCards.Count());
-        Assert.Empty(Opened()); // nothing changed: nothing opened
+        Assert.Empty(Opened());
 
-        // an agent moves card 3 (its Status line: a new size and write time)
         Make(3, "card 3", "Doing", DateTime.UtcNow.AddMinutes(-1));
         var board = BoardStore.Load(DiskFileStore.Instance, _dir);
         Assert.Equal(["T-0003 - card 3.md"], Opened());
@@ -57,7 +54,6 @@ public sealed class CardFileCacheTests : IDisposable
     [Fact]
     public void A_change_keeping_size_and_write_time_is_seen_while_the_file_is_fresh()
     {
-        // two writes in one timestamp tick, the same length: the read that came between can't be trusted (as git's racy check)
         var at = DateTime.UtcNow;
         var file = Make(1, "alpha", "To Do", at);
         Assert.Equal("alpha", Assert.Single(BoardStore.ReadCards(DiskFileStore.Instance, _dir)).Title);
@@ -76,7 +72,6 @@ public sealed class CardFileCacheTests : IDisposable
         Make(3, "three");
         Assert.Equal(["T-0001", "T-0003"], BoardStore.ReadCards(DiskFileStore.Instance, _dir).Select(c => c.Id).Order().ToArray());
         Opened();
-        // a file that isn't a card is remembered as none, so it isn't opened each read either
         File.WriteAllText(Path.Combine(_dir, "items", "notes.md"), "no heading here");
         File.SetLastWriteTimeUtc(Path.Combine(_dir, "items", "notes.md"), DateTime.UtcNow.AddMinutes(-5));
         Assert.Equal(2, BoardStore.ReadCards(DiskFileStore.Instance, _dir).Count);
@@ -109,11 +104,11 @@ public sealed class CardFileCacheTests : IDisposable
         var watch = new MovedWatch();
         Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
         Assert.False(watch.Wrote(file));
-        Make(1, "one", "Doing", DateTime.UtcNow.AddMinutes(-1)); // an agent moves it
+        Make(1, "one", "Doing", DateTime.UtcNow.AddMinutes(-1));
         Assert.Equal(["T-0001"], watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
-        Assert.True(watch.Wrote(file)); // the stamp: the watcher's event for it needs no pass
+        Assert.True(watch.Wrote(file));
         Assert.NotNull(Assert.Single(BoardStore.ReadCards(DiskFileStore.Instance, _dir)).Moved);
-        File.AppendAllText(file, "more\n"); // someone else writes after
+        File.AppendAllText(file, "more\n");
         Assert.False(watch.Wrote(file));
         Assert.False(watch.Wrote(Path.Combine(_dir, "items", "T-0002 - other.md")));
     }

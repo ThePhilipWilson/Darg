@@ -8,22 +8,16 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Remote;
 
-/// <summary>An HTML page an agent made to show something richer than text (a review, a picker, a
-/// comparison). Kept on this machine, never in anyone's cloud: one folder per agent under the project's
-/// data, <c>&lt;instance&gt;/projects/&lt;project&gt;/artifacts/&lt;agent&gt;/&lt;name&gt;.html</c>.</summary>
 public sealed record Artifact(string Project, string Agent, string Path, string Title, DateTime Modified)
 {
     public string File => System.IO.Path.GetFileName(Path);
 }
 
-/// <summary>Where artifacts live, and reading them back.</summary>
 public static class ArtifactStore
 {
-    /// <summary>A project's artifacts folder (one subfolder per agent).</summary>
     public static string Folder(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId, instanceFolder), "artifacts");
 
-    /// <summary>The folder one agent writes its artifacts into (made if missing, so it can be --add-dir'd).</summary>
     public static string AgentFolder(string projectId, string agentId, string instanceFolder, IFileStore files)
     {
         var dir = AgentPath(projectId, agentId, instanceFolder);
@@ -31,11 +25,9 @@ public static class ArtifactStore
         return dir;
     }
 
-    /// <summary>Where <see cref="AgentFolder"/> is, without making it (WOR-0279: making it can wait on a busy drive).</summary>
     public static string AgentPath(string projectId, string agentId, string instanceFolder) =>
         Path.Combine(Folder(projectId, instanceFolder), Safe(agentId));
 
-    /// <summary>Every artifact in a project, newest first.</summary>
     public static List<Artifact> List(string projectId, string instanceFolder, IFileStore files)
     {
         var root = Folder(projectId, instanceFolder);
@@ -48,7 +40,6 @@ public static class ArtifactStore
         return all.OrderByDescending(a => a.Modified).ToList();
     }
 
-    /// <summary>The artifact a file is, if it sits in an agent's artifacts folder.</summary>
     public static Artifact? Read(string projectId, string file, IFileStore files)
     {
         if (!files.Exists(file)) return null;
@@ -56,17 +47,13 @@ public static class ArtifactStore
         return new Artifact(projectId, agent, Path.GetFullPath(file), Title(file, files), files.LastWriteTime(file));
     }
 
-    /// <summary>The ending of an image review: rows of pictures that Darg shows as a picker of its own
-    /// (<see cref="ArtifactServer.ReviewPage"/>), so an agent doesn't write one each time.</summary>
     public const string ReviewSuffix = ".review.json";
 
-    /// <summary>An HTML page or an image review.</summary>
     public static bool IsArtifact(string file) => !MineCopy.Is(file) && (
         file.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".htm", StringComparison.OrdinalIgnoreCase) || IsReview(file));
 
     public static bool IsReview(string file) => file.EndsWith(ReviewSuffix, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The page's &lt;title&gt; (a review's "title"), else its file name made readable ("art-review" → "art review").</summary>
     public static string Title(string file, IFileStore files)
     {
         if (IsReview(file))
@@ -92,15 +79,12 @@ public static class ArtifactStore
         return Path.GetFileNameWithoutExtension(file).Replace('-', ' ').Replace('_', ' ');
     }
 
-    /// <summary>Whether a path is an artifact (an .html file inside a project's artifacts folder):
-    /// returns (project, agent) when it is.</summary>
     public static (string Project, string Agent)? Owner(string path, string instanceFolder, IFileStore files)
     {
         string full;
         try { full = Path.GetFullPath(path); } catch (Exception) { return null; }
         if (!IsArtifact(full)) return null;
         var instance = instanceFolder;
-        // a project with a repo keeps its artifacts in <repo>/.darg/artifacts/<agent>/<file>
         if (InstanceConfigOrNull(instance, files) is { } config)
             foreach (var p in config.Projects)
             {
@@ -113,7 +97,6 @@ public static class ArtifactStore
         var projects = Path.GetFullPath(Path.Combine(instance, "projects")) + Path.DirectorySeparatorChar;
         if (!full.StartsWith(projects, StringComparison.OrdinalIgnoreCase)) return null;
         var parts = full[projects.Length..].Split(Path.DirectorySeparatorChar);
-        // <project>/artifacts/<agent>/<file>
         return parts.Length == 4 && parts[1].Equals("artifacts", StringComparison.OrdinalIgnoreCase) ? (parts[0], parts[2]) : null;
     }
 
@@ -123,8 +106,6 @@ public static class ArtifactStore
         catch (Exception e) when (e is IOException or JsonException) { return null; }
     }
 
-    /// <summary>What an agent is told about artifacts (appended to its system prompt). Free of the characters
-    /// a shell might take as syntax (angle brackets, double quotes, ampersands, pipes): it goes on a command line.</summary>
     public static string Briefing(string folder) =>
         "Artifacts in Darg: to show the person something richer than text (a review page, a picker, a comparison, " +
         $"a table, a chart), write a self-contained HTML file into {folder}, one file per artifact, with a clear title element. " +
@@ -145,14 +126,8 @@ public static class ArtifactStore
     static string Safe(string s) => FileNames.Safe(s);
 }
 
-/// <summary>Something an artifact page sent back with darg.send().</summary>
 public sealed record ArtifactReply(string Project, string Agent, string File, string Text);
 
-/// <summary>Serves artifacts to the app's web view (and any browser on this machine) on localhost, with a
-/// small darg.send() bridge put into each page, and raises <see cref="Reply"/> when a page sends.
-/// Routes: /a/&lt;project&gt;/&lt;agent&gt;/&lt;file&gt; (the artifact, and files beside it),
-/// /file/&lt;absolute path&gt; (images only), POST /reply/&lt;token&gt;/&lt;project&gt;/&lt;agent&gt;/&lt;file&gt;.
-/// The token is only in pages this server hands out, so another site can't post into an agent.</summary>
 public sealed class ArtifactServer : IDisposable
 {
     public const int PreferredPort = 47817;
@@ -167,28 +142,16 @@ public sealed class ArtifactServer : IDisposable
 
     public int Port { get; }
     public string Root => $"http://localhost:{Port}/";
-    /// <summary>The Darg API's address, token included: POST to this plus /&lt;command&gt; runs one. Agents get it as DARG_API.</summary>
     public string ApiUrl => $"{Root}api/{_token}";
     public event Action<ArtifactReply>? Reply;
-    /// <summary>Set by the app: why a page's send can't go to its agent (AGE-0006: it runs on another machine), or null when it
-    /// can. A refused send answers 409 with the reason as text, so <c>darg.send()</c> resolves false.</summary>
     public Func<ArtifactReply, Task<string?>>? Refuse { get; set; }
-    /// <summary>Set by the app: the agents it runs, as JSON (GET /agents/&lt;token&gt;). Fettle reads it.</summary>
     public Func<Task<string>>? ListAgents { get; set; }
-    /// <summary>Set by the app: close these agents' sessions and say what happened (POST /agents/&lt;token&gt;/close,
-    /// the ids in the body). Fettle closes agents through it when Philip asks.</summary>
     public Func<IReadOnlyList<string>, Task<string>>? CloseAgents { get; set; }
-    /// <summary>The Darg API the app registers its commands in (GET /api/&lt;token&gt; lists them,
-    /// GET or POST /api/&lt;token&gt;/&lt;name&gt; runs one, its arguments as a JSON object in the body or the query string).</summary>
     public DargApi Api { get; } = new();
-    /// <summary>Set by the app: a project's plugin by its id (HOM-0001), for /p/ pages and their runs.</summary>
     public Func<string, string, PluginInfo?>? FindPlugin { get; set; }
-    /// <summary>Set by the app: the theme's colours by key, handed to plugin pages as <c>darg.theme</c> and <c>--darg-Key</c> CSS variables.</summary>
     public Func<IReadOnlyDictionary<string, string>>? Theme { get; set; }
-    /// <summary>The plugin commands pages have started. The app gives it the starter it runs them with; until then none can start.</summary>
     public PluginRunner Runs { get; set; } = new(new NoProcessStarter());
 
-    /// <summary>The address a project's plugin page is shown at.</summary>
     public string PluginUrl(string project, PluginInfo p) =>
         $"{Root}p/{Uri.EscapeDataString(project)}/{Uri.EscapeDataString(p.Id)}/{Esc(p.Page.Replace('\\', '/'))}";
 
@@ -199,8 +162,6 @@ public sealed class ArtifactServer : IDisposable
         _ = Task.Run(Loop);
     }
 
-    /// <summary>Start serving an instance's artifacts: on the usual port if it's free (so a page left open in
-    /// a browser still works after a restart), else on any free one.</summary>
     public static ArtifactServer Start(string instanceFolder, IFileStore files, int port = PreferredPort, IRemoteListening? listening = null, IHttpHosting? hosting = null)
     {
         hosting ??= NetworkDefaults.Hosting;
@@ -210,10 +171,8 @@ public sealed class ArtifactServer : IDisposable
         catch (HttpPortInUseException) { return new ArtifactServer(instance, FreePort(listening ?? NetworkDefaults.Listening), token, files, hosting); }
     }
 
-    /// <summary>The address a browser or the web view opens an artifact at.</summary>
     public string Url(Artifact a) => $"{Root}a/{Uri.EscapeDataString(a.Project)}/{Uri.EscapeDataString(a.Agent)}/{Uri.EscapeDataString(a.File)}";
 
-    /// <summary>The instance's reply token: kept in the instance folder so open pages keep working across restarts.</summary>
     static string Token(string instance, IFileStore files)
     {
         var file = Path.Combine(instance, "artifact-token");
@@ -254,7 +213,7 @@ public sealed class ArtifactServer : IDisposable
                 await TakeReply(ctx, parts[1], parts[2], parts[3], parts[4]);
             else if (parts.Length is 2 or 3 && parts[0] == "api")
             {
-                StallWatch.Shared.Count(parts.Length == 3 ? $"Api {parts[2]}" : "Api"); // for perf.log (WOR-0161)
+                StallWatch.Shared.Count(parts.Length == 3 ? $"Api {parts[2]}" : "Api");
                 await CallApi(ctx, parts[1], parts.Length == 3 ? parts[2] : null);
             }
             else if (parts.Length is 2 or 3 && parts[0] == "agents")
@@ -280,7 +239,6 @@ public sealed class ArtifactServer : IDisposable
     {
         var dir = Path.GetFullPath(Path.Combine(ArtifactStore.Folder(project, _instance), agent)) + Path.DirectorySeparatorChar;
         var file = Path.GetFullPath(Path.Combine(dir, rel));
-        // nothing outside that agent's folder, however the path is spelled
         if (!file.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !_files.Exists(file)) { res.StatusCode = 404; return; }
         res.Headers["Cache-Control"] = "no-store";
         var reply = $"/reply/{_token}/{Esc(project)}/{Esc(agent)}/{Esc(Path.GetRelativePath(dir, file).Replace('\\', '/'))}";
@@ -296,7 +254,6 @@ public sealed class ArtifactServer : IDisposable
 
     async Task ServeImage(IHttpResponseOut res, string path)
     {
-        // "/file/D:/x.png" arrives as "D:/x.png"; "/file/home/me/x.png" as "home/me/x.png" (put the root back)
         if (!OperatingSystem.IsWindows() && !path.StartsWith('/')) path = "/" + path;
         string full;
         try { full = Path.GetFullPath(path); } catch (Exception) { res.StatusCode = 404; return; }
@@ -306,7 +263,6 @@ public sealed class ArtifactServer : IDisposable
 
     bool Allowed(string token) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(token), Encoding.UTF8.GetBytes(_token));
 
-    /// <summary>The agents: listed (GET), or the ids in the body closed (POST .../close). Needs the token.</summary>
     async Task Agents(IHttpContextIn ctx, string token, string? action)
     {
         var res = ctx.Response;
@@ -328,7 +284,6 @@ public sealed class ArtifactServer : IDisposable
         else res.StatusCode = 404;
     }
 
-    /// <summary>An API call: the command list (no name), or a command run with the body's JSON and the query string.</summary>
     async Task CallApi(IHttpContextIn ctx, string token, string? name)
     {
         var res = ctx.Response;
@@ -349,7 +304,6 @@ public sealed class ArtifactServer : IDisposable
         await Write(res, Encoding.UTF8.GetBytes(text), t.StartsWith('[') || t.StartsWith('{') ? "application/json" : "text/plain; charset=utf-8");
     }
 
-    /// <summary>Agent ids out of a body however it's written: spaces, commas, lines or a JSON array.</summary>
     public static IReadOnlyList<string> Ids(string body) =>
         Regex.Matches(body, "[A-Za-z0-9_-]+").Select(m => m.Value).Distinct().ToList();
 
@@ -373,7 +327,6 @@ public sealed class ArtifactServer : IDisposable
         ctx.Response.StatusCode = 204;
     }
 
-    /// <summary>A file of a plugin's folder (nothing outside it); its HTML pages get the plugin bridge.</summary>
     async Task ServePlugin(IHttpResponseOut res, string project, string plugin, string rel)
     {
         if (FindPlugin?.Invoke(project, plugin) is not { } p) { res.StatusCode = 404; return; }
@@ -386,7 +339,6 @@ public sealed class ArtifactServer : IDisposable
         else await Write(res, _files.ReadAllBytes(file), ContentType(file));
     }
 
-    /// <summary>Start a plugin's command with the body's JSON array as its arguments: answers {"job": id}.</summary>
     async Task RunPlugin(IHttpContextIn ctx, string token, string project, string plugin)
     {
         var res = ctx.Response;
@@ -402,7 +354,6 @@ public sealed class ArtifactServer : IDisposable
         catch (InvalidOperationException e) { await Json(res, 400, new JsonObject { ["error"] = e.Message }); }
     }
 
-    /// <summary>A run's output from line ?from=n on: {"lines", "next", "done", "exit", "errors"}.</summary>
     async Task ReadJob(IHttpContextIn ctx, string token, string id)
     {
         var res = ctx.Response;
@@ -421,14 +372,11 @@ public sealed class ArtifactServer : IDisposable
         await Write(res, Encoding.UTF8.GetBytes(o.ToJsonString()), "application/json");
     }
 
-    /// <summary>A plugin page with its bridge put in: <c>darg.run(args, onLine)</c> runs the plugin's command and resolves
-    /// with {exit, lines, output, errors, stopped} once it ends (its <c>stop()</c> ends it sooner); <c>darg.theme</c> holds the
-    /// theme's colours, also set as <c>--darg-Key</c> CSS variables on the page.</summary>
     public string WithPluginBridge(string html, string project, string plugin)
     {
         var theme = new JsonObject();
         foreach (var (k, v) in Theme?.Invoke() ?? new Dictionary<string, string>()) theme[k] = v;
-        string S(string s) => JsonSerializer.Serialize(s); // escapes < > &, so nothing can end the script element
+        string S(string s) => JsonSerializer.Serialize(s);
         var script = "<script>(function(){var T=" + S(_token) + ",P=" + S(Uri.EscapeDataString(project)) + ",G=" + S(Uri.EscapeDataString(plugin)) +
             ",theme=" + JsonSerializer.Serialize(theme.ToJsonString()) + ";theme=JSON.parse(theme);" +
             "var r=document.documentElement;for(var k in theme)r.style.setProperty('--darg-'+k,theme[k]);" +
@@ -446,7 +394,6 @@ public sealed class ArtifactServer : IDisposable
         return head.Success ? html.Insert(head.Index + head.Length, script) : script + html;
     }
 
-    /// <summary>The page with the bridge put in: inside &lt;head&gt; if it has one, else first.</summary>
     public static string WithBridge(string html, string replyPath)
     {
         var script = "<script>window.darg=window.workbench={send:function(d){return fetch(" + Js(replyPath) +
@@ -464,8 +411,6 @@ public sealed class ArtifactServer : IDisposable
         return reader.ReadToEnd();
     });
 
-    /// <summary>The picker page for an image review's JSON. JSON that doesn't read still gives a page saying why,
-    /// so the person sees the fault rather than a blank.</summary>
     public static string ReviewPage(string json, string title)
     {
         string data = "null", error = "null";
@@ -476,7 +421,6 @@ public sealed class ArtifactServer : IDisposable
             else error = JsonSerializer.Serialize("This review has no rows: it needs an object with a rows list.");
         }
         catch (JsonException e) { error = JsonSerializer.Serialize("This review's JSON doesn't read: " + e.Message); }
-        // the default encoder writes < > & as \u escapes, so nothing in the data can end the script element
         return ReviewTemplate.Value.Replace("__TITLE__", WebUtility.HtmlEncode(title)).Replace("__DATA__", data).Replace("__ERROR__", error);
     }
 

@@ -3,9 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>tools/rename-folder.ps1 (WOR-0196) on a throwaway repo: the folder moves, its worktrees inside and beside
-/// it still work, and the instance, Claude Code's per-folder data, ~/.claude.json and the install's source.txt follow,
-/// while a sibling folder whose name starts the same (Workbench-wor-1) is left alone.</summary>
 public sealed class RenameFolderTests : IDisposable
 {
     readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "darg-rename-" + Guid.NewGuid().ToString("N")[..8])).FullName;
@@ -32,8 +29,7 @@ public sealed class RenameFolderTests : IDisposable
             $"{{\"projects\":[{{\"repos\":[\"{fwd}\"],\"boards\":\"{fwd}/.darg/tasks\",\"other\":\"{sibling.Replace('\\', '/')}\"}}]}}");
         Directory.CreateDirectory(Path.Combine(inst, "agents", "p"));
         File.WriteAllText(Path.Combine(inst, "agents", "p", "a.json"), $"{{\"cwd\":\"{from.Replace("\\", "\\\\")}\\\\.claude\\\\worktrees\\\\wt1\"}}");
-        File.WriteAllText(Path.Combine(inst, "agents", "p", "b.json"), "{\"cwd\":\"{repo:Workbench}/.claude/worktrees/wt1\"}"); // AGE-0001's tokens
-        // AGE-0003: saved agents and chats in the repo's own .darg
+        File.WriteAllText(Path.Combine(inst, "agents", "p", "b.json"), "{\"cwd\":\"{repo:Workbench}/.claude/worktrees/wt1\"}");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(from, ".darg", "agents", "c")).FullName, "agent.json"), "{\"cwd\":\"{repo:Workbench}/src\"}");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(from, ".darg", "chats", "d")).FullName, "chat.json"), "{\"args\":[\"{repo:Workbench}\"]}");
 
@@ -47,7 +43,6 @@ public sealed class RenameFolderTests : IDisposable
         File.WriteAllText(Path.Combine(install, "source.txt"), from);
         var noShortcuts = Directory.CreateDirectory(Path.Combine(_dir, "shortcuts")).FullName;
 
-        // run from the copy inside the folder it moves, as Philip will
         var (code, output) = Run(Path.Combine(from, "tools", "rename-folder.ps1"), "-Apply", "-SkipProcessCheck",
             "-InstanceHome", inst, "-ClaudeHome", claude, "-ClaudeJson", claudeJson, "-Install", install, "-ShortcutDirs", noShortcuts);
         Assert.True(code == 0, output);
@@ -61,7 +56,7 @@ public sealed class RenameFolderTests : IDisposable
         var json = File.ReadAllText(Path.Combine(inst, "instance.json"));
         Assert.Contains($"\"{to.Replace('\\', '/')}\"", json);
         Assert.Contains($"\"{to.Replace('\\', '/')}/.darg/tasks\"", json);
-        Assert.Contains(sibling.Replace('\\', '/'), json); // the sibling isn't the folder
+        Assert.Contains(sibling.Replace('\\', '/'), json);
         Assert.Contains(to.Replace("\\", "\\\\") + "\\\\.claude", File.ReadAllText(Path.Combine(inst, "agents", "p", "a.json")));
         Assert.Contains("{repo:Darg}/.claude/worktrees/wt1", File.ReadAllText(Path.Combine(inst, "agents", "p", "b.json")));
         Assert.True(File.Exists(Path.Combine(inst, "instance.json.pre-rename")));
@@ -77,7 +72,7 @@ public sealed class RenameFolderTests : IDisposable
 
         var (again, second) = Run(Path.Combine(to, "tools", "rename-folder.ps1"), "-From", from, "-To", to, "-Apply", "-SkipProcessCheck",
             "-InstanceHome", inst, "-ClaudeHome", claude, "-ClaudeJson", claudeJson, "-Install", install, "-ShortcutDirs", noShortcuts);
-        Assert.True(again == 0, second); // a second run finds it all done
+        Assert.True(again == 0, second);
         Assert.Contains("already", second);
     }
 
@@ -106,7 +101,7 @@ public sealed class RenameFolderTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); // git's read-only objects
+        foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
         try { Directory.Delete(_dir, recursive: true); } catch (Exception) { }
     }
 }

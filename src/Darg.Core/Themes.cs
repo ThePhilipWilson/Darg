@@ -3,23 +3,13 @@ using System.Text.Json.Serialization;
 
 namespace Darg.Core.Platform;
 
-/// <summary>A look for the whole app: every colour the views name by key (<c>Bg</c>, <c>Accent</c>,
-/// <c>Panel</c>…), whether Fluent's own controls draw light or dark beneath it, and the glyph beside
-/// the name in the header.</summary>
 public sealed record Theme(string Id, string Name, string Blurb, bool IsLight, string Mark, IReadOnlyDictionary<string, string> Colours)
 {
-    /// <summary>The accent Fluent's own controls use (checkboxes, focus rings, selection, the picked rail
-    /// button); null keeps the system accent. Only the accent: Fluent's other colours are fixed once its
-    /// light or dark brushes are first drawn, so they couldn't follow a switch.</summary>
     public string? FluentAccent { get; init; }
 }
 
-/// <summary>The themes Settings offers. Each names a colour for every key in <see cref="Keys"/>; the app
-/// puts them in its resources as brushes, and views take them with DynamicResource so a switch shows at
-/// once.</summary>
 public static class Themes
 {
-    /// <summary>What each key is for, so a new theme knows what it is colouring.</summary>
     public static readonly IReadOnlyDictionary<string, string> Keys = new Dictionary<string, string>
     {
         ["Bg"] = "the window behind everything",
@@ -114,44 +104,29 @@ public static class Themes
 
     public static readonly IReadOnlyList<Theme> All = [Dark, Light, Girlypop];
 
-    /// <summary>The theme with this id (ignoring case), else Dark.</summary>
     public static Theme Get(string? id) => All.FirstOrDefault(t => string.Equals(t.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? Dark;
 
-    /// <summary>The theme with this id or name, or null: for the API, where a typo should say so rather than go dark.</summary>
     public static Theme? Find(string? idOrName) => All.FirstOrDefault(t =>
         string.Equals(t.Id, idOrName?.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(t.Name, idOrName?.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>The app's own settings for an instance (the theme so far), in <c>settings.json</c> in the
-/// instance's <c>synced/</c> folder (<see cref="SyncedFolder"/>), not instance.json: kept apart from that file, which people and Fettle edit, as <see cref="LastProject"/> is.</summary>
 public sealed class AppSettings
 {
     [JsonPropertyName("theme")] public string Theme { get; set; } = Darg.Core.Platform.Themes.Dark.Id;
-    /// <summary>The header's Optimise tokens toggle (<see cref="TokenSaver"/>).</summary>
     [JsonPropertyName("optimiseTokens")] public bool OptimiseTokens { get; set; }
 
-    /// <summary>Minutes an agent may sit idle before Darg closes its claude process and its MCP servers (it stays listed and
-    /// resumes on the next message, WOR-0209). 0 never closes one.</summary>
     [JsonPropertyName("idleCloseMinutes")] public int IdleCloseMinutes { get; set; } = IdleClose.DefaultMinutes;
 
-    /// <summary>Minutes between the live copy's looks at rebuilding the installed copy (WOR-0260, <see cref="InstalledRebuild"/>).
-    /// 0 never rebuilds it.</summary>
     [JsonPropertyName("installedRebuildMinutes")] public int InstalledRebuildMinutes { get; set; } = InstalledRebuild.DefaultMinutes;
 
-    /// <summary>The commit charge in percent above which a new agent waits to start (WOR-0294, <see cref="MemoryCharge"/>).
-    /// 0 never holds one.</summary>
     [JsonPropertyName("memoryHoldPercent")] public int MemoryHoldPercent { get; set; } = MemoryCharge.DefaultPercent;
 
-    /// <summary>The most agents at work at once across every project of the instance (WOR-0332, <see cref="AgentCap.InstanceMax"/>).
-    /// 0 is no limit.</summary>
     [JsonPropertyName("maxAgentsAtWork")] public int MaxAgentsAtWork { get; set; } = AgentCap.InstanceDefault;
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    /// <summary>In the instance's <see cref="SyncedFolder"/> (PER-0001), so it travels with the person.</summary>
     public static string FilePath(string instanceFolder) => SyncedFolder.File("settings.json", instanceFolder);
 
-    /// <summary>The saved settings, or the defaults when there are none or the file can't be read.</summary>
     public static AppSettings Load(string instanceFolder)
     {
         try
@@ -162,7 +137,6 @@ public sealed class AppSettings
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
-    /// <summary>Saves; null when it worked, else why not.</summary>
     public string? Save(string instanceFolder)
     {
         try

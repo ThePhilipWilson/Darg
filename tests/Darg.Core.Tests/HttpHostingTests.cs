@@ -9,7 +9,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="IHttpHosting"/> with no listener: <see cref="Send"/> is a browser's request (WOR-0497).</summary>
 public sealed class FakeHttpHosting : IHttpHosting
 {
     readonly Dictionary<string, Host> _hosts = [];
@@ -32,7 +31,6 @@ public sealed class FakeHttpHosting : IHttpHosting
         public string Text => Encoding.UTF8.GetString(Body);
     }
 
-    /// <summary>Sends a request to the server on <paramref name="prefix"/> and waits for its answer.</summary>
     public async Task<Answer> Send(string prefix, string method, string path, string body = "", string query = "")
     {
         var ctx = new Context(method, new Uri(prefix.TrimEnd('/') + path + (query.Length > 0 ? "?" + query : "")), body);
@@ -93,11 +91,9 @@ static class AnswerExt
     }
 }
 
-/// <summary>The cases every <see cref="IHttpHosting"/> keeps, against HttpListener and the fake.</summary>
 public abstract class HttpHostingContract
 {
     protected abstract IHttpHosting Make();
-    /// <summary>The prefix for a port nobody uses yet.</summary>
     protected static string FreePrefix()
     {
         var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -159,7 +155,6 @@ public sealed class FakeHttpHostingContract : HttpHostingContract
     }
 }
 
-/// <summary>ArtifactServer's routing and file serving with no listener and no disk.</summary>
 public sealed class ArtifactServerSeamTests
 {
     const string Instance = "C:\\inst";
@@ -184,7 +179,7 @@ public sealed class ArtifactServerSeamTests
         var a = await net.Send(root, "GET", "/a/proj/agent1/page.html");
         Assert.Equal(200, a.Status);
         Assert.Contains("hello", a.Text);
-        Assert.Contains("darg", a.Text); // the bridge put into the page
+        Assert.Contains("darg", a.Text);
         Assert.Equal("no-store", a.Headers["Cache-Control"]);
     }
 

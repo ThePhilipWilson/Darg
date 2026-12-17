@@ -4,9 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>DAR-0008: a planner's pull with rebase in the main checkout once cost 210 cards, and git still writes over a
-/// <c>.darg</c> worktree's files (<c>DargCheckoutTests</c>). So every agent is told the two lines: <c>.darg</c> is Darg's,
-/// and no pull, rebase, stash or branch switch in the main checkout, stopping when a push is refused.</summary>
 public class GitSafetyBriefingTests
 {
     static void Carries(string text)

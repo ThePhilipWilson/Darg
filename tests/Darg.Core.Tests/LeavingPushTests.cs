@@ -3,14 +3,11 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>LEA-0002: the leaving check's push step, on real throwaway repos cloned from a bare remote.</summary>
 public sealed class LeavingPushTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-leaving-push-").FullName;
     readonly string _remote, _pc;
 
-    /// <summary>WOR-0414: the wait for each push in tests that aren't about the wait. The product's 15 s (PushWait) is
-    /// a remote's time to answer; under a loaded suite a push to a local bare repo took past it and read as offline.</summary>
     static readonly TimeSpan Patient = TimeSpan.FromMinutes(2);
 
     public LeavingPushTests()
@@ -21,7 +18,7 @@ public sealed class LeavingPushTests : IDisposable
         Git(_dir, "clone", "-q", _remote, _pc);
         Commit(_pc, "a.txt");
         Git(_pc, "push", "-q", "origin", "main");
-        File.AppendAllText(Path.Combine(_pc, ".git", "info", "exclude"), "\n.claude/worktrees/\n"); // as card agents are told to
+        File.AppendAllText(Path.Combine(_pc, ".git", "info", "exclude"), "\n.claude/worktrees/\n");
     }
 
     void Commit(string repo, string file)
@@ -30,7 +27,6 @@ public sealed class LeavingPushTests : IDisposable
         Git(repo, "add", "."); Git(repo, "commit", "-q", "-m", file);
     }
 
-    /// <summary>A card branch with one commit, made in a worktree as a card agent makes it (no upstream).</summary>
     void CardBranch(string branch)
     {
         var tree = Path.Combine(_pc, ".claude", "worktrees", branch);
@@ -88,13 +84,13 @@ public sealed class LeavingPushTests : IDisposable
         Commit(mac, "from-the-mac.txt");
         Git(mac, "push", "-q", "origin", "main");
         var theirs = RemoteHas("main");
-        Commit(_pc, "b.txt"); // the PC hasn't fetched: it doesn't know it is behind
+        Commit(_pc, "b.txt");
 
         var result = LeavingCheck.Push(State(CommitRule.Push), account: null, Darg.Core.Git.Adapters.HubClis.Real, Patient);
 
         Assert.Empty(result.Pushed);
-        Assert.Equal(theirs, RemoteHas("main")); // never forced over
-        var f = Assert.Single(result.Findings); // stands in for the unpushed line
+        Assert.Equal(theirs, RemoteHas("main"));
+        var f = Assert.Single(result.Findings);
         Assert.Equal(LeavingKind.Behind, f.Kind);
         Assert.Equal("main", f.Branch);
         Assert.False(f.FixableByPush);
@@ -104,8 +100,6 @@ public sealed class LeavingPushTests : IDisposable
     [Fact]
     public void A_remote_that_does_not_answer_in_time_is_offline()
     {
-        // the remote's hook holds the push past the wait, then lets it through: a push that isn't ended lands on the remote
-        // (its msys sleep outlives the kill, so keep it short)
         var hook = Path.Combine(_remote, "hooks", "pre-receive");
         File.WriteAllText(hook, "#!/bin/sh\nsleep 15\n");
         CardBranch("lea-0002");
@@ -113,9 +107,6 @@ public sealed class LeavingPushTests : IDisposable
         var before = RemoteHas("main");
         var state = State(CommitRule.Push, "lea-0002");
 
-        // WOR-0371: no bound on the whole call's time. Under a loaded suite (commit at 87%) every git start takes seconds,
-        // and the dozen around the push (and, timed before, reading the state) took 28.9 s with the push itself ended at
-        // its wait. What's meant is checked instead: one push, ended, and none to the remote that didn't answer.
         GitRunner.Started = [];
         GitRunner.Processes = [];
         LeavingPushResult result;
@@ -128,13 +119,13 @@ public sealed class LeavingPushTests : IDisposable
         }
         finally { GitRunner.Started = null; GitRunner.Processes = null; }
 
-        Assert.Single(started, a => a.Contains("push")); // the card branch isn't tried once origin is offline
+        Assert.Single(started, a => a.Contains("push"));
         var push = Assert.Single(processes, p => p.Args.Contains("push"));
         Assert.True(Ended(push.Pid, push.Start, TimeSpan.FromSeconds(10)), "the push that didn't answer is still running");
         Assert.Empty(result.Pushed);
         Assert.Equal([LeavingKind.Offline, LeavingKind.Offline], result.Findings.Select(f => f.Kind));
         Assert.Equal(["main", "lea-0002"], result.Findings.Select(f => f.Branch));
-        Assert.All(result.Findings, f => Assert.True(f.FixableByPush)); // pushing again later may work
+        Assert.All(result.Findings, f => Assert.True(f.FixableByPush));
         Assert.Equal("Site: offline: origin/main didn't answer in 2 seconds, so main's 1 commit is still only here.", result.Findings[0].Sentence);
         Assert.Equal(before, RemoteHas("main"));
         Assert.Equal("Site: offline: origin/lea-0002 had already failed to answer, so lea-0002's 1 commit is still only here.", result.Findings[1].Sentence);
@@ -226,8 +217,6 @@ public sealed class LeavingPushTests : IDisposable
         return o;
     }
 
-    /// <summary>Process <paramref name="pid"/>, started at <paramref name="start"/>, has ended within <paramref name="within"/>
-    /// (a kill takes a moment to land). Another process given the id since doesn't count as it.</summary>
     static bool Ended(int pid, DateTime start, TimeSpan within)
     {
         var clock = Stopwatch.StartNew();
@@ -238,7 +227,7 @@ public sealed class LeavingPushTests : IDisposable
                 using var p = Process.GetProcessById(pid);
                 if (p.HasExited || p.StartTime != start) return true;
             }
-            catch (ArgumentException) { return true; } // no such process now
+            catch (ArgumentException) { return true; }
             catch (InvalidOperationException) { return true; }
             if (clock.Elapsed > within) return false;
             Thread.Sleep(100);

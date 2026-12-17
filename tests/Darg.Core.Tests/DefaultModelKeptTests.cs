@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0318: a new agent's constructor named its default model by reading up to three settings files on the UI
-/// thread. Now a folder's first ask reads; later asks answer from what was kept and read again in the background.</summary>
 public class DefaultModelKeptTests
 {
     [Fact]
@@ -15,10 +13,10 @@ public class DefaultModelKeptTests
         try
         {
             File.WriteAllText(settings, """{ "model": "opus" }""");
-            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment())); // the first ask reads there and then
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment()));
 
             File.WriteAllText(settings, """{ "model": "sonnet" }""");
-            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment())); // answered from what was kept, read again behind it
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment()));
 
             var deadline = DateTime.UtcNow.AddSeconds(10);
             string? now = "opus";
@@ -32,8 +30,6 @@ public class DefaultModelKeptTests
         finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
     }
 
-    /// <summary>WOR-0342: the UI thread asks with TryDefaultModelKept, which never reads: a folder with nothing kept says so
-    /// (the caller reads it on the pool), and once kept it answers.</summary>
     [Fact]
     public void Try_reads_nothing_for_a_folder_with_nothing_kept_and_answers_once_it_is_kept()
     {
@@ -45,9 +41,9 @@ public class DefaultModelKeptTests
             File.WriteAllText(settings, """{ "model": "opus" }""");
             Assert.False(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out var none));
             Assert.Null(none);
-            Assert.False(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out _)); // asking didn't read it either
+            Assert.False(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out _));
 
-            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment())); // the pool's read
+            Assert.Equal("opus", AgentChoices.DefaultModelKept(cwd, new FakeEnvironment()));
             Assert.True(AgentChoices.TryDefaultModelKept(cwd, new FakeEnvironment(), out var kept));
             Assert.Equal("opus", kept);
         }

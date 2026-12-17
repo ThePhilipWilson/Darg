@@ -4,9 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0439: the worktree sweep removed <c>qa/wor0347</c> while WOR-0347's Full sweep QA stage was live and a test
-/// run was waiting in it. A live flow-stage agent on a card keeps that card's worktrees through a sweep and a card
-/// clean-up, and a worktree a program is working in is held, not removed.</summary>
 public class LiveQaWorktreeTests
 {
     static string MakeQaTree(DargApp app, string card)
@@ -48,7 +45,6 @@ public class LiveQaWorktreeTests
         await app.Start();
         var tree = MakeQaTree(app, card.Id);
         var asked = 0;
-        // free when the sweep began, an agent on it by the time it reaches the worktree
         var swept = AgentWorktrees.Sweep(app.Repo, _ => asked++ > 0, TimeSpan.Zero);
         Assert.True(Directory.Exists(tree), "a worktree whose card was taken up meanwhile was removed");
         Assert.Empty(swept.Removed);

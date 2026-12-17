@@ -6,14 +6,11 @@ using Darg.Core;
 
 namespace Darg.Mobile.ViewModels;
 
-/// <summary>The API calls the Needs you screen makes (AND-0010), over <see cref="DargClient.Call"/>.</summary>
 public static class NeedsYouCalls
 {
-    /// <summary>Everything waiting on Philip, every project's: asks first, then decisions.</summary>
     public static async Task<IReadOnlyList<NeedsYouItem>> NeedsYou(this DargClient client, CancellationToken ct = default) =>
         NeedsYouItem.List(await client.Call("needs-you", null, ct));
 
-    /// <summary>Answers an agent's question: question text to the label picked.</summary>
     public static Task<JsonNode?> AnswerQuestion(this DargClient client, string agent, int at, IReadOnlyDictionary<string, string> answers, CancellationToken ct = default)
     {
         var o = new JsonObject();
@@ -21,19 +18,13 @@ public static class NeedsYouCalls
         return client.Call("answer", new JsonObject { ["id"] = agent, ["at"] = at, ["answers"] = o }, ct);
     }
 
-    /// <summary>Allows or denies the tool an agent asks to use.</summary>
     public static Task<JsonNode?> AnswerPermission(this DargClient client, string agent, int at, bool allow, CancellationToken ct = default) =>
         client.Call("answer", new { id = agent, at, allow }, ct);
 
-    /// <summary>Answers a card's decision with an option's label (its action runs on the PC), with notes if any.</summary>
     public static Task<JsonNode?> Decide(this DargClient client, string project, string card, string answer, string notes = "", CancellationToken ct = default) =>
         client.Call("decide", new { project, card, answer, notes }, ct);
 }
 
-/// <summary>The phone's first screen (AND-0010, docs/design/android.md): every agent question and permission ask and every
-/// card in For Human Attention with its decision, across projects, each answered with a tap. It reads the desktop's
-/// <c>needs-you</c> when shown and every few seconds while it stays on screen (the view runs <see cref="Poll"/>);
-/// a row answered goes from the list at once, and the next read confirms it.</summary>
 public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyList<ProjectInfo>? projects = null) : PageViewModel
 {
     public override string Title => "Needs you";
@@ -45,14 +36,12 @@ public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyLis
     [ObservableProperty] bool _busy;
     [ObservableProperty] bool _empty;
 
-    /// <summary>Keys answered from here whose rows stay hidden until a read no longer lists them (the PC may take a moment).</summary>
     readonly HashSet<string> _answered = [];
 
     internal DargClient? Client => shell.Client;
 
     public string Where => shell.Client?.Connection.Address ?? "";
 
-    /// <summary>Puts a fresh read in place: rows still waiting keep their state (a pick half made, notes typed), new ones join, gone ones go.</summary>
     internal void Fill(IReadOnlyList<NeedsYouItem> items)
     {
         _answered.IntersectWith(items.Select(x => x.Key));
@@ -88,7 +77,6 @@ public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyLis
         finally { Busy = false; }
     }
 
-    /// <summary>The view's re-read while on screen (a failure keeps the rows and says why above them, as Refresh does).</summary>
     public Task Poll() => Refresh();
 
     [RelayCommand]
@@ -96,12 +84,10 @@ public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyLis
     {
         var page = new ProjectsViewModel(shell);
         shell.Show(page);
-        // the list fetched on connecting shows at once; after that each visit reads it fresh
         if (projects is not null) { page.Fill(projects); projects = null; }
         else _ = page.Refresh();
     }
 
-    /// <summary>A row was answered on the PC's side: it leaves the list now, not at the next read.</summary>
     internal void Answered(NeedViewModel row)
     {
         _answered.Add(row.Key);
@@ -110,9 +96,6 @@ public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyLis
     }
 }
 
-/// <summary>One thing waiting: an agent's question (options to tap, one per question; several questions or a multi-select
-/// one send with Send), a permission ask (Allow or Deny), or a card's decision (its options, recommended first, with
-/// optional notes that go with the pick).</summary>
 public sealed partial class NeedViewModel : ObservableObject
 {
     readonly NeedsYouViewModel _owner;
@@ -125,7 +108,6 @@ public sealed partial class NeedViewModel : ObservableObject
     public bool IsPermission => Item.Kind == NeedKind.Permission;
     public bool IsDecision => Item.Kind == NeedKind.Decision;
 
-    /// <summary>The line above it: what kind of thing, which project, which card or agent.</summary>
     public string Kicker => Item.Kind switch
     {
         NeedKind.Decision => $"Decision · {Item.ProjectName} · {Item.Card}",
@@ -133,18 +115,15 @@ public sealed partial class NeedViewModel : ObservableObject
         _ => $"Question · {Item.ProjectName} · {Item.AgentName}",
     };
 
-    /// <summary>What it's about: a decision's card title, an ask's card (when its agent is on one).</summary>
     public string About => Item.Kind == NeedKind.Decision ? Item.CardTitle ?? ""
         : Item.Card is { } c ? $"{c}{(Item.CardTitle is { Length: > 0 } t ? ": " + t : "")}" : "";
 
     public bool HasAbout => About.Length > 0;
     public bool HasDetail => Item.Detail.Length > 0;
 
-    /// <summary>A permission's tool and what it would run; a decision's context; nothing for a question (its questions say it).</summary>
     public string Heading => Item.Kind == NeedKind.Question ? "" : Item.Title;
     public bool HasHeading => Heading.Length > 0;
 
-    /// <summary>Several questions, or a multi-select one: picks are made first, then Send sends them together.</summary>
     public bool NeedsSend => IsQuestion && (Questions.Count > 1 || Questions.Any(q => q.MultiSelect));
 
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SendCommand))] bool _sending;
@@ -155,7 +134,6 @@ public sealed partial class NeedViewModel : ObservableObject
     {
         _owner = owner;
         Item = item;
-        // a decision's question is the heading already: its options alone
         Questions = item.Questions.Select(q => new NeedQuestionViewModel(this, q, item.Kind == NeedKind.Decision)).ToList();
     }
 
@@ -193,13 +171,12 @@ public sealed partial class NeedViewModel : ObservableObject
         catch (DargClientException e)
         {
             Error = e.Message;
-            foreach (var q in Questions) q.Clear(); // nothing went: the options can be tapped again
+            foreach (var q in Questions) q.Clear();
         }
         finally { Sending = false; }
     }
 }
 
-/// <summary>One question of a row, its options as buttons. A plain question takes one tap; a multi-select one toggles.</summary>
 public sealed partial class NeedQuestionViewModel : ObservableObject
 {
     readonly NeedViewModel _row;
@@ -208,7 +185,6 @@ public sealed partial class NeedQuestionViewModel : ObservableObject
     public bool MultiSelect => Question.MultiSelect;
     public IReadOnlyList<NeedChoiceViewModel> Options { get; }
 
-    /// <summary>The question's own words, shown above its options (left out for a decision, whose heading says it).</summary>
     public string Text { get; }
     public bool HasText => Text.Length > 0;
     public string Header => Question.Header;
@@ -216,7 +192,6 @@ public sealed partial class NeedQuestionViewModel : ObservableObject
 
     [ObservableProperty] string? _chosen;
 
-    /// <summary>What goes back for it: the label tapped, or the multi-select picks joined with ", " as the desktop does.</summary>
     public string Answer => MultiSelect ? string.Join(", ", Options.Where(o => o.On).Select(o => o.Option.Label)) : Chosen ?? "";
 
     public NeedQuestionViewModel(NeedViewModel row, NeedQuestion question, bool isDecision)
@@ -240,13 +215,12 @@ public sealed partial class NeedQuestionViewModel : ObservableObject
 
     internal void Clear()
     {
-        if (MultiSelect) return; // toggles stay as picked, to send again
+        if (MultiSelect) return;
         foreach (var o in Options) o.On = false;
         Chosen = null;
     }
 }
 
-/// <summary>An option's button: its label, what it means, recommended or not, and (a decision's) what picking it does.</summary>
 public sealed partial class NeedChoiceViewModel(NeedQuestionViewModel question, NeedOption option) : ObservableObject
 {
     public NeedOption Option { get; } = option;
@@ -255,7 +229,6 @@ public sealed partial class NeedChoiceViewModel(NeedQuestionViewModel question, 
     public bool HasDescription => Description.Length > 0;
     public bool Recommended => Option.Recommended;
 
-    /// <summary>A decision option's effect in a few words ("→ done"), as the card panel's corner says it.</summary>
     public string ActionText => Option.Action switch
     {
         "done" => "→ done", "back" => "→ send back", "stay" => "→ stays", "agent" => "→ to the agent", _ => "",

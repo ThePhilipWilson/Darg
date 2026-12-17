@@ -6,18 +6,12 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Projects;
 
-/// <summary>A project's plugin (HOM-0001): a folder another repo owns, holding a <c>plugin.json</c> and a web page,
-/// that Darg shows as a section on the project's rail. The page talks to the plugin's own command through
-/// <c>darg.run(args)</c>, so the plugin can be any language and changes without Darg being rebuilt.</summary>
-/// <param name="Id">Its name in addresses: the folder's name, made safe.</param>
-/// <param name="Command">The program the page runs (relative to the folder, or on PATH), with any leading arguments; null for a page alone.</param>
 public sealed record PluginInfo(string Folder, string Id, string Name, string Icon, string Tip, string Page, IReadOnlyList<string>? Command);
 
 public static class PluginStore
 {
     public const string FileName = "plugin.json";
 
-    /// <summary>A plugin folder's settings, or why it can't be read.</summary>
     public static PluginInfo Load(string folder)
     {
         var full = Path.GetFullPath(folder);
@@ -35,7 +29,6 @@ public static class PluginStore
         return new PluginInfo(full, IdOf(full), name, Str("icon") is { Length: > 0 } i ? i : "◆", Str("tip") ?? name, page, command);
     }
 
-    /// <summary>A project's plugins, in the order its <c>plugins</c> lists them, and the folders that couldn't be read with why.</summary>
     public static (List<PluginInfo> Plugins, List<string> Problems) For(ProjectConfig project)
     {
         var list = new List<PluginInfo>();
@@ -60,7 +53,6 @@ public static class PluginStore
         return sb.Length > 0 ? sb.ToString() : "plugin";
     }
 
-    /// <summary>A command line cut into words, "double quotes" keeping spaces.</summary>
     public static List<string> Words(string line)
     {
         var words = new List<string>();
@@ -77,7 +69,6 @@ public static class PluginStore
     }
 }
 
-/// <summary>One run of a plugin's command: its output lines as they come, and how it ended.</summary>
 public sealed class PluginJob
 {
     readonly List<string> _lines = [];
@@ -93,7 +84,6 @@ public sealed class PluginJob
     internal void Error(string? s) { if (s is null) return; lock (_errors) { if (_errors.Length < 64_000) _errors.AppendLine(s); } }
     internal void End(int exit) { Exit = exit; Ended = DateTime.UtcNow; Done = true; }
 
-    /// <summary>The lines from <paramref name="from"/> on, whether it has ended (read before the lines, so none are missed), and its errors once it has.</summary>
     public (List<string> Lines, bool Done, int Exit, string Errors) Read(int from)
     {
         var done = Done;
@@ -105,12 +95,9 @@ public sealed class PluginJob
     }
 }
 
-/// <summary>Runs plugins' commands for their pages: each call starts the command with the page's arguments in the plugin's
-/// folder (UTF-8 in and out, no window). Processes Darg starts end with it (its job), and Stop ends one sooner.</summary>
 public sealed class PluginRunner(IProcessStarter starter)
 {
     readonly ConcurrentDictionary<string, PluginJob> _jobs = new();
-    /// <summary>How long an ended job's output is kept for its page to read.</summary>
     public static readonly TimeSpan Keep = TimeSpan.FromMinutes(2);
 
     public PluginJob Start(PluginInfo plugin, IReadOnlyList<string> args)
@@ -121,7 +108,6 @@ public sealed class PluginRunner(IProcessStarter starter)
         var local = Path.Combine(plugin.Folder, exe);
         if (File.Exists(local)) exe = local;
         else if (OperatingSystem.IsWindows() && File.Exists(local + ".exe")) exe = local + ".exe";
-        // as if typed in the plugin's folder: Claude Code's shells set this, and then cmd won't run a script sitting there
         var spec = new ProcessSpec(exe, [.. command.Skip(1), .. args], WorkingFolder: plugin.Folder, Stdin: true,
             Env: new Dictionary<string, string?> { ["NoDefaultCurrentDirectoryInExePath"] = null });
         var job = new PluginJob { Plugin = plugin.Id };
@@ -134,13 +120,12 @@ public sealed class PluginRunner(IProcessStarter starter)
         job.Process = p;
         _jobs[job.Id] = job;
         p.Input.Close();
-        // WOR-0331: read on threads of their own, not the pool's (see Pipes)
         var output = Pipes.ReadLines(p.Output, l => job.Line(l), "plugin out");
         var errors = Pipes.ReadLines(p.Error, l => job.Error(l), "plugin err");
         _ = Task.Run(async () =>
         {
             await p.WaitForExitAsync();
-            await Task.WhenAll(output, errors); // the output read to its end
+            await Task.WhenAll(output, errors);
             job.End(p.ExitCode);
             p.Dispose();
         });
@@ -149,7 +134,6 @@ public sealed class PluginRunner(IProcessStarter starter)
 
     public PluginJob? Find(string id) => _jobs.TryGetValue(id, out var j) ? j : null;
 
-    /// <summary>End a run and what it started.</summary>
     public bool Stop(string id)
     {
         if (Find(id) is not { Process: { } p } job || job.Done) return false;

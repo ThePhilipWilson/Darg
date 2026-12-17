@@ -4,7 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>The file dialog for a note's or card's picture.</summary>
 public static class PicturePicker
 {
     public static async Task<string?> Pick(Control from)

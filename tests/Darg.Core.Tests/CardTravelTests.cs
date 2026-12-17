@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AGE-0008: a card agent's branch is pushed when its turn ends and checked out on Carry on on another machine,
-/// played by two clones of one bare remote.</summary>
 public sealed class CardTravelTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-travel-").FullName;
@@ -24,7 +22,6 @@ public sealed class CardTravelTests : IDisposable
         Git(_dir, "clone", "-q", _remote, _mac);
     }
 
-    /// <summary>The PC's agent at work on its card branch in its worktree, one commit made.</summary>
     string WorkOnThePc(string branch = "age-0008")
     {
         var tree = Path.Combine(_pc, ".claude", "worktrees", branch);
@@ -49,9 +46,8 @@ public sealed class CardTravelTests : IDisposable
         Assert.Equal(commit, Git(tree, "rev-parse", "HEAD").Trim());
         Assert.Equal("the card's work", File.ReadAllText(Path.Combine(tree, "work.txt")));
         Assert.Contains(".claude/worktrees/", File.ReadAllText(Path.Combine(_mac, ".git", "info", "exclude")));
-        Assert.Empty(Git(_mac, "status", "--porcelain").Trim()); // the worktree doesn't show as untracked in the main checkout
+        Assert.Empty(Git(_mac, "status", "--porcelain").Trim());
 
-        // carried on again: it is there, so nothing more is done
         Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private)));
     }
 
@@ -61,11 +57,10 @@ public sealed class CardTravelTests : IDisposable
         WorkOnThePc();
         var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         Assert.NotEmpty(CardTravel.AfterTurn(at));
-        Assert.Empty(CardTravel.AfterTurn(at)); // pushed already
+        Assert.Empty(CardTravel.AfterTurn(at));
         Assert.Empty(CardTravel.AfterTurn(at with { Branch = "no-such-branch" }));
     }
 
-    /// <summary>The git processes <paramref name="act"/> starts on this thread (WOR-0325).</summary>
     static (T Result, List<string[]> Started) Counting<T>(Func<T> act)
     {
         GitRunner.Started = [];
@@ -83,20 +78,17 @@ public sealed class CardTravelTests : IDisposable
         Assert.NotNull(first.Seen);
         Assert.True(full.Count >= 5, $"a full look runs status, rev-parse, rev-list, remote and push: {full.Count}");
 
-        // a turn that committed nothing and changed nothing: the look alone
         var (second, quiet) = Counting(() => (Lines: CardTravel.AfterTurn(at, first.Seen, out var s), Seen: s));
         Assert.Empty(second.Lines);
         Assert.Equal(first.Seen, second.Seen);
         Assert.Single(quiet);
         Assert.Equal("status", quiet[0][0]);
 
-        // a turn that left a file uncommitted is looked at in full and says so
         var tree = Path.Combine(_pc, ".claude", "worktrees", "age-0008");
         File.WriteAllText(Path.Combine(tree, "half.txt"), "not committed");
         var third = CardTravel.AfterTurn(at, second.Seen, out var thirdSeen);
         Assert.Contains(third, l => l.Contains("1 uncommitted change"));
 
-        // a turn with a commit still pushes
         Git(tree, "add", "."); Git(tree, "commit", "-q", "-m", "AGE-0008: more");
         var fourth = CardTravel.AfterTurn(at, thirdSeen, out var fourthSeen);
         Assert.Contains(fourth, l => l.StartsWith("Pushed age-0008 (1 commit)", StringComparison.Ordinal));
@@ -115,7 +107,6 @@ public sealed class CardTravelTests : IDisposable
         Assert.Empty(lines);
         Assert.Equal(["rev-parse"], started.Select(a => a[0]));
 
-        // the branch moved without a worktree (a commit made from elsewhere): pushed
         Git(_pc, "branch", "-f", "age-0008", Git(_pc, "commit-tree", "-p", "age-0008", "-m", "more", "age-0008^{tree}").Trim());
         Assert.Contains(CardTravel.AfterTurn(at, seen, out _), l => l.StartsWith("Pushed age-0008", StringComparison.Ordinal));
     }
@@ -153,7 +144,7 @@ public sealed class CardTravelTests : IDisposable
         var refused = CardTravel.Push(at.Repo, at.Branch, null, Darg.Core.Git.Adapters.HubClis.Real, RepoVisibility.Public);
         Assert.False(refused.Done);
         Assert.Contains("public", refused.Note);
-        Assert.Equal("", Git(_remote, "branch", "--list", "age-0008").Trim()); // never to the public one
+        Assert.Equal("", Git(_remote, "branch", "--list", "age-0008").Trim());
 
         var dargRemote = Path.Combine(_dir, "remote-darg.git");
         Git(_dir, "init", "-q", "--bare", dargRemote);
@@ -162,7 +153,6 @@ public sealed class CardTravelTests : IDisposable
         Assert.Equal("", Git(_remote, "branch", "--list", "age-0008").Trim());
         Assert.NotEqual("", Git(dargRemote, "branch", "--list", "age-0008").Trim());
 
-        // the Mac, with the same private remote, finds it there
         Git(_mac, "remote", "add", CardTravel.DargRemote, dargRemote);
         Assert.True(CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Public)).Done);
         Assert.True(File.Exists(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "work.txt")));
@@ -187,11 +177,9 @@ public sealed class CardTravelTests : IDisposable
         WorkOnThePc();
         var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         CardTravel.AfterTurn(at);
-        // the Mac has the branch from before (a first carry on), and its worktree was cleaned up since
         var mac = at with { Repo = _mac };
         Assert.True(CardTravel.Bring(mac).Done);
         Git(_mac, "worktree", "remove", Path.Combine(_mac, ".claude", "worktrees", "age-0008"));
-        // the PC went further
         var tree = Path.Combine(_pc, ".claude", "worktrees", "age-0008");
         File.WriteAllText(Path.Combine(tree, "work.txt"), "more work");
         Git(tree, "commit", "-q", "-am", "AGE-0008: more");
@@ -199,7 +187,6 @@ public sealed class CardTravelTests : IDisposable
         Assert.True(CardTravel.Bring(mac).Done);
         Assert.Equal("more work", File.ReadAllText(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "work.txt")));
 
-        // a branch the PC merged and pushed main with: carrying on doesn't bring the finished branch back
         Git(_pc, "merge", "-q", "--ff-only", "age-0008"); Git(_pc, "push", "-q", "origin", "main");
         var other = Path.Combine(_dir, "other", "Repo");
         Git(_dir, "clone", "-q", _remote, other);

@@ -4,8 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0277: a QA agent is told to keep its worktrees in one folder Darg names, and Darg removes the safe ones when
-/// the agent ends. One with uncommitted files stays and the footer names it.</summary>
 public class QaWorktreeTests
 {
     const string HowToCheck = "\n\n## How to check\n\nLook at the logo.\n";

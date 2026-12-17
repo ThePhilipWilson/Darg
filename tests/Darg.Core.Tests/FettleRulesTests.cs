@@ -22,7 +22,7 @@ public class FettleRulesTests
         Assert.DoesNotContain(FettleRules.SayWhatYouDo, c => c is '<' or '>' or '"' or '&' or '|');
     }
 
-    [Fact] // WOR-0157: a line first saying what was understood, a line last saying what was made, never silence
+    [Fact]
     public void A_turn_that_does_something_says_so_first_and_last()
     {
         var r = FettleRules.SayWhatYouDo;
@@ -32,15 +32,13 @@ public class FettleRulesTests
         Assert.Contains("without a reply", r);
     }
 
-    [Fact] // WOR-0158 QA: the sentences ran together as ".).If you could not"
+    [Fact]
     public void Sentences_of_the_rule_keep_their_space()
     {
         Assert.Contains("(Made [WOR-0151](card:WOR-0151) in the backlog). If you could not", FettleRules.SayWhatYouDo);
     }
 }
 
-/// <summary>Real Haiku turns with the change-request rule in the briefing (WOR-0132). Opt in with DARG_LIVE=1.
-/// Each runs in a throwaway folder holding a board and a source file, so a wrong edit touches nothing real.</summary>
 public sealed class LiveFettleRulesTests
 {
     const string Intro =
@@ -60,7 +58,6 @@ public sealed class LiveFettleRulesTests
         }
         """;
 
-    /// <summary>Runs one turn; returns what was written or edited (tool, path) and whether a question was asked.</summary>
     static async Task<(string Dir, List<string> Writes, bool Asked)> Turn(string message)
     {
         var dir = Directory.CreateTempSubdirectory("wb-fettle-").FullName;

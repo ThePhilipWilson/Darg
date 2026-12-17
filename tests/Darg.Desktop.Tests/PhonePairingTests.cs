@@ -7,12 +7,8 @@ using Darg.Mobile.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0011: the phone app pairs from the QR's link over TLS pinned to the certificate in it, keeps the pin and its own
-/// token, and is cut off by a Revoke in Settings. The desktop side is the real running app (RemoteServer on loopback).</summary>
 public class PhonePairingTests
 {
-    /// <summary>The link Darg's QR holds, with its hosts swapped for ones the test can reach (the QR lists the LAN's;
-    /// tests keep phone access on loopback), and the fingerprint replaced when a test pins another certificate.</summary>
     static async Task<string> Link(DargApp app, string hosts = "127.0.0.1", string? fingerprint = null)
     {
         var pair = JsonNode.Parse(await app.Api("phone-pair"))!;
@@ -21,10 +17,6 @@ public class PhonePairingTests
         return $"darg://pair?v=1&name=Desk&hosts={hosts}&port={q["port"]}&code={q["code"]}&fp={fingerprint ?? q["fp"]}";
     }
 
-    /// <summary>Pairs the phone, trying up to 3 times with a fresh code each: pairing is two calls over TLS, each with a client
-    /// timeout (8 s to connect, 10 to 12 s to answer), and on a machine running other suites either can time out, leaving
-    /// nothing saved and the page still Connect (WOR-0451, WOR-0462: it failed this test in two of five loaded runs). A
-    /// failure says what the phone said each time.</summary>
     static async Task PairWithRetry(DargApp app, ConnectViewModel connect, ConnectionStore store, string hosts = "127.0.0.1")
     {
         var said = new List<string>();
@@ -52,37 +44,31 @@ public class PhonePairingTests
         var shell = NewShell(app, out var store);
         var connect = Assert.IsType<ConnectViewModel>(shell.Page);
 
-        // the first host answers nothing: the phone moves on to the next
         await PairWithRetry(app, connect, store, hosts: "127.0.0.2,127.0.0.1");
         var projects = shell.OpenProjects();
         Assert.Equal("proj", Assert.Single(projects.Projects).Id);
 
-        // what's kept: the address over https on the phone port, a token of its own, the pin, and the PC's name
         var saved = store.Load()!;
         Assert.True(saved.IsPinned);
         Assert.StartsWith("https://127.0.0.1:", saved.Address);
         Assert.Equal(RemoteHost.Server!.Fingerprint, saved.Fingerprint);
         Assert.Equal(RemoteHost.Server.Port, new Uri(saved.Address).Port);
         Assert.DoesNotContain(saved.Token, saved.Address);
-        Assert.NotEqual(ArtifactHost.Server!.ApiUrl[(ArtifactHost.Server.ApiUrl.LastIndexOf('/') + 1)..], saved.Token); // not the instance's token
+        Assert.NotEqual(ArtifactHost.Server!.ApiUrl[(ArtifactHost.Server.ApiUrl.LastIndexOf('/') + 1)..], saved.Token);
         Assert.Contains("Paired with", projects.Where);
         Assert.Contains(saved.Fingerprint[..8], projects.Where);
 
-        // Settings lists the phone under the name the phone gave
         var phone = app.Main.SettingsPage?.Phone ?? throw new InvalidOperationException("Settings didn't open.");
         await app.Until(() => phone.Devices.Count == 1, "Settings to list the phone");
 
-        // opened again, the saved pairing opens to Needs you, the projects a step on, over the pinned route
         var again = new ShellViewModel(store);
         var list = again.OpenProjects();
         await app.Until(() => list.Projects.Count == 1, "the saved pairing to list the projects");
 
-        // a second phone, so the server stays up when the first is revoked (the last revoke stops it listening)
         await Pairer.Pair(PairingLink.Parse(await Link(app))!, "Tablet");
-        phone = app.Main.SettingsPage!.Phone!; // phone-pair opened Settings afresh
+        phone = app.Main.SettingsPage!.Phone!;
         await app.Until(() => phone.Devices.Count == 2, "Settings to list both phones");
 
-        // revoked in Settings: the phone's next call is refused and says to pair again
         phone.Devices.Single(d => d.Name == Darg.Mobile.App.DeviceName).RevokeCommand.Execute(null);
         await app.Until(() => phone.Devices.Count == 1, "Settings to drop the phone");
         await list.Refresh();
@@ -90,8 +76,6 @@ public class PhonePairingTests
         Assert.True(list.Unpaired);
         Assert.Contains("Pair again", list.Status);
 
-        // the last phone revoked too: the PC stops listening, so the call gets no answer at all, which reads as the PC
-        // being off (AND-0009): the phone goes offline and shows the projects it read last
         phone.Devices.Single().RevokeCommand.Execute(null);
         await app.Until(() => phone.Devices.Count == 0, "Settings to drop the last phone");
         await list.Refresh();
@@ -108,15 +92,14 @@ public class PhonePairingTests
         var shell = NewShell(app, out var store);
         var connect = Assert.IsType<ConnectViewModel>(shell.Page);
 
-        connect.PairText = await Link(app, fingerprint: new string('0', 64)); // the QR names some other certificate
+        connect.PairText = await Link(app, fingerprint: new string('0', 64));
         await connect.Pair();
         Assert.True(connect.Bad);
         Assert.Contains("isn't the PC in the QR", connect.Status);
         Assert.Null(store.Load());
         Assert.IsType<ConnectViewModel>(shell.Page);
-        Assert.Empty(RemoteHost.Devices.All()); // the code was never sent, so nothing paired
+        Assert.Empty(RemoteHost.Devices.All());
 
-        // and the code is still good for the right certificate
         await PairWithRetry(app, connect, store);
         shell.OpenProjects();
         Assert.Single(RemoteHost.Devices.All());
@@ -129,10 +112,6 @@ public class PhonePairingTests
         await app.Start();
         var shell = NewShell(app, out var store);
         var connect = (ConnectViewModel)shell.Page!;
-        // Pairing is two calls (POST /pair, then the project list that proves it) over TLS, each with a client timeout; on a
-        // machine running other suites either can time out, which leaves nothing saved (WOR-0451). That isn't what this test
-        // is about, so a timed-out attempt is tried again with a fresh code (the old one may have been spent), and a failure
-        // says what the phone said instead of a null reference.
         Connection? saved = null;
         var said = new List<string>();
         for (var attempt = 0; attempt < 3 && saved is null; attempt++)
@@ -144,7 +123,6 @@ public class PhonePairingTests
         }
         Assert.True(saved is not null, "Pairing saved nothing in 3 tries: " + string.Join(" | ", said));
 
-        // the phone's pin is for another certificate now (a stand-in on the network): no call goes through
         using var client = new DargClient(saved with { Fingerprint = new string('a', 64) });
         var e = await Assert.ThrowsAsync<DargClientException>(() => client.Projects());
         Assert.Contains("different certificate", e.Message);
@@ -168,7 +146,7 @@ public class PhonePairingTests
         Assert.True(connect.Bad);
         Assert.True(connect.Status.Contains("Wrong code"), connect.Status);
 
-        connect.PairText = "darg://pair?hosts=127.0.0.1&port=1&code=ABCD2345"; // no fingerprint: nothing to pin, so not a link
+        connect.PairText = "darg://pair?hosts=127.0.0.1&port=1&code=ABCD2345";
         await connect.Pair();
         Assert.Contains("isn't a Darg pairing link", connect.Status);
         Assert.Null(store.Load());
@@ -187,9 +165,9 @@ public class PhonePairingTests
 
         Assert.Null(PairingLink.Parse(null));
         Assert.Null(PairingLink.Parse("http://x/pair?hosts=a&port=1&code=A&fp=" + fp));
-        Assert.Null(PairingLink.Parse($"darg://pair?hosts=a&port=1&code=A&fp={fp[..60]}")); // a short fingerprint pins nothing
-        Assert.Null(PairingLink.Parse($"darg://pair?port=1&code=A&fp={fp}")); // no host
-        Assert.Null(PairingLink.Parse($"darg://pair?hosts=a&port=1&fp={fp}")); // no code
+        Assert.Null(PairingLink.Parse($"darg://pair?hosts=a&port=1&code=A&fp={fp[..60]}"));
+        Assert.Null(PairingLink.Parse($"darg://pair?port=1&code=A&fp={fp}"));
+        Assert.Null(PairingLink.Parse($"darg://pair?hosts=a&port=1&fp={fp}"));
         Assert.Null(PairingLink.Parse($"darg://pair?hosts=a&port=0&code=A&fp={fp}"));
     }
 
@@ -204,9 +182,9 @@ public class PhonePairingTests
             store.Save(new Connection("https://10.0.0.2:47818", "tok", fp, "Desk"));
             var back = store.Load()!;
             Assert.Equal(new Connection("https://10.0.0.2:47818", "tok", fp, "Desk"), back);
-            Assert.Equal("https://10.0.0.2:47818/api", back.ApiBase); // the token travels in a header, not the URL
+            Assert.Equal("https://10.0.0.2:47818/api", back.ApiBase);
 
-            File.WriteAllText(store.File, """{"address":"http://localhost:47817","token":"abc"}"""); // what AND-0003's script writes
+            File.WriteAllText(store.File, """{"address":"http://localhost:47817","token":"abc"}""");
             var usb = store.Load()!;
             Assert.False(usb.IsPinned);
             Assert.Equal("http://localhost:47817/api/abc", usb.ApiBase);

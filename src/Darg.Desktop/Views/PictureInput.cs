@@ -9,11 +9,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>Pictures into an agent's send box (WOR-0400): Ctrl+V of a picture (or of picture files copied in Explorer)
-/// attaches it rather than pasting nothing, a picture file dropped on the send area attaches it, and 📎 picks files.
-/// Each lands in the agent's <see cref="AgentViewModel.Attachments"/> (or Fettle's, WOR-0401: any <see cref="IPictureTarget"/>),
-/// shown as thumbnails and sent with the next message.
-/// A paste with no picture on the clipboard pastes its text as before.</summary>
 public sealed class PictureInput
 {
     readonly TextBox _box;
@@ -41,11 +36,10 @@ public sealed class PictureInput
     void OnPasting(object? sender, RoutedEventArgs e)
     {
         if (_passThrough || _agent() is null || TopLevel.GetTopLevel(_box)?.Clipboard is not { } clipboard) return;
-        e.Handled = true; // what the clipboard holds is read below, which is async: its text is pasted then if it holds no picture
+        e.Handled = true;
         _ = PasteFrom(clipboard);
     }
 
-    /// <summary>The clipboard's pictures into the box's agent; with none, its text pasted as the box would have.</summary>
     public async Task<int> PasteFrom(IClipboard clipboard)
     {
         var taken = 0;
@@ -57,7 +51,7 @@ public sealed class PictureInput
             if (files is not { Length: > 0 } || !files.Any(f => MessageImages.IsImage(f.TryGetLocalPath()) || IsBitmapFile(f.TryGetLocalPath())))
                 try { bitmap = await clipboard.TryGetBitmapAsync(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"PictureInput: {swallowed.Message}"); }
             try { taken = Take(a, files, bitmap); }
-            finally { bitmap?.Dispose(); } // the clipboard's picture is this method's: an attached copy was written as a PNG
+            finally { bitmap?.Dispose(); }
         }
         if (taken == 0)
         {
@@ -80,7 +74,6 @@ public sealed class PictureInput
         _box.Focus();
     }
 
-    /// <summary>Attach the picture files among <paramref name="files"/>, else <paramref name="bitmap"/>; how many.</summary>
     static int Take(IPictureTarget agent, IStorageItem[]? files, Bitmap? bitmap)
     {
         var taken = 0;

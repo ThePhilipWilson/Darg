@@ -3,8 +3,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>What <see cref="IDictationAudio"/> promises (WOR-0507), on <see cref="FakeDictationAudio"/> and on the real
-/// <see cref="WindowsMicrophone"/>, which only runs where a microphone is (it says so and skips elsewhere).</summary>
 public abstract class DictationAudioContract
 {
     protected abstract IDictationAudio Make();

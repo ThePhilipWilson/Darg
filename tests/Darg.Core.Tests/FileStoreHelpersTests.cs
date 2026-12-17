@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>The card cache, a renumber and the .darg check on a <see cref="MemoryFileStore"/> (WOR-0513): no folder, no disk.</summary>
 public class FileStoreHelpersTests
 {
     static readonly string Root = Path.Combine(Path.GetTempPath(), "darg-fake-" + Guid.NewGuid().ToString("N"));
@@ -18,7 +17,7 @@ public class FileStoreHelpersTests
         Card? Parse(string file) { opened++; return BoardStore.Parse(f.ReadAllText(file), Path.GetFileName(file)); }
         Assert.Single(CardFileCache.Read(f, items, Parse));
         Assert.Single(CardFileCache.Read(f, items, Parse));
-        Assert.Equal(1, opened); // the second read opened nothing
+        Assert.Equal(1, opened);
         f.WriteAllText(Path.Combine(items, "TST-0001 - One.md"), "# TST-0001: Changed\n\n- **Status:** Backlog\n");
         Assert.Equal("Changed", Assert.Single(CardFileCache.Read(f, items, Parse)).Title);
         Assert.Equal(2, opened);

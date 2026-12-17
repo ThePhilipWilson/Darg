@@ -10,10 +10,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0251: having scrolled to an agent's question and answered it, the person stays with the agent. The
-/// view didn't follow: scrolled up from the end (stick off, the options on screen but not the last pixel), the answer
-/// folded the question away (its options and answer box went), the end of the transcript came up past the view, so the
-/// view slid back up the history, and what the agent did next ran on below it unseen.</summary>
 public class AnswerStaysTests
 {
     static List<ItemRecord> History() => Enumerable.Range(0, 120).Select(i => (i % 4) switch
@@ -38,7 +34,6 @@ public class AnswerStaysTests
 
     static ScrollViewer ScrollOf(ItemsControl list) => list.GetVisualAncestors().OfType<ScrollViewer>().First();
 
-    /// <summary>Where an entry is on screen: its top and bottom in the scroll viewer's view, or null if not built.</summary>
     static (double Top, double Bottom)? OnScreen(ItemsControl list, object item) =>
         list.ContainerFromItem(item) is Control c && c.IsEffectivelyVisible && c.TranslatePoint(new Point(0, 0), ScrollOf(list)) is { } p
             ? (p.Y, p.Y + c.Bounds.Height) : null;
@@ -52,8 +47,6 @@ public class AnswerStaysTests
         return $"offset {sv.Offset.Y:0}, extent {sv.Extent.Height:0}, viewport {sv.Viewport.Height:0}";
     }
 
-    /// <summary>The person scrolls down to the question until its options are in view, the last of them just above the
-    /// bottom of the view (not to the very end: the answer box is under them), and picks one.</summary>
     static async Task ScrollToTheOptionsAndPick(DargApp app, ItemsControl list, string label)
     {
         var sv = ScrollOf(list);
@@ -71,7 +64,6 @@ public class AnswerStaysTests
     public Task Answering_a_question_scrolled_to_in_the_Agents_view_stays_with_the_agent() =>
         AnswerAndStay((app, list) => ScrollToTheOptionsAndPick(app, list, "Main"), "Main");
 
-    /// <summary>The same with an answer of the person's own, typed under the options and sent with Enter.</summary>
     [AvaloniaFact]
     public Task Typing_an_answer_of_ones_own_stays_with_the_agent_too() =>
         AnswerAndStay(async (app, list) =>
@@ -81,7 +73,6 @@ public class AnswerStaysTests
             box.Focus();
             app.Window.KeyTextInput("Somewhere else");
             await DargApp.Settle(100);
-            // the box's lower part under the bottom edge of the view, as it is scrolled to after typing
             var bottom = box.TranslatePoint(new Point(0, box.Bounds.Height), sv)!.Value.Y;
             sv.Offset = new Vector(0, sv.Offset.Y + bottom - sv.Viewport.Height - 30);
             await DargApp.Settle(200);
@@ -104,7 +95,6 @@ public class AnswerStaysTests
         var list = Named(app, "Transcript");
         var sv = ScrollOf(list);
 
-        // reading up the history when it asks: the view stays where the person is reading
         await DargApp.Settle(300);
         sv.Offset = new Vector(0, sv.Extent.Height / 2);
         await DargApp.Settle(300);
@@ -114,13 +104,11 @@ public class AnswerStaysTests
         await DargApp.Settle(300);
         Assert.False(Shows(list, question), "the view kept to the history while the question came");
 
-        // down to the question, its options in view, and a pick
         sv.ScrollToEnd();
         await DargApp.Settle(300);
         await answer(app, list);
         app.Shot("answered");
 
-        // the agent carries on, and the person sees it do so: the answered question and the reply after it
         await app.Until(() => agent.Items.OfType<TextItem>().Any(t => t.Text == "Picked: " + picked), "the agent's reply to the answer");
         await app.Until(() => agent.State != AgentState.Working, "its turn to end");
         await DargApp.Settle(300);
@@ -131,8 +119,6 @@ public class AnswerStaysTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>Answered somewhere else (its card's panel, the phone) while the person reads back up the transcript, the
-    /// question isn't on screen: the view stays where they are reading.</summary>
     [AvaloniaFact]
     public async Task Answered_elsewhere_while_reading_the_history_the_view_stays_put()
     {
@@ -157,7 +143,7 @@ public class AnswerStaysTests
         Assert.IsNotType<QuestionItem>(reading);
         var question = agent.Items.OfType<QuestionItem>().Single();
 
-        question.Questions.Single().Options.Single(o => o.Label == "Main").Command.Execute(null); // as the card panel's pick does
+        question.Questions.Single().Options.Single(o => o.Label == "Main").Command.Execute(null);
         await app.Until(() => agent.Items.OfType<TextItem>().Any(t => t.Text == "Picked: Main"), "the agent's reply to the answer");
         await app.Until(() => agent.State != AgentState.Working, "its turn to end");
         await DargApp.Settle(300);

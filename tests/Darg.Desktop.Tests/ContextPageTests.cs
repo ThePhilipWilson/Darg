@@ -4,7 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0145: a Context page per project shows the CLAUDE.md files, memory and Darg's additions agents start with.</summary>
 public class ContextPageTests
 {
     [AvaloniaFact]

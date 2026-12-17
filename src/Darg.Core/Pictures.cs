@@ -2,9 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Platform;
 
-/// <summary>Pictures on notes and cards. A note's picture is a file in &lt;notes folder&gt;/images named by its
-/// <c>image:</c> property; a card's are markdown images in its description (<c>![](images/x.png)</c>), the files in
-/// &lt;board folder&gt;/images. Adding one copies it in, so the wall and the board own what they show.</summary>
 public static class Pictures
 {
     public static readonly string[] Extensions = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"];
@@ -12,7 +9,6 @@ public static class Pictures
 
     public static bool IsImage(string path) => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Copy a file into &lt;folder&gt;/images under a name that isn't taken; returns "images/name".</summary>
     public static string Add(string folder, string source, IFileStore files)
     {
         if (!files.Exists(source)) throw new InvalidOperationException($"No file at {source}.");
@@ -28,8 +24,6 @@ public static class Pictures
         return $"{Folder}/{name}";
     }
 
-    /// <summary>Where a picture is on disk: a relative one is under <paramref name="folder"/> (for a note, the
-    /// notes folder, never the archive's), a full path is itself. Null for nothing or a web address.</summary>
     public static string? Resolve(string folder, string image)
     {
         image = image.Trim();
@@ -39,7 +33,6 @@ public static class Pictures
 
     static readonly Regex Md = new(@"!\[[^\]]*\]\(\s*<?([^)>\s]+)>?[^)]*\)", RegexOptions.Compiled);
 
-    /// <summary>The images a card description shows, in order, as files that exist (under the board folder).</summary>
     public static List<string> InDescription(string boardFolder, string description, IFileStore files) =>
         Md.Matches(description ?? "").Select(m => Resolve(boardFolder, Uri.UnescapeDataString(m.Groups[1].Value))).OfType<string>()
             .Where(p => IsImage(p) && files.Exists(p)).ToList();

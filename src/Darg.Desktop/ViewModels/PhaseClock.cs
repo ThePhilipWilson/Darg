@@ -2,9 +2,6 @@ using System.Threading;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The one-second clock behind every agent's phase line ("Bash 12 s"): one timer for the whole app, running only while
-/// some agent is mid-turn, instead of a timer per agent (WOR-0489). Each tick goes back to the thread that started the agent's
-/// phase, which is the UI's. The timer lives as long as the process.</summary>
 static class PhaseClock
 {
     static readonly object Gate = new();

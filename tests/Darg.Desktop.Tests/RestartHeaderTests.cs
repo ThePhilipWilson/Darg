@@ -7,12 +7,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0242: the installed copy's header said only ⟳, as like the live copy's ⟳ live as made no difference, so a
-/// finished card that never reached it (the installed copy doesn't hot reload) was a surprise. The header now names the copy,
-/// and the installed one looks at its repo again on its own, so work that lands there shows as • without opening the menu.</summary>
 public class RestartHeaderTests
 {
-    /// <summary>An install folder published from a repo: source.txt naming it, and the stamp of the source it was built from.</summary>
     static (string install, string repo, string src) Installed()
     {
         var root = Path.Combine(Path.GetTempPath(), "darg-restart-" + Guid.NewGuid().ToString("N")[..8]);
@@ -38,7 +34,6 @@ public class RestartHeaderTests
         Assert.Contains("doesn't hot reload", vm.HeaderTip);
         Assert.Contains("doesn't hot reload", vm.SourceNote);
 
-        // a card agent merges into the repo: the next look marks the header, with no menu opened
         var file = Path.Combine(src, "New.cs");
         File.WriteAllText(file, "class New {}");
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
@@ -85,8 +80,6 @@ public class RestartHeaderTests
         app.Shot("header");
     }
 
-    /// <summary>WOR-0260: the live copy rebuilds the installed one on a schedule, and its ⟳ menu says how often, when it last
-    /// looked and rebuilt, and when it looks next; the installed copy is left alone while it is open.</summary>
     [AvaloniaFact]
     public async Task The_live_copy_rebuilds_the_installed_copy_on_a_schedule_and_says_when()
     {
@@ -108,36 +101,31 @@ public class RestartHeaderTests
         Assert.Contains("every hour", vm.RebuildNote);
         Assert.Contains("Next look at", vm.RebuildNote);
 
-        // not due yet straight after starting: nothing is built
         var file = Path.Combine(src, "New.cs");
         File.WriteAllText(file, "class New {}");
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
         await vm.RebuildTick(DateTime.Now);
         Assert.Equal(0, builds);
 
-        // due, but the installed copy is open: skipped, said, and nothing built
         open = true;
         await vm.RebuildTick(DateTime.Now + InstalledRebuild.StartGrace + TimeSpan.FromSeconds(1));
         Assert.Equal(0, builds);
         Assert.Contains("skipped, the installed copy was open", vm.RebuildNote);
         Assert.Contains("Not rebuilt yet", vm.RebuildNote);
 
-        // the next look an hour on finds it closed and rebuilds it
         open = false;
         await vm.RebuildTick(DateTime.Now.AddMinutes(30));
-        Assert.Equal(0, builds); // within the hour since the last look
+        Assert.Equal(0, builds);
         await vm.RebuildTick(DateTime.Now.AddMinutes(61));
         Assert.Equal(1, builds);
         Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Darg.Desktop.dll")));
         Assert.Contains($"Last look at {DateTime.Now:HH:mm}: rebuilt", vm.RebuildNote);
         Assert.Equal(2, InstalledRebuild.Read(log).Count);
 
-        // a live copy started again (dotnet watch restarts it) reads the last rebuild back from the log
         var again = new RestartViewModel(TestServices.In(Sandbox.RunFolder), () => [], () => { }, new FakeProcessStarter(), install, new LiveCopy(install, "main", "live.ps1", null), setup);
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, again.LastRebuilt?.Outcome);
         Assert.Contains(": rebuilt", again.RebuildNote);
 
-        // the installed and debug copies don't rebuild anything
         Assert.False(new RestartViewModel(TestServices.In(Sandbox.RunFolder), () => [], () => { }, new FakeProcessStarter(), install).RebuildsInstalled);
     }
 }

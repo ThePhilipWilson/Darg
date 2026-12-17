@@ -4,62 +4,43 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Sync;
 
-/// <summary>One repo of a project in <c>synced/projects.json</c>: its folder's name and its <c>origin</c> URL, never a path.</summary>
 public sealed class SyncedRepo
 {
     public string Name { get; set; } = "";
-    /// <summary>The origin remote's URL with no user or token in it; null when the repo has none, or its origin is a folder on
-    /// the machine that wrote it (no use anywhere else).</summary>
     public string? Remote { get; set; }
 }
 
-/// <summary>One project in <c>synced/projects.json</c>, as the person has it on some machine.</summary>
 public sealed class SyncedProject
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Color { get; set; }
-    /// <summary>The gh account the project's GitHub calls sign in as (its repos are cloned as it); null: gh's active one.</summary>
     public string? Account { get; set; }
     public List<SyncedRepo> Repos { get; set; } = [];
 }
 
-/// <summary>A project removed everywhere (Setup's Remove everywhere): kept so a machine that still has it takes it off too,
-/// and doesn't write it back into the list.</summary>
 public sealed class RemovedProject
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
-    /// <summary>The name of the machine it was removed on.</summary>
     public string? By { get; set; }
     public DateTimeOffset When { get; set; }
 }
 
-/// <summary>What <c>synced/projects.json</c> holds: every project the person has, in tab order (the array's order), and those
-/// removed everywhere.</summary>
 public sealed class ProjectList
 {
     public List<SyncedProject> Projects { get; set; } = [];
     public List<RemovedProject> Removed { get; set; } = [];
 }
 
-/// <summary>A project this machine has whose listed repo isn't here (Site with no Workspace): the repo, to clone.</summary>
 public sealed record RepoMissing(SyncedProject Listed, ProjectConfig Here, SyncedRepo Repo);
 
-/// <summary>The synced project list (PER-0003, plan <c>docs/design/per-user-settings-sync.md</c>), read against this machine:
-/// which listed projects it lacks entirely, which repos of the ones it has aren't here, and which of its projects were removed
-/// everywhere on another machine. <see cref="Write"/> keeps <c>synced/projects.json</c> up to date from instance.json; a
-/// project removed here only stays in the list (so it shows under "On your other machine"), one removed everywhere leaves it
-/// for a <see cref="RemovedProject"/> line that <see cref="DropRemoved"/> applies on the other machine.</summary>
 public sealed class SyncedProjects
 {
     public const string FileName = "projects.json";
 
-    /// <summary>Listed projects this machine has none of, in the list's order.</summary>
     public IReadOnlyList<SyncedProject> Missing { get; }
-    /// <summary>Repos of projects here that this machine doesn't have, by project in the list's order.</summary>
     public IReadOnlyList<RepoMissing> ReposMissing { get; }
-    /// <summary>Projects here that another machine removed everywhere.</summary>
     public IReadOnlyList<ProjectConfig> RemovedElsewhere { get; }
 
     SyncedProjects(List<SyncedProject> missing, List<RepoMissing> repos, List<ProjectConfig> removed) =>
@@ -74,8 +55,6 @@ public sealed class SyncedProjects
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    /// <summary>The list: empty when there is no file yet, null when there is one that won't read (half written by a sync, or
-    /// edited badly), which <see cref="Write"/> then leaves alone rather than lose the other machine's projects.</summary>
     public static ProjectList? Read(string instanceFolder)
     {
         var path = FilePath(instanceFolder);
@@ -92,10 +71,6 @@ public sealed class SyncedProjects
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    /// <summary>The list read against <paramref name="config"/>, this machine's projects. A listed project is here when a
-    /// project has its id, else when one of its repos here has one of the listed project's remotes; a listed repo is here when
-    /// a repo of the project here (one that exists) has its folder name, else its remote. <paramref name="originOf"/> reads a
-    /// repo's origin as configured (<see cref="ProjectData.RemoteOf"/>, read from its git config, before any insteadOf).</summary>
     public static SyncedProjects For(ProjectList list, InstanceConfig config, Func<string, string?>? originOf = null)
     {
         originOf ??= ProjectData.RemoteOf;
@@ -127,16 +102,6 @@ public sealed class SyncedProjects
         return new SyncedProjects(missing, repos, gone);
     }
 
-    /// <summary>Writes the list from this machine's projects (<paramref name="config"/>), keeping what it already held of other
-    /// machines' projects: a listed project this machine hasn't (never set up here, or removed here only) stays where it was
-    /// among the others. Each project here is written with its id, name, colour, gh account and per repo its folder name and
-    /// origin URL (for a repo not on this machine, the URL the list already had), and any repo the list had for it that this
-    /// machine's instance.json doesn't name stays; no path. <paramref name="removeEverywhere"/>
-    /// takes those ids off the list and records them as removed, by this machine; a project here whose id is recorded as
-    /// removed isn't written back (<see cref="DropRemoved"/> takes it off this machine) unless it is in
-    /// <paramref name="added"/>, the projects just added in Setup, which takes it off the removed list. The file is written
-    /// only when what it holds changes, so a start with nothing new makes no change to sync. Returns whether it wrote; a list
-    /// that won't read is left as it is.</summary>
     public static bool Write(InstanceConfig config, string instanceFolder, string machine, IEnumerable<string>? removeEverywhere = null,
         IEnumerable<string>? added = null, Func<string, string?>? originOf = null)
     {
@@ -165,8 +130,6 @@ public sealed class SyncedProjects
     static readonly object Gate = new();
     static Task _queue = Task.CompletedTask;
 
-    /// <summary><see cref="Write"/> on a pool thread (it runs git per repo), after any write queued before it; the projects are
-    /// copied now, so later changes to <paramref name="config"/> don't reach it. Never throws.</summary>
     public static Task WriteLater(InstanceConfig config, string instance, string machine, IEnumerable<string>? removeEverywhere = null, IEnumerable<string>? added = null)
     {
         var copy = new InstanceConfig
@@ -180,7 +143,7 @@ public sealed class SyncedProjects
             return _queue = _queue.ContinueWith(_ =>
             {
                 try { Write(copy, instance, machine, remove, add); }
-                catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { } // a list not written this time is written at the next save or start
+                catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
             }, TaskScheduler.Default);
     }
 
@@ -213,13 +176,11 @@ public sealed class SyncedProjects
                     : was?.Repos.FirstOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Remote;
                 repos.Add(new SyncedRepo { Name = name, Remote = remote });
             }
-            // a repo another machine listed that this one doesn't name stays (it is the one this machine lacks, to clone)
             foreach (var r in was?.Repos ?? [])
                 if (!repos.Any(x => x.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase))) repos.Add(new SyncedRepo { Name = r.Name, Remote = r.Remote });
             here.Add(new SyncedProject { Id = p.Id, Name = p.Name, Color = p.Color, Account = p.GitHub, Repos = repos });
         }
 
-        // the projects here in this machine's order; each listed one it hasn't stays just after the one it followed
         var list = new List<SyncedProject>(here);
         var at = 0;
         foreach (var o in old.Projects)
@@ -232,9 +193,6 @@ public sealed class SyncedProjects
         return new ProjectList { Projects = list, Removed = removed };
     }
 
-    /// <summary>Takes the projects another machine removed everywhere off this one: out of <paramref name="config"/> and, when
-    /// any went, instance.json saved without them (their boards, notes and repos stay as they are). Returns a line for the
-    /// footer, or "".</summary>
     public static string DropRemoved(InstanceConfig config, string instanceFolder)
     {
         var instance = instanceFolder;
@@ -250,8 +208,6 @@ public sealed class SyncedProjects
         return $"Took {which} off this machine: removed everywhere{(by.Count == 1 ? " on " + by[0] : "")}. {(names.Count == 1 ? "Its" : "Their")} files are as they were.";
     }
 
-    /// <summary>A remote URL fit to travel: null for none, or for a folder on this machine (a path, <c>file:</c>), and with any
-    /// user name or token taken out of an http(s) URL.</summary>
     public static string? Clean(string? url)
     {
         url = url?.Trim();
@@ -260,7 +216,5 @@ public sealed class SyncedProjects
         return Regex.Replace(url, @"^(https?://)[^/@]+@", "$1", RegexOptions.IgnoreCase);
     }
 
-    /// <summary>A remote for comparing, as project.json's repos are compared (<see cref="ProjectDetect.RemoteKey"/>):
-    /// <c>https://github.com/o/r.git</c> and <c>git@github.com:o/r</c> are both <c>github.com/o/r</c>.</summary>
     static string? Key(string? url) => ProjectDetect.RemoteKey(url);
 }

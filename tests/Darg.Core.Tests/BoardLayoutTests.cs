@@ -2,10 +2,8 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0004: a project's boards as the phone draws and changes them, column by column.</summary>
 public sealed class BoardLayoutTests
 {
-    // the boards get a folder of their own: BoardStore.Create numbers past every board beside it (WOR-0127)
     readonly MemoryFileStore _files = new();
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-mem-layout");
     readonly string _boards;
@@ -60,7 +58,7 @@ public sealed class BoardLayoutTests
 
         Assert.Equal(("Main", "In Progress"), BoardLayouts.Move(_files, _boards, a.Id, "in progress"));
         Assert.Equal(("Main", "In Progress"), BoardLayouts.Move(_files, _boards, b.Id.ToLowerInvariant(), "In Progress", beforeId: a.Id));
-        BoardLayouts.Move(_files, _boards, c.Id, "In Progress", beforeId: "T-9999"); // not there: the end
+        BoardLayouts.Move(_files, _boards, c.Id, "In Progress", beforeId: "T-9999");
         var board = BoardStore.Load(_files, main);
         var doing = board.Columns.Single(x => x.Name == "In Progress").Id;
         Assert.Equal([b.Id, a.Id, c.Id], board.Lists[doing].Select(x => x.Id));
@@ -79,7 +77,7 @@ public sealed class BoardLayoutTests
         var before = _files.ReadAllText(Path.Combine(main, "board.json"));
 
         var e = Assert.Throws<ArgumentException>(() => BoardLayouts.Move(_files, _boards, a.Id, "Shelved"));
-        Assert.Contains("In Progress", e.Message); // it says what the columns are
+        Assert.Contains("In Progress", e.Message);
         Assert.Throws<ArgumentException>(() => BoardLayouts.Move(_files, _boards, "T-0042", "To Do"));
         Assert.Equal(before, _files.ReadAllText(Path.Combine(main, "board.json")));
     }
@@ -96,11 +94,11 @@ public sealed class BoardLayoutTests
 
         var backlog = BoardLayouts.Add(_files, _boards, "Main", null, "The export button crashes");
         Assert.Equal("Backlog", backlog.Status);
-        Assert.Equal("Bug", backlog.Type); // guessed from the words, as new-card does
+        Assert.Equal("Bug", backlog.Type);
         Assert.DoesNotContain(BoardStore.ReadCards(_files, art), x => x.Id == backlog.Id);
 
         Assert.Throws<ArgumentException>(() => BoardLayouts.Add(_files, _boards, "Nope", null, "x"));
         Assert.Throws<ArgumentException>(() => BoardLayouts.Add(_files, _boards, "Main", "Shelved", "x"));
-        Assert.Single(BoardStore.ReadCards(_files, main)); // a refused add makes nothing
+        Assert.Single(BoardStore.ReadCards(_files, main));
     }
 }

@@ -5,24 +5,18 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0308: clicking a notification opens what it is about, whatever is on screen: the agent while it is listed,
-/// else (a card agent is forgotten once its turn ends) its card's newest report, else the card; a card's decision opens
-/// the card; and a click that came before the window existed (a toast clicked while Darg was closed) isn't lost.</summary>
 public class NotificationClickTests
 {
-    /// <summary>A card agent's long turn ends: the notification it raised, once the agent has left the list.</summary>
     static async Task<Notifier.Notification> FinishedAndForgotten(DargApp app, Card card)
     {
         await app.Api("work-on", new { project = "proj", card = card.Id });
         var agent = app.Agents.ForCard(card.Id)!;
-        // a finished turn is listed, not toasted (WOR-0469): click the list's entry as a toast's click would
         await app.Until(() => app.Main.Notifications.Any(n => n.AgentId == agent.Id && n.What == NotificationEntry.Finished), "the finished entry in the list");
         await app.Until(() => !app.Agents.Agents.Contains(agent), "the finished task agent to leave the list (WOR-0183)");
         var e = app.Main.Notifications.Last(n => n.AgentId == agent.Id && n.What == NotificationEntry.Finished);
         return new Notifier.Notification(e.ProjectId, e.AgentId, e.Title, e.Project, e.Detail, false, e.CardId);
     }
 
-    /// <summary>Somewhere else on screen, with Setup over the tabs, so the click has to move both.</summary>
     static void LookElsewhere(DargApp app)
     {
         app.Project.OpenCommand.Execute(nameof(Section.Home));
@@ -39,7 +33,7 @@ public class NotificationClickTests
         var note = await FinishedAndForgotten(app, card);
         Assert.Equal(card.Id, note.CardId);
         Assert.Contains(app.Main.Notifications, n => n.AgentId == note.AgentId && n.CardId == card.Id);
-        lock (Sandbox.Notifications) Assert.DoesNotContain(Sandbox.Notifications, n => n.AgentId == note.AgentId); // listed, never toasted (WOR-0469)
+        lock (Sandbox.Notifications) Assert.DoesNotContain(Sandbox.Notifications, n => n.AgentId == note.AgentId);
         var report = Path.Combine(app.Project.Reports!.Folder, $"20261205-0900-{card.Id}.md");
         File.WriteAllText(report, $"---\ncard: {card.Id}\ntitle: tidy the footer\ndate: 2026-12-05 09:00\n---\n\n## Done\n\nTidied.\n");
         LookElsewhere(app);
@@ -58,7 +52,7 @@ public class NotificationClickTests
         var card = app.Card("tidy the header", "To Do");
         await app.Start();
         var note = await FinishedAndForgotten(app, card);
-        foreach (var f in Directory.GetFiles(app.Project.Reports!.Folder, $"*{card.Id}*")) File.Delete(f); // whatever the fake wrote
+        foreach (var f in Directory.GetFiles(app.Project.Reports!.Folder, $"*{card.Id}*")) File.Delete(f);
         LookElsewhere(app);
 
         app.Toasts.Click(note);
@@ -114,7 +108,6 @@ public class NotificationClickTests
     {
         using var app = DargApp.Make();
         var card = app.Card("voice mode", BoardStore.AttentionName);
-        // Windows starts Darg for a toast clicked while it was closed, and reports the click before any window
         app.Toasts.Click(new Notifier.Notification("proj", MainViewModel.CardPrefix + card.Id, "needs your decision", "Proj", "", NeedsYou: true));
 
         await app.Start();

@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0492: <see cref="AgentSession"/> on an in-memory process: the session's own work (what it writes to stdin,
-/// what it makes of stdout, how it ends) with no child, so it answers at once and alone.</summary>
 public sealed class AgentSessionOnFakeTests
 {
     static (AgentSession Session, FakeAgentLauncher Launcher, FakeAgentProcess Process) Run(Action<FakeAgentProcess>? script = null)
@@ -57,15 +55,13 @@ public sealed class AgentSessionOnFakeTests
         Assert.False(await s.Starting.WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.False(s.Running);
         var seen = new TaskCompletionSource<AgentEvent>();
-        s.Event += e => seen.TrySetResult(e); // late: told at once
+        s.Event += e => seen.TrySetResult(e);
         var exited = await Next<SessionExited>(seen);
         Assert.Equal(-1, exited.ExitCode);
         Assert.StartsWith("Couldn't start Claude:", exited.Stderr);
         await s.DisposeAsync();
     }
 
-    /// <summary>WOR-0416: a claude Windows couldn't start (an exit code outside 0 to 255 and nothing said) is started
-    /// again, and the new process is sent every line the dead one was.</summary>
     [Fact]
     public async Task A_process_that_died_before_it_ran_is_started_again_and_sent_what_the_first_was()
     {
@@ -115,7 +111,6 @@ public sealed class AgentSessionOnFakeTests
     {
         var launcher = new FakeAgentLauncher
         {
-            // claude answers once it has the whole prompt
             OnCreate = p => p.OnInputClosed = q => { q.Say("""{"type":"result","is_error":false,"result":"42"}"""); q.Exit(0); },
         };
         Assert.Equal("42", await Haiku.Ask("what", TimeSpan.FromSeconds(30), launcher));

@@ -5,17 +5,12 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The app's commands in the Darg API (WOR-0032): what Fettle does that isn't editing a file.
-/// Files (cards, notes, docs) it changes directly, and Darg picks them up; through these it moves the
-/// app itself: shows things, starts and talks to agents, runs flows and saved commands. A command starts on the UI
-/// thread; one that reads many files (cards, card, boards, the phone's reads) does that on a pool thread. A new one goes here, with a usage line that says what it takes: Fettle reads the list.</summary>
 public partial class MainViewModel
 {
     void RegisterApi(DargApi api)
     {
         void Add(string name, string usage, Func<ApiArgs, string> run) =>
             api.Add(name, usage, a => Ui.InvokeAsync(() => run(a)));
-        // a command that waits on something (making a card pulls first, AUT-0005), still started on the UI thread
         void AddAsync(string name, string usage, Func<ApiArgs, Task<string>> run) =>
             api.Add(name, usage, a => Ui.InvokeAsync(() => run(a)));
 
@@ -24,7 +19,6 @@ public partial class MainViewModel
         api.Add("overview", "what's going on in a project, in one call: {project}. Its Home page as JSON: the shown board's card count per column, " +
                             "cards in its middle columns with the agent on each, agents needing Philip or at work, the newest artifacts, unread reports, " +
                             "and per repo its branch, uncommitted file count and last commits.", Overview);
-        // read-only views for the phone (AND-0008): files are read off the UI thread, only the project lookup is on it
         void Read(string name, string usage, Func<ApiArgs, ProjectConfig, string> run) =>
             api.Add(name, usage, async a =>
             {
@@ -47,7 +41,6 @@ public partial class MainViewModel
                     "agent an agent id, artifact a file path. With only project, switches to its tab.", Show);
         Add("agents", "a project's agents: {project}, or {} for every project's (only when Philip asks about all of them). Each: project, id, name, state, " +
                       "what it's doing, open (session running), card, flow, model, effort and profile (the model profile it was started on; default is Philip's own setting), runningOn (machine, since, text: set while a turn of it runs on another machine, which refuses say).", a => ListAgents(a.Get("project") is null ? null : FindProject(a)));
-        // WOR-0340: only the project and its agents are read on the UI thread; the boards on a pool thread
         api.Add("cards", CardsUsage, a => OffUi(a, Cards));
         api.Add("card", CardUsage, a => OffUi(a, OneCard));
         Add("agent", "one agent: {id, last?, since?}. Its details and transcript: the last n entries (default 20), or with since every entry from that index on " +
@@ -131,7 +124,6 @@ public partial class MainViewModel
                     "shows its options as buttons there. Only when Philip asks.", PushApi);
         api.Add("push-test", "send a test notification to the phone, to check it arrives: {}.", _ => Ui.InvokeAsync(PushTest));
         Add("run-command", "run one of a project's saved commands in its Terminal section: {project, command} (the command's name).", RunCommand);
-        // AND-0007: Fettle from the phone. The phone app calls these; Fettle itself has no use for them.
         Add("fettle-say", "for the phone app, not Fettle: send Philip's words to Fettle as if typed in its box, with what the phone shows: {project, text, chat?, section?, card?, doc?, voice?}. " +
                           "No chat: a new one. voice: true when dictated. Returns the chat as fettle does, from his message.", FettleSay);
         Add("fettle", "for the phone app, not Fettle: a Fettle chat: {chat, from?}. Its state and its transcript from entry from (default 0): user, fettle, note, tool, " +
@@ -142,8 +134,8 @@ public partial class MainViewModel
         RegisterPhoneApi(api);
         RegisterNeedsYouApi(api);
         RegisterQueueApi(api);
-        RegisterLeavingApi(api); // LEA-0007: what won't reach the other machine
-        RegisterSyncApi(api); // DAR-0006: Sync now
+        RegisterLeavingApi(api);
+        RegisterSyncApi(api);
         Add("terminal", "read what a console in a project's Terminal section shows now: {project, lines?: how many of the last lines (default 50, up to 2000), console?: its tab name or number (default the selected one)}. " +
                         "Use it when Philip asks what's in, or has gone wrong in, his terminal.", ReadTerminal);
     }
@@ -205,7 +197,6 @@ public partial class MainViewModel
                InstanceMaxLine();
     }
 
-    /// <summary>max-agents with no project (WOR-0332): the instance's cap over every project, read or set.</summary>
     string InstanceMaxApi(ApiArgs a)
     {
         if (a.Get("max") is { } text)
@@ -263,8 +254,6 @@ public partial class MainViewModel
         return list;
     }
 
-    /// <summary>The overview command (WOR-0141): what Home shows, as JSON. The board and agents are read on the UI
-    /// thread, where they live; files and git (reports, artifacts, status, log) off it, as Home's own Load does.</summary>
     async Task<string> Overview(ApiArgs a)
     {
         var (result, config, artifacts, reports) = await Ui.InvokeAsync(() =>
@@ -290,7 +279,6 @@ public partial class MainViewModel
             }
             if (p.Agents is { } agents)
             {
-                // as Home lists them: the ones waiting on Philip first, then the ones at work
                 var live = new JsonArray();
                 foreach (var ag in agents.Agents.Where(x => x.NeedsYou || x.Working).OrderBy(x => x.NeedsYou ? 0 : 1))
                     live.Add(new JsonObject
@@ -337,7 +325,7 @@ public partial class MainViewModel
     string Show(ApiArgs a)
     {
         var p = FindProject(a);
-        Setup = null; ToolsPage = null; // a page over the tabs would hide what's shown
+        Setup = null; ToolsPage = null;
         Selected = p;
         var done = new List<string> { $"{p.Name} on screen" };
         if (a.Get("section") is { } name)
@@ -361,7 +349,7 @@ public partial class MainViewModel
             if (rel.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) rel = rel[..^3];
             p.OpenCommand.Execute(nameof(Section.Docs));
             p.Docs.OpenLink("wiki:" + Path.GetFileName(rel.Replace('\\', '/')));
-            if (Selected != p && Selected?.Docs?.Selected is { } there) done.Add($"doc {there.Path} open in {Selected.Name}"); // another project's docs held it
+            if (Selected != p && Selected?.Docs?.Selected is { } there) done.Add($"doc {there.Path} open in {Selected.Name}");
             else done.Add(p.Docs.Selected is { } open ? $"doc {open.Path} open" : $"no doc called {doc}");
         }
         if (a.Get("agent") is { } id)
@@ -409,15 +397,12 @@ public partial class MainViewModel
         });
     }
 
-    /// <summary>The most entries one agent call with since returns (AND-0005): a phone catching up on a long transcript pages through it.</summary>
     const int AgentPage = 200;
 
-    /// <summary>One transcript entry as JSON: its index, kind and full text; a step also its tool, result, diff and whether it failed,
-    /// an ask whether it still waits. Kinds: user, agent, note, tool, permission, question.</summary>
     static JsonObject Entry(int i, TranscriptItem item) => item switch
     {
         UserItem u => new JsonObject { ["i"] = i, ["kind"] = "user", ["text"] = u.Text },
-        TextItem t => new JsonObject { ["i"] = i, ["kind"] = "agent", ["text"] = t.Text, ["done"] = !t.Partial }, // still being written: read again (WOR-0234)
+        TextItem t => new JsonObject { ["i"] = i, ["kind"] = "agent", ["text"] = t.Text, ["done"] = !t.Partial },
         NoteItem note => new JsonObject { ["i"] = i, ["kind"] = "note", ["text"] = note.Text, ["error"] = note.Bad },
         ToolItem tool => new JsonObject
         {
@@ -451,18 +436,14 @@ public partial class MainViewModel
         if (a.Get("cards") is not null) return await p.Board.WorkOnCards(a.List("cards"), force);
         var id = a.Need("card");
         if (p.Board.Show(id) is not { } card) throw new ApiError($"No card {id} on {p.Name}'s boards.");
-        if (card.Board.WorkRefusal(id) is { } busy) throw new ApiError(busy); // WOR-0283: a QA agent on it says so
-        // WOR-0173: a card waiting on another not yet in QA or done isn't started unless told to
-        // the card's own row (WOR-0214): with All showing, the board picked underneath may be another
+        if (card.Board.WorkRefusal(id) is { } busy) throw new ApiError(busy);
         if (!force && !card.Board.InQa(card.Card) && await card.Board.OpenBlockersFresh(card.Card) is { Count: > 0 } open)
             throw new ApiError(BlockedStart.Refusal(card.Id, open));
-        if (card.Board.WorkRefusal(id) is { } since) throw new ApiError(since); // an agent started while the boards were read
+        if (card.Board.WorkRefusal(id) is { } since) throw new ApiError(since);
         await card.Board.StartWork(card, force: true);
         return p.Agents.ForCard(id) is { } started ? $"Started \"{started.Name}\" (id {started.Id}) on {id}." : $"Couldn't start an agent on {id}.";
     }
 
-    /// <summary>The API's run-qa (WOR-0283): Run QA on one card, as its 🧪 Run QA does, refused while another agent is live
-    /// on it or a QA agent is at work on it, the refusal naming that agent.</summary>
     string RunQaApi(ApiArgs a)
     {
         var p = FindProject(a);
@@ -533,7 +514,6 @@ public partial class MainViewModel
         var id = a.Need("card");
         if (p.Board.Show(id) is null) throw new ApiError($"No card {id} on {p.Name}'s boards.");
         if (p.Board.Decide(id, a.Need("answer"), a.Get("notes") ?? "") is { } error) throw new ApiError(error);
-        // JSON, as the phone's client reads every reply (its Needs you screen calls this, AND-0010)
         return Json(new JsonObject { ["id"] = id.Trim().ToUpperInvariant(), ["answer"] = a.Need("answer"), ["answered"] = $"Answered {id}: {a.Need("answer")}." });
     }
 
@@ -567,8 +547,6 @@ public partial class MainViewModel
         return MadeReply(await p.Design.MakeAll(plan.File, a.Get("confirm") == "true", a.Get("ready") == "true"), "the plans");
     }
 
-    /// <summary>What plan-cards and plan-make-all answer (WOR-0201): the cards made, each with its board and plan, and the rows
-    /// that can't be made with why; an error, naming those rows, when nothing was made.</summary>
     static string MadeReply(PlanStore.MadeCards r, string where)
     {
         var cant = r.Cant.Select(c => (JsonNode?)new JsonObject { ["plan"] = Path.GetFileName(c.PlanFile), ["card"] = c.Card, ["reason"] = c.Reason }).ToArray();
@@ -619,7 +597,6 @@ public partial class MainViewModel
         if (p.Board is null) throw new ApiError($"{p.Name} has no board.");
         var id = a.Need("card");
         if (p.Board.Show(id) is not { } card) throw new ApiError($"No card {id} on {p.Name}'s boards.");
-        // each option as the card writes it: a JSON list of lines, or lines in one string
         var raw = a.Get("options") ?? throw new ApiError("Missing \"options\".");
         IEnumerable<string> lines;
         try { lines = JsonNode.Parse(raw) is JsonArray list ? list.Select(x => x?.ToString() ?? "") : raw.Split('\n'); }
@@ -635,15 +612,12 @@ public partial class MainViewModel
         return $"Moved {id} to For Human Attention, asking: {decision.Question}";
     }
 
-    /// <summary>A card made in one call (WOR-0139): Fettle wrote card files and board.json by hand, 4 to 6 calls a card,
-    /// and its cards skipped the story-board placement a note's ticket gets.</summary>
     async Task<string> NewCard(ApiArgs a)
     {
         var p = FindProject(a);
         if (p.Board?.InboxFolder is not { } inbox) throw new ApiError($"{p.Name} has no board.");
         var title = a.Need("title");
         var description = a.Get("description") ?? "";
-        // labels as a list, or a string split on commas only: a label can have spaces in it
         IReadOnlyList<string> labels = [];
         if (a.Get("labels") is { } raw)
         {
@@ -658,7 +632,6 @@ public partial class MainViewModel
             : CardTypes.Guess(title + "\n" + description, labels);
         if ((a.Get("board") ?? a.Get("column")) is not null)
         {
-            // the phone's quick-add (AND-0004): it knows the board and column it's showing, so the card goes there, unplaced
             var boardName = a.Get("board") ?? Path.GetFileName(inbox.TrimEnd('\\', '/'));
             Card added;
             try { added = await p.CardMaking.Add(p.Config.Boards!, boardName, a.Get("column"), title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
@@ -672,8 +645,6 @@ public partial class MainViewModel
                 ["file"] = at.File, ["link"] = CardLinks.For(added.Id), ["placing"] = false,
             });
         }
-        // WOR-0254: an agent's card (Fettle's, as a rule) is at least amber, or it's refused saying what's missing, and
-        // the agent writes it again; the phone's quick-add above is a person's own + Card and isn't held to it
         if (TicketQuality.Refusal(description) is { } thin) throw new ApiError(thin);
         Card card;
         try { card = await p.CardMaking.Create(inbox, title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
@@ -685,14 +656,11 @@ public partial class MainViewModel
         {
             ["id"] = card.Id, ["title"] = card.Title, ["type"] = card.Type, ["board"] = Path.GetFileName(inbox.TrimEnd('\\', '/')),
             ["file"] = Path.GetFullPath(Path.Combine(inbox, "items", card.File)),
-            ["link"] = CardLinks.For(card.Id), // WOR-0158: Fettle's reply links the card it made
+            ["link"] = CardLinks.For(card.Id),
             ["placing"] = p.Board.Boards.Count > 1,
         });
     }
 
-    /// <summary>The project's boards column by column for the phone (AND-0004): <c>cards</c> leaves out empty columns and
-    /// the order of the lists, which a board drawn on a phone needs.</summary>
-    /// <summary>Read on a pool thread (WOR-0340), as cards is.</summary>
     static string BoardsLayout(ApiArgs a, CardsContext p)
     {
         var boards = new JsonArray();
@@ -731,8 +699,7 @@ public partial class MainViewModel
         try { to = BoardLayouts.Move(Files, p.Config.Boards, id, a.Need("column"), a.Get("before")); }
         catch (ArgumentException e) { throw new ApiError(e.Message); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't move {id}: {e.Message}"); }
-        p.Board.ReloadAll(); // the board on screen shows it in the next pass (off the UI thread, WOR-0227), not when the watcher's debounce runs
-        // JSON, as the phone's client reads every reply (AND-0003's DargClient refuses one that isn't)
+        p.Board.ReloadAll();
         return Json(new JsonObject { ["id"] = id.Trim().ToUpperInvariant(), ["board"] = to.Board, ["column"] = to.List, ["moved"] = $"Moved {id.Trim().ToUpperInvariant()} to {to.List} on {to.Board}." });
     }
 
@@ -742,7 +709,7 @@ public partial class MainViewModel
         var text = a.Need("text");
         if (agent.IsPending)
             throw new ApiError($"\"{agent.Name}\" hasn't started yet ({agent.StateText}): it starts once one of the project's agents stops. Send when it has started.");
-        if (agent.RunningOn is { } on) // AGE-0006: only the machine running its turn can send it anything
+        if (agent.RunningOn is { } on)
             throw new ApiError($"\"{agent.Name}\" is {char.ToLowerInvariant(on[0])}{on[1..]}: nothing can be sent to it here until that turn ends, or it is taken over in Agents.");
         if (agent.State is AgentState.Starting or AgentState.Working && !string.Equals(a.Get("queue"), "true", StringComparison.OrdinalIgnoreCase))
             throw new ApiError($"\"{agent.Name}\" is mid-turn ({agent.StateText}); send when it's done, or with queue true for it to read mid-turn.");
@@ -762,7 +729,6 @@ public partial class MainViewModel
             throw new ApiError($"No section \"{section}\"; one of {string.Join(", ", Enum.GetNames<Section>())}.");
         var context = PhoneFettle.Context(p.Name, section, a.Get("card"), a.Get("doc"));
         var chat = Mascot.PhoneSay(p.Config.Id, a.Get("chat"), text, PhoneFettle.Message(context, text, voice));
-        // from his message on: the phone shows it at once, and Fettle's reply follows as it polls
         var from = chat.Items.Select((item, i) => (item, i)).LastOrDefault(x => x.item is UserItem).i;
         return FettleRead(chat, from);
     }
@@ -879,7 +845,7 @@ public partial class MainViewModel
         if (a.Get("card") is { } id)
         {
             if (p.Board?.Show(id) is not { } card) throw new ApiError($"No card {id} on {p.Name}'s boards.");
-            if (card.Board.WorkRefusal(id) is { } busy) throw new ApiError(busy); // WOR-0283
+            if (card.Board.WorkRefusal(id) is { } busy) throw new ApiError(busy);
             card.Board.StartFlow(card, flow);
             return $"Running {flow.Name} on {id}.";
         }
@@ -893,7 +859,6 @@ public partial class MainViewModel
         var p = FindProject(a);
         if (p.Consoles is null) throw new ApiError($"{p.Name} has no terminal.");
         var name = a.Need("command");
-        // only this OS's commands run here (PRO-0011)
         var here = SavedCommand.Here(p.Config.Commands);
         var c = here.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 ?? throw new ApiError(p.Config.Commands.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Os: { } os }

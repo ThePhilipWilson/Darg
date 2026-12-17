@@ -2,8 +2,6 @@ using Darg.Desktop;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>An <see cref="IUiThread"/> with no dispatcher (WOR-0493): what is posted waits in a queue until a test runs it,
-/// highest priority first and in posting order within one, as Avalonia's does. The thread that makes it is its UI thread.</summary>
 public sealed class FakeUiThread : IUiThread
 {
     readonly int _uiThread = Environment.CurrentManagedThreadId;
@@ -20,7 +18,6 @@ public sealed class FakeUiThread : IUiThread
         lock (_lock) _queue.Add((priority, _seq++, action));
     }
 
-    /// <summary>Run everything posted, and what that posts in turn, until nothing waits.</summary>
     public void RunPending()
     {
         while (true)

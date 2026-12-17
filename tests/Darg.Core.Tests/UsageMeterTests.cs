@@ -8,7 +8,6 @@ public sealed class UsageMeterTests : IDisposable
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-usage-" + Guid.NewGuid().ToString("N"));
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
-    // as Claude Code 2.1.326 sends it, 2026-11-16
     const string Real = """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1794889800,"rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":0.05,"resetsAt":1794889800,"status":"allowed"},"seven_day":{"utilization":0.55,"resetsAt":1794913200,"status":"allowed"}}},"uuid":"u","session_id":"s"}""";
 
     static UsageLimited Parse(string line) => Assert.IsType<UsageLimited>(Assert.Single(StreamParser.Parse(line)));
@@ -25,7 +24,7 @@ public sealed class UsageMeterTests : IDisposable
         Assert.Equal(0.55, e.Windows.Single(w => w.Kind == UsageWindow.Week).Used, 3);
     }
 
-    [Theory] // shapes the CLI might send instead: none of them may throw or invent a window
+    [Theory]
     [InlineData("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}""")]
     [InlineData("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":[]}}""")]
     [InlineData("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":"lots"}}}}""")]
@@ -47,8 +46,6 @@ public sealed class UsageMeterTests : IDisposable
         meter.Report(Parse(Real), Now);
         Assert.Equal(1, changed);
         Assert.Equal(Now, meter.SeenAt);
-        // written by the meter's one writer, once per burst (WOR-0326); Flush's own 5 s ran out under a loaded suite while
-        // the writer's loop still waited for a pool thread (WOR-0377), so wait on the write
         meter.Flush(TimeSpan.FromMinutes(2));
         Assert.True(meter.WaitForWrites(1, TimeSpan.Zero), "never written");
 
@@ -63,22 +60,18 @@ public sealed class UsageMeterTests : IDisposable
     {
         var meter = new UsageMeter();
         meter.Report(Parse(Real), Now);
-        meter.Flush(TimeSpan.FromMinutes(2)); // as long as a loaded pool needs, or a write that came late would pass unseen
+        meter.Flush(TimeSpan.FromMinutes(2));
         Assert.False(File.Exists(UsageMeter.FilePath(_dir)));
     }
 
     [Fact]
     public void Ten_agents_reporting_at_once_write_the_file_once_or_twice_and_never_torn()
     {
-        // WOR-0326: each agent's reader thread reports its rate_limit_event; each used to write usage.json there and then,
-        // straight over it, so ten at once raced and a reader could find half a file
         var meter = new UsageMeter();
         meter.Attach(_dir);
         var path = UsageMeter.FilePath(_dir);
         using var stop = new CancellationTokenSource();
         var torn = 0;
-        // A thread of its own, not the pool's: the writer needs a pool thread, and a loop spinning on one for the whole test
-        // was one fewer for it. Opened sharing delete, so the writer's move over the file never fails on the reader holding it.
         var reader = new Thread(() =>
         {
             while (!stop.IsCancellationRequested)
@@ -90,8 +83,8 @@ public sealed class UsageMeterTests : IDisposable
                     System.Text.Json.JsonDocument.Parse(file).Dispose();
                 }
                 catch (System.Text.Json.JsonException) { Interlocked.Increment(ref torn); }
-                catch (IOException) { } // caught mid-rename: not a torn file
-                catch (UnauthorizedAccessException) { } // the same, as Windows says it for a file pending delete
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }) { IsBackground = true };
         reader.Start();
@@ -102,22 +95,18 @@ public sealed class UsageMeterTests : IDisposable
             for (var n = 0; n < 20; n++) meter.Report(e, Now.AddSeconds(i * 20 + n));
         });
         burst.Stop();
-        // The burst is written by itself, as in the app, no Flush needed. Waited on the write itself (WOR-0377): the writer's
-        // loop runs on the pool, and with other suites beside this one it waited 10 to 44 s for a thread to start.
         Assert.True(meter.WaitForWrites(1, TimeSpan.FromMinutes(2)), "never written");
-        Thread.Sleep(BurstWriter.DefaultQuiet * 2); // the reader keeps reading while any further write lands
+        Thread.Sleep(BurstWriter.DefaultQuiet * 2);
         Assert.True(File.Exists(path));
         stop.Cancel();
         reader.Join();
-        meter.Flush(TimeSpan.FromMinutes(2)); // waits out the writer's loop, however late the pool runs it, so the count is final
+        meter.Flush(TimeSpan.FromMinutes(2));
 
-        // once per quiet time the asks spanned, plus one: 200 reports in well under 250 ms is one write, or two when the
-        // first lands mid-burst; a burst a loaded machine stretched out gets one more per quiet time it lasted
         Assert.InRange(meter.Writes, 1, 2 + (int)(burst.Elapsed / BurstWriter.DefaultQuiet));
         Assert.Equal(0, torn);
         var next = new UsageMeter();
         next.Attach(_dir);
-        Assert.Equal(meter.SeenAt, next.SeenAt); // the latest reading, whichever thread reported it last
+        Assert.Equal(meter.SeenAt, next.SeenAt);
     }
 
     [Fact]
@@ -126,12 +115,12 @@ public sealed class UsageMeterTests : IDisposable
         var wrote = 0;
         var writer = new BurstWriter(() => Interlocked.Increment(ref wrote), TimeSpan.FromMilliseconds(20));
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        Assert.False(writer.WaitForWrites(1, TimeSpan.FromMilliseconds(100))); // nothing asked: nothing written
+        Assert.False(writer.WaitForWrites(1, TimeSpan.FromMilliseconds(100)));
         Assert.True(waited.ElapsedMilliseconds >= 90);
         writer.Ask();
         Assert.True(writer.WaitForWrites(1, TimeSpan.FromMinutes(2)));
         Assert.Equal(1, wrote);
-        Assert.True(writer.WaitForWrites(1, TimeSpan.Zero)); // already written: no wait
+        Assert.True(writer.WaitForWrites(1, TimeSpan.Zero));
         Assert.False(writer.WaitForWrites(2, TimeSpan.Zero));
     }
 
@@ -154,7 +143,7 @@ public sealed class UsageMeterTests : IDisposable
         var five = meter.Window(UsageWindow.FiveHour)!;
         Assert.Equal(1, five.Used);
         Assert.Equal("rejected", five.Status);
-        Assert.Equal(0.55, meter.Window(UsageWindow.Week)!.Used, 3); // the other window is kept
+        Assert.Equal(0.55, meter.Window(UsageWindow.Week)!.Used, 3);
     }
 
     [Fact]

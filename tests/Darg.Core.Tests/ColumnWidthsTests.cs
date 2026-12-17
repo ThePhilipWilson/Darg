@@ -2,16 +2,15 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0257: a column's width, kept per list, and what a tile shows at its width.</summary>
 public sealed class ColumnWidthsTests
 {
     [Theory]
-    [InlineData(0, TileDetail.Normal)]      // not laid out yet
+    [InlineData(0, TileDetail.Normal)]
     [InlineData(150, TileDetail.Compact)]
     [InlineData(199, TileDetail.Compact)]
-    [InlineData(202, TileDetail.Normal)]    // a By state sub-column's tile stays as it was
-    [InlineData(250, TileDetail.Normal)]    // a queue lane's
-    [InlineData(272, TileDetail.Normal)]    // the usual column's
+    [InlineData(202, TileDetail.Normal)]
+    [InlineData(250, TileDetail.Normal)]
+    [InlineData(272, TileDetail.Normal)]
     [InlineData(379, TileDetail.Normal)]
     [InlineData(380, TileDetail.Full)]
     [InlineData(600, TileDetail.Full)]
@@ -21,7 +20,6 @@ public sealed class ColumnWidthsTests
     [Fact]
     public void The_narrowest_and_widest_columns_reach_both_ends()
     {
-        // a column's tile is its width less its border and the list's margin (18 px)
         Assert.Equal(TileDetail.Compact, ColumnWidths.DetailFor(ColumnWidths.Min - 18));
         Assert.Equal(TileDetail.Normal, ColumnWidths.DetailFor(ColumnWidths.Default - 18));
         Assert.Equal(TileDetail.Full, ColumnWidths.DetailFor(ColumnWidths.Max - 18));
@@ -42,7 +40,6 @@ public sealed class ColumnWidthsTests
             Assert.Equal(412, loaded["Main/c1"]);
             Assert.Equal(200, loaded["*/In Progress"]);
             Assert.Equal(2, loaded.Count);
-            // a hand edit out of range comes back in it
             files.WriteAllText(ColumnWidths.FileFor("p", instance), files.Text(ColumnWidths.FileFor("p", instance)) + "Main/c2\t9000\njunk line\nMain/c3\tabc\n");
             loaded = ColumnWidths.Load("p", files, instance);
             Assert.Equal(ColumnWidths.Max, loaded["Main/c2"]);
@@ -61,7 +58,7 @@ public sealed class ColumnWidthsTests
         var cut = TileText.Excerpt(string.Join(" ", Enumerable.Repeat("word", 200)), 50);
         Assert.EndsWith("…", cut);
         Assert.True(cut.Length <= 51, cut);
-        Assert.DoesNotContain("wor…", cut); // cut on a word
+        Assert.DoesNotContain("wor…", cut);
     }
 
     [Fact]

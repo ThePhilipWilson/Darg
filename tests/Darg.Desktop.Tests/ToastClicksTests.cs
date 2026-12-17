@@ -4,13 +4,10 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>The toasts' click delivery, run on the fake and on <see cref="ToastClicks"/> the real adapter is built on (the
-/// Windows toast API itself is the one thing no test starts), and a window test that nothing reaches the OS (WOR-0496).</summary>
 public class ToastClicksTests
 {
     static Notifier.Notification Note(string agent = "a") => new("proj", agent, "t", "Proj", "d");
 
-    /// <summary>The fake's click delivery, and the one the real adapter uses: both must behave alike.</summary>
     static (Action<Action<Notifier.Notification>> add, Action<Notifier.Notification> click) Make(bool fake)
     {
         if (fake) { var toasts = new FakeToasts([]); return (h => toasts.Opened += h, toasts.Click); }
@@ -48,7 +45,6 @@ public class ToastClicksTests
         Assert.Same(app.Shell, app.Main.Shell);
         Assert.Same(app.Shell, app.Project.Shell);
         await app.Api("work-on", new { project = "proj", card = card.Id });
-        // the open and start of the real OS were never reached: the fakes hold what was asked
         Assert.Empty(app.Shell.Opened);
         Assert.Empty(app.Processes.Launched);
     }

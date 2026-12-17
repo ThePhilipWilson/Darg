@@ -42,7 +42,7 @@ public sealed class ArtifactTests : IDisposable
         var out_ = ArtifactServer.WithBridge(html, "/reply/t/p/a/f.html");
         Assert.Contains(startsWith, out_);
         Assert.Contains("window.darg", out_);
-        Assert.Contains("window.workbench", out_); // pages written before the rename still work
+        Assert.Contains("window.workbench", out_);
         Assert.Contains("'/reply/t/p/a/f.html'", out_);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(out_, "window.darg"));
     }
@@ -72,10 +72,8 @@ public sealed class ArtifactTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, forged.StatusCode);
         Assert.Single(replies);
 
-        // images anywhere on the machine, nothing else; nothing outside the agent's folder through /a/
         Assert.Equal(4, (await Http.GetByteArrayAsync($"{server.Root}file/{img.Replace('\\', '/')}")).Length);
         Assert.Equal(HttpStatusCode.NotFound, (await Http.GetAsync($"{server.Root}file/{Path.Combine(_home, "secret.txt").Replace('\\', '/')}")).StatusCode);
-        // (http.sys may refuse an encoded slash itself, 403, before the server sees it: either way, not served)
         foreach (var sneaky in new[] { "..%2F..%2F..%2F..%2Fsecret.txt", "..%5C..%5C..%5C..%5Csecret.txt", "%2E%2E/%2E%2E/%2E%2E/%2E%2E/secret.txt" })
             Assert.False((await Http.GetAsync($"{server.Root}a/alpha/a1/{sneaky}")).IsSuccessStatusCode, sneaky);
     }
@@ -165,7 +163,6 @@ public sealed class ArtifactTests : IDisposable
         var r = await Http.PostAsync($"{server.Root}api/{token}/show", new StringContent("{\"project\":\"p1\",\"card\":\"WOR-1\"}"));
         Assert.Equal("p1 on screen", await r.Content.ReadAsStringAsync());
         Assert.Equal("WOR-1", got!.Get("card"));
-        // the query string works too, for a GET; a JSON answer says so
         Assert.Equal("p2 on screen", await Http.GetStringAsync($"{server.Root}api/{token}/show?project=p2"));
         Assert.Equal("application/json", (await Http.GetAsync($"{server.Root}api/{token}/projects")).Content.Headers.ContentType?.MediaType);
 
@@ -174,7 +171,7 @@ public sealed class ArtifactTests : IDisposable
         Assert.Contains("project", await missing.Content.ReadAsStringAsync());
         var unknown = await Http.GetAsync($"{server.Root}api/{token}/fly");
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
-        Assert.Contains("show:", await unknown.Content.ReadAsStringAsync()); // says what there is
+        Assert.Contains("show:", await unknown.Content.ReadAsStringAsync());
 
         var bad = new string('0', 32);
         got = null;
@@ -188,7 +185,7 @@ public sealed class ArtifactTests : IDisposable
     {
         var a = ApiArgs.Parse("{\"ids\":[\"a1\",\"b2\"],\"last\":5,\"name\":\"  \"}", [new("project", "p1"), new("last", "9")]);
         Assert.Equal(["a1", "b2"], a.List("ids"));
-        Assert.Equal("5", a.Get("last")); // the body wins over the query string
+        Assert.Equal("5", a.Get("last"));
         Assert.Equal("p1", a.Get("project"));
         Assert.Null(a.Get("name"));
         Assert.Throws<ApiError>(() => a.Need("card"));

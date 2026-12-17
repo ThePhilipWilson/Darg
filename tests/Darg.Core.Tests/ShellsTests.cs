@@ -7,7 +7,6 @@ public class ShellsTests
     [Fact]
     public void WslListIsUtf16NoiseFreeAndSkipsDockersOwn()
     {
-        // wsl --list --quiet read as the wrong encoding leaves NULs; Docker Desktop's distros aren't for people
         var list = Shells.ParseWslList("Ubuntu\0\r\n\0docker-desktop\r\ndocker-desktop-data\r\nDebian\r\n\r\n");
         Assert.Equal(["Ubuntu", "Debian"], list);
     }
@@ -44,7 +43,6 @@ public class ShellsTests
     [Fact]
     public void ThisMachineHasAShellAndPickFallsBackToIt()
     {
-        // wsl.exe, where there is one, is asked through the starter: here it lists no distros and ends
         var starter = new FakeProcessStarter { Script = p => p.Exit(0) };
         var all = Shells.Detect(starter);
         Assert.NotEmpty(all);
@@ -76,7 +74,7 @@ public class ShellsTests
     public void A_wsl_that_never_answers_is_killed_after_three_seconds_and_lists_no_distros()
     {
         if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
-        var starter = new FakeProcessStarter(); // never says anything, never ends
+        var starter = new FakeProcessStarter();
         Assert.DoesNotContain(Shells.Detect(starter), s => s.Name.EndsWith("(WSL)"));
         Assert.True(Assert.Single(starter.Started).Killed);
     }

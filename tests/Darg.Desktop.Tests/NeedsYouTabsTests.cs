@@ -4,8 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0262: a board tab (and All) is lit while a card on that board has an agent that needs the person, and goes
-/// dark once it is answered.</summary>
 public class NeedsYouTabsTests
 {
     [AvaloniaFact]

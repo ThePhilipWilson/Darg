@@ -5,11 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Darg.Mobile.ViewModels;
 
-// AND-0008: the phone's read-only views of a project: Home (the desktop's overview command), Notes, Docs and
-// Reports, each read through the Darg API (notes, docs, doc, reports, report). Nothing here writes: reading a
-// report over the API leaves it unread on the PC.
 
-/// <summary>A section's content that reads from the desktop: a status line while it loads or when it can't.</summary>
 public abstract partial class ReadSection(ShellViewModel shell, string project) : ObservableObject
 {
     protected ShellViewModel Shell { get; } = shell;
@@ -18,9 +14,7 @@ public abstract partial class ReadSection(ShellViewModel shell, string project) 
     [ObservableProperty] string _status = "";
     [ObservableProperty] bool _bad;
     [ObservableProperty] bool _busy;
-    /// <summary>Whether it has been read once: a section is read when first shown, and again on ⟳.</summary>
     public bool Loaded { get; private set; }
-    /// <summary>Handed to the doc and report pages this section opens (see <see cref="ReadPageViewModel.AskFettle"/>).</summary>
     public Action<ReadPageViewModel>? AskFettle { get; set; }
 
     protected abstract Task Load(DargClient client);
@@ -32,20 +26,16 @@ public abstract partial class ReadSection(ShellViewModel shell, string project) 
         Busy = true; Bad = false; Status = "Loading…";
         try { await Load(client); Loaded = true; if (Status == "Loading…") Status = ""; }
         catch (DargClientException e) { Bad = true; Status = e.Message; }
-        // anything else (an answer in a shape this build doesn't expect) says so rather than leaving "Loading…" up for good
         catch (Exception e) { Bad = true; Status = $"Couldn't read it: {e.GetType().Name}: {e.Message}"; }
         finally { Busy = false; }
     }
 
-    /// <summary>Read it if it hasn't been yet (a tab's first showing).</summary>
     public void EnsureLoaded() { if (!Loaded && !Busy) _ = Refresh(); }
 
-    /// <summary>A report's kind as its badge: a QA report is "to check", a plain finished one has none.</summary>
     public static string KindBadge(string kind) => kind switch { "qa" => "to check", "finished" => "", _ => kind };
 
     protected static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
-    /// <summary>A report's id (its file name without .md) from a path the PC gave, whichever slashes it uses.</summary>
     public static string ReportId(string file)
     {
         var name = file.Split('/', '\\')[^1];
@@ -53,7 +43,6 @@ public abstract partial class ReadSection(ShellViewModel shell, string project) 
     }
 }
 
-/// <summary>A line in a list: what it is, a dim line under it, a badge on the right; tappable when it opens something.</summary>
 public sealed record ReadRow(string Title, string Detail = "", string Badge = "", string? Opens = null, bool Strong = false)
 {
     public bool CanOpen => Opens is not null;
@@ -61,13 +50,11 @@ public sealed record ReadRow(string Title, string Detail = "", string Badge = ""
     public bool HasBadge => Badge.Length > 0;
 }
 
-/// <summary>A box on Home: a heading over its rows, or a line saying there's nothing.</summary>
 public sealed record HomeTile(string Heading, IReadOnlyList<ReadRow> Rows, string Empty)
 {
     public bool IsEmpty => Rows.Count == 0;
 }
 
-/// <summary>Home: what's going on in the project, as the desktop's Home shows it (the overview command).</summary>
 public sealed partial class HomeViewModel(ShellViewModel shell, string project) : ReadSection(shell, project)
 {
     public ObservableCollection<HomeTile> Tiles { get; } = [];
@@ -78,7 +65,6 @@ public sealed partial class HomeViewModel(ShellViewModel shell, string project) 
         var o = await client.Call("overview", new { project = Project }) as JsonObject ?? throw new DargClientException("Darg's overview didn't come back as an object.");
         Tiles.Clear();
         BoardLine = o["columns"] is JsonObject cols
-            // the columns holding cards: a row of noughts says nothing on a small screen
             ? $"{S(o["board"])}: " + (cols.Where(c => (int?)c.Value > 0).Select(c => $"{c.Key} {c.Value}").ToList() is { Count: > 0 } held ? string.Join(" · ", held) : "no cards")
             : "";
 
@@ -111,19 +97,16 @@ public sealed partial class HomeViewModel(ShellViewModel shell, string project) 
     }
 }
 
-/// <summary>A note as the phone shows it: its paper colour, text, and what's under it.</summary>
 public sealed record NoteRow(string Id, string Colour, string Text, string Meta)
 {
     public bool HasMeta => Meta.Length > 0;
 }
 
-/// <summary>A column of the notes wall, as a heading with its notes under it.</summary>
 public sealed record NoteGroup(string Column, IReadOnlyList<NoteRow> Notes)
 {
     public string Heading => $"{Column} ({Notes.Count})";
 }
 
-/// <summary>The notes wall, a column at a time down the page (a wall doesn't fit a phone's width).</summary>
 public sealed partial class NotesViewModel(ShellViewModel shell, string project) : ReadSection(shell, project)
 {
     public ObservableCollection<NoteGroup> Groups { get; } = [];
@@ -136,7 +119,6 @@ public sealed partial class NotesViewModel(ShellViewModel shell, string project)
         {
             var tags = (n["tags"] as JsonArray ?? []).Select(t => "#" + S(t));
             var meta = string.Join("  ", new[] { S(n["created"]), S(n["ticket"]) is { Length: > 0 } t ? "→ " + t : "" }.Concat(tags).Where(x => x.Length > 1));
-            // as the desktop's wall: a note with a ticket sits in Ticketed, whatever its column says
             var column = S(n["ticket"]).Length > 0 ? "Ticketed" : S(n["column"]);
             return (Column: column, Row: new NoteRow(S(n["id"]), S(n["colour"]), S(n["text"]), meta));
         }).ToList();
@@ -151,20 +133,17 @@ public sealed partial class NotesViewModel(ShellViewModel shell, string project)
     }
 }
 
-/// <summary>A line of the docs tree: a folder (tap opens or closes it) or a doc (tap reads it), indented by depth.</summary>
 public sealed partial class DocEntry(string name, string path, int depth, bool folder) : ObservableObject
 {
     public string Name { get; } = name;
-    /// <summary>The doc's path for the doc command, or the folder's path (its key for opening).</summary>
     public string Path { get; } = path;
     public int Depth { get; } = depth;
     public bool IsFolder { get; } = folder;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Glyph))] bool _expanded;
     public string Glyph => IsFolder ? (Expanded ? "▾" : "▸") : "▤";
-    public Avalonia.Thickness Indent => new(Depth * 20, 0, 0, 8); // the row's own gap below, which a Margin set here replaces
+    public Avalonia.Thickness Indent => new(Depth * 20, 0, 0, 8);
 }
 
-/// <summary>The docs folder as the tree it is on disk: docs at the top level showing, folders closed until tapped.</summary>
 public sealed partial class DocsViewModel(ShellViewModel shell, string project) : ReadSection(shell, project)
 {
     List<DocEntry> _all = [];
@@ -180,7 +159,6 @@ public sealed partial class DocsViewModel(ShellViewModel shell, string project) 
         if (_all.Count == 0) Status = "No docs in the docs folder.";
     }
 
-    /// <summary>Paths to tree lines: each folder before what's in it, folders before docs at each level.</summary>
     public static List<DocEntry> Tree(IEnumerable<string> paths)
     {
         var docs = paths.ToList();
@@ -205,7 +183,6 @@ public sealed partial class DocsViewModel(ShellViewModel shell, string project) 
         Visible.Clear();
         foreach (var e in _all)
         {
-            // shown when every folder above it is open
             var parents = _all.Where(f => f.IsFolder && e.Path.StartsWith(f.Path + "/", StringComparison.Ordinal));
             if (parents.All(f => f.Expanded)) Visible.Add(e);
         }
@@ -219,7 +196,6 @@ public sealed partial class DocsViewModel(ShellViewModel shell, string project) 
     }
 }
 
-/// <summary>A screen that reads one thing (a doc, a report) and follows its links.</summary>
 public abstract partial class ReadPageViewModel(ShellViewModel shell, string project) : PageViewModel
 {
     protected ShellViewModel Shell { get; } = shell;
@@ -228,17 +204,13 @@ public abstract partial class ReadPageViewModel(ShellViewModel shell, string pro
     [ObservableProperty] string _status = "Loading…";
     [ObservableProperty] bool _bad;
     [ObservableProperty] string _text = "";
-    /// <summary>A dim block above the text (a report's card, date and commits); empty for a doc.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasDetails))] string _details = "";
     public bool HasDetails => Details.Length > 0;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Title))] string _heading = "";
     public override string Title => Heading;
 
-    /// <summary>Opens the project's Fettle chat from this page (its ✦ Fettle button), told what's open here; given by
-    /// the project page that opened it, so links followed from here pass it on.</summary>
     public Action<ReadPageViewModel>? AskFettle { get; init; }
     public bool CanTalkToFettle => AskFettle is not null;
-    /// <summary>The doc this page shows, as Fettle is told it; null for a report.</summary>
     public virtual string? DocPath => null;
 
     [RelayCommand]
@@ -258,8 +230,6 @@ public abstract partial class ReadPageViewModel(ShellViewModel shell, string pro
         target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
         || target.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A tapped link: the address for the phone to open when it's on the web, else null (having opened a doc
-    /// or said in the status line why it can't).</summary>
     public virtual Uri? Follow(string target)
     {
         if (IsWeb(target) && Uri.TryCreate(target, UriKind.Absolute, out var web)) return web;
@@ -271,11 +241,9 @@ public abstract partial class ReadPageViewModel(ShellViewModel shell, string pro
 
     protected void Say(string message) { Bad = false; Status = message; }
 
-    /// <summary>The header's title follows the page (the shell copies it when the page shows).</summary>
     partial void OnHeadingChanged(string value) => Shell.Retitle(this);
 }
 
-/// <summary>One doc, drawn as markdown, its [[links]] and relative links opening the doc they name.</summary>
 public sealed partial class DocPageViewModel : ReadPageViewModel
 {
     public string Path { get; }
@@ -311,7 +279,6 @@ public sealed partial class DocPageViewModel : ReadPageViewModel
     }
 }
 
-/// <summary>The project's finished-agent reports, newest first, unread ones marked.</summary>
 public sealed partial class ReportsViewModel(ShellViewModel shell, string project) : ReadSection(shell, project)
 {
     public ObservableCollection<ReadRow> Reports { get; } = [];
@@ -335,7 +302,6 @@ public sealed partial class ReportsViewModel(ShellViewModel shell, string projec
     }
 }
 
-/// <summary>One report: what it's about above its markdown body.</summary>
 public sealed partial class ReportPageViewModel : ReadPageViewModel
 {
     public string Id { get; }

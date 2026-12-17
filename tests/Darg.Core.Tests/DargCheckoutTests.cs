@@ -2,12 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>DAR-0008: tonight's loss replayed against the new layout. In the main checkout, a planner's
-/// <c>git pull --rebase --autostash</c> checked out a commit that tracks <c>.darg/tasks</c>, then the rebase was aborted.
-/// With <c>.darg</c> a worktree on its own <c>darg</c> branch (a <c>.git</c> file of its own), git still doesn't leave it
-/// alone: it writes that commit's copies over the cards, ignored or not, and deletes them on the way back. So the round
-/// does two things. While the checkout is on such a commit, it syncs nothing, so the old text never goes out. After the
-/// checkout comes back off it, the round puts back the cards git took, however few.</summary>
 public sealed class DargCheckoutTests : SyncTestBase
 {
     static readonly string[] Tracked = [.. Enumerable.Range(1, 3).Select(i => TwoMachines.Side.Card($"SYN-000{i}", $"Card {i}"))];
@@ -16,9 +10,6 @@ public sealed class DargCheckoutTests : SyncTestBase
 
     string Code(params string[] args) => TwoMachines.Git(Pc.Repo, args);
 
-    /// <summary>The PC as it stood: cards in its <c>.darg</c> worktree, synced; on origin, a code commit (as the other
-    /// branch was) that tracks old copies of three of them and changes the README; here, a commit of its own changing the
-    /// README too, so a rebase stops on a conflict, and a staged file for the autostash to take.</summary>
     void Tonight()
     {
         foreach (var c in Tracked) Pc.Write(c, $"new text of {c}");
@@ -26,7 +17,6 @@ public sealed class DargCheckoutTests : SyncTestBase
         Pc.Write(Another, "another");
         Assert.True(Pc.Round().Pushed);
 
-        // the commit that tracks .darg/tasks, made in a plain folder (a worktree of the code with no .darg in it)
         var old = Path.Combine(Path.GetDirectoryName(Pc.Repo)!, "old");
         Code("worktree", "add", "-q", "--detach", old, "HEAD");
         File.WriteAllText(Path.Combine(old, "README.md"), "# Proj, theirs\n");
@@ -49,7 +39,6 @@ public sealed class DargCheckoutTests : SyncTestBase
         Code("add", "wip.txt");
     }
 
-    /// <summary>The planner's pull: it stops on the README's conflict, on top of the commit that tracks the cards.</summary>
     void PullStops()
     {
         var (code, said) = TwoMachines.TryGit(Pc.Repo, "pull", "--rebase", "--autostash");
@@ -70,10 +59,8 @@ public sealed class DargCheckoutTests : SyncTestBase
         foreach (var c in Tracked) Assert.Null(Pc.Read(c));
         Assert.Equal("made since", Pc.Read(Untracked));
         Assert.Equal("another", Pc.Read(Another));
-        // the darg branch still has them: git took them from the folder, not from the branch
         Assert.Equal(Tracked.Select(c => " D " + c).Order(),
             Pc.Git("status", "--porcelain", "--no-renames", "-z").Split('\0', StringSplitOptions.RemoveEmptyEntries).Order());
-        // and the code checkout is as it was, the autostash back
         Assert.Equal("# Proj, mine\n", File.ReadAllText(Path.Combine(Pc.Repo, "README.md")));
         Assert.Equal("A  wip.txt", Code("status", "--porcelain").Trim());
     }
@@ -110,7 +97,7 @@ public sealed class DargCheckoutTests : SyncTestBase
     {
         Tonight();
         PullStops();
-        Pc.Round(); // Auto-sync firing meanwhile changes nothing
+        Pc.Round();
         Abort();
 
         var r = Pc.Round();

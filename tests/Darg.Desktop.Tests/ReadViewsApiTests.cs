@@ -4,7 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0008: notes, docs and reports reach the phone through the Darg API, read only.</summary>
 public class ReadViewsApiTests
 {
     [AvaloniaFact]
@@ -30,6 +29,6 @@ public class ReadViewsApiTests
         Assert.Equal("20261120-0100-T-0001", (string?)list[0]!["id"]);
         var r = JsonNode.Parse(await app.Api("report", new { project = "proj", id = "20261120-0100-T-0001" }))!;
         Assert.Contains("## Asked", (string?)r["body"]);
-        Assert.False((bool)r["read"]!); // reading over the API leaves it unread
+        Assert.False((bool)r["read"]!);
     }
 }

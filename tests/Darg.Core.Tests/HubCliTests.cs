@@ -4,10 +4,8 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>The cases every <see cref="IHubCli"/> keeps, run against the real adapter and the fake, so the fake can't drift.</summary>
 public abstract class HubCliContract
 {
-    /// <summary>One whose "dotnet --version" answers 0 and a version, and whose other programs aren't there.</summary>
     protected abstract IHubCli Make();
 
     [Fact]
@@ -38,7 +36,6 @@ public sealed class FakeHubCliContract : HubCliContract
         c.Exe == "dotnet" ? (0, "10.0.404\n") : (-1, $"{c.Exe} isn't installed or isn't on PATH."));
 }
 
-/// <summary>GitHub and GitLab reads through the fake: no gh, no glab, no process.</summary>
 public sealed class HubThroughFakeTests
 {
     [Fact]
@@ -98,7 +95,6 @@ public sealed class HubThroughFakeTests
             GitHub.Visibility("o", name + "u", null, cli: new FakeHubCli(_ => (1, "boom"))));
     }
 
-    /// <summary>WOR-0508: the real adapter is named only inside Adapters; everything else takes an <see cref="IHubCli"/>.</summary>
     [Fact]
     public void No_src_file_outside_Adapters_names_ProcessHubCli()
     {

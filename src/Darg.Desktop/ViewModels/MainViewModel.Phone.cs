@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>Phone access (AND-0002): the remote server started at launch when a phone is paired, and the phone-*
-/// commands, which run on the PC only: <see cref="RemoteAccess.Commands"/> leaves them out, so a phone can't pair another.</summary>
 public partial class MainViewModel
 {
     void StartRemote(InstanceConfig config, DargApi api)

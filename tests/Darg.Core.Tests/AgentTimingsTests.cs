@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0206: an agent session's clock, a line per step of its start and turns, from the stream-json it reads.</summary>
 public sealed class AgentTimingsTests
 {
     static JsonObject J(string json) => (JsonObject)JsonNode.Parse(json)!;
@@ -14,7 +13,6 @@ public sealed class AgentTimingsTests
         return (new AgentTimings("abc123", lines.Add, toFile: false), lines);
     }
 
-    /// <summary>What each line says, without its time stamps.</summary>
     static List<string> Steps(List<string> lines) => lines.Select(l => l[(l.IndexOf(" · ", StringComparison.Ordinal) + 3)..]).ToList();
 
     [Fact]
@@ -55,18 +53,16 @@ public sealed class AgentTimingsTests
             Assert.Equal("permission asked Bash (p1)", steps[10]);
             Assert.Equal("permission answered (p1)", steps[11]);
             Assert.StartsWith("first tool result (", steps[12]);
-            Assert.StartsWith("turn end (", steps[13]); // the second tool and its result aren't firsts
+            Assert.StartsWith("turn end (", steps[13]);
             Assert.Contains(", first tool at ", steps[13]);
             Assert.EndsWith(" · Claude Code says 7.30 s, API 5.22 s", steps[13]);
             Assert.Equal("process exit 0", steps[14]);
             Assert.Equal(15, steps.Count);
 
-            // every line names the agent and its time from the start; those in the turn its time in the turn too
             Assert.All(lines, l => Assert.Matches(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} abc123 \+\d+\.\d\d s ", l));
             Assert.DoesNotContain(" turn ", lines[2]);
             Assert.Matches(@" turn 1 \+\d+\.\d\d s · first tool call Read$", lines[9]);
 
-            // the first turn's sum counts from the agent being made: pick, start-up and all
             Assert.Matches(@"^\d+\.\d\d s \(model pick \d+\.\d\d s · init at \d+\.\d\d s · first tool at \d+\.\d\d s\)$", clock.LastTurn);
         }
     }
@@ -79,10 +75,10 @@ public sealed class AgentTimingsTests
             clock.ProcessStarted(TimeSpan.Zero, 1);
             clock.Sent();
             clock.Saw(J("""{"type":"result","is_error":false,"result":"done"}"""));
-            Assert.Matches(@"^\d+\.\d\d s$", clock.LastTurn); // no pick, no init, no tools: just how long
+            Assert.Matches(@"^\d+\.\d\d s$", clock.LastTurn);
 
             clock.Sent();
-            clock.Sent(); // queued while turn 2 runs
+            clock.Sent();
             clock.Saw(J("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Grep","input":{}}]}}"""));
             clock.Saw(J("""{"type":"result","is_error":false,"result":"done"}"""));
             Assert.Matches(@"^\d+\.\d\d s \(first tool at \d+\.\d\d s\)$", clock.LastTurn);
@@ -100,28 +96,25 @@ public sealed class AgentTimingsTests
         }
     }
 
-    /// <summary>WOR-0224: Claude Code folds a message sent mid-turn into the turn running (one result for both), so the
-    /// queued message's "turn" ran from that result to whatever the person sent next: a Fettle reply of 8.7 s logged as
-    /// 238 s, and the next message logged as sent mid-turn.</summary>
     [Fact]
     public void A_message_folded_into_the_turn_running_gets_no_turn_of_its_own()
     {
         var (clock, lines) = Clock();
         clock.Sent();
-        clock.Sent(); // mid-turn: Claude Code reads it into this turn
+        clock.Sent();
         clock.Saw(J("""{"type":"result","is_error":false,"result":"both answered"}"""));
-        clock.Saw(J("""{"type":"rate_limit_event","rate_limit_info":{}}""")); // between turns: not a turn starting
+        clock.Saw(J("""{"type":"rate_limit_event","rate_limit_info":{}}"""));
         Thread.Sleep(30);
-        clock.Sent(); // the person's next message, a while later
+        clock.Sent();
         clock.Saw(J("""{"type":"system","subtype":"init"}"""));
         clock.Saw(J("""{"type":"result","is_error":false,"result":"x"}"""));
 
         var steps = Steps(lines);
         Assert.Equal(["message sent", "message sent mid-turn"], steps[..2]);
         Assert.StartsWith("turn end (", steps[2]);
-        Assert.Equal(["message sent", "init"], steps[3..5]); // a turn of its own, not "sent mid-turn"
+        Assert.Equal(["message sent", "init"], steps[3..5]);
         Assert.DoesNotContain("next message's turn", steps);
-        Assert.Contains(" turn 2 +0.00 s · message sent", lines[3]); // counted from its own message, not the last result
+        Assert.Contains(" turn 2 +0.00 s · message sent", lines[3]);
     }
 
     [Fact]
@@ -131,9 +124,9 @@ public sealed class AgentTimingsTests
         clock.ProcessStarted(TimeSpan.FromMilliseconds(5), 12, resume: true);
         clock.Sent();
         clock.Describe("fettle");
-        clock.Describe("chat"); // once only
+        clock.Describe("chat");
         for (var i = 0; i < 5; i++) clock.Saw(J("""{"type":"system","subtype":"thinking_tokens","tokens":10}"""));
-        clock.Saw(J("""{"type":"system","subtype":"task_started"}""")); // other system lines stay
+        clock.Saw(J("""{"type":"system","subtype":"task_started"}"""));
         clock.Saw(J("""{"type":"result","is_error":false,"result":"x","duration_ms":4000,"duration_api_ms":3000,"time_to_request_ms":350,"ttft_ms":1840}"""));
         clock.Sent();
         clock.Saw(J("""{"type":"system","subtype":"thinking_tokens","tokens":10}"""));
@@ -145,7 +138,7 @@ public sealed class AgentTimingsTests
         Assert.Equal(["message sent", "agent fettle", "thinking", "system task_started"], steps[1..5]);
         Assert.StartsWith("turn end (", steps[5]);
         Assert.EndsWith(" · Claude Code says 4.00 s, API 3.00 s, request at 0.35 s, first token at 1.84 s", steps[5]);
-        Assert.Equal(["message sent", "thinking"], steps[6..8]); // a new turn's thinking is logged again
+        Assert.Equal(["message sent", "thinking"], steps[6..8]);
         Assert.StartsWith("turn end (", steps[8]);
         Assert.Equal(9, steps.Count);
     }
@@ -157,7 +150,7 @@ public sealed class AgentTimingsTests
         clock.Sent();
         clock.Shown(new SessionStarted("s", "m", "c"), TimeSpan.FromMilliseconds(30));
         clock.Shown(new AssistantText("one"), TimeSpan.FromMilliseconds(12));
-        clock.Shown(new AssistantText("two"), TimeSpan.FromMilliseconds(400)); // not a first
+        clock.Shown(new AssistantText("two"), TimeSpan.FromMilliseconds(400));
         clock.Saw(J("""{"type":"result","is_error":false,"result":"x"}"""));
         clock.Shown(new TurnFinished(false, "done", null), TimeSpan.FromMilliseconds(8));
         clock.Sent();
@@ -189,7 +182,6 @@ public sealed class AgentTimingsTests
     [Fact]
     public void Haiku_reads_none_of_the_persons_settings_and_answers_in_json()
     {
-        // WOR-0224: the person's hooks, plugins and CLAUDE.md files doubled every model pick for a self-contained prompt
         var args = Haiku.Args.ToList();
         Assert.Equal("", args[args.IndexOf("--setting-sources") + 1]);
         Assert.Equal("json", args[args.IndexOf("--output-format") + 1]);

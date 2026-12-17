@@ -3,8 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PRO-0011: a saved command can belong to one OS. Setup's box writes it as <c>[mac] Name: command</c>, the
-/// Terminal shows only this OS's and those with none, and a save on the other machine keeps it.</summary>
 public class SavedCommandTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-cmds-" + Guid.NewGuid().ToString("N"));
@@ -47,7 +45,6 @@ public class SavedCommandTests : IDisposable
         Assert.Equal("[mac] Open: open .", rendered[1]);
         Assert.Equal("[windows] Short: dir", rendered[4]);
         Assert.Equal("[mac] ls -la", rendered[7]);
-        // and the rendered text reads back the same
         Assert.Equal(cmds.Select(c => (c.Name, c.Command, c.Os)), SavedCommand.Parse(SavedCommand.Render(cmds)).Select(c => (c.Name, c.Command, c.Os)));
     }
 
@@ -59,7 +56,6 @@ public class SavedCommandTests : IDisposable
         Assert.Equal(["Git: git status", "Open: open ."], SavedCommand.Here(cmds, "mac").Select(c => $"{c.Name}: {c.Command}"));
         Assert.Equal(["Git: git status", "Open: explorer ."], SavedCommand.Here(cmds, "windows").Select(c => $"{c.Name}: {c.Command}"));
         Assert.Equal(["Git: git status", "Files: xdg-open ."], SavedCommand.Here(cmds, "linux").Select(c => $"{c.Name}: {c.Command}"));
-        // with no OS given, this machine's
         Assert.All(SavedCommand.Here(cmds), c => Assert.True(c.Os is null || c.Os == Machines.Os));
         Assert.Equal(2, SavedCommand.Here(cmds).Count);
     }
@@ -74,7 +70,6 @@ public class SavedCommandTests : IDisposable
         Directory.CreateDirectory(Path.Combine(repo, ".git"));
         var projectJson = Path.Combine(repo, ".darg", "project.json");
         Directory.CreateDirectory(Path.GetDirectoryName(projectJson)!);
-        // as the other machine wrote it
         File.WriteAllText(projectJson, $$"""
             { "version": 1, "id": "site", "name": "Site",
               "commands": [
@@ -88,8 +83,7 @@ public class SavedCommandTests : IDisposable
 
         var config = InstanceConfig.Load(instance);
         var p = config.Projects.Single();
-        Assert.Equal(["Git"], SavedCommand.Here(p.Commands).Select(c => c.Name)); // hidden here
-        // Setup shows every command in its box and saves what the box holds, with one added here
+        Assert.Equal(["Git"], SavedCommand.Here(p.Commands).Select(c => c.Name));
         p.Commands = SavedCommand.Parse(SavedCommand.Render(p.Commands) + $"\n[{Machines.Os}] Here only: run-it");
         config.Save(instance);
 

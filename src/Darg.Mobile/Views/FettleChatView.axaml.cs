@@ -27,7 +27,6 @@ public partial class FettleChatView : UserControl
         ToEnd(null, null);
     }
 
-    /// <summary>The newest entry in view, as a chat reads.</summary>
     void ToEnd(object? sender, NotifyCollectionChangedEventArgs? e) =>
         Dispatcher.UIThread.Post(() => this.FindControl<ScrollViewer>("Scroll")?.ScrollToEnd(), DispatcherPriority.Background);
 }

@@ -4,9 +4,6 @@ using Darg.Core.Remote;
 
 namespace Darg.Core.Tests;
 
-/// <summary>An <see cref="INtfyTransport"/> that is its own ntfy server, in memory (WOR-0507): shaped as <see cref="FakeNtfy"/>
-/// answers over HTTP (POST / publishes, DELETE removes, GET /&lt;topic&gt;/json streams an "open" line then every reply),
-/// so a test of what the client does needs no socket. <see cref="INtfyTransportContract"/> holds both to the same behaviour.</summary>
 public sealed class FakeNtfyTransport : INtfyTransport, INtfyServer
 {
     readonly List<JsonObject> _published = [];
@@ -19,9 +16,7 @@ public sealed class FakeNtfyTransport : INtfyTransport, INtfyServer
     public int PublishStatus { get; set; } = 200;
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(15);
     public Task<string> StreamOpened => _opened.Task;
-    /// <summary>When set, every call fails as an unreachable server does.</summary>
     public bool Unreachable { get; set; }
-    /// <summary>The token each call carried, in order (null when it carried none).</summary>
     public List<string?> Tokens { get; } = [];
 
     public JsonObject[] Published() { lock (_published) return [.. _published]; }

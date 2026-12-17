@@ -1,61 +1,34 @@
 namespace Darg.Core.Git;
 
-/// <summary>What kind of thing won't reach the other machine (the leaving check, docs/design/leaving-check.md).</summary>
 public enum LeavingKind
 {
-    /// <summary>Changed or untracked files in a repo: Darg never commits them, so they stay here.</summary>
     Uncommitted,
-    /// <summary>Commits on the checked-out branch that its upstream doesn't have.</summary>
     Unpushed,
-    /// <summary>The checked-out branch tracks no remote branch and holds commits no remote has.</summary>
     NoUpstream,
-    /// <summary>A repo the project has a commit rule for, with no remote at all.</summary>
     NoRemote,
-    /// <summary>A card's branch (an agent's worktree) with commits no remote has.</summary>
     CardBranch,
-    /// <summary>An agent mid-turn, waiting on the person, set to carry on after a usage reset, or waiting to start.</summary>
     LiveAgent,
-    /// <summary>The project's <c>.darg</c> is a plain folder, not the synced worktree.</summary>
     DargNotSynced,
-    /// <summary>Changes in the <c>.darg</c> worktree not committed to its branch.</summary>
     DargUncommitted,
-    /// <summary>Commits on the <c>.darg</c> branch not pushed.</summary>
     DargUnpushed,
-    /// <summary>The push step's push was refused because the remote's branch has moved on: this machine is behind it.</summary>
     Behind,
-    /// <summary>The push step's push was refused for another reason (a hook, a protected branch, nowhere safe to push).</summary>
     PushRejected,
-    /// <summary>The push step couldn't sign in to the remote.</summary>
     SignIn,
-    /// <summary>The push step couldn't reach the remote, or it didn't answer in time.</summary>
     Offline,
 }
 
-/// <summary>One thing that won't be on the other machine: the project, the repo (its path; an agent's repo or "" for an
-/// agent, the <c>.darg</c> folder for its lines), the kind, a sentence saying it, and whether a push would fix it (only
-/// where the repo's commit rule is <c>push</c> and it has a remote; <c>.darg</c> when the project has a remote for it).
-/// <see cref="Branch"/> is the branch it is about, for the lines about one; <see cref="Agent"/> the agent's id, for a live agent's.</summary>
 public sealed record LeavingFinding(string Project, string Repo, LeavingKind Kind, string Sentence, bool FixableByPush, string? Branch = null,
     string? Agent = null);
 
-/// <summary>A branch the push step pushed: the repo, the branch, where it went (<c>origin/main</c>) and how many commits.</summary>
 public sealed record LeavingPushed(string Repo, string Branch, string To, int Commits);
 
-/// <summary>What the push step did: the findings left once it had pushed (the check read again, with a line for each
-/// push that failed in place of the line it was meant to fix), and what it pushed.</summary>
 public sealed record LeavingPushResult(List<LeavingFinding> Findings, List<LeavingPushed> Pushed);
 
-/// <summary>A card's branch in a repo, with how many of its commits no remote has.</summary>
 public sealed record LeavingBranch(string Name, int Unpushed);
 
-/// <summary>One repo as the check needs it: git's status, its remotes, the project's commit rule for it (null: none),
-/// how many commits on the checked-out branch no remote has (for a branch with no upstream; null: not known) and
-/// the card branches to look at.</summary>
 public sealed record LeavingRepo(string Path, RepoStatus Status, IReadOnlyList<string> Remotes, CommitRule? Rule,
     int? HeadUnpushed = null, IReadOnlyList<LeavingBranch>? CardBranches = null)
 {
-    /// <summary>Reads a repo with git: its status, remotes, the checked-out branch's commits on no remote, and each of
-    /// <paramref name="cardBranches"/> that exists here and isn't the checked-out one.</summary>
     public static LeavingRepo Read(string path, CommitRule? rule, IGit git, IEnumerable<string>? cardBranches = null)
     {
         var status = Repo.Status(path, git);
@@ -69,37 +42,22 @@ public sealed record LeavingRepo(string Path, RepoStatus Status, IReadOnlyList<s
     }
 }
 
-/// <summary>What a live agent is doing that leaving would cut short: mid-turn (or starting one), waiting on the person,
-/// set to carry on after a usage reset, waiting to start under the project's cap, or between turns waiting on a
-/// background task of its own that starts its next turn (WOR-0255).</summary>
 public enum LeavingAgentState { Working, NeedsYou, CarryOn, Waiting, Background }
 
-/// <summary>An agent as the check sees it: id, the name the list shows, its state, and the card and repo it is on.</summary>
 public sealed record LeavingAgent(string Id, string Name, LeavingAgentState State, string? Card = null, string? Repo = null);
 
-/// <summary>The project's <c>.darg</c>: its path, whether it is the synced worktree, changes not committed, commits not
-/// pushed, and whether its branch has a remote to go to (<see cref="LeavingDargStep.RemoteFor"/>).</summary>
 public sealed record LeavingDarg(string Path, bool Synced, int Changed = 0, int Unpushed = 0, bool HasRemote = false)
 {
-    /// <summary>Reads <c>.darg</c> with plain git on its worktree; a plain folder is not synced (LEA-0003).</summary>
     public static LeavingDarg Read(string folder) => LeavingDargStep.Read(folder);
 }
 
-/// <summary>Everything the check reads for one project. <see cref="OtherMachine"/> is how the sentences name where the
-/// work is going ("the Mac", <see cref="Machines.Label"/>); null says "the other machine".</summary>
 public sealed record LeavingState(string Project, IReadOnlyList<LeavingRepo> Repos, IReadOnlyList<LeavingAgent>? Agents = null,
     LeavingDarg? Darg = null, string? OtherMachine = null);
 
-/// <summary>The leaving check's report (LEA-0001): what in a project won't reach the other machine, from data read
-/// beforehand, so <see cref="Check"/> is pure. <see cref="LeavingFinding.FixableByPush"/> says what the push step
-/// (<see cref="Push"/>, LEA-0002) may fix, which is only what the repo's commit rule lets Darg push. Nothing here commits.</summary>
 public static class LeavingCheck
 {
-    /// <summary>The commit rule the check uses for a repo: the project's rule for that folder, or null for none.</summary>
     public static CommitRule? RuleFor(ProjectConfig project, string repo) => Commits.For(project, repo);
 
-    /// <summary>The findings for one project: each repo's in the order given, then live agents, then <c>.darg</c>.
-    /// A clean project gives none.</summary>
     public static List<LeavingFinding> Check(LeavingState state)
     {
         var there = string.IsNullOrWhiteSpace(state.OtherMachine) ? "the other machine" : state.OtherMachine.Trim();
@@ -117,7 +75,6 @@ public static class LeavingCheck
 
         if (repo.Remotes.Count == 0)
         {
-            // A local-only repo with no rule is one the person never meant to move: saying so every time is crying wolf.
             if (repo.Rule is not null)
                 yield return Make(LeavingKind.NoRemote, $"{name} has no remote, so nothing in it can reach {there}.", false);
             yield break;
@@ -149,25 +106,12 @@ public static class LeavingCheck
                     canPush, b.Name);
     }
 
-    /// <summary>How long one push may take before the remote counts as offline.</summary>
     public static readonly TimeSpan PushWait = TimeSpan.FromSeconds(15);
 
-    /// <summary><see cref="Push"/> on a pool thread, so the UI thread never waits on the network.</summary>
     public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
         Func<string, (bool Done, string Note)>? dargPushNow = null) =>
         Task.Run(() => Push(state, account, hub, wait, visibility, dargPushNow));
 
-    /// <summary>The push step (LEA-0002): in each repo whose rule is <c>push</c> and which has a remote, pushes what the
-    /// check says a push would fix: the checked-out branch to its own upstream, and each card branch with commits on no
-    /// remote to its own upstream, or where card branches travel when it has none (<see cref="CardTravel.RemoteFor"/>: a
-    /// private repo's origin, a public one's private <c>darg</c> remote, nowhere when the repo's visibility is unknown).
-    /// Never forced, signed in as <paramref name="account"/> (the project's GitHub account), each push ended after
-    /// <paramref name="wait"/> (<see cref="PushWait"/>). A refused push, a remote that has moved on, a failed sign-in or no
-    /// answer is a finding, never an exception; once a remote hasn't answered, the repo's other pushes to it aren't tried.
-    /// Then the pushed repos are read again and the check run on them. Runs git, so off the UI thread (<see cref="PushAsync"/>).
-    /// Then <c>.darg</c>'s changes are committed and its branch pushed (<see cref="LeavingDargStep.Push"/>, LEA-0003).</summary>
-    /// <param name="visibility">Known already (the tests); null: read through gh, only for a card branch with no upstream.</param>
-    /// <param name="dargPushNow">Auto-sync's push-now, once it exists: it then commits and pushes <c>.darg</c> instead.</param>
     public static LeavingPushResult Push(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
         Func<string, (bool Done, string Note)>? dargPushNow = null)
     {
@@ -210,8 +154,6 @@ public static class LeavingCheck
             repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, GitRunner.Default.Git, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
         }
 
-        // .darg (LEA-0003): committed and pushed where its branch has gone before, or by auto-sync's push-now when handed in;
-        // whatever the code repos' rules say, since .darg is Darg's own
         var darg = state.Darg;
         LeavingFinding? dargFailed = null;
         if (darg is { Synced: true } && (dargPushNow is not null || darg is { HasRemote: true } && (darg.Changed > 0 || darg.Unpushed > 0)))
@@ -223,8 +165,6 @@ public static class LeavingCheck
                 dargFailed = Failed(state.Project, darg.Path, ".darg", step.Branch, step.Commits, at, there, o, step.Reply, limit, account);
         }
 
-        // each repo's lines, a failed push's line standing in for the one it was meant to fix (so each branch is said
-        // once), then agents and .darg as the check orders them
         var findings = new List<LeavingFinding>();
         foreach (var repo in repos)
         {
@@ -238,16 +178,12 @@ public static class LeavingCheck
         return new LeavingPushResult(findings, pushed);
     }
 
-    /// <summary>How a push went, from what git said.</summary>
     public enum PushOutcome { Pushed, Behind, Rejected, SignIn, Offline }
 
-    /// <summary>Reads a push's reply. Every message names a class of failure that has several spellings across git's
-    /// transports and credential helpers, so each list names them all; anything else that failed counts as refused.</summary>
     public static PushOutcome Outcome(GitReply reply)
     {
         if (reply.TimedOut) return PushOutcome.Offline;
         var said = reply.Error + "\n" + reply.Output;
-        // --porcelain: one line per ref, "!" for one refused, with git's reason in brackets
         var refused = said.Split('\n').FirstOrDefault(l => l.StartsWith("!\t", StringComparison.Ordinal));
         if (refused is not null)
             return refused.Contains("(fetch first)") || refused.Contains("(non-fast-forward)") || refused.Contains("(stale info)")
@@ -301,7 +237,6 @@ public static class LeavingCheck
         return new LeavingFinding(project, repo, kind, sentence, fixable, branch);
     }
 
-    /// <summary>What git said about a failed push in a line: the refused ref's reason, else the first line that isn't a hint.</summary>
     static string Why(GitReply? reply)
     {
         if (reply is null) return "no answer";
@@ -327,7 +262,6 @@ public static class LeavingCheck
         return new LeavingFinding(project, a.Repo ?? "", LeavingKind.LiveAgent, sentence, false, Agent: a.Id);
     }
 
-    /// <summary>Where an agent is, after its name: " on LEA-0004 in Site", " on LEA-0004", " in Site", or nothing.</summary>
     internal static string AgentWhere(LeavingAgent a) =>
         (string.IsNullOrWhiteSpace(a.Card) ? "" : $" on {a.Card}") + (string.IsNullOrWhiteSpace(a.Repo) ? "" : $" in {NameOf(a.Repo)}");
 
@@ -346,7 +280,6 @@ public static class LeavingCheck
             yield return Make(LeavingKind.DargUnpushed, $".darg has {Count(d.Unpushed, "commit")} not pushed{noRemote}, so {there} won't have {(d.Unpushed == 1 ? "it" : "them")}.");
     }
 
-    /// <summary>Why a push won't fix it, after the sentence: nothing when the rule lets Darg push.</summary>
     static string WhyNot(CommitRule? rule) => rule switch
     {
         CommitRule.Push => "",
@@ -363,7 +296,6 @@ public static class LeavingCheck
 
     static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
 
-    /// <summary>The first three files, then how many more.</summary>
     static string Some(IEnumerable<string> files)
     {
         var all = files.ToList();

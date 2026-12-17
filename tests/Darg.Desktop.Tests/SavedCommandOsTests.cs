@@ -4,8 +4,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PRO-0011: a saved command for the other machine's OS is listed in Setup's box with its prefix and kept when
-/// Setup saves here, but the Terminal's buttons and the API show and run only this OS's commands and those for every OS.</summary>
 public class SavedCommandOsTests
 {
     [AvaloniaFact]
@@ -20,13 +18,11 @@ public class SavedCommandOsTests
         setup.Selected!.CommandsText = $"Shared: git status\n[{other}] Theirs: do-it\n[{Machines.Os}] Mine: run-it";
         setup.SaveCommand.Execute(null);
 
-        // project.json keeps all three, the other machine's with its os
         var file = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json")).File!;
         Assert.Equal(
             new (string, string?)[] { ("Shared", null), ("Theirs", other), ("Mine", Machines.Os) },
             file.Commands.Select(c => (c.Name, c.Os)));
 
-        // the Terminal shows only this machine's and the shared one
         await app.Api("show", new { project = "proj", section = "Terminal" });
         var consoles = app.Project.Consoles ?? throw new InvalidOperationException("no consoles");
         Assert.Equal(["Shared", "Mine"], consoles.Commands.Select(c => c.Name));
@@ -35,7 +31,6 @@ public class SavedCommandOsTests
         var refused = await Assert.ThrowsAnyAsync<Exception>(() => app.Api("run-command", new { project = "proj", command = "Theirs" }));
         Assert.Contains($"for {other}, not this machine", refused.Message);
 
-        // opened again here and saved with no change, Setup still holds and saves the other machine's command
         app.Main.OpenSetupCommand.Execute(null);
         setup = app.Main.Setup!;
         Assert.Contains($"[{other}] Theirs: do-it", setup.Selected!.CommandsText);

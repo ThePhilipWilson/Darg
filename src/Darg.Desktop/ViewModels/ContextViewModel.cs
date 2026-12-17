@@ -5,9 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The Context section (WOR-0145): the instructions (CLAUDE.md files), memory and Darg's own additions a new agent in
-/// this project starts with, each readable here; Open sends a file to the app markdown files open in. And the MCP servers its
-/// agents start (WOR-0208), a tick each, saved in instance.json as the project's <c>mcp</c>.</summary>
 public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, DesktopSeams services) : ObservableObject
 {
     internal DesktopSeams Services { get; } = services;
@@ -16,7 +13,6 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
     [ObservableProperty] public partial string Text { get; set; } = "";
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty] public partial bool CanOpen { get; set; }
-    /// <summary>The MCP servers its agents could start, ticked or not.</summary>
     public ObservableCollection<McpTick> Servers { get; } = [];
     [ObservableProperty] public partial string ServersNote { get; set; } = "";
 
@@ -51,7 +47,6 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
             : $"{on} of {Servers.Count} ticked: new agents start with {(on == 1 ? "that one" : "those")} only.";
     }
 
-    /// <summary>A tick changed: the project's picks, and instance.json, take it at once, so the next agent started (or resumed) has it.</summary>
     internal void Ticked(McpTick tick)
     {
         McpServers.Tick(project, tick.Server, tick.On);
@@ -69,7 +64,6 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
         {
             ServersNote = $"Couldn't save the pick: {e.Message}";
         }
-        // a kept server unticked has nothing left to show it by
         if (tick.Kept && !tick.On) Servers.Remove(tick);
     }
 
@@ -87,7 +81,6 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
     }
 }
 
-/// <summary>One MCP server on the Context page, with its tick.</summary>
 public partial class McpTick : ObservableObject
 {
     readonly ContextViewModel _owner;
@@ -95,7 +88,6 @@ public partial class McpTick : ObservableObject
     public McpServer Server { get; }
     public bool Kept { get; }
     public string Name => Server.Name;
-    /// <summary>Where it's from, and why it's ticked by default if it is: "~/.claude.json", "plugin claude-draw · on by default: Darg's ✎ Draw uses it".</summary>
     public string Source => Server.Source + (Server.DefaultOn && Server.Why is { } why ? $" · on by default: {why}" : "");
     public string Tip => Server.Runs.Length > 0 ? $"{Server.Name}: {Server.Runs}" : Server.Name;
     [ObservableProperty] public partial bool On { get; set; }

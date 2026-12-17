@@ -84,7 +84,6 @@ public class ProjectFileTests : IDisposable
     {
         var f = ProjectFile.Read(WriteHand()).File!;
         f.Name = "Alpha 2";
-        // another, newer Darg adds a key after this one read the file
         var o = JsonNode.Parse(File.ReadAllText(P), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
         o["laterKey"] = "kept";
         File.WriteAllText(P, o.ToJsonString());
@@ -128,9 +127,8 @@ public class ProjectFileTests : IDisposable
         Assert.False(w.Wrote);
         Assert.Null(w.Error);
         Assert.Equal(past, File.GetLastWriteTimeUtc(P));
-        Assert.Equal(before, File.ReadAllText(P)); // comments and all
+        Assert.Equal(before, File.ReadAllText(P));
 
-        // and after Darg's own write, a second write changes nothing
         var f = ProjectFile.Read(P).File!;
         f.Color = "#000000";
         Assert.True(f.Write(P).Wrote);

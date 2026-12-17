@@ -8,8 +8,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0172: a card that waits on another shows a chip naming it on its tile until the blocker reaches QA or done;
-/// the panel lists Blocked by and Blocks as links and edits Blocked by; the API carries both.</summary>
 public class BlockedByTests
 {
     static IReadOnlyList<TextBlock> Chips(DargApp app, string id) => app.Window.GetVisualDescendants().OfType<TextBlock>()
@@ -38,7 +36,6 @@ public class BlockedByTests
         Assert.Empty(Chips(app, blocker.Id));
         app.Shot("blocked");
 
-        // the API says so too, both ways
         var cards = JsonNode.Parse(await app.Api("cards", new { project = "proj" }))!.AsArray();
         var row = cards.Single(c => (string?)c!["id"] == waits.Id)!;
         Assert.True((bool)row["blocked"]!);
@@ -51,7 +48,6 @@ public class BlockedByTests
         var one = JsonNode.Parse(await app.Api("card", new { project = "proj", id = blocker.Id }))!;
         Assert.Equal(waits.Id, (string?)one["blocks"]![0]!["id"]);
 
-        // the blocker reaches QA: its chip goes, the unknown id's warning stays
         await app.Api("move-card", new { project = "proj", card = blocker.Id, column = "qa" });
         await app.Until(() => Chips(app, waits.Id).Count == 1, "the cleared blocker's chip to go");
         Assert.Equal("ZZ-0001: no such card", Chips(app, waits.Id).Single().Text);
@@ -72,16 +68,10 @@ public class BlockedByTests
         await DargApp.Settle();
         Assert.Equal($"waits on {scaffold.Id}", Chips(app, waits.Id).Single().Text);
 
-        // moved on a board that isn't showing: Main's tile follows
         BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         await app.Until(() => Chips(app, waits.Id).Count == 0, "the chip to go when the blocker on Phone is done");
     }
 
-    /// <summary>WOR-0229: reloading a board took the lookup from every board's card files, read again on the UI thread each
-    /// time. Now Main's reload indexes what Main read and opens none of the other boards' files on the UI thread: Phone
-    /// changed on disk and Main reloaded straight after (before the pass reading the rest off the UI thread is let land),
-    /// the lookup still has Phone as it was. The pass then brings Phone in, and Work on's check catches up with a change
-    /// at once, reading only the board whose board.json changed.</summary>
     [AvaloniaFact]
     public async Task Reloading_one_board_leaves_the_other_boards_card_files_alone()
     {
@@ -97,19 +87,15 @@ public class BlockedByTests
         app.Board.SelectedBoard = "Main";
         await app.Until(() => Chips(app, waits.Id).Select(t => t.Text).SequenceEqual([$"waits on {scaffold.Id}"]), "the chip naming the blocker on Phone");
 
-        // Phone's blocker is done; Main reloads with no chance for the pass to land: Phone's card files weren't read
         BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         app.Board.Reload();
         app.Board.Reload();
         Assert.False(app.Board.BlockIndex()[scaffold.Id].Done, "Main's reload read Phone's card files again");
         Assert.Equal([$"waits on {scaffold.Id}"], Chips(app, waits.Id).Select(t => t.Text));
 
-        // the pass reads Phone off the UI thread: the chip goes
         await app.Until(() => Chips(app, waits.Id).Count == 0, "the chip to go when the blocker on Phone is done");
         Assert.True(app.Board.BlockIndex()[scaffold.Id].Done);
 
-        // back to To Do on Phone: once the watcher has seen it, Work on's check (fresh) waits for a pass that reads the board
-        // whose board.json changed (WOR-0300: with no watcher event it waits for nothing; WOR-0305: the pass reads off the UI thread)
         await app.Until(() => !app.Board.BlockersDirty, "the pass to take in the earlier changes");
         BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, toDo);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
@@ -118,9 +104,6 @@ public class BlockedByTests
         Assert.False(app.Board.BlockIndex()[scaffold.Id].Done);
     }
 
-    /// <summary>WOR-0300: Work on's check listed and stamped every board's board.json on the UI thread each time (76 s in one
-    /// stall on the real instance). With the last pass's stamps and no change seen by the watcher it reads no board folder;
-    /// a change the watcher saw is still caught up with, by a pass read off the UI thread (WOR-0305).</summary>
     [AvaloniaFact]
     public async Task Work_ons_check_reads_no_board_folder_unless_the_watcher_saw_a_change()
     {
@@ -145,8 +128,7 @@ public class BlockedByTests
         }
         Assert.Equal(waited, app.Board.FreshWaits);
 
-        // a blocker moves on Phone: the watcher sees it, and the check waits for a pass that reads it, off the UI thread
-        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         using var reads = UiReads(phone);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         Assert.Empty(await app.Board.OpenBlockersFresh(app.Read(waits.Id)));
@@ -156,9 +138,6 @@ public class BlockedByTests
         Assert.True(reads.OffUi > 0, "the pass read Phone");
     }
 
-    /// <summary>WOR-0305: after a change the watcher saw, Work All took its stamps and cards from a walk of every board on the
-    /// UI thread. Now it waits for a pass read on a pool thread, and still sees the change: a card whose blocker was just
-    /// done on another board starts.</summary>
     [AvaloniaFact]
     public async Task Work_All_after_a_change_waits_for_a_pass_read_off_the_UI_thread()
     {
@@ -175,7 +154,7 @@ public class BlockedByTests
         await app.Until(() => Chips(app, waits.Id).Count == 1 && !app.Board.BlockersDirty, "the boards read and the watcher quiet");
         var waited = app.Board.FreshWaits;
 
-        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed); // the test's own move reads Phone here, so count from after it
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         using var reads = UiReads(phone);
         await app.Until(() => app.Board.BlockersDirty, "the watcher to see Phone change");
         var said = await app.Api("work-all", new { project = "proj" });
@@ -188,7 +167,6 @@ public class BlockedByTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>Counts the reads of a board folder from now on, on the UI thread and off it.</summary>
     static BoardReads UiReads(string folder) => new(folder);
 
     sealed class BoardReads : IDisposable
@@ -208,11 +186,6 @@ public class BlockedByTests
         public void Dispose() => FileReads.Reading -= Seen;
     }
 
-    /// <summary>WOR-0304: since WOR-0300 Work on's check read no board unless the watcher had counted a board.json event, so a
-    /// blocker moved the instant before (its event not yet in) or moved on a board in a synced .darg (a move writes the
-    /// card's Status line and no board.json, so no event ever comes) was judged as the lookup last had it. Now the check
-    /// reads the blocker's own card file. Here the blocker's Status is changed in its file alone, straight before work-on:
-    /// the start is refused, then allowed, as the file says, and no board folder is listed for it.</summary>
     [AvaloniaFact]
     public async Task Work_on_sees_a_blocker_moved_straight_before_it_with_no_watcher_event()
     {
@@ -230,22 +203,19 @@ public class BlockedByTests
         var waits0 = app.Board.FreshWaits;
         var rechecks = app.Board.FreshRechecks;
 
-        // back to To Do, in its file alone: no board.json event, and work-on asked at once
         SetStatus(phone, scaffold.Id, "To Do");
         Assert.False(app.Board.BlockersDirty);
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("work-on", new { project = "proj", card = waits.Id }));
         Assert.Contains(scaffold.Id, refused.Message);
         Assert.Null(app.Agents.ForCard(waits.Id));
 
-        // done again: allowed at once
         SetStatus(phone, scaffold.Id, "Completed");
         Assert.Contains("Started", await app.Api("work-on", new { project = "proj", card = waits.Id }));
 
-        Assert.Equal(waits0, app.Board.FreshWaits); // no pass waited for, no board folder listed: only the blocker's file was read
+        Assert.Equal(waits0, app.Board.FreshWaits);
         Assert.True(app.Board.FreshRechecks >= rechecks + 2, $"rechecks {app.Board.FreshRechecks - rechecks}");
     }
 
-    /// <summary>Write a card's Status line in its file and nothing else, as a move on a board in a synced .darg does.</summary>
     static void SetStatus(string board, string id, string status)
     {
         var file = Directory.GetFiles(Path.Combine(board, "items"), id + " - *.md").Single();
@@ -277,14 +247,12 @@ public class BlockedByTests
         Assert.Contains(app.Window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text?.StartsWith($"Blocked by {api.Id}: remote api") == true);
         app.Shot("panel");
 
-        // typed in the panel and saved: the line is written, the tile shows both
         editor.BlockedByText = $"{api.Id}, {scaffold.Id.ToLowerInvariant()}";
         editor.SaveCommand.Execute(null);
         Assert.Equal([api.Id, scaffold.Id], app.Read(waits.Id).BlockedBy);
         await app.Until(() => Chips(app, waits.Id).Count == 1, "the tile to show the open blocker (scaffold is in QA, so cleared)");
         Assert.Equal($"waits on {api.Id}", Chips(app, waits.Id).Single().Text);
 
-        // a card can't wait on itself
         app.Board.Open(Vm(waits.Id));
         await DargApp.Settle();
         app.Board.Editor!.BlockedByText = waits.Id;
@@ -293,7 +261,6 @@ public class BlockedByTests
         Assert.Equal([api.Id, scaffold.Id], app.Read(waits.Id).BlockedBy);
         app.Board.Editor.CancelCommand.Execute(null);
 
-        // the blocker's panel lists what it blocks, and the link opens that card
         app.Board.Open(Vm(api.Id));
         await DargApp.Settle();
         var link = app.Board.Editor!.BlocksLinks.Single();

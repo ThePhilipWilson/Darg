@@ -3,10 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Remote;
 
-/// <summary>What the phone's read-only views of notes, docs and reports ask for (AND-0008): each as JSON, so a
-/// thin client draws it without reading the desktop's files. Docs come with every link in them already
-/// resolved (<see cref="DocLinks"/>), so [[Name]] works on a client that has no docs folder. Nothing here
-/// writes, and a doc is only ever read from inside the project's docs folder.</summary>
 public static partial class ReadViews
 {
     public static JsonObject NotesList(string? folder, IFileStore files)
@@ -26,7 +22,6 @@ public static partial class ReadViews
         return new JsonObject { ["columns"] = columns, ["notes"] = notes };
     }
 
-    /// <summary>Every doc in the folder (relative paths, forward slashes), as the Docs section lists them.</summary>
     public static List<string> DocList(string folder, IFileStore files) =>
         !files.DirectoryExists(folder) ? [] :
         files.Files(folder, "*.md", recursive: true)
@@ -34,9 +29,6 @@ public static partial class ReadViews
             .Where(f => !f.Split('/').Any(part => part.StartsWith('.')))
             .Order(StringComparer.OrdinalIgnoreCase).ToList();
 
-    /// <summary>One doc: its text and, for each link in it, where it goes: <c>doc</c> (path to ask for next),
-    /// <c>external</c> (a web or mail address), <c>elsewhere</c> (a doc outside the folder, which the phone can't
-    /// open) or <c>missing</c> (with the reason).</summary>
     public static JsonObject Doc(string folder, string path, IFileStore files)
     {
         var docs = DocList(folder, files);
@@ -54,8 +46,6 @@ public static partial class ReadViews
         return new JsonObject { ["path"] = hit, ["title"] = Title(text, hit), ["text"] = text, ["links"] = links };
     }
 
-    /// <summary>The link targets in a doc as <see cref="DocLinks.Resolve"/> takes them: "wiki:Name" for [[Name|text]],
-    /// else the URL of [text](url). Links in code are left out.</summary>
     public static IEnumerable<string> LinkTargets(string text)
     {
         text = CodeRx().Replace(text, "");
@@ -96,7 +86,6 @@ public static partial class ReadViews
         ["date"] = r.Date, ["read"] = r.Read, ["commits"] = new JsonArray(r.Commits.Select(c => (JsonNode?)c).ToArray()),
     };
 
-    /// <summary>One report by id (its file name without .md): its details and the body below the properties.</summary>
     public static JsonObject Report(string folder, string id, IFileStore files)
     {
         var file = Path.Combine(folder, Path.GetFileName(id.Trim()) + (id.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? "" : ".md"));

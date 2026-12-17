@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AUT-0001: a file two machines changed keeps both sides, is recorded in sync/conflicts.json, and settles to one file.</summary>
 public class SyncConflictsTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-sync-" + Guid.NewGuid().ToString("N")[..8], ".darg");
@@ -28,7 +27,7 @@ public class SyncConflictsTests : IDisposable
 
     SyncConflict? Clash(string path, string? mine, string? theirs, DateTimeOffset? when = null)
     {
-        if (mine is not null) Put(path, "<<<<<<< conflict markers as git leaves them"); // the caller's working copy, overwritten
+        if (mine is not null) Put(path, "<<<<<<< conflict markers as git leaves them");
         return SyncConflicts.Keep(_root, new SyncSides(path, SyncSide.Text(mine, Pc), SyncSide.Text(theirs, Mac)), when);
     }
 
@@ -152,14 +151,14 @@ public class SyncConflictsTests : IDisposable
         Assert.Equal("a mix of both", Read(Card));
         Assert.False(File.Exists(FileAt(CardMine)));
         Assert.Empty(SyncConflicts.List(_root));
-        Assert.False(SyncConflicts.Settle(_root, Card, SyncKeep.Done)); // nothing left to settle
+        Assert.False(SyncConflicts.Settle(_root, Card, SyncKeep.Done));
     }
 
     [Fact]
     public void Settling_a_delete_against_an_edit_deletes_only_when_the_deleting_side_is_kept()
     {
-        Clash(Card, "edited on the PC", null); // the Mac deleted it
-        Clash("notes/Groceries.md", null, "edited on the Mac"); // the PC deleted it
+        Clash(Card, "edited on the PC", null);
+        Clash("notes/Groceries.md", null, "edited on the Mac");
 
         SyncConflicts.Settle(_root, Card, SyncKeep.Theirs);
         SyncConflicts.Settle(_root, "notes/Groceries.md", SyncKeep.Theirs);
@@ -180,7 +179,7 @@ public class SyncConflictsTests : IDisposable
         Assert.Equal("PC second", Read("tasks/Main/items/WOR-0201 - Title.mine.2.md"));
         Assert.Single(SyncConflicts.List(_root));
 
-        SyncConflicts.Settle(_root, Card, SyncKeep.Mine); // the newest of mine
+        SyncConflicts.Settle(_root, Card, SyncKeep.Mine);
         Assert.Equal("PC second", Read(Card));
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(FileAt(Card))!));
         Assert.Equal(2, row.MineFiles.Count);
@@ -253,8 +252,8 @@ public class SyncConflictsTests : IDisposable
         {
             var row = Assert.Single(Rows(merged));
             Assert.Equal(Later, row.When);
-            Assert.Equal(Pc, row.Mine); // the PC met it later
-            Assert.Equal(["notes/B.mine.md", "notes/B.mine.2.md"], row.MineFiles); // both machines' copies, so settling deletes each
+            Assert.Equal(Pc, row.Mine);
+            Assert.Equal(["notes/B.mine.md", "notes/B.mine.2.md"], row.MineFiles);
         }
     }
 

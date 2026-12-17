@@ -9,7 +9,7 @@ namespace Darg.Desktop.Tests;
 
 public class FettleChatTests
 {
-    [AvaloniaFact] // WOR-0133: a saved chat with no session can't carry on, so a message starts a new chat instead of being lost
+    [AvaloniaFact]
     public async Task A_saved_chat_with_no_session_sends_into_a_new_chat()
     {
         using var app = DargApp.Make();
@@ -17,7 +17,7 @@ public class FettleChatTests
         var store = AgentStore.ChatsFolder("proj", instanceFolder: app.Home, app.UserHomeFolder);
         AgentStore.Save(store, new AgentRecord { Id = "old-chat", Name = "Old chat", Cwd = app.Repo, Project = "proj", SessionId = null, Created = DateTime.Now, Updated = DateTime.Now });
         var mascot = app.Main.Mascot;
-        mascot.ShowProject(null); // lists the chats again, now that the saved one is in the store
+        mascot.ShowProject(null);
         mascot.SelectedChat = mascot.Chats.Single(c => c.Id == "old-chat");
         Assert.Equal("old-chat", mascot.Agent?.Id);
 
@@ -29,7 +29,7 @@ public class FettleChatTests
         await app.Until(() => app.Prompts().Any(p => p.Contains("hello there")), "the message to reach claude");
     }
 
-    [AvaloniaFact] // WOR-0138: Fettle starts with DARG_API set and every command in its briefing, so it reads no token first
+    [AvaloniaFact]
     public async Task A_new_chat_gets_DARG_API_and_the_commands_in_its_briefing()
     {
         using var app = DargApp.Make();
@@ -44,26 +44,21 @@ public class FettleChatTests
         Assert.NotNull(api);
         Assert.Matches(@"^http://localhost:\d+/api/[0-9a-f]{32}$", api);
         var args = start["args"]!.AsArray().Select(a => (string)a!).ToList();
-        var briefing = File.ReadAllText(args[args.IndexOf("--append-system-prompt-file") + 1]); // a file: a .cmd shim takes 8191 characters of command line
+        var briefing = File.ReadAllText(args[args.IndexOf("--append-system-prompt-file") + 1]);
         Assert.Contains("$DARG_API", briefing);
         Assert.DoesNotContain("read it before your first call", briefing);
         Assert.DoesNotContain("artifact-token", briefing);
-        Assert.DoesNotContain(api, briefing); // the token goes in the environment, not the prompt
+        Assert.DoesNotContain(api, briefing);
         var names = ArtifactHost.Server!.Api.Commands.Select(c => c.Name).ToList();
         Assert.NotEmpty(names);
         foreach (var n in names) Assert.Contains($"{n}: ", briefing);
-        Assert.Contains(FettleRules.SayWhatYouDo, briefing); // WOR-0157
+        Assert.Contains(FettleRules.SayWhatYouDo, briefing);
     }
 
-    /// <summary>WOR-0157: Philip sends a request, then presses + New chat (or picks another chat) to type the next while
-    /// Fettle is still at it. Ending the session then cut Fettle off after the work and before the reply: the card was
-    /// made and the chat said nothing. The chat left mid-turn runs on, its reply and the turn's end saved, then closes.
-    /// Each test gets its own folder (test, the caller's name): the chat left mid-turn runs on after its test ends, so
-    /// a shared folder was still in use when the next case wiped it (WOR-0170).</summary>
     static async Task LeftMidTurnFinishesItsTurn(Action<DargApp> leave, [System.Runtime.CompilerServices.CallerMemberName] string test = "")
     {
         using var app = DargApp.Make(test);
-        using var turns = app.HoldTurns(); // at work until it has been left, then its turn ends
+        using var turns = app.HoldTurns();
         {
             Seed(app, "chat-old", "Older chat", 5);
             await app.Start();
@@ -111,7 +106,6 @@ public class FettleChatTests
     static ComboBox Dropdown(DargApp app) => app.Window.GetVisualDescendants().OfType<ComboBox>()
         .Single(c => Avalonia.Automation.AutomationProperties.GetName(c) == "Fettle chats");
 
-    /// <summary>Pick a chat as the person does: the ComboBox's selection, which its binding hands to Fettle.</summary>
     static async Task Pick(DargApp app, string id)
     {
         var box = Dropdown(app);
@@ -130,9 +124,9 @@ public class FettleChatTests
         var fettle = app.Main.Mascot;
         fettle.Open = true;
         await DargApp.Settle();
-        Assert.Equal("chat-a", fettle.Agent?.Id); // the newest opens with the project
+        Assert.Equal("chat-a", fettle.Agent?.Id);
 
-        fettle.ForgetCommand.Execute(null); // the × beside the dropdown
+        fettle.ForgetCommand.Execute(null);
         await DargApp.Settle();
         Assert.Null(fettle.Agent);
         Assert.Equal(2, fettle.Chats.Count);
@@ -148,7 +142,6 @@ public class FettleChatTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>The Fettle chats list under the Agents view: × on one, then the next picked from the list.</summary>
     [AvaloniaFact]
     public async Task A_chat_picked_in_the_agents_list_after_forgetting_one_opens_first_time()
     {
@@ -182,9 +175,6 @@ public class FettleChatTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>A real pointer click on an item of the open dropdown picks it first time. The header the dropdown sits in
-    /// is a drag handle, and a press on the popup's items (which aren't under the ComboBox in the visual tree) began a drag
-    /// that captured the pointer and swallowed the click (WOR-0130).</summary>
     [AvaloniaFact]
     public async Task Clicking_a_chat_in_the_open_dropdown_picks_it_first_click()
     {
@@ -216,7 +206,7 @@ public class FettleChatTests
         Assert.False(box.IsDropDownOpen);
     }
 
-    [AvaloniaFact] // WOR-0130: the drag handle is the part above the dropdown; the dropdown's row neither shows the move cursor nor moves the box
+    [AvaloniaFact]
     public async Task The_chats_dropdown_is_no_part_of_the_drag_handle()
     {
         using var app = DargApp.Make();
@@ -227,21 +217,19 @@ public class FettleChatTests
         fettle.Open = true;
         await DargApp.Settle();
         var box = Dropdown(app);
-        box.SelectedItem = fettle.Chats.First(); // a chat open, so + New chat and × show too
+        box.SelectedItem = fettle.Chats.First();
         await DargApp.Settle();
 
         app.Shot("fettle-open");
         var header = app.Window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "MascotHeader");
         var move = header.Cursor;
-        Assert.NotNull(move); // the header itself still says it can be dragged
+        Assert.NotNull(move);
         Assert.NotSame(move, box.Cursor);
         Assert.DoesNotContain(header, box.GetVisualAncestors());
-        // nothing in the dropdown's row carries the move cursor: the row itself (its blank parts) or the × beside it
         var row = box.GetVisualAncestors().OfType<Border>().First(b => b.Parent == header.Parent);
         Assert.All(row.GetSelfAndVisualDescendants().OfType<Avalonia.Input.InputElement>(), e => Assert.NotSame(move, e.Cursor));
         Assert.True(row.Bounds.Top >= header.Bounds.Bottom, "the dropdown's row sits below the handle");
 
-        // a drag that starts on the dropdown's row (its blank edge, left of the dropdown) leaves the box where it is
         var bubble = app.Window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "MascotBubble");
         void Drag(Avalonia.Point from)
         {
@@ -254,7 +242,6 @@ public class FettleChatTests
         Drag(row.TranslatePoint(new Avalonia.Point(-6, row.Bounds.Height / 2), app.Window)!.Value);
         await DargApp.Settle();
         Assert.Equal((0d, 0d), (shift.X, shift.Y));
-        // and one that starts on the handle's blank part still moves it
         Drag(header.TranslatePoint(new Avalonia.Point(header.Bounds.Width / 2, 4), app.Window)!.Value);
         await DargApp.Settle();
         Assert.Equal((-60d, -40d), (shift.X, shift.Y));
@@ -263,7 +250,7 @@ public class FettleChatTests
         var buttons = header.GetVisualDescendants().OfType<Button>().ToList();
         Assert.True(buttons.Count >= 4, $"the header's buttons: {buttons.Count}");
         Assert.All(buttons, b => Assert.NotSame(move, b.Cursor));
-        Assert.Null(ToolTip.GetTip(header)); // on the header it showed over the dropdown and the buttons as well
+        Assert.Null(ToolTip.GetTip(header));
 
         box.IsDropDownOpen = true;
         await DargApp.Settle();

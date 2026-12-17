@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0480: the Artifacts section's page is a native window, which Fettle can't draw over, so the page
-/// keeps clear of Fettle's critter and box, and the line Fettle's messages carry names the open artifact.</summary>
 public class FettleOverArtifactsTests
 {
     [AvaloniaFact]

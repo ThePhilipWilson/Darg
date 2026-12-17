@@ -5,9 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0495: a section's file watching goes through <see cref="IFileWatch"/>, so a test raises the change by hand
-/// instead of writing a file and waiting for the OS to notice. The real watcher stays covered end to end by the contract
-/// tests and the board and agent tests that write real files.</summary>
 public class FileWatchSeamTests
 {
     [AvaloniaFact]
@@ -48,7 +45,7 @@ public class FileWatchSeamTests
         {
             Assert.Equal(0, ui.Pending);
             fake.Raise(FileChangeKind.Created, file);
-            Assert.Equal(1, ui.Pending); // WOR-0494: posted to the given UI thread, not to Avalonia's dispatcher
+            Assert.Equal(1, ui.Pending);
             ui.RunPending();
             Assert.Equal(0, ui.Pending);
         }
@@ -63,7 +60,6 @@ public class FileWatchSeamTests
         try
         {
             var vm = new MistakesViewModel(Path.Combine(folder, MistakeLog.FileName), "Proj", new NoShellOpen(), DiskFileStore.Instance, fake);
-            // the status is rewritten by the first read, but nothing was watched
             Assert.Equal(0, fake.Active);
         }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }

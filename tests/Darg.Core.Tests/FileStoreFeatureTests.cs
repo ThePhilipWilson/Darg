@@ -3,10 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>
-/// The board, card, note, plan and report stores on a <see cref="MemoryFileStore"/> (WOR-0499): no folder, no disk. What each
-/// store does with its files is pinned here once; the on-disk format is covered once per feature on real folders (FileStoreDiskEndToEndTests, BoardDiskTests, NotesDiskTests, ColumnSortDiskTests).
-/// </summary>
 public class FileStoreFeatureTests
 {
     static readonly string Root = Path.Combine(Path.GetTempPath(), "darg-fake-" + Guid.NewGuid().ToString("N"));
@@ -18,7 +14,7 @@ public class FileStoreFeatureTests
         var boards = P("boards");
         var folder = BoardStore.CreateBoard(f, boards, "Main", ["To Do", "Done"], "TST");
         Assert.Equal(["Main"], BoardStore.List(f, boards));
-        Assert.False(Directory.Exists(boards)); // nothing reached the disk
+        Assert.False(Directory.Exists(boards));
 
         var card = BoardStore.Create(f, folder, "First card", "A description");
         Assert.Equal("TST-0001", card.Id);
@@ -35,7 +31,6 @@ public class FileStoreFeatureTests
         BoardStore.Delete(f, folder, card.Id);
         Assert.DoesNotContain(BoardStore.ReadCards(f, folder), c => c.Id == card.Id);
         Assert.Contains(f.Paths, p => p.Contains(".deleted", StringComparison.OrdinalIgnoreCase));
-        // a deleted card's id is never handed out again
         Assert.Equal("TST-0003", BoardStore.Create(f, folder, "Third").Id);
     }
 
@@ -100,7 +95,7 @@ public class FileStoreFeatureTests
         Assert.Single(ReportArchive.List(folder, f));
         Assert.Equal(1, ReportArchive.Restore(folder, ReportArchive.List(folder, f), f));
         Assert.Single(ReportStore.List(folder, f));
-        Assert.False(f.DirectoryExists(Path.Combine(folder, "archive", "Story"))); // the emptied story folder goes
+        Assert.False(f.DirectoryExists(Path.Combine(folder, "archive", "Story")));
     }
 
     [Fact] public void QA_notes_are_added_under_their_heading()
@@ -120,7 +115,7 @@ public class FileStoreFeatureTests
         var plan = P("design", "plan.md");
         f.WriteAllText(plan, "---\nstatus: draft\n---\n# Plan\n\n## Goals\n\nOne.\n\n## Questions\n\n### Which?\n\n- A\n- B\n");
         Assert.True(PlanStore.SetProperty(plan, "status", "agreed", f));
-        Assert.False(PlanStore.SetProperty(plan, "status", "agreed", f)); // already so: nothing written
+        Assert.False(PlanStore.SetProperty(plan, "status", "agreed", f));
         Assert.True(PlanStore.SetSection(plan, "Goals", "Two.", f));
         Assert.True(PlanStore.Answer(plan, "Which?", "A", "Philip", new DateTime(2026, 12, 1), f));
         var doc = PlanDoc.Load(plan, f);
@@ -136,7 +131,7 @@ public class FileStoreFeatureTests
 
         ArchivedBoards.Save("p", ["Old", "Another"], f, instance);
         Assert.Equal(["Another", "Old"], ArchivedBoards.Load("p", f, instance));
-        ArchivedBoards.Save("p", [], f, instance); // none deletes the file
+        ArchivedBoards.Save("p", [], f, instance);
         Assert.Empty(ArchivedBoards.Load("p", f, instance));
 
         ColumnWidths.Save("p", new Dictionary<string, double> { ["b/c1"] = 400 }, f, instance);
@@ -166,7 +161,7 @@ public class FileStoreFeatureTests
         Assert.Empty(MistakeLog.Read(path, f));
         MistakeLog.Ensure(path, "Proj", f);
         var made = f.ReadAllText(path);
-        MistakeLog.Ensure(path, "Other", f); // there already: left as it is
+        MistakeLog.Ensure(path, "Other", f);
         Assert.Equal(made, f.ReadAllText(path));
         Assert.Empty(MistakeLog.Read(path, f));
     }
@@ -187,14 +182,14 @@ public class FileStoreFeatureTests
         var file = P("attention.json");
         var folder = BoardStore.CreateBoard(f, P("boards"), "Main", BoardStore.DefaultColumns, "TST");
         var first = new NewInAttention(f, file);
-        Assert.False(f.Exists(file)); // nothing read yet
-        first.Read([BoardStore.Load(f, folder)]); // the first read only learns
+        Assert.False(f.Exists(file));
+        first.Read([BoardStore.Load(f, folder)]);
         Assert.True(f.Exists(file));
         var card = BoardStore.Create(f, folder, "Needs a look");
-        BoardStore.Move(f, folder, card.Id, "c3"); // For Human Attention
+        BoardStore.Move(f, folder, card.Id, "c3");
         first.Read([BoardStore.Load(f, folder)]);
         Assert.Equal(1, first.Count);
-        Assert.Equal(1, new NewInAttention(f, file).Count); // kept in the file it was given
+        Assert.Equal(1, new NewInAttention(f, file).Count);
     }
 
     [Fact] public void Flows_the_starters_are_written_once_and_a_deleted_one_stays_deleted()

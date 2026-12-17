@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0258: exits.log says how each run of Darg began and ended, so a close is never again taken for a crash.</summary>
 public class ExitLogTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("exitlog").FullName;
@@ -41,12 +40,12 @@ public class ExitLogTests : IDisposable
             ExitLog.Line(At, 11, "started from explorer.exe 1: x"),
             ExitLog.Line(At, 11, "closing: the × in Darg's title bar (WindowClosing, programmatic)"),
             ExitLog.Line(At, 11, "ended (exit code 0)"),
-            ExitLog.Line(At, 22, "started from pwsh.exe 2: x"), // killed: nothing after
+            ExitLog.Line(At, 22, "started from pwsh.exe 2: x"),
             ExitLog.Line(At, 33, "started from explorer.exe 1: x"),
-            ExitLog.Line(At.AddSeconds(5), 33, "closing: a close from outside Darg's code (WindowClosing)"), // hung closing
+            ExitLog.Line(At.AddSeconds(5), 33, "closing: a close from outside Darg's code (WindowClosing)"),
             ExitLog.Line(At, 44, "started from explorer.exe 1: x"),
             ExitLog.Line(At, 44, "crashed: NullReferenceException: x (crash.log has the stack)"),
-            ExitLog.Line(At, 55, "started from explorer.exe 1: x"), // still running
+            ExitLog.Line(At, 55, "started from explorer.exe 1: x"),
             "a line that isn't one of ours",
         ];
         var gone = ExitLog.Unfinished(lines, pid => pid == 55);
@@ -59,7 +58,7 @@ public class ExitLogTests : IDisposable
     public void Begin_names_the_run_before_and_logs_this_one()
     {
         File.WriteAllLines(ExitLog.PathIn(_dir), [ExitLog.Line(At, 999_999_901, "started from explorer.exe 1: x")]);
-        ExitLog.Begin(_dir, @"D:\Apps\Darg\Darg.Desktop.exe", new Darg.Core.Platform.Adapters.SystemEnvironment()); // the real process: its parent is looked up
+        ExitLog.Begin(_dir, @"D:\Apps\Darg\Darg.Desktop.exe", new Darg.Core.Platform.Adapters.SystemEnvironment());
         var lines = File.ReadAllLines(ExitLog.PathIn(_dir));
         Assert.Equal(3, lines.Length);
         Assert.Contains($"pid {Environment.ProcessId} · before this: the run of pid 999999901 ", lines[1]);

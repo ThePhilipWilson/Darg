@@ -5,8 +5,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0469: only what needs the person (a question, a permission ask, a decision, a failure) is a system toast;
-/// a turn that finishes is recorded in the notifications list and nowhere louder.</summary>
 public class NotificationToastTests
 {
     [AvaloniaFact]

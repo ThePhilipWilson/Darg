@@ -13,8 +13,6 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0008: the phone's Home, Notes, Docs and Reports, run headless against the real desktop app's API:
-/// each section reads and draws, a doc's [[link]] tapped opens the doc it names, a report opens from its list.</summary>
 public class MobileReadViewsTests
 {
     [AvaloniaFact]
@@ -45,14 +43,13 @@ public class MobileReadViewsTests
         var page = Assert.IsType<ProjectPageViewModel>(shell.Page);
         Assert.Equal(["Home", "Board", "Agents", "Notes", "Docs", "Reports"], page.Tabs.Select(t => t.Section.Name));
 
-        // Home first, as the desktop opens a project: agents, cards at work, unread reports, the repo's commits
         var home = Assert.IsType<HomeViewModel>(page.Content);
         await DargApp.Wait(() => home.Loaded, "Home to read the overview");
         Assert.Equal("Main: In Progress 1", home.BoardLine);
         Assert.Contains(home.Tiles, t => t.Heading == "In progress" && t.Rows.Any(r => r.Title.Contains("Phone views")));
         var unread = Assert.Single(home.Tiles.Single(t => t.Heading == "Unread reports").Rows);
         Assert.Equal("20261120-0100-T-0001", unread.Opens);
-        Assert.False(unread.HasBadge); // a plain finished report has no badge, as in Reports; a QA one says "to check"
+        Assert.False(unread.HasBadge);
         Shot(window, app, "home");
 
         Pick(page, "Notes");
@@ -66,7 +63,6 @@ public class MobileReadViewsTests
         Pick(page, "Docs");
         var docs = Assert.IsType<DocsViewModel>(page.Content);
         await DargApp.Wait(() => docs.Loaded, "the docs to list");
-        // a tree: the guide folder first and closed, the top-level docs under it
         Assert.Equal(["guide", "Index", "PLAN"], docs.Visible.Select(d => d.Name));
         docs.Open(docs.Visible[0]);
         Assert.Equal(["guide", "setup", "Index", "PLAN"], docs.Visible.Select(d => d.Name));
@@ -82,7 +78,6 @@ public class MobileReadViewsTests
         Assert.Equal(["wiki:PLAN", "guide/setup.md", "https://example.com"], links.Select(l => (string)l.Tag!));
         Shot(window, app, "doc");
 
-        // a tap on [[PLAN]] opens PLAN, as on the desktop
         Tap(window, links[0]);
         await DargApp.Wait(() => shell.Page is DocPageViewModel { Path: "PLAN.md" }, "a tap on [[PLAN]] to open it");
         var plan = (DocPageViewModel)shell.Page!;
@@ -90,14 +85,13 @@ public class MobileReadViewsTests
         Assert.Equal("Plan", shell.Title);
         Assert.True(shell.Back());
         Assert.Same(index, shell.Page);
-        Assert.Null(index.Follow("guide/setup.md")); // a relative link opens the doc too
+        Assert.Null(index.Follow("guide/setup.md"));
         Assert.Equal("guide/setup.md", Assert.IsType<DocPageViewModel>(shell.Page).Path);
         shell.Back();
-        Assert.Equal(new Uri("https://example.com"), index.Follow("https://example.com")); // the web goes to the phone's browser
+        Assert.Equal(new Uri("https://example.com"), index.Follow("https://example.com"));
         Assert.Null(index.Follow("wiki:Nowhere"));
         Assert.Contains("Nowhere", index.Status);
 
-        // ✦ Fettle on a doc tells Fettle which doc is open (AND-0007's OpenDoc); from the page itself, none
         Assert.True(index.CanTalkToFettle);
         index.FettleCommand.Execute(null);
         var chat = Assert.IsType<FettleChatViewModel>(shell.Page);
@@ -114,7 +108,7 @@ public class MobileReadViewsTests
         var list = Assert.IsType<ReportsViewModel>(page.Content);
         await DargApp.Wait(() => list.Loaded, "the reports to list");
         var row = Assert.Single(list.Reports);
-        Assert.True(row.Strong); // unread
+        Assert.True(row.Strong);
         Shot(window, app, "reports");
         list.OpenCommand.Execute(row);
         var report = Assert.IsType<ReportPageViewModel>(shell.Page);
@@ -123,14 +117,12 @@ public class MobileReadViewsTests
         Assert.Contains("abc1234", report.Details);
         Assert.Contains("## Asked", report.Text);
         Shot(window, app, "report");
-        Assert.Contains("read: false", File.ReadAllText(Path.Combine(reports, "20261120-0100-T-0001.md"))); // still unread on the PC
+        Assert.Contains("read: false", File.ReadAllText(Path.Combine(reports, "20261120-0100-T-0001.md")));
 
         window.Close();
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>An answer this build can't read (a field's type changed on a newer desktop, say) shows as an error;
-    /// it used to throw out of the fire-and-forget load and leave "Loading…" up for good, as Home once did on the emulator.</summary>
     [Fact]
     public async Task A_section_given_an_answer_it_cant_read_says_so_rather_than_loading_for_ever()
     {

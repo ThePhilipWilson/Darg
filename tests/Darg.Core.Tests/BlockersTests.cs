@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0172: a card's Blocked by line, which blockers are still open across the project's boards, what a card
-/// blocks, and cycles.</summary>
 public sealed class BlockersTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-blockers-" + Guid.NewGuid().ToString("N")[..8]);
@@ -28,7 +26,6 @@ public sealed class BlockersTests : IDisposable
         Assert.Equal(["T-0001", "AND-0003"], card.BlockedBy);
         Assert.Empty(BoardStore.Parse("# T-0003: y\n\n- **Status:** To Do\n\n## Description\n\n- **Blocked by:** T-0001\n", "y.md")!.BlockedBy);
 
-        // read twice, it's the same card (the tile is kept), and a changed line is a change
         var again = BoardStore.Parse("# T-0002: x\n\n- **Status:** To Do\n- **Labels:** a\n- **Blocked by:** T-0001, AND-0003\n- **Created:** 2026-11-20\n\n" +
                                      "## Description\n\n- **Blocked by:** T-0009\n", "T-0002 - x.md")!;
         Assert.True(card.SameAs(again));
@@ -74,7 +71,7 @@ public sealed class BlockersTests : IDisposable
         }
         var states = Now();
         Assert.Equal([scaffold.Id, api.Id, "T-0999"], states.Select(s => s.Id));
-        Assert.Equal("Android", states[0].Card!.Board); // found on the other board
+        Assert.Equal("Android", states[0].Card!.Board);
         Assert.All(states.Take(2), s => Assert.False(s.Cleared));
         Assert.False(states[2].Found);
         Assert.True(states[2].IsWarning);
@@ -86,13 +83,13 @@ public sealed class BlockersTests : IDisposable
         BoardStore.Move(DiskFileStore.Instance, main, api.Id, BoardStore.Load(DiskFileStore.Instance, main).Columns.Single(c => c.Name == "QA Ready").Id);
         Assert.True(Now()[1].Cleared);
         Assert.False(Now()[1].Shows);
-        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, BoardStore.Load(DiskFileStore.Instance, phone).Columns.Single(c => c.Name == "Shipped").Id); // the last column is done
+        BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, BoardStore.Load(DiskFileStore.Instance, phone).Columns.Single(c => c.Name == "Shipped").Id);
         Assert.True(Now()[0].Cleared);
         BoardStore.Move(DiskFileStore.Instance, phone, scaffold.Id, Board.Completed);
         Assert.True(Now()[0].Cleared);
 
         var index = Blockers.Index(CardIndex.Read(DiskFileStore.Instance, _boards));
-        Assert.Empty(Blockers.Open(index[waits.Id].Card, index)); // the unknown id warns, it isn't waited on
+        Assert.Empty(Blockers.Open(index[waits.Id].Card, index));
         Assert.Equal([waits.Id], Blockers.Blocks(api.Id, CardIndex.Read(DiskFileStore.Instance, _boards)).Select(c => c.Card.Id));
         Assert.Equal([waits.Id], Blockers.Blocks(scaffold.Id.ToLowerInvariant(), CardIndex.Read(DiskFileStore.Instance, _boards)).Select(c => c.Card.Id));
         Assert.Empty(Blockers.Blocks(waits.Id, CardIndex.Read(DiskFileStore.Instance, _boards)));
@@ -109,7 +106,7 @@ public sealed class BlockersTests : IDisposable
         BoardStore.SetBlockedBy(DiskFileStore.Instance, main, a.Id, [b.Id]);
         BoardStore.SetBlockedBy(DiskFileStore.Instance, main, b.Id, [c.Id]);
         BoardStore.SetBlockedBy(DiskFileStore.Instance, main, c.Id, [a.Id]);
-        BoardStore.SetBlockedBy(DiskFileStore.Instance, main, d.Id, [a.Id]); // waits on the loop, but isn't in it
+        BoardStore.SetBlockedBy(DiskFileStore.Instance, main, d.Id, [a.Id]);
 
         var index = Blockers.Index(CardIndex.Read(DiskFileStore.Instance, _boards));
         Assert.True(Blockers.InCycle(index[a.Id].Card, index));
@@ -124,9 +121,8 @@ public sealed class BlockersTests : IDisposable
         index = Blockers.Index(CardIndex.Read(DiskFileStore.Instance, _boards));
         ofA = Blockers.Of(index[a.Id].Card, index).Single();
         Assert.True(ofA.Cleared);
-        Assert.True(ofA.Shows); // the cycle is still there to fix
+        Assert.True(ofA.Shows);
 
-        // a card written by hand to wait on itself is a cycle too
         var self = BoardStore.Parse($"# T-0050: me\n\n- **Status:** To Do\n- **Blocked by:** T-0050\n\n## Description\n", "me.md")!;
         Assert.True(Blockers.InCycle(self, new Dictionary<string, BoardCard> { ["T-0050"] = new(self, "Main", "To Do", "me.md", false, false, false) }));
     }

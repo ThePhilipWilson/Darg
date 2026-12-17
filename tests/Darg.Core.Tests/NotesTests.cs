@@ -4,7 +4,6 @@ namespace Darg.Core.Tests;
 
 public sealed class CreateCardTests
 {
-    // a board inside a project's boards folder, as on disk: Create looks at the boards beside it
     readonly MemoryFileStore _files = new();
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-mem-create");
     readonly string _dir;
@@ -27,14 +26,12 @@ public sealed class CreateCardTests
         Assert.Equal("Esc opens it.", b.Lists[Board.Backlog].Single(x => x.Id == "VOT-0008").Description);
         var json = _files.ReadAllText(Path.Combine(_dir, "board.json"));
         Assert.Contains("\"nextId\": 9", json);
-        // last in the backlog, by its Rank (MER-0003); VOT-0007, in no order, showed first and is ranked before it, and
-        // board.json's order mirrors the backlog as it shows (VOT-0001 names no card, so it goes)
         Assert.Equal(["VOT-0007", "VOT-0008"], b.Lists[Board.Backlog].Select(x => x.Id));
         Assert.NotNull(c.Rank);
         Assert.Matches("\"backlog\": \\[\\s*\"VOT-0007\",\\s*\"VOT-0008\"\\s*\\]", json);
     }
 
-    [Theory] // as Tatty names files (real examples from the Alpha board)
+    [Theory]
     [InlineData("Outpaint Cat uncommons/rares; holo masks for apex, cream-dream", "Outpaint Cat uncommons rares; holo masks for apex, cream-dre")]
     [InlineData("Pause: menu?", "Pause menu")]
     [InlineData("Draw Bimbo's final figure (decide flatter, inked style)", "Draw Bimbo's final figure (decide flatter, inked style)")]
@@ -71,7 +68,7 @@ public sealed class CreateCardTests
         var u = BoardStore.Update(_files, _dir, c.Id, type: "Bug");
         Assert.True(u.IsBug);
         Assert.Contains("- **Type:** Bug\n", _files.ReadAllText(Path.Combine(_dir, "items", u.File)));
-        Assert.Equal("Task", BoardStore.Update(_files, _dir, c.Id, type: "").Kind); // blank means Task
+        Assert.Equal("Task", BoardStore.Update(_files, _dir, c.Id, type: "").Kind);
     }
 
     [Fact]
@@ -83,7 +80,7 @@ public sealed class CreateCardTests
         Assert.Equal("# VOT-0007: Old\n\n- **Status:** Backlog\n- **Type:** Bug\n", _files.ReadAllText(Path.Combine(_dir, "items", "VOT-0007 - Old.md")));
     }
 
-    [Theory] // words people write when the thing is a bug, and ones that only mention one
+    [Theory]
     [InlineData("Bug forgetting an agent doesn't refresh the board", null, "Bug")]
     [InlineData("bug: drag drops on the wrong column", null, "Bug")]
     [InlineData("[BUG] crash on open", null, "Bug")]
@@ -188,7 +185,7 @@ public sealed class NoteStoreTests
         Assert.Equal("T-0001", NoteStore.List(_dir, _files).Single(x => x.Id == "n1").Ticket);
     }
 
-    [Theory] // WOR-0082: real post-its whose words past character 70 were lost
+    [Theory]
     [InlineData("finished agent reports. when a task has been viewed as done by an agent it should mark the ticket done.",
         "finished agent reports", "when a task has been viewed as done by an agent it should mark the ticket done.")]
     [InlineData("a top bar that isn't the windows bar. got darg twice at the top, would rather have our own top bar",
@@ -273,7 +270,7 @@ public sealed class NoteStoreTests
     [InlineData("renamed.md", null)] [InlineData("WOR-0231 notes.md", null)] [InlineData("WOR-0231 - x.txt", null)]
     public void A_card_files_id_is_the_start_of_its_name(string file, string? id) => Assert.Equal(id, NoteStore.CardFileId(file));
 
-    [Fact] // WOR-0231: the whole wall in one read, so the app can read it off the UI thread and show it at once
+    [Fact]
     public void Read_wall_syncs_the_archive_and_gives_the_wall_as_it_is_after()
     {
         var boards = Path.Combine(_dir, "tasks");
@@ -289,7 +286,7 @@ public sealed class NoteStoreTests
         var read = NoteStore.ReadWall(notes, boards, _files);
 
         Assert.Equal((1, 1), (read.ArchivedNow, read.Restored));
-        Assert.Equal(["n3", "n2", "n0"], read.Notes.Select(n => n.Id)); // newest first, as List gives them
+        Assert.Equal(["n3", "n2", "n0"], read.Notes.Select(n => n.Id));
         Assert.Equal(["n1"], read.Archived.Select(n => n.Id));
         Assert.Equal(read.Notes.Select(n => n.Id).Order(), NoteStore.List(notes, _files).Select(n => n.Id).Order());
         Assert.Equal(["n1"], NoteStore.Archived(notes, _files).Select(n => n.Id));
@@ -300,7 +297,7 @@ public sealed class NoteStoreTests
         Assert.Equal((0, 0), (NoteStore.ReadWall(notes, boards, _files).ArchivedNow, NoteStore.ReadWall(notes, boards, _files).Restored));
     }
 
-    [Theory] // a board that ends in its own Done column never uses Completed
+    [Theory]
     [InlineData("Completed", true)] [InlineData("completed", true)] [InlineData("Done", true)] [InlineData(" done ", true)]
     [InlineData("In Progress", false)] [InlineData("", false)] [InlineData("Backlog", false)] [InlineData("Done-ish", false)]
     public void Completed_means_the_completed_list_or_a_done_column(string status, bool done) =>
@@ -354,7 +351,7 @@ public sealed class WallColumnTests
     [InlineData("")]
     [InlineData("Ticketed")]
     [InlineData("archive")]
-    [InlineData("parked")] // another column's name, in any case
+    [InlineData("parked")]
     public void Bad_names_are_refused(string name) =>
         Assert.Throws<InvalidOperationException>(() => NoteStore.RenameColumn(_dir, "Loose", name, _files));
 
@@ -378,7 +375,7 @@ public sealed class WallColumnTests
     public void Removing_sends_its_loose_notes_to_the_first_column_and_the_last_one_stays()
     {
         Put("a", "Thinking about"); Put("b", "Thinking about", "WOR-0002"); Put("c", "Loose");
-        Assert.Equal(1, NoteStore.RemoveColumn(_dir, "Thinking about", _files)); // the ticketed one moves but isn't counted: it shows in Ticketed
+        Assert.Equal(1, NoteStore.RemoveColumn(_dir, "Thinking about", _files));
         Assert.Equal(["Loose", "Parked"], NoteStore.Columns(_dir, _files));
         Assert.All(NoteStore.List(_dir, _files), n => Assert.Equal("Loose", n.Column));
         NoteStore.RemoveColumn(_dir, "Loose", _files);

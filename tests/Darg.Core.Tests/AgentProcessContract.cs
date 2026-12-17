@@ -5,9 +5,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0492: what <see cref="IAgentProcess"/> promises, run on the real adapter and on the fake. The program
-/// both stand for echoes each line it is written as <c>echo:line</c>, and when its stdin closes says <c>bye</c> on stderr
-/// and exits 3.</summary>
 public abstract class AgentProcessContract
 {
     protected abstract IAgentLauncher Launcher { get; }

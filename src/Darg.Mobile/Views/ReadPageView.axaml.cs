@@ -3,8 +3,6 @@ using Darg.Mobile.ViewModels;
 
 namespace Darg.Mobile.Views;
 
-/// <summary>A doc or report: a tapped link goes to the page, which opens a doc itself or hands back a web address
-/// for the phone's browser.</summary>
 public partial class ReadPageView : UserControl
 {
     public ReadPageView()

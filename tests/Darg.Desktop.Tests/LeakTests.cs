@@ -14,9 +14,6 @@ using Microsoft.Diagnostics.Runtime;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0226: a window closed (a test's, or a closed project's views) is let go. Every test's window used to
-/// stay alive for the rest of the run, held by static events and a project's timer, and each theme switch restyled
-/// all of them: the theme tests took 4 s run early and 85 s run late, and the run held ~17 MB a test.</summary>
 public class LeakTests
 {
     static readonly Section[] Sections = [Section.Board, Section.Notes, Section.Docs, Section.Design, Section.Agents, Section.Flows,
@@ -25,16 +22,12 @@ public class LeakTests
     [AvaloniaFact]
     public Task A_closed_window_and_its_view_models_are_let_go() => LetGo(midScroll: false);
 
-    /// <summary>WOR-0335: a window closed while a chat's middle-click autoscroll runs. Its running timer is rooted by
-    /// the dispatcher and its Tick held the MiddleScroll, the chat's ScrollViewer and so the whole window.</summary>
     [AvaloniaFact]
     public Task A_window_closed_mid_autoscroll_is_let_go() => LetGo(midScroll: true);
 
     static async Task LetGo(bool midScroll)
     {
         var (window, main, project) = await OpenAndClose(midScroll);
-        // up to 10 s: work still in flight as the window closed (a section's git read, say) holds it until it lands,
-        // which isn't a leak; under a loaded machine 3 tries of 200 ms ran out with CodeViewModel.Load still awaiting
         for (var i = 0; i < 20 && (window.IsAlive || main.IsAlive || project.IsAlive); i++)
         {
             await DargApp.Settle(500);
@@ -47,9 +40,6 @@ public class LeakTests
                 + Environment.NewLine + LeakRoots.Paths("Darg.Desktop.MainWindow", "Darg.Desktop.ViewModels.MainViewModel", "Darg.Desktop.ViewModels.ProjectViewModel"));
     }
 
-    /// <summary>WOR-0365: in a loaded full run the GitHub page's read was still running as the window closed, and its
-    /// closure and task, on the pool thread running it, held the page and through it the window. Here gh is held until
-    /// after the window has closed, so the read is certainly running then.</summary>
     [AvaloniaFact]
     public async Task A_GitHub_read_still_running_doesnt_hold_a_closed_window()
     {
@@ -73,7 +63,7 @@ public class LeakTests
         finally
         {
             Environment.SetEnvironmentVariable("FAKE_GH_HOLD", null);
-            File.Delete(hold); // the held gh answers and ends
+            File.Delete(hold);
         }
     }
 
@@ -87,7 +77,6 @@ public class LeakTests
         await app.Start();
         await app.Api("show", new { project = "proj", section = "GitHub" });
         var hub = app.Project.Hub!;
-        // gh is past auth token and held on the repo query: the read is running
         await app.Until(() => File.Exists(log) && Read(log).Contains("graphql"), "the GitHub page's repo query reaching the held fake gh");
         Assert.Null(hub.Repo);
         return (new WeakReference(app.Window), new WeakReference(app.Main), new WeakReference(app.Project), new WeakReference(hub));
@@ -99,7 +88,6 @@ public class LeakTests
         return new StreamReader(f).ReadToEnd();
     }
 
-    // kept out of the test's own frame, so nothing on its stack holds what it made
     [MethodImpl(MethodImplOptions.NoInlining)]
     static async Task<(WeakReference, WeakReference, WeakReference)> OpenAndClose(bool midScroll)
     {
@@ -118,7 +106,6 @@ public class LeakTests
         return (new WeakReference(app.Window), new WeakReference(app.Main), new WeakReference(app.Project));
     }
 
-    /// <summary>Opens the long chat and middle-clicks in it, leaving its autoscroll running as the window closes.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     static async Task StartAutoscroll(DargApp app)
     {
@@ -134,14 +121,12 @@ public class LeakTests
         top.MouseDown(at, MouseButton.Middle);
         top.MouseUp(at, MouseButton.Middle);
         await DargApp.Settle(100);
-        top.MouseMove(new Point(at.X, at.Y - 80)); // scrolling up, so its timer is doing something as the window goes
+        top.MouseMove(new Point(at.X, at.Y - 80));
         await DargApp.Settle(100);
         Assert.True(MiddleScroll.Of(sv)?.Ticking, "the autoscroll runs as the window closes");
     }
 }
 
-/// <summary>What keeps objects of some types alive: a shortest path from a GC root to each, read from a snapshot of
-/// this process with ClrMD. For a leak test's failure message, so it says where to look without a rerun.</summary>
 public static class LeakRoots
 {
     public static string Paths(params string[] types)

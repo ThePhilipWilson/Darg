@@ -69,12 +69,10 @@ public class FlowTests
             files.WriteAllText(Path.Combine(dir, "a.md"), "# Another\n## Solo\nDo it all");
             files.Delete(Path.Combine(dir, "designer-engineer-qa.md"));
             files.Delete(Path.Combine(dir, "full-sweep.md"));
-            Assert.Equal(["Another"], FlowStore.List(files, dir).Select(f => f.Name)); // a deleted starter stays deleted
+            Assert.Equal(["Another"], FlowStore.List(files, dir).Select(f => f.Name));
         }
     }
 
-    /// <summary>WOR-0253: a flows folder made before Full sweep existed gets it once; the first starter, which that folder
-    /// was made with, isn't written again if it was deleted.</summary>
     [Fact]
     public void A_folder_from_before_gets_the_new_starter_and_not_a_deleted_old_one()
     {
@@ -88,7 +86,6 @@ public class FlowTests
         }
     }
 
-    /// <summary>WOR-0253: Full sweep is an engineer and a QA that sends back to it, and it takes its card to done.</summary>
     [Fact]
     public void Full_sweep_is_work_then_QA_sending_back_until_it_passes_then_done()
     {
@@ -118,11 +115,9 @@ public class ProjectFlowTests
         var shared = Path.Combine(root, "flows");
         var own = FlowStore.ProjectFolder("alpha", root);
         {
-            // the starters were written there once and deleted: they stay out of it
             files.WriteAllLines(Path.Combine(shared, FlowStore.StartersFile), FlowStore.Starters.Select(s => s.File));
             files.WriteAllText(Path.Combine(shared, "review.md"), "# Review\n## Reviewer\nRead it");
             files.WriteAllText(Path.Combine(shared, "build.md"), "# Build\n## Builder\nBuild it");
-            // no project folder yet: just the shared ones
             Assert.Equal(["Build", "Review"], FlowStore.ForProject("alpha", files, shared, own).Select(f => f.Name));
             files.WriteAllText(Path.Combine(own, "card-art.md"), "# Card art\n## Artist\nMake it");
             files.WriteAllText(Path.Combine(own, "review.md"), "# review\n## Art reviewer\nLook at it");
@@ -130,7 +125,7 @@ public class ProjectFlowTests
             Assert.Equal(["Build", "Card art", "review"], flows.Select(f => f.Name));
             Assert.True(flows[0].Shared);
             Assert.Equal("alpha", flows[1].Project);
-            Assert.Equal("Art reviewer", flows[2].Stages[0].Role); // the project's own stands in for the shared one
+            Assert.Equal("Art reviewer", flows[2].Stages[0].Role);
             Assert.Equal("Card art · this project", flows[1].ToString());
             Assert.Equal(Path.Combine(root, "projects", "alpha", "flows"), own);
         }
@@ -149,7 +144,7 @@ public class FlowGeneratorTests
         Assert.Contains("> write card text, then check it", p);
         Assert.Contains("one markdown file in C:/i/projects/alpha/flows", p);
         Assert.Contains("Sends back to:", p);
-        Assert.Contains("Max rounds: 2", p); // the starter, as an example
+        Assert.Contains("Max rounds: 2", p);
         Assert.Contains("AskUserQuestion", p);
         Assert.Contains("C:/i/flows", p);
         Assert.DoesNotContain("Forge", p);

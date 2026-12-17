@@ -2,7 +2,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>The real model store keeps the model where it is told and says whether it is there (WOR-0497).</summary>
 public sealed class SpeechModelStoreTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-speech-" + Guid.NewGuid().ToString("N")[..8]);

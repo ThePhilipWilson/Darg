@@ -3,9 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>MER-0001: a new card's number comes from every card file in the project's boards folder (any board's items/
-/// and .deleted/, whatever the board's prefix), with board.json's nextId a floor only; a board in a synced .darg never
-/// has nextId written.</summary>
 public sealed class NextIdTests : IDisposable
 {
     readonly string _temp = Directory.CreateTempSubdirectory("darg-nextid-").FullName;
@@ -48,7 +45,7 @@ public sealed class NextIdTests : IDisposable
         Card(art, "items", "WOR-0009", "Moved here from Main");
         Assert.Equal(10, BoardStore.NextId(DiskFileStore.Instance, _boards, "WOR"));
         Assert.Equal("WOR-0010", BoardStore.Create(DiskFileStore.Instance, _main, "New on Main").Id);
-        Assert.Equal("ART-0002", BoardStore.Create(DiskFileStore.Instance, art, "New on Art").Id); // WOR cards don't push ART numbers up
+        Assert.Equal("ART-0002", BoardStore.Create(DiskFileStore.Instance, art, "New on Art").Id);
     }
 
     [Fact]
@@ -68,7 +65,7 @@ public sealed class NextIdTests : IDisposable
         var made = BoardStore.Create(DiskFileStore.Instance, _main, "Short lived");
         BoardStore.Delete(DiskFileStore.Instance, _main, made.Id);
         File.WriteAllText(Path.Combine(_main, "board.json"), File.ReadAllText(Path.Combine(_main, "board.json")).Replace("\"nextId\": 5", "\"nextId\": 1"));
-        Assert.Equal(1, NextIdIn(_main)); // the floor is gone: only the deleted file can stop a reuse
+        Assert.Equal(1, NextIdIn(_main));
         Assert.NotEqual(made.Id, BoardStore.Create(DiskFileStore.Instance, _main, "Next").Id);
     }
 
@@ -77,7 +74,7 @@ public sealed class NextIdTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_main, "board.json"), """{"columns":[],"prefix":"WOR","nextId":20,"order":{}}""");
         Assert.Equal("WOR-0020", BoardStore.Create(DiskFileStore.Instance, _main, "Past the floor").Id);
-        Assert.Equal(21, NextIdIn(_main)); // not in a synced .darg: still written as a mirror
+        Assert.Equal(21, NextIdIn(_main));
     }
 
     [Fact]
@@ -134,7 +131,7 @@ public sealed class NextIdTests : IDisposable
     public void A_board_in_a_synced_darg_never_has_nextId_written()
     {
         var darg = Directory.CreateDirectory(Path.Combine(_temp, "repo", ".darg")).FullName;
-        File.WriteAllText(Path.Combine(darg, ".git"), "gitdir: ../.git/worktrees/darg\n"); // a worktree of its own
+        File.WriteAllText(Path.Combine(darg, ".git"), "gitdir: ../.git/worktrees/darg\n");
         var boards = Directory.CreateDirectory(Path.Combine(darg, "tasks")).FullName;
         var main = MakeBoard("Main", "WOR", nextId: 4, boards);
         var before = File.ReadAllText(Path.Combine(main, "board.json"));
@@ -143,7 +140,7 @@ public sealed class NextIdTests : IDisposable
         Card(main, ".deleted", "WOR-0006", "Deleted");
         Assert.Equal("WOR-0007", BoardStore.Create(DiskFileStore.Instance, main, "First").Id);
         Assert.Equal("WOR-0008", BoardStore.Create(DiskFileStore.Instance, main, "Second").Id);
-        Assert.Equal(4, NextIdIn(main)); // left as it was: a floor nobody writes
+        Assert.Equal(4, NextIdIn(main));
 
         var ui = BoardStore.CreateBoard(DiskFileStore.Instance, boards, "UI");
         Assert.Null(NextIdIn(ui));

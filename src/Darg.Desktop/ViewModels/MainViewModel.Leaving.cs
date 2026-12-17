@@ -5,10 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The leaving check from the API (LEA-0007, docs/design/leaving-check.md): <c>leaving-check</c> says what in a
-/// project won't reach the other machine, and with <c>push: true</c> runs the push step (<see cref="LeavingCheck.Push"/>)
-/// first. PC-only (it pushes), so it isn't in <see cref="RemoteAccess.Commands"/>. The header's panel (LEA-0005,
-/// <see cref="LeavingCheckViewModel"/>) runs the same check through <see cref="RunLeaving"/>.</summary>
 public partial class MainViewModel
 {
     public const string LeavingCheckUsage =
@@ -48,16 +44,10 @@ public partial class MainViewModel
         return Json(o);
     }
 
-    /// <summary>Every project, the one on screen first: the order the check lists them in.</summary>
     internal List<ProjectViewModel> LeavingOrder() => Projects.OrderBy(x => x == Selected ? 0 : 1).ToList();
 
-    /// <summary>The leaving check on the projects <paramref name="pick"/> names (called on the UI thread, where the
-    /// project list and agents change), with git read off it: each project's findings, after the push step when
-    /// <paramref name="push"/> (<see cref="LeavingCheck.Push"/>), with what went in pushed. Shared by the API and the
-    /// panel, so both say the same.</summary>
     internal async Task<List<LeavingProjectRun>> RunLeaving(Func<List<ProjectViewModel>> pick, bool push)
     {
-        // agents and the project list on the UI thread, where they change; git off it
         var inputs = await Ui.InvokeAsync(() =>
             pick().Select(x => (Project: x, x.Config, Agents: x.Agents?.LeavingAgents() ?? [], Work: CardWorkOf(x))).ToList());
         return await Task.Run(() => inputs.Select(i =>
@@ -72,16 +62,12 @@ public partial class MainViewModel
         }).ToList());
     }
 
-    /// <summary>The card agents' repos and cards, for their card branches (read off the UI thread: finding a card reads files).
-    /// Another machine's agents are its own.</summary>
     static List<(string Repo, string Card)> CardWorkOf(ProjectViewModel p) =>
         (p.Agents?.Agents ?? []).Where(x => x.CardId is { Length: > 0 } && !x.OnOtherMachine)
             .Select(x => (x.Cwd, x.CardId!)).Distinct().ToList();
 
-    // ---------------------------------------------------------------- the panel (LEA-0005)
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] public partial LeavingCheckViewModel? LeavingPanel { get; set; }
 
-    /// <summary>The header's Leaving check button: the panel, checking every project at once (nothing pushed until asked).</summary>
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     void OpenLeaving()
     {
@@ -92,7 +78,6 @@ public partial class MainViewModel
     public void CloseLeaving() => LeavingPanel = null;
 }
 
-/// <summary>One project's leaving check: its findings, and what the push step pushed (none for a check alone).</summary>
 public sealed record LeavingProjectRun(ProjectViewModel Project, List<LeavingFinding> Findings, List<LeavingPushed> Pushed)
 {
     public string Id => Project.Config.Id;

@@ -7,10 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>DAR-0006: Sync now in the footer and the API's <c>sync-now</c>. The first press on a project without the
-/// <c>darg</c> branch shows the confirm inline; yes puts <c>.darg</c> on its branch (with the vault board moved in), the
-/// board showing its cards again from there, and pushes. Later presses, and the API, push what changed. The repo's origin is
-/// a GitHub URL (fake gh says it's private) that git's insteadOf points at a bare repo in the test's folder.</summary>
 public class SyncNowTests
 {
     const string Origin = "https://github.com/example-studio/proj.git";
@@ -30,14 +26,11 @@ public class SyncNowTests
     static Button ConfirmButton(DargApp app, string text) =>
         app.Window.FindControl<StackPanel>("SyncConfirmBox")!.Children.OfType<Button>().Single(b => b.Content as string == text);
 
-    /// <summary>A file of the Main board (board.json, or a card's <c>items/…</c>), as the bare remote's darg branch has it
-    /// (line endings aside).</summary>
     static string Pushed(string bare, string file = "board.json") => Git(bare, "show", $"darg:tasks/Main/{file}").Replace("\r", "");
 
     static string Here(DargApp app, string file = "board.json") =>
         File.ReadAllText(Path.Combine(app.Repo, ".darg", "tasks", "Main", file)).Replace("\r", "");
 
-    /// <summary>A card's file under the board: moving a card on a synced board writes only that file, never board.json (MER-0003).</summary>
     static string ItemOf(Card card) => "items/" + card.File;
 
     [AvaloniaFact]
@@ -51,17 +44,15 @@ public class SyncNowTests
         await app.Start();
         await app.Until(() => app.Board.Lists.SelectMany(l => l.Cards).Count() == 3, "the board to show its three cards");
 
-        // the first press asks first, inline, saying what it makes, moves and pushes
         Named(app, "SyncNowButton").Command!.Execute(null);
         await app.Until(() => app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible, "the first sync's confirm");
         var confirm = app.Main.SyncConfirm!;
         Assert.Contains("First sync for Proj", confirm);
         Assert.Contains($"moves the boards in from {DargBranch.ShortPath(app.Boards)}", confirm);
         Assert.Contains("pushes the branch to example-studio/proj.", confirm);
-        // short enough to read at a glance: folders cut to their last two parts, one line per step
         Assert.DoesNotContain(app.Boards, confirm);
         Assert.All(confirm.Split('\n'), line => Assert.True(line.Length < 120, line));
-        Assert.False(DargBranch.IsAttached(app.Repo)); // nothing done yet
+        Assert.False(DargBranch.IsAttached(app.Repo));
         app.Shot("confirm");
 
         ConfirmButton(app, "Yes, sync").Command!.Execute(null);
@@ -69,25 +60,22 @@ public class SyncNowTests
         Assert.True(DargBranch.IsAttached(app.Repo), app.Main.SyncLine);
         Assert.True(File.Exists(Path.Combine(app.Repo, ".darg", ".git")), "a worktree's .git file");
         Assert.Contains("pushed", app.Main.SyncLine);
-        Assert.DoesNotContain(app.Boards, app.Main.SyncLine); // the move says the folder short, as the confirm did
+        Assert.DoesNotContain(app.Boards, app.Main.SyncLine);
         Assert.False(app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible);
-        // the board came along: the project opened again on .darg/tasks, its cards all there
         await app.Until(() => app.Board.Lists.SelectMany(l => l.Cards).Count() == 3, "the board to show its cards from .darg");
         Assert.StartsWith(Path.Combine(app.Repo, ".darg", "tasks"), Path.GetFullPath(app.Project.Config.Boards!));
         Assert.True(Directory.Exists(app.Boards + DargBranch.MovedMark), "the vault's folder kept, renamed");
         Assert.Equal(Here(app), Pushed(bare));
         app.Shot("synced");
 
-        // a second press pushes a card moved meanwhile
         var board = Here(app);
         await app.Api("move-card", new { project = "proj", card = first.Id, column = "In Progress" });
-        Assert.Equal(board, Here(app)); // the move wrote only the card (MER-0003)
+        Assert.Equal(board, Here(app));
         Assert.NotEqual(Here(app, ItemOf(first)), Pushed(bare, ItemOf(first)));
         Named(app, "SyncNowButton").Command!.Execute(null);
         await app.Until(() => !app.Main.Syncing && Here(app, ItemOf(first)) == Pushed(bare, ItemOf(first)), "the moved card to be pushed", 60);
-        Assert.False(app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible); // no confirm the second time
+        Assert.False(app.Window.FindControl<StackPanel>("SyncConfirmBox")!.IsVisible);
 
-        // and the API does the same
         await app.Api("move-card", new { project = "proj", card = second.Id, column = "In Progress" });
         var line = await app.Api("sync-now", new { project = "proj" });
         Assert.Contains("Synced Proj", line);

@@ -3,7 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0010: the needs-you list as the desktop writes it and the phone reads it.</summary>
 public class NeedsYouTests
 {
     static Card Card(string id, string title) => new(id, title, "For Human Attention", "", "Task", [], id + ".md", "");
@@ -32,7 +31,6 @@ public class NeedsYouTests
         Assert.Equal((NeedKind.Decision, "WOR-2", "Voice", "Does it work?", "a mic can't be tried"), (d.Kind, d.Card, d.CardTitle, d.Title, d.Detail));
         Assert.Equal("decision:proj:WOR-2", d.Key);
         Assert.Equal(-1, d.At);
-        // recommended first, as the card panel shows them, each with what picking it does
         Assert.Equal(["Works", "Fails"], d.Questions.Single().Options.Select(o => o.Label));
         Assert.True(d.Questions.Single().Options[0].Recommended);
         Assert.Equal(["done", "back"], d.Questions.Single().Options.Select(o => o.Action));
@@ -50,7 +48,7 @@ public class NeedsYouTests
             """);
         var read = NeedsYouItem.List(json);
         Assert.Equal([NeedKind.Question, NeedKind.Permission], read.Select(x => x.Kind));
-        Assert.Equal(-1, read[1].At); // not a number: no place, so answer takes the agent's newest ask
+        Assert.Equal(-1, read[1].At);
         Assert.Empty(NeedsYouItem.List(JsonNode.Parse("\"Darg says no\"")));
         Assert.Empty(NeedsYouItem.List(null));
     }

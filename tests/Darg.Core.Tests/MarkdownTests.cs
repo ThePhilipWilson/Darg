@@ -90,7 +90,7 @@ public sealed class MarkdownTests
         Assert.Contains(spans, s => s is { Text: "the fight screen", Link: "wiki:UI-FIGHT" });
     }
 
-    [Theory] // markers that aren't styling stay as text
+    [Theory]
     [InlineData("snake_case_name stays", "snake_case_name stays")]
     [InlineData("2 * 3 = 6", "2 * 3 = 6")]
     [InlineData("an unclosed `tick", "an unclosed `tick")]

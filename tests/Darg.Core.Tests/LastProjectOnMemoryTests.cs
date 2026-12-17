@@ -2,7 +2,6 @@ using Darg.Core.Projects;
 
 namespace Darg.Core.Tests;
 
-/// <summary>LastProject and its saver on a store with no disk and a clock the test moves (WOR-0545).</summary>
 public class LastProjectOnMemoryTests
 {
     const string Home = @"C:\inst";
@@ -39,9 +38,9 @@ public class LastProjectOnMemoryTests
         Assert.Equal(1, saver.Writes);
         saver.Note("b", "Board");
         Assert.Equal(1, saver.Writes);
-        Assert.Equal("b", LastProject.ReadHere(files, Home)!.Project); // this machine's own file follows every change
+        Assert.Equal("b", LastProject.ReadHere(files, Home)!.Project);
         Assert.Equal("a", LastProject.ReadSynced(files, Home)!.Project);
-        clock.Advance(TimeSpan.FromSeconds(31)); // the timer, on the test's clock, writes what waited
+        clock.Advance(TimeSpan.FromSeconds(31));
         Assert.Equal(2, saver.Writes);
         Assert.Equal("b", LastProject.ReadSynced(files, Home)!.Project);
     }

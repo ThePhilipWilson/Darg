@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>A project with more than one repo (a site and its workspace): which one an agent starts in, and
-/// which it is given besides.</summary>
 public sealed class ReposTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("wb-repos-").FullName;
@@ -35,7 +33,7 @@ public sealed class ReposTests : IDisposable
 
     [Theory]
     [InlineData("frontend")]
-    [InlineData("repo:Gone")] // set, but not on this machine
+    [InlineData("repo:Gone")]
     [InlineData("repo:Nowhere")]
     public void A_card_naming_no_repo_here_gets_none(string label) =>
         Assert.Null(_p.RepoFor([label], "The repository is broken. Report: none"));
@@ -49,7 +47,6 @@ public sealed class ReposTests : IDisposable
     {
         Assert.Equal([Repo("Workspace")], _p.OtherRepos(Repo("Site")));
         Assert.Equal([Repo("Site")], _p.OtherRepos(Repo("Workspace") + Path.DirectorySeparatorChar));
-        // a worktree inside a repo is that repo
         Assert.Equal([Repo("Workspace")], _p.OtherRepos(Path.Combine(Repo("Site"), ".claude", "worktrees", "x")));
         Assert.Equal([Repo("Site"), Repo("Workspace")], _p.OtherRepos(_dir));
     }

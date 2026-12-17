@@ -5,10 +5,6 @@ using System.Text.Json.Nodes;
 
 namespace Darg.Core.Remote;
 
-/// <summary>claude-draw: the canvas agents ask Philip to sketch or mark up on. Its daemon is shared by
-/// every Claude Code session on the machine (each session's MCP server starts it on first use), so
-/// Darg only reads its state, opens the canvas and starts a blank one; agents do the asking and
-/// collecting through their own plugin tools.</summary>
 public static class ClaudeDraw
 {
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
@@ -18,7 +14,6 @@ public static class ClaudeDraw
 
     public sealed record State(int Canvases, bool Asking, int Queued, int Unread, int Sessions, bool Lan, string? Code, string? LanUrl);
 
-    /// <summary>The daemon's state, or null when it isn't running.</summary>
     public static async Task<State?> Read()
     {
         try
@@ -52,8 +47,6 @@ public static class ClaudeDraw
         return string.Join(" · ", parts);
     }
 
-    /// <summary>Put a blank canvas up for Philip to draw on unasked. The drawing waits in the daemon until an
-    /// agent collects it. Error text, or null on success.</summary>
     public static async Task<string?> Blank()
     {
         try
@@ -68,7 +61,6 @@ public static class ClaudeDraw
 
     public static void Open(IShellOpen shell) => shell.Open(Url);
 
-    /// <summary>The daemon script, wherever claude-draw is installed: as a skills folder, or as a plugin.</summary>
     public static string? DaemonScript(IEnvironment env)
     {
         var claude = UserHome.Claude(env);
@@ -86,15 +78,10 @@ public static class ClaudeDraw
         catch (Exception) { return null; }
     }
 
-    /// <summary>Start the daemon the way the plugin does (node daemon.js). Like everything Darg starts it
-    /// closes with Darg; any session that needs it afterwards starts it again on its own. False if
-    /// claude-draw or node can't be found.</summary>
     public static bool Start(IProcessStarter starter, IEnvironment env) =>
         DaemonScript(env) is { } script
         && starter.Launch(new ProcessSpec("node", [script, "--port", Port.ToString(CultureInfo.InvariantCulture)], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
 
-    /// <summary>What the Draw button in an agent's compose bar sends: the agent asks through its own
-    /// claude-draw tools, so the drawing comes back to that conversation and nobody has to say which.</summary>
     public static string AskToDraw(string about) =>
         about.Trim().Length == 0
             ? "I want to draw something for you. Put a blank canvas up for me with request_drawing (a short prompt such as \"Draw what you want to show me\"), wait for it with collect_drawing, then read what I send and carry on from it."

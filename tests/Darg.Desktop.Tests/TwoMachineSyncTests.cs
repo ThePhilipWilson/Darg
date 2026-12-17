@@ -8,15 +8,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>DAR-0007: the switch itself, as the PC and the Mac will make it. Two clones of one repo (two instances open
-/// at once, the repo at two paths with one folder name, one origin: a GitHub URL fake gh calls private, which git's
-/// insteadOf points at a bare repo) each have their own plain <c>.darg</c> with the board in it, as a board Darg made is:
-/// what they shared once (a card, a report, the mistake log), then cards of their own, the shared card and the board.json
-/// changed differently on each, the mistake log grown differently, and reports and artifacts of their own. The PC presses
-/// Sync now first and pushes; the Mac presses it, attaches from the remote and brings its own files in. Then each file
-/// either had is on both: one side's alone as it was, a shared one once, and a differing one as the PC's (the branch's)
-/// with the Mac's beside it as <c>.mine</c>. A further round on each leaves the two the same. Every file checked is named
-/// in the test's output and in <c>checked-files.txt</c> in the PC's folder.</summary>
 public class TwoMachineSyncTests(ITestOutputHelper output)
 {
     const string Origin = "https://github.com/example-studio/proj.git";
@@ -28,31 +19,27 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
     {
         using var pc = DargApp.MakeWithBoardsInDarg("TwoMachineSync-pc");
         using var mac = DargApp.MakeWithBoardsInDarg("TwoMachineSync-mac");
-        Assert.Equal(Path.GetFileName(pc.Repo), Path.GetFileName(mac.Repo)); // one repo, cloned on two machines
+        Assert.Equal(Path.GetFileName(pc.Repo), Path.GetFileName(mac.Repo));
         var bare = Clones(pc, mac);
         var pcDarg = Path.Combine(pc.Repo, ProjectData.FolderName);
         var macDarg = Path.Combine(mac.Repo, ProjectData.FolderName);
 
-        // what both machines had once: a card, a report, the mistake log (copied across by hand before there was a sync)
         var coins = pc.Card("count the coins", "To Do");
         Write(ReportStore.FolderFor("proj", pc.Home), "20261130-0900-T-0001.md", "---\ncard: T-0001\ntitle: count the coins\nread: true\n---\n\n## Asked\nCount them.\n");
         var log = MistakeLog.PathFor("proj", pc.Home);
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
         File.WriteAllText(log, "# Mistake log\n\n## Entries\n\n### 2026-11-30: counted twice\n- **Category:** process\n");
-        Assert.StartsWith(pcDarg, log); // the reports, mistakes and artifacts folders are all in .darg
+        Assert.StartsWith(pcDarg, log);
         Assert.StartsWith(pcDarg, ArtifactStore.Folder("proj", pc.Home));
         Directory.Delete(macDarg, true);
         Copy(pcDarg, macDarg);
 
-        // the PC's own: a card, the shared card edited, a report, an artifact, a mistake
         pc.Card("stack the coins", "To Do");
         Append(Path.Combine(pc.BoardFolder, "items", CardFile(pc.BoardFolder, coins.Id)), "\nEdited on the PC: in tens.\n");
         Write(ReportStore.FolderFor("proj", pc.Home), "20261201-0900-T-0002.md", "---\ncard: T-0002\ntitle: stack the coins\nread: false\n---\n\n## Done\nStacked.\n");
         Write(Path.Combine(ArtifactStore.Folder("proj", pc.Home), "pcagent01"), "coins.html", "<title>Coins</title><p>made on the PC</p>\n");
         Append(log, "\n### 2026-12-01: on the PC\n- **Category:** pc\n");
 
-        // the Mac's own: a board with a card, the shared card moved and edited, a report, an artifact with a picture,
-        // a note, a mistake
         var errands = BoardStore.CreateBoard(DiskFileStore.Instance, mac.Boards, "Errands", DargApp.Columns, "E");
         var jar = BoardStore.Create(DiskFileStore.Instance, errands, "buy a coin jar");
         BoardStore.Move(DiskFileStore.Instance, mac.BoardFolder, coins.Id, mac.ColumnId("In Progress"));
@@ -67,16 +54,14 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         await pc.Start();
         await mac.Start();
         await pc.Until(() => pc.Board.Lists.SelectMany(l => l.Cards).Count() == 2, "the PC's board to show its two cards");
-        mac.Board.SelectedBoard = "Main"; // Errands comes first A to Z
+        mac.Board.SelectedBoard = "Main";
         await mac.Until(() => mac.Board.Lists.SelectMany(l => l.Cards).Select(c => c.Id).SequenceEqual([coins.Id]), "the Mac's Main board to show its card");
 
-        // the PC first: Sync now, its confirm, and the push
         var pcHad = Files(pcDarg);
         var pcLine = await FirstSync(pc);
         Assert.Contains("pushed", pcLine);
         Assert.True(DargBranch.IsAttached(pc.Repo), pcLine);
 
-        // then the Mac: it attaches from the remote's darg and brings its own files in, keeping both sides of a differing one
         var macHad = Files(macDarg);
         var macLine = await FirstSync(mac);
         Assert.Contains("started from origin's darg", macLine);
@@ -85,13 +70,11 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         Assert.True(DargBranch.IsAttached(mac.Repo), macLine);
         Assert.False(Directory.Exists(Path.Combine(mac.Repo, DargBranch.Aside)), $"the Mac left files in {DargBranch.Aside}: {macLine}");
 
-        // a further round on each: the PC takes what the Mac brought in, and the Mac finds nothing new
         var pcAgain = await Round(pc);
         Assert.Contains("pulled", pcAgain);
         await Round(mac);
         await Round(pc);
 
-        // every file either machine had is on both: as it was, once, or (differing) the PC's with the Mac's as .mine
         var pcNow = Files(pcDarg);
         var macNow = Files(macDarg);
         var named = new List<string>();
@@ -126,7 +109,6 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
             named.Add($"{whose,-17}      {path}");
         }
 
-        // the two machines end the same
         Assert.Equal(pcNow.Keys.Order(StringComparer.Ordinal), macNow.Keys.Order(StringComparer.Ordinal));
         foreach (var path in pcNow.Keys)
             Assert.True(DargBranch.SameContent(pcNow[path], macNow[path]), $"{path} differs between the PC and the Mac after the rounds");
@@ -135,7 +117,6 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         File.WriteAllLines(Path.Combine(pc.Folder, "checked-files.txt"), named);
         foreach (var line in named) output.WriteLine(line);
 
-        // what the test is about is all there: each machine's own, the shared, and the differing card, board and log
         Assert.Contains(named, l => l.StartsWith("the PC's alone") && l.Contains("T-0002 - stack the coins.md"));
         Assert.Contains(named, l => l.StartsWith("the Mac's alone") && l.Contains("tasks/Errands/items/E-0001"));
         Assert.Contains(named, l => l.StartsWith("the Mac's alone") && l.EndsWith("artifacts/macagent01/jar.png"));
@@ -145,12 +126,10 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         Assert.Contains("mistakes/mistake_log.md", differing);
         Assert.Contains(differing, p => p.StartsWith("tasks/Main/items/T-0001"));
 
-        // the conflicts are recorded for the person to settle, the same on both
         var rows = SyncConflicts.List(pcDarg).Select(r => r.Path).ToList();
         foreach (var path in differing) Assert.Contains(path, rows);
 
-        // and each machine's board shows the cards: the Mac's Main with the PC's card, the PC's Errands board with the Mac's
-        mac.Board.SelectedBoard = "Main"; // the project opened again for the move, on its first board
+        mac.Board.SelectedBoard = "Main";
         await mac.Until(() => mac.Board.Lists.SelectMany(l => l.Cards).Select(c => c.Id).Order().SequenceEqual(["T-0001", "T-0002"]),
             "the Mac's board to show both Main cards");
         Assert.Contains(BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(pc.Boards, "Errands")), c => c.Id == jar.Id);
@@ -159,8 +138,6 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         Assert.NotEqual("", Git(bare, "rev-parse", "darg").Trim());
     }
 
-    /// <summary>The bare remote both clones push to, as origin: a GitHub URL (fake gh calls it private) that git's insteadOf
-    /// points at the bare repo. The PC pushes main; the Mac fetches it, so the two are clones of one repo.</summary>
     static string Clones(DargApp pc, DargApp mac)
     {
         var bare = Path.Combine(pc.Folder, "remote.git");
@@ -176,7 +153,6 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         return bare;
     }
 
-    /// <summary>Sync now pressed on a project not yet on its branch: the confirm shows, Yes, sync runs it. Answers its line.</summary>
     static async Task<string> FirstSync(DargApp app)
     {
         app.Be();
@@ -195,7 +171,6 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         return app.Main.SyncLine;
     }
 
-    /// <summary>Sync now pressed on a project already on its branch: one round. Answers its line.</summary>
     static async Task<string> Round(DargApp app)
     {
         app.Be();
@@ -207,7 +182,6 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         return app.Main.SyncLine;
     }
 
-    /// <summary>Every file in a <c>.darg</c> by its path there (forward slashes), but the worktree's own <c>.git</c> file.</summary>
     static Dictionary<string, byte[]> Files(string darg)
     {
         AgentStore.Flush();

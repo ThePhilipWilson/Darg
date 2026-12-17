@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AUT-0007's Core pieces: the side-by-side line diff, a conflict named as the thing it is with both versions read,
-/// and the last syncs kept in the instance folder.</summary>
 public class SyncPanelCoreTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-syncpanel-").FullName;
@@ -26,7 +24,6 @@ public class SyncPanelCoreTests : IDisposable
     SyncConflict Clash(string path, string? mine, string? theirs) =>
         SyncConflicts.Keep(Root, new SyncSides(path, SyncSide.Text(mine, Pc), SyncSide.Text(theirs, Mac)))!;
 
-    // ----- the line diff -----
 
     [Fact]
     public void Lines_both_share_are_same_and_the_one_that_differs_is_paired()
@@ -54,7 +51,6 @@ public class SyncPanelCoreTests : IDisposable
         Assert.Empty(LineDiff.Rows(null, ""));
     }
 
-    // ----- naming a conflict, and its versions -----
 
     [Fact]
     public void A_card_conflict_is_named_by_id_and_title_with_both_versions()
@@ -108,7 +104,6 @@ public class SyncPanelCoreTests : IDisposable
         Assert.Contains("mine", mine);
     }
 
-    // ----- the last syncs -----
 
     static SyncResult Round(SyncKind kind, string? committed = null, bool pushed = false, IReadOnlyList<string>? pulled = null, int met = 0, string reason = "") =>
         new(new SyncState(kind, DateTimeOffset.Now, Reason: reason), committed, pulled ?? [],
@@ -135,7 +130,6 @@ public class SyncPanelCoreTests : IDisposable
             [card, "tasks/Main/items/A-0001 - x.mine.md", "sync/conflicts.json"], [met], true);
         Assert.Equal("in: 1 card · out: 1 card changed · 1 conflict met, both sides kept", SyncHistory.Of(r).Line);
 
-        // the other machine's conflict record and copy, pulled by a round that met none, are what came in
         var pulled = Round(SyncKind.Synced, pulled: ["sync/conflicts.json", "tasks/Main/items/A-0001 - x.mine.md"]);
         Assert.Equal("in: 1 conflict record, 1 conflict copy", SyncHistory.Of(pulled).Line);
     }
@@ -150,7 +144,6 @@ public class SyncPanelCoreTests : IDisposable
         Assert.Equal("out: 60 cards changed", list[0].Line);
         Assert.True(File.Exists(SyncHistory.FileFor("proj", _dir)));
 
-        // three idle timer rounds are one entry; a different ending starts another
         for (var i = 0; i < 3; i++) SyncHistory.Add("proj", SyncHistory.Of(Round(SyncKind.Synced)) with { When = DateTimeOffset.Now.AddMinutes(61 + i) }, _dir);
         list = SyncHistory.Read("proj", _dir);
         Assert.Equal(3, list[0].Times);

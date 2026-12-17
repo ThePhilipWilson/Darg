@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0004: the API commands the phone's board uses: boards (every column in order, empty ones too),
-/// move-card (a move menu's pick) and new-card with a board and column (the quick-add at the foot of a column).</summary>
 public class PhoneBoardApiTests
 {
     [AvaloniaFact]
@@ -26,7 +24,7 @@ public class PhoneBoardApiTests
         Assert.Equal("QA Ready", (string?)qa["name"]);
         Assert.Equal(check.Id, (string?)qa["cards"]![0]!["id"]);
         Assert.Equal(waiting.Id, (string?)lists[0]!["cards"]![0]!["id"]);
-        Assert.Empty(lists.Single(l => (string?)l!["name"] == "In Progress")!["cards"]!.AsArray()); // empty columns are there too
+        Assert.Empty(lists.Single(l => (string?)l!["name"] == "In Progress")!["cards"]!.AsArray());
         Assert.Equal("", app.Crashes());
     }
 
@@ -45,10 +43,9 @@ public class PhoneBoardApiTests
 
         Assert.Equal("In Progress", app.Read(a.Id).Status);
         Assert.Equal([b.Id, a.Id], BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists[app.ColumnId("In Progress")].Select(c => c.Id));
-        // the desktop board shows the move without waiting for its file watcher
         Assert.Equal([b.Id, a.Id], app.Board.Lists.Single(l => l.Name == "In Progress").Cards.Select(c => c.Id));
 
-        await app.Api("move-card", new { project = "proj", card = a.Id, column = "qa" }); // by kind, whatever the board calls it
+        await app.Api("move-card", new { project = "proj", card = a.Id, column = "qa" });
         Assert.Equal("QA Ready", app.Read(a.Id).Status);
 
         var bad = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("move-card", new { project = "proj", card = a.Id, column = "Shelved" }));
@@ -71,12 +68,11 @@ public class PhoneBoardApiTests
         var art = Path.Combine(app.Boards, "Art");
         Assert.Equal("Doing", BoardStore.ReadCards(DiskFileStore.Instance, art).Single(c => c.Id == (string)reply["id"]!).Status);
 
-        // just a column: the inbox board
         var todo = JsonNode.Parse(await app.Api("new-card", new { project = "proj", title = "Sort the backlog", column = "To Do" }))!.AsObject();
         Assert.Equal("Main", (string?)todo["board"]);
         Assert.Equal("To Do", app.Read((string)todo["id"]!).Status);
 
-        await Task.Delay(500); // Haiku placing would have started by now; nothing should ask it
+        await Task.Delay(500);
         Assert.DoesNotContain(app.ClaudeCalls(), c => ((string?)c["text"] ?? "").Contains("Paint the splash screen"));
         Assert.Equal("", app.Crashes());
     }

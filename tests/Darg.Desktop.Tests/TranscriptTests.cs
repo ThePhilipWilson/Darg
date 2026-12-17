@@ -9,14 +9,10 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0230: an agent's transcript is virtualised, so showing an agent that has run a long time builds
-/// only the entries on screen (it built all of them, 1.6 to 2.7 s a switch at 500 entries), and it still opens
-/// at the newest entry, follows new ones, lets the person scroll up through the history, and folds tool steps
-/// in Fettle.</summary>
 public class TranscriptTests
 {
     const int Long = 500;
-    const int Screenful = 60; // a 900 px window shows a dozen or so entries; the panel builds a little either side
+    const int Screenful = 60;
 
     static List<ItemRecord> Transcript(string who) => Enumerable.Range(0, Long).Select(i => (i % 4) switch
     {
@@ -32,14 +28,10 @@ public class TranscriptTests
         Created = DateTime.Now.AddMinutes(-30), Updated = DateTime.Now.AddMinutes(-30), Items = items ?? Transcript(name),
     });
 
-    /// <summary>One-line entries, then a run of tall replies at the end: a panel that guesses the heights of entries
-    /// it hasn't built from the ones on screen (the tall ones) guesses everything above far too tall.</summary>
     static List<ItemRecord> Uneven() => Enumerable.Range(0, Long).Select(i => i < Long - 60
         ? new ItemRecord { Kind = i % 2 == 0 ? "user" : "note", Text = $"Step {i}" }
         : new ItemRecord { Kind = "text", Text = $"Step {i}\n\n" + string.Join("\n\n", Enumerable.Range(0, 24).Select(n => $"paragraph {n} of a long reply")) }).ToList();
 
-    /// <summary>The load run's chats (tools/perf/load.ps1 -Transcripts), where QA saw it: a text step and a Read with a
-    /// 4,000-character result, turn about.</summary>
     static List<ItemRecord> Steps() => Enumerable.Range(0, Long).Select(i => i == 0
         ? new ItemRecord { Kind = "user", Text = "Long chat: keep going" }
         : i % 2 == 1
@@ -49,16 +41,13 @@ public class TranscriptTests
     static double ScreenY(ItemsControl list, int index) => list.ContainerFromIndex(index) is { } c
         && c.TranslatePoint(new Point(0, 0), ScrollOf(list)) is { } p ? p.Y : double.NaN;
 
-    /// <summary>Scrolls up by this much, as the wheel or Page Up does, and checks the view went up through the
-    /// history: the entry at the top before is lower on screen (or gone off the bottom), and no later entry is now
-    /// the top one. Returns the entry at the top.</summary>
     static async Task<int> ScrollUp(ItemsControl list, double by, string what)
     {
         var sv = ScrollOf(list);
         var top = TopShown(list);
         var y = ScreenY(list, top);
         sv.Offset = new Vector(0, Math.Max(0, sv.Offset.Y - by));
-        await DargApp.Frame(); // layout and anchoring only: a Settle's timer wait per step was most of these tests (WOR-0360)
+        await DargApp.Frame();
         var now = TopShown(list);
         Assert.True(now <= top, $"{what}: the view went forward from entry {top} to entry {now}");
         var after = ScreenY(list, top);
@@ -67,7 +56,6 @@ public class TranscriptTests
         return now;
     }
 
-    /// <summary>The first entry the person can see at the top of the view.</summary>
     static int TopShown(ItemsControl list)
     {
         var sv = ScrollOf(list);
@@ -112,14 +100,12 @@ public class TranscriptTests
         }
         app.Shot("long-transcript");
 
-        // working: a new entry is followed
         var agent = app.Agents.Find("longone")!;
         var transcript = Named(app, "Transcript");
         var sv = ScrollOf(transcript);
         agent.Items.Add(new NoteItem("a new line while it works", false));
         await app.Until(() => AtBottom(sv) && Shows(transcript, Long), "the new entry to be followed");
 
-        // scrolled up to read: the top of the history builds and shows, and a new entry doesn't pull the view down
         sv.Offset = new Vector(0, 0);
         await DargApp.Settle(200);
         await app.Until(() => Shows(transcript, 0), "the first entry to show at the top");
@@ -129,14 +115,11 @@ public class TranscriptTests
         Assert.True(Shows(transcript, 0), "still reading the top after a new entry");
         Assert.False(AtBottom(sv));
 
-        // halfway down, scrolling up a step at a time keeps going up (measuring entries doesn't pull it back)
         sv.Offset = new Vector(0, sv.Extent.Height / 2);
         await DargApp.Settle(200);
-        // (judged by what shows, not the offset: replacing guessed heights above moves the offset with the content)
         for (var step = 0; step < 10; step++)
             await ScrollUp(transcript, 120, $"step {step}");
 
-        // back at the bottom it follows again
         sv.ScrollToEnd();
         await DargApp.Settle(200);
         agent.Items.Add(new NoteItem("and another", false));
@@ -162,7 +145,6 @@ public class TranscriptTests
         Assert.Equal(Long, list.ItemCount);
         Assert.InRange(Built(list), 1, Screenful);
 
-        // the newest tool step (entry 498) is one folded line; a click opens it and it follows the growth
         var step = (ToolItem)fettle.Items[Long - 2];
         var box = list.ContainerFromIndex(Long - 2)!;
         var folded = box.Bounds.Height;
@@ -176,9 +158,6 @@ public class TranscriptTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>QA, 27 Nov: paging or wheeling up to the start of a long transcript reached the first entry with blank
-    /// space above it and the scrollbar short of the top, then threw the view forward (to Step 80, or Step 19). Reading
-    /// back to the start has to go steadily up and land on the first entry at the very top.</summary>
     [AvaloniaFact]
     public async Task Scrolling_up_to_the_start_of_an_uneven_transcript_goes_steadily_up_and_lands_on_the_first_entry()
     {
@@ -192,11 +171,6 @@ public class TranscriptTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>QA, 29 Nov (Philip picked "make the thumb steadier"): on a chat of short lines then tall replies the
-    /// scrollbar's thumb went from 2.7% of the bar to 0.3% and back to 1.3% while scrolling to the start, and its
-    /// position jumped, because heights not yet built were guessed. Once the transcript has shown a moment, every
-    /// entry's height is known, so the thumb keeps its size and moves steadily up as the view does, while no more
-    /// than a screenful of entries is ever kept built.</summary>
     [AvaloniaFact]
     public async Task The_scrollbar_thumb_holds_its_size_and_moves_steadily_on_an_uneven_transcript()
     {
@@ -253,7 +227,6 @@ public class TranscriptTests
                 Assert.True(Math.Abs(first.Bounds.Y) < 1, $"{when}: the first entry is built {first.Bounds.Y:0} px down the list");
         }
 
-        // a page at a time, as Page Up or a click above the thumb does, until near the start
         var top = TopShown(list);
         for (var page = 0; top > 40 && page < 200; page++)
         {
@@ -262,7 +235,6 @@ public class TranscriptTests
         }
         Assert.True(top <= 40, $"paging up stopped at entry {top}");
 
-        // then a wheel step at a time to the very top
         for (var step = 0; sv.Offset.Y > 0 && step < 400; step++)
         {
             top = await ScrollUp(list, 50, $"{agent}, wheel step {step}");

@@ -3,29 +3,23 @@ using System.Text;
 
 namespace Darg.Core.Projects;
 
-/// <summary>A shell a console can run: its name in the menu, the program and the arguments that start it
-/// interactively.</summary>
 public sealed record ShellInfo(string Name, string Path, IReadOnlyList<string> Args)
 {
-    /// <summary>Arguments that run a command and leave the shell open afterwards, so its output (or error) can be read.</summary>
     public IReadOnlyList<string> RunArgs(string command)
     {
-        var exe = System.IO.Path.GetFileNameWithoutExtension(Path.Replace('\\', '/')).ToLowerInvariant(); // a Windows path read on a Mac too
+        var exe = System.IO.Path.GetFileNameWithoutExtension(Path.Replace('\\', '/')).ToLowerInvariant();
         return exe switch
         {
             "pwsh" or "powershell" => ["-NoLogo", "-NoExit", "-Command", command],
             "cmd" => ["/K", command],
             "wsl" => [.. Args, "--", "bash", "-c", command + "; exec bash -l"],
-            // exec by name: a Windows path (Git Bash's) means nothing to bash itself
             _ => [.. Args.Where(a => a != "-i"), "-c", command + "; exec " + exe + (Args.Contains("--login") ? " --login" : "") + " -i"],
         };
     }
 }
 
-/// <summary>The shells installed on this machine, the platform's usual one first.</summary>
 public static class Shells
 {
-    /// <summary>The shell called <paramref name="name"/>, else the first one found.</summary>
     public static ShellInfo Pick(IReadOnlyList<ShellInfo> available, string? name) =>
         available.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? available[0];
 
@@ -47,8 +41,6 @@ public static class Shells
         return list;
     }
 
-    /// <summary>Git for Windows' bash.exe in bin\ (the one that sets up Git's environment), found beside git on
-    /// the PATH or in the usual install folders.</summary>
     static string? GitBash(string programFiles)
     {
         var roots = new List<string>();
@@ -58,13 +50,12 @@ public static class Shells
         return roots.Select(r => Existing(System.IO.Path.Combine(r, "bin", "bash.exe"))).FirstOrDefault(p => p is not null);
     }
 
-    /// <summary>WSL distros a person would open a shell in (Docker Desktop's own aren't).</summary>
     static IEnumerable<string> WslDistros(IProcessStarter starter, string wsl)
     {
         try
         {
-            using var p = starter.Start(new ProcessSpec(wsl, ["--list", "--quiet"], OutputEncoding: Encoding.Unicode)); // wsl.exe writes UTF-16
-            var output = Pipes.ReadToEnd(p.Output, "wsl"); // WOR-0331: on threads of their own, not the pool's
+            using var p = starter.Start(new ProcessSpec(wsl, ["--list", "--quiet"], OutputEncoding: Encoding.Unicode));
+            var output = Pipes.ReadToEnd(p.Output, "wsl");
             if (!p.WaitForExit(3000)) { p.Kill(entireTree: false); return []; }
             return ParseWslList(output.Result);
         }
@@ -90,8 +81,6 @@ public static class Shells
         return ParseUnixShells(paths).Select(p => new ShellInfo(System.IO.Path.GetFileName(p), p, ["-l"])).ToList();
     }
 
-    /// <summary>One entry per shell name, the first path seen winning ($SHELL comes first), missing files and
-    /// the non-interactive ones (sh, nologin) left out unless nothing else is there.</summary>
     public static List<string> ParseUnixShells(IEnumerable<string> paths, Func<string, bool>? exists = null)
     {
         exists ??= File.Exists;

@@ -2,10 +2,8 @@ using Darg.Core.Platform;
 
 namespace Darg.Core.Platform.Adapters;
 
-/// <summary>The real <see cref="IFileWatch"/>, on the OS's file system watcher: the only place one is made.</summary>
 public sealed class DiskFileWatch : IFileWatch
 {
-    /// <summary>The one real watch the app's features use unless a test gives them another.</summary>
     public static readonly IFileWatch Instance = new DiskFileWatch();
 
     public IFileWatcher Watch(string folder, string filter = "*", bool subfolders = false) => new Watcher(folder, filter, subfolders);

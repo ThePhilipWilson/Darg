@@ -5,30 +5,20 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>Cards blocked by something that isn't a card (WOR-0248, <see cref="CardWait"/>): set and cleared from the panel
-/// and the API by id, and kept by Darg itself. After every pass that reads the boards, and every <see cref="WaitEvery"/> for
-/// waits that end with time, <see cref="SweepWaits"/> moves a blocked card found outside the backlog (with no agent on it)
-/// back there, and clears one whose Blocked until has come. Its git calls (an <c>installed</c> wait) run off the UI thread.</summary>
 public partial class BoardViewModel
 {
-    /// <summary>How often the sweep runs with no board change, for a date or installed wait to end on its own.</summary>
     public static TimeSpan WaitEvery { get; set; } = TimeSpan.FromMinutes(10);
 
     DispatcherTimer? _waitTimer;
     bool _sweeping, _sweepAgain;
-    /// <summary>When the installed copy first held each commit asked about, and when that was asked (git is asked again after a few minutes).</summary>
     readonly Dictionary<string, (DateTime Asked, DateTime? Since)> _installed = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>For the tests: how many sweeps have finished, and what the last one did.</summary>
     public int Sweeps { get; private set; }
     public IReadOnlyList<string> LastSweep { get; private set; } = [];
 
-    /// <summary>The folder of a board of this project, by name; null when there's none.</summary>
     string? BoardFolder(string board) =>
         _project.Boards is { } f && Directory.Exists(Path.Combine(f, board)) ? Path.Combine(f, board) : null;
 
-    /// <summary>Mark a card blocked with a reason (and optionally when that ends), moving it to the backlog. Returns null when
-    /// done, else why not.</summary>
     public string? BlockById(string id, string reason, string? until = null)
     {
         if (CardWait.OneLine(reason).Length == 0) return "Say why it's blocked.";
@@ -40,7 +30,6 @@ public partial class BoardViewModel
         return null;
     }
 
-    /// <summary>Clear a card's Blocked lines; it stays where it is (the backlog), ready to pick up. Null when done, else why not.</summary>
     public string? UnblockById(string id)
     {
         if (CardIndex.Find(FileStore, _project.Boards, id.Trim()) is not { } c || BoardFolder(c.Board) is not { } folder) return $"No card {id} on this project's boards.";
@@ -52,8 +41,6 @@ public partial class BoardViewModel
         return null;
     }
 
-    /// <summary>Keep the project's blocked cards (the root's): see the class summary. Cheap when no card is blocked: it looks
-    /// only at the boards the last pass read.</summary>
     void SweepWaits()
     {
         var root = Root;
@@ -61,7 +48,6 @@ public partial class BoardViewModel
         if (root._sweeping) { root._sweepAgain = true; return; }
         var blocked = all.Boards.SelectMany(b => CardIndex.Cards(b.Name, b)).Where(c => c.Card.Blocked is not null).ToList();
         if (blocked.Count == 0) { root._waitTimer?.Stop(); return; }
-        // what is live is the UI thread's to say; the sweep itself (git for an installed wait, the file writes) runs off it
         var live = blocked.Where(c => AgentFor?.Invoke(c.Card.Id) is not null).Select(c => c.Card.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var boards = _project.Boards;
         root._sweeping = true;
@@ -91,7 +77,6 @@ public partial class BoardViewModel
         }), TaskScheduler.Default);
     }
 
-    /// <summary>When the installed copy first held the commit (<see cref="InstalledCopy.Since"/>), kept 5 minutes. Off the UI thread.</summary>
     DateTime? InstalledSince(string commit)
     {
         lock (_installed)
@@ -104,15 +89,10 @@ public partial class BoardViewModel
     void StopWaits() { _waitTimer?.Stop(); _waitTimer = null; }
 }
 
-/// <summary>The panel's Blocked part (WOR-0248): the reason shown with Clear block when the card is blocked, else
-/// ⛔ Mark blocked, which opens a reason box and a Blocked until box.</summary>
 public partial class CardEditor
 {
-    /// <summary>The card is marked blocked (its Blocked line).</summary>
     public bool IsWaiting => _card?.Card.Blocked is not null;
-    /// <summary>"Blocked: reason (until …)", for the banner.</summary>
     public string WaitText => _card?.Card.Blocked is { } r ? CardWait.Text(r, _card.Card.BlockedUntil) : "";
-    /// <summary>What ends the wait, said plainly: when Darg clears it by itself, or that it won't.</summary>
     public string WaitEnds => _card?.Card is not { Blocked: not null } c ? ""
         : CardWait.ParseUntil(c.BlockedUntil).Kind switch
         {
@@ -130,7 +110,6 @@ public partial class CardEditor
     [RelayCommand] void CancelBlock() { MarkingBlocked = false; BlockReason = ""; BlockUntil = ""; }
     bool CanBlock => BlockReason.Trim().Length > 0;
 
-    /// <summary>Mark it blocked and send it to the backlog. The panel closes first, as Send back's does: the card has moved.</summary>
     [RelayCommand(CanExecute = nameof(CanBlock))]
     void Block()
     {

@@ -4,31 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Planning;
 
-/// <summary>One role in a flow: its name and its brief. A checking stage (QA) ends with a verdict, and on
-/// a fail the flow goes back to <see cref="SendsBackTo"/> with its report.</summary>
 public sealed record FlowStage(string Role, string Brief, string? SendsBackTo = null)
 {
     public bool Checks => SendsBackTo is not null;
 }
 
-/// <summary>A multi-agent flow: stages run one after another, each its own agent, each handed the task and
-/// what the stages before it reported. Kept as a markdown file, one per flow, in the instance's flows folder:
-/// <code>
-/// # Designer, engineer, QA
-/// What it's for, in a line.
-/// Max rounds: 2
-///
-/// ## Designer
-/// The brief…
-///
-/// ## QA
-/// Sends back to: Engineer
-/// The brief…
-/// </code>
-/// An <c>On pass: done</c> line among the head's (WOR-0253) makes it a flow that takes a card to done: run on a card, its
-/// stages are told not to move the card, and Darg moves it to its board's done column when the flow ends with its last
-/// stage passing.</summary>
-/// <param name="Project">The project it belongs to, when it is one project's own (its flows folder); null for a flow shared by all.</param>
 public sealed record Flow(string Name, string Description, IReadOnlyList<FlowStage> Stages, int MaxRounds, string? File = null, string? Project = null,
     bool DoneOnPass = false)
 {
@@ -40,19 +20,14 @@ public enum Verdict { None, Pass, Fail }
 
 public static partial class FlowStore
 {
-    /// <summary>The shared flows, in the instance's <see cref="SyncedFolder"/> (PER-0001).</summary>
     public static string Folder(string instanceFolder) => SyncedFolder.File("flows", instanceFolder);
 
-    /// <summary>One project's own flows (WOR-0077), beside its artifacts and reports; not made until a flow is written there.</summary>
     public static string ProjectFolder(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId, instanceFolder), "flows");
 
-    /// <summary><see cref="ForProject(string, IFileStore, string, string)"/> in the instance's own folders.</summary>
     public static List<Flow> ForProject(string projectId, IFileStore files, string instanceFolder) =>
         ForProject(projectId, files, Folder(instanceFolder), ProjectFolder(projectId, instanceFolder));
 
-    /// <summary>The flows a project can run: the shared ones and its own, by name. A project's flow with the
-    /// same name as a shared one stands in for it there.</summary>
     public static List<Flow> ForProject(string projectId, IFileStore files, string sharedFolder, string projectFolder)
     {
         var own = Read(projectFolder, files).Select(f => f with { Project = projectId }).ToList();
@@ -60,30 +35,21 @@ public static partial class FlowStore
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>The flows on file, by name. Each starter flow (<see cref="Starters"/>) is written there once, the first
-    /// time the folder is read without it, so there is always one to run and one to copy; one deleted afterwards stays
-    /// deleted (the starters written are listed in <see cref="StartersFile"/>).</summary>
     public static List<Flow> List(IFileStore files, string folder)
     {
         WriteStarters(folder, files);
         return Read(folder, files).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>The starter that takes a card to done (WOR-0253): what a new queue works its cards with.</summary>
     public const string FullSweepName = "Full sweep";
-    /// <summary>The <see cref="ProjectConfig.DefaultFlow"/> that means no flow: the plain card agent (WOR-0268).</summary>
     public const string NoFlow = "none";
 
-    /// <summary>The flow name a project's cards run when started without one: its setting, else Full sweep; null for the plain agent.</summary>
     public static string? DefaultName(string? setting) =>
         string.IsNullOrWhiteSpace(setting) ? FullSweepName : setting.Trim().Equals(NoFlow, StringComparison.OrdinalIgnoreCase) ? null : setting.Trim();
 
-    /// <summary>The starter flows by file name, in the order they were added. A folder made before the list existed had
-    /// only the first.</summary>
     public static readonly IReadOnlyList<(string File, string Text)> Starters =
         [("designer-engineer-qa.md", Starter), ("full-sweep.md", FullSweep)];
 
-    /// <summary>The file in a flows folder naming the starters written there, one file name a line.</summary>
     public const string StartersFile = ".starters";
 
     static void WriteStarters(string folder, IFileStore files)
@@ -93,7 +59,6 @@ public static partial class FlowStore
             var list = Path.Combine(folder, StartersFile);
             var isNew = !files.DirectoryExists(folder);
             files.CreateDirectory(folder);
-            // a folder from before the list was made with the first starter, which may since have been deleted on purpose
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (files.Exists(list)) written.UnionWith(files.ReadAllLines(list).Select(l => l.Trim()).Where(l => l.Length > 0));
             else if (!isNew) written.Add(Starters[0].File);
@@ -120,7 +85,6 @@ public static partial class FlowStore
         return flows;
     }
 
-    /// <summary>A flow from its file's text; null when it has no stages.</summary>
     public static Flow? Parse(string text, string? file = null)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
@@ -155,7 +119,6 @@ public static partial class FlowStore
         }
         EndStage();
         if (stages.Count == 0) return null;
-        // a stage can only send back to a stage before it; anything else is ignored rather than looping forever
         stages = stages.Select((s, i) => s.Checks && !stages.Take(i).Any(p => Same(p.Role, s.SendsBackTo!)) ? s with { SendsBackTo = null } : s).ToList();
         return new Flow(name, string.Join(" ", description), stages, Math.Clamp(rounds, 0, 10), file, DoneOnPass: doneOnPass);
     }
@@ -169,7 +132,6 @@ public static partial class FlowStore
     [GeneratedRegex(@"^\s*On pass:\s*(.+)$", RegexOptions.IgnoreCase)] private static partial Regex OnPassLine();
     [GeneratedRegex(@"VERDICT:\s*\**\s*(PASS|FAIL)", RegexOptions.IgnoreCase)] private static partial Regex VerdictLine();
 
-    /// <summary>What a checking stage decided: the last VERDICT: PASS or FAIL in its report.</summary>
     public static Verdict VerdictOf(string report)
     {
         var all = VerdictLine().Matches(report);
@@ -177,12 +139,9 @@ public static partial class FlowStore
         return all[^1].Groups[1].Value.Equals("PASS", StringComparison.OrdinalIgnoreCase) ? Verdict.Pass : Verdict.Fail;
     }
 
-    /// <summary>Whether a stage said the flow can't succeed (a FLOW: STOP line).</summary>
     public static bool AsksToStop(string report) => StopLine().IsMatch(report);
     [GeneratedRegex(@"^\W*FLOW:\s*STOP\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex StopLine();
 
-    /// <summary>The first message to a stage's agent: who it is in the flow, the task, and the reports
-    /// handed on so far (role, report), oldest first.</summary>
     public static string StagePrompt(Flow flow, int stage, string task, IReadOnlyList<(string Role, string Report)> handoffs)
     {
         var s = flow.Stages[stage];
@@ -214,25 +173,19 @@ public static partial class FlowStore
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>The message to a stage being sent back: the checker's report to act on.</summary>
     public static string SendBackPrompt(string checker, string report, int round, int maxRounds) =>
         $"The {checker} sent this back (round {round} of {maxRounds}). Fix what it found, then end with a report of what you changed, " +
         $"as before; it goes to the {checker} again.\n\n## The {checker}'s report\n{report.Trim()}";
 
-    /// <summary>The message to a checker after a fix: look again.</summary>
     public static string RecheckPrompt(string fixer, string report) =>
         $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS` or `VERDICT: FAIL`.\n\n" +
         $"## The {fixer}'s report\n{report.Trim()}";
 
-    /// <summary>What a card's stages are told about the card when the flow takes it to done (<see cref="Flow.DoneOnPass"/>),
-    /// in place of the usual rules for moving it to QA or done: Darg moves it, so no stage does.</summary>
     public static string CardFinish(Flow flow) =>
         $"This card is worked through the flow \"{flow.Name}\" ({string.Join(" → ", flow.Stages.Select(s => s.Role))}). " +
         "Don't move the card to QA, For Human Attention or done yourself, and write no report: Darg moves it to done " +
         $"when the {flow.Stages[^1].Role} passes it, and writes the report.";
 
-    /// <summary>WOR-0253: the starter a new queue works its cards with. Takes a card all the way to done: an engineer does
-    /// the work, QA checks it and sends it back until it passes, and Darg moves the card to done.</summary>
     public const string FullSweep = """
         # Full sweep
         Takes a card all the way to done: an engineer does the work, QA checks it and sends it back until it passes, then Darg moves the card to done.

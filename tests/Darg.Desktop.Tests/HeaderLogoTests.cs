@@ -5,7 +5,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0465: the header shows the logo's d (darg.png) in every theme.</summary>
 public class HeaderLogoTests
 {
     [AvaloniaFact]

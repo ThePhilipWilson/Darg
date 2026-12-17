@@ -5,8 +5,6 @@ using Xunit;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0491: the view models that told the time and ran timers take a clock and fake timers, so a minute passes by
-/// advancing them.</summary>
 public class ClockViewModelTests
 {
     [AvaloniaFact]
@@ -20,7 +18,7 @@ public class ClockViewModelTests
         Assert.True(timer.IsEnabled);
         Assert.Equal(WorktreeTending.FirstSweep, timer.Interval);
         timers.Fire();
-        Assert.Equal(WorktreeTending.Every, timer.Interval); // after the first sweep it settles to the regular interval
+        Assert.Equal(WorktreeTending.Every, timer.Interval);
         tending.Stop();
         Assert.False(timer.IsEnabled);
     }
@@ -32,7 +30,7 @@ public class ClockViewModelTests
         using var line = new SyncLineViewModel(new FakeTimeProvider(), timers);
         var timer = Assert.Single(timers.Made);
         Assert.Equal(TimeSpan.FromSeconds(20), timer.Interval);
-        Assert.False(timer.IsEnabled); // no project: nothing to tick
+        Assert.False(timer.IsEnabled);
     }
 
     [AvaloniaFact]

@@ -5,14 +5,10 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AGE-0003: saved agents and a project's Fettle chats live in its .darg, a folder each, moved in from the
-/// instance folder once; a chat of no project stays in the instance; a resumed Fettle chat works across this machine's
-/// projects, not the folders it was saved with.</summary>
 public class AgentsInDargTests
 {
     static readonly JsonSerializerOptions Camel = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
 
-    /// <summary>A record as Darg wrote it before AGE-0003 (and AGE-0001): a flat file with absolute paths.</summary>
     static void Old(string folder, object record, string id)
     {
         Directory.CreateDirectory(folder);
@@ -31,7 +27,6 @@ public class AgentsInDargTests
             args = new[] { "--add-dir", app.Docs }, created = then, updated = then,
             items = new[] { new { kind = "user", text = "look at the docs" }, new { kind = "text", text = "Looked." } },
         }, "old-agent");
-        // saved on the other machine: its folders aren't here
         Old(Path.Combine(agents, "~bench"), new
         {
             id = "old-chat", name = "An old chat", cwd = app.Home, project = "proj", sessionId = "s-chat",
@@ -54,7 +49,7 @@ public class AgentsInDargTests
         Assert.True(File.Exists(looseFile), "the chat of no project in synced/chats");
         Assert.False(Directory.Exists(Path.Combine(agents, "proj")), "the old agents folder");
         Assert.False(Directory.Exists(Path.Combine(agents, "~bench")), "the old chats folder");
-        Assert.Contains("\"{repo:repo}\"", File.ReadAllText(agentFile)); // its paths as tokens (AGE-0001)
+        Assert.Contains("\"{repo:repo}\"", File.ReadAllText(agentFile));
         Assert.Contains("Moved 1 saved agent and 2 Fettle chats", app.Main.FooterLine);
 
         var agent = Assert.Single(app.Agents.Agents, a => a.Id == "old-agent");
@@ -65,7 +60,6 @@ public class AgentsInDargTests
         Assert.Contains(fettle.Chats, c => c.Id == "old-chat" && c.Name == "An old chat");
         Assert.Contains(fettle.Chats, c => c.Id == "loose-chat");
 
-        // a second start moves nothing
         await app.Reopen();
         Assert.DoesNotContain("Moved", app.Main.FooterLine);
         Assert.True(File.Exists(agentFile) && File.Exists(chatFile) && File.Exists(looseFile), "the files where they were");
@@ -73,14 +67,12 @@ public class AgentsInDargTests
         fettle = app.Main.Mascot;
         Assert.Contains(fettle.Chats, c => c.Id == "old-chat");
 
-        // forgetting deletes the agent's folder, and a chat's
         app.Agents.ForgetCommand.Execute(app.Agents.Agents.Single(a => a.Id == "old-agent"));
         fettle.ForgetChat("loose-chat");
         AgentStore.Flush();
         Assert.False(Directory.Exists(Path.GetDirectoryName(agentFile)), "the forgotten agent's folder");
         Assert.False(Directory.Exists(Path.GetDirectoryName(looseFile)), "the forgotten chat's folder");
 
-        // the old chat carries on with this instance's projects and briefing, not the folders it was saved with
         fettle.SelectedChat = fettle.Chats.Single(c => c.Id == "old-chat");
         Assert.Equal("old-chat", fettle.Agent?.Id);
         fettle.Compose = "and now?";
@@ -103,7 +95,6 @@ public class AgentsInDargTests
     {
         using var app = DargApp.Make();
         var loose = AgentStore.ChatsFolder(null, app.Home, app.UserHomeFolder);
-        // a picture a tool sent back, in the chat's own folder (AGE-0004): it goes with the chat
         var preview = Path.Combine(Directory.CreateDirectory(AgentStore.PicturesFolder(loose, "drifter")).FullName, "shot.png");
         File.WriteAllBytes(preview, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
         AgentStore.Save(loose, new AgentRecord { Id = "drifter", Name = "A drifting chat", Cwd = app.Home, SessionId = "s-drift", Created = DateTime.Now, Updated = DateTime.Now,

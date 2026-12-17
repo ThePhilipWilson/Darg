@@ -8,14 +8,8 @@ using Darg.Core;
 
 namespace Darg.Mobile.ViewModels;
 
-/// <summary>What the phone is showing when Philip talks to Fettle: the section, and the card or doc open in it.</summary>
 public sealed record PhoneView(string? Section, string? Card = null, string? Doc = null);
 
-/// <summary>Fettle on the phone (AND-0007): a full-screen chat opened from a project page, sending each message with what
-/// the page shows (<see cref="PhoneView"/>), so Fettle knows where he is. Fettle's questions come as tappable options,
-/// a permission ask as Allow and Deny, and the mic dictates (sent with <c>voice</c>, so Fettle reads past slips).
-/// Everything goes through the desktop's fettle-* commands (<see cref="FettleRemote"/>); the chat is polled while
-/// Fettle is at work.</summary>
 public sealed partial class FettleChatViewModel : PageViewModel
 {
     public static TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(1);
@@ -34,7 +28,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
 
     public ObservableCollection<FettleRow> Rows { get; } = [];
 
-    /// <summary>The desktop's id for this chat once the first message made it; null until then (a new chat).</summary>
     [ObservableProperty] string? _chatId;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SendCommand))] string _compose = "";
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SendCommand))] bool _sending;
@@ -43,7 +36,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
     [ObservableProperty] string _status = "";
     [ObservableProperty] bool _bad;
 
-    /// <summary>What Fettle will be told he's looking at, as a dim line above the box.</summary>
     public string Sees
     {
         get
@@ -70,11 +62,9 @@ public sealed partial class FettleChatViewModel : PageViewModel
         Rows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(Empty));
     }
 
-    /// <summary>The chat as the phone reaches it through its <see cref="DargClient"/>.</summary>
     public static FettleChatViewModel For(DargClient client, ProjectInfo project, Func<PhoneView> showing) =>
         new(async (name, args) => (await client.Call(name, args))?.ToJsonString() ?? "", project.Id, project.Name, showing);
 
-    /// <summary>Called as the chat comes on screen: what Fettle sees may have changed since it was last open.</summary>
     public void Shown() => OnPropertyChanged(nameof(Sees));
 
     partial void OnComposeChanged(string value)
@@ -84,7 +74,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
 
     bool CanSend() => !Sending && Compose.Trim().Length > 0;
 
-    /// <summary>Sends what's in the box. While Fettle waits on a single question, the words answer it instead.</summary>
     [RelayCommand(CanExecute = nameof(CanSend))]
     public async Task Send()
     {
@@ -107,7 +96,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
 
     bool CanDictateNow() => !Listening;
 
-    /// <summary>The mic: what's said lands in the box (added to anything typed), for a glance before Send.</summary>
     [RelayCommand(CanExecute = nameof(CanDictateNow))]
     public async Task Dictate()
     {
@@ -124,7 +112,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
         finally { Listening = false; }
     }
 
-    /// <summary>Starts a fresh chat; the old one stays on the desktop's chat list.</summary>
     [RelayCommand]
     void NewChat()
     {
@@ -160,7 +147,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
 
     void Fail(string message) { Bad = true; Status = message; }
 
-    /// <summary>Reads what's new while Fettle works (or a question waits); stops once the turn has ended.</summary>
     public async Task Poll()
     {
         if (_reading || ChatId is not { } id) return;
@@ -170,7 +156,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
         finally { _reading = false; }
     }
 
-    /// <summary>Folds a read of the chat into the rows: entries from its <c>From</c> on are replaced where they changed.</summary>
     void Take(FettleChat chat)
     {
         ChatId = chat.Id;
@@ -190,8 +175,6 @@ public sealed partial class FettleChatViewModel : PageViewModel
     }
 }
 
-/// <summary>One entry of the chat as the phone draws it: his words on the right, Fettle's on the left, steps and notes
-/// as a dim line, a question with its options as buttons, a permission ask with Allow and Deny.</summary>
 public sealed partial class FettleRow : ObservableObject
 {
     readonly FettleChatViewModel _chat;
@@ -212,8 +195,6 @@ public sealed partial class FettleRow : ObservableObject
     public bool PermissionWaiting => IsPermission && Pending;
     public string PermissionText => Pending ? $"Fettle wants to use {Text}" : $"Fettle asked to use {Text}";
 
-    /// <summary>A question with more than one part, or more than one pick, needs a Send once each part is answered;
-    /// a single one-pick question goes the moment an option is tapped.</summary>
     public bool NeedsSendButton => Pending && (Questions.Count > 1 || Questions.Any(q => q.MultiSelect));
 
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SendAnswersCommand))] bool _ready;
@@ -233,7 +214,6 @@ public sealed partial class FettleRow : ObservableObject
     public static string Sign(FettleEntry e) =>
         $"{e.Kind}\u0001{e.Text}\u0001{e.Detail}\u0001{e.Pending}\u0001{string.Join("\u0002", e.Questions.Select(q => q.Chosen))}";
 
-    /// <summary>Fettle writes markdown; the phone shows it as text: links as their words, no bold or code marks.</summary>
     public static string Plain(string md)
     {
         var s = Regex.Replace(md, @"\[([^\]]+)\]\([^)]+\)", "$1");
@@ -259,7 +239,6 @@ public sealed partial class FettleRow : ObservableObject
     Task Deny() => _chat.Allow(false);
 }
 
-/// <summary>One question of a Fettle ask: its options to tap, or what was chosen once answered.</summary>
 public sealed class QuestionRow
 {
     readonly FettleRow _row;
@@ -273,7 +252,6 @@ public sealed class QuestionRow
     public bool Answered => !Open && Chosen is { Length: > 0 };
     public IReadOnlyList<OptionRow> Options { get; }
 
-    /// <summary>What goes back to Fettle: the tapped label, or the tapped labels joined for a many-pick question.</summary>
     public string Answer => string.Join(", ", Options.Where(o => o.Picked).Select(o => o.Label));
 
     public QuestionRow(FettleQuestion q, bool open, FettleRow row)

@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PER-0007: what a change in <c>synced/</c> is to the app, and the watcher that reports it once the folder is still.</summary>
 public class SyncedWatchTests
 {
     [Theory]
@@ -107,7 +106,7 @@ public class SyncedWatchTests
             var before = reports.Count;
             File.WriteAllText(Path.Combine(folder, "settings.json"), "{ }");
             await Task.Delay(SyncedWatch.Quiet + TimeSpan.FromMilliseconds(400));
-            Assert.Equal(before, reports.Count); // disposed: nothing more
+            Assert.Equal(before, reports.Count);
         }
         finally
         {

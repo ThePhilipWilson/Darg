@@ -77,7 +77,6 @@ public class ReportStoreTests
             ReportStore.SetRead(file, false, _files);
             Assert.False(ReportStore.Parse(_files.ReadAllText(file), file, _files).Read);
 
-            // a report written without the property gets it
             var bare = Path.Combine(dir, "b.md");
             _files.WriteAllText(bare, "---\ncard: WOR-2\n---\nbody");
             ReportStore.SetRead(bare, true, _files);
@@ -104,7 +103,7 @@ public class ReportStoreTests
         Assert.Equal("QA Ready", BoardColumns.Qa(cols));
         Assert.Equal("Review", BoardColumns.Qa([new("a", "To Do"), new("b", "Review"), new("c", "Done")]));
         Assert.Null(BoardColumns.Qa([new("a", "To Do"), new("b", "In Progress"), new("c", "Done")]));
-        Assert.Null(BoardColumns.Qa([new("a", "To Do"), new("b", "QA")])); // the last column is done
+        Assert.Null(BoardColumns.Qa([new("a", "To Do"), new("b", "QA")]));
         Assert.Null(BoardColumns.Qa([new("a", "Quality")]));
     }
 
@@ -114,7 +113,7 @@ public class ReportStoreTests
         Assert.Equal("Needs More Work", BoardColumns.Rework([new("a", "To Do"), new("b", "Needs More Work"), new("c", "QA Ready"), new("d", "Done")]));
         Assert.Equal("Rework", BoardColumns.Rework([new("a", "Rework"), new("b", "Done")]));
         Assert.Null(BoardColumns.Rework([new("a", "To Do"), new("b", "QA Ready"), new("c", "Done")]));
-        Assert.Null(BoardColumns.Rework([new("a", "To Do"), new("b", "Send back")])); // the last column is done
+        Assert.Null(BoardColumns.Rework([new("a", "To Do"), new("b", "Send back")]));
     }
 
     [Fact]
@@ -148,21 +147,19 @@ public class ReportStoreTests
     {
         var card = new Card("WOR-0109", "Gone already", "In Progress", "", "Bug", [], "x.md", "");
         var rules = ReportStore.Rules("C:\\inst\\reports", card, "QA Ready", "abc1234567");
-        Assert.Contains(ReportStore.Cnr("C:/inst/reports/x.md").Split(':')[0], rules); // every card agent is told
+        Assert.Contains(ReportStore.Cnr("C:/inst/reports/x.md").Split(':')[0], rules);
         Assert.Contains(ReportStore.CnrHeading, rules);
         Assert.Contains($"add {ReportStore.CnrLabel} to its Labels line", rules);
         Assert.Contains("status: cnr", rules);
         Assert.Matches(@"write the report to C:/inst/reports/\d{8}-\d{4}-WOR-0109\.md as above\s+but with status: cnr", rules);
-        // not being able to run it is not a CNR
         Assert.Contains("if you could not exercise it at all, that is not CNR", rules);
-        // before the no-report rule, so the agent reads CNR as finished, not as work left
         Assert.True(rules.IndexOf("status: cnr") < rules.IndexOf("Leave the card where it is, with no report"));
         Assert.DoesNotContain("\"", rules);
         foreach (var c in "<>&|") Assert.DoesNotContain(c, rules);
 
         var r = ReportStore.Parse(Report.Replace("card: WOR-0061", "status: CNR\ncard: WOR-0061"), "x.md", _files);
         Assert.True(r.Cnr);
-        Assert.Equal(ReportKind.Investigation, r.Kind); // nothing changed: it's a finding
+        Assert.Equal(ReportKind.Investigation, r.Kind);
         Assert.False(ReportStore.Parse(Report, "x.md", _files).Cnr);
         Assert.False(ReportStore.Parse(Report.Replace("card: WOR-0061", "status: investigation\ncard: WOR-0061"), "x.md", _files).Cnr);
     }
@@ -172,16 +169,13 @@ public class ReportStoreTests
     {
         var card = new Card("WOR-0088", "QA reports", "In Progress", "", "Task", [], "x.md", "");
         var rules = ReportStore.Rules("C:\\inst\\reports", card, "QA Ready", "abc1234567");
-        // a file of its own beside the done report's, so one agent can write both
         Assert.Matches(@"C:/inst/reports/\d{8}-\d{4}-WOR-0088-qa\.md", rules);
         Assert.Matches(@"C:/inst/reports/\d{8}-\d{4}-WOR-0088\.md", rules);
         Assert.Contains("status: qa", rules);
         Assert.Contains("keeps this agent", rules);
         Assert.Contains("## Look at", rules);
         Assert.Contains("## Checked", rules);
-        // the QA report comes after the card moves, so its commit ids are final
         Assert.True(rules.IndexOf("set its Status to QA Ready") < rules.IndexOf("status: qa"));
-        // with no QA column there's still a QA report
         Assert.Contains("status: qa", ReportStore.Rules("r", card, null, null));
 
         var r = ReportStore.Parse(Report.Replace("card: WOR-0061", "status: qa\ncard: WOR-0061"), "x/20261117-0100-WOR-0061-qa.md", _files);
@@ -202,16 +196,14 @@ public class ReportStoreTests
             QaNotes.Add(file, "Still grey.", new DateTime(2026, 11, 17, 10, 0, 0), _files);
             var text = _files.ReadAllText(file);
             Assert.DoesNotContain("\n\n\n", text.Replace("\r\n", "\n"));
-            Assert.Contains("\r\n", text); // the file's line endings are kept
+            Assert.Contains("\r\n", text);
             var t = text.Replace("\r\n", "\n");
             Assert.Single(System.Text.RegularExpressions.Regex.Matches(t, "## QA notes"));
             Assert.True(t.IndexOf("## How to check") < t.IndexOf("## QA notes"));
             Assert.True(t.IndexOf("### 2026-11-17 09:05\n\nThe button is grey.") < t.IndexOf("### 2026-11-17 10:00\n\nStill grey."));
-            // the board still reads the description alone
             var card = BoardStore.Parse(t, "WOR-0001 - X.md")!;
             Assert.Equal("Do it.", card.Description);
 
-            // a section after the notes stays after them
             _files.WriteAllText(file, "# WOR-0001: X\n\n## Description\n\nDo it.\n\n## QA notes\n\n### old\n\nA.\n\n## How to check\n\nRun it.\n");
             QaNotes.Add(file, "B.", new DateTime(2026, 11, 17, 11, 0, 0), _files);
             t = _files.ReadAllText(file);
@@ -261,7 +253,7 @@ public class ReportStoreTests
         foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
     }
 
-    [Fact] // WOR-0127: a week of QA passes called one failing test unrelated and passed every card anyway
+    [Fact]
     public void Card_and_QA_agents_run_the_whole_suite_and_pass_over_no_failing_test()
     {
         var card = new Card("WOR-0127", "tests", "QA Ready", "", "Task", [], "x.md", "");
@@ -273,7 +265,7 @@ public class ReportStoreTests
             Assert.Contains("never passed over as unrelated", p);
         }
         Assert.Contains("add one that fails without your change", work);
-        Assert.DoesNotContain("add one that fails", qa); // QA changes no code
+        Assert.DoesNotContain("add one that fails", qa);
         foreach (var c in "\"<>&|") Assert.DoesNotContain(c, ReportStore.TestSuite + ReportStore.AddTest);
     }
 
@@ -303,7 +295,7 @@ public class ReportStoreTests
         Assert.DoesNotContain(".claude/worktrees/qa", ReportStore.QaRunPrompt("Darg", card, "x.md"));
     }
 
-    [Fact] // WOR-0303: leftovers become follow-up cards in the agent's project, listed in its report
+    [Fact]
     public void Follow_up_card_rules_name_the_project_and_card_and_stay_command_line_safe()
     {
         var card = new Card("WOR-0303", "follow-ups", "QA Ready", "", "Task", [], "x.md", "");
@@ -311,15 +303,15 @@ public class ReportStoreTests
         Assert.Contains("project: darg", rules);
         Assert.Contains("$DARG_API/new-card", rules);
         Assert.Contains("follow-up from WOR-0303", rules);
-        Assert.Contains("make none", rules); // finishing everything makes none
-        Assert.Contains(TicketQuality.Shape, rules); // new-card refuses a description under amber
+        Assert.Contains("make none", rules);
+        Assert.Contains(TicketQuality.Shape, rules);
         foreach (var p in new[] { ReportStore.CheckPrompt("Darg", card, "x.md", null, "darg"), ReportStore.QaRunPrompt("Darg", card, "x.md", "Done", "Attention", "Rework", null, "darg") })
         {
             Assert.Contains(FollowUpCards.QaRules("darg", card.Id), p);
             Assert.DoesNotContain("\"", p);
             foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
         }
-        Assert.DoesNotContain("new-card", ReportStore.QaRunPrompt("Darg", card, "x.md")); // no project, no rule
+        Assert.DoesNotContain("new-card", ReportStore.QaRunPrompt("Darg", card, "x.md"));
         var report = ReportStore.Rules("r", card, "QA Ready", "a1");
         Assert.Contains("## Left (anything not done, each with the id of the follow-up card you made for it, or None)", report);
         Assert.Contains("only if you made follow-up cards, ## Left", report);

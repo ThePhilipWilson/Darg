@@ -7,22 +7,15 @@ namespace Darg.Core.Git;
 
 public enum HubPartKind { Markdown, Lines, Log, Diff }
 
-/// <summary>A line in a detail's list: a check, a job step, a changed file, an asset. <see cref="State"/>
-/// is a GitHub word (success, failure, in_progress…) that colours <see cref="Tag"/>.</summary>
 public sealed record HubLine(string Tag, string Text, string Meta = "", string State = "", string Url = "");
 
-/// <summary>A piece of a detail: a markdown body or comment, a list of lines, a log excerpt (with the whole
-/// log in <see cref="Full"/>), or a diff.</summary>
 public sealed record HubPart(string Heading, HubPartKind Kind, string Text = "", IReadOnlyList<HubLine>? Lines = null, string Full = "");
 
-/// <summary>Everything about one pull request, issue, run, commit or release, so the browser isn't needed.
-/// <see cref="Excerpt"/> is what a card made from it carries (a failed run's errors).</summary>
 public sealed record HubDetail(string Title, string Sub, string Url, IReadOnlyList<HubPart> Parts, string Error = "")
 {
     public string Excerpt { get; init; } = "";
 }
 
-/// <summary>The detail behind a row of the GitHub page, read when it's picked.</summary>
 public static class GitHubDetail
 {
     const string PullQuery = """
@@ -57,7 +50,6 @@ public static class GitHubDetail
         return issue is null ? Failed($"#{number}", gh.Error) : ParseIssue(issue);
     }
 
-    /// <summary>A run's jobs and steps; for each failed job, GitHub's annotations and its log's telling lines.</summary>
     public static HubDetail Run(HubRepo repo, string? account, HubRun run, IHubCli cli)
     {
         if (GitHub.Gh.For(account, cli) is not { } gh) return NoLogin(account);
@@ -93,7 +85,6 @@ public static class GitHubDetail
             $"+{(int?)f?["additions"] ?? 0} −{(int?)f?["deletions"] ?? 0}")).ToList();
         if (files.Count > 0) parts.Add(new HubPart($"Files changed · {(int?)pr["changedFiles"] ?? files.Count}", HubPartKind.Lines, Lines: files));
 
-        // the conversation in order: comments, reviews, and the line comments under each review
         var said = new List<(DateTime When, HubPart Part)>();
         foreach (var c in GitHub.Nodes(pr["comments"]))
             said.Add((GitHub.Date(c?["createdAt"]), Said(c, "commented", (string?)c?["body"] ?? "")));
@@ -103,7 +94,7 @@ public static class GitHubDetail
             var body = (string?)r?["body"] ?? "";
             var lines = GitHub.Nodes(r?["comments"]).Select(c => $"**{(string?)c?["path"]}:{(int?)c?["line"] ?? (int?)c?["originalLine"] ?? 0}**\n\n{(string?)c?["body"]}");
             var all = string.Join("\n\n", new[] { body }.Concat(lines).Where(s => s.Trim().Length > 0));
-            if (all.Length == 0 && state == "commented") continue; // an empty review is a stray click
+            if (all.Length == 0 && state == "commented") continue;
             said.Add((GitHub.Date(r?["submittedAt"]), Said(r, state, all)));
         }
         parts.AddRange(said.OrderBy(s => s.When).Select(s => s.Part));
@@ -128,7 +119,6 @@ public static class GitHubDetail
         return new HubDetail($"#{(int?)issue["number"]} {(string?)issue["title"]}", Join(bits), (string?)issue["url"] ?? "", parts);
     }
 
-    /// <param name="failed">For a failed job's id: its annotations and its log (null when GitHub has none).</param>
     public static HubDetail ParseRun(HubRun run, JsonArray jobs, Func<long, (JsonArray Annotations, string? Log)> failed)
     {
         var parts = new List<HubPart>();
@@ -140,7 +130,6 @@ public static class GitHubDetail
             parts.Add(new HubPart($"{Mark(state)} {(string?)j?["name"]} · {state.Replace('_', ' ')}{(Took(j) is { Length: > 0 } t ? " · " + t : "")}", HubPartKind.Lines, Lines: steps));
             if (state is not ("failure" or "timed_out" or "startup_failure")) continue;
             var (notes, log) = failed((long?)j?["id"] ?? 0);
-            // failures first: GitHub mixes them with warnings (deprecated actions, compiler warnings)
             var said = notes.OrderBy(a => (string?)a?["annotation_level"] == "failure" ? 0 : 1).Select(a => new HubLine(Mark((string?)a?["annotation_level"] == "failure" ? "failure" : "neutral"),
                     ((string?)a?["title"] is { Length: > 0 } title ? title + ": " : "") + FirstLines((string?)a?["message"] ?? "", 6),
                     (string?)a?["path"] is { Length: > 0 } p && p != ".github" ? $"{p}:{(int?)a?["start_line"]}" : "", (string?)a?["annotation_level"] ?? ""))
@@ -200,12 +189,10 @@ public static class GitHubDetail
         return new HubDetail(r.Name.Length > 0 ? r.Name : r.Tag, sub, r.Url, parts);
     }
 
-    /// <summary>What a GitLab item has: its description.</summary>
     public static HubDetail Plain(HubItem i) =>
         new($"#{i.Number} {i.Title}", Join([i.Author, string.Join(", ", i.Labels)]), i.Url,
             Readable(i.Body) is { Length: > 0 } b ? [new HubPart("", HubPartKind.Markdown, b)] : []);
 
-    /// <summary>A job log as people read it: no timestamps, no ##[group] markers, errors marked ✗.</summary>
     public static string CleanLog(string log)
     {
         var sb = new StringBuilder();
@@ -220,31 +207,19 @@ public static class GitHubDetail
     }
 
     static readonly Regex Telling = new(@"✗ |\berror\b|\bFailed\b|\bFAIL(ED)?\b|Exception\b|Traceback|exit code [1-9]|Assert", RegexOptions.IgnoreCase);
-    /// <summary>What only looks like a failure: a count of none (dotnet pads it, <c>Failed:     0</c>; others write
-    /// <c>0 failed</c>, <c>failures: 0</c>, <c>errors=0</c>, <c>failures="0"</c>, <c>0 Error(s)</c>) and switches
-    /// that name failing (<c>--fail-on-empty</c>, <c>fail-fast</c>, <c>continue-on-error</c>). Taken out of a line
-    /// before it is read for <see cref="Telling"/> words, so "Failed: 1, Errors: 0" still tells.</summary>
     static readonly Regex Harmless = new(
         @"(?<![\w.])0\s+(?:error\(s\)|(?:fail(?:ed|ures?|ing)?|errors?)\b)" +
         @"|\b(?:error\(s\)|fail(?:ed|ures?|ing)?|errors?)\s*[:=]?\s*""?0(?![\w.])" +
         @"|--fail[\w-]*|fail-fast|continue-on-error", RegexOptions.IgnoreCase);
 
-    /// <summary>A test that passed, which says nothing about why a job failed, whatever it's called.</summary>
     static readonly Regex Passing = new(@"^\s*(Passed|PASS|ok|✓|√)\b", RegexOptions.IgnoreCase);
 
-    /// <summary>The noise a run makes on the way to its last error: passing tests and summaries, build output
-    /// (<c>Proj -> bin/Proj.dll</c>), restores, test-run banners, warnings, blank lines.</summary>
     static readonly Regex Quiet = new(
         @"^\s*$|^\s*(Passed|PASS|ok|✓|√)\b|^\s*\S+ -> \S|^Test run for |^A total of \d+ test files|^⚠ |^\s*Restored |^\s*Determining projects|^\[command\]",
         RegexOptions.IgnoreCase);
 
-    /// <summary>Whether a log line says something failed.</summary>
     public static bool Tells(string line) => !Passing.IsMatch(line) && Telling.IsMatch(Harmless.Replace(line, " "));
 
-    /// <summary>The lines of a failed job's (cleaned) log that say why: each telling line with two either side
-    /// (leaving out noise: passing tests, build output), and the lines leading up to the job's last error (or the log's end when it
-    /// marked none) that aren't noise, which is where a build or test run sums up what broke. What follows that
-    /// error is the runner tidying up.</summary>
     public static string LogExcerpt(string log, int around = 2, int tail = 10, int max = 80)
     {
         var lines = log.Split('\n');
@@ -259,7 +234,6 @@ public static class GitHubDetail
                 for (var k = Math.Max(0, i - around); k <= Math.Min(end, i + around); k++)
                     if (k == i || !Quiet.IsMatch(lines[k])) keep[k] = true;
             }
-        // the run-up to the last error, looking back a few screens at most
         keep[end] = true;
         var tailFrom = end;
         for (int k = end - 1, n = 0; k >= 0 && k >= end - tail * 4 && n < tail; k--)
@@ -271,7 +245,7 @@ public static class GitHubDetail
         {
             if (!keep[i] || (i < tailFrom && count >= max))
             {
-                if (lines[i].Trim().Length > 0) gap = true; // a blank line left out isn't worth a …
+                if (lines[i].Trim().Length > 0) gap = true;
                 continue;
             }
             if (gap && sb.Length > 0) sb.Append("…\n");
@@ -282,8 +256,6 @@ public static class GitHubDetail
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>A pull request's or issue's text as GitHub shows it: without the HTML comments a template leaves
-    /// in (<c>&lt;!-- Describe your change --&gt;</c>), an unclosed one running to the end.</summary>
     public static string Readable(string body) => Regex.Replace(body, @"<!--.*?(-->|$)", "", RegexOptions.Singleline).Trim();
 
     static void Body(List<HubPart> parts, JsonNode n)
@@ -310,11 +282,9 @@ public static class GitHubDetail
         return a == DateTime.MinValue || b == DateTime.MinValue || b < a ? "" : Duration(b - a);
     }
 
-    /// <summary>A duration as a person says it: 40s, 3m 12s, 1h 5m.</summary>
     public static string Duration(TimeSpan t) => t.TotalSeconds < 60 ? $"{(int)t.TotalSeconds}s"
         : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes}m {t.Seconds}s" : $"{(int)t.TotalHours}h {t.Minutes}m";
 
-    /// <summary>A mark for a state: ✓ passed, ✗ failed, ● running, ○ waiting, – skipped or cancelled.</summary>
     public static string Mark(string state) => Lower(state) switch
     {
         "success" or "completed" or "approved" => "✓",

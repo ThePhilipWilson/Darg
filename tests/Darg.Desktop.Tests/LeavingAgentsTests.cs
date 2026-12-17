@@ -4,7 +4,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>LEA-0004: live agents in the leaving check, and its wait for a turn to end, with fake claude held mid-turn.</summary>
 public class LeavingAgentsTests
 {
     static List<LeavingFinding> Check(DargApp app) =>
@@ -21,14 +20,12 @@ public class LeavingAgentsTests
         var a = app.Agents.Agents.Single(x => x.CardId == card.Id);
         await app.Until(() => a.State == AgentState.Working, "the card agent to be mid-turn");
 
-        // mid-turn: a finding naming the agent, its card and repo, saying leaving ends the turn
         var f = Assert.Single(Check(app));
         Assert.Equal(LeavingKind.LiveAgent, f.Kind);
         Assert.Equal(a.Cwd, f.Repo);
         Assert.Equal($"{a.Name} on {card.Id} in {Path.GetFileName(a.Cwd.TrimEnd('/', '\\'))} is mid-turn; leaving anyway ends that turn unfinished.", f.Sentence);
         Assert.False(f.FixableByPush);
 
-        // the turn goes on past the limit: the wait gives up, saying who is still mid-turn
         var gaveUp = await app.Agents.WaitForTurns(TimeSpan.FromSeconds(1.5));
         Assert.True(gaveUp.GaveUp);
         Assert.Equal(a.Id, Assert.Single(gaveUp.StillWorking).Id);
@@ -37,7 +34,6 @@ public class LeavingAgentsTests
         Assert.Equal(AgentState.Working, a.State);
         Assert.Single(Check(app));
 
-        // the turn ends during the wait: it returns before its limit and the finding is gone
         var changes = new List<IReadOnlyList<LeavingAgent>>();
         var wait = app.Agents.WaitForTurns(TimeSpan.FromSeconds(60), changed: changes.Add);
         await Task.Delay(500);
@@ -63,7 +59,7 @@ public class LeavingAgentsTests
         var f = Assert.Single(Check(app));
         Assert.Equal($"asker in {Path.GetFileName(app.Repo.TrimEnd('/', '\\'))} is waiting on your answer, which only this machine can take while its session runs.", f.Sentence);
         var r = await app.Agents.WaitForTurns(TimeSpan.FromSeconds(30));
-        Assert.True(r.TurnsEnded); // a question doesn't end by itself, so it isn't waited on
+        Assert.True(r.TurnsEnded);
         Assert.True(r.Waited < TimeSpan.FromSeconds(5));
         Assert.Equal(LeavingAgentState.NeedsYou, Assert.Single(r.Agents).State);
     }

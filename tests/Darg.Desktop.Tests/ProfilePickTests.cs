@@ -4,9 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0263: agents nearly always went to Opus. Haiku was asked only for "the cheapest that can do it well" and
-/// read every card agent's job as the card's words alone, so a QA run on a big card went to Opus as its worker did.
-/// Now the pick is told what a card's agent does, and the agents and agent API commands say the model and profile.</summary>
 public class ProfilePickTests
 {
     const string HowToCheck = "\n\n## How to check\n\nOpen the app and look at the logo.\n";
@@ -28,7 +25,6 @@ public class ProfilePickTests
         Assert.Contains(ModelProfiles.HowToPick, question);
         Assert.Contains("rework the sync design", question);
 
-        // fake Haiku answers Standard: sonnet, medium, as the starter profiles have it
         var listed = JsonNode.Parse(await app.Api("agents", new { project = "proj" }))!.AsArray().Single(a => (string?)a!["id"] == qa.Id)!;
         Assert.Equal(("sonnet", "medium", "Standard"), ((string?)listed["model"], (string?)listed["effort"], (string?)listed["profile"]));
         var one = JsonNode.Parse(await app.Api("agent", new { id = qa.Id }))!;

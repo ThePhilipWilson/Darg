@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0490: the cases every <see cref="IGit"/> answers the same, run against the real adapter (<see cref="ProcessGit"/>)
-/// and the fake the tests use (<see cref="FaultyGit"/> with no rule set), so the fake cannot drift from the real thing.</summary>
 public abstract class GitContract : IDisposable
 {
     protected abstract IGit Make();
@@ -47,7 +45,7 @@ public abstract class GitContract : IDisposable
     {
         var o = Make().Run(_dir, ["hash-object", "--stdin"], Wait, input: "hello\n");
         Assert.Equal(0, o.Code);
-        Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", o.StdoutText.Trim()); // git's hash of "hello\n"
+        Assert.Equal("ce013625030ba8dba906f756967f9e9ca394464a", o.StdoutText.Trim());
     }
 
     [Fact]

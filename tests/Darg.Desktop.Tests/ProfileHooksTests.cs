@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0236: a profile with <c>Hooks: off</c> starts its agents without the person's Claude Code hooks (the
-/// <c>--settings</c> file that sets disableAllHooks), and only those: an agent on another profile gets no such flag.</summary>
 public class ProfileHooksTests
 {
     static List<string> Args(JsonObject call) => call["args"]!.AsArray().Select(a => (string)a!).ToList();

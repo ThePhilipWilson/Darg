@@ -2,18 +2,17 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0245: a project's cap on agents at work at once, and how a waiting agent is shown.</summary>
 public class AgentCapTests
 {
     [Fact]
     public void A_new_agent_waits_once_the_cap_is_reached_or_others_already_wait()
     {
-        Assert.False(AgentCap.MustWait(null, 10, 0)); // no cap
-        Assert.False(AgentCap.MustWait(0, 10, 0)); // 0 is no cap too
+        Assert.False(AgentCap.MustWait(null, 10, 0));
+        Assert.False(AgentCap.MustWait(0, 10, 0));
         Assert.False(AgentCap.MustWait(2, 1, 0));
         Assert.True(AgentCap.MustWait(2, 2, 0));
-        Assert.True(AgentCap.MustWait(2, 3, 0)); // over it (a message to one already started isn't held)
-        Assert.True(AgentCap.MustWait(2, 0, 1)); // room, but one asked for earlier waits: it goes first
+        Assert.True(AgentCap.MustWait(2, 3, 0));
+        Assert.True(AgentCap.MustWait(2, 0, 1));
     }
 
     [Fact]
@@ -59,7 +58,6 @@ public class AgentCapTests
     }
 }
 
-/// <summary>WOR-0278: the free-space warning and hold, with a fake reading.</summary>
 public class DiskSpaceTests
 {
     const long Gb = DiskSpace.Gb;
@@ -126,7 +124,7 @@ public class MemoryChargeTests
             Assert.Equal(85, new AppSettings().MemoryHoldPercent);
             Assert.Null(MemoryCharge.Set(70, dir));
             Assert.Equal(70, AppSettings.Load(dir).MemoryHoldPercent);
-            Assert.Null(MemoryCharge.Set(500, dir)); // brought inside
+            Assert.Null(MemoryCharge.Set(500, dir));
             Assert.Equal(100, MemoryCharge.HoldAbovePercent);
         }
         finally { MemoryCharge.HoldAbovePercent = was; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
@@ -134,7 +132,6 @@ public class MemoryChargeTests
 }
 
 
-/// <summary>WOR-0332: the instance's cap over every project's agents, in synced/settings.json.</summary>
 public class InstanceCapTests
 {
     [Fact]
@@ -154,7 +151,7 @@ public class InstanceCapTests
             AgentCap.InstanceMax = 15;
             AgentCap.LoadInstance(dir);
             Assert.Equal(2, AgentCap.InstanceMax);
-            Assert.Null(AgentCap.SetInstance(-3, dir)); // brought to 0: no limit
+            Assert.Null(AgentCap.SetInstance(-3, dir));
             Assert.Equal(0, AgentCap.InstanceMax);
             Assert.False(AgentCap.InstanceFull(500));
             Assert.StartsWith("No limit", AgentCap.InstanceWords(0));

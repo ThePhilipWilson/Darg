@@ -3,15 +3,11 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>LEA-0003: the leaving check reads a project's <c>.darg</c> with plain git on its worktree and pushes it, on a
-/// real repo whose <c>.darg</c> is a worktree on an orphan <c>darg</c> branch, with a bare remote.</summary>
 public sealed class LeavingDargTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-leaving-").FullName;
     readonly string _remote, _repo, _darg;
 
-    /// <summary>WOR-0414: the wait for each push in tests that aren't about the wait. The product's 15 s (PushWait) is
-    /// a remote's time to answer; under a loaded suite a push to a local bare repo took past it and read as offline.</summary>
     static readonly TimeSpan Patient = TimeSpan.FromMinutes(2);
 
     public LeavingDargTests()
@@ -28,8 +24,6 @@ public sealed class LeavingDargTests : IDisposable
         ProjectData.Exclude(_repo);
     }
 
-    /// <summary>Puts <c>.darg</c> on an orphan <c>darg</c> branch in a worktree, as the .darg-on-its-own-branch plan does,
-    /// with one card committed; pushed to origin with an upstream, without one (as that plan's push leaves it), or not at all.</summary>
     void Attach(string pushed = "upstream")
     {
         var root = Git(_repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "darg").Trim();
@@ -48,7 +42,6 @@ public sealed class LeavingDargTests : IDisposable
         File.WriteAllText(Path.Combine(folder, name), text);
     }
 
-    /// <summary>One commit on the darg branch not pushed, and one card changed and not committed.</summary>
     void ChangeAndCommitOne()
     {
         WriteCard("LEA-0002 - Second card.md");
@@ -89,11 +82,8 @@ public sealed class LeavingDargTests : IDisposable
         ChangeAndCommitOne();
         var before = RemoteDarg();
 
-        // an auto-sync round has the worktree: the push takes its turn after it, so neither commits under the other
         var round = SyncLock.Take(_darg, TimeSpan.FromSeconds(5));
         Assert.NotNull(round);
-        // WOR-0414: on a thread of its own, started before the look, and given minutes once let go: under a loaded suite
-        // a pool thread started late (so the look below proved nothing) and its commit and push took past 30 s
         using var started = new ManualResetEventSlim();
         var push = Task.Factory.StartNew(() => { started.Set(); return LeavingDargStep.Push(_darg, Darg.Core.Git.Adapters.HubClis.Real, wait: Patient); },
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -108,7 +98,7 @@ public sealed class LeavingDargTests : IDisposable
         Assert.Equal(Git(_darg, "rev-parse", "HEAD").Trim(), RemoteDarg());
         Assert.Empty(Check(pushed.After));
         using var again = SyncLock.Take(_darg, TimeSpan.Zero);
-        Assert.NotNull(again); // the push let the lock go
+        Assert.NotNull(again);
     }
 
     [Fact]
@@ -142,7 +132,6 @@ public sealed class LeavingDargTests : IDisposable
         var pushed = LeavingDargStep.Push(_darg, Darg.Core.Git.Adapters.HubClis.Real, wait: Patient);
         Assert.False(pushed.Done);
         Assert.Contains("isn't synced yet", pushed.Note);
-        // git in a plain .darg would have read, and committed, the code repo around it
         Assert.Equal(head, Git(_repo, "rev-parse", "HEAD").Trim());
         Assert.Contains("code.txt", Git(_repo, "status", "--porcelain"));
         Assert.Equal("", RemoteDarg());
@@ -174,7 +163,6 @@ public sealed class LeavingDargTests : IDisposable
 
         Assert.False(pushed.Done);
         Assert.Contains("never been pushed anywhere", pushed.Note);
-        // origin could be a public repo's: the darg branch must not land there, nor be committed for a push that won't happen
         Assert.Equal("", RemoteDarg());
         Assert.Equal(1, LeavingDarg.Read(_darg).Changed);
     }
@@ -224,7 +212,6 @@ public sealed class LeavingDargTests : IDisposable
     public void A_push_the_remote_refuses_is_a_note_and_the_finding_stays()
     {
         Attach();
-        // the other machine pushed first
         var mac = Path.Combine(_dir, "mac", "Repo");
         Git(_dir, "clone", "-q", "-b", "darg", _remote, mac);
         File.WriteAllText(Path.Combine(mac, "from-the-mac.md"), "mac");

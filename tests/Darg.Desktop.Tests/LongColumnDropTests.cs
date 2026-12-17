@@ -9,9 +9,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0195 (sent back from QA): a column's cards are virtualized, so the card just below the view has no
-/// control. A drop on the lower half of the bottom card shown, whose bottom edge is cut off, found no card after it
-/// among the drawn ones and landed at the very end of the column. "Before" now comes from the list's items.</summary>
 public class LongColumnDropTests
 {
     [AvaloniaFact]
@@ -39,7 +36,6 @@ public class LongColumnDropTests
         sv.Offset = new Vector(0, 1500);
         await DargApp.Settle(); await DargApp.Settle();
         var viewBottom = Y(sv, sv.Viewport.Height);
-        // scroll so the bottom card shown has its middle 22 px above the view's edge and its bottom cut off
         var last0 = Shown()[^1];
         sv.Offset = new Vector(0, sv.Offset.Y + (Y(last0, last0.Bounds.Height / 2) - (viewBottom - 22)));
         await DargApp.Settle(); await DargApp.Settle();

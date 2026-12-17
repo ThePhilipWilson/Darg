@@ -7,12 +7,9 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Views;
 
-/// <summary>The editor is AvaloniaEdit (read-only for now) with TextMate colouring chosen by extension;
-/// the tree opens a file on a click and a folder on a click or Enter.</summary>
 public sealed partial class CodeView : UserControl, IDisposable
 {
     static readonly RegistryOptions Grammars = new(ThemeName.DarkPlus);
-    /// <summary>Installed while the view is on screen and let go when it leaves (an installation is disposable), so it is made on use.</summary>
     TextMate.Installation? _textMate;
     CodeViewModel? _vm;
 
@@ -25,7 +22,6 @@ public sealed partial class CodeView : UserControl, IDisposable
             if (e.InitialPressMouseButton == MouseButton.Left && Tree.SelectedItem is TreeNode n && _vm is not null) n.Activate(_vm);
         }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         Tree.KeyDown += (_, e) => { if (e.Key == Key.Enter && Tree.SelectedItem is TreeNode n && _vm is not null) n.Activate(_vm); };
-        // typing marks the open file edited; its text is kept with it when another tab is shown
         Editor.TextChanged += (_, _) =>
         {
             if (_loading || _shown is null) return;
@@ -43,7 +39,6 @@ public sealed partial class CodeView : UserControl, IDisposable
     bool _loading;
     OpenFile? _shown;
 
-    // TextMate's colours follow the app's theme: Dark+ on a dark one, Light+ on a light one
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -112,6 +107,6 @@ public sealed partial class CodeView : UserControl, IDisposable
         _loading = false;
         Editor.ScrollToHome();
         Install();
-        _textMate?.SetGrammar(Grammars.GetScopeByExtension(f.Extension)); // null: plain text
+        _textMate?.SetGrammar(Grammars.GetScopeByExtension(f.Extension));
     }
 }

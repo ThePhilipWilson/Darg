@@ -3,12 +3,10 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AUT-0002: a sync conflict's <c>.mine</c> copy beside a file never reads as a second thing.</summary>
 public sealed class MineCopyTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-mine-").FullName;
 
-    /// <summary>Copy a file to its conflict copy, as the sync round leaves it (this machine's version beside the other's).</summary>
     static string Mine(string file, Func<string, string>? change = null)
     {
         var mine = MineCopy.For(file);
@@ -48,7 +46,6 @@ public sealed class MineCopyTests : IDisposable
         var board = BoardStore.CreateBoard(DiskFileStore.Instance, Path.Combine(_dir, "tasks"), "Main", prefix: "WOR");
         var card = BoardStore.Create(DiskFileStore.Instance, board, "Keep both sides");
         Mine(Path.Combine(board, "items", card.File));
-        // a copy naming a later id (as one made on the other machine would) mustn't push the next id on either
         File.WriteAllText(Path.Combine(board, "items", "WOR-0009 - Elsewhere.mine.md"), "# WOR-0009: Elsewhere\n\n- **Status:** Backlog\n");
 
         Assert.Equal([card.Id], BoardStore.ReadCards(DiskFileStore.Instance, board).Select(c => c.Id));
@@ -82,7 +79,6 @@ public sealed class MineCopyTests : IDisposable
         var tasks = Path.Combine(_dir, "tasks");
         var board = BoardStore.CreateBoard(DiskFileStore.Instance, tasks, "Main", prefix: "WOR");
         var card = BoardStore.Create(DiskFileStore.Instance, board, "Blink");
-        // this machine's copy says Completed; the card itself (the other machine's) is still in the backlog
         Mine(Path.Combine(board, "items", card.File), t => t.Replace("- **Status:** Backlog", "- **Status:** Completed"));
         Assert.Equal("Backlog", NoteStore.TicketStatuses(tasks, Darg.Core.Platform.Adapters.DiskFileStore.Instance, [card.Id])[card.Id]);
     }
@@ -112,14 +108,13 @@ public sealed class MineCopyTests : IDisposable
     {
         var shared = Path.Combine(_dir, "flows");
         var own = Path.Combine(_dir, "own-flows");
-        Directory.CreateDirectory(own); // the shared folder is left to be made, with its starters, as it's first read
+        Directory.CreateDirectory(own);
         File.WriteAllText(Path.Combine(own, "build.md"), "# Build\n## Builder\nBuild it");
         Mine(Path.Combine(own, "build.md"), t => t.Replace("# Build", "# Build mine"));
         var flows = FlowStore.ForProject("p", Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared, own);
         Assert.Single(flows, f => f.Project == "p");
         Assert.Single(flows, f => f.Name.StartsWith("Build", StringComparison.Ordinal));
         Assert.DoesNotContain(flows, f => f.Name.Contains("mine", StringComparison.OrdinalIgnoreCase));
-        // a shared flow's copy too (the starters are written there as it's first read)
         Mine(Path.Combine(shared, FlowStore.Starters[0].File));
         Assert.Equal(FlowStore.Starters.Count, FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, shared).Count);
     }

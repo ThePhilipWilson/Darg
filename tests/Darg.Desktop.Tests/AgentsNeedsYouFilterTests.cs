@@ -6,7 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0470: the Agents view's Needs you chip shows only the agents waiting on the person; off brings the list back.</summary>
 public class AgentsNeedsYouFilterTests
 {
     [AvaloniaFact]

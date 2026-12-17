@@ -5,22 +5,15 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Projects;
 
-/// <summary>A project's live preview: the dev server that serves it and where it answers. Set in
-/// instance.json as "preview"; when not set, a repo with a package.json "dev" script is used.</summary>
 public sealed class PreviewConfig
 {
-    /// <summary>The command that starts the dev server (npm run dev, dotnet watch …).</summary>
     public string? Command { get; set; }
-    /// <summary>Where the command runs: relative to the project's first repo unless rooted.</summary>
     public string? Cwd { get; set; }
-    /// <summary>Where the site answers. If the server prints another local address, that one wins.</summary>
     public string? Url { get; set; }
 }
 
 public static partial class Preview
 {
-    /// <summary>The preview for a project: its own setting, else the first repo whose package.json has a
-    /// "dev" script (with the framework's usual port), else none.</summary>
     public static PreviewConfig? For(ProjectConfig p, string home)
     {
         if (p.Preview is { } set && (set.Command is { Length: > 0 } || set.Url is { Length: > 0 }))
@@ -37,7 +30,6 @@ public static partial class Preview
         return null;
     }
 
-    /// <summary>A folder's dev server, read from its package.json.</summary>
     public static PreviewConfig? Detect(string folder)
     {
         var file = Path.Combine(folder, "package.json");
@@ -58,8 +50,6 @@ public static partial class Preview
         catch (Exception) { return null; }
     }
 
-    /// <summary>The first local address in a line of server output (ANSI colours removed), as servers
-    /// print them: "Local  http://localhost:4321/", "listening on http://127.0.0.1:5000", "[::1]:8080".</summary>
     public static string? FirstLocalUrl(string line)
     {
         var m = LocalUrl().Match(Ansi().Replace(line, ""));
@@ -68,7 +58,6 @@ public static partial class Preview
         return url.Replace("0.0.0.0", "localhost").Replace("[::]", "localhost");
     }
 
-    /// <summary>Whether anything answers at the address (any HTTP status counts: the server is up).</summary>
     public static async Task<bool> Answers(string url)
     {
         try
@@ -86,8 +75,6 @@ public static partial class Preview
     private static partial Regex Ansi();
 }
 
-/// <summary>A dev server Darg started: its output, and the address it said it serves on. Stopping
-/// it ends the whole tree (npm starts node, which may start more).</summary>
 public sealed class DevServer : IDisposable
 {
     readonly IRunningProcess _process;
@@ -98,24 +85,21 @@ public sealed class DevServer : IDisposable
     public event Action<string>? UrlFound;
     public event Action<int>? Exited;
     public bool Running => !_process.HasExited;
-    /// <summary>The shell's process id, so a test can tell what it started from what other tests did.</summary>
     internal int ProcessId => _process.Id;
     public string Log { get { lock (_log) return _log.ToString(); } }
 
     public DevServer(IProcessStarter starter, string command, string cwd)
     {
         var (program, args) = OperatingSystem.IsWindows() ? ("cmd.exe", new[] { "/d", "/s", "/c", command }) : ("/bin/sh", ["-c", command]);
-        _process = starter.Start(new ProcessSpec(program, args, WorkingFolder: cwd, Stdin: true, // a server that reads keys (Vite's "press h") gets no console
+        _process = starter.Start(new ProcessSpec(program, args, WorkingFolder: cwd, Stdin: true,
             Env: new Dictionary<string, string?>
             {
-                ["BROWSER"] = "none",   // the preview is here; no browser tab as well
+                ["BROWSER"] = "none",
                 ["FORCE_COLOR"] = "0",
                 ["NO_COLOR"] = "1",
             }));
         _process.Exited += code => Exited?.Invoke(code);
-        _group = _process.EndWithTree(); // straight away, before cmd gets to start npm, so all of it is caught
-        // WOR-0331: read on threads of their own; BeginOutputReadLine's reads on a synchronous pipe held two pool threads
-        // for the server's whole life
+        _group = _process.EndWithTree();
         Pipes.ReadLines(_process.Output, OnLine, "dev server out");
         Pipes.ReadLines(_process.Error, OnLine, "dev server err");
     }

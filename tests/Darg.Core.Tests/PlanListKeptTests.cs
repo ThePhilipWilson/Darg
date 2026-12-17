@@ -3,8 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0279: a card agent's prompt asks for the plans on every start; the list is kept while no plan file changes,
-/// and never served stale after an edit, a new plan or a delete.</summary>
 public class PlanListKeptTests
 {
     readonly MemoryFileStore _files = new();
@@ -21,7 +19,7 @@ public class PlanListKeptTests
     {
         Write("a.md", "one");
         var first = PlanStore.ListKept(_dir, _files);
-        Assert.Same(first, PlanStore.ListKept(_dir, _files)); // not read and parsed again
+        Assert.Same(first, PlanStore.ListKept(_dir, _files));
         Assert.Single(first);
     }
 
@@ -30,7 +28,7 @@ public class PlanListKeptTests
     {
         var a = Write("a.md", "one");
         var first = PlanStore.ListKept(_dir, _files);
-        Write("a.md", "one, edited and longer"); // size differs even where the write time is the same tick
+        Write("a.md", "one, edited and longer");
         Assert.NotSame(first, PlanStore.ListKept(_dir, _files));
         var second = PlanStore.ListKept(_dir, _files);
         Write("b.md", "two");

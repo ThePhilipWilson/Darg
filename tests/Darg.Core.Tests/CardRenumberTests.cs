@@ -3,9 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>MER-0007: renumbering a card on this machine, and everything here that points at it: its file and heading, the
-/// boards, notes, reports, mistake log, queues, saved agents, plan rows with its title, its branch, and a decision waiting
-/// on the phone.</summary>
 public sealed class CardRenumberTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-renumber-").FullName;
@@ -64,41 +61,35 @@ public sealed class CardRenumberTests : IDisposable
         Write(D("agents/a2/agent.json"), "{\n  \"id\": \"a2\",\n  \"cardId\": \"WOR-0150\"\n}");
         var plan = Path.Combine(_repo, "docs", "design", "coins.md");
         Write(plan, "# Coins\n\n## Cards\n\n### WOR-0200: Count the coins\nCount them.\n**Blocked by:** none\n\n### WOR-0200: Polish the coins\nThe other machine's.\n");
-        Git("branch", "wor-0200"); // never pushed
+        Git("branch", "wor-0200");
 
         var r = CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0200", "WOR-0202", new DateTime(2026, 12, 2));
 
-        // the card: new file name and heading, and a line saying what it was
         Assert.False(File.Exists(D("tasks/Main/items/WOR-0200 - Count the coins.md")));
         var card = File.ReadAllText(D("tasks/Main/items/WOR-0202 - Count the coins.md"));
         Assert.StartsWith("# WOR-0202: Count the coins\n", card);
         Assert.Contains("- **Created:** 2026-12-01\n- **Renumbered from:** WOR-0200 (2026-12-02)\n\n## Description", card);
         Assert.Equal(D("tasks/Main/items/WOR-0202 - Count the coins.md"), r.File);
-        // the blocker line, the card link and bare ids, on every board; longer ids untouched
         var other = File.ReadAllText(D("tasks/Main/items/WOR-0201 - Stack the coins.md"));
         Assert.Contains("- **Blocked by:** WOR-0202, WOR-0150", other);
         Assert.Contains("After [WOR-0202](card:WOR-0202) is done; WOR-0202 again. Not WOR-02001 or XWOR-0200.", other);
         Assert.Contains("See WOR-0202.", File.ReadAllText(D("tasks/Other/items/OTH-0001 - Elsewhere.md")));
         Assert.Contains("[\"WOR-0201\", \"WOR-0202\"]", File.ReadAllText(D("tasks/Main/board.json")));
-        // the note's ticket, the reports (property and file names), the mistake log, the queue
         Assert.Contains("ticket: WOR-0202", File.ReadAllText(D("notes/a-thought.md")));
         Assert.Contains("card: WOR-0202", File.ReadAllText(D("reports/20261202-0444-WOR-0202.md")));
         Assert.False(File.Exists(D("reports/20261202-0444-WOR-0200.md")));
         Assert.Contains("card: WOR-0202", File.ReadAllText(D("reports/archive/20261201-0900-WOR-0202-qa.md")));
         Assert.Contains("On WOR-0202", File.ReadAllText(D("mistakes/mistake_log.md")));
         Assert.Contains("\"WOR-0202\"", File.ReadAllText(D("queues.json")));
-        // the saved agent on it (its other fields as written), not the one on another card
         var agent = JsonNode.Parse(File.ReadAllText(D("agents/a1/agent.json")))!;
         Assert.Equal("WOR-0202", (string?)agent["cardId"]);
         Assert.Equal("{repo:repo}", (string?)agent["cwd"]);
         Assert.Equal("2026-12-01T10:00:00", (string?)agent["updated"]);
         Assert.Equal("WOR-0150", (string?)JsonNode.Parse(File.ReadAllText(D("agents/a2/agent.json")))!["cardId"]);
-        // the plan row with its title, not the other machine's row with the same id
         var planText = File.ReadAllText(plan);
         Assert.Contains("### WOR-0202: Count the coins\n", planText);
         Assert.Contains("### WOR-0200: Polish the coins\n", planText);
         Assert.Equal([plan], r.Plans);
-        // the branch, never pushed, renamed
         Assert.Equal("wor-0202", r.BranchRenamed);
         Assert.Null(r.BranchKept);
         Assert.Equal("", Git("branch", "--list", "wor-0200").Trim());
@@ -115,7 +106,7 @@ public sealed class CardRenumberTests : IDisposable
     {
         Write(D("tasks/Main/items/WOR-0200 - Count the coins.md"), Card);
         Git("branch", "wor-0200");
-        Git("update-ref", "refs/remotes/origin/wor-0200", "wor-0200"); // a push left this
+        Git("update-ref", "refs/remotes/origin/wor-0200", "wor-0200");
 
         var r = CardRenumber.Apply(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Scope, "WOR-0200", "WOR-0202");
 
@@ -124,7 +115,7 @@ public sealed class CardRenumberTests : IDisposable
         Assert.Contains("wor-0200", Git("branch", "--list", "wor-0200"));
         var card = BoardStore.Parse(File.ReadAllText(r.File), r.File)!;
         Assert.Equal("WOR-0202", card.Id);
-        Assert.Equal("wor-0200", CardBranch.Of(card)); // its agents carry on there
+        Assert.Equal("wor-0200", CardBranch.Of(card));
     }
 
     [Fact]
@@ -159,13 +150,12 @@ public sealed class CardRenumberTests : IDisposable
 
         Assert.True(store.Renumber("proj", "WOR-0200", "WOR-0202"));
 
-        // a tap made before still lands, on the new id
         var p = Assert.Single(store.Pending);
         Assert.Equal("WOR-0202", p.Card);
         Assert.Equal("proj-wor-0200", p.Notification);
         Assert.Equal("proj-wor-0200", (string?)PushStore.DecisionMessage(new PushConfig { Topic = "t" }, p, "Proj", "t",
             CardDecision.Parse("**Question:** q\n- **Yes** → done\n- **No** → back\n"))["sequence_id"]);
-        Assert.Equal("proj-wor-0200", new PushStore(DiskFileStore.Instance, _dir).Pending.Single().Notification); // kept across a restart
+        Assert.Equal("proj-wor-0200", new PushStore(DiskFileStore.Instance, _dir).Pending.Single().Notification);
         Assert.Equal(new PushAnswer(pending.Key, "proj", "WOR-0202", "No"), store.Take(null, $"darg {pending.Key} 1"));
         Assert.False(store.Renumber("proj", "WOR-0200", "WOR-0202"));
     }
@@ -184,7 +174,7 @@ public sealed class CardRenumberTests : IDisposable
 
         var moves = watch.Read("f", columns, [At("REN-0011", "For Human Attention"), At("REN-0012", "Done")]);
 
-        Assert.Empty(moves.Attention); // no decision report or notification for it "arriving"
+        Assert.Empty(moves.Attention);
         Assert.Empty(moves.Done);
     }
 }

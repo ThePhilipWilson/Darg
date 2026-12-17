@@ -2,8 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0260: the live copy rebuilds the installed copy on a schedule, never while it is open or another build of
-/// it runs, and never leaves it half-replaced by a failed build.</summary>
 public sealed class InstalledRebuildTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-rebuild-").FullName;
@@ -19,7 +17,6 @@ public sealed class InstalledRebuildTests : IDisposable
         File.WriteAllText(Path.Combine(_install, Updater.SourceFile), _repo);
         File.WriteAllText(Path.Combine(_install, Updater.ExeName), "old exe");
         File.WriteAllText(Path.Combine(_install, "Darg.Desktop.dll"), "old");
-        // the web view's data lives in the install folder and must survive a rebuild
         Directory.CreateDirectory(Path.Combine(_install, "Darg.Desktop.exe.WebView2"));
         File.WriteAllText(Path.Combine(_install, "Darg.Desktop.exe.WebView2", "cookies"), "keep");
         Updater.WriteStamp(_install, Updater.SourceStamp(_repo));
@@ -28,7 +25,6 @@ public sealed class InstalledRebuildTests : IDisposable
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
-    /// <summary>Work lands in the repo after the installed copy was built.</summary>
     void RepoMovesOn()
     {
         var file = Path.Combine(_src, "New.cs");
@@ -36,7 +32,6 @@ public sealed class InstalledRebuildTests : IDisposable
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
     }
 
-    /// <summary>A publish played: the new build's files and its stamp, as Updater.BuildInto leaves them.</summary>
     Task<string?> FakeBuild(string repo, string staging, Action<string>? progress, CancellationToken ct)
     {
         _builds++;
@@ -62,7 +57,7 @@ public sealed class InstalledRebuildTests : IDisposable
         Assert.Equal("new", Dll);
         Assert.Equal("new native", File.ReadAllText(Path.Combine(_install, "runtimes", "native.dll")));
         Assert.Equal("keep", File.ReadAllText(Path.Combine(_install, "Darg.Desktop.exe.WebView2", "cookies")));
-        Assert.False(Updater.HasChanges(_repo, _install)); // its stamp came in too
+        Assert.False(Updater.HasChanges(_repo, _install));
         Assert.False(Directory.Exists(InstalledRebuild.StagingFolder(_install)));
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, Assert.Single(InstalledRebuild.Read(_log)).Outcome);
     }
@@ -109,7 +104,6 @@ public sealed class InstalledRebuildTests : IDisposable
             var r = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
             Assert.Equal(InstalledRebuild.Outcome.Busy, r.Outcome);
             Assert.Equal(0, _builds);
-            // the installed copy's own ⟳ Update builds under the same lock
             Assert.Contains("Another build of this copy is running", await Updater.Build(new FakeProcessStarter(), _repo, _install));
         }
         var after = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
@@ -124,7 +118,7 @@ public sealed class InstalledRebuildTests : IDisposable
         Assert.Equal(InstalledRebuild.Outcome.Failed, r.Outcome);
         Assert.Contains("CS1002", r.Text);
         Assert.Equal("old", Dll);
-        Assert.True(Updater.HasChanges(_repo, _install)); // still behind, so the next look tries again
+        Assert.True(Updater.HasChanges(_repo, _install));
     }
 
     [Fact]
@@ -139,7 +133,6 @@ public sealed class InstalledRebuildTests : IDisposable
     public void An_installed_copy_whose_exe_is_locked_counts_as_open()
     {
         Assert.False(InstalledRebuild.InUse(_install));
-        // a running exe is held this way: others may read it, nobody may write it
         using var running = new FileStream(Path.Combine(_install, Updater.ExeName), FileMode.Open, FileAccess.Read, FileShare.Read);
         Assert.True(InstalledRebuild.InUse(_install));
     }
@@ -148,10 +141,9 @@ public sealed class InstalledRebuildTests : IDisposable
     public void The_next_look_comes_an_interval_after_the_last_one_logged_but_not_straight_after_a_start()
     {
         var started = new DateTime(2026, 12, 1, 9, 0, 0);
-        Assert.Null(InstalledRebuild.Due(null, started, 0)); // off
+        Assert.Null(InstalledRebuild.Due(null, started, 0));
         Assert.Equal(started + InstalledRebuild.StartGrace, InstalledRebuild.Due(null, started, 60));
 
-        // a live copy restarted by dotnet watch keeps the schedule from the log, rather than starting it again
         var last = new InstalledRebuild.Result(started.AddMinutes(-30), InstalledRebuild.Outcome.Rebuilt, "");
         Assert.Equal(started.AddMinutes(30), InstalledRebuild.Due(last, started, 60));
         var old = new InstalledRebuild.Result(started.AddHours(-5), InstalledRebuild.Outcome.UpToDate, "");

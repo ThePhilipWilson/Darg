@@ -7,36 +7,25 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The one phone-access server for this run of the app (AND-0002, <see cref="RemoteServer"/>). Nothing listens
-/// until a phone is paired: the app starts it at launch when one is, and Pair starts it otherwise. An instance with
-/// "remote": false in instance.json never starts it.</summary>
 public static class RemoteHost
 {
     static RemoteServer? _server;
 
-    /// <summary>The API it serves (the artifact server's); set by the app at launch.</summary>
     public static DargApi? Api { get; set; }
-    /// <summary>False when the instance leaves phone access out.</summary>
     public static bool Allowed { get; set; } = true;
     public static RemoteServer? Server => _server;
-    /// <summary>Why it couldn't start, if it couldn't.</summary>
     public static string? Error { get; private set; }
-    /// <summary>Raised (on any thread) when it starts or stops, a pairing starts or ends, or a phone pairs.</summary>
     public static event Action? Changed;
 
-    /// <summary>The port to listen on, and whether to keep off the network: the instance's own settings
-    /// (<see cref="InstanceConfig.RemotePort"/>, <see cref="InstanceConfig.RemoteLoopback"/>), set with the API at launch.</summary>
     public static int? Port { get; set; }
     public static bool LoopbackOnly { get; set; }
 
-    /// <summary>What the app reads of the process and the machine: set as the app starts (the host is the app's one).</summary>
     public static DesktopSeams? Services { get; set; }
 
     static int PortToUse() => Port ?? (int.TryParse(Services?.Environment.Variable("DARG_REMOTE_PORT"), out var p) ? p : RemoteAccess.PreferredPort);
 
     public static RemoteDevices Devices => _server?.Devices ?? new RemoteDevices(Services!.InstanceFolder, Services!.Files);
 
-    /// <summary>The server, started if it isn't (null when not allowed or it failed: see <see cref="Error"/>).</summary>
     public static RemoteServer? Ensure()
     {
         if (_server is not null) return _server;
@@ -53,13 +42,11 @@ public static class RemoteHost
         return _server;
     }
 
-    /// <summary>At launch: listen if this instance has a paired phone.</summary>
     public static void StartIfPaired()
     {
         if (Allowed && Devices.All().Count > 0) Ensure();
     }
 
-    /// <summary>Stop listening once no phone is paired and no pairing is open.</summary>
     public static void StopIfIdle()
     {
         if (_server is null || _server.Pairing.Code is not null || _server.Devices.All().Count > 0) return;
@@ -68,7 +55,6 @@ public static class RemoteHost
         Changed?.Invoke();
     }
 
-    /// <summary>Unpair by id or name; what was removed.</summary>
     public static IReadOnlyList<RemoteDevice> Revoke(string idOrName)
     {
         var gone = Devices.Revoke(idOrName);
@@ -77,11 +63,9 @@ public static class RemoteHost
         return gone;
     }
 
-    /// <summary>A code as shown: ABCD-EFGH.</summary>
     public static string Shown(string code) => code.Length == 8 ? $"{code[..4]}-{code[4..]}" : code;
 }
 
-/// <summary>Settings' Phone part (AND-0002): pair a phone by QR, see the paired ones and revoke them.</summary>
 public partial class PhoneViewModel : ObservableObject
 {
     readonly IUiTimer _tick;
@@ -89,11 +73,9 @@ public partial class PhoneViewModel : ObservableObject
 
     public ObservableCollection<PhoneDevice> Devices { get; } = [];
     [ObservableProperty] public partial string State { get; set; } = "";
-    /// <summary>The pairing QR as geometry (one unit per module), or null when no pairing is open.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Pairing))] public partial Geometry? Qr { get; set; }
     [ObservableProperty] public partial string Code { get; set; } = "";
     [ObservableProperty] public partial string Countdown { get; set; } = "";
-    /// <summary>What the QR holds, for a phone that can't scan.</summary>
     [ObservableProperty] public partial string PairUri { get; set; } = "";
     public bool Pairing => Qr is not null;
     public bool Allowed => RemoteHost.Allowed;
@@ -109,7 +91,6 @@ public partial class PhoneViewModel : ObservableObject
 
     void OnChanged() => _ui.Post(Refresh);
 
-    /// <summary>Settings closed: stop listening for changes.</summary>
     public void Detach()
     {
         RemoteHost.Changed -= OnChanged;
@@ -157,7 +138,6 @@ public partial class PhoneViewModel : ObservableObject
         OnPropertyChanged(nameof(NoDevices));
     }
 
-    /// <summary>Open a pairing: start listening if need be and show the QR.</summary>
     [RelayCommand]
     public void Pair()
     {
@@ -174,7 +154,6 @@ public partial class PhoneViewModel : ObservableObject
     }
 }
 
-/// <summary>A paired phone as a row: name, when paired and last seen, and Revoke.</summary>
 public sealed class PhoneDevice(RemoteDevice device, IRelayCommand revoke)
 {
     public RemoteDevice Device { get; } = device;

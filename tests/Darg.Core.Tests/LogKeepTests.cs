@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0425: a log past its cap rolls into a dated file and the older lines stay readable for a week.</summary>
 public sealed class LogKeepTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "logkeep-" + Guid.NewGuid().ToString("N"));
@@ -17,7 +16,6 @@ public sealed class LogKeepTests : IDisposable
     {
         var start = new DateTime(2026, 12, 1, 8, 0, 0);
         var all = new List<string>();
-        // 7 days, one line a minute-ish, a cap of 1 KB: many rolls
         for (var i = 0; i < 7 * 24 * 4; i++)
         {
             var l = Line(start.AddMinutes(i * 15));
@@ -26,7 +24,7 @@ public sealed class LogKeepTests : IDisposable
         }
         Assert.True(LogKeep.Rolled(Log).Count > 10);
         var read = LogKeep.All(Log).SelectMany(File.ReadAllLines).ToList();
-        Assert.Equal(all.Select(l => l.TrimEnd()), read); // every line, in time order, none lost
+        Assert.Equal(all.Select(l => l.TrimEnd()), read);
     }
 
     [Fact]
@@ -57,7 +55,7 @@ public sealed class LogKeepTests : IDisposable
         LogKeep.Append(Log, "new\n", now, cap: 1000);
         Assert.False(File.Exists(old));
         Assert.True(File.Exists(young));
-        Assert.Equal(3, LogKeep.All(Log).Count); // the young one, the one just rolled and the new current
+        Assert.Equal(3, LogKeep.All(Log).Count);
     }
 
     [Fact]
@@ -73,7 +71,7 @@ public sealed class LogKeepTests : IDisposable
             File.WriteAllText(f, new string('x', 600)); File.SetLastWriteTime(f, now.AddDays(-1));
         }
         File.WriteAllText(Log, new string('x', 2000));
-        LogKeep.Append(Log, "new\n", now, cap: 1000, totalCap: 2000); // rolled total after the roll is 3300+: oldest go
+        LogKeep.Append(Log, "new\n", now, cap: 1000, totalCap: 2000);
         var names = LogKeep.Rolled(Log).Select(Path.GetFileName).ToList();
         Assert.DoesNotContain("stalls.old.log", names);
         Assert.DoesNotContain("stalls.20261201-000000.old.log", names);

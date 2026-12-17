@@ -9,8 +9,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0185: the four top bar buttons (Tools, Restart, Setup, Settings) look the same with the pointer over them:
-/// Fluent's :pointerover style must not change their background or text colour.</summary>
 public class HeaderHoverTests
 {
     static string Paint(IBrush? b) => b is ISolidColorBrush s ? s.Color.ToString() : b?.GetType().Name ?? "none";
@@ -49,7 +47,6 @@ public class HeaderHoverTests
     }
 }
 
-/// <summary>WOR-0267: Settings, Setup and Tools are icon-only with a tooltip, and the project tab strip scrolls rather than clipping.</summary>
 public class TopBarTests
 {
     [AvaloniaFact]

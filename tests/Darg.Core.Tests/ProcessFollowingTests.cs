@@ -3,12 +3,9 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>What every <see cref="IProcessStarter"/> promises about a program it starts and follows, run against the real
-/// adapter and the fake so the fake can't drift (WOR-0496).</summary>
 public abstract class RunningProcessContract
 {
     protected abstract IProcessStarter Make();
-    /// <summary>A program that prints "hello" on one line and ends with code 3.</summary>
     protected abstract ProcessSpec Hello();
 
     [Fact]
@@ -22,7 +19,7 @@ public abstract class RunningProcessContract
         Assert.Equal(3, p.ExitCode);
         Assert.True(p.HasExited);
         var codes = new List<int>();
-        p.Exited += codes.Add; // added after it ended: called at once
+        p.Exited += codes.Add;
         Assert.Equal([3], codes);
     }
 
@@ -77,7 +74,6 @@ public class FakeRunningProcessContract : RunningProcessContract
     protected override ProcessSpec Hello() => new("hello");
 }
 
-/// <summary>The features that follow a program, on the fake: what each asks for, and what it does with what comes back.</summary>
 public class ProcessFollowingTests
 {
     [Fact]

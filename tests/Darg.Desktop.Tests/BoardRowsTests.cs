@@ -10,8 +10,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0160: boards shown together have a divider each that drags to resize them (kept per board), the
-/// rows scroll once taller than the screen, and more than two fit at once.</summary>
 public class BoardRowsTests
 {
     static Border Divider(DargApp app, string board) =>
@@ -42,11 +40,9 @@ public class BoardRowsTests
         var scroll = app.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "RowsScroll");
         await app.Until(() => scroll.Bounds.Height > 0 && board.Rows.All(r => r.RowHeight > 0), "the rows are laid out");
         var space = scroll.Bounds.Height;
-        // three share the screen: none scrolls off (it was two, at 320 each)
         Assert.True(board.Rows.Sum(r => r.RowHeight) <= space + 1, $"rows {string.Join(",", board.Rows.Select(r => r.RowHeight))} in {space}");
         app.Shot("three-boards");
 
-        // drag Main's divider down 200: Main grows, the others share what is left
         var top = app.Window;
         var main = board.Rows[0];
         var before = main.RowHeight;
@@ -61,11 +57,9 @@ public class BoardRowsTests
         Assert.Equal(before + 200, BoardRowHeights.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home)["Main"], 1);
         Assert.All(board.Rows.Skip(1), r => Assert.True(r.RowHeight >= BoardRowHeights.FitMin));
 
-        // now taller than the screen: the rows scroll
         await app.Until(() => scroll.Extent.Height > scroll.Viewport.Height + 1, "the rows scroll");
         app.Shot("main-dragged-taller");
 
-        // the wheel over a board's empty column (nothing of its own to scroll) scrolls the rows
         var empty = app.Window.GetVisualDescendants().OfType<Border>()
             .First(b => b.Classes.Contains("list") && b.IsEffectivelyVisible && b.Tag is string key && key.StartsWith("Main/") && b.DataContext is ListViewModel { Name: "To Do" });
         var offset = scroll.Offset.Y;
@@ -73,14 +67,12 @@ public class BoardRowsTests
         Settle();
         Assert.True(scroll.Offset.Y > offset, $"the rows scrolled from {offset} to {scroll.Offset.Y}");
 
-        // a reopened board section keeps the height it was dragged to
         board.Tabs.Single(t => t.Name == "Android").PickCommand.Execute(null);
         board.Tabs.Single(t => t.Name == "Main").PickCommand.Execute(null);
         board.TabCtrl = true; board.Tabs.Single(t => t.Name == "Site").PickCommand.Execute(null);
         Settle();
         Assert.Equal(before + 200, board.Rows[0].RowHeight, 1);
 
-        // a double-click on the divider shares the height again (the headless pointer never counts a second click, so its command)
         board.Rows[0].ResetRowHeightCommand.Execute(null);
         Settle();
         Assert.False(BoardRowHeights.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).ContainsKey("Main"));

@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0140: the cards on a project's boards, read for the API's cards and card commands.</summary>
 public sealed class CardIndexTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-cardindex-" + Guid.NewGuid().ToString("N")[..8]);
@@ -11,8 +10,6 @@ public sealed class CardIndexTests : IDisposable
     public CardIndexTests() => _boards = Directory.CreateDirectory(Path.Combine(_root, "tasks")).FullName;
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 
-    /// <summary>WOR-0304: one card read again from its own file, placed by its Status as a full read places it (moved
-    /// there by its Status line alone, as on a board in a synced .darg), and null once the file is gone.</summary>
     [Fact]
     public void Recheck_reads_one_card_from_its_file_as_a_full_read_would()
     {
@@ -56,7 +53,7 @@ public sealed class CardIndexTests : IDisposable
 
         var all = CardIndex.Read(DiskFileStore.Instance, _boards);
         Assert.Equal(5, all.Count);
-        Assert.Equal([review.Id, qa.Id], CardIndex.Filter(all, "qa", null, null).Select(c => c.Card.Id)); // boards in name order
+        Assert.Equal([review.Id, qa.Id], CardIndex.Filter(all, "qa", null, null).Select(c => c.Card.Id));
         Assert.Equal([shipped.Id, done.Id], CardIndex.Filter(all, "done", null, null).Select(c => c.Card.Id));
         Assert.Equal([review.Id], CardIndex.Filter(all, "review", null, null).Select(c => c.Card.Id));
         Assert.Equal([qa.Id], CardIndex.Filter(all, null, "FETTLE", null).Select(c => c.Card.Id));

@@ -4,8 +4,6 @@ using Darg.Core.Tests;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AUT-0003: the sync round on the app's own project, with <see cref="TwoMachines"/> playing the other machine. What a
-/// round pulls shows through the views' own watchers, with no reload code of its own.</summary>
 public class SyncRoundAppTests
 {
     [AvaloniaFact]
@@ -26,7 +24,6 @@ public class SyncRoundAppTests
         Assert.Equal(SyncKind.Synced, round.State.Kind);
         Assert.Contains(name, round.Pulled);
         await app.Until(() => app.Project.Reports!.Reports.Any(r => r.Heading == "T-0042: Written on the Mac"), "the Mac's report in Reports");
-        // and what the app writes goes the other way
         Assert.Equal(SyncKind.Synced, (await Task.Run(() => machines.Pc.Round())).State.Kind);
         Assert.Equal("", app.Crashes());
     }

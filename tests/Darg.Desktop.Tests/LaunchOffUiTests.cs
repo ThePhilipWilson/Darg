@@ -6,11 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0342: what a session starts with that needs the disk (its MCP flags, which read ~/.claude.json, the
-/// plugins and every repo's .mcp.json; a Fettle chat's InstanceConfig.Load and briefing) is worked out on the pool, so a
-/// saturated disk never holds the window as an agent starts or resumes. Before, Agent.Begin did it on the UI thread and
-/// held it 13 to 28 s (stalls.log 2026-12-06 08:54 and 08:57). Each probe here stands in for that work and is slow, as a
-/// busy disk makes it: the start has to come back at once and the probe must not run on the UI thread.</summary>
 public class LaunchOffUiTests
 {
     static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(1500);
@@ -23,7 +18,7 @@ public class LaunchOffUiTests
         {
             Interlocked.Increment(ref Runs);
             if (Dispatcher.UIThread.CheckAccess()) OnUi = true;
-            Thread.Sleep(Slow); // a busy disk
+            Thread.Sleep(Slow);
             return ["--strict-mcp-config"];
         }
     }
@@ -35,7 +30,6 @@ public class LaunchOffUiTests
         await app.Start();
         var probe = new Probe();
         var watch = Stopwatch.StartNew();
-        // no profile: the constructor begins at once, as a chat started with no model pick does
         var agent = new AgentViewModel(app.Services, DiskFileStore.Instance, app.Repo, "hello", name: "probe", mcp: probe.Mcp);
         var took = watch.Elapsed;
         try
@@ -62,13 +56,12 @@ public class LaunchOffUiTests
         var freshOnUi = false;
         agent.McpArgs = probe.Mcp;
         var freshRuns = 0;
-        // a Fettle chat's: made afresh for each session; null here, so the args it has stand
         agent.FreshArgs = () => { freshRuns++; if (Dispatcher.UIThread.CheckAccess()) freshOnUi = true; return null!; };
         var starts = app.ClaudeCalls().Count(c => (string?)c["kind"] == "start");
 
         var watch = Stopwatch.StartNew();
         agent.Say("again", "again");
-        agent.Say("and this", "and this"); // sent while its config is worked out: goes once it has started
+        agent.Say("and this", "and this");
         var took = watch.Elapsed;
 
         Assert.True(took < Slow / 2, $"resuming held the UI thread {took.TotalMilliseconds:0} ms");
@@ -96,8 +89,8 @@ public class LaunchOffUiTests
         var starts = app.ClaudeCalls().Count(c => (string?)c["kind"] == "start");
 
         agent.Say("again", "again");
-        await app.Until(() => probe.Runs == 1, "its config to be asked for"); // after its conversation is brought in
-        agent.End(); // while the probe still runs
+        await app.Until(() => probe.Runs == 1, "its config to be asked for");
+        agent.End();
         await Task.Delay(Slow + TimeSpan.FromMilliseconds(500));
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(starts, app.ClaudeCalls().Count(c => (string?)c["kind"] == "start"));

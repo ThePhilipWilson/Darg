@@ -74,8 +74,6 @@ public sealed class ProjectHomeTests
         var log = Repo.ParseLog("abc1234\u001fFirst line\u001fSomeone\u001f2026-11-16T21:00:00+00:00\u001e\ndef5678\u001fSecond\u001fOther\u001fnot a date\u001e");
         Assert.Equal(new Commit("abc1234", "First line", "Someone", new DateTimeOffset(2026, 11, 16, 21, 0, 0, TimeSpan.Zero)), Assert.Single(log));
 
-        // a repo of four commits made here, not this checkout (WOR-0440): git log over a checkout with every agent's worktree
-        // nested in it and the machine paging was what ran out of its time, and the test is about reading the log, not the repo
         var repo = Directory.CreateTempSubdirectory("darg-home-log-").FullName;
         try
         {

@@ -6,8 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0245: a project's most agents at work at once. Past it a new agent waits to start (shown in the list and on its
-/// card), and the waiting ones start by themselves, first asked first, as agents at work stop; a restart keeps them waiting.</summary>
 public class AgentCapTests
 {
     static CardViewModel Tile(DargApp app, string id) =>
@@ -29,7 +27,7 @@ public class AgentCapTests
 
         await app.Api("work-on", new { project = "proj", card = a.Id });
         await app.Api("work-on", new { project = "proj", card = b.Id });
-        await app.Api("improve-card", new { project = "proj", card = c.Id }); // every way in is held, not only Work on
+        await app.Api("improve-card", new { project = "proj", card = c.Id });
 
         AgentViewModel On(string id) => app.Agents.Agents.First(x => x.CardId == id);
         await app.Until(() => On(a.Id).State == AgentState.Working, "the first agent to be at work");
@@ -38,8 +36,7 @@ public class AgentCapTests
         Assert.Equal("waiting to start · 1st in line", On(b.Id).StateText);
         Assert.Equal("waiting to start · 2nd in line", On(c.Id).StateText);
         Assert.Contains("most at once is 1", On(b.Id).Activity);
-        Assert.Equal(1, claude.Starts); // nothing of the waiting ones' runs yet
-        // its card shows it waiting, and Work on isn't offered again
+        Assert.Equal(1, claude.Starts);
         app.Board.ReloadAll();
         await app.Until(() => Tile(app, b.Id).Agent?.IsPending == true, "the second card's tile to show its waiting agent");
         Assert.Equal(CardState.Waiting, Tile(app, b.Id).State);
@@ -52,7 +49,6 @@ public class AgentCapTests
         await app.Api("show", new { project = "proj", agent = On(b.Id).Id });
         app.Shot("agents-waiting");
 
-        // the first stops: the one asked for next starts, the last still waits
         var second = claude.Hold();
         first.Release();
         await app.Until(() => app.Agents.Agents.FirstOrDefault(x => x.CardId == b.Id)?.State == AgentState.Working, "the second agent to start once the first stopped");
@@ -70,7 +66,6 @@ public class AgentCapTests
         Assert.Equal("", app.Crashes());
     }
 
-    /// <summary>WOR-0457: Work All on ten cards under a cap of 3 starts three and leaves seven waiting, as single starts do.</summary>
     [AvaloniaFact]
     public async Task Work_all_stops_at_the_cap_and_leaves_the_rest_waiting()
     {
@@ -125,16 +120,16 @@ public class AgentCapTests
         var claude = new MemoryClaude(app);
         using var hold = claude.Hold();
         app.Agents.Start("one chat", purpose: AgentPurposes.Chat);
-        var waiting = app.Agents.Start("another chat", purpose: AgentPurposes.Chat); // chats are held too
+        var waiting = app.Agents.Start("another chat", purpose: AgentPurposes.Chat);
         Assert.True(waiting.IsPending);
-        waiting.Say("hello?", "hello?"); // not sent: it has no session yet
+        waiting.Say("hello?", "hello?");
         Assert.True(waiting.IsPending);
 
         waiting.StartNowCommand.Execute(null);
 
         await app.Until(() => claude.Prompts().Contains("another chat"), "Start now to start it");
         Assert.Empty(app.Agents.Pending);
-        await app.Until(() => claude.Starts == 2, "both chats' processes to be logged"); // either may log first
+        await app.Until(() => claude.Starts == 2, "both chats' processes to be logged");
         Assert.DoesNotContain("hello?", claude.Prompts());
     }
 
@@ -157,7 +152,7 @@ public class AgentCapTests
         setup.Selected.MaxAgentsText = "2";
         setup.SaveCommand.Execute(null);
 
-        Assert.Same(agents, app.Agents); // the project wasn't made again, which would have ended its agents
+        Assert.Same(agents, app.Agents);
         Assert.Equal(AgentState.Working, agent.State);
         Assert.Equal(2, app.Project.Config.MaxAgents);
         var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!["projects"]![0]!;
@@ -178,7 +173,7 @@ public class AgentCapTests
         await app.Api("work-on", new { project = "proj", card = b.Id });
         await app.Until(() => app.Agents.Agents.First(x => x.CardId == a.Id).State == AgentState.Working, "the first agent to be at work");
 
-        await app.Reopen(); // the first, cut off mid-turn, carries on (WOR-0221); the second waits again
+        await app.Reopen();
 
         await app.Until(() => app.Agents.Agents.FirstOrDefault(x => x.CardId == a.Id)?.State == AgentState.Working, "the first agent to carry on");
         var waiting = app.Agents.Agents.First(x => x.CardId == b.Id);
@@ -193,8 +188,6 @@ public class AgentCapTests
     }
 }
 
-/// <summary>WOR-0278: under 5 GB free a new agent waits as if the cap were reached, the footer warns under 20 GB, and both
-/// clear when space returns.</summary>
 public class DiskHoldTests
 {
     [AvaloniaFact]
@@ -213,7 +206,6 @@ public class DiskHoldTests
             Assert.Empty(app.Agents.Pending);
 
             free = 2 * DiskSpace.Gb;
-            // a start answers from the last reading, taken on the pool every DiskSpace.Every (WOR-0318: never waited on by the UI)
             await app.Until(() => app.Main.FooterLine.Contains("new agents wait"), "the footer to say new agents wait at 2 GB");
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = app.Agents.Agents.First(a => a.CardId == card.Id);
@@ -230,10 +222,6 @@ public class DiskHoldTests
         finally { DiskSpace.Every = was; }
     }
 
-    /// <summary>WOR-0339: the folders whose drives are read (ProjectData.Root, WorkingFolder: each asks the disk whether a folder
-    /// exists) were worked out on the UI thread, and the first reading waited there, holding it 416 s on a drive at 100%. With a
-    /// folder read that doesn't come back, an agent still starts at once, nothing reads a folder on the UI thread, and the reading
-    /// is taken in once it lands.</summary>
     [AvaloniaFact]
     public async Task A_slow_folder_read_never_holds_starting_an_agent()
     {
@@ -241,12 +229,12 @@ public class DiskHoldTests
         using var gate = new ManualResetEventSlim(false);
         var onUi = 0;
         var asked = 0;
-        DiskSpace.Every = TimeSpan.FromHours(1); // only the open and the start look
+        DiskSpace.Every = TimeSpan.FromHours(1);
         Func<ProjectConfig, string[]> slow = p =>
         {
             Interlocked.Increment(ref asked);
             if (Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref onUi);
-            gate.Wait(TimeSpan.FromSeconds(60)); // a drive that doesn't answer
+            gate.Wait(TimeSpan.FromSeconds(60));
             return [p.WorkingFolder(Sandbox.UserFolder)];
         };
         try
@@ -259,13 +247,12 @@ public class DiskHoldTests
             await app.Until(() => asked > 0, "the open to ask for the folders");
             await app.Api("work-on", new { project = "proj", card = card.Id });
             var agent = app.Agents.Agents.First(a => a.CardId == card.Id);
-            Assert.False(agent.IsPending); // no reading yet: nothing waits on it
+            Assert.False(agent.IsPending);
             Assert.False(gate.IsSet);
             Assert.Equal(0, onUi);
-            // one read at a time, never waited on: the UI's 150 ms wait gave up and asked again on every Fill until one landed
             Assert.Equal(1, asked);
 
-            gate.Set(); // the drive answers: 2 GB, so the next one waits
+            gate.Set();
             await app.Until(() => app.Agents.DiskLine.Contains("new agents wait"), "the late reading to be taken in");
             var card2 = app.Card("slow folder card 2", "To Do");
             await app.Api("work-on", new { project = "proj", card = card2.Id });
@@ -277,15 +264,13 @@ public class DiskHoldTests
 }
 
 
-/// <summary>WOR-0294: over the commit threshold a new agent waits ("waiting for memory") and starts once the charge drops or the
-/// threshold is raised; 0 turns it off; a message to an agent already started is never held.</summary>
 public class MemoryHoldTests
 {
     [AvaloniaFact]
     public async Task A_new_agent_waits_for_memory_and_starts_once_the_threshold_is_raised()
     {
         var was = (MemoryCharge.HoldAbovePercent, DiskSpace.Every);
-        MemoryCharge.HoldAbovePercent = 60; // below the machine's current commit
+        MemoryCharge.HoldAbovePercent = 60;
         DiskSpace.Every = TimeSpan.FromMilliseconds(200);
         try
         {
@@ -300,11 +285,9 @@ public class MemoryHoldTests
             Assert.Contains("70%", agent.Activity);
             Assert.Empty(app.ClaudeCalls().Where(c => (string?)c["kind"] == "start"));
 
-            // the charge drops under the threshold: the line fills by itself
             app.Readings.Commit = 50;
             await app.Until(() => agent.State is AgentState.Starting or AgentState.Working or AgentState.Idle, "the held agent to start once the charge dropped");
 
-            // a second one, held again, starts when the threshold is raised in Settings
             app.Readings.Commit = 90;
             var card2 = app.Card("memory card 2", "To Do");
             await app.Api("work-on", new { project = "proj", card = card2.Id });
@@ -313,7 +296,6 @@ public class MemoryHoldTests
             Assert.Null(app.Main.SetMemoryHold(95));
             await app.Until(() => !second.IsPending, "the held agent to start once the threshold was raised");
 
-            // 0 is off: nothing is held, whatever the charge
             Assert.Null(app.Main.SetMemoryHold(0));
             var card3 = app.Card("memory card 3", "To Do");
             await app.Api("work-on", new { project = "proj", card = card3.Id });

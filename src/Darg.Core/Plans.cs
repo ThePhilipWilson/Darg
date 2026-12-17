@@ -3,37 +3,23 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Planning;
 
-/// <summary>A choice in a plan only the person can make (WOR-0174): shaped like a card's decision, so it reads with
-/// <see cref="CardDecision.Parse"/>. The heading is the question; <see cref="Answer"/> is the text of its
-/// <c>**Answer:**</c> line, empty while open.</summary>
 public sealed record PlanQuestion(string Question, IReadOnlyList<DecisionOption> Options, string Context, string Answer)
 {
     public bool Open => Answer.Length == 0;
-    /// <summary>The answer was a card agent's choice, not the person's (WOR-0178): <c>**Answer:** X (decided by agent,
-    /// AND-0002, 2026-11-20)</c>, which <see cref="PlanRules.Prompt"/> tells the agent to write.</summary>
     public bool ByAgent => PlanRules.DecidedBy(Answer) is not null;
-    /// <summary>The card whose agent chose, when the answer names it.</summary>
     public string? DecidedCard => PlanRules.DecidedBy(Answer)?.Card;
-    /// <summary>The answer without its trailing <c>(by, date)</c> note.</summary>
     public string Pick => PlanRules.Pick(Answer);
 }
 
-/// <summary>What a card agent is told about the plan its card came from, and how a choice it made is read back
-/// (WOR-0178, docs/FEATURE-PLANNING.md "Keeping it current"): the plan holds intent, the board holds state, and only a
-/// change of intent (a choice the plan didn't settle) is written to the plan.</summary>
 public static partial class PlanRules
 {
     public sealed record Decided(string? Card);
 
-    /// <summary>The plan holding a made card, if any plan has it.</summary>
     public static PlanDoc? PlanOf(IEnumerable<PlanDoc> plans, string cardId) =>
         plans.FirstOrDefault(p => p.Cards.Any(c => c.Made && c.Id.Equals(cardId, StringComparison.OrdinalIgnoreCase)));
 
-    /// <summary>Lines for a card agent's prompt: where the plan is and the rule for a choice it settled.</summary>
     public static IReadOnlyList<string> Prompt(string planFile, string cardId, IFileStore files)
     {
-        // named relative to its repo: a card agent works in a worktree of its own, so the absolute path is the main
-        // checkout's copy, and an edit there is missing from the agent's commit
         var rel = RepoRelative(planFile, files);
         var where = rel is null
             ? planFile.Replace(Path.DirectorySeparatorChar, '/')
@@ -47,7 +33,6 @@ public static partial class PlanRules
         ];
     }
 
-    /// <summary>The path from the repo holding the file (nearest folder above with a .git), with / as separator.</summary>
     internal static string? RepoRelative(string file, IFileStore files)
     {
         if (string.IsNullOrEmpty(file) || !Path.IsPathRooted(file)) return null;
@@ -57,10 +42,6 @@ public static partial class PlanRules
         return null;
     }
 
-    /// <summary>Set when the text records an agent's choice. Agents drift from the shape they're told (the real plan's
-    /// lines read "agent for AND-0002 ... on Philip's behalf"), so any of these in the trailing (note) counts, or the
-    /// text itself when it has no note: "decided by agent", "decided by an agent", "decided by AND-0002's agent",
-    /// "agent for / by AND-0002", "chosen by an agent", "AND-0002 agent", "on Philip's behalf". The card is the first id in it.</summary>
     public static Decided? DecidedBy(string answer)
     {
         var note = NoteRx().Match(answer) is { Success: true } n ? n.Value : answer;
@@ -75,31 +56,20 @@ public static partial class PlanRules
     [GeneratedRegex(@"\s*\([^()]*\)\s*$")] private static partial Regex NoteRx();
 }
 
-/// <summary>A card the plan proposes: a <c>###</c> heading (with its id once made), a description, and the Where,
-/// Done when and Blocked by lines. <see cref="Score"/> is the ticket's quality as it would be made, so the page and
-/// Make cards can refuse one under <see cref="TicketScore.Max"/>.</summary>
 public sealed record PlanCard(string Id, string Title, string Description, string Where, string Done, IReadOnlyList<string> BlockedBy)
 {
     public bool Made => Id.Length > 0;
-    /// <summary>What the card's text would score, worked out as the board does (description, Where and Done when).</summary>
     public TicketScore Score => TicketQuality.Score(Ticket);
     public bool Ready => Score.Green;
-    /// <summary>The text a made card's description would hold.</summary>
     public string Ticket =>
         Description + (Where.Length > 0 ? "\n\n**Where:** " + Where : "") + (Done.Length > 0 ? "\n\n**Done when:** " + Done : "");
-    /// <summary>How the card is named in another card's Blocked by: its id once made, else its heading.</summary>
     public string Ref => Made ? Id : Title;
-    /// <summary>The Blocked by line as written (several lines joined with commas), for <see cref="PlanScope"/> to cut
-    /// against the headings of the plans beside this one too (WOR-0201).</summary>
     public string BlockedByText { get; init; } = "";
 }
 
-/// <summary>A feature a project plan lists: a line (or heading) with its feature plan linked once there is one.</summary>
 public sealed record PlanFeature(string Title, string Description, string Link)
 {
-    /// <summary>What the planner is given to draft the feature's plan from (WOR-0179): its title, then its line.</summary>
     public string Idea => Description.Length > 0 ? $"{Title}: {Description}" : Title;
-    /// <summary>The plan file the link names (its file name without .md), or "" with no link to a markdown file here.</summary>
     public string LinkSlug
     {
         get
@@ -111,36 +81,21 @@ public sealed record PlanFeature(string Title, string Description, string Link)
     }
 }
 
-/// <summary>A plan file (WOR-0174, docs/FEATURE-PLANNING.md "The plan file"): properties, a title and intro, then Goals,
-/// Not doing, Questions, Design and Cards (or Features, for a project). Written by planner agents as plain
-/// markdown, so the parser is forgiving as <see cref="CardDecision"/> is: any heading case, bullets or plain lines for
-/// the lists, bold or plain labels, a colon or a dash after a card's id.</summary>
 public sealed partial record PlanDoc(
     string File, string Kind, string Status, string Board, string Parent, string Title, string Intro,
     IReadOnlyList<string> Goals, IReadOnlyList<string> NotDoing, IReadOnlyList<PlanQuestion> Questions,
     string Design, IReadOnlyList<PlanCard> Cards, IReadOnlyList<PlanFeature> Features)
 {
     public bool IsProject => Kind.Equals("project", StringComparison.OrdinalIgnoreCase);
-    /// <summary>Headings of the proposed cards the person unticked on the Design page (WOR-0199): the <c>unticked</c>
-    /// property, a list, so the choice moves with the plan in git rather than living in one copy of Darg's memory.</summary>
     public IReadOnlyList<string> Unticked { get; init; } = [];
-    /// <summary>Titles of the features unticked for Draft feature plans: the <c>unticked-features</c> property.</summary>
     public IReadOnlyList<string> UntickedFeatures { get; init; } = [];
-    /// <summary>The Claude session of the plan's planner chat (WOR-0199): the <c>planner</c> property, so a fresh
-    /// instance finds the chat from the plan alone and resumes it; "" when none is named.</summary>
     public string PlannerSession { get; init; } = "";
     public IReadOnlyList<PlanQuestion> OpenQuestions => Questions.Where(q => q.Open).ToList();
-    /// <summary>The cards not yet made that score under 3, so can't be made yet.</summary>
     public IReadOnlyList<PlanCard> NotReady => Cards.Where(c => !c.Made && !c.Ready).ToList();
-    /// <summary>What names this plan in another's <c>parent</c>: its file name without .md.</summary>
     public string Slug => string.IsNullOrEmpty(File) ? "" : Path.GetFileNameWithoutExtension(File);
 
-    /// <summary>The card a Blocked by entry names in this plan: by id, else by heading (case aside); null when it names
-    /// none here. <see cref="PlanScope.Resolve"/> looks in the plans beside it too.</summary>
     public PlanCard? Find(string reference) => new PlanScope([this]).Resolve(this, reference).Card;
 
-    /// <summary>Blocked by entries that name no card in this plan and aren't shaped like a card id (which may be a
-    /// card on a board): a typo, or a card in a plan beside this one, which <see cref="PlanScope"/> finds.</summary>
     public IReadOnlyList<string> UnknownBlockers() =>
         Cards.SelectMany(c => c.BlockedBy).Where(r => Find(r) is null && !IdRx().IsMatch(r)).Distinct().ToList();
 
@@ -182,8 +137,6 @@ public sealed partial record PlanDoc(
         };
     }
 
-    /// <summary>A list property as <see cref="PlanStore.SetList"/> writes it, <c>["a", "b"]</c> (a YAML flow list, which
-    /// Obsidian shows as a list), or plainly separated by commas when written by hand.</summary>
     public static List<string> PropList(string value)
     {
         value = value.Trim();
@@ -203,7 +156,6 @@ public sealed partial record PlanDoc(
 
     public static PlanDoc Load(string file, IFileStore files) => Parse(files.ReadAllText(file), file);
 
-    /// <summary>First line after the closing <c>---</c> of the properties, or 0 when there are none.</summary>
     internal static int FrontMatterEnd(List<string> lines)
     {
         if (lines.Count == 0 || lines[0].Trim() != "---") return 0;
@@ -263,15 +215,12 @@ public sealed partial record PlanDoc(
         };
     }
 
-    /// <summary>Each card's Blocked by cut into entries, a heading of this plan kept whole however many commas or "and"s
-    /// it has (WOR-0201: they were cut apart, so no row naming one could be made).</summary>
     static List<PlanCard> OwnBlockers(List<PlanCard> cards)
     {
         var names = new HashSet<string>(cards.SelectMany(c => c.Made ? new[] { c.Title, c.Id } : [c.Title]).Select(PlanScope.Clean), StringComparer.OrdinalIgnoreCase);
         return cards.Select(c => c with { BlockedBy = PlanScope.Split(c.BlockedByText, s => names.Contains(PlanScope.Clean(s))) }).ToList();
     }
 
-    /// <summary>A project's features: a <c>###</c> heading each, else a bullet each.</summary>
     static List<PlanFeature> ReadFeatures(List<string> lines)
     {
         var headed = Subsections(lines);
@@ -283,14 +232,11 @@ public sealed partial record PlanDoc(
     static PlanFeature Feature(string text, string description)
     {
         var (head, rest) = SplitFeature(text);
-        // only a link in the title is the feature's plan; one in its line (a doc it points to) stays in the description
         var link = "";
         if (LinkRx().Match(head) is { Success: true } m) { link = m.Groups[2].Value; head = head.Replace(m.Value, m.Groups[1].Value); }
         return new PlanFeature(head.Trim().Trim('*').Trim(), (rest.Trim() + " " + description).Trim(), link);
     }
 
-    /// <summary>A feature's line cut into its title and the rest at the first colon or spaced dash outside a link:
-    /// (<c>**[Android](android.md)**</c>, <c>the phone</c>); the rest is "" with no cut.</summary>
     internal static (string Head, string After) SplitFeature(string text)
     {
         var masked = LinkRx().Replace(text, m => new string('\u0001', m.Length));
@@ -310,13 +256,11 @@ public sealed partial record PlanDoc(
     [GeneratedRegex(@"\[([^\]]+)\]\(([^)]+)\)")] private static partial Regex LinkRx();
 }
 
-/// <summary>A project's plan files (WOR-0174): <c>design/</c> in its docs folder, beside Stories/.</summary>
 public static class PlanStore
 {
     public static string? FolderFor(ProjectConfig project) =>
         string.IsNullOrWhiteSpace(project.Docs) ? null : Path.Combine(project.Docs, "design");
 
-    /// <summary>Every plan in the folder, by file name; a file that won't read is left out.</summary>
     public static List<PlanDoc> List(string? folder, IFileStore files)
     {
         var plans = new List<PlanDoc>();
@@ -329,10 +273,6 @@ public static class PlanStore
     static readonly object KeptGate = new();
     static (string Folder, string Stamp, List<PlanDoc> Plans)? _kept;
 
-    /// <summary><see cref="List"/> for callers that only read the plans and ask often (WOR-0279: every card agent's prompt read
-    /// and parsed every plan file on the UI thread): the list is made again only when a plan file's name, size or write time
-    /// differs from the last one (one pass over the folder, no file opened), so an edit is never missed. Don't change what
-    /// it returns.</summary>
     public static List<PlanDoc> ListKept(string? folder, IFileStore files)
     {
         if (folder is null || !files.DirectoryExists(folder)) return [];
@@ -354,16 +294,12 @@ public static class PlanStore
 
     public sealed record Node(PlanDoc Plan, List<Node> Children);
 
-    /// <summary>The plans as a tree by <c>parent</c> (a plan's file name or title, case aside). A plan with no
-    /// <c>parent</c> sits under a project plan whose Features link to it (WOR-0179: a feature plan written by hand
-    /// still lands under its project). A plan whose parent names none here, or itself, or a loop, is a root.</summary>
     public static List<Node> Tree(IReadOnlyList<PlanDoc> plans)
     {
         var nodes = plans.Select(p => new Node(p, [])).ToList();
         Node? ParentOf(Node n)
         {
             var p = Direct(n);
-            // follow direct parents upward: arriving back at n (or never ending) is a loop, so n is a root
             var up = p;
             for (var steps = 0; up is not null; up = Direct(up), steps++)
                 if (up == n || steps > nodes.Count) return null;
@@ -378,26 +314,16 @@ public static class PlanStore
         return roots;
     }
 
-    /// <summary>A plan's <c>parent</c> value names this plan: its file name without .md, or its title (case aside).</summary>
     public static bool Names(PlanDoc plan, string parent) =>
         parent.Length > 0 && (plan.Slug.Equals(parent, StringComparison.OrdinalIgnoreCase) || plan.Title.Equals(parent, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>A project plan's feature's own plan (WOR-0179): the plan its link names, else one under the project
-    /// (its <c>parent</c>) with the feature's title; null when it has none yet.</summary>
     public static PlanDoc? FeaturePlan(PlanDoc project, PlanFeature feature, IReadOnlyList<PlanDoc> plans) =>
         (feature.LinkSlug.Length > 0 ? plans.FirstOrDefault(p => p.Slug.Equals(feature.LinkSlug, StringComparison.OrdinalIgnoreCase)) : null)
         ?? plans.FirstOrDefault(p => p != project && Names(project, p.Parent) && p.Title.Equals(feature.Title, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The features of a project plan still without a plan of their own (WOR-0179), so Make features can start a
-    /// planner on them: none found by <see cref="FeaturePlan"/>, and no planner still drafting the file its link names
-    /// (<paramref name="drafting"/>, given that file's name without .md). A link to a file that was never written, with no
-    /// planner at it, counts as no plan: pressing again starts another.</summary>
     public static IReadOnlyList<PlanFeature> FeaturesToPlan(PlanDoc project, IReadOnlyList<PlanDoc> plans, Func<string, bool> drafting) =>
         project.Features.Where(f => FeaturePlan(project, f, plans) is null && !(f.LinkSlug.Length > 0 && drafting(f.LinkSlug))).ToList();
 
-    /// <summary>Link a feature's title to its plan file (WOR-0179): <c>- **Android**: …</c> becomes
-    /// <c>- **[Android](android.md)**: …</c>, a <c>### Android</c> heading <c>### [Android](android.md)</c>, and a link
-    /// already there is replaced. Found by the feature's title; false when the Features part has none.</summary>
     public static bool SetFeatureLink(string file, string title, string link, IFileStore files) =>
         Edit(file, files, lines =>
         {
@@ -412,7 +338,6 @@ public static class PlanStore
                 var m = heading.Success ? heading : bullet;
                 if (!m.Success) continue;
                 var line = m.Groups[2].Value;
-                // the title as the parser reads it; what follows it (the description, its own links) stays as written
                 var (head, _) = PlanDoc.SplitFeature(line);
                 var name = Regex.Replace(head.Trim().Trim('*').Trim(), @"^\[([^\]]+)\]\([^)]*\)$", "$1");
                 if (!name.Equals(title.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
@@ -423,10 +348,7 @@ public static class PlanStore
             return false;
         });
 
-    // ---- writing one part back: each edits its own lines and leaves every other byte alone ----
 
-    /// <summary>Record an answer under a question: an <c>**Answer:**</c> line at the end of its section, or the
-    /// existing one replaced. False when no question has that heading.</summary>
     public static bool Answer(string file, string question, string answer, string by, DateTime when, IFileStore files) =>
         Edit(file, files, lines =>
         {
@@ -443,8 +365,6 @@ public static class PlanStore
             return true;
         });
 
-    /// <summary>Put the made card's id in its heading (<c>### Title</c> becomes <c>### AND-0010: Title</c>), found by
-    /// its current heading text. False when there's no such card.</summary>
     public static bool SetCardId(string file, string heading, string id, IFileStore files) =>
         Edit(file, files, lines =>
         {
@@ -456,9 +376,6 @@ public static class PlanStore
             return true;
         });
 
-    /// <summary>A card renumbered (MER-0007): each card row whose heading is <paramref name="from"/> with the card's
-    /// <paramref name="title"/> (<c>### WOR-0200: Title</c>) takes <paramref name="to"/>. A row with that id and another
-    /// title is the other machine's card and stays. False, with nothing written, when no row changed.</summary>
     public static bool RenumberCard(string file, string from, string to, string title, IFileStore files)
     {
         var row = new Regex($@"^###[ \t]+{Regex.Escape(from)}[ \t]*[:\-–—][ \t]*(?<t>.+?)[ \t]*$", RegexOptions.IgnoreCase);
@@ -477,8 +394,6 @@ public static class PlanStore
         });
     }
 
-    /// <summary>Set a property (status, board, parent, kind, planner), adding the properties block if the file has none;
-    /// a null value takes the property out. False, with nothing written, when the file already says so.</summary>
     public static bool SetProperty(string file, string key, string? value, IFileStore files) =>
         Edit(file, files, lines =>
         {
@@ -502,25 +417,18 @@ public static class PlanStore
             return true;
         });
 
-    /// <summary>The properties the Design page keeps its own state in (WOR-0199), so it travels with the plan in git.</summary>
     public const string UntickedKey = "unticked", UntickedFeaturesKey = "unticked-features", PlannerKey = "planner";
 
     static readonly System.Text.Json.JsonSerializerOptions ListJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>Set a list property as <c>key: ["a", "b"]</c> (read back by <see cref="PlanDoc.PropList"/>); an empty list
-    /// takes the property out. False when the file already says so.</summary>
     public static bool SetList(string file, string key, IEnumerable<string> values, IFileStore files)
     {
         var list = values.Select(v => v.Trim()).Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return SetProperty(file, key, list.Count == 0 ? null : "[" + string.Join(", ", list.Select(v => System.Text.Json.JsonSerializer.Serialize(v, ListJson))) + "]", files);
     }
 
-    /// <summary>The parts a plan has, in the order a file holds them: where <see cref="SetSection"/> puts a missing one.</summary>
     public static readonly IReadOnlyList<string> Parts = ["Goals", "Not doing", "Questions", "Design", "Cards", "Features"];
 
-    /// <summary>Replace the body of a <c>##</c> part (Goals, Not doing, Design: the ones edited as text on the Design
-    /// page, WOR-0175) with <paramref name="text"/>, its heading and every other part left as they were. A part the file
-    /// lacks is added before the first part that follows it in <see cref="Parts"/>, else at the end.</summary>
     public static bool SetSection(string file, string part, string text, IFileStore files) =>
         Edit(file, files, lines =>
         {
@@ -537,7 +445,6 @@ public static class PlanStore
             if (body.Any(l => l.Length > 0)) block.AddRange(body);
             if (heading >= 0)
             {
-                // the body, then one blank line before the next part (none at the end of the file)
                 var next = end < lines.Count ? new List<string> { "" } : [];
                 if (end == lines.Count && lines.Count > 0 && lines[^1].Length == 0) next.Add("");
                 lines.RemoveRange(heading + 1, end - heading - 1);
@@ -551,7 +458,6 @@ public static class PlanStore
             var insert = new List<string> { $"## {part}" };
             insert.AddRange(block);
             if (at < lines.Count) { insert.Add(""); lines.InsertRange(at, insert); return true; }
-            // at the end: after one blank line, keeping a final newline if the file had one
             var finalNewline = lines.Count > 0 && lines[^1].Length == 0;
             if (finalNewline) lines.RemoveAt(lines.Count - 1);
             while (lines.Count > 0 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
@@ -561,35 +467,18 @@ public static class PlanStore
             return true;
         });
 
-    /// <summary>What <see cref="MakeCards"/> did, or why it did nothing: <see cref="Problem"/> says what stopped it
-    /// (nothing made then), <see cref="NeedsConfirm"/> that open questions want a second press.</summary>
     public sealed record MadeCards(string Board, IReadOnlyList<(string Id, string Title)> Made, string Problem, bool NeedsConfirm,
         IReadOnlyList<string> OpenQuestions, bool CreatedBoard)
     {
         public bool Ok => Problem.Length == 0 && !NeedsConfirm;
-        /// <summary>The rows that can't be made and why (WOR-0201): nothing is made while there are any, unless asked to
-        /// make just the rest.</summary>
         public IReadOnlyList<PlanMaking.CantMake> Cant { get; init; } = [];
-        /// <summary>How many of the rows asked for can be made.</summary>
         public int CanMake { get; init; }
-        /// <summary>Each card made, with its plan file and board (Make all makes on several).</summary>
         public IReadOnlyList<MadeCard> Detail { get; init; } = [];
         public IReadOnlyList<string> CreatedBoards { get; init; } = [];
     }
 
     public sealed record MadeCard(string Id, string Title, string PlanFile, string Board);
 
-    /// <summary>Make a plan's cards on its story board (WOR-0177, docs/FEATURE-PLANNING.md "From plan to board"). The board is
-    /// the plan's <c>board:</c>, or one named for the plan, made with the project's columns and a prefix from the plan's name
-    /// (AND for Android) when there is none. The rows with no id (all of them, or those whose heading is in
-    /// <paramref name="only"/>) are made in Blocked by order, each reference turned into the new id, each id written into
-    /// the plan's heading as soon as its card exists, and the plan set to agreed. All or nothing before anything is made:
-    /// a row under 3/3 (its missing parts named), an unknown or circular Blocked by, a repeated heading, or open questions
-    /// without <paramref name="confirmOpen"/> make nothing. Run again it makes only the rows still without an id; it never
-    /// deletes a card.</summary>
-    /// <remarks>WOR-0201: a Blocked by entry may name a card in a plan beside this one under the same project
-    /// (<see cref="PlanScope"/>): one made counts by its id, one not made yet stops the row. Every row that can't be made
-    /// is named with why (<see cref="MadeCards.Cant"/>); <paramref name="skipBlocked"/> makes the rest.</remarks>
     public static MadeCards MakeCards(string file, string boardsFolder, IFileStore files, IEnumerable<string>? only = null, bool confirmOpen = false, bool skipBlocked = false)
     {
         var plan = PlanDoc.Load(file, files);
@@ -607,22 +496,14 @@ public static class PlanStore
         return PlanMaking.Make(scope, rows.Select(c => new PlanMaking.Row(plan, c)).ToList(), boardsFolder, confirmOpen, skipBlocked, "", files);
     }
 
-    /// <summary>The rows Make all makes for a project plan (WOR-0201): every card with no id, ticked (not in its plan's
-    /// <c>unticked</c>), in the project plan and in each of its features' plans that isn't dropped.</summary>
     public static List<PlanMaking.Row> AllRows(PlanDoc project, IReadOnlyList<PlanDoc> plans) =>
         FeaturePlans(project, plans).Prepend(project).Where(p => p.Status != "dropped")
             .SelectMany(p => p.Cards.Where(c => !c.Made && !p.Unticked.Contains(c.Title, StringComparer.OrdinalIgnoreCase)).Select(c => new PlanMaking.Row(p, c)))
             .ToList();
 
-    /// <summary>A project plan's features' plans, in the order its Features list them, each once.</summary>
     public static List<PlanDoc> FeaturePlans(PlanDoc project, IReadOnlyList<PlanDoc> plans) =>
         project.Features.Select(f => FeaturePlan(project, f, plans)).OfType<PlanDoc>().Where(p => p != project).Distinct().ToList();
 
-    /// <summary>Make all (WOR-0201): every ticked card with no id in a project plan and its features' plans, each on its own
-    /// plan's story board, in Blocked by order across the plans, so a card waiting on one in another feature is made after
-    /// it and its Blocked by line holds the new id. As <see cref="MakeCards"/>: nothing made while a row can't be made
-    /// (unless <paramref name="skipBlocked"/>) or questions are open in a plan that would get cards (until
-    /// <paramref name="confirmOpen"/>).</summary>
     public static MadeCards MakeAll(string projectFile, string boardsFolder, IFileStore files, bool confirmOpen = false, bool skipBlocked = false)
     {
         var all = List(Path.GetDirectoryName(projectFile), files);
@@ -634,7 +515,6 @@ public static class PlanStore
             FeaturePlans(project, all).Count == 0 ? "None of the features has a plan yet: draft the feature plans first." : "Every ticked card in the project's plans has been made already.", files);
     }
 
-    /// <summary>A board prefix from a plan's name: its first three letters upper-cased (Android is AND); T with none.</summary>
     public static string PrefixFor(string name)
     {
         var letters = new string(name.Where(char.IsAsciiLetter).Take(3).ToArray()).ToUpperInvariant();
@@ -643,8 +523,6 @@ public static class PlanStore
 
     static bool AnswerLine(string l) => Regex.IsMatch(l, @"^\s*(?:[-*+]\s+)?\**\s*Answer(?:ed)?\s*\**\s*:", RegexOptions.IgnoreCase);
 
-    /// <summary>The line range of a <c>###</c> section inside a <c>##</c> one: its heading line and the line after its
-    /// last. A heading matches whole or by its text after a card id; (-1, n) when there's none.</summary>
     static (int Start, int End) Subsection(List<string> lines, string part, string heading)
     {
         var inPart = false;
@@ -670,9 +548,6 @@ public static class PlanStore
         return start >= 0 ? (start, lines.Count) : (-1, lines.Count);
     }
 
-    /// <summary>Raised after every write Darg makes to a plan (file, its text before, its text after), whoever made it:
-    /// the page, the API, Make cards. A planner held to one part (<see cref="PlanHold"/>) takes these as the person's,
-    /// not the planner's, so they stand when its turn ends.</summary>
     public static event Action<string, string, string>? Edited;
 
     static bool Edit(string file, IFileStore files, Func<List<string>, bool> change)

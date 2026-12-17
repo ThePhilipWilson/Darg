@@ -7,35 +7,23 @@ using Darg.Core.Agents.Adapters;
 
 namespace Darg.Core.Agents;
 
-/// <summary>What an agent's session says, parsed from Claude Code's stream-json output.</summary>
 public abstract record AgentEvent;
-/// <param name="ApiKeySource">Where Claude Code's login comes from: "none" means no API key, so the
-/// person's Claude subscription; anything else names the API key's source (and real per-token cost).</param>
 public sealed record SessionStarted(string SessionId, string Model, string Cwd, string ApiKeySource = "none", string PermissionMode = "") : AgentEvent
 {
     public bool OnSubscription => ApiKeySource is "" or "none";
 }
-/// <summary>The session's permission mode changed (asked for by the host, or by the agent itself, as when it leaves plan mode).</summary>
 public sealed record ModeChanged(string Mode) : AgentEvent;
-/// <summary>The session now runs on this model (its full name), after the host asked for a change.</summary>
 public sealed record ModelChanged(string Model) : AgentEvent;
-/// <summary>The session refused something the host asked of it (a model, mode or effort it won't take).</summary>
 public sealed record ControlFailed(string RequestId, string Error) : AgentEvent;
 
-/// <summary>One of the choices for a session setting: what Claude Code takes, and what the person reads.</summary>
 public sealed record AgentChoice(string Value, string Label)
 {
     public override string ToString() => Label;
 }
 
-/// <summary>What can be changed in a running session (and given at the start of one): model, effort and
-/// permission mode. "default" leaves it to the person's own Claude settings. Bypass permissions is left out:
-/// a session refuses it unless it was launched with --dangerously-skip-permissions.</summary>
 public static class AgentChoices
 {
     public const string Default = "default";
-    /// <summary>The mode a new agent starts in, whatever the person's settings say: Auto, so it gets on with the
-    /// work and only asks about what Claude Code's classifier holds back. Picking another mode overrides it.</summary>
     public const string NewAgentMode = "auto";
 
     public static readonly IReadOnlyList<AgentChoice> Models =
@@ -53,15 +41,10 @@ public static class AgentChoices
         new("dontAsk", "Don't ask (deny unallowed)"),
     ];
 
-    /// <summary>The model list with the default named, e.g. "Model: default (Opus 5.5)"; just "Model: default"
-    /// when it isn't known.</summary>
     public static IReadOnlyList<AgentChoice> ModelsWithDefault(string? defaultModel) =>
         string.IsNullOrWhiteSpace(defaultModel) ? Models
             : [new(Default, $"Model: default ({ModelName(defaultModel)})"), .. Models.Skip(1)];
 
-    /// <summary><see cref="DefaultModelKept"/> without ever reading the disk here (WOR-0342: a folder's first ask, on the UI
-    /// thread, held it 20 s with the drive saturated): false when the folder has no kept answer yet, so the caller reads it
-    /// on the pool. A kept answer is read again on the pool, as DefaultModelKept does.</summary>
     public static bool TryDefaultModelKept(string? cwd, IEnvironment environment, out string? model)
     {
         var env = environment.Variable("ANTHROPIC_MODEL") + "|" + environment.Variable("CLAUDE_CONFIG_DIR");
@@ -70,10 +53,6 @@ public static class AgentChoices
         return false;
     }
 
-    /// <summary><see cref="DefaultModel"/> as last read for the folder, read again on the pool each time it's asked (WOR-0318:
-    /// a new agent's constructor read up to three settings files on the UI thread, 100 ms each on a busy drive, ten at once
-    /// when a flow's stages started together). Only a folder's first ask reads there and then. For a label: a change to the
-    /// settings shows from the next agent on.</summary>
     public static string? DefaultModelKept(string? cwd, IEnvironment environment)
     {
         var key = cwd ?? "";
@@ -96,10 +75,6 @@ public static class AgentChoices
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Env, string? Model)> Kept = new();
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Rereading = new();
 
-    /// <summary>The model a session started in <paramref name="cwd"/> with no --model gets, as Claude Code
-    /// picks it: ANTHROPIC_MODEL, else "model" in the project's .claude/settings.local.json, its
-    /// .claude/settings.json, then the person's own settings.json. Null when none says (the account's default,
-    /// which only a running session reports).</summary>
     public static string? DefaultModel(string? cwd, IEnvironment env, string? home = null)
     {
         if (env.Variable("ANTHROPIC_MODEL") is { Length: > 0 } model) return model;
@@ -123,8 +98,6 @@ public static class AgentChoices
         return null;
     }
 
-    /// <summary>A model id or alias as a person says it: "claude-opus-5-5" is "Opus 5.5", "opus[1m]" is
-    /// "Opus (1M)", "claude-haiku-4-5-20251001" is "Haiku 4.5". Anything else is shown as given.</summary>
     public static string ModelName(string model)
     {
         var s = model.Trim();
@@ -137,7 +110,7 @@ public static class AgentChoices
         if (s.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)) s = s["claude-".Length..];
         var parts = s.Split('-', StringSplitOptions.RemoveEmptyEntries).ToList();
         if (parts.Count == 0) return model;
-        if (parts.Count > 1 && parts[^1].Length == 8 && parts[^1].All(char.IsDigit)) parts.RemoveAt(parts.Count - 1); // a date stamp
+        if (parts.Count > 1 && parts[^1].Length == 8 && parts[^1].All(char.IsDigit)) parts.RemoveAt(parts.Count - 1);
         if (!parts[0].All(char.IsLetter)) return model;
         var name = char.ToUpperInvariant(parts[0][0]) + parts[0][1..].ToLowerInvariant();
         var version = parts.Skip(1).ToList();
@@ -145,7 +118,6 @@ public static class AgentChoices
         return name + (version.Count > 0 ? " " + string.Join('.', version) : "") + suffix;
     }
 
-    /// <summary>The flags that start (or resume) a session with these choices; a default adds nothing.</summary>
     public static IEnumerable<string> LaunchArgs(string? model, string? effort, string? mode)
     {
         if (model is { Length: > 0 } and not Default) { yield return "--model"; yield return model; }
@@ -153,58 +125,33 @@ public static class AgentChoices
         if (mode is { Length: > 0 } and not Default) { yield return "--permission-mode"; yield return mode; }
     }
 
-    /// <summary>The choice for a value: a known one, else a made-up entry so a value set elsewhere still shows.</summary>
     public static AgentChoice Find(IReadOnlyList<AgentChoice> list, string? value) =>
         list.FirstOrDefault(c => string.Equals(c.Value, value, StringComparison.OrdinalIgnoreCase))
         ?? (string.IsNullOrEmpty(value) || value == "manual" ? list[0] : new AgentChoice(value, value));
 }
-/// <param name="MessageId">The API message it belongs to (the stream's message id), so the text streamed for it is replaced
-/// by this, the whole of it; null when the line didn't say.</param>
 public sealed record AssistantText(string Text, string? MessageId = null) : AgentEvent;
-/// <summary>Text the agent is writing, as Claude Code streams it with --include-partial-messages (WOR-0234): the next
-/// piece of content block <paramref name="Index"/> of message <paramref name="MessageId"/>. The whole message follows as an
-/// <see cref="AssistantText"/>, which replaces what was streamed. Only the session's own replies: a subagent's are left out.</summary>
 public sealed record AssistantDelta(string MessageId, int Index, string Text) : AgentEvent;
 public sealed record ToolCall(string Id, string Name, JsonObject Input) : AgentEvent;
-/// <param name="Images">Images the tool returned in its result (an MCP tool's image content), as file bytes.</param>
 public sealed record ToolResult(string ToolUseId, string Text, bool IsError, IReadOnlyList<byte[]>? Images = null) : AgentEvent;
-/// <summary>The session needs the host's say before a tool runs. AskUserQuestion arrives this way too
-/// (RequiresUser is true): it is answered by allowing it with the answers added to its input.</summary>
 public sealed record PermissionAsked(string RequestId, string ToolName, JsonObject Input, bool RequiresUser) : AgentEvent;
 public sealed record TurnFinished(bool IsError, string Text, double? CostUsd) : AgentEvent
 {
-    /// <summary>The process's token totals per model as the turn ended (its result line's modelUsage, counted from the
-    /// process's start, WOR-0249).</summary>
     public IReadOnlyList<ModelTokens> Totals { get; init; } = [];
-    /// <summary>What this turn alone used, per model: set by <see cref="AgentSession"/> from <see cref="Totals"/>.</summary>
     public IReadOnlyList<ModelTokens> Used { get; init; } = [];
-    /// <summary>Not the end of a turn (WOR-0259): Claude Code's account of a task notification it took without calling the
-    /// model (<c>num_turns</c> 0, <c>origin.kind</c> task-notification). A session resumed with a background task left over
-    /// from the process before reports that task stopped this way, before it reads the message it was resumed with
-    /// (measured on 2.1.326, 2026-12-01), so taken as the turn's end it ended a carried-on card agent's turn as it began.</summary>
     public bool NoTurn { get; init; }
 }
 public sealed record SessionExited(int ExitCode, string Stderr) : AgentEvent;
-/// <summary>The session's background tasks still running (WOR-0255): a Bash run in the background, a Monitor, a
-/// background agent. Claude Code sends the whole list (a <c>background_tasks_changed</c> line) whenever one starts or ends,
-/// empty once the last has ended, and when one ends in an idle session it starts a turn by itself to take its result, so
-/// the session is waiting on them, not finished (measured on 2.1.326, 2026-11-30).</summary>
 public sealed record BackgroundTasks(IReadOnlyList<string> Running) : AgentEvent;
-/// <summary>Claude Code's word on the usage limit (a rate_limit_event). Rejected: out of usage until ResetsAt
-/// (the turn then fails); otherwise allowed, perhaps with a warning that it's close. Windows: how much of
-/// each window (five_hour, seven_day) is used, when the CLI says (its unifiedWindows); empty when it doesn't.</summary>
 public sealed record UsageLimited(string Status, DateTimeOffset? ResetsAt, string? Kind) : AgentEvent
 {
     public bool Rejected => Status == "rejected";
     public IReadOnlyList<UsageWindow> Windows { get; init; } = [];
 }
 
-/// <summary>Turns one line of stream-json into events (none for lines the host doesn't show).</summary>
 public static class StreamParser
 {
     public static IEnumerable<AgentEvent> Parse(string line) => Read(line) is { } m ? Parse(m) : [];
 
-    /// <summary>One line of stream-json as an object; null for anything else.</summary>
     public static JsonObject? Read(string line)
     {
         try { return JsonNode.Parse(line) as JsonObject; }
@@ -220,7 +167,6 @@ public static class StreamParser
                     (string?)m["apiKeySource"] ?? "none", (string?)m["permissionMode"] ?? "");
                 break;
             case "system" when Str(m["subtype"]) == "background_tasks_changed":
-                // each task's description, else its id: what it waits on, in words
                 yield return new BackgroundTasks((m["tasks"] as JsonArray ?? []).OfType<JsonObject>()
                     .Select(t => Str(t["description"]) is { Length: > 0 } said ? said : Str(t["task_id"]) ?? "a task").ToList());
                 break;
@@ -267,7 +213,6 @@ public static class StreamParser
                         windows.Add(new UsageWindow(kind, used, Epoch(win["resetsAt"]), Str(win["status"]) ?? ""));
                 yield return new UsageLimited(Str(info["status"]) ?? "", Epoch(info["resetsAt"]), Str(info["rateLimitType"])) { Windows = windows };
                 break;
-            // WOR-0234: a reply as it is written; the whole message comes as an assistant line once it's done
             case "stream_event" when Str(m["parent_tool_use_id"]) is null
                                      && m["event"] is JsonObject ev && Str(ev["type"]) == "content_block_delta"
                                      && ev["delta"] is JsonObject delta && Str(delta["type"]) == "text_delta"
@@ -275,26 +220,21 @@ public static class StreamParser
                 yield return new AssistantDelta(Str(m["api_message_id"]) ?? "", Number(ev["index"]) is { } at ? (int)at : 0, piece);
                 break;
             case "result":
-                // a turn that failed before it began (a resume refused, AGE-0002) has no result text: its reasons are in errors
                 var text = Str(m["result"]) is { Length: > 0 } said ? said
                     : string.Join(" ", (m["errors"] as JsonArray ?? []).Select(Str).OfType<string>());
                 yield return new TurnFinished((bool?)m["is_error"] ?? false, text, (double?)m["total_cost_usd"])
                 {
                     Totals = ModelTokens.FromModelUsage(m["modelUsage"]),
-                    // WOR-0259: no model turn, for a task notification (a resumed session's background task reported stopped)
                     NoTurn = IsNoTurn(m),
                 };
                 break;
         }
     }
 
-    /// <summary>A result line that ends no turn (WOR-0259, <see cref="TurnFinished.NoTurn"/>): a task notification taken
-    /// without calling the model.</summary>
     public static bool IsNoTurn(JsonObject m) =>
         !((bool?)m["is_error"] ?? false) && Number(m["num_turns"]) == 0
         && m["origin"] is JsonObject origin && Str(origin["kind"]) == "task-notification";
 
-    // tolerant reads for the rate_limit_event, whose fields have changed shape between CLI versions
     static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     static double? Number(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
     static DateTimeOffset? Epoch(JsonNode? n)
@@ -320,46 +260,25 @@ public static class StreamParser
     };
 }
 
-/// <summary>One agent: a real Claude Code session run headless, spoken to over stream-json. The host
-/// answers every permission prompt (--permission-prompt-tool stdio), which is also what makes
-/// AskUserQuestion available. The person's own hooks, skills, plugins and settings load as usual.</summary>
 public sealed class AgentSession : IAsyncDisposable
 {
-    // its process: replaced only when one dies before it starts (WOR-0416, see Relaunch), under _writeLock
     IAgentProcess _proc;
     readonly IAgentLauncher _launcher;
     readonly AgentLaunch _launch;
-    // WOR-0416: every line written while its process has said nothing, so one Windows couldn't start can be started
-    // again and sent them all; null once it has written a line (from then a death is the session's, and is said)
     List<string>? _replay = [];
     readonly Lock _replayLock = new();
-    // held while a line is written and while a new process replaces a dead one, so the replay goes before what follows
     readonly Lock _writeLock = new();
-    // held while a process is started again and while closing is set, so no process is started after DisposeAsync
     readonly Lock _launchLock = new();
     bool _closing;
     int _relaunches;
     volatile bool _relaunching;
-    // what the session's process starts, watched so the heavy things it leaves running end with the session (WOR-0170)
     IDisposable? _group;
 
-    // Git Bash's pipeline programs that LeftBehind names. Declared before it: static fields are set in the order
-    // written, and nullable analysis reads the lambda below as touching this field before it is set (CS8602, WOR-0337).
     static readonly HashSet<string> PipelinePrograms = new(StringComparer.OrdinalIgnoreCase)
     {
         "tail.exe", "sleep.exe", "cat.exe", "tee.exe", "grep.exe", "head.exe", "sed.exe", "gawk.exe", "awk.exe",
         "sort.exe", "uniq.exe", "wc.exe", "cut.exe", "tr.exe", "less.exe", "yes.exe",
     };
-    /// <summary>What an agent may leave running that ends with its session (WOR-0170), by exe name: copies of Darg (and
-    /// its test host) and the Android emulator (its qemu, headless or not), with whatever those started. One night agents
-    /// left an emulator and debug copies running after they were done; they lived on until Darg closed, and with the
-    /// emulator leaking, Windows ran out of memory and the PC bluescreened. Not everything an agent started: a daemon
-    /// its tools start for every session to share (claude-draw, Forge) must outlive it. A test that needs another name wraps its launcher (`IAgentProcess.WatchLeftovers` takes the predicate).
-    ///
-    /// Also the pipeline programs of Git Bash (WOR-0312): a stage of an agent's Bash command has no live parent (see
-    /// <see cref="ChildProcesses.Leftovers"/>), so Claude Code ending the command misses it, and one that never ends by
-    /// itself lives on: a Monitor's `tail -f log | grep` ran 15 hours after its agent. Still running once the session
-    /// has ended, none of these is anyone's daemon. Not bash or sh, which may be what a daemon was started under.</summary>
     public static bool IsLeftBehind(string name) =>
         name.Equals("Darg.Desktop.exe", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Darg.Desktop.Tests.exe", StringComparison.OrdinalIgnoreCase) ||
@@ -368,13 +287,8 @@ public sealed class AgentSession : IAsyncDisposable
         PipelinePrograms.Contains(name);
 
     readonly StringBuilder _stderr = new();
-    readonly TokenTally _tally = new(); // the process's token totals, so each turn's own use is known (WOR-0249)
-    // what's sent goes through a queue written on a thread of its own: a write to stdin blocks until the child reads,
-    // and claude reads nothing until it has started up, so a card's prompt (more than the pipe holds) written
-    // straight from the UI thread froze the window until then (WOR-0076)
-    // (a blocking queue, so the writer thread waits on it alone and never on a pool work item to wake it, WOR-0331)
+    readonly TokenTally _tally = new();
     readonly System.Collections.Concurrent.BlockingCollection<string> _outbox = new();
-    /// <summary>Done once the writer thread has written all it was given (or the child went).</summary>
     readonly TaskCompletionSource _written = new(TaskCreationOptions.RunContinuationsAsynchronously);
     Task _writer => _written.Task;
     int _nextId;
@@ -382,8 +296,6 @@ public sealed class AgentSession : IAsyncDisposable
     Action<AgentEvent>? _event;
     SessionExited? _couldntStart;
     readonly Lock _eventLock = new();
-    /// <summary>What the session says, on the thread that read it. A handler added after the process failed to start (it is
-    /// started off the caller's thread, WOR-0307, so that can come first) is told at once.</summary>
     public event Action<AgentEvent>? Event
     {
         add { SessionExited? failed; lock (_eventLock) { _event += value; failed = _couldntStart; } if (failed is not null) value?.Invoke(failed); }
@@ -401,21 +313,14 @@ public sealed class AgentSession : IAsyncDisposable
     }
     public string Cwd { get; }
     public string? SessionId { get; private set; }
-    /// <summary>Its process is running, or still being started (WOR-0307); false once it has ended or couldn't start.</summary>
     public bool Running => !_starting.IsCompleted || _starting.Result && (_relaunching || !_proc.HasExited);
-    /// <summary>The session's clock (WOR-0206): each step of its start and turns goes to agents.log; null: not timed.</summary>
     public AgentTimings? Timings { get; private set; }
-    /// <summary>When its process was started.</summary>
     public DateTime StartedAt { get; private set; } = DateTime.UtcNow;
 
     AgentSession(IAgentLauncher launcher, AgentLaunch launch) { _launcher = launcher; _launch = launch; _proc = launcher.Create(launch); Cwd = launch.WorkingDirectory ?? ""; }
 
-    /// <summary>The token totals a resumed process carries on from (WOR-0249, <see cref="SessionCarry.CarriedTokens"/>), so
-    /// its turns are told from them rather than from nothing. Call before the first message is sent.</summary>
     public void CarryTokens(IEnumerable<ModelTokens> totals) => _tally.CarryOn(totals);
 
-    /// <summary>A spare session taken by an agent (WOR-0235): from here its lines go on the agent's clock, which has its
-    /// model pick, so its first turn reads as one with no start-up. The spare's own clock says who took it.</summary>
     public void Retime(AgentTimings timings)
     {
         var was = Timings;
@@ -424,17 +329,12 @@ public sealed class AgentSession : IAsyncDisposable
         timings.Note($"took spare session {was?.AgentId ?? "?"} (started {(DateTime.UtcNow - StartedAt).TotalSeconds:0.0} s ago)");
     }
 
-    /// <param name="apiUrl">The Darg API's address with the token (<see cref="ArtifactServer.ApiUrl"/>), set as DARG_API
-    /// so an agent calls a command with no token to find (WOR-0138).</param>
-    /// <param name="timings">The agent's clock, started when it was made (so its model pick counts); null: not timed.</param>
-    /// <param name="launcher">What starts claude (WOR-0492); null: the real one.</param>
     public static AgentSession Start(string cwd, string? model = null, IEnumerable<string>? extraArgs = null, string? apiUrl = null, AgentTimings? timings = null, IAgentLauncher? launcher = null)
     {
         launcher ??= AgentLaunchers.Real;
         var claude = launcher.FindClaude() ?? throw new FileNotFoundException("Couldn't find claude. Set CLAUDE_PATH or put it on PATH.");
         var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                                       "--include-partial-messages", "--permission-prompt-tool", "stdio" };
-        // WOR-0313: PowerShell in place of Bash on Windows, so no bash, grep, head or tail is started
         args.AddRange(AgentShell.Args);
         if (model is not null) { args.Add("--model"); args.Add(model); }
         args.AddRange(extraArgs ?? []);
@@ -444,15 +344,10 @@ public sealed class AgentSession : IAsyncDisposable
         return Run(new AgentLaunch(claude, cwd, args, env, OnSharedConsole: true, NoBuildNodeReuse: true), timings, launcher);
     }
 
-    /// <summary>Run a session on a process that speaks stream-json (claude, as <see cref="Start"/> sets it up, or a
-    /// stand-in).</summary>
     public static AgentSession Run(AgentLaunch launch, AgentTimings? timings = null, IAgentLauncher? launcher = null)
     {
         var s = new AgentSession(launcher ?? AgentLaunchers.Real, launch) { Timings = timings };
         var proc = s._proc;
-        // WOR-0307: the process is started on a pool thread. Process.Start took 40 to 130 ms on the UI thread (more on a busy
-        // machine), the largest part of what Work on held the window; what is sent meanwhile waits in the outbox, which the
-        // writer only reads once the process is there
         s._starting = Task.Run(() =>
         {
             var spawn = Stopwatch.StartNew();
@@ -460,7 +355,6 @@ public sealed class AgentSession : IAsyncDisposable
             try { proc.Start(); }
             catch (AgentStartException e)
             {
-                // said as an exit, which the agent shows, as Begin showed the exception when this ran on its thread
                 s.CouldntStart($"Couldn't start Claude: {e.Message}");
                 return false;
             }
@@ -473,22 +367,17 @@ public sealed class AgentSession : IAsyncDisposable
         s.SendRaw(new JsonObject { ["type"] = "control_request", ["request_id"] = "init", ["request"] = new JsonObject { ["subtype"] = "initialize" } });
         return s;
     }
-    /// <summary>Its process being started (WOR-0307): true once it runs, false when it couldn't be started.</summary>
     Task<bool> _starting = Task.FromResult(false);
-    /// <summary>For the tests: its start, and the thread that started the process (never the caller's).</summary>
     internal Task<bool> Starting => _starting;
     internal int StartedOnThread { get; private set; }
 
-    /// <summary>A started process's group and stdout and stderr readers.</summary>
     void Attach(IAgentProcess proc)
     {
         _group = proc.WatchLeftovers(IsLeftBehind);
-        // WOR-0331: its pipes are read and written on threads of their own, never the pool's (see Pipes)
         var errors = Pipes.ReadLines(proc.Error, l => { lock (_stderr) _stderr.AppendLine(l); }, "agent err");
         Pipes.Start("agent out", () => ReadLoop(proc, errors));
     }
 
-    /// <summary>Its stdout, line by line, on a thread of its own (WOR-0331).</summary>
     void ReadLoop(IAgentProcess proc, Task errors)
     {
         string? line;
@@ -497,41 +386,31 @@ public sealed class AgentSession : IAsyncDisposable
         {
             if (!said) { said = true; lock (_replayLock) _replay = null; }
             try { ReadLine(line); }
-            catch (Exception e) { Pipes.Fail("agent out", e); } // a handler's throw: reading goes on, as the pipe must
+            catch (Exception e) { Pipes.Fail("agent out", e); }
         }
         proc.WaitForExit();
-        // its stderr's last lines are on their way from a thread of their own: they are part of what the exit says. Bounded, since a
-        // program it started can hold the pipe open after it has gone
         try { errors.Wait(TimeSpan.FromSeconds(1)); } catch (AggregateException) { }
         string err; lock (_stderr) err = _stderr.ToString();
-        // WOR-0416: a claude Windows couldn't start (0xC0000142 short of memory: a code outside 0 to 255, nothing said)
-        // never read the conversation, so it isn't a refused resume nor the session's end: start it again
         if (!said && StartFailure.Is(proc.ExitCode, null, err) && Relaunch()) return;
         Timings?.Exited(proc.ExitCode);
         Raise(new SessionExited(proc.ExitCode, err));
     }
 
-    /// <summary>How many times a claude that <see cref="StartFailure"/> says never ran is started again (WOR-0416), each
-    /// after the pause <see cref="StartFailure.Pauses"/> gives.</summary>
     static int Relaunches => StartFailure.Pauses.Length;
 
-    /// <summary>WOR-0416: start the same command again, <see cref="StartFailure.Pauses"/> later, in place of a process that
-    /// died before it ran, and send it every line the dead one was sent, before anything sent since. False (the death is
-    /// said as the session's end) when tries are used up, the session is closing or the start fails.</summary>
     bool Relaunch()
     {
         if (_relaunches >= Relaunches) return false;
         _relaunching = true;
         try
         {
-            var dead = _proc; // the session's own, which the one made below replaces
+            var dead = _proc;
             var code = dead.ExitCode;
             Thread.Sleep(StartFailure.Pauses[_relaunches++]);
             Timings?.Note($"claude died before it started ({SyncRound.ExitText(code)}); starting it again");
             var proc = _launcher.Create(_launch);
             lock (_writeLock)
             {
-                // taken before its reader starts, which forgets the lines once it reads one
                 string[] again;
                 lock (_replayLock) again = _replay?.ToArray() ?? [];
                 lock (_launchLock)
@@ -545,7 +424,7 @@ public sealed class AgentSession : IAsyncDisposable
                     _proc = proc;
                 }
                 try { foreach (var l in again) proc.WriteLine(l); }
-                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // died again: its reader says
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
             }
             dead.Dispose();
             return true;
@@ -556,31 +435,28 @@ public sealed class AgentSession : IAsyncDisposable
     void ReadLine(string line)
     {
         if (StreamParser.Read(line) is not { } m) return;
-        Timings?.Saw(m); // stamped here, as it's read, not when the UI thread gets to it
+        Timings?.Saw(m);
         foreach (var parsed in StreamParser.Parse(m))
         {
-            var e = parsed is TurnFinished f ? f with { Used = _tally.Turn(f.Totals) } : parsed; // this turn's own tokens (WOR-0249)
+            var e = parsed is TurnFinished f ? f with { Used = _tally.Turn(f.Totals) } : parsed;
             if (e is SessionStarted st) SessionId = st.SessionId;
             if (e is UsageLimited u) UsageMeter.Shared.Report(u);
             Raise(e);
         }
     }
 
-    /// <summary>Queue a line for the session's stdin; it is written in order, off the caller's thread.</summary>
     void SendRaw(JsonObject msg)
     {
         try { _outbox.Add(msg.ToJsonString()); }
-        catch (InvalidOperationException) { } // closing: nothing more is sent, as the channel's TryWrite refused it
+        catch (InvalidOperationException) { }
     }
 
     static string? ReadOut(IAgentProcess proc)
     {
         try { return proc.Output.ReadLine(); }
-        catch (Exception e) when (e is IOException or ObjectDisposedException) { return null; } // it has gone
+        catch (Exception e) when (e is IOException or ObjectDisposedException) { return null; }
     }
 
-    /// <summary>Its stdin, written in order on a thread of its own (WOR-0331): a write to a child that isn't reading
-    /// blocks, which held a pool thread. Waiting for the next line blocks only this thread.</summary>
     void WriteLoop()
     {
         try
@@ -591,15 +467,13 @@ public sealed class AgentSession : IAsyncDisposable
                     bool kept;
                     lock (_replayLock) { _replay?.Add(line); kept = _replay is not null; }
                     try { _proc.WriteLine(line); }
-                    // it has gone. WOR-0416: one that never said a word may be started again and sent this line then
                     catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { if (!kept) break; }
                 }
         }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { } // it has gone
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
         finally { _written.TrySetResult(); }
     }
 
-    /// <summary>A message from the person, as a new turn.</summary>
     public void Send(string text, IEnumerable<string>? imagePaths = null)
     {
         var content = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = text } };
@@ -619,7 +493,6 @@ public sealed class AgentSession : IAsyncDisposable
     public void Deny(string requestId, string message) => Respond(requestId,
         new JsonObject { ["behavior"] = "deny", ["message"] = message });
 
-    /// <summary>Answer an AskUserQuestion: its input with "answers" (question text to chosen label) added.</summary>
     public void Answer(string requestId, JsonObject input, IReadOnlyDictionary<string, string> answers)
     {
         var withAnswers = (JsonObject)input.DeepClone();
@@ -629,27 +502,23 @@ public sealed class AgentSession : IAsyncDisposable
         Allow(requestId, withAnswers);
     }
 
-    /// <summary>Stop the turn in progress (the session stays open for the next message).</summary>
     public void Interrupt() => SendRaw(new JsonObject
     {
         ["type"] = "control_request", ["request_id"] = $"int-{Interlocked.Increment(ref _nextId)}",
         ["request"] = new JsonObject { ["subtype"] = "interrupt" },
     });
 
-    /// <summary>Switch the session's model ("default" for the person's own). Takes effect from the next turn.</summary>
     public void SetModel(string model) => Control(new JsonObject
     {
         ["subtype"] = "set_model", ["model"] = model == AgentChoices.Default ? null : model,
     });
 
-    /// <summary>Switch the session's effort level ("default" for the person's own).</summary>
     public void SetEffort(string effort) => Control(new JsonObject
     {
         ["subtype"] = "apply_flag_settings",
         ["settings"] = new JsonObject { ["effortLevel"] = effort == AgentChoices.Default ? null : effort },
     });
 
-    /// <summary>Switch the session's permission mode (default, acceptEdits, auto, plan, dontAsk).</summary>
     public void SetPermissionMode(string mode) => Control(new JsonObject { ["subtype"] = "set_permission_mode", ["mode"] = mode });
 
     void Control(JsonObject request) => SendRaw(new JsonObject
@@ -674,10 +543,9 @@ public sealed class AgentSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        // what was sent goes first; a child that still hasn't read it after a while is stuck, and is ended
         _outbox.CompleteAdding();
-        lock (_launchLock) _closing = true; // WOR-0416: a process that died before it ran isn't started again now
-        if (!await _starting) { _proc.Dispose(); _outbox.Dispose(); return; } // it never ran (WOR-0307: started off the caller's thread)
+        lock (_launchLock) _closing = true;
+        if (!await _starting) { _proc.Dispose(); _outbox.Dispose(); return; }
         try { await _writer.WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) { _proc.Kill(); }
         try { _proc.CloseInput(); } catch (Exception e) when (e is InvalidOperationException or IOException) { }
@@ -687,8 +555,8 @@ public sealed class AgentSession : IAsyncDisposable
             await _proc.WaitForExitAsync(cts.Token);
         }
         catch (OperationCanceledException) { _proc.Kill(); }
-        _group?.Dispose(); // the Darg copies and emulators it left running go with it
+        _group?.Dispose();
         _proc.Dispose();
-        _outbox.Dispose(); // the writer has finished, or its next read finds the queue disposed and ends
+        _outbox.Dispose();
     }
 }

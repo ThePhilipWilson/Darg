@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0166: a board card's header (id, quality star, type badge, priority, Run QA, Work on) in a 290px column
-/// with everything showing at once. Each part gets its full width and none overlaps another; what doesn't fit wraps.</summary>
 public class CardHeaderTests
 {
     [AvaloniaFact]
@@ -33,7 +31,6 @@ public class CardHeaderTests
 
             foreach (var (name, control, box) in parts)
             {
-                // DesiredSize carries the margin, Bounds doesn't
                 Assert.True(control.Bounds.Width + control.Margin.Left + control.Margin.Right + 0.5 >= control.DesiredSize.Width,
                     $"{theme.Id}: {name} is squeezed to {control.Bounds.Width:0.#} of the {control.DesiredSize.Width - control.Margin.Left - control.Margin.Right:0.#} it needs");
                 var inner = tile.Bounds.Deflate(tile.BorderThickness);
@@ -51,7 +48,6 @@ public class CardHeaderTests
         }
     }
 
-    /// <summary>The header's parts as drawn, each with its box in the card's coordinates.</summary>
     static IEnumerable<(string Name, Control Control, Rect Box)> Parts(Border tile)
     {
         var all = tile.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToList();

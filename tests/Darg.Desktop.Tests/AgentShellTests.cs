@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0313: on Windows every agent starts with Bash denied and the PowerShell tool on, so it has no reason to
-/// start bash, grep, head or tail, and its briefing says to use the dedicated tools and filter inside PowerShell.</summary>
 public class AgentShellTests
 {
     static List<string> StartArgs(DargApp app) =>

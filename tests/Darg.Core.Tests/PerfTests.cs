@@ -3,10 +3,9 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0161: the UI thread's stack taken while it's held, and the once-a-minute perf line.</summary>
 public sealed class PerfTests
 {
-    static readonly long Tick = Stopwatch.Frequency / 1000; // a millisecond
+    static readonly long Tick = Stopwatch.Frequency / 1000;
 
     [Fact]
     public void A_long_stall_carries_the_stacks_taken_while_it_held()
@@ -16,16 +15,16 @@ public sealed class PerfTests
         var watch = new StallWatch { Clock = new TickClock(() => Interlocked.Read(ref now)), Sampler = () => stacks.Dequeue() };
         watch.Beat();
         now += 500 * Tick;
-        watch.Watch(); // half a second: not yet
+        watch.Watch();
         Assert.Equal(3, stacks.Count);
         now += 600 * Tick;
-        watch.Watch(); // 1.1 s: the first
-        watch.Watch(); // again at once: not until SampleEvery has passed
+        watch.Watch();
+        watch.Watch();
         Assert.Equal(2, stacks.Count);
         now += 2000 * Tick;
-        watch.Watch(); // 3.1 s: the second, the same stack
+        watch.Watch();
         now += 2000 * Tick;
-        watch.Watch(); // 5.1 s: the third
+        watch.Watch();
         var stall = watch.Beat()!;
 
         Assert.Equal(2, stall.Stacks.Count);
@@ -34,7 +33,6 @@ public sealed class PerfTests
         Assert.Contains("      Board.Reload", stall.Detail());
         Assert.Contains("    UI thread at 5.1 s:", stall.Detail());
 
-        // the next stall starts with none, and a short one takes none
         now += 300 * Tick;
         Assert.Empty(watch.Beat()!.Stacks);
     }
@@ -46,7 +44,7 @@ public sealed class PerfTests
         var calls = 0;
         var watch = new StallWatch { Clock = new TickClock(() => now), Sampler = () => { calls++; return "x"; } };
         now += 5000 * Tick;
-        watch.Watch(); // no beat yet: the app is still starting
+        watch.Watch();
         Assert.Equal(0, calls);
         var none = new StallWatch { Clock = new TickClock(() => now) };
         none.Beat();
@@ -92,7 +90,7 @@ public sealed class PerfTests
                 new Reading(t0.AddSeconds(60), TimeSpan.FromSeconds(40), 500L << 20, 180L << 20, 5, TimeSpan.FromMilliseconds(170), 24, 3),
             ]);
             var perf = new PerfLog(watch) { Read = () => readings.Dequeue(), LogFile = Path.Combine(dir, "perf.log") };
-            Assert.Null(perf.Tick()); // the first only learns where it starts
+            Assert.Null(perf.Tick());
 
             using (watch.Section("Board.Reload")) { now += 40 * Tick; using (watch.Section("Agents.RefreshCards")) now += 30 * Tick; }
             using (watch.Section("Board.Reload")) now += 20 * Tick;
@@ -104,11 +102,11 @@ public sealed class PerfTests
             Assert.Contains("500 MB working set, 180 MB GC heap, 3 gen2", line);
             Assert.Contains("GC paused 120 ms", line);
             Assert.Contains("pool 24 threads, 3 queued", line);
-            Assert.Contains("Board.Reload 90 ms (x2)", line); // top-level only: the nested section is inside it
+            Assert.Contains("Board.Reload 90 ms (x2)", line);
             Assert.DoesNotContain("RefreshCards", line);
             Assert.Contains("Watch.Board (x3)", line);
             Assert.Equal(line, File.ReadAllText(Path.Combine(dir, "perf.log")).Trim());
-            Assert.Empty(watch.TakeTally()); // taken: the next minute starts from nothing
+            Assert.Empty(watch.TakeTally());
         }
         finally { Directory.Delete(dir, true); }
     }

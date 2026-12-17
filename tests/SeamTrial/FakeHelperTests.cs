@@ -6,8 +6,6 @@ using Xunit;
 
 namespace SeamTrial;
 
-// What a seam looks like with the two test-side helpers: a class that takes TimeProvider and IFileSystem,
-// tested with FakeTimeProvider and MockFileSystem, no disk, no wait.
 public sealed class Stamper(TimeProvider clock, IFileSystem fs)
 {
     public void Touch(string path) => fs.File.WriteAllText(path, clock.GetUtcNow().ToString("O"));
@@ -22,10 +20,10 @@ public class FakeHelperTests
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
         var fs = new MockFileSystem();
         var s = new Stamper(clock, fs);
-        Assert.True(s.Stale(@"C:\x\a.txt", TimeSpan.FromMinutes(5)));      // missing counts as stale
+        Assert.True(s.Stale(@"C:\x\a.txt", TimeSpan.FromMinutes(5)));
         fs.AddFile(@"C:\x\a.txt", new MockFileData("old") { LastWriteTime = clock.GetUtcNow() });
         Assert.False(s.Stale(@"C:\x\a.txt", TimeSpan.FromMinutes(5)));
-        clock.Advance(TimeSpan.FromMinutes(6));                            // six minutes pass at once
+        clock.Advance(TimeSpan.FromMinutes(6));
         Assert.True(s.Stale(@"C:\x\a.txt", TimeSpan.FromMinutes(5)));
     }
 
@@ -49,7 +47,6 @@ public class FakeHelperTests
         await d;
     }
 
-    // The fake can drift from the real thing: the same case against both is the contract test the standards ask for.
     public static IEnumerable<object[]> Systems()
     {
         yield return [new MockFileSystem()];

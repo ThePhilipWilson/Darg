@@ -29,7 +29,6 @@ public class FettleTabTests
         Assert.False(app.Main.ShowNotifications);
     }
 
-    /// <summary>WOR-0163: an entry waiting on my answer carries a "needs you" mark in the Notifications list; one that doesn't, doesn't.</summary>
     [AvaloniaFact]
     public async Task Notifications_waiting_on_a_decision_are_marked()
     {

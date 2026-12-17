@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0289: Favour Sonnet, ticked in Setup, is saved in the project's project.json and holds the pick to Standard
-/// for an agent whose rule names Deep, without closing the project's agents.</summary>
 public class FavourSonnetTests
 {
     [AvaloniaFact]
@@ -33,7 +31,7 @@ public class FavourSonnetTests
         setup.Selected.FavourSonnet = true;
         setup.SaveCommand.Execute(null);
 
-        Assert.Same(agents, app.Agents); // read as each agent starts: nothing closes
+        Assert.Same(agents, app.Agents);
         Assert.True(app.Project.Config.FavourSonnet);
         var file = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(app.Repo, ".darg"))).File!;
         Assert.True(file.FavourSonnet);
@@ -44,19 +42,16 @@ public class FavourSonnetTests
         Assert.Equal("Standard", Assert.Single(app.Agents.Agents).Profile);
     }
 
-    /// <summary>QA round 1: under the starter profiles (Otherwise: default, no flow rule) a flow's working stage ran on
-    /// the person's own settings, which may be Opus; with Favour Sonnet it starts on Standard.</summary>
     [AvaloniaTheory]
     [InlineData(false, "")]
     [InlineData(true, "Standard")]
     public async Task A_flow_stage_under_the_starter_profiles_starts_on_standard_when_the_project_favours_it(bool favour, string expected)
     {
-        // a folder per case: the second case deleting the first's while its processes still let go failed on a loaded machine
         using var app = DargApp.Make($"Flow_stage_starts_on_standard_{(favour ? "favoured" : "not_favoured")}");
         File.WriteAllText(ModelProfiles.FilePath(app.Home), ModelProfiles.Starter);
         var card = app.Card("fix the logo aliasing", "To Do", "The logo's edges are jagged.");
         await app.Start();
-        app.Project.Config.FavourSonnet = favour ? true : null; // read as each agent starts
+        app.Project.Config.FavourSonnet = favour ? true : null;
         var flow = app.Agents.Flows.First();
         Assert.NotEqual("QA", flow.Stages[0].Role, StringComparer.OrdinalIgnoreCase);
 

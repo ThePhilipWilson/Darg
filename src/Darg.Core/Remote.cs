@@ -14,67 +14,44 @@ using System.Text.Json.Serialization;
 
 namespace Darg.Core.Remote;
 
-/// <summary>The real network adapters, named here and nowhere else in Core: the listener for sockets and the host for HTTP.</summary>
 public static class NetworkDefaults
 {
     public static readonly IRemoteListening Listening = TcpRemoteListening.Real;
     public static readonly IHttpHosting Hosting = ListenerHttpHosting.Real;
 }
 
-/// <summary>Phone access to the Darg API (AND-0002): what a paired phone may call, and the pieces of pairing.
-///
-/// How it fits together: <see cref="RemoteServer"/> listens on every network the PC is on (port 47818), over TLS with a
-/// self-signed certificate of the instance's own, so it works the same on the home Wi-Fi and over Tailscale (whose
-/// 100.x address it offers too) with no relay in between. Pairing: Settings (or the phone-pair command) starts a
-/// one-time code that lasts 10 minutes and dies after 5 wrong tries, shown as a QR of <see cref="PairUri"/>: the
-/// addresses, the port, the code and the certificate's SHA-256 fingerprint, which the phone pins, so nobody between can
-/// stand in for the PC. The phone POSTs the code to /pair and gets a token of its own; every later call carries it as
-/// "Authorization: Bearer". Only the token's hash is kept (remote-devices.json in the instance folder), and revoking a
-/// device (Settings, or phone-revoke) refuses its next call. A request without a good token gets a 401.</summary>
 public static class RemoteAccess
 {
     public const int PreferredPort = 47818;
     public static readonly TimeSpan PairingLasts = TimeSpan.FromMinutes(10);
     public const int WrongTries = 5;
 
-    /// <summary>The Darg API commands a phone may call: reading projects, cards, agents, notes, docs and reports, and the things worth doing
-    /// from the sofa (answer a decision, send a card back, message an agent, start work on a card, jot a card down).
-    /// Left out: what drives the PC's own screen (show, where, theme), what runs open-ended work from free text
-    /// (start-agent, run-command, flows' new-flow and run-flow), bulk starts, forgetting agents, leaving-check (it pushes,
-    /// LEA-0007), and the phone-* commands, so a phone can never pair another.</summary>
     public static readonly IReadOnlySet<string> Commands = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "projects", "overview", "agents", "agent", "cards", "card", "flows",
-        "notes", "docs", "doc", "reports", "report", // AND-0008's read-only views
-        "boards", "move-card", // AND-0004's board
-        "fettle-say", "fettle", "fettle-answer", "fettle-chats", // AND-0007's Fettle from the phone
+        "notes", "docs", "doc", "reports", "report",
+        "boards", "move-card",
+        "fettle-say", "fettle", "fettle-answer", "fettle-chats",
         "say", "decide", "send-back", "new-card", "work-on", "close-agents",
-        "plan", // WOR-0176: start a planner from a sentence
-        "needs-you", "answer", // AND-0010's Needs you screen
-        "sync-now", // DAR-0006: sync a project's .darg branch
-        "sync", "sync-keep", // AUT-0008: how the sync stands, and settling a conflict
+        "plan",
+        "needs-you", "answer",
+        "sync-now",
+        "sync", "sync-keep",
     };
 
-    /// <summary>A device token: 32 random bytes, URL-safe base64.</summary>
     public static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    /// <summary>What's kept of a token: its SHA-256, hex.</summary>
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
 
-    const string CodeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I: it may be typed in
+    const string CodeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    /// <summary>A pairing code: 8 characters (40 bits), shown as ABCD-EFGH.</summary>
     public static string NewCode() => new(Enumerable.Range(0, 8).Select(_ => CodeChars[RandomNumberGenerator.GetInt32(CodeChars.Length)]).ToArray());
 
-    /// <summary>A code as typed (any case, with or without the dash or spaces) in the form it's kept.</summary>
     public static string NormalCode(string? code) => new((code ?? "").ToUpperInvariant().Where(char.IsLetterOrDigit).ToArray());
 
-    /// <summary>What the QR holds: darg://pair?v=1&amp;name=&amp;hosts=a,b&amp;port=&amp;code=&amp;fp=.</summary>
     public static string PairUri(string name, IEnumerable<string> hosts, int port, string code, string fingerprint) =>
         $"darg://pair?v=1&name={Uri.EscapeDataString(name)}&hosts={Uri.EscapeDataString(string.Join(',', hosts))}&port={port}&code={code}&fp={fingerprint}";
 
-    /// <summary>The PC's IPv4 addresses a phone could reach: the home network's first (an adapter with a gateway, which
-    /// leaves out WSL's and Hyper-V's virtual ones), then Tailscale's (100.64.0.0/10, which has none).</summary>
     public static IReadOnlyList<string> Hosts()
     {
         var found = new List<IPAddress>();
@@ -97,7 +74,6 @@ public static class RemoteAccess
     public static bool IsTailscale(IPAddress a) { var b = a.GetAddressBytes(); return b.Length == 4 && b[0] == 100 && (b[1] & 0xC0) == 64; }
 }
 
-/// <summary>A paired phone: its name, the hash of its token, when it was paired and last seen.</summary>
 public sealed class RemoteDevice
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -107,8 +83,6 @@ public sealed class RemoteDevice
     [JsonPropertyName("lastSeen")] public DateTime? LastSeen { get; set; }
 }
 
-/// <summary>The paired phones of an instance, in remote-devices.json beside instance.json. Read on every call, so
-/// a revoke (or a hand edit) takes effect on the next request.</summary>
 public sealed class RemoteDevices(string instanceFolder, IFileStore files, TimeProvider? clock = null)
 {
     readonly IFileStore _files = files;
@@ -136,7 +110,6 @@ public sealed class RemoteDevices(string instanceFolder, IFileStore files, TimeP
         _files.WriteAllText(FilePath, JsonSerializer.Serialize(list, Json));
     }
 
-    /// <summary>Pair a device: its record, and the token to hand it (never kept).</summary>
     public (RemoteDevice Device, string Token) Add(string? name, DateTime? now = null)
     {
         var token = RemoteAccess.NewToken();
@@ -150,7 +123,6 @@ public sealed class RemoteDevices(string instanceFolder, IFileStore files, TimeP
         return (device, token);
     }
 
-    /// <summary>Unpair devices by id or name; the ones removed.</summary>
     public IReadOnlyList<RemoteDevice> Revoke(string idOrName)
     {
         lock (Gate)
@@ -162,7 +134,6 @@ public sealed class RemoteDevices(string instanceFolder, IFileStore files, TimeP
         }
     }
 
-    /// <summary>The device a token belongs to, or null; marks it seen (written at most once a minute).</summary>
     public RemoteDevice? Check(string? token, DateTime? now = null)
     {
         if (string.IsNullOrEmpty(token)) return null;
@@ -183,8 +154,6 @@ public sealed class RemoteDevices(string instanceFolder, IFileStore files, TimeP
     }
 }
 
-/// <summary>The one pairing in progress, if any: a code that lasts <see cref="RemoteAccess.PairingLasts"/>, works
-/// once, and is thrown away after <see cref="RemoteAccess.WrongTries"/> wrong tries.</summary>
 public sealed class RemotePairing
 {
     readonly Lock _gate = new();
@@ -199,7 +168,6 @@ public sealed class RemotePairing
 
     public enum Result { Paired, Wrong, NoPairing }
 
-    /// <summary>Raised when a pairing starts, ends (paired, ran out, too many wrong tries) or is cancelled.</summary>
     public event Action? Changed;
 
     public string? Code { get { lock (_gate) return Live(Now) ? _code : null; } }
@@ -221,7 +189,6 @@ public sealed class RemotePairing
         Changed?.Invoke();
     }
 
-    /// <summary>Try a code: Paired uses the pairing up; Wrong counts against it.</summary>
     public Result Redeem(string? code, DateTime? now = null)
     {
         Result r;
@@ -239,8 +206,6 @@ public sealed class RemotePairing
     }
 }
 
-/// <summary>The instance's TLS certificate for phone access: self-signed, made once and kept in remote-cert.pfx in
-/// the instance folder, so a paired phone's pinned fingerprint stays good across restarts.</summary>
 public static class RemoteCert
 {
     public static X509Certificate2 LoadOrCreate(string instanceFolder, IEnvironment env, IFileStore files, TimeProvider? clock = null)
@@ -253,23 +218,17 @@ public static class RemoteCert
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest($"CN=Darg on {env.MachineName}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
-        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false)); // server auth
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false));
         using var made = req.CreateSelfSigned(clock.GetUtcNow().AddDays(-1), clock.GetUtcNow().AddYears(20));
         var pfx = made.Export(X509ContentType.Pfx);
         files.CreateDirectory(instanceFolder);
         files.WriteAllBytes(file, pfx);
-        // loaded back from the PFX: Schannel won't serve with the key CreateSelfSigned leaves in memory
         return X509CertificateLoader.LoadPkcs12(pfx, null);
     }
 
-    /// <summary>The SHA-256 of the certificate, hex, lower case: what the phone pins.</summary>
     public static string Fingerprint(X509Certificate2 cert) => cert.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant();
 }
 
-/// <summary>Phone access to the Darg API (AND-0002; see <see cref="RemoteAccess"/>): a small HTTPS server on every
-/// network the PC is on. GET /hello says it's Darg (no token needed); POST /pair {code, name} trades a pairing code for
-/// a device token; GET /api lists the commands a phone may call and GET or POST /api/&lt;name&gt; runs one, both with
-/// "Authorization: Bearer &lt;token&gt;". Anything else without a good token is a 401. One request per connection.</summary>
 public sealed class RemoteServer : IDisposable
 {
     const int MaxHead = 16 * 1024;
@@ -286,18 +245,13 @@ public sealed class RemoteServer : IDisposable
     readonly CancellationTokenSource _stop = new();
 
     public int Port { get; }
-    /// <summary>Where it listens: 127.0.0.1 only when started loopback-only, else every address.</summary>
     public IPEndPoint LocalEndpoint => _listener.LocalEndpoint;
     public string Fingerprint { get; }
-    /// <summary>The clock it reads (the pairing's too).</summary>
     public TimeProvider Clock => _clock;
     public RemotePairing Pairing { get; }
-    /// <summary>The instance's paired devices (read from the instance folder each time).</summary>
     public RemoteDevices Devices => new(_instance(), _files, _clock);
-    /// <summary>Raised (off the UI thread) when a phone pairs.</summary>
     public event Action<RemoteDevice>? Paired;
 
-    /// <summary>It loads (or makes) the certificate and owns it from here: a listen that fails lets it go again.</summary>
     RemoteServer(DargApi api, Func<string> instance, IEnvironment env, int port, bool loopbackOnly, IRemoteListening listening, IFileStore files, TimeProvider clock)
     {
         _api = api; _instance = instance; _env = env; _files = files; _clock = clock;
@@ -313,12 +267,8 @@ public sealed class RemoteServer : IDisposable
         _ = Task.Run(Loop);
     }
 
-    /// <summary>The address it binds: every one (IPv6 dual-mode, so IPv4 too) for the app, 127.0.0.1 for tests.</summary>
     public static IPAddress BindAddress(bool loopbackOnly) => loopbackOnly ? IPAddress.Loopback : IPAddress.IPv6Any;
 
-    /// <summary>Start listening: on <paramref name="port"/> if it's free (so paired phones find it), else any free one.
-    /// <paramref name="loopbackOnly"/> keeps it off the network (tests: no firewall prompt).
-    /// <paramref name="instance"/> gives the folder the devices are kept in; the certificate is kept in its folder now.</summary>
     public static RemoteServer Start(DargApi api, Func<string> instance, IEnvironment env, IFileStore files, int port = RemoteAccess.PreferredPort, bool loopbackOnly = false,
         IRemoteListening? listening = null, TimeProvider? clock = null)
     {
@@ -328,7 +278,6 @@ public sealed class RemoteServer : IDisposable
         catch (SocketException) when (port != 0) { return new RemoteServer(api, instance, env, 0, loopbackOnly, listening, files, clock); }
     }
 
-    /// <summary>The QR's text for the pairing in progress (null when none).</summary>
     public string? PairUri(string? name = null) =>
         Pairing.Code is { } code ? RemoteAccess.PairUri(name ?? _env.MachineName, RemoteAccess.Hosts(), Port, code, Fingerprint) : null;
 
@@ -345,12 +294,12 @@ public sealed class RemoteServer : IDisposable
 
     async Task Serve(IRemoteConnection client)
     {
-#pragma warning disable IDISP007 // the accepted connection is handed to its request, which is the one that closes it
+#pragma warning disable IDISP007
         using var _ = client;
 #pragma warning restore IDISP007
         CancellationToken stop;
         try { stop = _stop.Token; }
-        catch (ObjectDisposedException) { return; } // the server has gone
+        catch (ObjectDisposedException) { return; }
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(stop);
         cts.CancelAfter(RequestTimeout);
         try
@@ -365,18 +314,12 @@ public sealed class RemoteServer : IDisposable
             await Respond(ssl, status, type, body, cts.Token);
             await CloseGently(ssl, client);
         }
-        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { } // a bad handshake, a timeout or a dropped connection: nothing to answer
+        catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { }
     }
 
     static readonly TimeSpan LingerFor = TimeSpan.FromSeconds(5);
     const int LingerBytes = 4 << 20;
 
-    /// <summary>WOR-0399: closing a socket that still has bytes it hasn't read sends a reset, not a close, and a reset
-    /// reaching the client before it has read the answer throws the answer away (HttpRequestException, "An error occurred
-    /// while sending the request"). A refused request (431, 413, 411) leaves the rest of its head or body unread, and on a
-    /// loaded machine more of it arrives after the answer, so the server says it's done sending (TLS close_notify, then a
-    /// FIN) and reads what is left until the client closes, for at most <see cref="LingerFor"/> and
-    /// <see cref="LingerBytes"/>, before closing.</summary>
     static async Task CloseGently(SslStream ssl, IRemoteConnection connection)
     {
         try { await ssl.ShutdownAsync(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.ObjectDisposedException or System.InvalidOperationException or System.Net.Sockets.SocketException or System.Net.HttpListenerException or System.OperationCanceledException or System.Security.Authentication.AuthenticationException or System.TimeoutException) { }
@@ -395,7 +338,6 @@ public sealed class RemoteServer : IDisposable
     const string Text = "text/plain; charset=utf-8";
     const string JsonType = "application/json";
 
-    /// <summary>A request, already read: (status, content type, body).</summary>
     internal async Task<(int Status, string Type, string Body)> Handle(HttpRequest req)
     {
         var parts = req.Path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
@@ -460,8 +402,6 @@ public sealed class RemoteServer : IDisposable
     }
 }
 
-/// <summary>An HTTP/1.1 request as <see cref="RemoteServer"/> takes it: the request line, headers (names lower case)
-/// and a Content-Length body. Status is set (and the rest empty) when it's refused: too big, or chunked.</summary>
 internal sealed class HttpRequest
 {
     public string Method { get; init; } = "";
@@ -471,7 +411,6 @@ internal sealed class HttpRequest
     public string Body { get; init; } = "";
     public int? Status { get; init; }
 
-    /// <summary>Read one request; null when the stream ends first or the head doesn't parse.</summary>
     public static async Task<HttpRequest?> Read(Stream s, int maxHead, int maxBody, CancellationToken ct)
     {
         var buf = new byte[maxHead];

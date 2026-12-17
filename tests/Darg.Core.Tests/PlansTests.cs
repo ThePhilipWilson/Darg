@@ -4,12 +4,10 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0174: plan files in the project's docs/design folder.</summary>
 public class PlansTests
 {
     readonly MemoryFileStore _files = new();
     readonly string _dir = Path.Combine(Path.GetTempPath(), "darg-mem-plans", "design");
-    /// <summary>The worked Android plan, taken from docs/FEATURE-PLANNING.md itself, so the doc and the parser can't drift.</summary>
     static string WorkedPlan()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
@@ -60,7 +58,7 @@ public class PlansTests
         Assert.Equal(["AND-0002", "AND-0003"], pairing.BlockedBy);
         Assert.Same(remote, p.Find("AND-0002"));
         Assert.Same(remote, p.Find("remote access to the desktop api"));
-        Assert.Empty(p.UnknownBlockers());   // AND-0003 is shaped like a card id, so it may be one on the board
+        Assert.Empty(p.UnknownBlockers());
     }
 
     [Fact]
@@ -113,7 +111,6 @@ public class PlansTests
         Assert.True(PlanStore.Answer(f, Q, "A relay", "Philip", new DateTime(2026, 11, 21), _files));
         var after = _files.ReadAllText(f);
         Assert.Equal("A relay (Philip, 2026-11-21)", PlanDoc.Load(f, _files).Questions[0].Answer);
-        // exactly one line added, in the question's own section
         Assert.Equal(unanswered.Replace("\n\n## Design", "\n\n**Answer:** A relay (Philip, 2026-11-21)\n\n## Design"), after);
 
         Assert.True(PlanStore.Answer(f, Q, "Tailscale", "Philip", new DateTime(2026, 11, 22), _files));
@@ -129,7 +126,6 @@ public class PlansTests
         Assert.True(PlanStore.SetCardId(f, "Pairing in the phone app", "AND-0010", _files));
         Assert.Equal(text.Replace("### Pairing in the phone app", "### AND-0010: Pairing in the phone app"), _files.ReadAllText(f));
         Assert.Equal("AND-0010", PlanDoc.Load(f, _files).Cards[1].Id);
-        // again, by its new heading: the id is replaced, not stacked
         Assert.True(PlanStore.SetCardId(f, "AND-0010: Pairing in the phone app", "AND-0011", _files));
         Assert.Equal("AND-0011", PlanDoc.Load(f, _files).Cards[1].Id);
         Assert.Equal("Pairing in the phone app", PlanDoc.Load(f, _files).Cards[1].Title);
@@ -151,7 +147,6 @@ public class PlansTests
     [Fact]
     public void Writing_a_part_replaces_only_its_body_and_adds_a_missing_one_in_its_place()
     {
-        // WOR-0175: Goals, Not doing and Design are edited as text on the Design page
         var text = WorkedPlan();
         var f = Save(text);
         Assert.True(PlanStore.SetSection(f, "Goals", "- Answer agents from the sofa.\r\n- Never miss a decision.\n\n", _files));
@@ -160,12 +155,10 @@ public class PlansTests
         Assert.Equal(["Answer agents from the sofa.", "Never miss a decision."], PlanDoc.Load(f, _files).Goals);
         Assert.Equal(PlanDoc.Parse(text).Cards.Count, PlanDoc.Load(f, _files).Cards.Count);
 
-        // the last part, in a CRLF file: the final newline and the line endings stay
         var crlf = Save("# P\r\n\r\n## Goals\r\n- a\r\n\r\n## Design\r\nold\r\n", "crlf.md");
         PlanStore.SetSection(crlf, "Design", "new\nlines", _files);
         Assert.Equal("# P\r\n\r\n## Goals\r\n- a\r\n\r\n## Design\r\nnew\r\nlines\r\n", _files.ReadAllText(crlf));
 
-        // missing: before the part that follows it, or at the end; emptied: the heading stays
         var bare = Save("# P\n\n## Goals\n- a\n\n## Design\nd\n", "bare.md");
         PlanStore.SetSection(bare, "Not doing", "- b", _files);
         Assert.Equal("# P\n\n## Goals\n- a\n\n## Not doing\n- b\n\n## Design\nd\n", _files.ReadAllText(bare));
@@ -192,7 +185,7 @@ public class PlansTests
         var darg = roots.Single(n => n.Plan.Title == "Darg");
         Assert.Equal(["Android"], darg.Children.Select(c => c.Plan.Title));
         Assert.Equal(["Pairing"], darg.Children[0].Children.Select(c => c.Plan.Title));
-        Assert.Equal(["A", "B", "Darg", "Lost"], roots.Select(n => n.Plan.Title).Order());   // a loop shows up as roots, not nowhere
+        Assert.Equal(["A", "B", "Darg", "Lost"], roots.Select(n => n.Plan.Title).Order());
         Assert.Equal(6, Count(roots));
         Assert.Empty(PlanStore.List(Path.Combine(_dir, "missing"), _files));
     }
@@ -314,27 +307,24 @@ public class PlansTests
     [Fact]
     public void Making_cards_builds_the_story_board_in_blocked_by_order_and_writes_the_ids_back()
     {
-        // WOR-0177
         var f = Save(ThreeCards.ReplaceLineEndings("\r\n"));
         var boards = Boards();
         var r = PlanStore.MakeCards(f, boards, _files);
         Assert.True(r.Ok, r.Problem);
         Assert.True(r.CreatedBoard);
         Assert.Equal("Android app", r.Board);
-        // Remote access is made before Pairing, which waits on it, though Pairing comes first in the file
         Assert.Equal(["Remote access", "Pairing in the app", "Notifications"], r.Made.Select(m => m.Title));
         var folder = Path.Combine(boards, "Android app");
         var board = BoardStore.Load(_files, folder);
-        Assert.Equal(["Ideas", "Doing", "Shipped"], board.Columns.Select(c => c.Name));   // the project's columns
+        Assert.Equal(["Ideas", "Doing", "Shipped"], board.Columns.Select(c => c.Name));
         var cards = BoardStore.ReadCards(_files, folder).ToDictionary(c => c.Title);
         Assert.All(cards.Values, c => Assert.StartsWith("AND-", c.Id));
         Assert.Equal([cards["Remote access"].Id], cards["Pairing in the app"].BlockedBy);
         Assert.Empty(cards["Remote access"].BlockedBy);
         Assert.Empty(cards["Notifications"].BlockedBy);
-        Assert.All(cards.Values, c => Assert.True(TicketQuality.Score(c).Green, c.Title)); // label-aware (WOR-0460): plan-made cards carry the plan's label (WOR-0478)
+        Assert.All(cards.Values, c => Assert.True(TicketQuality.Score(c).Green, c.Title));
         Assert.All(cards.Values, c => Assert.Equal(["android-app"], c.Labels));
 
-        // the plan holds the ids, the board and the agreed state; its CRLF endings stay
         var text = _files.ReadAllText(f);
         Assert.Contains($"### {cards["Pairing in the app"].Id}: Pairing in the app", text);
         Assert.Contains("board: Android app", text);
@@ -342,7 +332,6 @@ public class PlansTests
         Assert.DoesNotContain('\n', text.Replace("\r\n", ""));
         Assert.All(PlanDoc.Load(f, _files).Cards, c => Assert.True(c.Made));
 
-        // pressing again makes nothing, and nothing is deleted
         var again = PlanStore.MakeCards(f, boards, _files);
         Assert.False(again.Ok);
         Assert.Empty(again.Made);
@@ -355,9 +344,8 @@ public class PlansTests
         var f = Save(ThreeCards);
         var boards = Boards();
         var folder = Path.Combine(boards, "Android app");
-        Assert.True(PlanStore.MakeCards(f, boards, _files, ["Remote access"]).Ok);   // only the ticked one
+        Assert.True(PlanStore.MakeCards(f, boards, _files, ["Remote access"]).Ok);
         Assert.Equal(["Remote access"], BoardStore.ReadCards(_files, folder).Select(c => c.Title));
-        // Pairing alone is fine now that its blocker is made; the rest is left for later
         var r = PlanStore.MakeCards(f, boards, _files, ["Pairing in the app"]);
         Assert.True(r.Ok, r.Problem);
         var cards = BoardStore.ReadCards(_files, folder).ToDictionary(c => c.Title);
@@ -378,7 +366,7 @@ public class PlansTests
         Assert.Contains("\"Notifications\": it is 2/3", r.Problem);
         Assert.Contains("when it's done", r.Problem);
         Assert.Empty(r.Made);
-        Assert.False(_files.DirectoryExists(Path.Combine(boards, "Android app")));   // not even the board
+        Assert.False(_files.DirectoryExists(Path.Combine(boards, "Android app")));
         Assert.Equal(before, _files.ReadAllText(f));
     }
 
@@ -400,8 +388,6 @@ public class PlansTests
         Assert.Contains("is no card in this plan", PlanStore.MakeCards(typo, Boards("boards3"), _files).Problem);
     }
 
-    /// <summary>WOR-0179: a feature's title is linked to the file named for its plan, however the line is written, and
-    /// the line reads back with the link and the rest unchanged.</summary>
     [Fact]
     public void A_features_title_is_linked_to_its_plan_whatever_shape_its_line_has()
     {
@@ -427,7 +413,6 @@ public class PlansTests
         Assert.Equal(["Android", "Planning", "Themes", "Search"], plan.Features.Select(x => x.Title));
         Assert.Equal(["android", "planning", "themes", "search"], plan.Features.Select(x => x.LinkSlug));
 
-        // features written as ### headings instead
         var headed = Save("# D\n\n## Features\n\n### Voice\nTalk to Fettle.\n\n### **Search**\nFind.\n", "headed.md");
         Assert.True(PlanStore.SetFeatureLink(headed, "Voice", "voice.md", _files));
         Assert.True(PlanStore.SetFeatureLink(headed, "Search", "search.md", _files));
@@ -435,21 +420,17 @@ public class PlansTests
         Assert.Equal([("Voice", "voice"), ("Search", "search")], PlanDoc.Load(headed, _files).Features.Select(x => (x.Title, x.LinkSlug)));
         Assert.Equal("the phone, see [ANDROID.md](../ANDROID.md)", plan.Features[0].Description);
         Assert.Equal("Android: the phone, see [ANDROID.md](../ANDROID.md)", plan.Features[0].Idea);
-        // before it was linked, the doc in its line wasn't taken for its plan
         Assert.Equal("", PlanDoc.Parse("## Features\n- **Android**: see [ANDROID.md](../ANDROID.md)\n").Features[0].Link);
         Assert.Equal("Themes", plan.Features[2].Idea);
     }
 
-    /// <summary>WOR-0179: a feature's plan is the one its link names, else one under the project with its title; the
-    /// tree puts a linked plan with no parent under its project; only features with neither, and no planner drafting
-    /// their linked file, are left to plan.</summary>
     [Fact]
     public void A_feature_finds_its_plan_by_link_or_parent_and_the_rest_are_left_to_plan()
     {
         Save("---\nkind: project\n---\n# Darg\n\n## Features\n- [Android](android.md): the phone\n- Themes: colours\n- [Search](search.md): find\n- [Voice](voice.md): talk\n- Notes\n", "darg.md");
-        Save("---\nkind: feature\n---\n# The phone app\n", "android.md");      // linked, no parent, its own title
-        Save("---\nkind: feature\nparent: Darg\n---\n# Themes\n", "themes-plan.md");   // not linked: under the project with the title
-        Save("---\nkind: feature\nparent: elsewhere\n---\n# Notes\n", "notes.md");    // a Notes plan, but under another project
+        Save("---\nkind: feature\n---\n# The phone app\n", "android.md");
+        Save("---\nkind: feature\nparent: Darg\n---\n# Themes\n", "themes-plan.md");
+        Save("---\nkind: feature\nparent: elsewhere\n---\n# Notes\n", "notes.md");
         var plans = PlanStore.List(_dir, _files);
         var darg = plans.Single(p => p.Slug == "darg");
         Assert.Equal("android", PlanStore.FeaturePlan(darg, darg.Features[0], plans)?.Slug);
@@ -457,7 +438,6 @@ public class PlansTests
         Assert.Null(PlanStore.FeaturePlan(darg, darg.Features[2], plans));
         Assert.Null(PlanStore.FeaturePlan(darg, darg.Features[4], plans));
 
-        // search.md is being drafted; voice.md was linked but never written and nobody is at it
         var todo = PlanStore.FeaturesToPlan(darg, plans, slug => slug == "search");
         Assert.Equal(["Voice", "Notes"], todo.Select(f => f.Title));
 

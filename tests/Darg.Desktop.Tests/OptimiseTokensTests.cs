@@ -7,11 +7,8 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0159: the header's Optimise tokens toggle puts agents one model down (and effort no higher than
-/// medium) while it's on, and back when it's off.</summary>
 public class OptimiseTokensTests
 {
-    /// <summary>A card labelled deep, which the starter profiles put on Deep: opus at high effort.</summary>
     static Card DeepCard(DargApp app)
     {
         var card = app.Card("redesign the board", "To Do", "The board needs a rethink.", labels: ["deep"]);
@@ -50,7 +47,7 @@ public class OptimiseTokensTests
         await app.Start();
         try
         {
-            Toggle(app).IsChecked = true; // as a click does
+            Toggle(app).IsChecked = true;
             await DargApp.Settle();
             Assert.True(app.Main.Usage.OptimiseTokens);
             app.Shot("on");
@@ -79,8 +76,6 @@ public class OptimiseTokensTests
     [AvaloniaFact]
     public async Task A_settings_read_made_before_a_save_cannot_put_the_toggle_back()
     {
-        // WOR-0426: the watcher reads settings.json off the UI thread; under load the API saved again before that read was
-        // applied, and the stale value switched Optimise tokens back on after the API had turned it off.
         using var app = DargApp.Make();
         await app.Start();
         try
@@ -88,7 +83,7 @@ public class OptimiseTokensTests
             const System.Reflection.BindingFlags priv = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var apply = typeof(MainViewModel).GetMethod("ApplySynced", priv)!;
             var saves = typeof(MainViewModel).GetField("_optimiseSaves", priv)!;
-            var before = (int)saves.GetValue(app.Main)!; // a read begins here
+            var before = (int)saves.GetValue(app.Main)!;
             var stale = new AppSettings { OptimiseTokens = true };
             Assert.Contains("on", await app.Api("optimise-tokens", new { on = true }));
             Assert.Contains("off", await app.Api("optimise-tokens", new { on = false }));
@@ -96,7 +91,6 @@ public class OptimiseTokensTests
             await DargApp.Settle();
             Assert.False(Toggle(app).IsChecked);
             Assert.False(TokenSaver.On);
-            // a read begun after the last save is still applied (another machine's change)
             apply.Invoke(app.Main, new object?[] { stale, null, null, false, saves.GetValue(app.Main) });
             await DargApp.Settle();
             Assert.True(Toggle(app).IsChecked);
@@ -118,6 +112,6 @@ public class OptimiseTokensTests
             Assert.True(saved.ModelByHand);
             Assert.False(saved.EffortByHand);
         }
-        finally { AgentStore.Flush(); Directory.Delete(dir, true); } // the save is written in the background: done before its folder goes
+        finally { AgentStore.Flush(); Directory.Delete(dir, true); }
     }
 }

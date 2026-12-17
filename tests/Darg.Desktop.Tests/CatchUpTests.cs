@@ -5,7 +5,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0503: Catch me up shows a short summary on the agent and leaves its transcript as it was.</summary>
 public class CatchUpTests
 {
     [AvaloniaFact]
@@ -18,7 +17,7 @@ public class CatchUpTests
         var before = agent.Items.Select(i => i.GetType().Name + (i as NoteItem)?.Text + (i as TextItem)?.Text).ToList();
         Assert.False(agent.HasCatchUp);
 
-        agent.Launcher = new FakeAgentLauncher { Claude = null }; // Haiku can't be asked: the plain summary
+        agent.Launcher = new FakeAgentLauncher { Claude = null };
         agent.CatchUpCommand.Execute(null);
         await app.Until(() => agent.HasCatchUp && !agent.CatchingUp && agent.CatchUpText != "Catching you up…", "the summary to arrive");
 

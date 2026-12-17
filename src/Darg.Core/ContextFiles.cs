@@ -2,19 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Agents;
 
-/// <summary>One thing in the Context section (WOR-0145): a file Claude reads, or text Darg adds, with the group it is listed under.
-/// <see cref="Path"/> is empty for text made up on the spot; <see cref="Text"/> is set for that only.</summary>
 public sealed record ContextItem(string Group, string Name, string Path, string? Text = null);
 
-/// <summary>What a project's agents start with, found so the person can read it in one place: the CLAUDE.md files (user's, then
-/// each folder down to the repo), the project's Claude memory, and what Darg itself adds. Read-only.</summary>
 public static class ContextFiles
 {
     public const string InstructionsGroup = "Instructions";
     public const string MemoryGroup = "Memory";
     public const string DargGroup = "Added by Darg";
 
-    /// <summary>Where Claude Code keeps a folder's memory: ~/.claude/projects/&lt;the folder with every character that isn't a letter or digit made a dash&gt;/memory.</summary>
     public static string MemoryFolder(string folder, string userHome)
     {
         var home = userHome;
@@ -29,7 +24,6 @@ public static class ContextFiles
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in DefaultContext.ClaudeFiles(folder, files, userHome))
             if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
-        // the project's other repos carry their own CLAUDE.md, read when an agent works there
         foreach (var repo in project.ExistingRepos().Where(r => !string.Equals(Path.GetFullPath(r), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)))
             foreach (var f in DefaultContext.ClaudeFiles(repo, files, userHome))
                 if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
@@ -53,7 +47,6 @@ public static class ContextFiles
         return (name.Length > 0 ? name : dir) + ": " + Path.GetFileName(file);
     }
 
-    /// <summary>The text of an item: its file read afresh, or the text it carries.</summary>
     public static string Read(ContextItem item, IFileStore files)
     {
         if (item.Text is not null) return item.Text;

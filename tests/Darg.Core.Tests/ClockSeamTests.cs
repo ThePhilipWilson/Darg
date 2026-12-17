@@ -4,8 +4,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0491: waits and deadlines that read a <see cref="TimeProvider"/> move with a fake one, so each is tested without
-/// waiting in real time.</summary>
 public class ClockSeamTests
 {
     [Fact]
@@ -17,7 +15,7 @@ public class ClockSeamTests
             HeldFile.Retry<int>(() => { Interlocked.Increment(ref tries); throw new IOException("in use"); }, TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(100), clock)));
         while (!run.IsCompleted) { clock.Advance(TimeSpan.FromMilliseconds(100)); await Task.Delay(1); }
         await run;
-        Assert.InRange(tries, 2, 20); // retried on the fake clock's time, and gave up at its deadline
+        Assert.InRange(tries, 2, 20);
     }
 
     [Fact]
@@ -41,7 +39,7 @@ public class ClockSeamTests
         var r = await run;
         Assert.False(r.TurnsEnded);
         Assert.False(r.Stopped);
-        Assert.True(r.Waited >= TimeSpan.FromMinutes(10)); // ten fake minutes, no real wait
+        Assert.True(r.Waited >= TimeSpan.FromMinutes(10));
     }
 
     [Fact]
@@ -55,7 +53,7 @@ public class ClockSeamTests
         Assert.Empty(delivered);
         clock.Advance(TimeSpan.FromMilliseconds(40));
         SpinWait.SpinUntil(() => delivered.Count > 0, TimeSpan.FromSeconds(5));
-        Assert.Equal([1], delivered); // the two pieces merged into one event
+        Assert.Equal([1], delivered);
     }
 
     [Fact]

@@ -5,31 +5,15 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-/// <summary>What a card agent filed when it finished: the card, what was asked, what it did, and the commits.</summary>
-/// <param name="File">The report's file (its name is its id: date, time and card).</param>
-/// <param name="Agent">The agent that wrote it, when it was told its id; Darg forgets that agent once its turn ends.</param>
-/// <param name="Body">The markdown below the properties.</param>
-/// <param name="Qa">A QA handoff (<c>status: qa</c>, WOR-0088): the work went to the QA column for the person to check,
-/// and the agent that wrote it stays.</param>
-/// <param name="Decision">A decision report's state (WOR-0092): pending, approved or sent back; empty for any other report.</param>
-/// <param name="Investigation">An investigation (<c>status: investigation</c>, WOR-0091): the agent looked into something
-/// and changed nothing, so the report is the finding.</param>
-/// <param name="Cnr">Could not reproduce (<c>status: cnr</c>, WOR-0109): a bug card found already fixed or not
-/// reproducible; listed with the investigations, since nothing was changed.</param>
 public sealed record AgentReport(string File, string Card, string Title, string Agent, IReadOnlyList<string> Commits,
     string Repo, string Date, bool Read, string Body, bool Qa = false, bool Investigation = false, string Decision = "", bool Cnr = false, string Story = "")
 {
-    /// <summary>Done and settled (WOR-0113): a QA report, or a decision report nobody has settled, still needs the person, so it stays in the main list.</summary>
     public bool Archivable => !Qa && Decision != DecisionReport.Pending;
-    /// <summary>Which of the three lists it belongs to (WOR-0091): QA wins, then investigation, else a finished task.</summary>
     public ReportKind Kind => Qa ? ReportKind.Qa : Investigation ? ReportKind.Investigation : ReportKind.Finished;
     public string Id => Path.GetFileNameWithoutExtension(File);
     public string Heading => Card.Length > 0 && Title.Length > 0 ? $"{Card}: {Title}" : Title.Length > 0 ? Title : Card.Length > 0 ? Card : Id;
 }
 
-/// <summary>Story archiving for done reports (WOR-0113): a story's reports (the board their cards are on) move together into
-/// <c>reports/archive/&lt;story&gt;/</c>, out of the main list, and can come back. A folder inside reports, so a card agent's
-/// access to reports covers it, and <see cref="ReportStore.List"/> (top level only) no longer shows them.</summary>
 public static class ReportArchive
 {
     public const string FolderName = "archive";
@@ -37,7 +21,6 @@ public static class ReportArchive
 
     static string Safe(string s) => FileNames.Safe(s).Trim();
 
-    /// <summary>Every archived report, newest first, its story the folder it is in.</summary>
     public static List<AgentReport> List(string reportsFolder, IFileStore files)
     {
         var root = Folder(reportsFolder);
@@ -48,10 +31,6 @@ public static class ReportArchive
         return all.OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Whether the Reports section lists this file (WOR-0261): a report at the top of the reports folder
-    /// (<see cref="ReportStore.List"/>) or in a story's archive folder (<see cref="List"/>), never a sync conflict's
-    /// copy. A QA report archived flat in <c>archive/</c> by the report flow, or anything deeper, is not listed, so a
-    /// link to one must not land on Reports with nothing picked.</summary>
     public static bool Lists(string reportsFolder, string file)
     {
         string root, dir;
@@ -65,7 +44,6 @@ public static class ReportArchive
         return string.Equals(story, Path.Combine(root, FolderName), cmp);
     }
 
-    /// <summary>Move reports into a story's archive folder; returns how many moved. Reports that still need the person are left.</summary>
     public static int Archive(string reportsFolder, string story, IEnumerable<AgentReport> reports, IFileStore files)
     {
         var dir = Path.Combine(Folder(reportsFolder), Safe(story.Length > 0 ? story : "No story"));
@@ -82,7 +60,6 @@ public static class ReportArchive
         return n;
     }
 
-    /// <summary>Move archived reports back into the main list; returns how many moved.</summary>
     public static int Restore(string reportsFolder, IEnumerable<AgentReport> reports, IFileStore files)
     {
         var n = 0;
@@ -101,19 +78,13 @@ public static class ReportArchive
     }
 }
 
-/// <summary>Reports as last read, by file (WOR-0228): a report is opened and parsed again only when its size or last
-/// write time has changed, so listing a folder of hundreds of reports costs a directory listing and a look at each
-/// file's times, not reading every one. Shared by every caller, on any thread.</summary>
 public static partial class ReportCache
 {
     sealed record Entry(DateTime Written, long Length, AgentReport Report);
     static readonly ConcurrentDictionary<string, Entry> Entries = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Raised with each file actually opened (not answered from the cache), for the tests.</summary>
     internal static event Action<string>? Opened;
 
-    /// <summary>The report in <paramref name="file"/>, read again only if it changed since it was last read; null when it
-    /// is gone or can't be read (being written: the reports watcher brings it in when it lands).</summary>
     public static AgentReport? Get(string file, IFileStore files)
     {
         try
@@ -124,21 +95,18 @@ public static partial class ReportCache
             if (Entries.TryGetValue(file, out var e) && e.Written == written && e.Length == length) return e.Report;
             Opened?.Invoke(file);
             var report = ReportStore.Parse(files.ReadAllText(file), file, files);
-            // kept only if it didn't change while being read, so a half-written file is read again once it lands
             if (files.Exists(file) && files.Stamp(file) == (length, writeTicks)) Entries[file] = new Entry(written, length, report);
             return report;
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Every report directly in <paramref name="folder"/>, in no order; forgets the files no longer there.</summary>
     public static List<AgentReport> Folder(string folder, IFileStore store)
     {
         if (!store.DirectoryExists(folder)) return [];
-        var files = store.Files(folder, "*.md").Where(f => !MineCopy.Is(f)).ToArray(); // a sync conflict's copy isn't a report (AUT-0002)
+        var files = store.Files(folder, "*.md").Where(f => !MineCopy.Is(f)).ToArray();
         var all = new List<AgentReport>(files.Length);
         foreach (var f in files) if (Get(f, store) is { } r) all.Add(r);
-        // a report moved to the archive or deleted: drop what was kept of it
         var present = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
         var dir = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         foreach (var key in Entries.Keys)
@@ -147,9 +115,6 @@ public static partial class ReportCache
         return all;
     }
 
-    /// <summary>Whether a report's file name may be the card's (WOR-0228): it names the card (<c>&lt;stamp&gt;-&lt;card&gt;.md</c>,
-    /// <c>-qa.md</c> or another suffix), or it names no card at all (a report named by hand), which is then opened to see.
-    /// A name carrying only other cards' ids is the other cards'.</summary>
     public static bool MayBeFor(string fileName, string cardId)
     {
         var name = Path.GetFileNameWithoutExtension(fileName);
@@ -166,33 +131,19 @@ public static partial class ReportCache
     private static partial Regex CardIdRx();
 }
 
-/// <summary>The three kinds of report the Reports section divides into (WOR-0091).</summary>
 public enum ReportKind { Finished, Investigation, Qa }
 
-/// <summary>A project's finished-agent reports (WOR-0061): <c>&lt;instance&gt;/projects/&lt;project&gt;/reports/</c>, one markdown
-/// file each, with Obsidian properties (card, title, agent, commits, repo, date, read). A card agent that is sure
-/// its work is done moves the card to done and writes one (told how by <see cref="Rules"/>), and Darg forgets the agent
-/// that wrote it, so a small one-shot task needs no tending; work that needs the person to look at it goes to the
-/// board's QA column with a short QA report (<c>status: qa</c>, WOR-0088), and that agent stays. Darg lists the
-/// reports, unread first in weight, and marks one read when it's opened, so Reports is the one place to triage from.</summary>
 public static partial class ReportStore
 {
-    /// <summary>In a folder of its own, so a card agent can be given that folder (--add-dir) and nothing beside it.</summary>
     public static string FolderFor(string projectId, string instanceFolder) =>
         Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder), "reports");
 
-    /// <summary>Every report in the folder, newest first (file names start with the date and time).</summary>
     public static List<AgentReport> List(string folder, IFileStore files)
     {
         if (!files.DirectoryExists(folder)) return [];
-        // read through the cache: only reports that changed since the last listing are opened (WOR-0228)
         return ReportCache.Folder(folder, files).OrderByDescending(r => r.Date, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>A card renumbered (MER-0007): every report in the folder and its archive (any depth) that names
-    /// <paramref name="from"/> (its <c>card:</c> property, its text) names <paramref name="to"/>, and one whose file name
-    /// carries the id is renamed (<c>20261202-0444-WOR-0200-qa.md</c> to <c>…-WOR-0202-qa.md</c>). Returns each file
-    /// changed as it was and as it is (the same path when only its text changed).</summary>
     public static List<(string Was, string Now)> RenumberCard(string folder, string from, string to, IFileStore files)
     {
         var changed = new List<(string, string)>();
@@ -225,7 +176,6 @@ public static partial class ReportStore
         {
             try { date = new DateTime(files.Stamp(file).WriteTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture); } catch (IOException) { }
         }
-        // a report without a title line: its first heading, else the card id
         var title = fields.GetValueOrDefault("title", "");
         if (title.Length == 0 && Regex.Match(body, @"^#\s+(.+)$", RegexOptions.Multiline) is { Success: true } h) title = h.Groups[1].Value.Trim();
         return new AgentReport(file, fields.GetValueOrDefault("card", ""), title, fields.GetValueOrDefault("agent", ""), commits,
@@ -234,7 +184,6 @@ public static partial class ReportStore
             fields.GetValueOrDefault("decision", "").Trim().Trim('"', '\'').ToLowerInvariant(), Status(fields) == "cnr");
     }
 
-    /// <summary>Mark a report read or unread by rewriting its read property (added if missing); everything else stays as written.</summary>
     public static void SetRead(string file, bool read, IFileStore files)
     {
         var text = files.ReadAllText(file).Replace("\r\n", "\n");
@@ -251,34 +200,21 @@ public static partial class ReportStore
         files.WriteAllText(file, updated);
     }
 
-    /// <summary>The label a bug card gets when its agent found it already fixed or couldn't reproduce it (WOR-0109):
-    /// it goes to done with this label, so the board shows it wasn't worked on.</summary>
     public const string CnrLabel = "cnr";
 
-    /// <summary>The card file's section saying what was tried and what fixed it, if anything did.</summary>
     public const string CnrHeading = "## Could not reproduce";
 
-    /// <summary>Told to agents writing a report: Reports draws pictures and makes links clickable. Free of double quotes, angle brackets, ampersands and pipes.</summary>
     public const string ReportMedia =
         "Reports shows markdown pictures and links, so where it helps put them in: a screenshot you took as a markdown image with its full path (an image on this machine, for example ![the board](C:/path/shot.png)), " +
         "and a link for a commit, branch, pull request, issue or page the reader may want to open (a full https address). Leave them out when there is nothing to show.";
 
-    /// <summary>What card and QA agents are told about tests (WOR-0127): the whole suite, and no failing test passed
-    /// over as unrelated (one was, by every QA pass for a week, while it hid a real flaw in the tests). Free of double
-    /// quotes, angle brackets, ampersands and pipes.</summary>
     public const string TestSuite =
         "Run the project's whole test suite, the command its CLAUDE.md gives if it gives one, not only the tests for this card. " +
         "A failing test is never passed over as unrelated: name it in what you say and in any report, and say whether it fails without this card's work too.";
 
-    /// <summary>Card agents only (a QA agent changes no code): pin the change down with a test.</summary>
     public const string AddTest =
         "Where what you changed can be pinned down by a test (the project's CLAUDE.md says where its unit and integration tests are), add one that fails without your change.";
 
-    /// <summary>What a card agent is told about finishing, in place of "move the card to done": QA with a short QA
-    /// report (<c>status: qa</c>) when the person should look, and the agent stays; else done with a report, and the
-    /// agent is forgotten. Free of double quotes, angle brackets, ampersands and pipes.</summary>
-    /// <param name="qaColumn">The board's QA column, if it has one.</param>
-    /// <param name="agentId">The agent's own id, written into the report so Darg forgets (or keeps) the right agent.</param>
     public static string Rules(string folder, Card card, string? qaColumn, string? agentId, string? attentionColumn = null)
     {
         var stamp = $"{DateTime.Now:yyyyMMdd-HHmm}-{card.Id}";
@@ -318,10 +254,6 @@ public static partial class ReportStore
                 : "");
     }
 
-    /// <summary>What a card agent does with a bug that is already fixed or won't reproduce (WOR-0109): no work for the sake
-    /// of it, a section in the card saying what was tried and which commit fixed it, the <see cref="CnrLabel"/> label, done,
-    /// and a <c>status: cnr</c> report. Only after really trying it: not having been able to run it is not CNR.
-    /// Free of double quotes, angle brackets, ampersands and pipes.</summary>
     public static string Cnr(string reportFile) =>
         "If the card reports a bug (whatever its Type says) and you find it already fixed or cannot reproduce it, that is CNR (could not reproduce): " +
         "change no code just to have made a change. Call it CNR only after trying it the way the card describes (the steps, a test, the app) and seeing it behave; " +
@@ -332,8 +264,6 @@ public static partial class ReportStore
         "but with status: cnr as its first property and commits: the commit that fixed it, if found (Asked is the bug, Done is what you tried and found, Left is anything you could not try, or None). " +
         "Say plainly in your last message that it did not reproduce.";
 
-    /// <summary>The prompt for Work on a card already in the QA column: not more work, but getting the result
-    /// in front of the person. Free of double quotes, angle brackets, ampersands and pipes.</summary>
     public static string CheckPrompt(string projectName, Card card, string file, string? worktrees = null, string? projectId = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want to try it, not have it changed. Read the card file, especially its How to check section, " +
@@ -343,8 +273,6 @@ public static partial class ReportStore
         (worktrees is null ? "" : " " + QaWorktrees.Rule(worktrees)) +
         (projectId is null ? "" : " " + FollowUpCards.QaRules(projectId, card.Id));
 
-    /// <summary>The prompt for Run QA on a card in QA (WOR-0108): the agent does the checking itself, from the How to check
-    /// section, and reports what passed and what didn't. Free of double quotes, angle brackets, ampersands and pipes.</summary>
     public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want you to QA it for me, not change it. Read the card file, especially its How to check section, " +
@@ -364,9 +292,6 @@ public static partial class ReportStore
         (reworkColumn is not null ? $"something failed or looks wrong: put the findings under a QA notes style list in the card file and move it to {reworkColumn} the same way. " : "something failed: leave it in QA and say so plainly. ") +
         "If something won't build or the How to check section is missing, say so plainly and move it to " + (reworkColumn ?? attentionColumn ?? "nowhere, leave it") + ".";
 
-    /// <summary>What goes before a card agent's usual prompt when the person sends a card back from QA with
-    /// notes (WOR-0079): build on the work the How to check section names, fix what the notes say, and give the
-    /// next round its own How to check. Free of double quotes, angle brackets, ampersands and pipes in its own words.</summary>
     public static string ReworkPreface(string notes) =>
         "This card came back from QA. I tried the work its How to check section describes and it isn't right yet. " +
         $"What I found (also kept in the card file under {QaNotes.Heading}, newest last):{Environment.NewLine}{Environment.NewLine}" +
@@ -392,7 +317,6 @@ public static partial class ReportStore
         string? listKey = null;
         foreach (var line in (end > 3 ? text[4..end] : "").Split('\n'))
         {
-            // a YAML list under a key ("commits:" then "  - abc1234") reads as the items joined
             if (listKey is not null && Regex.Match(line, @"^\s+-\s*(.*)$") is { Success: true } item)
             {
                 fields[listKey] = (fields[listKey] + " " + item.Groups[1].Value.Trim()).Trim();
@@ -406,7 +330,7 @@ public static partial class ReportStore
         }
         var body = text[(end + 4)..];
         var nl = body.IndexOf('\n');
-        body = nl < 0 ? "" : body[(nl + 1)..]; // the rest of the closing --- line
+        body = nl < 0 ? "" : body[(nl + 1)..];
         return (fields, body.TrimStart('\n'));
     }
 
@@ -417,20 +341,14 @@ public static partial class ReportStore
     private static partial Regex ReadLineRx();
 }
 
-/// <summary>What the person found trying a card in QA (WOR-0079): a <c>## QA notes</c> section in the card file,
-/// below the rest, a dated <c>###</c> entry per send-back, so every round's notes stay with the card. The board
-/// reads only the Description section, so editing the card in Darg leaves these alone.</summary>
 public static class QaNotes
 {
     public const string Heading = "## QA notes";
 
-    /// <summary>Add a dated entry to the card's QA notes, making the section at the end if it has none.</summary>
     public static void Add(string file, string notes, DateTime when, IFileStore files) => Add(file, notes, when, Heading, files);
 
-    /// <summary>Why a card was sent to For Human Attention (WOR-0111): the same dated entries, under their own heading.</summary>
     public const string AttentionHeading = "## Why it needs attention";
 
-    /// <summary>Add a dated entry under <paramref name="heading"/>, making the section at the end if it has none.</summary>
     public static void Add(string file, string notes, DateTime when, string heading, IFileStore files)
     {
         var raw = files.ReadAllText(file);
@@ -439,7 +357,6 @@ public static class QaNotes
         var entry = $"### {when:yyyy-MM-dd HH:mm}\n\n{notes.Replace("\r\n", "\n").Trim()}";
         if (heading == Heading && CardIndex.QaNotesSections(text) is { Count: > 0 } qa)
         {
-            // into the last QA notes section however an agent headed it (## QA notes (2026-11-18)), never a second one
             var end = qa[^1].End;
             text = text[..end].TrimEnd('\n') + $"\n\n{entry}\n" + (end < text.Length ? "\n" + text[(end + 1)..] + "\n" : "");
             files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
@@ -449,7 +366,6 @@ public static class QaNotes
         if (at < 0) text += $"\n\n{heading}\n\n{entry}\n";
         else
         {
-            // the end of the QA notes section: the next ## heading, or the end of the file
             var next = text.IndexOf("\n## ", at + heading.Length, StringComparison.Ordinal);
             var end = next >= 0 ? next : text.Length;
             text = text[..end].TrimEnd('\n') + $"\n\n{entry}\n" + (next >= 0 ? "\n" + text[(next + 1)..] + "\n" : "");
@@ -457,8 +373,6 @@ public static class QaNotes
         files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
     }
 
-    /// <summary>The newest dated entry of the card's QA notes (WOR-0216): its date ("2026-11-25 14:11", or "" for text with no
-    /// dated heading) and what was written, as the card holds it; null when the card has no QA notes.</summary>
     public static (string When, string Text)? Latest(string cardText)
     {
         var notes = CardIndex.QaNotesOf(cardText);
@@ -467,8 +381,6 @@ public static class QaNotes
         var starts = new List<int>();
         for (var i = 0; i < lines.Length; i++) if (lines[i].StartsWith("### ", StringComparison.Ordinal)) starts.Add(i);
         if (starts.Count == 0) return ("", notes);
-        // Send back appends (newest last) but QA agents write rounds newest first: pick by the date, time and round in the
-        // heading; on a tie, the end the order says is newest (keys falling down the file: the first; else the last)
         var keys = starts.Select(s => EntryKey(lines[s])).ToList();
         var best = keys.Max();
         var tied = Enumerable.Range(0, keys.Count).Where(k => keys[k] == best).ToList();
@@ -492,17 +404,13 @@ public static class QaNotes
 
 public static class BoardColumns
 {
-    /// <summary>The board's QA column: one named for QA, review or checking, not the last (that is the done column).</summary>
     public static string? Qa(IReadOnlyList<Column> columns) =>
         columns.Take(Math.Max(0, columns.Count - 1))
             .FirstOrDefault(c => Regex.IsMatch(c.Name, @"\bQA\b|review|to check|testing", RegexOptions.IgnoreCase))?.Name;
 
-    /// <summary>The board's needs-more-work column, where Run QA puts a card that failed (WOR-0108): one named for more work,
-    /// rework or sending back, not the last. A card agent started there is reworking it (WOR-0115).</summary>
     public static string? Rework(IReadOnlyList<Column> columns) =>
         columns.Take(Math.Max(0, columns.Count - 1))
             .FirstOrDefault(c => IsRework(c.Name))?.Name;
 
-    /// <summary>Whether a column of this name is a needs-more-work column (<see cref="Rework"/>'s test, by name alone).</summary>
     public static bool IsRework(string name) => Regex.IsMatch(name, @"more work|rework|send back", RegexOptions.IgnoreCase);
 }

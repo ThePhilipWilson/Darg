@@ -18,7 +18,6 @@ public sealed class StreamParserTests
         Assert.False(Assert.IsType<SessionStarted>(Assert.Single(StreamParser.Parse(
             """{"type":"system","subtype":"init","session_id":"a","model":"m","cwd":"c","apiKeySource":"ANTHROPIC_API_KEY"}"""))).OnSubscription);
 
-    /// <summary>WOR-0255: the lines Claude Code 2.1.326 sent for a Bash run in the background, started and then ended.</summary>
     [Fact]
     public void Background_tasks_changed_gives_the_tasks_still_running()
     {
@@ -28,7 +27,6 @@ public sealed class StreamParserTests
         var ended = Assert.IsType<BackgroundTasks>(Assert.Single(StreamParser.Parse(
             """{"type":"system","subtype":"background_tasks_changed","tasks":[],"uuid":"86","session_id":"91"}""")));
         Assert.Empty(ended.Running);
-        // no list at all reads as none running; task_started and task_notification say nothing the list doesn't
         Assert.Empty(Assert.IsType<BackgroundTasks>(Assert.Single(StreamParser.Parse("""{"type":"system","subtype":"background_tasks_changed"}"""))).Running);
         Assert.Empty(StreamParser.Parse("""{"type":"system","subtype":"task_started","task_id":"bf454484k","is_backgrounded":true}"""));
     }
@@ -69,7 +67,6 @@ public sealed class StreamParserTests
     [Fact]
     public void A_question_arrives_as_a_permission_request_needing_the_person()
     {
-        // As captured from Claude Code 2.1.325 on 2026-11-16.
         var e = Assert.IsType<PermissionAsked>(Assert.Single(StreamParser.Parse("""
             {"type":"control_request","request_id":"761626ff","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Hello or goodbye?","header":"Note","options":[{"label":"Hello","description":"h"},{"label":"Goodbye","description":"g"}],"multiSelect":false}]},"tool_use_id":"toolu_01","requires_user_interaction":true}}
             """)));
@@ -139,7 +136,7 @@ public sealed class StreamParserTests
     [Fact]
     public void The_default_model_comes_from_project_settings_before_the_persons_own()
     {
-        if (Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") is { Length: > 0 }) return; // that wins over both
+        if (Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") is { Length: > 0 }) return;
         var home = Directory.CreateTempSubdirectory("wb-home-").FullName;
         var project = Directory.CreateTempSubdirectory("wb-proj-").FullName;
         try
@@ -157,7 +154,6 @@ public sealed class StreamParserTests
     }
 }
 
-/// <summary>Runs the real claude CLI. Opt in with DARG_LIVE=1 (it spends a little on a Haiku turn).</summary>
 public sealed class LiveAgentTests
 {
     [Fact]

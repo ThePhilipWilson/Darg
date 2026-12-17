@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0170: at most a few agents' copies of Darg at once; Philip's installed and live copies never count.</summary>
 public class CopiesTests
 {
     const string Qa = @"D:\repo\.shots\qa-and0006\src\Darg.Desktop\bin\Debug\net10.0-windows10.0.19041.0\Darg.Desktop.exe";
@@ -18,14 +17,14 @@ public class CopiesTests
         var refusal = Copies.Refusal(Card, [Qa, Qa, Qa, Card], 4, Exempt);
         Assert.NotNull(refusal);
         Assert.Contains("4 other debug or QA copies", refusal);
-        Assert.Contains($"3 from {Qa}", refusal); // says which, so the agent can close its own
+        Assert.Contains($"3 from {Qa}", refusal);
         Assert.Contains(Copies.MaxVar, refusal);
     }
 
     [Fact]
     public void Philips_own_copies_are_never_counted_nor_refused()
     {
-        Assert.Null(Copies.Refusal(Card, [Installed, Live, Qa, Qa, Qa], 4, Exempt)); // only three count
+        Assert.Null(Copies.Refusal(Card, [Installed, Live, Qa, Qa, Qa], 4, Exempt));
         Assert.Null(Copies.Refusal(Installed, [Qa, Qa, Qa, Qa, Card], 4, Exempt));
         Assert.Null(Copies.Refusal(Live, [Qa, Qa, Qa, Qa, Card], 4, Exempt));
     }

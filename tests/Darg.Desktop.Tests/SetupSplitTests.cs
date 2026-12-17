@@ -5,14 +5,10 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PRO-0005: Setup saves a project's own settings (name, colour, commands, rules, account, features) to its repo's
-/// .darg/project.json and its folders to instance.json, through the one Save path; it says which settings are shared,
-/// shows the preview it has no box for and opens project.json.</summary>
 public class SetupSplitTests
 {
     static string ProjectFilePath(DargApp app) => Path.Combine(app.Repo, ProjectData.FolderName, ProjectFile.FileName);
 
-    /// <summary>The project as it is after a save that split it, with a preview that only project.json can set.</summary>
     static void SplitWithPreview(DargApp app)
     {
         var config = InstanceConfig.Load(app.Home);
@@ -41,12 +37,12 @@ public class SetupSplitTests
         p.CommandsText += Environment.NewLine + "Build: dotnet build";
         p.Docs = docs;
         setup.SaveCommand.Execute(null);
-        Assert.Null(app.Main.Setup); // saved and closed, not refused
+        Assert.Null(app.Main.Setup);
 
         var shared = JsonNode.Parse(File.ReadAllText(ProjectFilePath(app)))!;
         var commands = shared["commands"]!.AsArray().Select(c => (string)c!["name"]!).ToList();
         Assert.Equal(["Test", "Build"], commands);
-        Assert.Equal("npm run dev", (string)shared["preview"]!["command"]!); // kept though Setup has no box for it
+        Assert.Equal("npm run dev", (string)shared["preview"]!["command"]!);
         Assert.Null(shared["docs"]);
 
         var entry = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!["projects"]![0]!.AsObject();
@@ -66,7 +62,6 @@ public class SetupSplitTests
         app.Main.OpenSetupCommand.Execute(null);
         var setup = app.Main.Setup!;
 
-        // a pull brings the other machine's change to the commands while Setup is open
         var path = ProjectFilePath(app);
         var file = ProjectFile.Read(path).File!;
         file.Commands = [new ProjectCommand { Name = "Test", Command = "pwsh -File tools/test.ps1 -Unit" }];
@@ -109,7 +104,7 @@ public class SetupSplitTests
             var p = app.Main.Setup!.Selected!;
             if (!File.Exists(ProjectFilePath(app)))
             {
-                Assert.Null(p.Place.File); // nothing to open yet: written there on Save
+                Assert.Null(p.Place.File);
                 Assert.Contains("written there when you save", p.Place.Line);
             }
             app.Main.Setup.SaveCommand.Execute(null);
@@ -120,7 +115,6 @@ public class SetupSplitTests
             p.OpenProjectFileCommand.Execute(null);
             Assert.Equal([ProjectFilePath(app)], app.Shell.Opened);
 
-            // no repo here: everything stays in instance.json, and the line says so
             p.ReposText = Path.Combine(app.Folder, "nowhere");
             Assert.False(p.Place.Shared);
             Assert.Null(p.Place.File);

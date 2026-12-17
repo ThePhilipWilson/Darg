@@ -3,40 +3,19 @@ using System.Text;
 
 namespace Darg.Core.Agents;
 
-/// <summary>Whether a repo is private, as GitHub says (<see cref="GitHub.Visibility"/>). Missing: no such repo the account
-/// can see (a private one it can't see answers the same).</summary>
 public enum RepoVisibility { Unknown, Private, Public, Missing }
 
-/// <summary>A card agent's branch, where it is: the repo it works in (its main checkout), the branch
-/// (<see cref="CardBranch.Of"/>), the project's gh account and its commit rule for the repo. <see cref="Visibility"/> is for
-/// the tests; null reads it through gh.</summary>
 public sealed record CardBranchAt(string Repo, string Branch, string? Account, IHubCli Hub, CommitRule? Rule = null, RepoVisibility? Visibility = null);
 
-/// <summary>A card agent's branch travels with it (AGE-0008): when its turn ends with commits on its card branch that no
-/// remote has, the branch is pushed (<see cref="Push"/>), and carrying the agent on where the branch or its worktree isn't
-/// fetches it and adds the worktree at the same repo-relative path, <see cref="CardBranch.Worktree"/>, before resuming
-/// (<see cref="Bring"/>). Where it goes (the plan's second Question): a private repo's own origin; a public repo's private
-/// <c>&lt;repo&gt;-darg</c> repo, as the remote named <see cref="DargRemote"/>, never the public one; a repo whose visibility
-/// can't be read, nowhere. A push runs the repo's own hooks (its pre-push never-commit check), never past them. Only
-/// commits travel: <see cref="Uncommitted"/> says what a worktree holds that won't. Every call runs git, so off the UI thread.</summary>
 public static class CardTravel
 {
-    /// <summary>The remote a public repo's private <c>&lt;repo&gt;-darg</c> repo is added as (the .darg-on-its-own-branch plan).</summary>
     public const string DargRemote = Darg.Core.Sync.DargRemote.Name;
 
-    /// <summary>What happened, as the transcript says it; an empty <see cref="Note"/> is nothing worth a line (no branch,
-    /// nothing new, no remote at all).</summary>
-    /// <param name="Settled">From <see cref="Push"/>: nothing is left to try for the branch as it stands (pushed, nothing
-    /// new, no remote, or a commit rule that keeps it here), so until it moves another look would find the same
-    /// (<see cref="AfterTurn(CardBranchAt, string?, out string?)"/>). A push that failed, or a visibility gh couldn't read, isn't.</param>
     public sealed record Result(bool Done, string Note, bool Settled = false)
     {
         public static readonly Result Nothing = new(false, "", true);
     }
 
-    /// <summary>The remote card branches of <paramref name="repo"/> go to, or null with why not ("" when there is no remote
-    /// at all, which needs no saying).</summary>
-    /// <param name="rule">The project's commit rule for the repo: commit only, ask or never keep the branch here.</param>
     public static (string? Remote, string Why) RemoteFor(string repo, RepoVisibility visibility, CommitRule? rule = null)
     {
         var remotes = Git(repo, "remote").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -53,18 +32,13 @@ public static class CardTravel
         };
     }
 
-    /// <summary>Whether <paramref name="repo"/>'s origin is private, read through gh as the project's account
-    /// (<see cref="GitHub.Visibility"/>, kept 10 minutes). Not on GitHub, or gh can't say: Unknown.</summary>
     public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub)
     {
-        // origin's URL as configured, not as insteadOf rewrites it: that names the GitHub repo
         if (GitHub.ParseRemote(Git(repo, "config", "--get", "remote.origin.url").Output) is not { } gh) return RepoVisibility.Unknown;
         var seen = GitHub.Visibility(gh.Owner, gh.Name, account, hub);
         return seen == RepoVisibility.Missing ? RepoVisibility.Unknown : seen;
     }
 
-    /// <summary>After a turn: push <paramref name="branch"/> when it has commits no remote has.</summary>
-    /// <param name="visibility">Known already (the tests); null: read through gh, once there is something to push.</param>
     public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null, CommitRule? rule = null)
     {
         if (!Repo.IsGit(repo) || !HasBranch(repo, branch)) return Result.Nothing;
@@ -82,8 +56,6 @@ public static class CardTravel
             : new(false, $"Couldn't push {branch} to {remote}: {FirstLine(push.Output)}");
     }
 
-    /// <summary>What a card branch's worktree holds that won't travel: a line saying how many uncommitted changes, or null
-    /// when it has none (or isn't there).</summary>
     public static string? Uncommitted(string repo, string branch)
     {
         var tree = Path.Combine(repo, CardBranch.Worktree(branch));
@@ -93,17 +65,13 @@ public static class CardTravel
             : $"{changed} uncommitted {(changed == 1 ? "change" : "changes")} in {CardBranch.Worktree(branch)} {(changed == 1 ? "stays" : "stay")} on this machine: only commits travel.";
     }
 
-    /// <summary>Before carrying a card agent on: when its branch isn't checked out here, fetch it and add its worktree at
-    /// <see cref="CardBranch.Worktree"/>, so the agent finds its work at the path its history names. A local branch behind
-    /// the pushed one is moved up to it; one ahead or apart is left as it is. A pushed branch already merged into the
-    /// repo's HEAD is the end of the work, not more of it, and is left alone.</summary>
     public static Result Bring(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null)
     {
         if (!Repo.IsGit(repo)) return Result.Nothing;
         var dir = CardBranch.Worktree(branch);
         if (Repo.IsGit(Path.Combine(repo, dir)) || CheckedOut(repo, branch)) return Result.Nothing;
         var local = HasBranch(repo, branch);
-        var (remote, _) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub)); // a fetch only reads: no commit rule keeps it
+        var (remote, _) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub));
         string? pushed = null;
         if (remote is not null)
         {
@@ -115,13 +83,13 @@ public static class CardTravel
         if (!local && pushed is null) return Result.Nothing;
         if (!local)
         {
-            if (Git(repo, "merge-base", "--is-ancestor", pushed!, "HEAD").Code == 0) return Result.Nothing; // merged: done with
+            if (Git(repo, "merge-base", "--is-ancestor", pushed!, "HEAD").Code == 0) return Result.Nothing;
             var made = Git(repo, "branch", "--no-track", branch, pushed!);
             if (made.Code != 0) return new(false, $"Couldn't make {branch} from {remote}: {FirstLine(made.Output)}");
         }
         else if (pushed is not null && Git(repo, "rev-parse", $"refs/heads/{branch}").Output.Trim() != Git(repo, "rev-parse", pushed).Output.Trim()
                  && Git(repo, "merge-base", "--is-ancestor", $"refs/heads/{branch}", pushed).Code == 0)
-            Git(repo, "update-ref", $"refs/heads/{branch}", pushed); // the other machine went further
+            Git(repo, "update-ref", $"refs/heads/{branch}", pushed);
         ExcludeWorktrees(repo);
         var add = Git(repo, "worktree", "add", dir, branch);
         if (add.Code != 0) return new(false, $"Couldn't check {branch} out in {dir}: {FirstLine(add.Output)}");
@@ -130,15 +98,8 @@ public static class CardTravel
             : $"Checked {branch} out in {dir}, where its work was.");
     }
 
-    /// <summary>After a card agent's turn: push its branch (<see cref="Push"/>) and say what its worktree holds that won't
-    /// travel (<see cref="Uncommitted"/>). The lines worth putting in its transcript, in order.</summary>
     public static List<string> AfterTurn(CardBranchAt at) => AfterTurn(at, null, out _);
 
-    /// <summary><see cref="AfterTurn(CardBranchAt)"/>, skipped when the branch hasn't moved since the last turn (WOR-0325):
-    /// <paramref name="before"/> is the <paramref name="seen"/> the last call gave back. One git process (<see cref="Look"/>)
-    /// tells whether the branch's commit or its worktree's status changed; when neither did and the last call left nothing
-    /// to try, nothing more runs and no line is given. <paramref name="seen"/> is null while something is still to try (a
-    /// push that failed, a visibility gh couldn't read), so the next turn tries again.</summary>
     public static List<string> AfterTurn(CardBranchAt at, string? before, out string? seen)
     {
         var look = Look(at);
@@ -151,9 +112,6 @@ public static class CardTravel
         return lines;
     }
 
-    /// <summary>How a card branch stands, in one git process, to tell whether a turn moved it (WOR-0325): with its worktree
-    /// at <see cref="CardBranch.Worktree"/> on the branch, that worktree's <c>git status</c> (its commit and every change);
-    /// otherwise the branch's commit (empty when there is no such branch). Null when git couldn't say, which never matches.</summary>
     public static string? Look(CardBranchAt at)
     {
         if (!Repo.IsGit(at.Repo)) return "no repo";
@@ -164,25 +122,21 @@ public static class CardTravel
             var status = Git(tree, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all");
             if (status.Code != 0) return null;
             if (status.Output.Split('\0').Contains($"# branch.head {at.Branch}")) return "tree\0" + status.Output;
-            inTree = status.Output; // on another branch: its changes still count (Uncommitted reads them), and the branch is read apart
+            inTree = status.Output;
         }
         var head = Git(at.Repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{at.Branch}");
         return head.Code is 0 or 1 ? "ref\0" + head.Output.Trim() + "\0" + inTree : null;
     }
 
-    /// <summary><see cref="Bring"/> for a card agent's branch.</summary>
     public static Result Bring(CardBranchAt at) => Bring(at.Repo, at.Branch, at.Account, at.Hub, at.Visibility);
 
     static bool HasBranch(string repo, string branch) => Git(repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
 
-    /// <summary>The branch is checked out in some worktree of the repo (its main checkout too): git won't add another.</summary>
     static bool CheckedOut(string repo, string branch) =>
         Git(repo, "worktree", "list", "--porcelain").Output.Split('\n').Any(l => l.Trim() == $"branch refs/heads/{branch}");
 
-    /// <summary>A fetch refused because the remote has no such branch (no work was pushed), as opposed to a network or sign-in failure.</summary>
     static bool Missing(string said) => said.Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary><c>.claude/worktrees/</c> in the repo's <c>.git/info/exclude</c>, as card agents are told to add it.</summary>
     static void ExcludeWorktrees(string repo)
     {
         var common = Git(repo, "rev-parse", "--git-common-dir").Output.Trim();
@@ -204,7 +158,6 @@ public static class CardTravel
         said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal)) ?? "git gave no reason";
 
-    /// <summary>A git call that talks to <paramref name="remote"/>, signed in as the project's account (<see cref="Repo.Talk"/>).</summary>
     internal static (int Code, string Output) GitAs(string repo, string remote, string? account, IHubCli hub, params string[] args)
     {
         var r = Repo.Talk(repo, remote, account, TimeSpan.FromMinutes(2), hub, args);
@@ -213,14 +166,11 @@ public static class CardTravel
 
     internal static (int Code, string Output) Git(string repo, params string[] args) => Git(repo, null, TimeSpan.FromSeconds(30), args);
 
-    /// <summary>git in <paramref name="repo"/>, given <paramref name="wait"/> to finish (a call that deletes a whole checkout).</summary>
     internal static (int Code, string Output) Git(string repo, TimeSpan wait, params string[] args) => Git(repo, null, wait, args);
 
-    /// <summary>git in <paramref name="repo"/>: its output, or on failure what it said on stderr then stdout.</summary>
     static (int Code, string Output) Git(string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, params string[] args) =>
         Git(GitRunner.Default, repo, env, wait, args);
 
-    /// <summary><see cref="Git(string, TimeSpan, string[])"/> through <paramref name="client"/> (a fake in a test).</summary>
     internal static (int Code, string Output) Git(GitClient client, string repo, TimeSpan wait, params string[] args) => Git(client, repo, null, wait, args);
 
     static (int Code, string Output) Git(GitClient client, string repo, IReadOnlyDictionary<string, string>? env, TimeSpan wait, string[] args)

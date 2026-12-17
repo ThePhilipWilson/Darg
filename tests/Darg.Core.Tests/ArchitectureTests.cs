@@ -7,23 +7,14 @@ using Arch = ArchUnitNET.Domain.Architecture;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0486: Darg.Core's architecture as rules. Each feature is the namespace <c>Darg.Core.&lt;Feature&gt;</c>.
-/// The IL of Darg.Core is read once for the process (about 18 s with Desktop too; <see cref="Model"/>) and every
-/// rule here shares it. See docs/csharp-analyzers-research.md.</summary>
 public class ArchitectureTests
 {
     static readonly System.Reflection.Assembly CoreAssembly = typeof(BoardStore).Assembly;
 
-    /// <summary>The one architecture every rule uses, loaded on first use.</summary>
     static readonly Lazy<Arch> Model = new(() => new ArchLoader().LoadAssemblies(CoreAssembly).Build());
 
-    /// <summary>Every feature of Darg.Core, which is every namespace under <c>Darg.Core</c> that isn't tests. A new
-    /// feature is a new line here and in <see cref="Allowed"/>.</summary>
     static readonly string[] Features = ["Agents", "Boards", "Git", "Planning", "Platform", "Projects", "Remote", "Sync"];
 
-    /// <summary>Which features each feature may use. This is the baseline of the dependencies there were when the
-    /// namespaces were made: an edge not listed fails (a feature reaching into another one's internals), and a
-    /// listed edge nothing uses fails too, so the list can only shrink. Today the features lean on each other a lot (Platform is meant to be the leaf, and still uses Agents, Git, Projects and Sync: PathTokens, LiveCopy, Updater, AppSettings), so the first fix for any line here is moving the type it names to where it belongs.</summary>
     static readonly Dictionary<string, string[]> Allowed = new()
     {
         ["Agents"] = ["Boards", "Git", "Platform", "Projects", "Remote", "Sync"],
@@ -46,7 +37,6 @@ public class ArchitectureTests
 
     static bool IsAdapter(string ns) => ns.EndsWith(".Adapters", StringComparison.Ordinal) || ns.Contains(".Adapters.", StringComparison.Ordinal);
 
-    /// <summary>A type outside the loaded assemblies (System.IO.File, Darg.Desktop.App) is a stub with no namespace object, so it is read from its name.</summary>
     static string NamespaceOf(IType t)
     {
         if (t.Namespace != null) return t.Namespace.FullName;
@@ -55,22 +45,18 @@ public class ArchitectureTests
         return dot < 0 ? "" : name[..dot];
     }
 
-    /// <summary>Every dependency of Darg.Core's own types: the namespace each type is in and the one it uses.</summary>
     static List<(string From, string FromType, string To, string ToType)> Edges() =>
         Model.Value.Types.Where(t => t.Assembly.FullName == CoreAssembly.FullName)
             .SelectMany(t => t.Dependencies.Select(d => (From: t.Namespace.FullName, FromType: t.FullName, To: NamespaceOf(d.Target), ToType: d.Target.FullName)))
             .ToList();
 
-    // The pure rules, so a test can show they fail on a made-up violation.
 
-    /// <summary>Feature to feature uses that are not in <paramref name="allowed"/>.</summary>
     internal static List<string> FeatureViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges, Dictionary<string, string[]> allowed) =>
         edges.Select(e => (From: FeatureOf(e.From), To: FeatureOf(e.To), e))
             .Where(x => x.From != null && x.To != null && x.From != x.To && !(allowed.TryGetValue(x.From, out var ok) && ok.Contains(x.To)))
             .Select(x => $"{x.From} -> {x.To}: {x.e.FromType} uses {x.e.ToType}")
             .Distinct().OrderBy(s => s).ToList();
 
-    /// <summary>Allowed edges that nothing uses any more.</summary>
     internal static List<string> UnusedAllowances(IEnumerable<(string From, string FromType, string To, string ToType)> edges, Dictionary<string, string[]> allowed)
     {
         var used = edges.Select(e => (From: FeatureOf(e.From), To: FeatureOf(e.To))).Where(x => x.From != null && x.To != null && x.From != x.To)
@@ -78,11 +64,8 @@ public class ArchitectureTests
         return allowed.SelectMany(kv => kv.Value.Select(to => $"{kv.Key}->{to}")).Where(s => !used.Contains(s)).OrderBy(s => s).ToList();
     }
 
-    /// <summary>Adapter types that code outside an adapter still uses, with how many types do (DiskProjectData's sync-side callers,
-    /// the launcher and git defaults). A ceiling that may only go down, as the banned-API baseline's counts do: more fails, and fewer fails until it is lowered.</summary>
     static readonly Dictionary<string, int> AdapterUsers = new() { ["Darg.Core.Platform.Adapters.DiskProjectData"] = 3, ["Darg.Core.Agents.Adapters.AgentLaunchers"] = 2, ["Darg.Core.Git.Adapters.ProcessGit"] = 1, ["Darg.Core.Remote.Adapters.TcpRemoteListening"] = 1, ["Darg.Core.Remote.Adapters.ListenerHttpHosting"] = 1 };
 
-    /// <summary>Types that use an adapter without being one (the composition root builds the real adapters), against the ceilings in <paramref name="baseline"/>.</summary>
     internal static List<string> AdapterViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges, Dictionary<string, int>? baseline = null)
     {
         baseline ??= [];
@@ -100,7 +83,6 @@ public class ArchitectureTests
     }
     static readonly string[] AppHeads = ["Darg.Desktop", "Darg.Mobile", "Darg.Android"];
 
-    /// <summary>Uses of an app head by Core's own types.</summary>
     internal static List<string> LayerViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges) =>
         edges.Where(e => AppHeads.Any(h => e.To == h || e.To.StartsWith(h + ".", StringComparison.Ordinal)))
             .Select(e => $"{e.FromType} uses {e.ToType}").Distinct().OrderBy(s => s).ToList();
@@ -109,7 +91,6 @@ public class ArchitectureTests
     {
         var bad = LayerViolations(Edges());
         Assert.True(bad.Count == 0, "Darg.Core depends on an app head:\n" + string.Join("\n", bad));
-        // and the project itself can't: Core's assembly references none of them
         var refs = CoreAssembly.GetReferencedAssemblies().Select(a => a.Name).ToList();
         Assert.DoesNotContain(refs, n => n != null && AppHeads.Contains(n));
     }
@@ -125,7 +106,6 @@ public class ArchitectureTests
     [Fact]
     public void The_model_sees_what_Core_uses_outside_itself()
     {
-        // Core's types use System.IO, so the edges name namespaces outside Core, which is what the layer rule reads.
         Assert.Contains(Edges(), e => e.To == "System.IO");
     }
     [Fact]
@@ -161,7 +141,6 @@ public class ArchitectureTests
         Assert.True(bad.Count == 0, "Types in Darg.Core that use an adapter without being one (the composition root builds adapters):\n" + string.Join("\n", bad));
     }
 
-    // The rules themselves, on made-up edges.
 
     [Fact]
     public void The_feature_rule_catches_a_reach_into_another_feature()
@@ -206,8 +185,8 @@ public class ArchitectureTests
         };
         const string k = "Darg.Core.Platform.Adapters.DiskFileStore";
         Assert.Empty(AdapterViolations(edges, new() { [k] = 2 }));
-        Assert.NotEmpty(AdapterViolations(edges, new() { [k] = 1 }));   // a new user
-        Assert.NotEmpty(AdapterViolations(edges, new() { [k] = 3 }));   // one went: lower the ceiling
+        Assert.NotEmpty(AdapterViolations(edges, new() { [k] = 1 }));
+        Assert.NotEmpty(AdapterViolations(edges, new() { [k] = 3 }));
         Assert.NotEmpty(AdapterViolations(Array.Empty<(string, string, string, string)>(), new() { [k] = 1 }));
     }
 }

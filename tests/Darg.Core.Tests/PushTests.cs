@@ -4,8 +4,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>AND-0006: phone notifications through ntfy, a card's decision options as buttons whose taps come back
-/// through a reply topic and answer the card once.</summary>
 public class PushTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-push-").FullName;
@@ -33,7 +31,7 @@ public class PushTests : IDisposable
         Assert.Equal("proj-and-0006", (string?)msg["sequence_id"]);
         Assert.Contains("Ship it?", (string?)msg["message"]);
         Assert.Contains("tests pass", (string?)msg["message"]);
-        Assert.Contains("Ask Fettle (answer on the desktop)", (string?)msg["message"]); // the fourth option has no button
+        Assert.Contains("Ask Fettle (answer on the desktop)", (string?)msg["message"]);
 
         var actions = msg["actions"]!.AsArray().Select(a => a!.AsObject()).ToList();
         Assert.Equal(3, actions.Count);
@@ -45,7 +43,6 @@ public class PushTests : IDisposable
             Assert.True((bool)a["clear"]!);
             Assert.Null(a["headers"]);
         });
-        // each button's body names the option it stands for, whatever order the buttons are in (a tap forgets the key, so a fresh send each time)
         for (var i = 0; i < actions.Count; i++)
         {
             pending = store.Add("proj", "AND-0006", Four.Options.Select(o => o.Label), DateTime.Now);
@@ -68,14 +65,14 @@ public class PushTests : IDisposable
     {
         var store = new PushStore(DiskFileStore.Instance, _dir);
         var first = store.Add("proj", "C-1", ["Yes", "No"], DateTime.Now);
-        var second = store.Add("proj", "C-1", ["Yes", "No"], DateTime.Now); // the decision was sent again: the old buttons stop working
+        var second = store.Add("proj", "C-1", ["Yes", "No"], DateTime.Now);
 
         Assert.Null(store.Take("a", $"darg {first.Key} 0"));
-        Assert.Null(store.Take("b", $"darg {second.Key} 5"));  // no such option
-        Assert.Null(store.Take("c", "darg 0123456789abcdef0123 0")); // nobody's key
-        Assert.Null(store.Take("d", "hello"));                 // something else posted to the topic
+        Assert.Null(store.Take("b", $"darg {second.Key} 5"));
+        Assert.Null(store.Take("c", "darg 0123456789abcdef0123 0"));
+        Assert.Null(store.Take("d", "hello"));
         Assert.Equal(new PushAnswer(second.Key, "proj", "C-1", "No"), store.Take("e", $"darg {second.Key} 1"));
-        Assert.Null(store.Take("f", $"darg {second.Key} 1"));  // a second tap, or ntfy replaying it
+        Assert.Null(store.Take("f", $"darg {second.Key} 1"));
         Assert.Equal("f", store.Since);
     }
 
@@ -89,7 +86,7 @@ public class PushTests : IDisposable
 
         var again = new PushStore(DiskFileStore.Instance, _dir);
         Assert.Equal("m7", again.Since);
-        Assert.True(again.Forget("proj", "c-1")); // answered on the desktop
+        Assert.True(again.Forget("proj", "c-1"));
         Assert.False(again.Forget("proj", "C-1"));
         Assert.Null(again.Take(null, $"darg {a.Key} 0"));
         Assert.Equal("C-2", again.Take(null, $"darg {b.Key} 0")?.Card);
@@ -137,9 +134,9 @@ public class PushTests : IDisposable
         Assert.Equal(("https://n.example", "darg-m", "t1"), (moved.Server, moved.Topic, moved.Token));
         Assert.DoesNotContain("push", File.ReadAllText(InstanceConfig.FilePath(_dir)));
         Assert.Equal("home", InstanceConfig.Load(_dir).Name);
-        Assert.True(File.Exists(Path.Combine(_dir, "push.json"))); // sent decision keys stay on this machine
+        Assert.True(File.Exists(Path.Combine(_dir, "push.json")));
         Assert.False(File.Exists(Path.Combine(_dir, "synced", "push.json")));
-        Assert.Equal("", SyncedFolder.Migrate(_dir)); // a second run moves nothing
+        Assert.Equal("", SyncedFolder.Migrate(_dir));
     }
 
     [Fact]
@@ -158,8 +155,6 @@ public class PushTests : IDisposable
     {
         using var ntfy = new FakeNtfy();
         var store = new PushStore(DiskFileStore.Instance, _dir);
-        // WOR-0410: with the CPU at 100% from other suites this failed in 17 s, past the client's 15 s publish timeout
-        // and the old 5 s waits; each wait here is on the event it means, with a minute's room
         using var client = new PushClient(new PushConfig { Server = ntfy.Url, Topic = "darg-t" }, store, new Darg.Core.Remote.Adapters.HttpNtfyTransport(), TimeProvider.System)
         { Retry = TimeSpan.FromMilliseconds(100), RequestTimeout = Loaded };
         var answered = new TaskCompletionSource<PushAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -173,9 +168,8 @@ public class PushTests : IDisposable
 
         var id = ntfy.Reply(yes);
         Assert.Equal("Yes", (await Within(answered.Task, "the tap to be answered")).Label);
-        Assert.Equal(id, new PushStore(DiskFileStore.Instance, _dir).Since); // a restart reads on from here
+        Assert.Equal(id, new PushStore(DiskFileStore.Instance, _dir).Since);
 
-        // a second decision answered on the desktop: buttons dead, notification deleted
         await client.SendDecision("proj", "Proj", "C-10", "Other", Four);
         await client.Settled("proj", "C-10");
         Assert.Equal(["darg-t/proj-c-10"], ntfy.DeletedSnapshot());
@@ -193,7 +187,6 @@ public class PushTests : IDisposable
         Assert.Equal(why, problem);
     }
 
-    /// <summary>Room for a step on a machine whose CPU other test processes hold (WOR-0410).</summary>
     static readonly TimeSpan Loaded = TimeSpan.FromSeconds(60);
 
     static async Task<T> Within<T>(Task<T> task, string what)

@@ -7,8 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0192: a link to a .md file in a reply (agent transcripts and Fettle have no link handler of their own)
-/// opens in the Docs viewer, relative to the project's repo or docs folder or absolute, instead of Windows' default app.</summary>
 public class DocLinkTests
 {
     static void Seed(DargApp app, string reply) =>
@@ -88,7 +86,6 @@ public class DocLinkTests
         Assert.Contains("Nope.md", app.Project.Docs.Status);
     }
 
-    /// <summary>A report the agent wrote, as a test agent writes one (no card properties, only read:).</summary>
     static string SeedReport(DargApp app, string name = "blood-angels-bits-survey.md")
     {
         var folder = Directory.CreateDirectory(ReportStore.FolderFor("proj", app.Home)).FullName;
@@ -106,7 +103,6 @@ public class DocLinkTests
         Assert.Equal("", app.Crashes());
     }
 
-    // WOR-0261: the agent's own words, a path relative to the project's working files in backticks with a backslash
     [AvaloniaFact]
     public async Task A_backticked_report_path_in_a_reply_opens_the_report_in_Reports()
     {
@@ -117,7 +113,6 @@ public class DocLinkTests
         await ReportShows(app, file);
     }
 
-    // as the Home project the card came from: no repo and no docs folder, so its reports are in <instance>/projects/<id>
     [AvaloniaFact]
     public async Task A_report_path_opens_in_a_project_with_no_repo_or_docs()
     {
@@ -144,8 +139,6 @@ public class DocLinkTests
         await ReportShows(app, file);
     }
 
-    // QA on WOR-0261: the report flow archives a done card's QA reports flat in reports/archive/, which Reports doesn't
-    // list; a link to one opened an empty Reports page. It opens in Docs, as a .md link did before this card.
     [AvaloniaFact]
     public async Task A_link_to_a_report_archived_flat_opens_in_Docs_not_an_empty_Reports()
     {
@@ -165,7 +158,6 @@ public class DocLinkTests
     public async Task A_link_to_a_report_in_a_story_archive_opens_it_in_Reports()
     {
         using var app = DargApp.Make();
-        // short names: a path that wraps in Fettle's narrow box puts the middle of its box between the lines, where a click lands on nothing
         Directory.CreateDirectory(Path.Combine(ReportStore.FolderFor("proj", app.Home), ReportArchive.FolderName, "Print"));
         var file = SeedReport(app, Path.Combine(ReportArchive.FolderName, "Print", "survey.md"));
         await Show(app, @"`reports\archive\Print\survey.md`");

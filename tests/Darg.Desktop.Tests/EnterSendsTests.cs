@@ -8,8 +8,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0188: every box that sends something sends on Enter; Shift+Enter, or a typed backslash then Enter, is a
-/// new line; Enter in a blank box does nothing. Driven through real key presses on the real window.</summary>
 public class EnterSendsTests
 {
     static TextBox Box(DargApp app, Func<TextBox, bool> which) =>
@@ -30,15 +28,13 @@ public class EnterSendsTests
 
     static string Lines(string? text) => (text ?? "").Replace("\r\n", "\n");
 
-    /// <summary>The whole rule on one box: blank Enter, Shift+Enter, backslash-Enter, then Enter sends what's typed;
-    /// <paramref name="sent"/> says whether it has gone (checked false after each step that mustn't send).</summary>
     static async Task Exercise(DargApp app, TextBox box, Func<bool> sent, string what)
     {
         Assert.True(EnterSends.GetCommand(box) is not null, $"{what} has no EnterSends command");
         Enter(app, box);
         await DargApp.Settle();
-        Assert.Equal("", Lines(box.Text)); // Enter in a blank box adds no line…
-        Assert.False(sent(), $"{what}: Enter in a blank box sent");  // …and sends nothing
+        Assert.Equal("", Lines(box.Text));
+        Assert.False(sent(), $"{what}: Enter in a blank box sent");
 
         Type(app, box, "first line");
         Enter(app, box, shift: true);
@@ -66,11 +62,10 @@ public class EnterSendsTests
         await app.Api("show", new { project = "proj", section = "Agents" });
         await DargApp.Settle();
 
-        // WOR-0240: the box is in a popup, closed until + New agent opens it
         var open = app.Window.GetVisualDescendants().OfType<Button>().First(b =>
             b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == "New agent");
         Assert.DoesNotContain(app.Window.GetVisualDescendants().OfType<TextBox>(),
-            b => Avalonia.Automation.AutomationProperties.GetName(b) == "New agent prompt"); // not inline any more
+            b => Avalonia.Automation.AutomationProperties.GetName(b) == "New agent prompt");
         var flyout = (Flyout)open.Flyout!;
         flyout.ShowAt(open);
         await DargApp.Settle();
@@ -129,11 +124,9 @@ public class EnterSendsTests
         await DargApp.Settle();
         Assert.True(clear.IsEffectivelyEnabled);
         app.Shot("clear-typed");
-        // bright with something to clear, dim when empty
         string Key(string k) => ((Avalonia.Media.ISolidColorBrush)ThemeManager.Brush(k)).Color.ToString();
         Assert.Equal(Key("Dim"), idle);
         Assert.Equal(Key("Ink"), Ink());
-        // no grey box while empty: the highlight was on the wrong state
         Assert.Equal(Back(), idleBack);
         var before = app.Prompts().Count;
         var at = clear.TranslatePoint(new Avalonia.Point(clear.Bounds.Width / 2, clear.Bounds.Height / 2), app.Window)!.Value;

@@ -2,11 +2,8 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PER-0009: the settings repo's commit messages say what changed, by what it is, and go through the Auto-sync
-/// engine's never-commit check (<see cref="SyncRound.Refuses"/>), which turns down any word Darg's messages aren't made of.</summary>
 public sealed class SettingsSyncTests : SyncTestBase
 {
-    // a stand-in for a name that must never be committed: the real ones stay out of this repo too
     const string Name = "Alpha";
 
     [Fact]
@@ -20,11 +17,10 @@ public sealed class SettingsSyncTests : SyncTestBase
         Assert.Equal(SyncKind.CantPush, r.State.Kind);
         Assert.Null(r.Committed);
         Assert.Contains("refused the commit", r.State.Reason);
-        Assert.DoesNotContain(Name, r.State.Reason, StringComparison.OrdinalIgnoreCase); // the refusal never repeats it
+        Assert.DoesNotContain(Name, r.State.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(before, Pc.Git("rev-parse", "HEAD").Trim());
         Assert.False(r.Pushed);
 
-        // the same change with a message Darg makes goes
         var ok = Pc.Round(q => q with { Describe = changes => SettingsSync.Message(Pc.Darg, changes) });
         Assert.Equal(SyncKind.Synced, ok.State.Kind);
         Assert.Equal("Darg settings: 1 flow", ok.Committed);
@@ -72,7 +68,7 @@ public sealed class SettingsSyncTests : SyncTestBase
         Pc.Round();
         Pc.Write("settings.json", """{ "theme": "girlypop", "optimiseTokens": false, "idleCloseMinutes": 10 }""");
         Assert.Equal("Darg settings: theme", SettingsSync.Message(f, [('M', "settings.json")]));
-        Pc.Round(); // read against the last commit, so the theme is the same from here
+        Pc.Round();
 
         Pc.Write("settings.json", """{ "theme": "girlypop", "optimiseTokens": true, "idleCloseMinutes": 0, "newThing": 1 }""");
         Assert.Equal("Darg settings: Optimise tokens, idle close, other settings",

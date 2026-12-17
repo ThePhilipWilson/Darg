@@ -4,27 +4,17 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>What a send box's pictures go into (<see cref="Views.PictureInput"/>): an agent's box (WOR-0400) or Fettle's
-/// (WOR-0401).</summary>
 public interface IPictureTarget
 {
-    /// <summary>A picture file picked or dropped; false when it isn't a picture.</summary>
     bool Attach(string path);
-    /// <summary>A picture from the clipboard, or a drop that carried no file.</summary>
     bool AttachBitmap(Bitmap image);
 }
 
-/// <summary>The pictures waiting in a send box, sent with the next message as <c>[image: path]</c> lines
-/// (<see cref="MessageImages"/>). <paramref name="pastedPath"/> says where a pasted picture is written; <paramref name="note"/>
-/// says why one wasn't attached.</summary>
 public sealed class PictureAttachments(Func<string> pastedPath, Action<string> note) : IPictureTarget
 {
     public ObservableCollection<AttachedImage> Items { get; } = [];
-    /// <summary>Raised when one is added or taken away, for a view model's HasAttachments.</summary>
     public event Action? Changed;
 
-    /// <summary>A picture file: attached as it is, or as a PNG copy where <paramref name="pastedPath"/> says when Claude
-    /// wouldn't take it as it is (another kind, or too big to send). False, and a note, when it isn't a picture.</summary>
     public bool Attach(string path)
     {
         using var image = Open(path);
@@ -40,15 +30,12 @@ public sealed class PictureAttachments(Func<string> pastedPath, Action<string> n
         return AttachBitmap(image);
     }
 
-    /// <summary>The picture at <paramref name="path"/>, which the caller disposes; null when it can't be read as one.</summary>
     static Bitmap? Open(string path)
     {
         try { return new Bitmap(path); }
         catch (Exception) { return null; }
     }
 
-    /// <summary>A picture written as a PNG where <paramref name="pastedPath"/> says, scaled down to what Claude reads whole,
-    /// and attached.</summary>
     public bool AttachBitmap(Bitmap image)
     {
         try
@@ -85,7 +72,6 @@ public sealed class PictureAttachments(Func<string> pastedPath, Action<string> n
         Changed?.Invoke();
     }
 
-    /// <summary>The pictures' paths, taken out of the box.</summary>
     public List<string> Take()
     {
         var paths = Items.Select(a => a.Path).ToList();

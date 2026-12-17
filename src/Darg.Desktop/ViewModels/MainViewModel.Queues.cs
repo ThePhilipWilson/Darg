@@ -4,8 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-/// <summary>The API's queue commands (WOR-0212): list a project's queues, make one, add and take out cards, run or
-/// pause it, delete it; what the board's queue strip does.</summary>
 public partial class MainViewModel
 {
     void RegisterQueueApi(DargApi api)
@@ -82,7 +80,6 @@ public partial class MainViewModel
         var qs = p.Queues ?? throw new ApiError($"{p.Name} needs a board and agents for queues.");
         var cards = a.Get("cards") is null ? null : a.List("cards");
         var board = cards is { Count: > 0 } ? null : a.Get("board") ?? p.Board?.SelectedBoard;
-        // flow none (or default, or the box's "Default agent") asks for the plain card agent rather than Full sweep (WOR-0253)
         var flow = a.Get("flow")?.Trim();
         var plain = flow is not null && (flow.Equals("none", StringComparison.OrdinalIgnoreCase) || flow.Equals("default", StringComparison.OrdinalIgnoreCase)
                                          || flow.Equals(QueueWith.Default, StringComparison.OrdinalIgnoreCase));
@@ -111,7 +108,7 @@ public partial class MainViewModel
         ["flow"] = q.Flow,
         ["doing"] = qs.Queues.FirstOrDefault(r => r.Queue == q)?.Doing,
         ["pausedOn"] = q.PausedOn,
-        ["cutShort"] = q.CutShort, // WOR-0284: held because Darg closed or a usage limit cut its work short, not by a failure
+        ["cutShort"] = q.CutShort,
         ["cards"] = new JsonArray([.. q.Cards.Select(id => (JsonNode)new JsonObject
         {
             ["id"] = id,

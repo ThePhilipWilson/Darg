@@ -3,8 +3,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>DAR-0004: <see cref="DargSync.Round"/> on two clones of a bare remote (<see cref="TwoMachines"/>). Its origin is
-/// a local path, which GitHub knows nothing of, so the repo is marked private as the person's override does.</summary>
 public sealed class DargSyncTests : SyncTestBase
 {
     static DargSyncResult Round(TwoMachines.Side s) => DargSync.Round(DiskFileStore.Instance, Darg.Core.Git.Adapters.HubClis.Real, s.Repo, markedPrivate: true, machine: s.Mark);
@@ -69,11 +67,9 @@ public sealed class DargSyncTests : SyncTestBase
         Assert.Contains("no remote", r.Note);
     }
 
-    // ----- DAR-0005: a mass delete never goes out -----
 
     string Board => Pc.PathOf("tasks/Main");
 
-    /// <summary>n cards made on the PC's Main board as Darg makes them, committed and pushed.</summary>
     List<string> Cards(int n)
     {
         var files = Enumerable.Range(1, n).Select(i => BoardStore.Create(DiskFileStore.Instance, Board, $"Card {i}").File).ToList();
@@ -81,7 +77,6 @@ public sealed class DargSyncTests : SyncTestBase
         return files.Select(f => $"tasks/Main/items/{f}").ToList();
     }
 
-    /// <summary>What the remote's branch has under a folder.</summary>
     List<string> RemoteFiles(string folder) =>
         TwoMachines.Git(_m.Remote, "ls-tree", "-r", "--name-only", TwoMachines.Branch, "--", folder)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
@@ -100,7 +95,7 @@ public sealed class DargSyncTests : SyncTestBase
         Assert.Equal(50, r.Round.Restored.Count);
         Assert.Equal(50, r.State.Restored);
         Assert.Contains("put back 50 deleted files", r.State.Text);
-        Assert.Equal("Darg: 1 new card", r.Round.Committed); // the rest of the round still went
+        Assert.Equal("Darg: 1 new card", r.Round.Committed);
         Assert.Equal("", Pc.Git("log", "--diff-filter=D", "--name-only", "--format=", $"{head}..HEAD").Trim());
         Assert.Equal(51, RemoteFiles("tasks/Main/items").Count);
         Assert.Equal("", Pc.Git("status", "--porcelain").Trim());
@@ -163,7 +158,7 @@ public sealed class DargSyncTests : SyncTestBase
         Assert.Empty(r.Round.Restored);
         Assert.Empty(ReportStore.List(reports, DiskFileStore.Instance));
         Assert.Equal(15, RemoteFiles("reports/archive").Count);
-        Assert.Equal(15, RemoteFiles("reports").Count); // only the archived copies
+        Assert.Equal(15, RemoteFiles("reports").Count);
     }
 
     [Fact]
@@ -176,7 +171,7 @@ public sealed class DargSyncTests : SyncTestBase
         Assert.True(RemoteFiles("agents").Count >= 12);
 
         for (var i = 0; i < 12; i++) AgentStore.Delete(store, $"a{i:00}");
-        AgentStore.Flush(); // each delete may outlast Delete's wait on a loaded machine, and the round must see it gone (WOR-0364)
+        AgentStore.Flush();
         var r = Round(Pc);
 
         Assert.Empty(r.Round.Restored);

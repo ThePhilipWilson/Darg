@@ -4,11 +4,6 @@ using Darg.Core;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PER-0004: Setup lists the projects the synced list (PER-0003) has that this machine doesn't, under "On your other
-/// machine", each with Clone; a project here with one repo missing gets a Clone for that repo. Clone runs <c>gh repo clone</c>
-/// (the fake plays it) with the project's account's token for that call only, off the UI thread, into the folder the plan's
-/// clone-location Question settles (beside the project's other repos, else this machine's clone folder, asked for once), adds
-/// the project to instance.json and opens its tab; a failure says why and which account it tried.</summary>
 public sealed class CloneOtherMachineTests
 {
     static string Bare(DargApp app, string name)
@@ -45,8 +40,6 @@ public sealed class CloneOtherMachineTests
             ["example-studio/extra-lib"] = new JsonObject { ["from"] = Bare(app, "extra-lib") },
         }.ToJsonString());
         var repoName = Path.GetFileName(app.Repo);
-        // what the other machine wrote: Gamma (two repos, as work), Secret (a private repo, listed under the wrong account),
-        // and Proj, which has a repo this machine lacks
         var list = new ProjectList
         {
             Projects =
@@ -73,11 +66,10 @@ public sealed class CloneOtherMachineTests
             Assert.Equal(["gamma", "secret"], setup.OtherMachine.Select(r => r.Listed.Id));
             Assert.True(setup.HasOtherMachine);
             var proj = Assert.Single(setup.Projects);
-            Assert.Equal(["extra-lib"], proj.Missing.Select(m => m.Folder)); // the repo this machine lacks gets its own Clone
+            Assert.Equal(["extra-lib"], proj.Missing.Select(m => m.Folder));
             Assert.True(proj.Missing.Single().CanClone);
             app.Shot("setup-other-machine");
 
-            // no repo of the project is here and no clone folder is set: asked once; a clone as the wrong account fails, saying so
             var asked = new List<string>();
             var cloneRoot = Directory.CreateDirectory(Path.Combine(app.Folder, "clone-root")).FullName;
             setup.PickFolder = (title, _) => { asked.Add(title); return Task.FromResult<string?>(cloneRoot); };
@@ -94,24 +86,22 @@ public sealed class CloneOtherMachineTests
             Assert.Equal(cloneRoot.Replace('\\', '/'), CloneLocation.Root(DiskFileStore.Instance, app.Home));
             app.Shot("setup-clone-failed");
 
-            // Gamma: into the clone folder set before (not asked again), both repos, signed in as work
             var gamma = setup.OtherMachine.Single(r => r.Listed.Id == "gamma");
             await gamma.CloneCommand.ExecuteAsync(null);
             Assert.False(gamma.HasError, gamma.Error);
             Assert.Single(asked);
             var instance = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!;
             var added = instance["projects"]!.AsArray().Single(p => (string?)p!["id"] == "gamma")!;
-            Assert.Equal("work", InstanceConfig.Load(app.Home).Projects.Single(p => p.Id == "gamma").GitHub); // in its project.json (PRO-0005), as Load reads it
+            Assert.Equal("work", InstanceConfig.Load(app.Home).Projects.Single(p => p.Id == "gamma").GitHub);
             Assert.Equal(new[] { Path.Combine(cloneRoot, "gamma-app"), Path.Combine(cloneRoot, "gamma-lib") }.Select(Path.GetFullPath),
                 added["repos"]!.AsArray().Select(r => Path.GetFullPath((string)r!)));
             Assert.True(File.Exists(Path.Combine(cloneRoot, "gamma-lib", "README.md")));
-            Assert.Contains(app.Main.Projects, p => p.Config.Id == "gamma"); // its tab
-            Assert.Equal("gamma", app.Main.Selected!.Config.Id); // and it is open
+            Assert.Contains(app.Main.Projects, p => p.Config.Id == "gamma");
+            Assert.Equal("gamma", app.Main.Selected!.Config.Id);
             Assert.Contains(setup.Projects, p => p.Id == "gamma");
             Assert.Equal(["secret"], setup.OtherMachine.Select(r => r.Listed.Id));
             app.Shot("setup-cloned-project");
 
-            // the repo of Proj that was missing goes beside the repo that is here
             var extra = proj.Missing.Single();
             await extra.CloneCommand.ExecuteAsync(null);
             Assert.False(extra.HasError, extra.Error);
@@ -120,7 +110,6 @@ public sealed class CloneOtherMachineTests
             Assert.Empty(proj.Missing);
             Assert.Single(asked);
 
-            // every call signed in with its own account's token (the project's, or none), in a folder of its own
             var calls = File.ReadAllLines(clones + ".calls").Select(l => JsonNode.Parse(l)!).ToList();
             Assert.Equal(["fake-token-wrong", "fake-token-work", "fake-token-work", ""],
                 calls.Select(c => (string)c["token"]!));

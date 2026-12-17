@@ -10,8 +10,6 @@ using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0310: middle-clicking in an agent's chat starts a browser's autoscroll: the pointer's distance from the
-/// click sets how fast and which way it scrolls, and any click, or Escape, ends it.</summary>
 public class MiddleScrollTests
 {
     [AvaloniaFact]
@@ -53,7 +51,6 @@ public class MiddleScrollTests
         var top = (TopLevel)app.Window;
         Point At(double dy) => sv.TranslatePoint(new Point(sv.Bounds.Width / 2, sv.Bounds.Height / 2 + dy), top)!.Value;
 
-        // a middle click starts it; with the pointer still at the click nothing moves
         top.MouseMove(At(0));
         top.MouseDown(At(0), MouseButton.Middle);
         top.MouseUp(At(0), MouseButton.Middle);
@@ -65,7 +62,6 @@ public class MiddleScrollTests
         Assert.Equal(still, sv.Offset.Y, 1);
         app.Shot("middle-scroll-started");
 
-        // the pointer above the point scrolls up, further off faster
         top.MouseMove(At(-40));
         var from = sv.Offset.Y;
         await DargApp.Settle(300);
@@ -77,13 +73,11 @@ public class MiddleScrollTests
         var fast = from - sv.Offset.Y;
         Assert.True(fast > slow * 2, $"200 px above scrolls faster than 40 px: {fast:0} against {slow:0} px");
 
-        // below the point scrolls down
         top.MouseMove(At(100));
         from = sv.Offset.Y;
         await DargApp.Settle(200);
         Assert.True(sv.Offset.Y > from, "below the point scrolls down");
 
-        // a left click ends it, and the view stops where it is
         top.MouseDown(At(100), MouseButton.Left);
         top.MouseUp(At(100), MouseButton.Left);
         await DargApp.Settle(50);
@@ -93,7 +87,6 @@ public class MiddleScrollTests
         await DargApp.Settle(200);
         Assert.Equal(stopped, sv.Offset.Y, 1);
 
-        // started again, Escape ends it
         top.MouseMove(At(0));
         top.MouseDown(At(0), MouseButton.Middle);
         top.MouseUp(At(0), MouseButton.Middle);
@@ -103,7 +96,6 @@ public class MiddleScrollTests
         await DargApp.Settle(50);
         Assert.False(auto.Active, "Escape ends autoscroll");
 
-        // started again, a second middle click ends it
         top.MouseDown(At(0), MouseButton.Middle);
         top.MouseUp(At(0), MouseButton.Middle);
         await DargApp.Settle(50);
@@ -113,7 +105,6 @@ public class MiddleScrollTests
         await DargApp.Settle(50);
         Assert.False(auto.Active, "a second middle click ends autoscroll");
 
-        // held and dragged away, letting go ends it
         top.MouseDown(At(0), MouseButton.Middle);
         top.MouseMove(At(80));
         await DargApp.Settle(50);

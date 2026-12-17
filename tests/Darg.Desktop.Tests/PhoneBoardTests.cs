@@ -12,8 +12,6 @@ using Darg.Mobile.Views;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>AND-0004: the phone's board, run headless against the real desktop app's API over HTTP (as the phone reaches
-/// it): triage a backlog by reading cards, moving them with the move sheet and adding one with the quick-add.</summary>
 public class PhoneBoardTests
 {
     [AvaloniaFact]
@@ -35,55 +33,50 @@ public class PhoneBoardTests
         shell.Show(new ProjectPageViewModel(project.Projects[0], shell));
         var page = Assert.IsType<ProjectPageViewModel>(shell.Page);
         var board = Assert.IsType<BoardSectionViewModel>(page.Board);
-        Assert.False(page.ShowsBoard); // the page opens to Home (AND-0008)
-        Assert.Empty(board.Lists); // and the board isn't read until it's picked
+        Assert.False(page.ShowsBoard);
+        Assert.Empty(board.Lists);
         page.PickCommand.Execute(page.Tabs.Single(t => t.Section.Name == "Board"));
         Assert.True(page.ShowsBoard);
         Assert.False(page.ShowsPlaceholder);
         await DargApp.Wait(() => board.Lists.Count > 0, "the board to load on the phone");
 
-        // the backlog shows first, every list is a page (empty ones too), and the strip counts them
         Assert.Equal("Backlog", board.Current?.Name);
         Assert.Equal(new[] { "Backlog" }.Concat(DargApp.Columns).Append("Completed"), board.Lists.Select(l => l.Name));
         Assert.Equal([first.Id, second.Id, third.Id], board.Current!.Cards.Select(c => c.Id));
         Assert.True(board.Current.Cards[1].IsBug);
-        Assert.Equal($"waits on {first.Id}", board.Current.Cards[2].Blockers); // the desktop's blocker chip, on the phone too
+        Assert.Equal($"waits on {first.Id}", board.Current.Cards[2].Blockers);
         Assert.False(board.Current.Cards[0].HasBlockers);
         Assert.Equal("QA Ready 1", board.Lists.Single(l => l.Kind == "qa").Label);
         Shot(window, app, "1-backlog");
 
-        // a tap reads the card
         await board.OpenCard(board.Current.Cards[0]);
         Assert.Equal($"{first.Id}: Paint the splash screen", board.Open?.Heading);
         Assert.Equal("Teal, with Fettle waving.", board.Open?.Body);
-        Assert.Equal(first.Id, page.Showing.Card); // Fettle (AND-0007) is told the card that's open
+        Assert.Equal(first.Id, page.Showing.Card);
         Shot(window, app, "2-card");
-        Assert.True(shell.Back()); // Android's back closes the card, not the project
+        Assert.True(shell.Back());
         Assert.Null(board.Open);
         Assert.Null(page.Showing.Card);
         Assert.Same(page, shell.Page);
 
-        // the move sheet offers the board's other lists; picking one moves it on disk and on the desktop's board
         var tile = board.Current.Cards.Single(c => c.Id == second.Id);
         board.StartMove(tile);
         Assert.True(board.SheetUp);
         Assert.DoesNotContain(board.MoveTargets, l => l.Name == "Backlog");
-        Assert.False(page.FettleShows); // Fettle's button would cover the sheet's buttons
-        await board.OpenCard(tile); // the tap that ends a long press finds the sheet up and opens nothing
+        Assert.False(page.FettleShows);
+        await board.OpenCard(tile);
         Assert.Null(board.Open);
         Shot(window, app, "3-move-sheet");
         await board.MoveTo(board.MoveTargets.Single(l => l.Name == "In Progress"));
         Assert.False(board.SheetUp);
         Assert.True(page.FettleShows);
         Assert.Equal("In Progress", app.Read(second.Id).Status);
-        Assert.Equal("Backlog", board.Current?.Name); // the phone stays on the list it was on
+        Assert.Equal("Backlog", board.Current?.Name);
         Assert.Equal([first.Id, third.Id], board.Current!.Cards.Select(c => c.Id));
         Assert.Equal("In Progress 1", board.Lists.Single(l => l.Name == "In Progress").Label);
-        // the desktop reads its boards off the UI thread since WOR-0227, so its board shows the move a moment later
         await app.Until(() => app.Board.Lists.Single(l => l.Name == "In Progress").Cards.Select(c => c.Id).SequenceEqual([second.Id]), "the desktop board showing the move");
         Assert.Contains("Moved", board.Status);
 
-        // swiping on to To Do and typing a title adds the card there
         board.ListIndex = board.Lists.ToList().FindIndex(l => l.Name == "To Do");
         board.QuickTitle = "Sort the labels";
         Assert.True(board.QuickAddCommand.CanExecute(null));
@@ -94,7 +87,6 @@ public class PhoneBoardTests
         Assert.Equal("", board.QuickTitle);
         Shot(window, app, "4-added");
 
-        // swiping on to a list whose name is off the strip's edge scrolls the strip to it
         var strip = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "Strip");
         Assert.Equal(0, strip.Offset.X);
         board.ListIndex = board.Lists.Count - 1;
@@ -102,7 +94,6 @@ public class PhoneBoardTests
         Assert.True(strip.Offset.X > 0, "the strip didn't follow the swipe to Completed");
         Shot(window, app, "5-last-list");
 
-        // the QA card was left alone throughout
         Assert.Equal("QA Ready", app.Read(waiting.Id).Status);
         window.Close();
         Assert.Equal("", app.Crashes());
@@ -119,7 +110,7 @@ public class PhoneBoardTests
         await board.Refresh();
         Assert.Equal([card.Id], board.Current!.Cards.Select(c => c.Id));
 
-        BoardStore.Delete(DiskFileStore.Instance, app.BoardFolder, card.Id); // gone on the PC since the phone last looked
+        BoardStore.Delete(DiskFileStore.Instance, app.BoardFolder, card.Id);
         board.StartMove(board.Current.Cards[0]);
         await board.MoveTo(board.MoveTargets.First(l => l.Name == "To Do"));
         Assert.True(board.Bad);
@@ -127,7 +118,7 @@ public class PhoneBoardTests
 
         await board.Refresh();
         Assert.Empty(board.Current!.Cards);
-        Assert.False(board.Bad); // a fresh read clears the error
+        Assert.False(board.Bad);
     }
 
     [AvaloniaFact]
@@ -149,7 +140,6 @@ public class PhoneBoardTests
         await DargApp.Settle();
         Button Tile() => window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("tile") && b.IsEffectivelyVisible);
 
-        // a tap (press and release at once) opens the card through the Carousel's swipe handling
         var at = Centre(Tile());
         HeadlessWindowExtensions.MouseDown(window, at, Avalonia.Input.MouseButton.Left);
         HeadlessWindowExtensions.MouseUp(window, at, Avalonia.Input.MouseButton.Left);
@@ -157,10 +147,6 @@ public class PhoneBoardTests
         Assert.False(board.SheetUp);
         Assert.True(shell.Back());
 
-        // a press held past the hold time puts up the sheet; the release that ends it opens nothing. Avalonia starts a hold
-        // only on an odd click count, and a press on the same spot within the double-tap time of the tap above counts as
-        // its second click, so wait that out first: with a warm app the tap and back took under 500 ms and the hold never came
-        // (DefaultPlatformSettings.GetDoubleTapTime: 500 ms, which the headless platform keeps)
         await DargApp.Settle(600);
         at = Centre(Tile());
         HeadlessWindowExtensions.MouseDown(window, at, Avalonia.Input.MouseButton.Left);
@@ -183,9 +169,8 @@ public class PhoneBoardTests
         await DargApp.Wait(() => board.Current?.Cards.Count == 15, "the backlog on the phone");
         await DargApp.Settle();
 
-        // scrolled right to the end, the last tile's ⇄ is where a thumb can reach it, not under the ✦ Fettle button
         var list = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("tile") && b.IsEffectivelyVisible)
-            .FindAncestorOfType<ScrollViewer>()!; // the list's own scroller, not the Carousel's around it
+            .FindAncestorOfType<ScrollViewer>()!;
         list.Offset = new Vector(0, list.Extent.Height);
         await DargApp.Settle();
         Assert.True(list.Offset.Y > 0, "the list didn't scroll: too few cards to show the overlap");
@@ -207,8 +192,6 @@ public class PhoneBoardTests
         await app.Start();
         var (window, view, _, board) = await OpenBoard(app);
         await DargApp.Wait(() => board.Current?.Cards.Count == 1, "the backlog on the phone");
-        // on a phone the TopLevel pads its main view by the status and navigation bars (AutoSafeAreaPadding); the lift
-        // must leave that alone, or the header goes under the clock (it did, on the emulator, with the lift there)
         var safeArea = new Thickness(0, 24, 0, 16);
         view.Padding = safeArea;
         await DargApp.Settle();
@@ -217,8 +200,6 @@ public class PhoneBoardTests
         var before = Box(box, window);
         Assert.True(before.Bottom > 700, $"the quick-add box starts at the foot of the phone, not at {before}");
 
-        // the keyboard comes up over the bottom 340 px (as Android reports it through the input pane): the box and its
-        // Add button move up to sit just above it, so what's typed shows
         var keyboard = new Rect(0, 860 - 340, 412, 340);
         view.FitAbove(keyboard);
         await DargApp.Settle();
@@ -229,7 +210,6 @@ public class PhoneBoardTests
         Assert.True(Box(add, window).Bottom <= keyboard.Top, "the Add button is under the keyboard");
         Assert.Equal(safeArea, view.Padding);
 
-        // and goes back down when it closes
         view.FitAbove(default);
         await DargApp.Settle();
         Assert.Equal(before, Box(box, window));
@@ -238,14 +218,13 @@ public class PhoneBoardTests
 
     static Rect Box(Visual c, Visual to) => new(c.TranslatePoint(default, to)!.Value, c.Bounds.Size);
 
-    /// <summary>The phone's shell on the project's page with the Board section picked.</summary>
     static async Task<(Window, ShellView, ProjectPageViewModel, BoardSectionViewModel)> OpenBoard(DargApp app)
     {
         var client = Client();
         var shell = new ShellViewModel(Store(app, client.Connection), _ => client);
         var window = Phone(shell);
         var view = (ShellView)window.Content!;
-        var projects = shell.OpenProjects(); // the phone opens to Needs you (AND-0010); projects are a step on
+        var projects = shell.OpenProjects();
         await DargApp.Wait(() => projects.Projects.Count == 1, "the projects");
         shell.Show(new ProjectPageViewModel(projects.Projects[0], shell));
         var page = (ProjectPageViewModel)shell.Page!;
@@ -277,7 +256,6 @@ public class PhoneBoardTests
         return store;
     }
 
-    /// <summary>The phone's shell in a phone-sized window, so the shots look as the phone would.</summary>
     static Window Phone(ShellViewModel shell)
     {
         var window = new Window { Width = 412, Height = 860, Content = new ShellView { DataContext = shell } };

@@ -2,7 +2,6 @@ using Darg.Core;
 
 namespace Darg.Core.Tests;
 
-/// <summary>PRO-0010: what a change to a running project's project.json means, told from the file before and after.</summary>
 public class ProjectFileWatchTests
 {
     static ProjectConfig Running() => new()
@@ -31,14 +30,13 @@ public class ProjectFileWatchTests
         Assert.Null(change.Error);
         Assert.Equal(["commit rules"], change.Changed);
         Assert.Equal("push", change.Config.Commits!["repo"]);
-        Assert.Equal("never", running.Commits!["repo"]); // the running project isn't touched
+        Assert.Equal("never", running.Commits!["repo"]);
     }
 
     [Fact]
     public void The_same_text_or_a_change_to_nothing_Darg_uses_is_no_change()
     {
         Assert.Null(ProjectFileWatch.Changed(Running(), File(), File()));
-        // laid out differently, a comment, a newer Darg's key, another machine's repo: nothing to reload
         var other = "// a note\n" + File(extra: """, "newerKey": 3""").Replace("""[{ "folder": "repo" }]""", """[{ "folder": "repo" }, { "folder": "site" }]""");
         Assert.Null(ProjectFileWatch.Changed(Running(), File(), other));
     }
@@ -46,7 +44,6 @@ public class ProjectFileWatchTests
     [Fact]
     public void What_changed_is_told_by_the_two_files_not_by_this_machines_copy()
     {
-        // the running copy keeps an absolute cwd the file writes relative: a rule change is still only a rule change
         var change = ProjectFileWatch.Changed(Running(), File(), File("push", name: "Renamed"));
 
         Assert.Equal(["name", "commit rules"], change!.Changed);
@@ -64,10 +61,9 @@ public class ProjectFileWatchTests
     [Fact]
     public void A_rule_keyed_by_path_here_and_by_repo_name_in_the_file_is_no_change()
     {
-        // instance.json's leftovers key a rule by the repo's full path; project.json by its folder name (PRO-0003)
         var running = Running();
         running.Commits = new() { [@"C:\work\repo"] = "never" };
-        running.Commands[0].Cwd = "src"; // the repo isn't on this disk, so an absolute cwd couldn't be made relative here
+        running.Commands[0].Cwd = "src";
 
         Assert.Null(ProjectFileWatch.Changed(running, null, File()));
         Assert.Equal(["commit rules"], ProjectFileWatch.Changed(running, null, File("push"))!.Changed);
@@ -80,7 +76,7 @@ public class ProjectFileWatchTests
         Assert.NotNull(broken!.Error);
         Assert.Contains(ProjectFile.FileName, broken.Error);
 
-        Assert.Null(ProjectFileWatch.Changed(Running(), File(), null)); // deleted: the settings stay
+        Assert.Null(ProjectFileWatch.Changed(Running(), File(), null));
         Assert.Null(ProjectFileWatch.Changed(Running(), File(), File("push").Replace("\"proj\"", "\"another\"")));
     }
 
@@ -95,7 +91,7 @@ public class ProjectFileWatchTests
             Assert.True(f.Write(path).Wrote);
             var text = System.IO.File.ReadAllText(path);
 
-            Assert.False(ProjectFile.TakeWritten(path, text + " ")); // another text: not Darg's, and the record is gone
+            Assert.False(ProjectFile.TakeWritten(path, text + " "));
             Assert.False(ProjectFile.TakeWritten(path, text));
             f.Name = "Again";
             f.Write(path);

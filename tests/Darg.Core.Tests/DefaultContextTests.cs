@@ -19,7 +19,6 @@ public class DefaultContextTests
             File.WriteAllText(Path.Combine(work, "CLAUDE.local.md"), "local");
             File.WriteAllText(Path.Combine(work, ".claude", "CLAUDE.md"), "dotclaude");
 
-            // Ancestors of the temp folder are the real machine's, so only the files under our root are compared.
             var files = DefaultContext.ClaudeFiles(work, DiskFileStore.Instance, home).Where(f => f.StartsWith(root, StringComparison.OrdinalIgnoreCase)).ToList();
 
             Assert.Equal(

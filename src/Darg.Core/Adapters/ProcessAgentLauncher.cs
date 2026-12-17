@@ -5,7 +5,6 @@ using Darg.Core.Platform;
 
 namespace Darg.Core.Agents.Adapters;
 
-/// <summary>The one place claude is started (WOR-0492): <see cref="IAgentLauncher"/> over <see cref="Process"/>.</summary>
 public sealed class ProcessAgentLauncher : IAgentLauncher
 {
     public IAgentProcess Create(AgentLaunch launch)
@@ -20,14 +19,10 @@ public sealed class ProcessAgentLauncher : IAgentLauncher
         foreach (var a in launch.Args) psi.ArgumentList.Add(a);
         foreach (var (k, v) in launch.Env ?? new Dictionary<string, string?>()) psi.Environment[k] = v;
         if (launch.NoBuildNodeReuse) NoBuildNodeReuse(psi);
-        if (launch.OnSharedConsole) SharedConsole.Use(psi); // WOR-0327: on Darg's one hidden console, not a conhost of its own
+        if (launch.OnSharedConsole) SharedConsole.Use(psi);
         return new ProcessAgentProcess(psi);
     }
 
-    /// <summary>WOR-0210: an agent's dotnet builds leave MSBuild worker nodes behind (started with /nodeReuse:true, they
-    /// outlive the build and its agent: 4 per build, 60 to 540 MB each). MSBUILDDISABLENODEREUSE=1 makes them exit
-    /// with the build; the compiler server is left alone (it idles out itself and speeds every build). Set unless the
-    /// person's own environment already says.</summary>
     public static void NoBuildNodeReuse(ProcessStartInfo psi)
     {
         if (psi.Environment.TryGetValue("MSBUILDDISABLENODEREUSE", out var v) && !string.IsNullOrEmpty(v)) return;
@@ -53,7 +48,6 @@ public sealed class ProcessAgentLauncher : IAgentLauncher
     }
 }
 
-/// <summary>The real launcher, for the composition root and the defaults of what takes one.</summary>
 public static class AgentLaunchers
 {
     public static readonly IAgentLauncher Real = new ProcessAgentLauncher();

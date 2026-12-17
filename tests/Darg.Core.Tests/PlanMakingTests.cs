@@ -3,11 +3,6 @@ using Xunit;
 
 namespace Darg.Core.Tests;
 
-/// <summary>WOR-0201: Blocked by entries that name a heading with commas or "and" in it, or a card in a plan beside this
-/// one, and making cards across plans in the order they unblock each other. The plans in PlanData/seamless are copies of
-/// docs/design's Seamless machine switching plans as they were on 2026-11-25, with the cross-plan waits their Design
-/// parts wrote as prose put into Blocked by lines (the new form): Put .darg waits on Keep both sides, Auto-sync's round
-/// on One sync round, and the two settings-repo cards on Sync now and the unattended round.</summary>
 public class PlanMakingTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "darg-planmaking-" + Guid.NewGuid().ToString("N")[..8]);
@@ -66,12 +61,10 @@ public class PlanMakingTests : IDisposable
         Assert.Empty(spike.UnknownBlockers());
         Assert.Same(spike.Cards[0], spike.Find(spike.Cards[1].BlockedBy[0]));
 
-        // two headings with " and " and backticks in one line, beside a plain one
         var leaving = PlanDoc.Load(Copy("leaving-check"), DiskFileStore.Instance);
         Assert.Equal(["The Leaving check panel and button", "Leaving check for `.darg`"], leaving.Cards.Single(c => c.Title == "Check on close").BlockedBy);
         Assert.Empty(leaving.UnknownBlockers());
 
-        // what names nothing is still cut where it always was; none is nothing; an id stays an id
         Assert.Equal(["A", "B", "C", "AND-0003"], PlanScope.Split("A, B and C; AND-0003.", _ => false));
         Assert.Empty(PlanScope.Split("none", _ => false));
         Assert.Equal(["x, y and z", "w"], PlanScope.Split("**x, y and z**, w", s => PlanScope.Clean(s) == "x, y and z"));
@@ -83,13 +76,13 @@ public class PlanMakingTests : IDisposable
         var f = Copy("resume-spike");
         var boards = Boards();
         var first = PlanStore.MakeCards(f, boards, DiskFileStore.Instance);
-        Assert.True(first.NeedsConfirm, first.Problem);   // three questions are open
+        Assert.True(first.NeedsConfirm, first.Problem);
         Assert.Empty(first.Cant);
         Assert.Equal(4, first.CanMake);
         var r = PlanStore.MakeCards(f, boards, DiskFileStore.Instance, confirmOpen: true);
         Assert.True(r.Ok, r.Problem);
         var plan = PlanDoc.Load(f, DiskFileStore.Instance);
-        Assert.Equal(plan.Cards.Select(c => c.Title), r.Made.Select(m => m.Title));   // the file's order is the Blocked by order here
+        Assert.Equal(plan.Cards.Select(c => c.Title), r.Made.Select(m => m.Title));
         var cards = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(boards, "Resume spike")).ToDictionary(c => c.Id);
         Assert.Equal(4, cards.Count);
         Assert.Empty(cards[r.Made[0].Id].BlockedBy);
@@ -110,18 +103,17 @@ public class PlanMakingTests : IDisposable
 
         var b = P("b");
         var beta = PlanScope.For(b, plans).BlockersOf(b, b.Cards[1]);
-        Assert.Equal([("Shared", "b"), ("Make it, test it and ship it", "a")], beta.Select(x => (x.Card!.Title, x.Plan!.Slug)));   // its own plan first
+        Assert.Equal([("Shared", "b"), ("Make it, test it and ship it", "a")], beta.Select(x => (x.Card!.Title, x.Plan!.Slug)));
 
         var c = P("c");
         var gamma = PlanScope.For(c, plans).BlockersOf(c, c.Cards[0]);
         Assert.Equal(4, gamma.Count);
         Assert.Contains("a card in Alpha and in Beta", gamma[0].Problem);
-        Assert.Contains("\"Alpha: Shared\"", gamma[0].Problem);   // says how to write it
+        Assert.Contains("\"Alpha: Shared\"", gamma[0].Problem);
         Assert.Equal("a", gamma[1].Plan!.Slug);
         Assert.Contains("no card in this plan or the plans beside it", gamma[2].Problem);
         Assert.True(gamma[3].External);
 
-        // a plan under another project (or none) can't see these
         var other = P("other");
         Assert.False(PlanScope.For(other, plans).BlockersOf(other, other.Cards[0])[0].Found);
     }
@@ -152,7 +144,6 @@ public class PlanMakingTests : IDisposable
         Assert.Equal(["Free", "After free"], rest.Made.Select(m => m.Title));
         Assert.Equal(4, rest.Cant.Count);
 
-        // once Alpha's card is made, Beta's waits on it by id
         Assert.True(PlanStore.MakeCards(Path.Combine(Design, "a.md"), boards, DiskFileStore.Instance).Ok);
         var again = PlanStore.MakeCards(bf, boards, DiskFileStore.Instance, ["Needs alpha"]);
         Assert.True(again.Ok, again.Problem);
@@ -178,17 +169,15 @@ public class PlanMakingTests : IDisposable
         Assert.All(features, p => Assert.All(p.Cards, c => Assert.True(c.Made, $"{p.Title}: {c.Title}")));
         Assert.All(features, p => Assert.Equal("agreed", p.Status));
 
-        // each feature's cards on its own board, named for the plan
         var order = r.Detail.Select((m, i) => (m.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var all = new Dictionary<string, Card>();
         foreach (var p in features)
         {
-            Assert.Equal(p.Title.TrimStart('.'), p.Board);   // a board's name never starts with a dot
+            Assert.Equal(p.Title.TrimStart('.'), p.Board);
             var onBoard = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(boards, p.Board)).ToDictionary(c => c.Id);
             Assert.Equal(p.Cards.Select(c => c.Id).Order(), onBoard.Keys.Order());
             foreach (var (id, card) in onBoard) all[id] = card;
         }
-        // every Blocked by holds real ids, each made before the card that waits on it, as many as the plan names
         foreach (var p in features)
             foreach (var pc in p.Cards)
             {
@@ -201,7 +190,6 @@ public class PlanMakingTests : IDisposable
         Assert.Contains(Id("One sync round for the darg branch"), all[Id("A sync round that runs unattended")].BlockedBy);
         Assert.Contains(Id("Sync now in the footer and the API"), all[Id("Connect the settings repo from Settings")].BlockedBy);
 
-        // again: nothing left
         Assert.Contains("already", PlanStore.MakeAll(project, boards, DiskFileStore.Instance, confirmOpen: true).Problem);
     }
 

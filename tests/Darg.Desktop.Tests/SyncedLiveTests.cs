@@ -6,8 +6,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>PER-0007: a file in <c>synced/</c> changed from outside the app (a pull from the settings repo, as another
-/// machine's change arrives) shows without a restart, and <c>last-open.json</c> changes nothing while Darg runs.</summary>
 public class SyncedLiveTests
 {
     [AvaloniaFact]
@@ -30,8 +28,6 @@ public class SyncedLiveTests
             var settings = app.Main.SettingsPage!;
             Assert.Equal("darg-old", settings.PushTopic);
 
-            // last-open.json alone: nothing on screen changes, and nothing is applied (after what starting wrote has settled:
-            // the starter flows)
             await DargApp.Settle((int)SyncedWatch.Quiet.TotalMilliseconds + 600);
             var startApplied = app.Main.SyncedApplied;
             Assert.DoesNotContain("theme", startApplied);
@@ -45,7 +41,6 @@ public class SyncedLiveTests
             Assert.Same(selected, app.Main.Selected);
             Assert.Same(Themes.Dark, ThemeManager.Current);
 
-            // the theme and Optimise tokens: settings.json written as a pull writes it
             File.WriteAllText(Path.Combine(synced, "settings.json"), """{ "theme": "light", "optimiseTokens": true }""");
             await app.Until(() => ThemeManager.Current == Themes.Light, "the theme from synced/settings.json");
             await app.Until(() => app.Main.Usage.OptimiseTokens, "the Optimise tokens toggle flipped on");
@@ -54,11 +49,9 @@ public class SyncedLiveTests
             Assert.Contains("\"optimiseTokens\": true", File.ReadAllText(Path.Combine(synced, "settings.json")));
             app.Shot("theme-and-optimise");
 
-            // a new shared flow is listed
             File.WriteAllText(Path.Combine(synced, "flows", "pulled.md"), "# Pulled\n\nMax rounds: 1\n\n## Builder\nBuild it.\n");
             await app.Until(() => app.Agents.Flows.Any(f => f.Name == "Pulled"), "the pulled flow in the Flows list");
 
-            // a new ntfy topic: pushes go there
             var streams = ntfy.StreamCount;
             File.WriteAllText(Path.Combine(synced, "ntfy.json"), $$"""{ "server": "{{ntfy.Url}}", "topic": "darg-new" }""");
             await app.Until(() => app.Main.PushConfig?.Topic == "darg-new", "phone notifications restarted on the new topic");
@@ -70,14 +63,12 @@ public class SyncedLiveTests
             await app.Until(() => ntfy.Snapshot().Any(m => m["actions"] is not null), "the decision sent to ntfy");
             Assert.All(ntfy.Snapshot(), m => Assert.Equal("darg-new", (string?)m["topic"]));
 
-            // Darg's own save coming back through the watcher changes nothing more
             var applied = app.Main.SyncedApplied;
             await app.Api("optimise-tokens", new { on = false });
             await DargApp.Settle((int)SyncedWatch.Quiet.TotalMilliseconds + 600);
             Assert.False(app.Main.Usage.OptimiseTokens);
             Assert.Equal(applied, app.Main.SyncedApplied);
 
-            // and last-open.json again, after all that: still nothing
             File.WriteAllText(Path.Combine(synced, "last-open.json"),
                 """{ "project": "other", "section": "Board", "machine": "the Mac", "time": "2099-01-02T00:00:00Z" }""");
             await DargApp.Settle((int)SyncedWatch.Quiet.TotalMilliseconds + 600);

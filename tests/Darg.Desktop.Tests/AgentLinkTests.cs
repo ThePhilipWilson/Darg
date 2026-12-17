@@ -7,7 +7,6 @@ using Darg.Desktop.ViewModels;
 
 namespace Darg.Desktop.Tests;
 
-/// <summary>WOR-0287: an agent named in Fettle's reply as [id](agent:id) is a link, and a click opens it on the Agents page.</summary>
 public class AgentLinkTests
 {
     static void Click(Avalonia.Visual c)
