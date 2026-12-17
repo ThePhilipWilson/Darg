@@ -34,78 +34,75 @@ public static class LastProject
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>This machine's last place, timed by the file's last write; null when there is none or it can't be read.</summary>
-    public static LastOpen? ReadHere(string instanceFolder)
+    public static LastOpen? ReadHere(IFileStore files, string instanceFolder)
     {
         try
         {
             var path = FilePath(instanceFolder);
-            if (!File.Exists(path)) return null;
-            var lines = File.ReadAllLines(path).Select(l => l.Trim()).ToList();
+            if (!files.Exists(path)) return null;
+            var lines = files.ReadAllLines(path).Select(l => l.Trim()).ToList();
             if (lines.Count == 0 || lines[0].Length == 0) return null;
             var section = lines.Count > 1 && lines[1].Length > 0 ? lines[1] : null;
-            return new LastOpen(lines[0], section, null, File.GetLastWriteTimeUtc(path));
+            return new LastOpen(lines[0], section, null, files.LastWriteTime(path).ToUniversalTime());
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The synced file's place; null when there is none, it can't be read or names no project.</summary>
-    public static LastOpen? ReadSynced(string instanceFolder)
+    public static LastOpen? ReadSynced(IFileStore files, string instanceFolder)
     {
         try
         {
             var path = SyncedPath(instanceFolder);
-            if (!File.Exists(path)) return null;
-            var read = JsonSerializer.Deserialize<LastOpen>(File.ReadAllText(path), Json);
+            if (!files.Exists(path)) return null;
+            var read = JsonSerializer.Deserialize<LastOpen>(files.ReadAllText(path), Json);
             return read is { Project.Length: > 0 } ? read with { At = read.At.ToUniversalTime() } : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return null; }
     }
 
     /// <summary>The newer of this machine's place and the synced one (the synced one on a tie); null with neither.</summary>
-    public static LastOpen? Newest(string instanceFolder)
+    public static LastOpen? Newest(IFileStore files, string instanceFolder)
     {
-        var here = ReadHere(instanceFolder);
-        var synced = ReadSynced(instanceFolder);
+        var here = ReadHere(files, instanceFolder);
+        var synced = ReadSynced(files, instanceFolder);
         if (here is null) return synced;
         if (synced is null) return here;
         return synced.At >= here.At ? synced : here;
     }
 
     /// <summary>The project id of <see cref="Newest"/>, or null.</summary>
-    public static string? Read(string instanceFolder) => Newest(instanceFolder)?.Project;
+    public static string? Read(IFileStore files, string instanceFolder) => Newest(files, instanceFolder)?.Project;
 
     /// <summary>Notes this machine's project, with no section.</summary>
-    public static void Write(string? projectId, string instanceFolder) => WritePlace(projectId, null, instanceFolder);
+    public static void Write(IFileStore files, string? projectId, string instanceFolder) => WritePlace(files, projectId, null, instanceFolder);
 
     /// <summary>Notes this machine's place. The file's write time is when the person got there, so a place the file
     /// already holds is stamped now too: else coming back to it after a start opened the other machine's place would leave
     /// this one looking older than it is.</summary>
-    public static void WritePlace(string? projectId, string? section, string instanceFolder)
+    public static void WritePlace(IFileStore files, string? projectId, string? section, string instanceFolder)
     {
         if (string.IsNullOrWhiteSpace(projectId)) return;
         try
         {
             var path = FilePath(instanceFolder);
             var text = section is { Length: > 0 } ? projectId + "\n" + section : projectId;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (File.Exists(path) && File.ReadAllText(path).Trim() == text) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-            else File.WriteAllText(path, text);
+            files.WriteAllText(path, text); // writing a place the file already holds too is what stamps it now
         }
         catch (IOException) { } // a missed save only means opening on another project next time
         catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>Writes the synced file. False when it couldn't be written.</summary>
-    public static bool WriteSynced(LastOpen place, string instanceFolder)
+    public static bool WriteSynced(IFileStore files, LastOpen place, string instanceFolder)
     {
         try
         {
             var path = SyncedPath(instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(place with { At = place.At.ToUniversalTime() }, Json));
-            File.Move(temp, path, overwrite: true);
+            files.WriteAllText(temp, JsonSerializer.Serialize(place with { At = place.At.ToUniversalTime() }, Json));
+            files.Move(temp, path, overwrite: true);
             return true;
         }
         catch (IOException) { return false; }
@@ -114,8 +111,8 @@ public static class LastProject
 
     /// <summary>The project among <paramref name="projects"/> that was on screen last (<see cref="Newest"/>; ids compare
     /// ignoring case), else the first one; null when there are none.</summary>
-    public static T? Pick<T>(IReadOnlyList<T> projects, Func<T, string> id, string instanceFolder) where T : class =>
-        Find(projects, id, Read(instanceFolder)) ?? projects.FirstOrDefault();
+    public static T? Pick<T>(IReadOnlyList<T> projects, Func<T, string> id, IFileStore files, string instanceFolder) where T : class =>
+        Find(projects, id, Read(files, instanceFolder)) ?? projects.FirstOrDefault();
 
     /// <summary>The project with this id (ignoring case), or null.</summary>
     public static T? Find<T>(IReadOnlyList<T> projects, Func<T, string> id, string? projectId) where T : class =>
@@ -130,10 +127,12 @@ public sealed class LastOpenSaver : IDisposable
 {
     public static readonly TimeSpan DefaultEvery = TimeSpan.FromSeconds(30);
 
+    readonly IFileStore _files;
+    readonly TimeProvider _time;
     readonly string _instance;
     readonly string _machine;
     readonly object _lock = new();
-    readonly Timer _timer;
+    readonly ITimer _timer;
     LastOpen? _written;
     LastOpen? _waiting;
     DateTime _lastWrite = DateTime.MinValue;
@@ -145,26 +144,28 @@ public sealed class LastOpenSaver : IDisposable
     public int Writes { get; private set; }
 
     /// <param name="startedOn">Where the app opened: not a change, so not written until the person moves.</param>
-    public LastOpenSaver(LastOpen? startedOn, string instanceFolder, string machineName, TimeSpan? every = null)
+    public LastOpenSaver(IFileStore files, TimeProvider time, LastOpen? startedOn, string instanceFolder, string machineName, TimeSpan? every = null)
     {
+        _files = files;
+        _time = time;
         _instance = instanceFolder;
         _machine = machineName;
         _written = startedOn;
         Every = every ?? DefaultEvery;
-        _timer = new Timer(_ => WriteWaiting());
+        _timer = time.CreateTimer(_ => WriteWaiting(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>The person is now on this project and section.</summary>
     public void Note(string? projectId, string? section)
     {
         if (string.IsNullOrWhiteSpace(projectId)) return;
-        LastProject.WritePlace(projectId, section, _instance);
-        var place = new LastOpen(projectId, section, _machine, DateTime.UtcNow);
+        LastProject.WritePlace(_files, projectId, section, _instance);
+        var place = new LastOpen(projectId, section, _machine, _time.GetUtcNow().UtcDateTime);
         lock (_lock)
         {
             if (_disposed) return;
             if (place.SamePlace(_waiting ?? _written)) return;
-            var due = _lastWrite + Every - DateTime.UtcNow;
+            var due = _lastWrite + Every - _time.GetUtcNow().UtcDateTime;
             if (due <= TimeSpan.Zero) { _waiting = null; Write(place); return; }
             var wasWaiting = _waiting is not null;
             _waiting = place.SamePlace(_written) ? null : place; // back where the file already says: nothing to write
@@ -190,7 +191,7 @@ public sealed class LastOpenSaver : IDisposable
 
     void Write(LastOpen place)
     {
-        if (!LastProject.WriteSynced(place, _instance))
+        if (!LastProject.WriteSynced(_files, place, _instance))
         {
             // Held (a sync round, a virus scan): tried again a period on, at the next change or on close, whichever first.
             _waiting = place;
@@ -198,7 +199,7 @@ public sealed class LastOpenSaver : IDisposable
             return;
         }
         _written = place;
-        _lastWrite = DateTime.UtcNow;
+        _lastWrite = _time.GetUtcNow().UtcDateTime;
         Writes++;
     }
 
