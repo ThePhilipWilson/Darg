@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
@@ -13,6 +12,7 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
     readonly SemaphoreSlim _one = new(1, 1);
     IUiTimer? _timer;
     readonly TimeProvider _clock;
+    readonly IUiThread _ui;
     readonly IUiTimers _timers;
     DateTimeOffset _measured = DateTimeOffset.MinValue;
     bool _stopped;
@@ -24,10 +24,11 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
     public const int Tries = 3;
     public static readonly TimeSpan MeasureEvery = TimeSpan.FromMinutes(5);
 
-    public WorktreeTending(Func<IReadOnlyList<string>> repos, Func<IReadOnlySet<string>> busy, TimeProvider? clock = null, IUiTimers? timers = null)
+    public WorktreeTending(Func<IReadOnlyList<string>> repos, Func<IReadOnlySet<string>> busy, TimeProvider? clock = null, IUiTimers? timers = null, IUiThread? ui = null)
     {
         _clock = clock ?? TimeProvider.System;
         _timers = timers ?? UiTimers.Real;
+        _ui = ui ?? UiThreads.Real;
         _repos = repos;
         _busy = busy;
     }
@@ -126,7 +127,7 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
     }
 
     bool LiveBusy(string card) =>
-        Dispatcher.UIThread.CheckAccess() ? _busy().Contains(card) : Dispatcher.UIThread.Invoke(() => _busy().Contains(card));
+        _ui.CheckAccess() ? _busy().Contains(card) : _ui.Invoke(() => _busy().Contains(card));
 
     public Task MeasureNow() => Run(() => 0, _ => { }, measure: true);
 

@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darg.Core;
 
@@ -10,16 +9,18 @@ public partial class UsageViewModel : ObservableObject
     readonly UsageMeter _meter;
     readonly IUiTimer _tick;
     readonly TimeProvider _clock;
+    readonly IUiThread _ui;
     readonly WorkTimer? _work;
     bool _reading;
 
-    public UsageViewModel(DesktopSeams services, UsageMeter? meter = null, TimeProvider? clock = null, IUiTimers? timers = null)
+    public UsageViewModel(DesktopSeams services, UsageMeter? meter = null, TimeProvider? clock = null, IUiTimers? timers = null, IUiThread? ui = null)
     {
         _work = WorkTimer.FromConfig(services.Home);
         var instance = services.InstanceFolder;
         _clock = clock ?? TimeProvider.System;
+        _ui = ui ?? UiThreads.Real;
         _meter = meter ?? UsageMeter.Shared;
-        _meterChanged = () => Dispatcher.UIThread.Post(Refresh);
+        _meterChanged = () => _ui.Post(Refresh);
         _meter.Changed += _meterChanged;
         _meter.Attach(instance);
         TokenLedger.Shared.Attach(instance, services.Files, _clock.GetLocalNow());
@@ -60,7 +61,7 @@ public partial class UsageViewModel : ObservableObject
         var now = _clock.GetLocalNow();
         Task.Run(() => _work.Today(now)).ContinueWith(t =>
         {
-            Dispatcher.UIThread.Post(() =>
+            _ui.Post(() =>
             {
                 _reading = false;
                 if (t.IsCompletedSuccessfully) ShowWork(t.Result, now);
