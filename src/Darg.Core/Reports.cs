@@ -215,14 +215,15 @@ public static partial class ReportStore
     public const string AddTest =
         "Where what you changed can be pinned down by a test (the project's CLAUDE.md says where its unit and integration tests are), add one that fails without your change.";
 
-    public static string Rules(string folder, Card card, string? qaColumn, string? agentId, string? attentionColumn = null)
+    public static string Rules(string folder, Card card, string? qaColumn, string? agentId, string? attentionColumn = null, TimeProvider? time = null)
     {
-        var stamp = $"{DateTime.Now:yyyyMMdd-HHmm}-{card.Id}";
+        var now = (time ?? TimeProvider.System).GetLocalNow();
+        var stamp = $"{now:yyyyMMdd-HHmm}-{card.Id}";
         string FileFor(string suffix) => Path.Combine(folder, stamp + suffix + ".md").Replace('\\', '/');
         var props =
             $"card: {card.Id}, title: the card's title, " + (agentId is not null ? $"agent: {agentId}, " : "") +
             "commits: the short ids of your commits as they are on the branch they landed on, space-separated, repo: the repo's folder, " +
-            $"date: {DateTime.Now:yyyy-MM-dd} and the time, read: false";
+            $"date: {now:yyyy-MM-dd} and the time, read: false";
         var howToCheck = "a section headed ## How to check to the card file, below the description, with what changed, the branch and commit ids to look at, " +
             "the exact command to run or file to open to try it (a screenshot path if you took one), and what to look for";
         var qa = qaColumn is not null

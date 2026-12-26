@@ -194,11 +194,11 @@ public static class NoteStore
         return sb.ToString();
     }
 
-    public static string NewId() => $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}";
+    public static string NewId(TimeProvider? time = null) => $"{(time ?? TimeProvider.System).GetLocalNow():yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}";
 
-    public static Note Save(string folder, Note note, IFileStore files)
+    public static Note Save(string folder, Note note, IFileStore files, TimeProvider? time = null)
     {
-        if (note.Created.Length == 0) note = note with { Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) };
+        if (note.Created.Length == 0) note = note with { Created = (time ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) };
         files.WriteAllText(Path.Combine(folder, note.Id + ".md"), Render(note));
         return note;
     }

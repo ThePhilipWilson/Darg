@@ -35,9 +35,9 @@ public static class DargSync
 
     public static void Deleting(params string[] paths) => Deleting((IEnumerable<string>)paths);
 
-    public static void Deleting(IEnumerable<string> paths)
+    public static void Deleting(IEnumerable<string> paths, TimeProvider? time = null)
     {
-        var now = DateTime.UtcNow;
+        var now = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         foreach (var p in paths)
             if (Key(p) is { } k) Marks[k] = now;
         if (Marks.Count > 2000)
@@ -45,9 +45,9 @@ public static class DargSync
                 if (now - when > MarkKept) Marks.TryRemove(k, out _);
     }
 
-    public static bool MadeByDarg(string path)
+    public static bool MadeByDarg(string path, TimeProvider? time = null)
     {
-        var now = DateTime.UtcNow;
+        var now = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         for (var k = Key(path); k is not null; k = Parent(k))
             if (Marks.TryGetValue(k, out var when) && now - when <= MarkKept) return true;
         return false;

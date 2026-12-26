@@ -15,7 +15,7 @@ public static class CardFileCache
     public static long Opened => Interlocked.Read(ref _opened);
     static long _opened;
 
-    public static List<Card> Read(IFileStore files, string items, Func<string, Card?> parse)
+    public static List<Card> Read(IFileStore files, string items, Func<string, Card?> parse, TimeProvider? time = null)
     {
         var folders = ForStore(files);
         var key = Path.GetFullPath(items);
@@ -34,7 +34,7 @@ public static class CardFileCache
             lock (Stores) if (before?.TryGetValue(name, out var e) == true && e.Trusted && e.Write == write && e.Length == length) entry = e;
             if (entry is null)
             {
-                var readAt = DateTime.UtcNow;
+                var readAt = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
                 FileReads.Note("card", file);
                 Interlocked.Increment(ref _opened);
                 entry = new Entry(write, length, readAt - write > Racy, parse(file));
@@ -48,7 +48,7 @@ public static class CardFileCache
     sealed record Kept(DateTime Write, long Length, bool Trusted, object? Value);
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IFileStore, ConcurrentDictionary<(Type, string), Kept>> DerivedByStore = new();
 
-    public static T? Of<T>(IFileStore files, string file, Func<string, T?> read)
+    public static T? Of<T>(IFileStore files, string file, Func<string, T?> read, TimeProvider? time = null)
     {
         var derived = DerivedByStore.GetValue(files, _ => new());
         var full = Path.GetFullPath(file);
@@ -57,7 +57,7 @@ public static class CardFileCache
         var (length, ticks) = files.Stamp(full);
         var write = new DateTime(ticks, DateTimeKind.Utc);
         if (derived.TryGetValue(key, out var k) && k.Trusted && k.Write == write && k.Length == length) return (T?)k.Value;
-        var readAt = DateTime.UtcNow;
+        var readAt = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         FileReads.Note("card", full);
         Interlocked.Increment(ref _opened);
         var value = read(files.ReadAllText(full));
