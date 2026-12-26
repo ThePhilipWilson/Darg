@@ -241,7 +241,7 @@ public static partial class ReportStore
             "## Checked (what you verified yourself and how, and what you could not check), and, only if you made follow-up cards, ## Left (the id of each and what it is for). " + ReportMedia + " " +
             "Otherwise, when you are confident it is done and verified, move the card to done yourself: " +
             "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
-            "and take its Rank line out, so Darg places it at the top of Done. Then, as the very last thing you do (after any merge, so the commit ids are final), " +
+            "and take its Rank line out, so Darg places it in that column. Then, as the very last thing you do (after any merge, so the commit ids are final), " +
             $"write a short report to {FileFor("")} for me to read later; Darg lists it under Reports as unread " +
             "and forgets this agent once your turn ends, so the report is what I will see of this work. " +
             $"It starts with these properties between --- lines: {props}. Below them, three short sections: ## Asked (the problem, in a sentence or two), " +

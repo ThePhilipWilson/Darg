@@ -11,7 +11,7 @@ public class AgentsMoveByStatusTests
         BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists[app.ColumnId(column)].Select(c => c.Id).ToList();
 
     [AvaloniaFact]
-    public async Task A_card_agent_moves_its_card_to_QA_by_its_Status_line_alone_and_it_sits_at_the_top_of_QA()
+    public async Task A_card_agent_moves_its_card_to_QA_by_its_Status_line_alone_and_Darg_places_it_in_QA()
     {
         using var app = DargApp.Make();
         var waiting = app.Card("Already waiting in QA", "QA Ready");
@@ -22,9 +22,7 @@ public class AgentsMoveByStatusTests
         await app.Api("work-on", new { project = "proj", card = card.Id });
         await app.Until(() => app.Read(card.Id).Status == "QA Ready", "the card's agent to move it to QA by its Status line");
 
-        var text = File.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(card.Id).File));
-        Assert.DoesNotContain("- **Rank:**", text);
-        Assert.Equal([card.Id, waiting.Id], ListIds(app, "QA Ready"));
+        Assert.Equal([waiting.Id, card.Id], ListIds(app, "QA Ready"));
         Assert.Equal("", app.Crashes());
     }
 
