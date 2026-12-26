@@ -650,6 +650,7 @@ public static class BoardStore
         }
         if (json["attentionColumn"] is not null) return changed;
         var columns = Load(files, folder).Columns;
+        if (columns.Count > 0 && AttentionColumn.Find(columns) is not null && InSyncedDarg(files, folder)) return changed;
         if (columns.Count > 0 && AttentionColumn.Find(columns) is null)
         {
             AddColumn(files, folder, AttentionName, columns.Count >= 2 ? columns.Count - 1 : null);

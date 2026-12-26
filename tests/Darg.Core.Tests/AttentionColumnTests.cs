@@ -28,6 +28,17 @@ public sealed class AttentionColumnTests : IDisposable
     }
 
     [Fact]
+    public void A_board_in_a_synced_darg_with_the_column_is_left_unwritten()
+    {
+        var darg = Path.Combine(_dir, ".darg");
+        Directory.CreateDirectory(Path.Combine(darg, ".git"));
+        var f = BoardStore.CreateBoard(DiskFileStore.Instance, Path.Combine(darg, "tasks"), "B");
+        var before = File.ReadAllText(Path.Combine(f, "board.json"));
+        Assert.False(BoardStore.EnsureAttentionColumn(DiskFileStore.Instance, f));
+        Assert.Equal(before, File.ReadAllText(Path.Combine(f, "board.json")));
+    }
+
+    [Fact]
     public void LegacyNameIsRenamedWithItsCards()
     {
         var f = BoardStore.CreateBoard(DiskFileStore.Instance, _dir, "B", ["To Do", "Needs Phil Attention", "Done"]);
