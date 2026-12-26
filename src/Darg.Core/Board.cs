@@ -113,6 +113,7 @@ public static class BoardStore
         var columns = (json["columns"] as JsonArray ?? [])
             .Select(c => new Column((string?)c?["id"] ?? "", (string?)c?["name"] ?? "")).Where(c => c.Id != "").ToList();
         var cards = ReadCards(files, folder);
+        if (MigrateOrder(files, folder, json, columns, cards)) cards = ReadCards(files, folder);
         var lists = new Dictionary<string, List<Card>> { [Board.Backlog] = [], [Board.Completed] = [], [Board.Unsorted] = [] };
         foreach (var c in columns) lists[c.Id] = [];
         foreach (var card in cards) lists[PlaceOf(card.Status, columns)].Add(card);
@@ -133,6 +134,43 @@ public static class BoardStore
                 .Select(g => (g.Key, (IReadOnlyList<string>)g.Select(c => c.File).Order(StringComparer.OrdinalIgnoreCase).ToList()))
                 .OrderBy(d => d.Key, StringComparer.OrdinalIgnoreCase).ToList(),
         };
+    }
+
+    static bool MigrateOrder(IFileStore files, string folder, JsonObject json, IReadOnlyList<Column> columns, IReadOnlyList<Card> cards)
+    {
+        if (json["order"] is not JsonObject order || !cards.Any(c => c.Rank is null)) return false;
+        var wrote = false;
+        foreach (var list in cards.GroupBy(c => PlaceOf(c.Status, columns)))
+        {
+            var unranked = list.Where(c => c.Rank is null).ToList();
+            if (unranked.Count == 0) continue;
+            var named = new Dictionary<string, int>();
+            if (order[list.Key] is JsonArray names)
+                for (var i = 0; i < names.Count; i++)
+                    if ((string?)names[i] is { } id) named.TryAdd(id, i);
+            var legacy = unranked.OrderBy(c => named.TryGetValue(c.Id, out var at) ? at : int.MaxValue).ThenBy(c => c.Number).ToList();
+            var top = list.Where(c => c.Rank is not null).Select(c => c.Rank!).Order(StringComparer.Ordinal).LastOrDefault();
+            var keys = top is null ? CardRank.Spread(legacy.Count) : KeysAfter(top, legacy.Count);
+            for (var i = 0; i < legacy.Count; i++)
+            {
+                var key = keys[i];
+                RewriteFields(folder, legacy[i], files, t => WithProperty(t, RankField, key, "Moved"));
+            }
+            wrote = true;
+        }
+        if (InSyncedDarg(files, folder))
+        {
+            json.Remove("order");
+            WriteJson(folder, json, files);
+        }
+        return wrote;
+    }
+
+    static List<string> KeysAfter(string last, int count)
+    {
+        var keys = new List<string>(count);
+        for (var i = 0; i < count; i++) keys.Add(last = CardRank.After(last));
+        return keys;
     }
 
     static List<Card> Ordered(IEnumerable<Card> cards, IReadOnlyList<string> legacy)

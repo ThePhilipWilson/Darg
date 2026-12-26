@@ -11,7 +11,7 @@ public sealed class CardFileCacheTests : IDisposable
 
     public CardFileCacheTests()
     {
-        File.WriteAllText(Path.Combine(_dir, "board.json"), """{"columns":[{"id":"c1","name":"To Do"},{"id":"c2","name":"Doing"}],"prefix":"T","nextId":9,"order":{}}""");
+        File.WriteAllText(Path.Combine(_dir, "board.json"), """{"columns":[{"id":"c1","name":"To Do"},{"id":"c2","name":"Doing"}],"prefix":"T","nextId":9}""");
         Directory.CreateDirectory(Path.Combine(_dir, "items"));
         var items = Path.GetFullPath(Path.Combine(_dir, "items"));
         _seen = (what, path) => { if (what == "card" && path.StartsWith(items, StringComparison.OrdinalIgnoreCase)) _opened.Enqueue(Path.GetFileName(path)); };

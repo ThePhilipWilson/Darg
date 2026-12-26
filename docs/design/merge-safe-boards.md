@@ -127,6 +127,12 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 
 **Answer:** Rank that list as it shows, then place the card (decided by agent, MER-0003, 2026-12-02)
 
+### When a synced board still has an `order` and every card has a Rank, does the `order` go?
+- **Take it out only when a load finds a card with no Rank** (recommended): the load that migrates a board is the one that reads the cards to find that out, so a synced board with a stale `order` that every card has a Rank for is left alone. Load reads `order` only for a card with no Rank, so the leftover does nothing.
+- **Take it out on every load of a synced board that has one**: one more check on each load, and a synced board an older Darg or an agent wrote `order` back into loses it at the next load.
+
+**Answer:** Take it out only when a load finds a card with no Rank (decided by agent, MER-0004, 2026-12-17)
+
 ## Design
 
 ### What it builds on

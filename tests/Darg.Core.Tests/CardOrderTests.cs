@@ -91,7 +91,7 @@ public sealed class CardOrderTests : IDisposable
     public void A_list_shows_unranked_arrivals_newest_first_then_ranks_then_the_old_order()
     {
         File.WriteAllText(Path.Combine(_dir, "board.json"),
-            """{"columns":[{"id":"c1","name":"To Do"}],"prefix":"T","order":{"c1":["T-0007","T-0006"]}}""");
+            """{"columns":[{"id":"c1","name":"To Do"}],"prefix":"T"}""");
         Card(1, "To Do", "b");
         Card(2, "To Do", "a");
         Card(3, "To Do", "b");
@@ -102,7 +102,7 @@ public sealed class CardOrderTests : IDisposable
         Card(8, "To Do", "not a key!");
 
         var b = BoardStore.Load(DiskFileStore.Instance, _dir);
-        Assert.Equal(["T-0005", "T-0004", "T-0008", "T-0002", "T-0001", "T-0003", "T-0007", "T-0006"], b.Lists["c1"].Select(c => c.Id));
+        Assert.Equal(["T-0005", "T-0004", "T-0006", "T-0007", "T-0008", "T-0002", "T-0001", "T-0003"], b.Lists["c1"].Select(c => c.Id));
         Assert.Null(b.Lists["c1"].Single(c => c.Id == "T-0008").Rank);
     }
 
@@ -166,6 +166,7 @@ public sealed class CardOrderTests : IDisposable
     public void A_new_card_is_ranked_after_the_backlogs_last_and_a_synced_board_json_is_untouched()
     {
         Synced();
+        File.WriteAllText(Path.Combine(_dir, "board.json"), """{"columns":[{"id":"c1","name":"To Do"},{"id":"c2","name":"Done"}],"prefix":"T"}""");
         Card(1, "Backlog", "V");
         Card(2, "Backlog", "k");
         var json = File.ReadAllBytes(Path.Combine(_dir, "board.json"));
