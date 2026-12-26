@@ -15,19 +15,19 @@ public class SpareSessionTests
             File.WriteAllText(mcp, "{ \"mcpServers\": { \"a\": {} } }");
             File.WriteAllText(brief, "You are Fettle.");
             List<string> args = ["--add-dir", dir, "--append-system-prompt-file", brief, "--strict-mcp-config", "--mcp-config", mcp];
-            var key = SpareSession.KeyFor(dir, args, "http://localhost:1/api/t");
+            var key = SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir, args, "http://localhost:1/api/t");
 
-            Assert.Equal(key, SpareSession.KeyFor(dir + Path.DirectorySeparatorChar, [.. args], "http://localhost:1/api/t"));
-            Assert.NotEqual(key, SpareSession.KeyFor(dir, [.. args, "--model", "opus"], "http://localhost:1/api/t"));
-            Assert.NotEqual(key, SpareSession.KeyFor(dir, args, "http://localhost:2/api/t"));
-            Assert.NotEqual(key, SpareSession.KeyFor(Path.GetTempPath(), args, "http://localhost:1/api/t"));
+            Assert.Equal(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir + Path.DirectorySeparatorChar, [.. args], "http://localhost:1/api/t"));
+            Assert.NotEqual(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir, [.. args, "--model", "opus"], "http://localhost:1/api/t"));
+            Assert.NotEqual(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir, args, "http://localhost:2/api/t"));
+            Assert.NotEqual(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Path.GetTempPath(), args, "http://localhost:1/api/t"));
 
             File.WriteAllText(mcp, "{ \"mcpServers\": {} }");
-            Assert.NotEqual(key, SpareSession.KeyFor(dir, args, "http://localhost:1/api/t"));
+            Assert.NotEqual(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir, args, "http://localhost:1/api/t"));
             File.WriteAllText(mcp, "{ \"mcpServers\": { \"a\": {} } }");
-            Assert.Equal(key, SpareSession.KeyFor(dir, args, "http://localhost:1/api/t"));
+            Assert.Equal(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir, args, "http://localhost:1/api/t"));
             File.WriteAllText(brief, "You are Fettle. Projects: Other.");
-            Assert.NotEqual(key, SpareSession.KeyFor(dir, args, "http://localhost:1/api/t"));
+            Assert.NotEqual(key, SpareSession.KeyFor(Darg.Core.Platform.Adapters.DiskFileStore.Instance, dir, args, "http://localhost:1/api/t"));
         }
         finally { Directory.Delete(dir, true); }
     }

@@ -302,3 +302,4 @@ The architecture-test and fake-helper probes are `tests/SeamTrial` (not in Darg.
 
 - WOR-0550: 1033 to 1018 hits (93 to 91 files). Log files (LogKeep, PerfLog, StallWatch, AgentTimings) write through `IFileStore` (new `AppendAllText`, contract-tested). Not zero yet; the final count is recorded when the baseline reaches it.
 - WOR-0546 (round 2): SettingsSync.cs takes the IFileStore for the settings read and BoardViewModel.Reading.cs retries a missed stamp on the UI timers seam; both came off the baseline. Count after this slice: 997 hits in 80 files; the RS0030 sections stay until it reaches 0 (WOR-0545, WOR-0550 and WOR-0553 and the follow-ups carry the rest).
+- WOR-0553: sync history, SyncNow, the plan start and SpareSession's key files go through `IFileStore`. Not zero: the RS0030 sections stay until the other slices reach 0, and the final count is recorded then.

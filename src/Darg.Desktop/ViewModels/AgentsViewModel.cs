@@ -1594,9 +1594,9 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             List<string>? made = null;
             if (args is not null) try { made = args().ToList(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs() : [];
-            var texts = spare ? SpareSession.FileTexts([.. made ?? argsNow, .. flags, .. hooks]) : null;
+            var texts = spare ? SpareSession.FileTexts(services.Files, [.. made ?? argsNow, .. flags, .. hooks]) : null;
             bool here;
-            try { here = Directory.Exists(cwd); } catch (Exception) { here = false; }
+            try { here = services.Files.DirectoryExists(cwd); } catch (Exception) { here = false; }
             string? model = null;
             try { model = AgentChoices.DefaultModelKept(cwd, services.Environment); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
             return new Launch(flags, made, here, texts, model);
@@ -1868,7 +1868,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             _firstClock = null;
             var take = resume ? null : _takeSpare;
             _takeSpare = null;
-            if (take is not null && take(SpareSession.KeyFor(Cwd, args, ArtifactHost.Server?.ApiUrl, launch.Texts)) is { } spare) { session = spare; session.Retime(clock); }
+            if (take is not null && take(SpareSession.KeyFor(Services.Files, Cwd, args, ArtifactHost.Server?.ApiUrl, launch.Texts)) is { } spare) { session = spare; session.Retime(clock); }
             else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock, launcher: Launcher);
             _session = session;
             if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(SessionCarry.Projects(Services.Environment), Cwd, resumed));
