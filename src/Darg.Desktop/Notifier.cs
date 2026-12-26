@@ -69,5 +69,5 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
 
     public string Home => UserHome.Folder(Environment);
 
-    public MachineMark Machine => Machines.This(Environment, InstanceFolder);
+    public MachineMark Machine => Machines.This(Environment, InstanceFolder, Files);
 }

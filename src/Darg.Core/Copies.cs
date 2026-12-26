@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Darg.Core.Platform;
 
 public static class Copies
@@ -28,17 +26,5 @@ public static class Copies
                $"({MaxVar}). Close one you have finished with first: {where}";
     }
 
-    public static IReadOnlyList<string> OthersRunning()
-    {
-        var me = Environment.ProcessId;
-        var list = new List<string>();
-        foreach (var p in Process.GetProcessesByName("Darg.Desktop"))
-            using (p)
-            {
-                if (p.Id == me) continue;
-                try { list.Add(p.MainModule?.FileName ?? "unknown"); }
-                catch (Exception) { list.Add("unknown"); }
-            }
-        return list;
-    }
+    public static IReadOnlyList<string> OthersRunning(IProcessStarter processes, IEnvironment env) => processes.PathsOf("Darg.Desktop", env.ProcessId);
 }

@@ -53,4 +53,14 @@ public class CopiesTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void The_other_copies_are_the_Darg_processes_that_are_not_this_one()
+    {
+        var procs = new FakeProcessStarter();
+        procs.Others.AddRange([("Darg.Desktop", 10, Qa), ("Darg.Desktop", 11, Card), ("Darg.Desktop", 12, Installed), ("other", 13, Qa)]);
+        var env = new FakeEnvironment();
+        Assert.Equal(3, Copies.OthersRunning(procs, env).Count);
+        Assert.Equal([Qa, Card], Copies.OthersRunning(procs, new FakeEnvironment { ProcessId = 12 }));
+    }
 }

@@ -38,10 +38,10 @@ public static class InstalledRebuild
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static bool InUse(string install)
+    public static bool InUse(string install, IProcessStarter processes, IEnvironment env)
     {
         var dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(install)) + Path.DirectorySeparatorChar;
-        if (Copies.OthersRunning().Any(e => e.StartsWith(dir, StringComparison.OrdinalIgnoreCase))) return true;
+        if (Copies.OthersRunning(processes, env).Any(e => e.StartsWith(dir, StringComparison.OrdinalIgnoreCase))) return true;
         var exe = Path.Combine(install, Updater.ExeName);
         if (!File.Exists(exe)) return false;
         try { using (new FileStream(exe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return false; }
@@ -60,7 +60,7 @@ public static class InstalledRebuild
 
     public static async Task<Result> Run(string? install, string? log = null, Func<string, bool>? inUse = null,
         Func<string, string, Action<string>?, CancellationToken, Task<string?>>? build = null,
-        Action<string>? progress = null, CancellationToken ct = default, IProcessStarter? processes = null)
+        Action<string>? progress = null, CancellationToken ct = default, IProcessStarter? processes = null, IEnvironment? env = null)
     {
         Result Done(Outcome o, string text)
         {
@@ -68,7 +68,7 @@ public static class InstalledRebuild
             if (log is not null) Append(log, r);
             return r;
         }
-        inUse ??= InUse;
+        inUse ??= i => InUse(i, processes ?? throw new ArgumentException("a starter is needed", nameof(processes)), env ?? throw new ArgumentException("an environment is needed", nameof(env)));
         build ??= (r, s, p, c) => Updater.BuildInto(processes ?? throw new ArgumentException("a starter or a build is needed", nameof(processes)), r, s, p, c);
         if (install is null || Updater.SourceRepo(install) is not { } repo)
             return Done(Outcome.NoInstall, install is null ? "no installed copy found" : $"{install} has no source.txt naming a repo");

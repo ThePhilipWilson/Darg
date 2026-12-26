@@ -66,6 +66,14 @@ public class SystemRunningProcessContract : RunningProcessContract
 
     [Fact] public void A_running_process_has_a_name() => Assert.NotNull(Make().NameOf(Environment.ProcessId));
     [Fact] public void A_process_that_is_not_there_has_no_name() => Assert.Null(Make().NameOf(int.MaxValue));
+
+    [Fact]
+    public void Processes_by_name_leave_out_the_one_asked_to_be_left_out()
+    {
+        var me = Environment.ProcessId;
+        var name = Make().NameOf(me)!;
+        Assert.Equal(Make().PathsOf(name, -1).Count - 1, Make().PathsOf(name, me).Count);
+    }
 }
 
 public class FakeRunningProcessContract : RunningProcessContract

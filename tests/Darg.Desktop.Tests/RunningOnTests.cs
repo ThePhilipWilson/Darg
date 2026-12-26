@@ -85,7 +85,7 @@ public class RunningOnTests
         await app.Until(() => agent.State == AgentState.Idle, "the turn to end");
         AgentStore.Flush();
         var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), AgentStore.PlaceOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder))?.Home))!;
-        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id);
+        Assert.Equal(Machines.This(app.Env, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Id, saved.Machine?.Id);
         Assert.Null(saved.TurnStarted);
         Assert.Equal("", app.Crashes());
     }
@@ -110,7 +110,7 @@ public class RunningOnTests
         Assert.Contains(agent.Items, i => i is NoteItem n && n.Text.StartsWith("Taken over from the Mac", StringComparison.Ordinal));
         AgentStore.Flush();
         var saved = AgentStore.Read(AgentStore.PathOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), "macagent"), PathTokens.ForStore(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), AgentStore.PlaceOf(AgentStore.Folder("proj", app.Home, app.UserHomeFolder))?.Home))!;
-        Assert.Equal(Machines.This(app.Env, app.Home).Id, saved.Machine?.Id);
+        Assert.Equal(Machines.This(app.Env, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Id, saved.Machine?.Id);
         Assert.Null(saved.TurnStarted);
 
         await app.Api("say", new { id = "macagent", text = "carry on here" });
@@ -130,7 +130,7 @@ public class RunningOnTests
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Flush();
         var mine = AgentStore.Read(AgentStore.PathOf(store, agent.Id), PathTokens.ForStore(store, AgentStore.PlaceOf(store)?.Home))!;
-        Assert.Equal(Machines.This(app.Env, app.Home).Id, mine.Machine?.Id);
+        Assert.Equal(Machines.This(app.Env, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Id, mine.Machine?.Id);
         Assert.NotNull(mine.TurnStarted);
 
         mine.Machine = Mac;

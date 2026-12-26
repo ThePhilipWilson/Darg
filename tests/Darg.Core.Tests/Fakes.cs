@@ -45,6 +45,10 @@ public sealed class FakeProcessStarter : IProcessStarter
     }
 
     public string? NameOf(int pid) { lock (Running) return Running.GetValueOrDefault(pid); }
+
+    public List<(string Name, int Pid, string Path)> Others { get; } = [];
+    public IReadOnlyList<string> PathsOf(string name, int exceptPid) =>
+        Others.Where(o => o.Name == name && o.Pid != exceptPid).Select(o => o.Path).ToList();
 }
 
 public sealed class FakeRunningProcess : IRunningProcess

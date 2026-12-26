@@ -89,8 +89,8 @@ public class TwoMachinesTests
         using var _mac = mac;
         var pcStore = AgentStore.Folder("proj", pc.Home, pc.UserHomeFolder);
         var macStore = AgentStore.Folder("proj", mac.Home, mac.UserHomeFolder);
-        var pcHere = Machines.This(pc.Env, pc.Home);
-        var macHere = Machines.This(mac.Env, mac.Home);
+        var pcHere = Machines.This(pc.Env, pc.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var macHere = Machines.This(mac.Env, mac.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.NotEqual(pcHere.Id, macHere.Id);
 
         using var pcTurn = pc.HoldTurns(name: "pc-turn");
@@ -227,7 +227,7 @@ public class TwoMachinesTests
         Assert.Contains(onMac.Items, i => i is NoteItem n && n.Text.StartsWith("Couldn't resume: ", StringComparison.Ordinal));
         var record = Saved(macStore, id)!;
         Assert.Equal(onMac.SessionId, record.SessionId);
-        Assert.Equal(Machines.This(mac.Env, mac.Home).Id, record.Machine?.Id);
+        Assert.Equal(Machines.This(mac.Env, mac.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Id, record.Machine?.Id);
         Assert.Equal("", pc.Crashes());
         Assert.Equal("", mac.Crashes());
     }

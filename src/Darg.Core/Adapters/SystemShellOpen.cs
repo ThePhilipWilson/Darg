@@ -52,6 +52,19 @@ public sealed class SystemProcessStarter : IProcessStarter
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; }
     }
 
+    public IReadOnlyList<string> PathsOf(string name, int exceptPid)
+    {
+        var list = new List<string>();
+        foreach (var p in Process.GetProcessesByName(name))
+            using (p)
+            {
+                if (p.Id == exceptPid) continue;
+                try { list.Add(p.MainModule?.FileName ?? "unknown"); }
+                catch (Exception) { list.Add("unknown"); }
+            }
+        return list;
+    }
+
     sealed class RunningProcess : IRunningProcess
     {
         readonly Process _p;

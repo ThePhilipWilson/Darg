@@ -161,7 +161,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         var all = read.ByFolder.Values.SelectMany(l => l).GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).ToList();
         var held = _phone.Values.Concat(_finishing).ToHashSet();
         var listed = Live().Where(a => !a.Gone).Select(a => held.Contains(a) ? a.Listed() with { Live = true } : a.Listed());
-        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder));
+        var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder, files: Services.Files));
         foreach (var id in changes.Removed.Where(id => !read.ByFolder.Keys.Any(f => File.Exists(AgentStore.PathOf(f, id)))))
         {
             foreach (var a in Live().Where(a => a.Id == id).ToList()) { a.Gone = true; a.End(); }

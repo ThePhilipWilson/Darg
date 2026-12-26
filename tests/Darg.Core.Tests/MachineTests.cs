@@ -18,9 +18,9 @@ public class MachineTests : IDisposable
     public void This_machine_has_one_id_kept_in_the_instance_folder()
     {
         var env = new FakeEnvironment { MachineName = "DESKTOP-Z" };
-        var first = Machines.This(env, _dir);
+        var first = Machines.This(env, _dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(first.Id, File.ReadAllText(Path.Combine(_dir, Machines.FileName)).Trim());
-        Assert.Equal(first, Machines.This(env, _dir));
+        Assert.Equal(first, Machines.This(env, _dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal("DESKTOP-Z", first.Name);
         Assert.Equal(Machines.Os, first.Os);
     }

@@ -106,7 +106,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (_closed) return;
         using var timing = StallWatch.Shared.Section("Agents.Follow");
         foreach (var (id, _) in _forgottenAt.Where(kv => kv.Value < read.At).ToList()) _forgottenAt.Remove(id);
-        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder));
+        var changes = StoreFollow.Diff(read.Records, Agents.Where(a => !a.Gone).Select(a => a.Listed()), read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder, files: Services.Files));
         if (changes.None) return;
         foreach (var r in changes.TakenOver)
             if (Find(r.Id) is { } live)

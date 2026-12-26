@@ -27,21 +27,21 @@ public static class Machines
 
     public static string Os => OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "mac" : "linux";
 
-    public static MachineMark This(IEnvironment env, string instanceFolder)
+    public static MachineMark This(IEnvironment env, string instanceFolder, IFileStore files)
     {
         var folder = Path.GetFullPath(instanceFolder);
-        return Known.GetOrAdd(folder, f => new MachineMark(IdIn(f, env.MachineName), env.MachineName, Os));
+        return Known.GetOrAdd(folder, f => new MachineMark(IdIn(f, env.MachineName, files), env.MachineName, Os));
     }
 
-    static string IdIn(string folder, string machineName)
+    static string IdIn(string folder, string machineName, IFileStore files)
     {
         var file = Path.Combine(folder, FileName);
         try
         {
-            if (File.Exists(file) && File.ReadAllText(file).Trim() is { Length: > 0 } id) return id;
-            Directory.CreateDirectory(folder);
+            if (files.Exists(file) && files.ReadAllText(file).Trim() is { Length: > 0 } id) return id;
+            files.CreateDirectory(folder);
             var made = Guid.NewGuid().ToString("N");
-            File.WriteAllText(file, made);
+            files.WriteAllText(file, made);
             return made;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

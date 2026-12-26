@@ -132,9 +132,9 @@ public sealed class InstalledRebuildTests : IDisposable
     [Fact]
     public void An_installed_copy_whose_exe_is_locked_counts_as_open()
     {
-        Assert.False(InstalledRebuild.InUse(_install));
+        Assert.False(InstalledRebuild.InUse(_install, new FakeProcessStarter(), new FakeEnvironment()));
         using var running = new FileStream(Path.Combine(_install, Updater.ExeName), FileMode.Open, FileAccess.Read, FileShare.Read);
-        Assert.True(InstalledRebuild.InUse(_install));
+        Assert.True(InstalledRebuild.InUse(_install, new FakeProcessStarter(), new FakeEnvironment()));
     }
 
     [Fact]

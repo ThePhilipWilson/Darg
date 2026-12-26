@@ -10,7 +10,7 @@ class Program
     {
         var seams = App.Real();
         var env = seams.Environment;
-        var refusal = Darg.Core.Platform.Copies.Refusal(env.ProcessPath ?? "", Darg.Core.Platform.Copies.OthersRunning(),
+        var refusal = Darg.Core.Platform.Copies.Refusal(env.ProcessPath ?? "", Darg.Core.Platform.Copies.OthersRunning(seams.Processes, env),
             Darg.Core.Platform.Copies.Max(env.Variable(Darg.Core.Platform.Copies.MaxVar)), exe => Darg.Core.Platform.Copies.Exempt(seams.Files, exe));
         if (refusal is not null)
         {

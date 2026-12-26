@@ -168,7 +168,7 @@ public partial class RestartViewModel : ObservableObject
         Rebuilding = true;
         try
         {
-            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), r.Log, r.InUse, r.Build, processes: _processes));
+            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), r.Log, r.InUse, r.Build, processes: _processes, env: _services.Environment));
             LastLook = result;
             if (result.Outcome == InstalledRebuild.Outcome.Rebuilt) LastRebuilt = result;
         }

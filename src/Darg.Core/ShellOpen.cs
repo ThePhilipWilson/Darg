@@ -30,4 +30,5 @@ public interface IProcessStarter
     IRunningProcess Start(ProcessSpec spec);
 
     string? NameOf(int pid);
+    IReadOnlyList<string> PathsOf(string name, int exceptPid);
 }

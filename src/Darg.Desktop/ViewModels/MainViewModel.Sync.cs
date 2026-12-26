@@ -218,7 +218,7 @@ public partial class MainViewModel
         {
             var instance = InstanceConfig.Folder(env: Services.Environment);
             var config = p.Config;
-            var machine = Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder);
+            var machine = Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder, files: Services.Files);
             var plan = await Task.Run(() => SyncNowCore.Plan(Files, instance, Services.Hub, config));
             if (plan.Ready)
             {
