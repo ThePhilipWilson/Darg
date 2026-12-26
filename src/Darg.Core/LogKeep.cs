@@ -6,11 +6,11 @@ public static class LogKeep
     public const int KeepDays = 8;
     public const long TotalCap = 100_000_000;
 
-    public static void Append(IFileStore files, string file, string text, DateTime? now = null, long cap = Cap, long totalCap = TotalCap)
+    public static void Append(IFileStore files, string file, string text, DateTime? now = null, long cap = Cap, long totalCap = TotalCap, TimeProvider? time = null)
     {
         if (files.Exists(file) && files.Stamp(file).Length > cap)
         {
-            var at = now ?? DateTime.Now;
+            var at = now ?? (time ?? TimeProvider.System).GetLocalNow().DateTime;
             Roll(files, file, at);
             Prune(files, file, at, totalCap);
         }

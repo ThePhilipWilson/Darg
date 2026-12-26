@@ -9,10 +9,10 @@ public static class Copies
 
     public static int Max(string? setting) => int.TryParse(setting, out var n) ? n : DefaultMax;
 
-    public static bool Exempt(string exe)
+    public static bool Exempt(IFileStore files, string exe)
     {
         var dir = Path.GetDirectoryName(exe) ?? "";
-        if (File.Exists(Path.Combine(dir, Updater.SourceFile))) return true;
+        if (files.Exists(Path.Combine(dir, Updater.SourceFile))) return true;
         var p = exe.Replace('\\', '/');
         return p.Contains("/.claude/worktrees/live/", StringComparison.OrdinalIgnoreCase);
     }

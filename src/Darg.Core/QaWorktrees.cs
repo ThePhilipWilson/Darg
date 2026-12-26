@@ -17,11 +17,11 @@ public static class QaWorktrees
         public static readonly Outcome None = new([], []);
     }
 
-    public static Outcome Clear(string repo, string agentId)
+    public static Outcome Clear(IFileStore files, string repo, string agentId)
     {
         if (!Repo.IsGit(repo)) return Outcome.None;
         var folder = FolderFor(repo, agentId);
-        if (!Directory.Exists(folder)) return Outcome.None;
+        if (!files.DirectoryExists(folder)) return Outcome.None;
         var removed = new List<string>();
         var kept = new List<string>();
         foreach (var tree in Trees(repo, folder))
@@ -30,11 +30,11 @@ public static class QaWorktrees
             if (why is not null) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder}: {why}."); continue; }
             if (AgentWorktrees.Held(tree)) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder} for now: a program has a file open in it."); continue; }
             var gone = CardTravel.Git(repo, AgentWorktrees.RemoveWait, "-c", "core.longpaths=true", "worktree", "remove", tree);
-            if (gone.Code == 0 || !Directory.Exists(tree)) removed.Add(tree);
+            if (gone.Code == 0 || !files.DirectoryExists(tree)) removed.Add(tree);
             else kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder}: {FirstLine(gone.Output)}");
             AgentWorktrees.ForgetGone(repo, tree);
         }
-        try { if (kept.Count == 0 && Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+        try { if (kept.Count == 0 && files.DirectoryExists(folder)) files.DeleteTree(folder); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }
         return new(removed, kept);
     }

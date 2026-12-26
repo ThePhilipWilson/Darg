@@ -111,6 +111,17 @@ public abstract class FileStoreContract : IDisposable
         Assert.False(f.DirectoryExists(P("e")));
     }
 
+    [Fact] public void A_folder_with_files_and_folders_in_it_is_deleted_whole()
+    {
+        var f = Make();
+        f.WriteAllText(P("t", "a.md"), "x");
+        f.WriteAllText(P("t", "sub", "b.md"), "y");
+        f.DeleteTree(P("t"));
+        Assert.False(f.DirectoryExists(P("t")));
+        Assert.False(f.Exists(P("t", "sub", "b.md")));
+        Assert.ThrowsAny<IOException>(() => f.DeleteTree(P("t")));
+    }
+
     [Fact] public void A_stamp_changes_when_the_file_does()
     {
         var f = Make();

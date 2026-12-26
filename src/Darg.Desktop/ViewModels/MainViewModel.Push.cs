@@ -72,7 +72,8 @@ public partial class MainViewModel
         string? error = project?.Board is not { } board ? $"{a.Project} isn't open here, so {a.Card} wasn't answered."
             : board.Show(a.Card) is null ? $"No card {a.Card} on {project.Name}'s boards any more."
             : board.Decide(a.Card, a.Label, "");
-        PushLast = error is null ? $"{DateTime.Now:HH:mm} {a.Card}: you picked {a.Label} on the phone" : $"{DateTime.Now:HH:mm} {a.Card}: {error}";
+        var at = Services.Clock.GetLocalNow();
+        PushLast = error is null ? $"{at:HH:mm} {a.Card}: you picked {a.Label} on the phone" : $"{at:HH:mm} {a.Card}: {error}";
         PushChanged?.Invoke();
         if (error is not null && _push is { } push)
             _ = push.Send(PushStore.PlainMessage(push.Config, $"Couldn't answer {a.Card}", error, urgent: true, tag: "warning"));

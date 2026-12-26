@@ -8,7 +8,8 @@ public class CopiesTests
     const string Card = @"D:\repo\.claude\worktrees\wor-0161\src\Darg.Desktop\bin\Debug\net10.0-windows10.0.19041.0\Darg.Desktop.exe";
     const string Installed = @"C:\Installed\Darg\Darg.Desktop.exe";
     const string Live = @"D:\repo\.claude\worktrees\live\src\Darg.Desktop\bin\Debug\net10.0-windows10.0.19041.0\Darg.Desktop.exe";
-    static bool Exempt(string exe) => exe == Installed || Copies.Exempt(exe);
+    static readonly IFileStore Disk = Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+    static bool Exempt(string exe) => exe == Installed || Copies.Exempt(Disk, exe);
 
     [Fact]
     public void An_agent_copy_starts_below_the_cap_and_not_at_it()
@@ -46,9 +47,9 @@ public class CopiesTests
         try
         {
             var exe = Path.Combine(dir, "Darg.Desktop.exe");
-            Assert.False(Copies.Exempt(exe));
+            Assert.False(Copies.Exempt(Disk, exe));
             File.WriteAllText(Path.Combine(dir, Updater.SourceFile), @"D:\repo");
-            Assert.True(Copies.Exempt(exe));
+            Assert.True(Copies.Exempt(Disk, exe));
         }
         finally { Directory.Delete(dir, true); }
     }

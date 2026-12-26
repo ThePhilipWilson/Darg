@@ -365,7 +365,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         var (repo, id) = (a.Cwd, a.Id);
         Task.Run(() =>
         {
-            try { return QaWorktrees.Clear(repo, id); }
+            try { return QaWorktrees.Clear(Services.Files, repo, id); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return QaWorktrees.Outcome.None; }
         }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
         {

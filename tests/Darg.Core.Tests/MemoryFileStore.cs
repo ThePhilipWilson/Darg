@@ -103,6 +103,14 @@ public sealed class MemoryFileStore : IFileStore
         _folders.Remove(Key(folder));
     }
 
+    public void DeleteTree(string folder)
+    {
+        var k = Key(folder);
+        if (!DirectoryExists(folder)) throw new DirectoryNotFoundException(folder);
+        foreach (var f in _files.Keys.Where(f => f.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase)).ToList()) Delete(f);
+        _folders.RemoveWhere(d => string.Equals(d, k, StringComparison.OrdinalIgnoreCase) || d.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase));
+    }
+
     public bool IsEmpty(string folder) => Files(folder).Count == 0 && Folders(folder).Count == 0;
 
     public void Delete(string file) { _files.Remove(Key(file)); _created.Remove(Key(file)); _bytes.Remove(Key(file)); _modified.Remove(Key(file)); }

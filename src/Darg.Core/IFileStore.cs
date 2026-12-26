@@ -17,6 +17,7 @@ public interface IFileStore
     IReadOnlyList<string> Folders(string folder);
     void Delete(string file);
     void DeleteFolder(string folder);
+    void DeleteTree(string folder);
     bool IsEmpty(string folder);
     void Move(string from, string to, bool overwrite);
     void Copy(string from, string to);

@@ -11,7 +11,7 @@ class Program
         var seams = App.Real();
         var env = seams.Environment;
         var refusal = Darg.Core.Platform.Copies.Refusal(env.ProcessPath ?? "", Darg.Core.Platform.Copies.OthersRunning(),
-            Darg.Core.Platform.Copies.Max(env.Variable(Darg.Core.Platform.Copies.MaxVar)), Darg.Core.Platform.Copies.Exempt);
+            Darg.Core.Platform.Copies.Max(env.Variable(Darg.Core.Platform.Copies.MaxVar)), exe => Darg.Core.Platform.Copies.Exempt(seams.Files, exe));
         if (refusal is not null)
         {
             Console.Error.WriteLine(refusal);
@@ -28,7 +28,7 @@ class Program
         Darg.Core.Platform.ExitLog.Begin(instance, env.ProcessPath ?? "", env, seams.Files, seams.Clock, seams.Processes);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            try { System.IO.File.AppendAllText(System.IO.Path.Combine(instance, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss} (off the UI thread; Darg ends)\n{e.ExceptionObject}\n\n"); }
+            try { seams.Files.AppendAllText(System.IO.Path.Combine(instance, "crash.log"), $"--- {TimeProvider.System.GetLocalNow():yyyy-MM-dd HH:mm:ss} (off the UI thread; Darg ends)\n{e.ExceptionObject}\n\n"); }
             catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             var ex = e.ExceptionObject as Exception;
             Darg.Core.Platform.ExitLog.Write(instance, $"crashed: {ex?.GetType().Name ?? "unknown"}: {ex?.Message.Split('\n')[0]} (crash.log has the stack)", env, seams.Files, seams.Clock);
