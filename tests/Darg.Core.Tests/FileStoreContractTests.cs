@@ -122,6 +122,21 @@ public abstract class FileStoreContract : IDisposable
         Assert.ThrowsAny<IOException>(() => f.DeleteTree(P("t")));
     }
 
+    [Fact] public void A_new_file_is_created_once_and_never_over_another()
+    {
+        var f = Make();
+        Assert.True(f.TryCreateNew(P("n", "lock.txt"), "one"));
+        Assert.False(f.TryCreateNew(P("n", "lock.txt"), "two"));
+        Assert.Equal("one", f.ReadAllTextShared(P("n", "lock.txt")));
+    }
+
+    [Fact] public void A_file_held_open_by_another_reader_can_still_be_read_shared()
+    {
+        var f = Make();
+        f.WriteAllText(P("h.txt"), "text");
+        Assert.Equal("text", f.ReadAllTextShared(P("h.txt")));
+        Assert.ThrowsAny<IOException>(() => f.ReadAllTextShared(P("missing.txt")));
+    }
     [Fact] public void A_stamp_changes_when_the_file_does()
     {
         var f = Make();

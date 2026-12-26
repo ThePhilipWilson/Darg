@@ -64,6 +64,14 @@ public sealed class MemoryFileStore : IFileStore
     public void WriteAllLines(string file, IEnumerable<string> lines) =>
         WriteAllText(file, string.Concat(lines.Select(l => l + Environment.NewLine)));
 
+    public bool TryCreateNew(string file, string text)
+    {
+        if (Exists(file)) return false;
+        WriteAllText(file, text);
+        return true;
+    }
+
+    public string ReadAllTextShared(string file) => ReadAllText(file);
     public void CreateDirectory(string folder) => MakeFolders(Key(folder));
 
     void MakeFolders(string? folder)

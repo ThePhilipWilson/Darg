@@ -37,6 +37,26 @@ public sealed class DiskFileStore : IFileStore
         File.WriteAllLines(file, lines, new UTF8Encoding(false));
     }
 
+    public bool TryCreateNew(string file, string text)
+    {
+        MakeFolderOf(file);
+        try
+        {
+            using var s = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            using var w = new StreamWriter(s);
+            w.Write(text);
+            return true;
+        }
+        catch (IOException) when (File.Exists(file)) { return false; }
+    }
+
+    public string ReadAllTextShared(string file)
+    {
+        using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var r = new StreamReader(s);
+        return r.ReadToEnd();
+    }
+
     public void CreateDirectory(string folder) => Directory.CreateDirectory(folder);
 
     public IReadOnlyList<string> Files(string folder, string pattern = "*", bool recursive = false) =>

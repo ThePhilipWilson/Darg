@@ -26,4 +26,6 @@ public interface IFileStore
     bool IsHeld(string file);
     DateTime CreatedUtc(string path);
     (long Length, long WriteTicks) Stamp(string file);
+    bool TryCreateNew(string file, string text);
+    string ReadAllTextShared(string file);
 }
