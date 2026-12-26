@@ -21,6 +21,9 @@ public interface IFileStore
     bool IsEmpty(string folder);
     void Move(string from, string to, bool overwrite);
     void Copy(string from, string to);
+    void Copy(string from, string to, bool overwrite);
+    IDisposable? TryLock(string file);
+    bool IsHeld(string file);
     DateTime CreatedUtc(string path);
     (long Length, long WriteTicks) Stamp(string file);
 }

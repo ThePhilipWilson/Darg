@@ -52,6 +52,25 @@ public sealed class DiskFileStore : IFileStore
     public bool IsEmpty(string folder) => Directory.GetFileSystemEntries(folder).Length == 0;
     public void Move(string from, string to, bool overwrite) => File.Move(from, to, overwrite);
     public void Copy(string from, string to) => File.Copy(from, to);
+    public void Copy(string from, string to, bool overwrite) { MakeFolderOf(to); File.Copy(from, to, overwrite); }
+
+    public IDisposable? TryLock(string file)
+    {
+        try
+        {
+            MakeFolderOf(file);
+            return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public bool IsHeld(string file)
+    {
+        if (!File.Exists(file)) return false;
+        try { using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
     public DateTime CreatedUtc(string path) => Directory.Exists(path) ? Directory.GetCreationTimeUtc(path) : File.GetCreationTimeUtc(path);
 
     public (long Length, long WriteTicks) Stamp(string file)

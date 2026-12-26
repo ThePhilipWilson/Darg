@@ -83,15 +83,16 @@ public partial class RestartViewModel : ObservableObject
     {
         _ui = ui ?? UiThreads.Real;
         _services = services;
+        _started = services.Clock.GetLocalNow().DateTime;
         _processes = processes;
         _busyAgents = busyAgents;
         _saveAll = saveAll;
         _install = install ?? Updater.InstallFolder;
-        Source = Updater.SourceRepo(_install);
+        Source = Updater.SourceRepo(services.Files, _install);
         Live = install is null ? LiveCopy.FromEnvironment(services.Environment) : live;
         if (Live is { } l) Behind = l.Behind();
-        else if (Source is { } repo) HasChanges = Updater.HasChanges(repo, _install);
-        try { if (File.Exists(FailedFile)) Failure = File.ReadAllText(FailedFile).Trim(); }
+        else if (Source is { } repo) HasChanges = Updater.HasChanges(services.Files, repo, _install);
+        try { if (services.Files.Exists(FailedFile)) Failure = services.Files.ReadAllText(FailedFile).Trim(); }
         catch (IOException) { }
         if (install is null && Live is null && Source is not null)
         {
@@ -103,13 +104,13 @@ public partial class RestartViewModel : ObservableObject
             ? new RebuildSetup(() => InstalledCopy.Folder(services.Installed), InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder).InstalledRebuildMinutes) : null);
         if (_rebuild is not null)
         {
-            var looks = InstalledRebuild.Read(_rebuild.Log);
+            var looks = InstalledRebuild.Read(services.Files, _rebuild.Log);
             LastLook = looks.LastOrDefault();
             LastRebuilt = looks.LastOrDefault(r => r.Outcome == InstalledRebuild.Outcome.Rebuilt);
             if (rebuild is null)
             {
                 var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-                timer.Tick += async (_, _) => await RebuildTick(DateTime.Now);
+                timer.Tick += async (_, _) => await RebuildTick(services.Clock.GetLocalNow().DateTime);
                 timer.Start();
             }
         }
@@ -119,7 +120,7 @@ public partial class RestartViewModel : ObservableObject
         Func<string, string, Action<string>?, CancellationToken, Task<string?>>? Build = null);
 
     readonly RebuildSetup? _rebuild;
-    readonly DateTime _started = DateTime.Now;
+    readonly DateTime _started;
     public bool RebuildsInstalled => _rebuild is not null;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RebuildNote))] public partial InstalledRebuild.Result? LastLook { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(RebuildNote))] public partial InstalledRebuild.Result? LastRebuilt { get; set; }
@@ -168,7 +169,7 @@ public partial class RestartViewModel : ObservableObject
         Rebuilding = true;
         try
         {
-            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), r.Log, r.InUse, r.Build, processes: _processes, env: _services.Environment));
+            var result = await Task.Run(() => InstalledRebuild.Run(r.Install(), _services.Files, _services.Environment, _services.Clock, r.Log, r.InUse, r.Build, processes: _processes));
             LastLook = result;
             if (result.Outcome == InstalledRebuild.Outcome.Rebuilt) LastRebuilt = result;
         }
@@ -178,7 +179,7 @@ public partial class RestartViewModel : ObservableObject
     public async Task CheckSource()
     {
         if (Live is not null || Source is not { } repo || Building || Built) return;
-        var changed = await Task.Run(() => Updater.HasChanges(repo, _install));
+        var changed = await Task.Run(() => Updater.HasChanges(_services.Files, repo, _install));
         if (!Building && !Built) HasChanges = changed;
     }
 
@@ -188,8 +189,8 @@ public partial class RestartViewModel : ObservableObject
         if (Live is { } live) Behind = live.Behind();
         else if (!Building && Source is { } repo)
         {
-            if (Built) StaleBuild = Updater.StagedBuildIsStale(repo, _install);
-            else HasChanges = Updater.HasChanges(repo, _install);
+            if (Built) StaleBuild = Updater.StagedBuildIsStale(_services.Files, repo, _install);
+            else HasChanges = Updater.HasChanges(_services.Files, repo, _install);
         }
         var busy = _busyAgents();
         Warning = busy.Count == 0 ? "" :
@@ -216,7 +217,7 @@ public partial class RestartViewModel : ObservableObject
         string? error;
         try
         {
-            error = await Updater.Build(_processes, Source, _install,
+            error = await Updater.Build(_processes, _services.Environment, _services.Files, Source, _install,
                 line => _ui.Post(() => { if (Building) Status = line; }));
         }
         catch (Exception e) { error = e.Message; }
@@ -248,18 +249,18 @@ public partial class RestartViewModel : ObservableObject
     [RelayCommand]
     void Dismiss() { Failure = ""; Forget(); }
 
-    void Forget() { try { File.Delete(FailedFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    void Forget() { try { _services.Files.Delete(FailedFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     async Task Go(string? staging)
     {
         if (!Armed) { Refresh(); if (HasWarning) { Armed = true; return; } }
-        var exe = Environment.ProcessPath ?? Path.Combine(_install, Updater.ExeName);
+        var exe = _services.Environment.ProcessPath ?? Path.Combine(_install, Updater.ExeName);
         var args = Environment.GetCommandLineArgs().Skip(1).ToList();
         try
         {
-            var script = Live is { } live ? live.HelperScript(Environment.ProcessId)
-                : Updater.HelperScript(Environment.ProcessId, exe, args, staging, _install, FailedFile);
-            Updater.StartHelper(_processes, script, HelperFile);
+            var script = Live is { } live ? live.HelperScript(_services.Environment.ProcessId)
+                : Updater.HelperScript(_services.Environment.ProcessId, exe, args, staging, _install, FailedFile);
+            Updater.StartHelper(_processes, _services.Files, script, HelperFile);
         }
         catch (Exception e)
         {

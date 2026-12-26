@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using System.Diagnostics;
 using Darg.Core;
 
@@ -12,14 +13,14 @@ public sealed class UpdaterTests : IDisposable
     {
         var install = Directory.CreateDirectory(Path.Combine(_dir, "install")).FullName;
         var repo = Path.Combine(_dir, "repo");
-        Assert.Null(Updater.SourceRepo(install));
+        Assert.Null(Updater.SourceRepo(DiskFileStore.Instance, install));
 
         File.WriteAllText(Path.Combine(install, Updater.SourceFile), repo + "\r\n");
-        Assert.Null(Updater.SourceRepo(install));
+        Assert.Null(Updater.SourceRepo(DiskFileStore.Instance, install));
 
         Directory.CreateDirectory(Path.Combine(repo, "src", "Darg.Desktop"));
         File.WriteAllText(Path.Combine(repo, "src", "Darg.Desktop", "Darg.Desktop.csproj"), "<Project/>");
-        Assert.Equal(repo, Updater.SourceRepo(install));
+        Assert.Equal(repo, Updater.SourceRepo(DiskFileStore.Instance, install));
     }
 
     [Fact]
@@ -30,18 +31,18 @@ public sealed class UpdaterTests : IDisposable
         var src = Directory.CreateDirectory(Path.Combine(repo, "src", "App")).FullName;
         var cs = Path.Combine(src, "A.cs");
         File.WriteAllText(cs, "class A {}");
-        Assert.Null(Updater.HasChanges(repo, install));
+        Assert.Null(Updater.HasChanges(DiskFileStore.Instance, repo, install));
 
-        Updater.WriteStamp(install, Updater.SourceStamp(repo));
-        Assert.False(Updater.HasChanges(repo, install));
+        Updater.WriteStamp(DiskFileStore.Instance, install, Updater.SourceStamp(DiskFileStore.Instance, repo));
+        Assert.False(Updater.HasChanges(DiskFileStore.Instance, repo, install));
 
         Directory.CreateDirectory(Path.Combine(src, "bin"));
         File.WriteAllText(Path.Combine(src, "bin", "x.dll"), "x");
         File.SetLastWriteTimeUtc(Path.Combine(src, "bin", "x.dll"), DateTime.UtcNow.AddHours(1));
-        Assert.False(Updater.HasChanges(repo, install));
+        Assert.False(Updater.HasChanges(DiskFileStore.Instance, repo, install));
 
         File.SetLastWriteTimeUtc(cs, DateTime.UtcNow.AddMinutes(5));
-        Assert.True(Updater.HasChanges(repo, install));
+        Assert.True(Updater.HasChanges(DiskFileStore.Instance, repo, install));
     }
 
     [Fact]
@@ -54,15 +55,15 @@ public sealed class UpdaterTests : IDisposable
         var cs = Path.Combine(src, "A.cs");
         File.WriteAllText(cs, "class A {}");
         File.SetLastWriteTimeUtc(cs, DateTime.UtcNow.AddMinutes(-10));
-        Updater.WriteStamp(install, Updater.SourceStamp(repo) - 1);
+        Updater.WriteStamp(DiskFileStore.Instance, install, Updater.SourceStamp(DiskFileStore.Instance, repo) - 1);
 
-        Assert.False(Updater.StagedBuildIsStale(repo, install));
-        Updater.WriteStamp(staging, Updater.SourceStamp(repo));
-        Assert.False(Updater.StagedBuildIsStale(repo, install));
+        Assert.False(Updater.StagedBuildIsStale(DiskFileStore.Instance, repo, install));
+        Updater.WriteStamp(DiskFileStore.Instance, staging, Updater.SourceStamp(DiskFileStore.Instance, repo));
+        Assert.False(Updater.StagedBuildIsStale(DiskFileStore.Instance, repo, install));
 
         File.SetLastWriteTimeUtc(cs, DateTime.UtcNow);
-        Assert.True(Updater.StagedBuildIsStale(repo, install));
-        Assert.True(Updater.HasChanges(repo, install));
+        Assert.True(Updater.StagedBuildIsStale(DiskFileStore.Instance, repo, install));
+        Assert.True(Updater.HasChanges(DiskFileStore.Instance, repo, install));
     }
 
     [Fact]

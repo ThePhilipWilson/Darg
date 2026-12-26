@@ -158,7 +158,7 @@ public class ProcessFollowingTests
                 Script = p => { p.Say("src/X.cs(1,1): error CS1002: ; expected"); p.Say("Build FAILED"); p.Exit(1); },
             };
             var shown = new List<string>();
-            var error = await Updater.BuildInto(starter, repo, Path.Combine(repo, "staging"), shown.Add);
+            var error = await Updater.BuildInto(starter, new FakeEnvironment(), DiskFileStore.Instance, repo, Path.Combine(repo, "staging"), shown.Add);
             var spec = Assert.Single(starter.Started).Spec;
             Assert.Equal("dotnet", spec.Program);
             Assert.Equal("publish", spec.Args![0]);
@@ -168,7 +168,7 @@ public class ProcessFollowingTests
             Assert.Contains(shown, l => l.Contains("CS1002"));
 
             var missing = new FakeProcessStarter { StartFails = new System.ComponentModel.Win32Exception("dotnet is not here") };
-            Assert.Contains("Couldn't run dotnet", await Updater.BuildInto(missing, repo, Path.Combine(repo, "staging")));
+            Assert.Contains("Couldn't run dotnet", await Updater.BuildInto(missing, new FakeEnvironment(), DiskFileStore.Instance, repo, Path.Combine(repo, "staging")));
         }
         finally { try { Directory.Delete(repo, true); } catch (IOException) { } }
     }

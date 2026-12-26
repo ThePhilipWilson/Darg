@@ -1,3 +1,4 @@
+using Darg.Core.Platform.Adapters;
 using Darg.Core;
 
 namespace Darg.Core.Tests;
@@ -19,7 +20,7 @@ public sealed class InstalledRebuildTests : IDisposable
         File.WriteAllText(Path.Combine(_install, "Darg.Desktop.dll"), "old");
         Directory.CreateDirectory(Path.Combine(_install, "Darg.Desktop.exe.WebView2"));
         File.WriteAllText(Path.Combine(_install, "Darg.Desktop.exe.WebView2", "cookies"), "keep");
-        Updater.WriteStamp(_install, Updater.SourceStamp(_repo));
+        Updater.WriteStamp(DiskFileStore.Instance, _install, Updater.SourceStamp(DiskFileStore.Instance, _repo));
         _log = Path.Combine(_dir, "instance", "installed-rebuild.log");
     }
 
@@ -39,7 +40,7 @@ public sealed class InstalledRebuildTests : IDisposable
         File.WriteAllText(Path.Combine(staging, Updater.ExeName), "new exe");
         File.WriteAllText(Path.Combine(staging, "Darg.Desktop.dll"), "new");
         File.WriteAllText(Path.Combine(staging, "runtimes", "native.dll"), "new native");
-        Updater.WriteStamp(staging, Updater.SourceStamp(repo));
+        Updater.WriteStamp(DiskFileStore.Instance, staging, Updater.SourceStamp(DiskFileStore.Instance, repo));
         return Task.FromResult<string?>(null);
     }
 
@@ -49,23 +50,23 @@ public sealed class InstalledRebuildTests : IDisposable
     public async Task Rebuilds_an_installed_copy_that_is_behind_and_closed_keeping_its_other_files()
     {
         RepoMovesOn();
-        Assert.True(Updater.HasChanges(_repo, _install));
+        Assert.True(Updater.HasChanges(DiskFileStore.Instance, _repo, _install));
 
-        var r = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
+        var r = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => false, FakeBuild);
 
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, r.Outcome);
         Assert.Equal("new", Dll);
         Assert.Equal("new native", File.ReadAllText(Path.Combine(_install, "runtimes", "native.dll")));
         Assert.Equal("keep", File.ReadAllText(Path.Combine(_install, "Darg.Desktop.exe.WebView2", "cookies")));
-        Assert.False(Updater.HasChanges(_repo, _install));
+        Assert.False(Updater.HasChanges(DiskFileStore.Instance, _repo, _install));
         Assert.False(Directory.Exists(InstalledRebuild.StagingFolder(_install)));
-        Assert.Equal(InstalledRebuild.Outcome.Rebuilt, Assert.Single(InstalledRebuild.Read(_log)).Outcome);
+        Assert.Equal(InstalledRebuild.Outcome.Rebuilt, Assert.Single(InstalledRebuild.Read(DiskFileStore.Instance, _log)).Outcome);
     }
 
     [Fact]
     public async Task Builds_nothing_when_the_installed_copy_has_everything()
     {
-        var r = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
+        var r = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => false, FakeBuild);
         Assert.Equal(InstalledRebuild.Outcome.UpToDate, r.Outcome);
         Assert.Equal(0, _builds);
         Assert.Equal("old", Dll);
@@ -75,11 +76,11 @@ public sealed class InstalledRebuildTests : IDisposable
     public async Task Skips_while_the_installed_copy_is_open()
     {
         RepoMovesOn();
-        var r = await InstalledRebuild.Run(_install, _log, _ => true, FakeBuild);
+        var r = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => true, FakeBuild);
         Assert.Equal(InstalledRebuild.Outcome.InUse, r.Outcome);
         Assert.Equal(0, _builds);
         Assert.Equal("old", Dll);
-        Assert.Equal(InstalledRebuild.Outcome.InUse, Assert.Single(InstalledRebuild.Read(_log)).Outcome);
+        Assert.Equal(InstalledRebuild.Outcome.InUse, Assert.Single(InstalledRebuild.Read(DiskFileStore.Instance, _log)).Outcome);
     }
 
     [Fact]
@@ -87,7 +88,7 @@ public sealed class InstalledRebuildTests : IDisposable
     {
         RepoMovesOn();
         var looks = 0;
-        var r = await InstalledRebuild.Run(_install, _log, _ => looks++ > 0, FakeBuild);
+        var r = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => looks++ > 0, FakeBuild);
         Assert.Equal(InstalledRebuild.Outcome.InUse, r.Outcome);
         Assert.Equal(1, _builds);
         Assert.Equal("old", Dll);
@@ -98,15 +99,15 @@ public sealed class InstalledRebuildTests : IDisposable
     public async Task Skips_while_another_build_of_it_holds_the_lock_and_Update_waits_for_it_too()
     {
         RepoMovesOn();
-        using (var held = InstalledRebuild.TryLock(_install))
+        using (var held = InstalledRebuild.TryLock(DiskFileStore.Instance, _install))
         {
             Assert.NotNull(held);
-            var r = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
+            var r = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => false, FakeBuild);
             Assert.Equal(InstalledRebuild.Outcome.Busy, r.Outcome);
             Assert.Equal(0, _builds);
-            Assert.Contains("Another build of this copy is running", await Updater.Build(new FakeProcessStarter(), _repo, _install));
+            Assert.Contains("Another build of this copy is running", await Updater.Build(new FakeProcessStarter(), new FakeEnvironment(), DiskFileStore.Instance, _repo, _install));
         }
-        var after = await InstalledRebuild.Run(_install, _log, _ => false, FakeBuild);
+        var after = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => false, FakeBuild);
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, after.Outcome);
     }
 
@@ -114,17 +115,17 @@ public sealed class InstalledRebuildTests : IDisposable
     public async Task A_failed_build_leaves_the_installed_copy_as_it_was_and_says_why()
     {
         RepoMovesOn();
-        var r = await InstalledRebuild.Run(_install, _log, _ => false, (_, _, _, _) => Task.FromResult<string?>("The build failed (exit 1).\nCS1002: ; expected"));
+        var r = await InstalledRebuild.Run(_install, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => false, (_, _, _, _) => Task.FromResult<string?>("The build failed (exit 1).\nCS1002: ; expected"));
         Assert.Equal(InstalledRebuild.Outcome.Failed, r.Outcome);
         Assert.Contains("CS1002", r.Text);
         Assert.Equal("old", Dll);
-        Assert.True(Updater.HasChanges(_repo, _install));
+        Assert.True(Updater.HasChanges(DiskFileStore.Instance, _repo, _install));
     }
 
     [Fact]
     public async Task No_installed_copy_is_said_and_logged()
     {
-        var r = await InstalledRebuild.Run(null, _log, _ => false, FakeBuild);
+        var r = await InstalledRebuild.Run(null, DiskFileStore.Instance, new FakeEnvironment(), TimeProvider.System, _log, _ => false, FakeBuild);
         Assert.Equal(InstalledRebuild.Outcome.NoInstall, r.Outcome);
         Assert.Equal(0, _builds);
     }
@@ -132,9 +133,9 @@ public sealed class InstalledRebuildTests : IDisposable
     [Fact]
     public void An_installed_copy_whose_exe_is_locked_counts_as_open()
     {
-        Assert.False(InstalledRebuild.InUse(_install, new FakeProcessStarter(), new FakeEnvironment()));
+        Assert.False(InstalledRebuild.InUse(DiskFileStore.Instance, _install, new FakeProcessStarter(), new FakeEnvironment()));
         using var running = new FileStream(Path.Combine(_install, Updater.ExeName), FileMode.Open, FileAccess.Read, FileShare.Read);
-        Assert.True(InstalledRebuild.InUse(_install, new FakeProcessStarter(), new FakeEnvironment()));
+        Assert.True(InstalledRebuild.InUse(DiskFileStore.Instance, _install, new FakeProcessStarter(), new FakeEnvironment()));
     }
 
     [Fact]
@@ -154,13 +155,13 @@ public sealed class InstalledRebuildTests : IDisposable
     public void The_log_reads_back_what_was_written_and_keeps_only_the_last_lines()
     {
         var at = new DateTime(2026, 12, 1, 8, 12, 3);
-        InstalledRebuild.Append(_log, new(at, InstalledRebuild.Outcome.Failed, "line one\nline two"));
-        var back = Assert.Single(InstalledRebuild.Read(_log));
+        InstalledRebuild.Append(DiskFileStore.Instance, _log, new(at, InstalledRebuild.Outcome.Failed, "line one\nline two"));
+        var back = Assert.Single(InstalledRebuild.Read(DiskFileStore.Instance, _log));
         Assert.Equal(at, back.At);
         Assert.Equal(InstalledRebuild.Outcome.Failed, back.Outcome);
         Assert.Equal("line one line two", back.Text);
 
-        for (var i = 0; i < 250; i++) InstalledRebuild.Append(_log, new(at.AddMinutes(i), InstalledRebuild.Outcome.UpToDate, "x"));
-        Assert.Equal(200, InstalledRebuild.Read(_log).Count);
+        for (var i = 0; i < 250; i++) InstalledRebuild.Append(DiskFileStore.Instance, _log, new(at.AddMinutes(i), InstalledRebuild.Outcome.UpToDate, "x"));
+        Assert.Equal(200, InstalledRebuild.Read(DiskFileStore.Instance, _log).Count);
     }
 }

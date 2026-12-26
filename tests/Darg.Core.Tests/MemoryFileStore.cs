@@ -131,6 +131,26 @@ public sealed class MemoryFileStore : IFileStore
         WriteAllText(to, ReadAllText(from));
     }
 
+    public void Copy(string from, string to, bool overwrite)
+    {
+        if (!overwrite && Exists(to)) throw new IOException($"{to} exists");
+        WriteAllText(to, ReadAllText(from));
+    }
+
+    readonly HashSet<string> _locked = new(StringComparer.OrdinalIgnoreCase);
+
+    public IDisposable? TryLock(string file)
+    {
+        var k = Key(file);
+        if (!_locked.Add(k)) return null;
+        WriteAllText(file, "");
+        return new Release(() => { _locked.Remove(k); _files.Remove(k); });
+    }
+
+    public bool IsHeld(string file) => _locked.Contains(Key(file));
+
+    sealed class Release(Action done) : IDisposable { public void Dispose() => done(); }
+
     public (long Length, long WriteTicks) Stamp(string file) =>
         _files.TryGetValue(Key(file), out var t) ? (t.Length, _written[Key(file)]) : throw new FileNotFoundException(file);
 

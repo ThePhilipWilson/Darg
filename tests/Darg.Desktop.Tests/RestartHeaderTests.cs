@@ -19,7 +19,7 @@ public class RestartHeaderTests
         var install = Path.Combine(root, "install");
         Directory.CreateDirectory(install);
         File.WriteAllText(Path.Combine(install, Updater.SourceFile), repo);
-        File.WriteAllText(Path.Combine(install, Updater.StampFile), Updater.SourceStamp(repo).ToString());
+        File.WriteAllText(Path.Combine(install, Updater.StampFile), Updater.SourceStamp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, repo).ToString());
         return (install, repo, src);
     }
 
@@ -91,7 +91,7 @@ public class RestartHeaderTests
             builds++;
             Directory.CreateDirectory(staging);
             File.WriteAllText(Path.Combine(staging, "Darg.Desktop.dll"), "new");
-            Updater.WriteStamp(staging, Updater.SourceStamp(r));
+            Updater.WriteStamp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, staging, Updater.SourceStamp(Darg.Core.Platform.Adapters.DiskFileStore.Instance, r));
             return Task.FromResult<string?>(null);
         }
         var setup = new RestartViewModel.RebuildSetup(() => install, log, 60, _ => open, Build);
@@ -120,7 +120,7 @@ public class RestartHeaderTests
         Assert.Equal(1, builds);
         Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Darg.Desktop.dll")));
         Assert.Contains($"Last look at {DateTime.Now:HH:mm}: rebuilt", vm.RebuildNote);
-        Assert.Equal(2, InstalledRebuild.Read(log).Count);
+        Assert.Equal(2, InstalledRebuild.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, log).Count);
 
         var again = new RestartViewModel(TestServices.In(Sandbox.RunFolder), () => [], () => { }, new FakeProcessStarter(), install, new LiveCopy(install, "main", "live.ps1", null), setup);
         Assert.Equal(InstalledRebuild.Outcome.Rebuilt, again.LastRebuilt?.Outcome);

@@ -134,6 +134,35 @@ public abstract class FileStoreContract : IDisposable
         Assert.NotEqual(before, after);
     }
 
+    [Fact] public void Copy_overwrites_only_when_told_to()
+    {
+        var f = Make();
+        f.WriteAllText(P("a.md"), "new");
+        f.WriteAllText(P("b.md"), "old");
+        Assert.ThrowsAny<IOException>(() => f.Copy(P("a.md"), P("b.md"), overwrite: false));
+        f.Copy(P("a.md"), P("b.md"), overwrite: true);
+        Assert.Equal("new", f.ReadAllText(P("b.md")));
+        f.Copy(P("a.md"), P("deep", "c.md"), overwrite: true);
+        Assert.Equal("new", f.ReadAllText(P("deep", "c.md")));
+    }
+
+    [Fact] public void A_lock_is_taken_once_held_while_open_and_gone_when_released()
+    {
+        var f = Make();
+        var file = P("locks", "x.lock");
+        Assert.False(f.IsHeld(file));
+        using (var held = f.TryLock(file))
+        {
+            Assert.NotNull(held);
+            Assert.Null(f.TryLock(file));
+            Assert.True(f.IsHeld(file));
+        }
+        Assert.False(f.Exists(file));
+        Assert.False(f.IsHeld(file));
+        using var again = f.TryLock(file);
+        Assert.NotNull(again);
+    }
+
     [Fact] public void A_file_has_a_creation_time()
     {
         var f = Make();

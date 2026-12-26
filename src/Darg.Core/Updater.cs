@@ -11,14 +11,14 @@ public static class Updater
 
     public static string InstallFolder => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
-    public static string? SourceRepo(string? installFolder = null)
+    public static string? SourceRepo(IFileStore files, string? installFolder = null)
     {
         var file = Path.Combine(installFolder ?? InstallFolder, SourceFile);
         try
         {
-            if (!File.Exists(file)) return null;
-            var repo = File.ReadAllText(file).Trim();
-            return repo.Length > 0 && File.Exists(Path.Combine(repo, "src", "Darg.Desktop", "Darg.Desktop.csproj")) ? repo : null;
+            if (!files.Exists(file)) return null;
+            var repo = files.ReadAllText(file).Trim();
+            return repo.Length > 0 && files.Exists(Path.Combine(repo, "src", "Darg.Desktop", "Darg.Desktop.csproj")) ? repo : null;
         }
         catch (IOException) { return null; }
     }
@@ -27,16 +27,16 @@ public static class Updater
 
     static readonly HashSet<string> SkipDirs = new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", ".git", ".shots", ".claude", "node_modules" };
 
-    public static long SourceStamp(string repo)
+    public static long SourceStamp(IFileStore files, string repo)
     {
         long newest = 0;
         void Walk(string dir)
         {
             try
             {
-                foreach (var f in Directory.EnumerateFiles(dir))
-                    newest = Math.Max(newest, File.GetLastWriteTimeUtc(f).Ticks);
-                foreach (var d in Directory.EnumerateDirectories(dir))
+                foreach (var f in files.Files(dir))
+                    newest = Math.Max(newest, files.Stamp(f).WriteTicks);
+                foreach (var d in files.Folders(dir))
                     if (!SkipDirs.Contains(Path.GetFileName(d))) Walk(d);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -45,57 +45,57 @@ public static class Updater
         foreach (var f in new[] { "Directory.Build.props", "Directory.Packages.props", "global.json" })
         {
             var path = Path.Combine(repo, f);
-            if (File.Exists(path)) newest = Math.Max(newest, File.GetLastWriteTimeUtc(path).Ticks);
+            if (files.Exists(path)) newest = Math.Max(newest, files.Stamp(path).WriteTicks);
         }
         return newest;
     }
 
-    public static void WriteStamp(string folder, long stamp) =>
-        File.WriteAllText(Path.Combine(folder, StampFile), stamp.ToString(CultureInfo.InvariantCulture));
+    public static void WriteStamp(IFileStore files, string folder, long stamp) =>
+        files.WriteAllText(Path.Combine(folder, StampFile), stamp.ToString(CultureInfo.InvariantCulture));
 
-    public static bool? HasChanges(string repo, string installFolder)
+    public static bool? HasChanges(IFileStore files, string repo, string installFolder)
     {
         try
         {
             var file = Path.Combine(installFolder, StampFile);
-            if (!File.Exists(file) || !long.TryParse(File.ReadAllText(file).Trim(), out var built)) return null;
-            return SourceStamp(repo) > built;
+            if (!files.Exists(file) || !long.TryParse(files.ReadAllText(file).Trim(), out var built)) return null;
+            return SourceStamp(files, repo) > built;
         }
         catch (IOException) { return null; }
     }
 
     public static string StagingFolder(string installFolder) => Path.TrimEndingDirectorySeparator(installFolder) + ".next";
 
-    public static bool StagedBuildIsStale(string repo, string installFolder) =>
-        HasChanges(repo, StagingFolder(installFolder)) == true;
+    public static bool StagedBuildIsStale(IFileStore files, string repo, string installFolder) =>
+        HasChanges(files, repo, StagingFolder(installFolder)) == true;
 
     public static string RuntimeId =>
         OperatingSystem.IsWindows() ? "win-x64" : OperatingSystem.IsMacOS() ? "osx-arm64" : "linux-x64";
 
-    public static ProcessSpec PublishCommand(string repo, string output)
+    public static ProcessSpec PublishCommand(IEnvironment env, IFileStore files, string repo, string output)
     {
         string[] args = ["publish", Path.Combine(repo, "src", "Darg.Desktop"), "-c", "Release", "-r", RuntimeId,
             "--self-contained", "false", "-o", output, "-v", "q", "--nologo"];
-        Dictionary<string, string?>? env = null;
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NUGET_PACKAGES")) && Directory.Exists(@"D:\nuget\packages"))
-            env = new() { ["NUGET_PACKAGES"] = @"D:\nuget\packages" };
-        return new ProcessSpec("dotnet", args, WorkingFolder: repo, Env: env);
+        Dictionary<string, string?>? vars = null;
+        if (string.IsNullOrEmpty(env.Variable("NUGET_PACKAGES")) && files.DirectoryExists(@"D:\nuget\packages"))
+            vars = new() { ["NUGET_PACKAGES"] = @"D:\nuget\packages" };
+        return new ProcessSpec("dotnet", args, WorkingFolder: repo, Env: vars);
     }
 
-    public static async Task<string?> Build(IProcessStarter starter, string repo, string installFolder, Action<string>? progress = null, CancellationToken ct = default)
+    public static async Task<string?> Build(IProcessStarter starter, IEnvironment env, IFileStore files, string repo, string installFolder, Action<string>? progress = null, CancellationToken ct = default)
     {
-        using var held = InstalledRebuild.TryLock(installFolder);
+        using var held = InstalledRebuild.TryLock(files, installFolder);
         if (held is null)
             return "Another build of this copy is running (the live copy's scheduled rebuild, or tools/publish.ps1). Try again in a few minutes.";
-        return await BuildInto(starter, repo, StagingFolder(installFolder), progress, ct);
+        return await BuildInto(starter, env, files, repo, StagingFolder(installFolder), progress, ct);
     }
 
-    public static async Task<string?> BuildInto(IProcessStarter starter, string repo, string staging, Action<string>? progress = null, CancellationToken ct = default)
+    public static async Task<string?> BuildInto(IProcessStarter starter, IEnvironment env, IFileStore files, string repo, string staging, Action<string>? progress = null, CancellationToken ct = default)
     {
-        try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
+        try { if (files.DirectoryExists(staging)) files.DeleteTree(staging); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't clear {staging}: {e.Message}"; }
 
-        var stamp = SourceStamp(repo);
+        var stamp = SourceStamp(files, repo);
         var output = new List<string>();
         void Line(string? l)
         {
@@ -104,15 +104,15 @@ public static class Updater
             progress?.Invoke(l.Trim());
         }
         IRunningProcess p;
-        try { p = starter.Start(PublishCommand(repo, staging)); }
+        try { p = starter.Start(PublishCommand(env, files, repo, staging)); }
         catch (Exception e) { return $"Couldn't run dotnet: {e.Message}"; }
         using var _ = p;
         var reads = Task.WhenAll(Pipes.ReadLines(p.Output, Line, "publish out"), Pipes.ReadLines(p.Error, Line, "publish err"));
         try { await p.WaitForExitAsync(ct); await reads; }
         catch (OperationCanceledException) { p.Kill(entireTree: true); throw; }
-        if (p.ExitCode == 0 && File.Exists(Path.Combine(staging, ExeName)))
+        if (p.ExitCode == 0 && files.Exists(Path.Combine(staging, ExeName)))
         {
-            try { WriteStamp(staging, stamp); } catch (IOException) { }
+            try { WriteStamp(files, staging, stamp); } catch (IOException) { }
             return null;
         }
         lock (output) return Failure(output, p.ExitCode);
@@ -158,10 +158,10 @@ public static class Updater
         return sb.ToString();
     }
 
-    public static void StartHelper(IProcessStarter starter, string script, string scriptFile)
+    public static void StartHelper(IProcessStarter starter, IFileStore files, string script, string scriptFile)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(scriptFile)!);
-        File.WriteAllText(scriptFile, script);
+        files.CreateDirectory(Path.GetDirectoryName(scriptFile)!);
+        files.WriteAllText(scriptFile, script);
         var pwsh = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
         var args = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptFile}\"";
         if (!OperatingSystem.IsWindows())
@@ -173,7 +173,7 @@ public static class Updater
         catch (System.ComponentModel.Win32Exception)
         {
             var cmd = Path.ChangeExtension(scriptFile, ".cmd");
-            File.WriteAllText(cmd, $"@start \"\" /min {pwsh} {args}\r\n");
+            files.WriteAllText(cmd, $"@start \"\" /min {pwsh} {args}\r\n");
             starter.Launch(new ProcessSpec("explorer.exe", [cmd]));
         }
     }
