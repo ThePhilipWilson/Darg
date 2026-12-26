@@ -66,6 +66,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public IFileStore Files { get; }
     public IProcessStarter Processes { get; }
     public IEnvironment Env { get; }
+    DateTime LocalNow => Services.Clock.GetLocalNow().DateTime;
     readonly IMachineReadings _readings;
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
@@ -258,7 +259,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
         var file = Path.Combine(ArtifactStore.Folder(r.Project, instanceFolder: Services.InstanceFolder), r.Agent, r.File);
-        var title = File.Exists(file) ? ArtifactStore.Title(file, Files) : r.File;
+        var title = Files.Exists(file) ? ArtifactStore.Title(file, Files) : r.File;
         if (project?.Agents?.Find(r.Agent) is not { } agent)
         {
             project?.Artifacts?.Tell($"\"{title}\" sent something, but the agent that made it is no longer listed, so it went nowhere.");
@@ -274,7 +275,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var project = Projects.FirstOrDefault(p => string.Equals(p.Config.Id, r.Project, StringComparison.OrdinalIgnoreCase));
         if (project?.Agents?.Find(r.Agent) is not { RunningOn: { } on } agent) return null;
         var file = Path.Combine(ArtifactStore.Folder(r.Project, instanceFolder: Services.InstanceFolder), r.Agent, r.File);
-        var why = ArtifactRefusal(File.Exists(file) ? ArtifactStore.Title(file, Files) : r.File, agent, on);
+        var why = ArtifactRefusal(Files.Exists(file) ? ArtifactStore.Title(file, Files) : r.File, agent, on);
         project.Artifacts?.Tell(why);
         return why;
     }
@@ -364,7 +365,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             foreach (var p in order)
             {
                 var bases = p.Config.ExistingRepos().Append(p.Docs!.Folder).Append(Path.GetDirectoryName(Path.GetFullPath(p.Docs.Folder)) ?? "");
-                full = bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, path.TrimStart('/')))).FirstOrDefault(File.Exists);
+                full = bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, path.TrimStart('/')))).FirstOrDefault(Files.Exists);
                 if (full is not null) break;
             }
             full ??= Path.GetFullPath(Path.Combine(order[0].Config.ExistingRepos().FirstOrDefault() ?? order[0].Docs!.Folder, path.TrimStart('/')));
@@ -387,14 +388,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (path.Length == 0 || path.StartsWith("//", StringComparison.Ordinal)) return null;
         try
         {
-            if (IsAbsolute(path)) return File.Exists(path) ? Path.GetFullPath(path) : null;
+            if (IsAbsolute(path)) return Files.Exists(path) ? Path.GetFullPath(path) : null;
             var rel = path.TrimStart('/');
             foreach (var p in Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected)))
             {
                 var bases = p.Config.ExistingRepos().ToList();
                 if (p.Reports is { } r) { bases.Add(Path.GetDirectoryName(Path.GetFullPath(r.Folder)) ?? ""); bases.Add(r.Folder); }
                 if (p.Docs is { } d) { bases.Add(d.Folder); bases.Add(Path.GetDirectoryName(Path.GetFullPath(d.Folder)) ?? ""); }
-                if (bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, rel))).FirstOrDefault(File.Exists) is { } full) return full;
+                if (bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, rel))).FirstOrDefault(Files.Exists) is { } full) return full;
             }
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException) { }
@@ -597,19 +598,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     void DevHooks()
     {
-        if (Environment.GetEnvironmentVariable("DARG_ADD_FOLDER") is { Length: > 0 } add)
+        if (Env.Variable("DARG_ADD_FOLDER") is { Length: > 0 } add)
         {
             OpenSetupCommand.Execute(null);
             Setup?.AddFolder(add);
         }
-        var section = Environment.GetEnvironmentVariable("DARG_SECTION");
-        var prompt = Environment.GetEnvironmentVariable("DARG_AGENT");
+        var section = Env.Variable("DARG_SECTION");
+        var prompt = Env.Variable("DARG_AGENT");
         if (!string.IsNullOrWhiteSpace(section) || !string.IsNullOrWhiteSpace(prompt)) Selected = Projects.FirstOrDefault();
         if (Selected is null) return;
         if (Enum.TryParse<Section>(section, true, out var s)) Selected.OpenCommand.Execute(s.ToString());
         if (string.IsNullOrWhiteSpace(prompt) || Selected.Agents is null) return;
-        var cwd = Environment.GetEnvironmentVariable("DARG_AGENT_CWD");
-        if (Environment.GetEnvironmentVariable("DARG_FLOW") is { Length: > 0 } flowName)
+        var cwd = Env.Variable("DARG_AGENT_CWD");
+        if (Env.Variable("DARG_FLOW") is { Length: > 0 } flowName)
         {
             if (Selected.Agents.Flows.FirstOrDefault(f => f.Name.Equals(flowName, StringComparison.OrdinalIgnoreCase)) is { } flow)
                 Selected.Agents.RunFlow(flow, prompt, ChatTitle.Guess(prompt), cwd);
@@ -625,7 +626,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (field == value) return;
             field = value;
-            if (!value) { _inactiveSince = DateTime.Now; return; }
+            if (!value) { _inactiveSince = LocalNow; return; }
             ShowRecap();
             _inactiveSince = null;
             SyncOnFocus();
@@ -656,7 +657,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         void Add()
         {
-            Notifications.Insert(0, new NotificationEntry(projectId, agentId, project, agent, what, detail, DateTime.Now, cardId));
+            Notifications.Insert(0, new NotificationEntry(projectId, agentId, project, agent, what, detail, LocalNow, cardId));
             while (Notifications.Count > 100) Notifications.RemoveAt(Notifications.Count - 1);
         }
         if (Ui.CheckAccess()) Add(); else Ui.Post(Add);
@@ -668,12 +669,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     bool _pushBatchOpen;
     public static TimeSpan PushBatch { get; set; } = TimeSpan.FromMinutes(2);
 
-    bool Away => _inactiveSince is { } since && DateTime.Now - since >= AwayRecap.AwayAfter;
+    bool Away => _inactiveSince is { } since && LocalNow - since >= AwayRecap.AwayAfter;
 
     bool NoteAway(string projectId, string project, string agent, string what)
     {
         if (!Away) return false;
-        var item = new AwayRecap.Item(projectId, project, AwayRecap.KindOf(what), agent, DateTime.Now);
+        var item = new AwayRecap.Item(projectId, project, AwayRecap.KindOf(what), agent, LocalNow);
         _recap.Add(item);
         if (AwayRecap.IsRoutine(what)) HoldForPush(item);
         return true;
@@ -682,7 +683,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     void HoldForPush(AwayRecap.Item item)
     {
         lock (_heldForPush) { _heldForPush.Add(item); if (_pushBatchOpen) return; _pushBatchOpen = true; }
-        _ = Task.Delay(PushBatch).ContinueWith(_ => Ui.Post(FlushPush), TaskScheduler.Default);
+        _ = Task.Delay(PushBatch, Services.Clock).ContinueWith(_ => Ui.Post(FlushPush), TaskScheduler.Default);
     }
 
     void FlushPush()
@@ -846,6 +847,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
 {
     internal readonly IUiThread Ui;
     internal DesktopSeams Services { get; }
+    DateTime LocalNow => Services.Clock.GetLocalNow().DateTime;
     public ProjectConfig Config { get; }
     public string Name => Config.Name;
     public IBrush Brush { get; }
@@ -1013,7 +1015,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Board.NeedsAttention = (card, file) =>
             {
                 var folder = Reports!.Folder; var repo = CardFolder(card);
-                InBackground(() => ReportFlow.EnteredAttention(Files, folder, card, file, repo, DateTime.Now));
+                InBackground(() => ReportFlow.EnteredAttention(Files, folder, card, file, repo, LocalNow));
                 DecisionOnLanding(card, file);
             };
             void DecisionOnLanding(Card card, string file)
@@ -1032,7 +1034,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                     if (!Board.CardInAttention(card.Id)) return false;
                     var column = AttentionColumn.Find(Board.Columns) ?? BoardStore.AttentionName;
                     string text;
-                    try { text = File.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+                    try { text = Files.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
                     if (CardDecision.Read(text) is { Valid: true } d) { DecisionWaits(card, d); return false; }
                     if (!nudged && mover is not null && Agents.Find(mover.Id) is not null && mover.SessionId is not null)
                     {
@@ -1048,7 +1050,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                         {
                             try
                             {
-                                if (!Board.CardInAttention(card.Id) || CardDecision.Read(File.ReadAllText(file)) is { Valid: true }) return;
+                                if (!Board.CardInAttention(card.Id) || CardDecision.Read(Files.ReadAllText(file)) is { Valid: true }) return;
                                 draft.WriteTo(Files, file);
                             }
                             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
@@ -1120,12 +1122,12 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             {
                 QaAfterRework(card, file);
                 var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card);
-                InBackground(() => ReportFlow.EnteredQa(Files, folder, card, file, repo, DateTime.Now, agent));
+                InBackground(() => ReportFlow.EnteredQa(Files, folder, card, file, repo, LocalNow, agent));
             };
             Board.EnteredDone = (card, file) =>
             {
                 var folder = Reports!.Folder; var repo = CardFolder(card); var agent = AtWork(card); var docs = Config.Docs;
-                InBackground(() => ReportFlow.EnteredDone(Files, folder, card, file, repo, DateTime.Now, agent, docs))
+                InBackground(() => ReportFlow.EnteredDone(Files, folder, card, file, repo, LocalNow, agent, docs))
                     .ContinueWith(_ => Ui.Post(() => Agents.CardFinished(card.Id)), TaskScheduler.Default);
             };
             Board.ReportFor = id => Reports!.LatestFor(id);
@@ -1133,7 +1135,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Reports!.ApproveCard = Board.Approve;
             Reports.CleanUpDone = () =>
             {
-                var (archived, written) = DecisionReport.CleanUp(Files, Reports.Folder, Board.DoneCards(), CardFolder, DateTime.Now, Config.Docs);
+                var (archived, written) = DecisionReport.CleanUp(Files, Reports.Folder, Board.DoneCards(), CardFolder, LocalNow, Config.Docs);
                 var forgotten = Agents.ClearDoneCards(Board.DoneCards(completedToo: true).Select(d => d.Card.Id));
                 return archived == 0 && written == 0 && forgotten == 0 ? "Nothing to clean up: no done card has a QA report left in the list, a missing done report or an agent."
                     : $"Cleaned up: {archived} QA {(archived == 1 ? "report" : "reports")} archived, {written} done {(written == 1 ? "report" : "reports")} written, " +
@@ -1147,7 +1149,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 _worktreeClear?.Cancel();
                 _worktreeClear?.Dispose();
                 var clear = _worktreeClear = new CancellationTokenSource();
-                _ = Task.Delay(TimeSpan.FromSeconds(45), clear.Token).ContinueWith(_ => Ui.Post(() => { if (WorktreeLine == note) WorktreeLine = ""; }),
+                _ = Task.Delay(TimeSpan.FromSeconds(45), Services.Clock, clear.Token).ContinueWith(_ => Ui.Post(() => { if (WorktreeLine == note) WorktreeLine = ""; }),
                     CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             };
             Agents.Forgotten += a => { if (a.CardId is { } card) Board.AgentGone(card); };
@@ -1162,7 +1164,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                     .Where(x => x.State is AgentState.Starting or AgentState.Working or AgentState.NeedsYou && SameFolder(x.Cwd, folder))
                     .Select(x => x.CardId ?? $"\"{x.Name}\"");
                 var others = alongside.Concat(busy).Where(x => x != card.Id).Distinct().ToList();
-                var repo = Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git")) ? folder : null;
+                var repo = Files.DirectoryExists(Path.Combine(folder, ".git")) || Files.Exists(Path.Combine(folder, ".git")) ? folder : null;
                 var commits = Core.Projects.Commits.For(Config, folder) is { } rule ? Core.Projects.Commits.Describe(rule, folder) : null;
                 var finish = finishWith ?? ReportStore.Rules(Reports!.Folder, card, BoardColumns.Qa(Board.Columns), agentId, AttentionColumn.Find(Board.Columns));
                 var reports = Reports.Folder;

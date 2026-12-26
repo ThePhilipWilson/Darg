@@ -46,7 +46,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(Services, r, _store, _fileStore), select: false);
         LoadWasRunning();
         _pending.AddRange(Agents.Where(a => a.IsPending).OrderBy(a => a.Created));
-        if (_pending.Count > 0) Dispatcher.UIThread.Post(() => { if (CardStillWorked is null) Fill(); }, DispatcherPriority.Background);
+        if (_pending.Count > 0) Services.Ui.Post(() => { if (CardStillWorked is null) Fill(); }, UiPriority.Background);
         Selected = Agents.FirstOrDefault();
         ReloadFlows();
         foreach (var a in Agents.Where(a => a.CardId is null && a.Name.EndsWith('…')).ToList())
@@ -59,13 +59,13 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public static TimeSpan FollowAfter { get; set; } = TimeSpan.FromMilliseconds(400);
     IFileWatcher? _watch;
     readonly IFileWatch _files;
-    DispatcherTimer? _followTimer;
+    IUiTimer? _followTimer;
     readonly BackgroundRead<(DateTime At, List<AgentRecord> Records)> _follow;
     readonly Dictionary<string, DateTime> _forgottenAt = [];
 
     (DateTime, List<AgentRecord>) ReadStore()
     {
-        var at = DateTime.Now;
+        var at = Services.Clock.GetLocalNow().DateTime;
         return (at, AgentStore.List(_store, cache: _storeCache));
     }
 
@@ -75,11 +75,11 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         try
         {
-            Directory.CreateDirectory(_store);
+            Services.Files.CreateDirectory(_store);
             _watch?.Dispose();
             _watch = _files.Watch(_store, subfolders: true);
             _watch.Changed += Poke;
-            _watch.Lost += () => Dispatcher.UIThread.Post(FollowSoon);
+            _watch.Lost += () => Services.Ui.Post(FollowSoon);
         }
         catch (Exception) { _watch?.Dispose(); _watch = null; }
     }
@@ -88,13 +88,13 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         if (!AgentStore.IsRecordChange(_store, e.Path)) return;
         StallWatch.Shared.Count("Watch.Agents");
-        Dispatcher.UIThread.Post(FollowSoon);
+        Services.Ui.Post(FollowSoon);
     }
 
     void FollowSoon()
     {
         if (_closed) return;
-        _followTimer ??= new DispatcherTimer(FollowAfter, DispatcherPriority.Background, (_, _) => { _followTimer!.Stop(); _ = FollowNow(); });
+        _followTimer ??= Services.Timers.Create(FollowAfter, () => { _followTimer!.Stop(); _ = FollowNow(); });
         _followTimer.Stop();
         _followTimer.Start();
     }
@@ -115,7 +115,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
                 Find(r.Id)?.NoteTakenOver();
             }
         foreach (var id in changes.Removed)
-            if (Find(id) is { } a && !File.Exists(AgentStore.PathOf(_store, id))) Drop(a);
+            if (Find(id) is { } a && !Services.Files.Exists(AgentStore.PathOf(_store, id))) Drop(a);
         foreach (var r in changes.Changed)
             if (Find(r.Id) is { } old) Replace(old, r);
         foreach (var r in changes.Added.OrderBy(r => r.Updated))
@@ -163,7 +163,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             foreach (var repo in repos)
             {
                 var r = CardWorktree.Remove(repo, branch, GitRunner.Default.Git);
-                if (!r.Removed && r.Why.Length > 0) Dispatcher.UIThread.Post(() => WorktreeNote?.Invoke(r.Why));
+                if (!r.Removed && r.Why.Length > 0) Services.Ui.Post(() => WorktreeNote?.Invoke(r.Why));
             }
         });
     }
@@ -198,7 +198,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _closed = true;
-        if (OpenViews().FirstOrDefault() is { } other) Dispatcher.UIThread.Post(() => other.Fill());
+        if (OpenViews().FirstOrDefault() is { } other) Services.Ui.Post(() => other.Fill());
         _watch?.Dispose();
         _followTimer?.Stop();
         _diskTimer?.Stop();
@@ -344,7 +344,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         a.Gone = true;
         a.End();
         _running.Stopped(a.Id);
-        _forgottenAt[a.Id] = DateTime.Now;
+        _forgottenAt[a.Id] = Services.Clock.GetLocalNow().DateTime;
         AgentStore.Delete(_store, a.Id, Services.StoreProbe);
         Agents.Remove(a);
         ClearQaWorktrees(a);
@@ -367,7 +367,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         {
             try { return QaWorktrees.Clear(Services.Files, repo, id); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return QaWorktrees.Outcome.None; }
-        }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        }).ContinueWith(t => Services.Ui.Post(() =>
         {
             if (t.Result.Kept.Count > 0) QaWorktreesKept?.Invoke(string.Join(" ", t.Result.Kept));
             QaWorktreesCleared?.Invoke(id);
@@ -509,7 +509,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         if (r.Agent.Length > 0) return a.Id == r.Agent;
         if (r.Card.Length == 0 || a.CardId != r.Card) return false;
-        try { return a.Created <= File.GetCreationTime(r.File); }
+        try { return a.Created <= a.Services.Files.CreatedUtc(r.File).ToLocalTime(); }
         catch (IOException) { return false; }
     }
 
@@ -564,7 +564,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) && (SortByStatus || NeedsYouOnly)) Resort();
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) or nameof(AgentViewModel.Background) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
             if (e.PropertyName != nameof(AgentViewModel.State)) return;
-            if (_goWhenFinished.Contains(agent.Id) && Finished(agent) || TaskOver(agent)) Dispatcher.UIThread.Post(() => { if (Agents.Contains(agent) && (Finished(agent) && _goWhenFinished.Contains(agent.Id) || TaskOver(agent))) Forget(agent); });
+            if (_goWhenFinished.Contains(agent.Id) && Finished(agent) || TaskOver(agent)) Services.Ui.Post(() => { if (Agents.Contains(agent) && (Finished(agent) && _goWhenFinished.Contains(agent.Id) || TaskOver(agent))) Forget(agent); });
             NeedingYou = Agents.Any(a => a.State == AgentState.NeedsYou);
             CountRunning();
             FillLater();
@@ -699,13 +699,13 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         if (_fillPosted || _closed) return;
         _fillPosted = true;
-        Dispatcher.UIThread.Post(() => { _fillPosted = false; Fill(); });
+        Services.Ui.Post(() => { _fillPosted = false; Fill(); });
     }
 
     (string Drive, long Free)? _disk;
     bool _diskHold;
     bool _diskRead;
-    DispatcherTimer? _diskTimer;
+    IUiTimer? _diskTimer;
     public int DiskChecks { get; private set; }
 
     readonly IMachineReadings _readings;
@@ -743,7 +743,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (_diskReading) return;
         _diskReading = true;
         _ = Task.Run(() => { try { return DiskSpace.Lowest(paths(), _readings); } catch (Exception) { return null; } })
-            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            .ContinueWith(t => Services.Ui.Post(() =>
             {
                 _diskReading = false;
                 if (_closed) return;
@@ -757,7 +757,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public void WatchDisk()
     {
         CheckDisk();
-        _diskTimer ??= new DispatcherTimer(DiskSpace.Every, DispatcherPriority.Background, (_, _) => Fill(readDisk: true));
+        _diskTimer ??= Services.Timers.Create(DiskSpace.Every, () => Fill(readDisk: true));
         _diskTimer.Start();
     }
 
@@ -818,15 +818,15 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         var sharedFolder = FlowStore.Folder(instanceFolder: Services.InstanceFolder);
         var own = FlowStore.ProjectFolder(FlowProject, instanceFolder: Services.InstanceFolder);
-        try { Directory.CreateDirectory(shared ? sharedFolder : own); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
-        List<string> others = [sharedFolder, .. Directory.Exists(own) ? [own] : Array.Empty<string>()];
+        try { Services.Files.CreateDirectory(shared ? sharedFolder : own); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
+        List<string> others = [sharedFolder, .. Services.Files.DirectoryExists(own) ? [own] : Array.Empty<string>()];
         List<ToolConfig> tools = [];
         try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(Services.Environment, Services.Files); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
         var prompt = FlowGenerator.Prompt(project.Name, kind, description, shared ? sharedFolder : own, shared, others, tools);
         var what = (kind == FlowKind.Art ? "art flow" : "flow") + (shared ? " for all projects" : "");
         var a = Start(prompt, Folder, name: description.Trim().Length > 0 ? $"New {what}: {ChatTitle.Guess(description)}" : $"New {what}",
             dirs: others);
-        a.TurnEnded += _ => Dispatcher.UIThread.Post(ReloadFlows);
+        a.TurnEnded += _ => Services.Ui.Post(ReloadFlows);
         return a;
     }
 
@@ -848,7 +848,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (_closed) return null;
         var id = NewId();
         var folder = project.WorkingFolder(home: Services.Home);
-        var now = DateTime.Now;
+        var now = Services.Clock.GetLocalNow().DateTime;
         var record = new AgentRecord
         {
             Id = id, Name = name, Cwd = folder, Purpose = AgentPurposes.Plan, Plan = file, SessionId = sessionId, Created = now, Updated = now,
@@ -988,10 +988,10 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             var projectName = project.Name;
             made = Task.Run(() =>
             {
-                try { Directory.CreateDirectory(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                try { Services.Files.CreateDirectory(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 try { MistakeLog.Ensure(logPath, projectName, _fileStore); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                try { Directory.CreateDirectory(reportsFolder); }
+                try { Services.Files.CreateDirectory(reportsFolder); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             });
             var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout + " " + AgentShell.Briefing;
@@ -1090,7 +1090,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (f.Used.Count == 0) return;
         TokenLedger.Shared.Add(new TokenEntry
         {
-            At = DateTimeOffset.Now, Project = ProjectId ?? Project ?? "", ProjectName = ProjectName, Agent = Id, AgentName = Name,
+            At = Services.Clock.GetLocalNow(), Project = ProjectId ?? Project ?? "", ProjectName = ProjectName, Agent = Id, AgentName = Name,
             Kind = Purpose ?? (Wrap is not null ? "fettle" : AgentPurposes.Chat), Card = CardId,
             Queue = CardId is { } card ? QueueOf?.Invoke(card) : null, Models = [.. f.Used],
         });
@@ -1098,7 +1098,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     IReadOnlyList<ModelTokens>? _resumeTokens;
     Task _ending = Task.CompletedTask;
     readonly List<string> _args;
-    DateTime _created = DateTime.Now;
+    DateTime _created;
     public DateTime Created => _created;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText), nameof(StateLine), nameof(IsQuiet), nameof(Working), nameof(NeedsYou), nameof(Open), nameof(IsDone), nameof(IsFailed), nameof(IsPending), nameof(InBackground))]
     public partial AgentState State { get; set; }
@@ -1115,11 +1115,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     partial void OnBackgroundChanged(IReadOnlyList<string> value) => ArmIdle();
 
-    DispatcherTimer? _idleTimer;
+    IUiTimer? _idleTimer;
 
     void ArmIdle()
     {
-        _idleFrom = DateTime.UtcNow;
+        _idleFrom = Services.Clock.GetUtcNow().UtcDateTime;
         StartIdleTimer(IdleClose.Limit);
     }
 
@@ -1128,7 +1128,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     public void IdleLimitChanged()
     {
         var limit = IdleClose.Limit;
-        var left = limit - (DateTime.UtcNow - _idleFrom);
+        var left = limit - (Services.Clock.GetUtcNow().UtcDateTime - _idleFrom);
         StartIdleTimer(limit <= TimeSpan.Zero ? limit : left < TimeSpan.FromMilliseconds(50) ? TimeSpan.FromMilliseconds(50) : left);
     }
 
@@ -1136,14 +1136,12 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         _idleTimer?.Stop();
         if (State != AgentState.Idle || _session is null || limit <= TimeSpan.Zero || Background.Count > 0) return;
-        _idleTimer ??= new DispatcherTimer(DispatcherPriority.Background);
+        _idleTimer ??= Services.Timers.Create(TimeSpan.FromMinutes(1), IdleTick);
         _idleTimer.Interval = limit;
-        _idleTimer.Tick -= IdleTick;
-        _idleTimer.Tick += IdleTick;
         _idleTimer.Start();
     }
 
-    void IdleTick(object? sender, EventArgs e)
+    void IdleTick()
     {
         _idleTimer?.Stop();
         if (State != AgentState.Idle || _session is null || LimitHit || ContinueAt is not null
@@ -1223,7 +1221,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (AgentChoices.TryDefaultModelKept(cwd, Services.Environment, out var kept)) { NameDefaultModel(kept); return; }
         Task.Run(() => AgentChoices.DefaultModelKept(cwd, environment: Services.Environment)).ContinueWith(t =>
         {
-            if (t.IsCompletedSuccessfully && t.Result is { } model) Dispatcher.UIThread.Post(() => { if (_defaultModel is null) NameDefaultModel(model); });
+            if (t.IsCompletedSuccessfully && t.Result is { } model) Services.Ui.Post(() => { if (_defaultModel is null) NameDefaultModel(model); });
         }, TaskScheduler.Default);
     }
 
@@ -1266,7 +1264,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         AgentState.Pending => AgentCap.State(PendingPlace),
         AgentState.Saved when RunningOn is { } on => on,
         AgentState.Saved when _foreignPending is not null => $"waiting to start on {OtherMachine}",
-        AgentState.Idle or AgentState.Saved when ContinueAt is { } at => $"out of usage · carries on {When(at)}" + (OtherMachine is { } there ? $" on {there}" : ""),
+        AgentState.Idle or AgentState.Saved when ContinueAt is { } at => $"out of usage · carries on {When(at, Services.Clock.GetLocalNow().Date)}" + (OtherMachine is { } there ? $" on {there}" : ""),
         AgentState.Idle when LimitHit => "out of usage",
         AgentState.Idle when Background.Count > 0 => Background.Count == 1 ? $"waiting on {Background[0]}" : $"waiting on {Background.Count} background tasks",
         AgentState.Idle => TurnFailed ? "stopped with an error" : "done",
@@ -1367,8 +1365,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(LimitLine))] public partial DateTimeOffset? LimitResets { get; set; }
     public bool WaitingForReset => ContinueAt is not null;
     public bool CanContinueAfterReset => LimitHit && ContinueAt is null;
-    public string LimitLine => ContinueAt is { } at ? $"Out of usage. Carries on by itself {When(at)}."
-        : LimitResets is { } r ? $"Out of usage until {When(r)}." : "Out of usage; Claude didn't say when it resets.";
+    public string LimitLine => ContinueAt is { } at ? $"Out of usage. Carries on by itself {When(at, Services.Clock.GetLocalNow().Date)}."
+        : LimitResets is { } r ? $"Out of usage until {When(r, Services.Clock.GetLocalNow().Date)}." : "Out of usage; Claude didn't say when it resets.";
     public const string CarryOnMessage = "Your usage limit has reset. Carry on with what you were doing where you left off.";
 
     public const string CutOffMessage = "Darg closed while you were mid-turn (a crash, a close or an update), so your last turn was cut off. "
@@ -1380,12 +1378,12 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     UsageLimited? _rejected;
     bool _carryingOn, _continuing;
-    DispatcherTimer? _waitTimer;
+    IUiTimer? _waitTimer;
 
     [RelayCommand]
     public void ContinueAfterReset()
     {
-        if (CanContinueAfterReset) WaitFor(UsageLimit.ContinueAt(LimitResets, null, DateTimeOffset.Now));
+        if (CanContinueAfterReset) WaitFor(UsageLimit.ContinueAt(LimitResets, null, Services.Clock.GetLocalNow()));
     }
 
     [RelayCommand]
@@ -1401,7 +1399,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         ContinueAt = at;
         Activity = LimitLine;
-        _waitTimer ??= new DispatcherTimer(ResetTick, DispatcherPriority.Background, (_, _) => CheckWait());
+        _waitTimer ??= Services.Timers.Create(ResetTick, CheckWait);
         _waitTimer.Start();
         Save();
     }
@@ -1425,11 +1423,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     public Action<AgentViewModel>? WaitInLine { get; set; }
 
-    public static string When(DateTimeOffset t)
+    public static string When(DateTimeOffset t, DateTime today)
     {
         var local = t.ToLocalTime().DateTime;
         var clock = local.ToString(local.Minute == 0 ? "htt" : "h:mmtt", System.Globalization.CultureInfo.InvariantCulture).ToLowerInvariant();
-        var days = (local.Date - DateTime.Today).Days;
+        var days = (local.Date - today).Days;
         return days switch { 0 => $"at {clock}", 1 => $"tomorrow {clock}", _ => $"{local:ddd d MMM} {clock}" };
     }
 
@@ -1437,7 +1435,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         ProfilePicking? profile = null, Func<IReadOnlyList<string>>? mcp = null, Func<string, AgentSession?>? spare = null,
         bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null, IAgentLauncher? launcher = null)
     {
-        Services = services;
+        Services = services; _created = Services.Clock.GetLocalNow().DateTime;
         FileStore = fileStore;
         Launcher = launcher;
         if (id is not null) Id = id;
@@ -1699,7 +1697,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     bool FolderMissing()
     {
-        if (Directory.Exists(Cwd)) return false;
+        if (Services.Files.DirectoryExists(Cwd)) return false;
         var says = ResumeFallback.MissingFolder(Cwd);
         Items.Add(new NoteItem(says, true));
         Activity = OneLine(says);
@@ -1722,8 +1720,8 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         var file = ResumeFallback.TranscriptFile(StoreFolder ?? Path.Combine(Path.GetTempPath(), "darg-transcripts"), Id);
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, ResumeFallback.Transcript(Name, Id, Cwd, CardId, SessionId, history, DateTime.Now));
+            Services.Files.CreateDirectory(Path.GetDirectoryName(file)!);
+            Services.Files.WriteAllText(file, ResumeFallback.Transcript(Name, Id, Cwd, CardId, SessionId, history, Services.Clock.GetLocalNow().DateTime));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1834,7 +1832,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     void Begin(string? message, bool resume)
     {
         if (_shut) { Items.Add(new NoteItem("Not started: its project has closed.", false)); return; }
-        if (resume && !_broughtIn && SessionId is { } sid && StoreFolder is { } store && (CardBranchOf is not null || Directory.Exists(Cwd)))
+        if (resume && !_broughtIn && SessionId is { } sid && StoreFolder is { } store && (CardBranchOf is not null || Services.Files.DirectoryExists(Cwd)))
         { BringIn(message, sid, store); return; }
         if (_prepared is not { IsCompleted: true } prepared)
         {
@@ -1874,7 +1872,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(Services.Files, SessionCarry.Projects(Services.Environment), Cwd, resumed));
             _resumeTokens = null;
             (_runModel, _runEffort) = (runModel, runEffort);
-            var inbox = new StreamInbox(a => Dispatcher.UIThread.Post(a), events =>
+            var inbox = new StreamInbox(a => Services.Ui.Post(a), events =>
             {
                 foreach (var (e, read) in events)
                 {
@@ -1905,7 +1903,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         var held = _bringingIn = [];
         State = AgentState.Starting;
         if (message is not null) { Activity = "Starting…"; SetPhase("starting Claude"); }
-        _prepared!.ContinueWith(_ => Dispatcher.UIThread.Post(() =>
+        _prepared!.ContinueWith(_ => Services.Ui.Post(() =>
         {
             if (_bringingIn != held) return;
             _bringingIn = null;
@@ -1931,7 +1929,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             try { ending.Wait(TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
             var carried = SessionCarry.CarriedTokens(Services.Files, SessionCarry.Projects(Services.Environment), cwd, sessionId);
             var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at)] : []).Result;
-            Dispatcher.UIThread.Post(() =>
+            Services.Ui.Post(() =>
             {
                 if (_bringingIn != held) return;
                 _bringingIn = null;
@@ -1978,7 +1976,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 _branchSeen = seen;
                 return lines.Select(l => new CardTravel.Result(l.StartsWith("Pushed ", StringComparison.Ordinal), l)).ToList();
             })
-            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            .ContinueWith(t => Services.Ui.Post(() =>
             {
                 if (Gone) return;
                 var said = false;
@@ -2014,7 +2012,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         if (StoreFolder is null || Gone) return;
         using var timing = StallWatch.Shared.Section("Agent.Save");
-        SaveAskedAt = DateTime.Now;
+        SaveAskedAt = Services.Clock.GetLocalNow().DateTime;
         try
         {
             if (StoreOf?.Invoke(this) is { } now && !string.Equals(Path.GetFullPath(now).TrimEnd('\\', '/'), Path.GetFullPath(StoreFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
@@ -2052,7 +2050,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         return new()
         {
             Id = Id, Project = projectId, ProjectName = projectName, Name = Name, Card = CardId, Purpose = Purpose, Session = SessionId,
-            Cwd = Cwd, Prompt = RunningAgents.Clip(first), Since = DateTimeOffset.Now, Record = record,
+            Cwd = Cwd, Prompt = RunningAgents.Clip(first), Since = Services.Clock.GetLocalNow(), Record = record,
         };
     }
 
@@ -2083,7 +2081,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     public PictureHome? PictureHome()
     {
         if (StoreFolder is not { } store) return null;
-        var now = Environment.TickCount64;
+        var now = Services.Clock.GetUtcNow().ToUnixTimeMilliseconds();
         if (_pictureHome is { } kept && kept.Store == store && now - kept.At < PictureHomeKeptMs) return kept.Home;
         var home = new PictureHome(AgentStore.AgentFolder(store, Id), store);        _pictureHome = (store, now, home);
         return home;
@@ -2274,7 +2272,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     void OutOfUsage(TurnFinished f)
     {
         var text = f.Text.Length > 0 ? f.Text : Items.OfType<TextItem>().LastOrDefault()?.Text ?? "";
-        var now = DateTimeOffset.Now;
+        var now = Services.Clock.GetLocalNow();
         LimitResets = _rejected?.ResetsAt is { } r && r > now.AddDays(-1) ? r : UsageLimit.ResetFrom(text, now);
         if (Items.LastOrDefault() is not TextItem said || said.Text != text.Trim()) Items.Add(new NoteItem(text.Length > 0 ? text : "Out of usage", true));
         TurnFailed = true;
@@ -2320,7 +2318,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(FileStore, () => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, FileStore),
+        var p = new PictureAttachments(FileStore, () => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), Services.Clock.GetLocalNow().DateTime, FileStore),
             why => Items.Add(new NoteItem(why, true)));
         p.Changed += () => OnPropertyChanged(nameof(HasAttachments));
         return p;
@@ -2553,7 +2551,7 @@ public sealed class UserItem(string text, IFileStore files) : TranscriptItem
     public string Text { get; } = text;
     public string Words => MessageImages.Words(Text);
     public bool HasWords => Words.Length > 0;
-    public IReadOnlyList<Bitmap> Pictures => _pictures ??= MessageImages.In(Text, files).Select(AttachedImage.Thumb).OfType<Bitmap>().ToList();
+    public IReadOnlyList<Bitmap> Pictures => _pictures ??= MessageImages.In(Text, files).Select(p => AttachedImage.Thumb(p, files)).OfType<Bitmap>().ToList();
     IReadOnlyList<Bitmap>? _pictures;
 }
 
@@ -2564,9 +2562,9 @@ public sealed record AttachedImage(string Path, Bitmap? Thumbnail)
 
     public string Name => System.IO.Path.GetFileName(Path);
 
-    public static Bitmap? Thumb(string path)
+    public static Bitmap? Thumb(string path, IFileStore files)
     {
-        try { using var s = File.OpenRead(path); return Bitmap.DecodeToHeight(s, 120); }
+        try { using var s = new MemoryStream(files.ReadAllBytes(path)); return Bitmap.DecodeToHeight(s, 120); }
         catch (Exception) { return null; }
     }
 }
@@ -2615,6 +2613,7 @@ public sealed partial class ToolItem : TranscriptItem
     readonly List<StepPicture> _pictures = [];
     public string InputText { get; init; } = "";
     public bool ReadsPicture { get; init; }
+    internal IFileStore Files { get; init; } = null!;
 
     public void SetResult(ToolResult r, string cwd, IFileStore files, PictureHome? home = null)
     {
@@ -2628,9 +2627,9 @@ public sealed partial class ToolItem : TranscriptItem
             try
             {
                 var dir = home is null ? Path.Combine(Path.GetTempPath(), "darg-previews") : AgentPictures.Folder(home.AgentFolder);
-                Directory.CreateDirectory(dir);
+                files.CreateDirectory(dir);
                 var file = Path.Combine(dir, AgentPictures.NewName());
-                File.WriteAllBytes(file, bytes);
+                files.WriteAllBytes(file, bytes);
                 AddPreview(file);
             }
             catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
@@ -2638,7 +2637,7 @@ public sealed partial class ToolItem : TranscriptItem
         if (Name is "Glob" or "Grep") return;
         foreach (var p in ImagePaths.Find(r.Text + "\n" + InputText, cwd, files))
             if (!string.Equals(p, ImagePath, StringComparison.OrdinalIgnoreCase) && AddPreview(p) is { } shown && home is not null)
-                KeepCopy(home, p, shown.Thumb, copy => shown.Picture.Copy = copy);
+                KeepCopy(files, home, p, shown.Thumb, copy => shown.Picture.Copy = copy);
     }
 
     public PreviewImage? AddPreview(string path) => Show(new StepPicture(path, null), path, null);
@@ -2649,8 +2648,8 @@ public sealed partial class ToolItem : TranscriptItem
         if (Gallery.Count >= 12) return null;
         try
         {
-            using var f = File.OpenRead(file);
-            var shown = new PreviewImage(picture, file, Bitmap.DecodeToHeight(f, 260), () => ShellSource(), note);
+            using var f = new MemoryStream(Files.ReadAllBytes(file));
+            var shown = new PreviewImage(picture, file, Bitmap.DecodeToHeight(f, 260), () => ShellSource(), Files, note);
             _pictures.Add(picture);
             Gallery.Add(shown);
             HasGallery = true;
@@ -2659,7 +2658,7 @@ public sealed partial class ToolItem : TranscriptItem
         catch (Exception) { return null; }
     }
 
-    static void KeepCopy(PictureHome home, string original, Bitmap shown, Action<string> done)
+    static void KeepCopy(IFileStore files, PictureHome home, string original, Bitmap shown, Action<string> done)
     {
         var dir = AgentPictures.Folder(home.AgentFolder);
         var size = $"{shown.PixelSize.Width}x{shown.PixelSize.Height}";
@@ -2669,13 +2668,13 @@ public sealed partial class ToolItem : TranscriptItem
             {
                 var copy = Path.Combine(dir, AgentPictures.CopyName(original, home.Full, size));
                 if (!AgentPictures.NeedsCopy(original, home.AgentFolder, home.Tokens)) return;
-                if (!File.Exists(copy))
+                if (!files.Exists(copy))
                 {
-                    Directory.CreateDirectory(dir);
+                    files.CreateDirectory(dir);
                     var tmp = copy + ".tmp";
-                    if (home.Full) File.Copy(original, tmp, overwrite: true);
-                    else using (var f = File.Create(tmp)) shown.Save(f);
-                    File.Move(tmp, copy, overwrite: true);
+                    if (home.Full) files.WriteAllBytes(tmp, files.ReadAllBytes(original));
+                    else { using var f = new MemoryStream(); shown.Save(f); files.WriteAllBytes(tmp, f.ToArray()); }
+                    files.Move(tmp, copy, overwrite: true);
                 }
                 done(copy);
             }
@@ -2719,7 +2718,7 @@ public sealed partial class ToolItem : TranscriptItem
         if (summary.Length > 160) summary = summary[..160] + "…";
         Bitmap? image = null;
         if (AgentViewModel.IsImage(path) && c.Name is "Read" or "Write" or "Edit")
-            image = TryLoad(path!);
+            image = TryLoad(path!, services.Files);
         string? removed = null, added = null, preview = null;
         if (c.Name == "Edit") { removed = Clip(S("old_string")); added = Clip(S("new_string")); }
         if (c.Name == "MultiEdit" && c.Input["edits"] is JsonArray edits)
@@ -2730,8 +2729,8 @@ public sealed partial class ToolItem : TranscriptItem
         if (c.Name == "Write" && image is null) preview = Clip(S("content"));
         var item = new ToolItem { Name = c.Name, Summary = summary, Image = image, ImagePath = image is null ? null : path,
             Removed = removed, Added = added, Preview = preview, InputText = c.Input.ToJsonString(), ArtifactPath = ArtifactIn(c.Name, path, services.InstanceFolder, services.Files), Machine = services.Machine,
-            ReadsPicture = c.Name == "Read" && image is not null };
-        if (image is not null && home is not null) KeepCopy(home, path!, image, copy => item.ImageCopy = copy);
+            ReadsPicture = c.Name == "Read" && image is not null, Files = services.Files };
+        if (image is not null && home is not null) KeepCopy(services.Files, home, path!, image, copy => item.ImageCopy = copy);
         return item;
     }
 
@@ -2741,22 +2740,22 @@ public sealed partial class ToolItem : TranscriptItem
         Bitmap? image = null;
         if (AgentViewModel.IsImage(r.ImagePath))
         {
-            if (File.Exists(r.ImagePath)) image = TryLoad(r.ImagePath!);
-            else if (r.ImageCopy is { } c && File.Exists(c) && TryLoad(c) is { } fromCopy) { image = fromCopy; fromCopies.Add(r.ImagePath!); }
+            if (services.Files.Exists(r.ImagePath)) image = TryLoad(r.ImagePath!, services.Files);
+            else if (r.ImageCopy is { } c && services.Files.Exists(c) && TryLoad(c, services.Files) is { } fromCopy) { image = fromCopy; fromCopies.Add(r.ImagePath!); }
         }
         var item = new ToolItem
         {
             Name = r.Name ?? "", Summary = r.Summary ?? "", Image = image, ImagePath = r.ImagePath, Machine = r.Machine,
             Removed = r.Removed, Added = r.Added, Preview = r.Preview, Result = r.Result, IsError = r.Bad, Done = true,
-            ArtifactPath = ArtifactIn(r.Name, r.Summary, services.InstanceFolder, services.Files),
+            ArtifactPath = ArtifactIn(r.Name, r.Summary, services.InstanceFolder, services.Files), Files = services.Files,
         };
         item.ImageCopy = r.ImageCopy;
         var images = r.Images ?? [];
         for (var i = 0; i < images.Count; i++)
         {
             var picture = new StepPicture(images[i], r.ImageCopies is { } cs && i < cs.Count ? cs[i] : null);
-            if (File.Exists(picture.Original)) { if (item.Show(picture, picture.Original, null) is null) item.Keep(picture); }
-            else if (picture.Copy is { } copy && File.Exists(copy) && item.Show(picture, copy, item.WhereOriginal([picture.Original], services.Machine)) is not null)
+            if (services.Files.Exists(picture.Original)) { if (item.Show(picture, picture.Original, null) is null) item.Keep(picture); }
+            else if (picture.Copy is { } copy && services.Files.Exists(copy) && item.Show(picture, copy, item.WhereOriginal([picture.Original], services.Machine)) is not null)
                 fromCopies.Add(picture.Original);
             else item.Keep(picture);
         }
@@ -2789,9 +2788,9 @@ public sealed partial class ToolItem : TranscriptItem
         return lines.Length > 40 ? string.Join("\n", lines.Take(40)) + $"\n… {lines.Length - 40} more lines" : s;
     }
 
-    static Bitmap? TryLoad(string path)
+    static Bitmap? TryLoad(string path, IFileStore files)
     {
-        try { using var f = File.OpenRead(path); return Bitmap.DecodeToWidth(f, 520); }
+        try { using var f = new MemoryStream(files.ReadAllBytes(path)); return Bitmap.DecodeToWidth(f, 520); }
         catch (Exception) { return null; }
     }
 }
@@ -2842,7 +2841,7 @@ public sealed partial class QuestionItem : TranscriptItem, IPending
             group = new QuestionGroup((string?)q?["header"] ?? "", text, opts, multi, this);
             var about = text + "\n" + string.Join("\n", (q?["options"] as JsonArray ?? []).Select(o => (string?)o?["label"] + "\n" + (string?)o?["description"]));
             foreach (var path in ImagePaths.Find(about, cwd, _agent.FileStore, 4))
-                try { using var f = File.OpenRead(path); group.Pictures.Add(new DecisionPicture(Bitmap.DecodeToWidth(f, 720), path)); }
+                try { using var f = new MemoryStream(_agent.FileStore.ReadAllBytes(path)); group.Pictures.Add(new DecisionPicture(Bitmap.DecodeToWidth(f, 720), path)); }
                 catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             Questions.Add(group);
         }
@@ -2933,7 +2932,7 @@ public sealed class PictureHome
     public bool Looked => _look.IsValueCreated;
 }
 
-public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb, Func<IShellOpen> shell, string? note = null)
+public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb, Func<IShellOpen> shell, IFileStore files, string? note = null)
 {
     public StepPicture Picture { get; } = picture;
     public string File { get; set; } = file;
@@ -2943,7 +2942,7 @@ public sealed class PreviewImage(StepPicture picture, string file, Bitmap thumb,
     public string Tip { get; } = note ?? picture.Original;
     public IRelayCommand OpenCommand => new RelayCommand(() =>
     {
-        var open = System.IO.File.Exists(Picture.Original) ? Picture.Original : File;
+        var open = files.Exists(Picture.Original) ? Picture.Original : File;
         shell().Open(open);
     });
 }

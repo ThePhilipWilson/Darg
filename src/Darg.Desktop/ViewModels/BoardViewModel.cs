@@ -16,7 +16,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     readonly ProjectConfig _project;
     readonly BoardViewModel? _parent;
     IFileWatcher? _watch;
-    DispatcherTimer? _debounce;
+    IUiTimer? _debounce;
     Board? _board;
 
     public BoardViewModel Root => _parent ?? this;
@@ -169,9 +169,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var busy = inColumn.Where(c => AgentFor?.Invoke(c.Id) is not null).Select(c => c.Id).ToList();
         var cards = Stories.ToWrap(inColumn, busy);
         if (cards.Count == 0) { _notice = $"Nothing in {done.Name} to wrap up: only stories are there."; Apply(); return; }
-        var stories = Directory.Exists(_project.Docs) ? Stories.Folder(_project) : null;
+        var stories = FileStore.DirectoryExists(_project.Docs) ? Stories.Folder(_project) : null;
         string? reports = ReportStore.FolderFor(_project.Id, instanceFolder: Services.InstanceFolder);
-        if (!Directory.Exists(reports)) reports = null;
+        if (!FileStore.DirectoryExists(reports)) reports = null;
         var planFiles = PlanStore.FolderFor(_project) is { } pf
             ? PlanStore.List(pf, FileStore).Where(p => cards.Any(c => PlanRules.PlanOf([p], c.Id) is not null)).Select(p => p.File).ToList() : [];
         StartAgent(Stories.Prompt(_project.Name, folder, done, cards, inColumn.Where(c => c.IsStory).ToList(), busy, stories, reports,
@@ -513,8 +513,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     void WatchBoards()
     {
-        if (_project.Boards is null || !Directory.Exists(_project.Boards)) return;
-        var t = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (s, _) => { ((DispatcherTimer)s!).Stop(); RefreshBoards(); });
+        if (_project.Boards is null || !FileStore.DirectoryExists(_project.Boards)) return;
+        IUiTimer t = null!;
+        t = Services.Timers.Create(TimeSpan.FromMilliseconds(400), () => { t.Stop(); RefreshBoards(); });
+        t.Start();
         _watchBoards?.Dispose();
         _watchBoards = _files.Watch(_project.Boards, "board.json", subfolders: true);
         void Poke() { StallWatch.Shared.Count("Watch.BoardJson"); NoteBoardEvent(); Ui.Post(() => { t.Stop(); t.Start(); }); }
@@ -1160,7 +1162,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (_board is null || AttentionColumn.Find(_board.Columns) is not { } name || _board.Columns.FirstOrDefault(c => c.Name == name) is not { } col) return "This board has no For Human Attention column.";
         if (why.Trim().Length > 0 && Folder is not null && _board.AllCards.FirstOrDefault(c => c.Id == cardId) is { } card)
         {
-            try { QaNotes.Add(Path.GetFullPath(Path.Combine(Folder, "items", card.File)), why, DateTime.Now, QaNotes.AttentionHeading, FileStore); }
+            try { QaNotes.Add(Path.GetFullPath(Path.Combine(Folder, "items", card.File)), why, Services.Clock.GetLocalNow().DateTime, QaNotes.AttentionHeading, FileStore); }
             catch (Exception e) { return $"Couldn't write the reason into the card: {e.Message}"; }
         }
         Move(cardId, col.Id);
@@ -1238,7 +1240,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (action == DecisionAction.Back && recorded is null && notes.Trim().Length == 0) return "Say what's wrong first: the agent works from your notes.";
         if ((action == DecisionAction.Back && Rework is null) || (action == DecisionAction.Agent && DecisionToAgent is null)) return "This board can't start agents.";
         if (action == DecisionAction.Agent && DecisionRefusal?.Invoke(card, decision) is { } refused) return refused;
-        var answeredAt = DateTime.Now;
+        var answeredAt = Services.Clock.GetLocalNow().DateTime;
         try { if (recorded is not null && HeldFile.Retry(() => CardDecision.Answer(FileStore, file, label, notes, answeredAt), HeldFile.ClickWait) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't write the answer into the card: {e.Message}"; }
         var done = action switch
@@ -1303,7 +1305,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (notes.Trim().Length == 0) return "Say what's wrong first: the agent works from your notes.";
         if (HolderOf(card.Id, besides ?? []) is not null) return $"{card.Id} already has an agent.";
         var file = Path.GetFullPath(Path.Combine(Folder, "items", card.File));
-        var now = DateTime.Now;
+        var now = Services.Clock.GetLocalNow().DateTime;
         try { HeldFile.Retry(() => QaNotes.Add(file, notes, now, FileStore), HeldFile.ClickWait); }
         catch (Exception e) { return $"Couldn't write the notes into the card: {e.Message}"; }
         Rework(card, file, notes);
@@ -1316,7 +1318,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     public async Task<bool> StartNewCard(string title, string description, string repo)
     {
-        if (Folder is null || !File.Exists(Path.Combine(Folder, "board.json"))) return false;
+        if (Folder is null || !FileStore.Exists(Path.Combine(Folder, "board.json"))) return false;
         Card card;
         try { card = await CardMaking.Create(Folder, title, description, [$"repo:{Path.GetFileName(repo.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}"]); }
         catch (Exception e) { Status = $"Couldn't make the card: {e.Message}"; return false; }
@@ -1507,8 +1509,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     void Watch()
     {
         _watch?.Dispose();
-        if (Folder is null || !Directory.Exists(Folder)) return;
-        _debounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
+        if (Folder is null || !FileStore.DirectoryExists(Folder)) return;
+        _debounce ??= Services.Timers.Create(TimeSpan.FromMilliseconds(300), () => { _debounce!.Stop(); Changed(); });
         _watch = _files.Watch(Folder, subfolders: true);
         void Poke() { StallWatch.Shared.Count("Watch.Board"); Ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
         _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(FileStore, e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(); };
@@ -1528,7 +1530,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     public static int SpreadPerFrame { get; set; } = 3;
 
-    static Task Pause() => Task.Delay(FramePause);
+    Task Pause() => Task.Delay(FramePause, Services.Clock);
     int _spreadLeft = -1;
     bool _spreadMore;
 
@@ -1940,7 +1942,7 @@ public partial class CardEditor : ObservableObject, IDisposable
     public IReadOnlyList<Avalonia.Media.Imaging.Bitmap> Pictures => _board.Folder is null ? [] :
         Darg.Core.Platform.Pictures.InDescription(_board.Folder, Description, _board.FileStore).Select(p =>
         {
-            try { using var f = File.OpenRead(p); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720); }
+            try { using var f = new MemoryStream(_board.FileStore.ReadAllBytes(p)); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720); }
             catch (Exception) { return null; }
         }).OfType<Avalonia.Media.Imaging.Bitmap>().ToList();
     public bool HasPictures => Pictures.Count > 0;
@@ -2024,7 +2026,7 @@ public partial class CardEditor : ObservableObject, IDisposable
         if (_card is not null && _board.Folder is { } rf)
         {
             string raw;
-            try { raw = File.ReadAllText(Path.GetFullPath(Path.Combine(rf, "items", _card.Card.File))); }
+            try { raw = _board.FileStore.ReadAllText(Path.GetFullPath(Path.Combine(rf, "items", _card.Card.File))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
             if (_board.InRework(BoardStore.Parse(raw, _card.Card.File) ?? _card.Card))
             {
@@ -2053,7 +2055,7 @@ public partial class CardEditor : ObservableObject, IDisposable
     {
         Avalonia.Media.Imaging.Bitmap? read = null;
         if (file is not null)
-            try { using var f = File.OpenRead(file); read = new Avalonia.Media.Imaging.Bitmap(f); }
+            try { using var f = new MemoryStream(_board.FileStore.ReadAllBytes(file)); read = new Avalonia.Media.Imaging.Bitmap(f); }
             catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"BoardViewModel: {swallowed.Message}"); }
         _enlargedOwned?.Dispose();
         _enlargedOwned = read;
@@ -2112,14 +2114,14 @@ public partial class CardEditor : ObservableObject, IDisposable
         if (card is not null && board.InAttention(card.Card) && board.Folder is { } folder)
         {
             string text;
-            try { text = File.ReadAllText(Path.GetFullPath(Path.Combine(folder, "items", card.Card.File))); }
+            try { text = _board.FileStore.ReadAllText(Path.GetFullPath(Path.Combine(folder, "items", card.Card.File))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { text = ""; }
             Decision = CardDecision.Read(text) is { Valid: true } d ? d : null;
             WhyHere = CardDecision.WhyHere(text);
             if (Decision is not null)
                 DecisionPictures = Darg.Core.Platform.Pictures.InDescription(Path.Combine(folder, "items"), text, _board.FileStore).Select(p =>
                 {
-                    try { using var f = File.OpenRead(p); return new DecisionPicture(Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720), p); }
+                    try { using var f = new MemoryStream(_board.FileStore.ReadAllBytes(p)); return new DecisionPicture(Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 720), p); }
                     catch (Exception) { return null; }
                 }).OfType<DecisionPicture>().ToList();
             DecisionChoices = (Decision?.Options ?? []).OrderByDescending(o => o.Recommended)

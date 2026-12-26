@@ -61,7 +61,7 @@ public sealed class PictureAttachments(IFileStore files, Func<string> pastedPath
     bool Add(string path)
     {
         if (Items.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase))) return true;
-        Items.Add(new AttachedImage(path, AttachedImage.Thumb(path)));
+        Items.Add(new AttachedImage(path, AttachedImage.Thumb(path, files)));
         Changed?.Invoke();
         return true;
     }
