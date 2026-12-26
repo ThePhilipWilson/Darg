@@ -8,6 +8,12 @@ public interface IEnvironment
 
     string UserProfileFolder { get; }
 
+    string LocalAppDataFolder { get; }
+
+    string ProgramsFolder { get; }
+
+    string DesktopFolder { get; }
+
     string MachineName { get; }
 
     int ProcessId { get; }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Darg.Core.Platform;
 
 namespace Darg.Core.Boards;
 
@@ -105,63 +106,62 @@ public static class CardWait
     ];
 }
 
-public sealed record InstalledPlaces(string RecordFile, IReadOnlyList<string> ShortcutFolders, string StandardFolder)
+public sealed record InstalledPlaces(string RecordFile, IReadOnlyList<string> ShortcutFolders, string StandardFolder, IFileStore Files, IEnvironment Env)
 {
-    public static InstalledPlaces Machine => new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Darg", "installed-copy.txt"),
-        [Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)],
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Darg"));
+    public static InstalledPlaces Machine(IFileStore files, IEnvironment env) => new(
+        Path.Combine(env.LocalAppDataFolder, "Darg", "installed-copy.txt"),
+        [env.ProgramsFolder, env.DesktopFolder],
+        Path.Combine(env.LocalAppDataFolder, "Programs", "Darg"),
+        files, env);
 }
 
 public static class InstalledCopy
 {
-    public static string? Folder(InstalledPlaces? at = null)
+    public static string? Folder(InstalledPlaces at)
     {
-        at ??= InstalledPlaces.Machine;
         var mine = Updater.InstallFolder;
-        if (Published(mine)) return mine;
-        if (Environment.GetEnvironmentVariable("DARG_INSTALL") is { } env && HasDarg(env)) return env;
-        if (Recorded(at) is { } recorded && Published(recorded)) return recorded;
+        if (Published(at, mine)) return mine;
+        if (at.Env.Variable("DARG_INSTALL") is { } env && HasDarg(at, env)) return env;
+        if (Recorded(at) is { } recorded && Published(at, recorded)) return recorded;
         foreach (var dir in at.ShortcutFolders)
-            if (!string.IsNullOrWhiteSpace(dir) && ShortcutTarget(Path.Combine(dir, "Darg.lnk")) is { } exe
-                && Path.GetDirectoryName(exe) is { } f && Published(f)) return f;
-        return HasDarg(at.StandardFolder) ? at.StandardFolder : null;
+            if (!string.IsNullOrWhiteSpace(dir) && ShortcutTarget(at.Files, Path.Combine(dir, "Darg.lnk")) is { } exe
+                && Path.GetDirectoryName(exe) is { } f && Published(at, f)) return f;
+        return HasDarg(at, at.StandardFolder) ? at.StandardFolder : null;
     }
 
-    static bool HasDarg(string folder) => !string.IsNullOrWhiteSpace(folder) && File.Exists(Path.Combine(folder, "Darg.Desktop.dll"));
-    static bool Published(string folder) => HasDarg(folder) && File.Exists(Path.Combine(folder, Updater.SourceFile));
+    static bool HasDarg(InstalledPlaces at, string folder) => !string.IsNullOrWhiteSpace(folder) && at.Files.Exists(Path.Combine(folder, "Darg.Desktop.dll"));
+    static bool Published(InstalledPlaces at, string folder) => HasDarg(at, folder) && at.Files.Exists(Path.Combine(folder, Updater.SourceFile));
 
     static string? Recorded(InstalledPlaces at)
     {
         try
         {
-            return File.Exists(at.RecordFile) && File.ReadAllText(at.RecordFile).Trim() is { Length: > 0 } text
+            return at.Files.Exists(at.RecordFile) && at.Files.ReadAllText(at.RecordFile).Trim() is { Length: > 0 } text
                 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(text)) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
 
-    public static bool NoteThisCopy(string? folder = null, InstalledPlaces? at = null)
+    public static bool NoteThisCopy(InstalledPlaces at, string? folder = null)
     {
-        at ??= InstalledPlaces.Machine;
         var mine = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder ?? Updater.InstallFolder));
-        if (!Published(mine)) return false;
+        if (!Published(at, mine)) return false;
         if (string.Equals(Recorded(at), mine, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return false;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(at.RecordFile)!);
-            File.WriteAllText(at.RecordFile, mine + Environment.NewLine);
+            at.Files.CreateDirectory(Path.GetDirectoryName(at.RecordFile)!);
+            at.Files.WriteAllText(at.RecordFile, mine + Environment.NewLine);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    public static string? ShortcutTarget(string lnk)
+    public static string? ShortcutTarget(IFileStore files, string lnk)
     {
         try
         {
-            if (!File.Exists(lnk)) return null;
-            var b = File.ReadAllBytes(lnk);
+            if (!files.Exists(lnk)) return null;
+            var b = files.ReadAllBytes(lnk);
             if (b.Length < 0x4C || BitConverter.ToInt32(b, 0) != 0x4C) return null;
             var flags = BitConverter.ToUInt32(b, 0x14);
             var p = 0x4C;
@@ -188,23 +188,23 @@ public static class InstalledCopy
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
-    public static (string Commit, DateTime Built)? Build(string folder)
+    public static (string Commit, DateTime Built)? Build(IFileStore files, string folder)
     {
         try
         {
             var dll = Path.Combine(folder, "Darg.Desktop.dll");
-            if (!File.Exists(dll)) return null;
+            if (!files.Exists(dll)) return null;
             var version = FileVersionInfo.GetVersionInfo(dll).ProductVersion ?? "";
             var plus = version.IndexOf('+');
             if (plus < 0 || !Regex.IsMatch(version[(plus + 1)..], "^[0-9a-f]{7,40}$")) return null;
-            return (version[(plus + 1)..], File.GetLastWriteTime(dll));
+            return (version[(plus + 1)..], files.LastWriteTime(dll));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static DateTime? Since(string commit, IEnumerable<string> repos, string? folder = null, InstalledPlaces? at = null)
+    public static DateTime? Since(string commit, IEnumerable<string> repos, InstalledPlaces at, string? folder = null)
     {
-        if ((folder ?? Folder(at)) is not { } f || Build(f) is not { } build) return null;
+        if ((folder ?? Folder(at)) is not { } f || Build(at.Files, f) is not { } build) return null;
         foreach (var repo in repos)
             if (Contains(repo, build.Commit, commit) is { } has) return has ? build.Built : null;
         return null;

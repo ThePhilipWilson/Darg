@@ -202,8 +202,8 @@ public sealed class CardWaitTests : IDisposable
         Assert.False(InstalledCopy.Contains(repo, first, second[..7]));
         Assert.Null(InstalledCopy.Contains(repo, second, "0123456789abcdef0123456789abcdef01234567"));
 
-        Assert.Null(InstalledCopy.Build(_root));
-        Assert.Null(InstalledCopy.Since(first, [repo], _root));
+        Assert.Null(InstalledCopy.Build(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _root));
+        Assert.Null(InstalledCopy.Since(first, [repo], new InstalledPlaces(Path.Combine(_root, "none.txt"), [], Path.Combine(_root, "none"), Darg.Core.Platform.Adapters.DiskFileStore.Instance, new FakeEnvironment()), _root));
     }
 
     [Fact]
@@ -214,13 +214,13 @@ public sealed class CardWaitTests : IDisposable
         {
             Environment.SetEnvironmentVariable("DARG_INSTALL", null);
             var links = Directory.CreateDirectory(Path.Combine(_root, "Start Menu")).FullName;
-            var at = new InstalledPlaces(Path.Combine(_root, "local", "Darg", "installed-copy.txt"), [links], Path.Combine(_root, "Programs", "Darg"));
+            var at = new InstalledPlaces(Path.Combine(_root, "local", "Darg", "installed-copy.txt"), [links], Path.Combine(_root, "Programs", "Darg"), Darg.Core.Platform.Adapters.DiskFileStore.Instance, new FakeEnvironment());
             var inst = Directory.CreateDirectory(Path.Combine(_root, "Apps", "Darg")).FullName;
             File.Copy(typeof(InstalledCopy).Assembly.Location, Path.Combine(inst, "Darg.Desktop.dll"));
             File.WriteAllText(Path.Combine(inst, "Darg.Desktop.exe"), "");
             Assert.Null(InstalledCopy.Folder(at));
 
-            Assert.False(InstalledCopy.NoteThisCopy(inst, at));
+            Assert.False(InstalledCopy.NoteThisCopy(at, inst));
             Assert.False(File.Exists(at.RecordFile));
             Directory.CreateDirectory(Path.GetDirectoryName(at.RecordFile)!);
             File.WriteAllText(at.RecordFile, inst);
@@ -228,9 +228,9 @@ public sealed class CardWaitTests : IDisposable
             File.Delete(at.RecordFile);
 
             File.WriteAllText(Path.Combine(inst, Updater.SourceFile), _root);
-            Assert.True(InstalledCopy.NoteThisCopy(inst + Path.DirectorySeparatorChar, at));
+            Assert.True(InstalledCopy.NoteThisCopy(at, inst + Path.DirectorySeparatorChar));
             Assert.Equal(inst, File.ReadAllText(at.RecordFile).Trim());
-            Assert.False(InstalledCopy.NoteThisCopy(inst, at));
+            Assert.False(InstalledCopy.NoteThisCopy(at, inst));
             Assert.Equal(inst, InstalledCopy.Folder(at));
 
             File.WriteAllText(at.RecordFile, Path.Combine(_root, "gone"));
@@ -244,9 +244,9 @@ public sealed class CardWaitTests : IDisposable
             link.TargetPath = Path.Combine(inst, "Darg.Desktop.exe");
             link.WorkingDirectory = inst;
             link.Save();
-            Assert.Equal(Path.Combine(inst, "Darg.Desktop.exe"), InstalledCopy.ShortcutTarget(lnk), ignoreCase: true);
+            Assert.Equal(Path.Combine(inst, "Darg.Desktop.exe"), InstalledCopy.ShortcutTarget(at.Files, lnk), ignoreCase: true);
             Assert.Equal(inst, InstalledCopy.Folder(at), ignoreCase: true);
-            Assert.Null(InstalledCopy.ShortcutTarget(Path.Combine(inst, Updater.SourceFile)));
+            Assert.Null(InstalledCopy.ShortcutTarget(at.Files, Path.Combine(inst, Updater.SourceFile)));
         }
         finally
         {

@@ -61,7 +61,9 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
 
     public Darg.Desktop.ViewModels.IStoryGuess? StoryGuess { get; init; }
 
-    public Darg.Core.Boards.InstalledPlaces Installed { get; init; } = Darg.Core.Boards.InstalledPlaces.Machine;
+    Darg.Core.Boards.InstalledPlaces? _installed;
+
+    public Darg.Core.Boards.InstalledPlaces Installed { get => _installed ??= Darg.Core.Boards.InstalledPlaces.Machine(Files, Environment); init => _installed = value; }
 
     public string AgentsLog => Path.Combine(InstanceFolder, "agents.log");
 

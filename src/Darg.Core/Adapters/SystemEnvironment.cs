@@ -5,6 +5,9 @@ public sealed class SystemEnvironment : IEnvironment
     public string? Variable(string name) => Environment.GetEnvironmentVariable(name);
     public string AppDataFolder => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     public string UserProfileFolder => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    public string LocalAppDataFolder => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    public string ProgramsFolder => Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+    public string DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public string MachineName => Environment.MachineName;
     public int ProcessId => Environment.ProcessId;
     public string? ProcessPath => Environment.ProcessPath;

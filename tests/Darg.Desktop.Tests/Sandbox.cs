@@ -25,7 +25,7 @@ public static class Sandbox
     }
 
     public static string UserFolder { get; private set; } = "";
-    public static InstalledPlaces Installed { get; private set; } = InstalledPlaces.Machine;
+    public static InstalledPlaces Installed { get; private set; } = InstalledPlaces.Machine(Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Darg.Core.Platform.Adapters.SystemEnvironment());
 
     static bool _done;
     static bool _set;
@@ -64,7 +64,7 @@ public static class Sandbox
         UserFolder = Directory.CreateDirectory(Path.Combine(RunFolder, "_user")).FullName;
         Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Directory.CreateDirectory(Path.Combine(UserFolder, ".claude")).FullName);
         var install = Directory.CreateDirectory(Path.Combine(RunFolder, "_install")).FullName;
-        Installed = new InstalledPlaces(Path.Combine(install, "installed-copy.txt"), [install], Path.Combine(install, "Programs", "Darg"));
+        Installed = new InstalledPlaces(Path.Combine(install, "installed-copy.txt"), [install], Path.Combine(install, "Programs", "Darg"), Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Darg.Core.Platform.Adapters.SystemEnvironment());
         Environment.SetEnvironmentVariable("ANTHROPIC_MODEL", null);
         Environment.SetEnvironmentVariable("CLAUDE_DRAW_PORT", "9");
 

@@ -40,7 +40,7 @@ class Program
             if (!Darg.Core.Platform.SharedConsole.Make() && Darg.Core.Platform.SharedConsole.Why is { } why)
                 Darg.Core.Platform.ExitLog.Write(instance, $"no shared console: {why}", env, seams.Files, seams.Clock);
         });
-        System.Threading.Tasks.Task.Run(() => Darg.Core.Boards.InstalledCopy.NoteThisCopy());
+        System.Threading.Tasks.Task.Run(() => Darg.Core.Boards.InstalledCopy.NoteThisCopy(seams.Installed));
 
         BuildAvaloniaApp(seams).StartWithClassicDesktopLifetime(args);
     }

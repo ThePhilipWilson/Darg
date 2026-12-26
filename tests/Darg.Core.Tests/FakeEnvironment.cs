@@ -7,6 +7,9 @@ public sealed class FakeEnvironment : IEnvironment
     public Dictionary<string, string> Variables { get; } = new(StringComparer.Ordinal);
     public string AppDataFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-appdata");
     public string UserProfileFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-profile");
+    public string LocalAppDataFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-localappdata");
+    public string ProgramsFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-programs");
+    public string DesktopFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-desktop");
     public string MachineName { get; set; } = "FAKE-PC";
     public int ProcessId { get; set; } = 4242;
     public string? ProcessPath { get; set; } = "fake/Darg.Desktop.exe";
