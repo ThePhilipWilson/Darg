@@ -74,7 +74,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     static string MigrateSettings(DesktopSeams services)
     {
-        try { return SyncedFolder.TakeMigrated(services.InstanceFolder); }
+        try { return SyncedFolder.TakeMigrated(services.Files, services.InstanceFolder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 

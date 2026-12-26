@@ -47,111 +47,103 @@ public static class SessionCarry
         Failed,
     }
 
-    public static Outcome Keep(string projects, string cwd, string sessionId, string agentFolder)
+    public static Outcome Keep(IFileStore files, string projects, string cwd, string sessionId, string agentFolder)
     {
         try
         {
-            var from = Find(projects, cwd, sessionId);
+            var from = Find(files, projects, cwd, sessionId);
             if (from is null) return Outcome.Nothing;
             var folder = SessionFolder(agentFolder);
             var to = Path.Combine(folder, sessionId + ".jsonl");
-            var source = new FileInfo(from);
-            var target = new FileInfo(to);
+            var source = files.Stamp(from);
+            var targetThere = files.Exists(to);
+            var target = targetThere ? files.Stamp(to) : default;
             Outcome done = Outcome.Nothing;
-            if (!target.Exists || target.Length != source.Length || target.LastWriteTimeUtc < source.LastWriteTimeUtc)
+            if (!targetThere || target.Length != source.Length || target.WriteTicks < source.WriteTicks)
             {
-                if (target.Exists && target.Length < source.Length && Append(from, to)) done = Outcome.Appended;
+                if (targetThere && target.Length < source.Length && Append(files, from, to, target.Length)) done = Outcome.Appended;
                 else
                 {
-                    Copy(from, to);
+                    Copy(files, from, to);
                     done = Outcome.Copied;
                 }
             }
-            foreach (var old in Directory.EnumerateFiles(folder, "*.jsonl"))
-                if (!string.Equals(Path.GetFileName(old), sessionId + ".jsonl", StringComparison.OrdinalIgnoreCase)) File.Delete(old);
+            foreach (var old in files.Files(folder, "*.jsonl"))
+                if (!string.Equals(Path.GetFileName(old), sessionId + ".jsonl", StringComparison.OrdinalIgnoreCase)) files.Delete(old);
             return done;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Outcome.Failed; }
     }
 
-    public static Outcome Bring(string projects, string cwd, string sessionId, string agentFolder)
+    public static Outcome Bring(IFileStore files, string projects, string cwd, string sessionId, string agentFolder)
     {
         try
         {
-            var saved = new FileInfo(Path.Combine(SessionFolder(agentFolder), sessionId + ".jsonl"));
-            if (!saved.Exists) return Outcome.NoneSaved;
+            var saved = Path.Combine(SessionFolder(agentFolder), sessionId + ".jsonl");
+            if (!files.Exists(saved)) return Outcome.NoneSaved;
             var to = ConversationFile(projects, cwd, sessionId);
-            var local = new FileInfo(to);
-            if (local.Exists && local.Length >= saved.Length) return Outcome.KeptLocal;
-            Copy(saved.FullName, to);
+            if (files.Exists(to) && files.Stamp(to).Length >= files.Stamp(saved).Length) return Outcome.KeptLocal;
+            Copy(files, saved, to);
             return Outcome.Copied;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Outcome.Failed; }
     }
 
-    public static IReadOnlyList<ModelTokens> CarriedTokens(string projects, string cwd, string sessionId) =>
-        TokenTally.CostState(Find(projects, cwd, sessionId));
+    public static IReadOnlyList<ModelTokens> CarriedTokens(IFileStore files, string projects, string cwd, string sessionId) =>
+        TokenTally.CostState(Find(files, projects, cwd, sessionId));
 
-    static string? Find(string projects, string cwd, string sessionId)
+    static string? Find(IFileStore files, string projects, string cwd, string sessionId)
     {
         var file = ConversationFile(projects, cwd, sessionId);
-        if (File.Exists(file)) return file;
-        if (!Directory.Exists(projects)) return null;
-        foreach (var dir in Directory.EnumerateDirectories(projects))
+        if (files.Exists(file)) return file;
+        if (!files.DirectoryExists(projects)) return null;
+        foreach (var dir in files.Folders(projects))
         {
             var there = Path.Combine(dir, sessionId + ".jsonl");
-            if (File.Exists(there)) return there;
+            if (files.Exists(there)) return there;
         }
         return null;
     }
 
-    static bool Append(string from, string to)
+    const int Chunk = 81920;
+
+    static bool Append(IFileStore files, string from, string to, long kept)
     {
-        using var source = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
-        using var target = new FileStream(to, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.SequentialScan);
-        var kept = target.Length;
-        if (source.Length <= kept) return false;
-        var a = new byte[81920];
-        var b = new byte[81920];
-        for (long left = kept; left > 0;)
+        for (long at = 0; at < kept;)
         {
-            var n = (int)Math.Min(a.Length, left);
-            source.ReadExactly(a, 0, n);
-            target.ReadExactly(b, 0, n);
-            if (!a.AsSpan(0, n).SequenceEqual(b.AsSpan(0, n))) return false;
-            left -= n;
+            var n = (int)Math.Min(Chunk, kept - at);
+            var a = files.ReadRange(from, at, n);
+            var b = files.ReadRange(to, at, n);
+            if (a.Length != n || !a.AsSpan().SequenceEqual(b)) return false;
+            at += n;
         }
-        using var tail = new MemoryStream();
-        source.CopyTo(tail);
-        target.Seek(0, SeekOrigin.End);
-        target.Write(tail.GetBuffer(), 0, (int)tail.Length);
-        target.Flush(flushToDisk: false);
+        var tail = files.ReadRange(from, kept, int.MaxValue / 2);
+        if (tail.Length == 0) return false;
+        files.AppendBytes(to, tail);
         return true;
     }
 
-    static void Copy(string from, string to)
+    static void Copy(IFileStore files, string from, string to)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        files.CreateDirectory(Path.GetDirectoryName(to)!);
         var tmp = to + ".copying";
-        File.Copy(from, tmp, overwrite: true);
-        File.Move(tmp, to, overwrite: true);
+        files.Copy(from, tmp, overwrite: true);
+        files.Move(tmp, to, overwrite: true);
     }
-
-
     static readonly object Gate = new();
     static Task _chain = Task.CompletedTask;
 
-    public static Task<Outcome> KeepLater(string projects, string cwd, string sessionId, string agentFolder, Func<bool> stillSaved) =>
+    public static Task<Outcome> KeepLater(IFileStore files, string projects, string cwd, string sessionId, string agentFolder, Func<bool> stillSaved) =>
         Then(() =>
         {
             if (!stillSaved()) return Outcome.Nothing;
-            var done = Keep(projects, cwd, sessionId, agentFolder);
-            if (!stillSaved()) Forget(agentFolder);
+            var done = Keep(files, projects, cwd, sessionId, agentFolder);
+            if (!stillSaved()) Forget(files, agentFolder);
             return done;
         });
 
-    public static Task<Outcome> BringLater(string projects, string cwd, string sessionId, string agentFolder) =>
-        Then(() => Bring(projects, cwd, sessionId, agentFolder));
+    public static Task<Outcome> BringLater(IFileStore files, string projects, string cwd, string sessionId, string agentFolder) =>
+        Then(() => Bring(files, projects, cwd, sessionId, agentFolder));
 
     static Task<Outcome> Then(Func<Outcome> copy)
     {
@@ -167,13 +159,13 @@ public static class SessionCarry
         }
     }
 
-    static void Forget(string agentFolder)
+    static void Forget(IFileStore files, string agentFolder)
     {
         try
         {
             var folder = SessionFolder(agentFolder);
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-            if (Directory.Exists(agentFolder) && !Directory.EnumerateFileSystemEntries(agentFolder).Any()) Directory.Delete(agentFolder);
+            if (files.DirectoryExists(folder)) files.DeleteTree(folder);
+            if (files.DirectoryExists(agentFolder) && files.IsEmpty(agentFolder)) files.DeleteFolder(agentFolder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

@@ -38,7 +38,7 @@ public class SyncedFolderTests : IDisposable
         Write(Old(Path.Combine("flows", ".starters")), "designer-engineer-qa.md\n");
         Write(Old("instance.json"), "{}");
 
-        var line = SyncedFolder.Migrate(_instance);
+        var line = SyncedFolder.Migrate(DiskFileStore.Instance, _instance);
 
         Assert.Equal("Moved settings.json, profiles.md and 2 files in flows/ into synced/.", line);
         Assert.False(File.Exists(Old("settings.json")));
@@ -51,7 +51,7 @@ public class SyncedFolderTests : IDisposable
         Assert.Contains(FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, FlowStore.Folder(_instance)), f => f.Name == "Solo");
 
         var before = Snapshot();
-        Assert.Equal("", SyncedFolder.Migrate(_instance));
+        Assert.Equal("", SyncedFolder.Migrate(DiskFileStore.Instance, _instance));
         Assert.Equal(before, Snapshot());
     }
 
@@ -65,7 +65,7 @@ public class SyncedFolderTests : IDisposable
         Write(Old(Path.Combine("flows", "solo.md")), "# Solo\n\n## Mine\nOld one.\n");
         Write(Old("profiles.md"), "same\n");
 
-        var line = SyncedFolder.Migrate(_instance);
+        var line = SyncedFolder.Migrate(DiskFileStore.Instance, _instance);
 
         Assert.Equal("light", AppSettings.Load(_instance).Theme);
         Assert.Equal("""{ "theme": "girlypop" }""", File.ReadAllText(Synced("settings.mine.json")));
@@ -80,12 +80,12 @@ public class SyncedFolderTests : IDisposable
         Assert.Single(FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, FlowStore.Folder(_instance)), f => f.Name == "Solo");
 
         Write(Old("settings.json"), """{ "theme": "dark" }""");
-        SyncedFolder.Migrate(_instance);
+        SyncedFolder.Migrate(DiskFileStore.Instance, _instance);
         Assert.Equal("""{ "theme": "girlypop" }""", File.ReadAllText(Synced("settings.mine.json")));
         Assert.Equal("""{ "theme": "dark" }""", File.ReadAllText(Synced("settings.mine.2.json")));
 
         var before = Snapshot();
-        Assert.Equal("", SyncedFolder.Migrate(_instance));
+        Assert.Equal("", SyncedFolder.Migrate(DiskFileStore.Instance, _instance));
         Assert.Equal(before, Snapshot());
     }
 
@@ -95,7 +95,7 @@ public class SyncedFolderTests : IDisposable
         Write(Synced(Path.Combine("flows", ".starters")), "full-sweep.md\n");
         Write(Old(Path.Combine("flows", ".starters")), "designer-engineer-qa.md\n");
 
-        SyncedFolder.Migrate(_instance);
+        SyncedFolder.Migrate(DiskFileStore.Instance, _instance);
 
         Assert.Equal(["designer-engineer-qa.md", "full-sweep.md"], File.ReadAllLines(Synced(Path.Combine("flows", ".starters"))));
         Assert.Empty(Directory.GetFiles(Synced("flows"), "*.mine*"));
@@ -104,7 +104,7 @@ public class SyncedFolderTests : IDisposable
     [Fact]
     public void ANewInstanceMovesNothingAndMakesNoFolder()
     {
-        Assert.Equal("", SyncedFolder.Migrate(_instance));
+        Assert.Equal("", SyncedFolder.Migrate(DiskFileStore.Instance, _instance));
         Assert.False(Directory.Exists(SyncedFolder.Path(_instance)));
     }
 
@@ -112,10 +112,10 @@ public class SyncedFolderTests : IDisposable
     public void TheLineFromTheEarlyRunIsTakenOnce()
     {
         Write(Old("profiles.md"), "x\n");
-        SyncedFolder.MigrateEarly(_instance);
+        SyncedFolder.MigrateEarly(DiskFileStore.Instance, _instance);
         Assert.False(File.Exists(Old("profiles.md")), "the early run moves at once");
-        Assert.Equal("Moved profiles.md into synced/.", SyncedFolder.TakeMigrated(_instance));
-        Assert.Equal("", SyncedFolder.TakeMigrated(_instance));
+        Assert.Equal("Moved profiles.md into synced/.", SyncedFolder.TakeMigrated(DiskFileStore.Instance, _instance));
+        Assert.Equal("", SyncedFolder.TakeMigrated(DiskFileStore.Instance, _instance));
     }
 
     Dictionary<string, string> Snapshot() =>

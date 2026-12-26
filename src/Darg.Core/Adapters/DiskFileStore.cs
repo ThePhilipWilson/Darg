@@ -91,6 +91,23 @@ public sealed class DiskFileStore : IFileStore
         catch (IOException) { return true; }
         catch (UnauthorizedAccessException) { return false; }
     }
+
+    public byte[] ReadRange(string file, long offset, int count)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+        stream.Seek(offset, SeekOrigin.Begin);
+        count = (int)Math.Min(count, Math.Max(0, stream.Length - offset));
+        var buffer = new byte[count];
+        var read = 0;
+        for (int n; read < count && (n = stream.Read(buffer, read, count - read)) > 0;) read += n;
+        return read == count ? buffer : buffer[..read];
+    }
+
+    public void AppendBytes(string file, byte[] bytes)
+    {
+        using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read, 1, FileOptions.SequentialScan);
+        stream.Write(bytes, 0, bytes.Length);
+    }
     public DateTime CreatedUtc(string path) => Directory.Exists(path) ? Directory.GetCreationTimeUtc(path) : File.GetCreationTimeUtc(path);
 
     public (long Length, long WriteTicks) Stamp(string file)

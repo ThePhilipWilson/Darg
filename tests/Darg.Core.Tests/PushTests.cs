@@ -129,14 +129,14 @@ public class PushTests : IDisposable
         File.WriteAllText(InstanceConfig.FilePath(_dir), """{ "name": "home", "push": { "server": "https://n.example", "topic": "darg-m", "token": "t1" }, "projects": [] }""");
         var store = new PushStore(DiskFileStore.Instance, _dir);
         store.Add("proj", "C-1", ["Yes"], DateTime.Now);
-        Assert.Contains("phone notification", SyncedFolder.Migrate(_dir));
+        Assert.Contains("phone notification", SyncedFolder.Migrate(DiskFileStore.Instance, _dir));
         var moved = NtfySettings.Load(DiskFileStore.Instance, _dir)!;
         Assert.Equal(("https://n.example", "darg-m", "t1"), (moved.Server, moved.Topic, moved.Token));
         Assert.DoesNotContain("push", File.ReadAllText(InstanceConfig.FilePath(_dir)));
         Assert.Equal("home", InstanceConfig.Load(_dir).Name);
         Assert.True(File.Exists(Path.Combine(_dir, "push.json")));
         Assert.False(File.Exists(Path.Combine(_dir, "synced", "push.json")));
-        Assert.Equal("", SyncedFolder.Migrate(_dir));
+        Assert.Equal("", SyncedFolder.Migrate(DiskFileStore.Instance, _dir));
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class PushTests : IDisposable
     {
         NtfySettings.Save(DiskFileStore.Instance, new PushConfig { Topic = "darg-new" }, _dir);
         File.WriteAllText(InstanceConfig.FilePath(_dir), """{ "push": { "topic": "darg-old" } }""");
-        SyncedFolder.Migrate(_dir);
+        SyncedFolder.Migrate(DiskFileStore.Instance, _dir);
         Assert.Equal("darg-new", NtfySettings.Load(DiskFileStore.Instance, _dir)?.Topic);
         Assert.Contains("darg-old", File.ReadAllText(MineCopy.For(NtfySettings.FilePath(_dir), 1)));
         Assert.DoesNotContain("push", File.ReadAllText(InstanceConfig.FilePath(_dir)));

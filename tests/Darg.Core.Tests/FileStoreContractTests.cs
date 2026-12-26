@@ -89,6 +89,22 @@ public abstract class FileStoreContract : IDisposable
         Assert.ThrowsAny<IOException>(() => f.Copy(P("s.md"), P("t.md")));
     }
 
+    [Fact] public void A_range_is_read_from_an_offset_and_stops_at_the_end_of_the_file()
+    {
+        var f = Make();
+        f.WriteAllBytes(P("r.bin"), [1, 2, 3, 4, 5]);
+        Assert.Equal([2, 3], f.ReadRange(P("r.bin"), 1, 2));
+        Assert.Equal([4, 5], f.ReadRange(P("r.bin"), 3, 1000));
+        Assert.Empty(f.ReadRange(P("r.bin"), 5, 10));
+    }
+
+    [Fact] public void Appended_bytes_go_on_the_end_of_the_file()
+    {
+        var f = Make();
+        f.WriteAllBytes(P("a.bin"), [1, 2]);
+        f.AppendBytes(P("a.bin"), [3, 4]);
+        Assert.Equal([1, 2, 3, 4], f.ReadAllBytes(P("a.bin")));
+    }
     [Fact] public void Delete_removes_the_file_and_ignores_a_missing_one()
     {
         var f = Make();

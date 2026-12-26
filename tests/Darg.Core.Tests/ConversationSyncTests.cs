@@ -26,7 +26,7 @@ public sealed class ConversationSyncTests : SyncTestBase, IDisposable
         if (turn == 0) File.WriteAllText(file, Lines(1_000_000, 'a'));
         else File.AppendAllText(file, Lines(10_000, (char)('a' + turn)));
         Assert.Equal(turn == 0 ? SessionCarry.Outcome.Copied : SessionCarry.Outcome.Appended,
-            SessionCarry.Keep(projects, cwd, Sid, Pc.PathOf("agents/a1")));
+            SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, Sid, Pc.PathOf("agents/a1")));
     }
 
     static string Lines(int bytes, char c)
@@ -75,7 +75,7 @@ public sealed class ConversationSyncTests : SyncTestBase, IDisposable
         Assert.Equal(SyncKind.Synced, Mac.Round().State.Kind);
         var macProjects = Path.Combine(_home, "mac", ".claude", "projects");
         var macCwd = Directory.CreateDirectory(Path.Combine(_home, "mac", "code")).FullName;
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(macProjects, macCwd, Sid, Mac.PathOf("agents/a1")));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(DiskFileStore.Instance, macProjects, macCwd, Sid, Mac.PathOf("agents/a1")));
         Assert.Equal(File.ReadAllText(SessionCarry.ConversationFile(projects, cwd, Sid)),
             File.ReadAllText(SessionCarry.ConversationFile(macProjects, macCwd, Sid)));
     }

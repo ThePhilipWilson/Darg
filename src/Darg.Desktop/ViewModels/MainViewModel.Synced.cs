@@ -13,7 +13,7 @@ public partial class MainViewModel
 
     public string SyncedApplied { get; private set; } = "";
 
-    void WatchSynced() { _syncedWatch?.Dispose(); _syncedWatch = new SyncedWatch(SyncedFolder.Path(instanceFolder: Services.InstanceFolder), kinds => _ = ReadSynced(kinds), _files); }
+    void WatchSynced() { _syncedWatch?.Dispose(); _syncedWatch = new SyncedWatch(SyncedFolder.Path(instanceFolder: Services.InstanceFolder), kinds => _ = ReadSynced(kinds), _files, Services.Files, Services.Clock); }
 
     async Task ReadSynced(IReadOnlySet<SyncedKind> kinds)
     {

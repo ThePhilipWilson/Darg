@@ -12,7 +12,7 @@ public static class SyncedFolder
     public static readonly IReadOnlyList<string> Files = ["settings.json", "profiles.md"];
     public static readonly IReadOnlyList<string> Folders = ["flows"];
 
-    public static string Migrate(string instanceFolder)
+    public static string Migrate(IFileStore files, string instanceFolder)
     {
         var instance = instanceFolder;
         var synced = Path(instance);
@@ -21,18 +21,18 @@ public static class SyncedFolder
         foreach (var name in Files)
         {
             var from = System.IO.Path.Combine(instance, name);
-            if (!System.IO.File.Exists(from)) continue;
-            Directory.CreateDirectory(synced);
-            var outcome = MoveFile(from, System.IO.Path.Combine(synced, name));
+            if (!files.Exists(from)) continue;
+            files.CreateDirectory(synced);
+            var outcome = MoveFile(files, from, System.IO.Path.Combine(synced, name));
             if (outcome != Outcome.None) what.Add(name);
             if (outcome == Outcome.Kept) kept++;
         }
-        if (MovePush(instance, synced, out var pushKept)) { what.Add("the phone notification settings"); if (pushKept) kept++; }
+        if (MovePush(files, instance, synced, out var pushKept)) { what.Add("the phone notification settings"); if (pushKept) kept++; }
         foreach (var name in Folders)
         {
             var from = System.IO.Path.Combine(instance, name);
-            if (!Directory.Exists(from)) continue;
-            var (m, k) = MoveFolder(from, System.IO.Path.Combine(synced, name));
+            if (!files.DirectoryExists(from)) continue;
+            var (m, k) = MoveFolder(files, from, System.IO.Path.Combine(synced, name));
             if (m + k > 0) what.Add(m + k == 1 ? $"1 file in {name}/" : $"{m + k} files in {name}/");
             kept += k;
         }
@@ -45,30 +45,30 @@ public static class SyncedFolder
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Early = new(StringComparer.OrdinalIgnoreCase);
 
-    public static void MigrateEarly(string instanceFolder)
+    public static void MigrateEarly(IFileStore files, string instanceFolder)
     {
         var instance = Full(instanceFolder);
-        if (Migrate(instance) is { Length: > 0 } line) Early[instance] = line;
+        if (Migrate(files, instance) is { Length: > 0 } line) Early[instance] = line;
     }
 
-    public static string TakeMigrated(string instanceFolder)
+    public static string TakeMigrated(IFileStore files, string instanceFolder)
     {
         var instance = Full(instanceFolder);
         Early.TryRemove(instance, out var early);
-        var now = Migrate(instance);
+        var now = Migrate(files, instance);
         return string.Join(" ", new[] { early ?? "", now }.Where(s => s.Length > 0));
     }
 
     static string Full(string instanceFolder) => System.IO.Path.GetFullPath(instanceFolder).TrimEnd('\\', '/');
 
-    static bool MovePush(string instance, string synced, out bool kept)
+    static bool MovePush(IFileStore files, string instance, string synced, out bool kept)
     {
         kept = false;
         var file = InstanceConfig.FilePath(instance);
         try
         {
-            if (!System.IO.File.Exists(file)) return false;
-            var node = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(file), null,
+            if (!files.Exists(file)) return false;
+            var node = System.Text.Json.Nodes.JsonNode.Parse(files.ReadAllText(file), null,
                 new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true }) as System.Text.Json.Nodes.JsonObject;
             var key = node?.Select(k => k.Key).FirstOrDefault(k => string.Equals(k, "push", StringComparison.OrdinalIgnoreCase));
             if (node is null || key is null) return false;
@@ -76,87 +76,83 @@ public static class SyncedFolder
             var json = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
             if (old is not null)
             {
-                Directory.CreateDirectory(synced);
+                files.CreateDirectory(synced);
                 var to = NtfySettings.FilePath(instance);
                 var temp = to + ".incoming";
-                System.IO.File.WriteAllText(temp, old.ToJsonString(json));
-                if (!System.IO.File.Exists(to)) System.IO.File.Move(temp, to);
-                else if (Equivalent(temp, to)) System.IO.File.Delete(temp);
+                files.WriteAllText(temp, old.ToJsonString(json));
+                if (!files.Exists(to)) files.Move(temp, to, overwrite: false);
+                else if (Equivalent(files, temp, to)) files.Delete(temp);
                 else
                 {
                     var n = 1;
-                    while (System.IO.File.Exists(MineCopy.For(to, n))) n++;
-                    System.IO.File.Move(temp, MineCopy.For(to, n));
+                    while (files.Exists(MineCopy.For(to, n))) n++;
+                    files.Move(temp, MineCopy.For(to, n), overwrite: false);
                     kept = true;
                 }
             }
             node.Remove(key);
-            System.IO.File.WriteAllText(file, node.ToJsonString(json));
+            files.WriteAllText(file, node.ToJsonString(json));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
     }
 
-    static bool Equivalent(string a, string b)
+    static bool Equivalent(IFileStore files, string a, string b)
     {
-        try { return System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(a)), System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(b))); }
+        try { return System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(files.ReadAllText(a)), System.Text.Json.Nodes.JsonNode.Parse(files.ReadAllText(b))); }
         catch (System.Text.Json.JsonException) { return false; }
     }
 
     enum Outcome { None, Moved, Kept }
 
-    static Outcome MoveFile(string from, string to)
+    static Outcome MoveFile(IFileStore files, string from, string to)
     {
         try
         {
-            if (!System.IO.File.Exists(to)) { System.IO.File.Move(from, to); return Outcome.Moved; }
-            if (Same(from, to)) { System.IO.File.Delete(from); return Outcome.Moved; }
+            if (!files.Exists(to)) { files.Move(from, to, overwrite: false); return Outcome.Moved; }
+            if (Same(files, from, to)) { files.Delete(from); return Outcome.Moved; }
             if (System.IO.Path.GetFileName(to) == FlowStore.StartersFile)
             {
-                var names = System.IO.File.ReadAllLines(to).Concat(System.IO.File.ReadAllLines(from)).Select(l => l.Trim())
+                var names = files.ReadAllLines(to).Concat(files.ReadAllLines(from)).Select(l => l.Trim())
                     .Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
-                System.IO.File.WriteAllLines(to, names);
-                System.IO.File.Delete(from);
+                files.WriteAllLines(to, names);
+                files.Delete(from);
                 return Outcome.Moved;
             }
             var n = 1;
-            while (System.IO.File.Exists(MineCopy.For(to, n))) n++;
-            System.IO.File.Move(from, MineCopy.For(to, n));
+            while (files.Exists(MineCopy.For(to, n))) n++;
+            files.Move(from, MineCopy.For(to, n), overwrite: false);
             return Outcome.Kept;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Outcome.None; }
     }
 
-    static (int Moved, int Kept) MoveFolder(string from, string to)
+    static (int Moved, int Kept) MoveFolder(IFileStore files, string from, string to)
     {
         int moved = 0, kept = 0;
         try
         {
-            Directory.CreateDirectory(to);
-            foreach (var dir in Directory.GetDirectories(from))
+            files.CreateDirectory(to);
+            foreach (var dir in files.Folders(from))
             {
-                var (m, k) = MoveFolder(dir, System.IO.Path.Combine(to, System.IO.Path.GetFileName(dir)));
+                var (m, k) = MoveFolder(files, dir, System.IO.Path.Combine(to, System.IO.Path.GetFileName(dir)));
                 moved += m;
                 kept += k;
             }
-            foreach (var file in Directory.GetFiles(from))
-                switch (MoveFile(file, System.IO.Path.Combine(to, System.IO.Path.GetFileName(file))))
+            foreach (var file in files.Files(from))
+                switch (MoveFile(files, file, System.IO.Path.Combine(to, System.IO.Path.GetFileName(file))))
                 {
                     case Outcome.Moved: moved++; break;
                     case Outcome.Kept: kept++; break;
                 }
-            if (Directory.GetFileSystemEntries(from).Length == 0) Directory.Delete(from);
+            if (files.IsEmpty(from)) files.DeleteFolder(from);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return (moved, kept);
     }
 
-    static bool Same(string a, string b)
-    {
-        var fa = new FileInfo(a);
-        var fb = new FileInfo(b);
-        return fa.Length == fb.Length && System.IO.File.ReadAllBytes(a).AsSpan().SequenceEqual(System.IO.File.ReadAllBytes(b));
-    }
+    static bool Same(IFileStore files, string a, string b) =>
+        files.Stamp(a).Length == files.Stamp(b).Length && files.ReadAllBytes(a).AsSpan().SequenceEqual(files.ReadAllBytes(b));
 
     static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 }
@@ -176,19 +172,19 @@ public sealed class SyncedWatch : IDisposable
     public static TimeSpan Quiet { get; set; } = TimeSpan.FromMilliseconds(400);
 
     readonly IFileWatcher? _watcher;
-    readonly Timer _timer;
+    readonly ITimer _timer;
     readonly Action<IReadOnlySet<SyncedKind>> _changed;
     readonly object _gate = new();
     HashSet<SyncedKind> _pending = [];
     bool _disposed;
 
-    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed, IFileWatch watch)
+    public SyncedWatch(string folder, Action<IReadOnlySet<SyncedKind>> changed, IFileWatch watch, IFileStore files, TimeProvider clock)
     {
         _changed = changed;
-        _timer = new Timer(_ => Fire());
+        _timer = clock.CreateTimer(_ => Fire(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         try
         {
-            Directory.CreateDirectory(folder);
+            files.CreateDirectory(folder);
             _watcher = watch.Watch(folder, subfolders: true);
             var root = folder;
             _watcher.Changed += c => { if (c.OldPath is not null) Saw(root, c.OldPath); Saw(root, c.Path); };

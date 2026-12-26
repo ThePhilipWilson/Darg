@@ -88,12 +88,12 @@ public sealed class TokenUseTests : IDisposable
             """{"type":"cost-state","sessionId":"s1","modelUsage":{"claude-haiku""",
         ]);
         var turnOne = new ModelTokens("claude-haiku-5-5", 2, 3, 0, 70607, 0.014123100000000001);
-        Assert.Equal([turnOne], SessionCarry.CarriedTokens(projects, _dir, "s1"));
+        Assert.Equal([turnOne], SessionCarry.CarriedTokens(DiskFileStore.Instance, projects, _dir, "s1"));
 
         foreach (var (read, cost) in new[] { (70621L, 0.0141464), (70660L, 0.0141468) })
         {
             var tally = new TokenTally();
-            tally.CarryOn(SessionCarry.CarriedTokens(projects, _dir, "s1"));
+            tally.CarryOn(SessionCarry.CarriedTokens(DiskFileStore.Instance, projects, _dir, "s1"));
             var t = Assert.Single(tally.Turn(Turn(Result(4, 6, read, 70671, 0.014123100000000001 + cost)).Totals));
             Assert.Equal((2L, 3L, read, 64L), (t.Input, t.Output, t.CacheRead, t.CacheWrite));
             Assert.Equal(cost, t.Cost, 9);
@@ -104,13 +104,13 @@ public sealed class TokenUseTests : IDisposable
     public void With_no_clean_exit_yet_a_resume_carries_on_from_nothing()
     {
         var projects = Path.Combine(_dir, "projects");
-        Assert.Empty(SessionCarry.CarriedTokens(projects, _dir, "none"));
+        Assert.Empty(SessionCarry.CarriedTokens(DiskFileStore.Instance, projects, _dir, "none"));
         var file = SessionCarry.ConversationFile(projects, _dir, "s2");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllLines(file, ["""{"type":"user","message":{"content":"hi"}}""", """{"type":"cost-state","modelUsage":"""]);
-        Assert.Empty(SessionCarry.CarriedTokens(projects, _dir, "s2"));
+        Assert.Empty(SessionCarry.CarriedTokens(DiskFileStore.Instance, projects, _dir, "s2"));
         File.WriteAllLines(file, ["""{"type":"user","message":{"content":"hi"}}"""]);
-        Assert.Empty(SessionCarry.CarriedTokens(projects, _dir, "s2"));
+        Assert.Empty(SessionCarry.CarriedTokens(DiskFileStore.Instance, projects, _dir, "s2"));
     }
 
     [Fact]

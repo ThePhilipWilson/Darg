@@ -159,6 +159,15 @@ public sealed class MemoryFileStore : IFileStore
 
     sealed class Release(Action done) : IDisposable { public void Dispose() => done(); }
 
+    public byte[] ReadRange(string file, long offset, int count)
+    {
+        var all = ReadAllBytes(file);
+        return offset >= all.Length ? [] : all[(int)offset..(int)Math.Min(all.Length, offset + count)];
+    }
+
+    public void AppendBytes(string file, byte[] bytes) =>
+        WriteAllBytes(file, [.. (Exists(file) ? ReadAllBytes(file) : []), .. bytes]);
+
     public (long Length, long WriteTicks) Stamp(string file) =>
         _files.TryGetValue(Key(file), out var t) ? (t.Length, _written[Key(file)]) : throw new FileNotFoundException(file);
 

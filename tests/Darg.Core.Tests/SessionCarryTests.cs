@@ -34,6 +34,23 @@ public class SessionCarryTests : IDisposable
     }
 
     [Fact]
+    public void A_conversation_is_kept_appended_and_brought_in_with_no_disk()
+    {
+        var files = new MemoryFileStore();
+        const string projects = @"C:\home\.claude\projects";
+        const string agent = @"C:\darg\agents\a1";
+        var file = SessionCarry.ConversationFile(projects, @"C:\repo", "s1");
+        files.WriteAllText(file, "one\n");
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(files, projects, @"C:\repo", "s1", agent));
+        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(files, projects, @"C:\repo", "s1", agent));
+        files.AppendAllText(file, "two\n");
+        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(files, projects, @"C:\repo", "s1", agent));
+        Assert.Equal("one\ntwo\n", files.Text(Path.Combine(SessionCarry.SessionFolder(agent), "s1.jsonl")));
+        Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(files, projects, @"C:\repo", "s1", agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(files, projects, @"C:\other", "s1", agent));
+        Assert.Equal("one\ntwo\n", files.Text(SessionCarry.ConversationFile(projects, @"C:\other", "s1")));
+    }
+    [Fact]
     public void A_session_kept_on_one_machine_is_brought_in_under_the_other_machines_key_before_resume()
     {
         var pcProjects = Path.Combine(Folder("pc-home"), ".claude", "projects");
@@ -47,20 +64,20 @@ public class SessionCarryTests : IDisposable
         Assert.Equal(Path.Combine(pcProjects, SessionCarry.Key(pcCwd), sid + ".jsonl"), pcFile);
         Directory.CreateDirectory(Path.GetDirectoryName(pcFile)!);
         File.WriteAllText(pcFile, "{\"type\":\"user\"}\n{\"type\":\"assistant\"}\n");
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(DiskFileStore.Instance, pcProjects, pcCwd, sid, agent));
         var saved = Path.Combine(agent, "session", sid + ".jsonl");
         Assert.Equal(File.ReadAllText(pcFile), File.ReadAllText(saved));
-        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(DiskFileStore.Instance, pcProjects, pcCwd, sid, agent));
 
         var macFile = SessionCarry.ConversationFile(macProjects, macCwd, sid);
         Assert.NotEqual(Path.GetFileName(Path.GetDirectoryName(pcFile)), Path.GetFileName(Path.GetDirectoryName(macFile)));
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(macProjects, macCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(DiskFileStore.Instance, macProjects, macCwd, sid, agent));
         Assert.Equal(File.ReadAllText(pcFile), File.ReadAllText(macFile));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(macFile)!, "*.copying"));
 
         File.AppendAllText(macFile, "{\"type\":\"user\",\"on\":\"mac\"}\n");
-        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(macProjects, macCwd, sid, agent));
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(pcProjects, pcCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(DiskFileStore.Instance, macProjects, macCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(DiskFileStore.Instance, pcProjects, pcCwd, sid, agent));
         Assert.Contains("\"on\":\"mac\"", File.ReadAllText(pcFile));
     }
 
@@ -77,11 +94,11 @@ public class SessionCarryTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(local)!);
         File.WriteAllText(local, "a longer conversation\n");
 
-        Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(projects, cwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(DiskFileStore.Instance, projects, cwd, sid, agent));
         Assert.Equal("a longer conversation\n", File.ReadAllText(local));
 
         File.WriteAllText(local, "short\n");
-        Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(projects, cwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.KeptLocal, SessionCarry.Bring(DiskFileStore.Instance, projects, cwd, sid, agent));
     }
 
     [Fact]
@@ -90,8 +107,8 @@ public class SessionCarryTests : IDisposable
         var projects = Path.Combine(Folder("home"), ".claude", "projects");
         var cwd = Folder("repo");
         var agent = Path.Combine(_dir, "agent");
-        Assert.Equal(SessionCarry.Outcome.NoneSaved, SessionCarry.Bring(projects, cwd, "s-none", agent));
-        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(projects, cwd, "s-none", agent));
+        Assert.Equal(SessionCarry.Outcome.NoneSaved, SessionCarry.Bring(DiskFileStore.Instance, projects, cwd, "s-none", agent));
+        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, "s-none", agent));
         Assert.False(Directory.Exists(agent), "no folder made for nothing");
         Assert.False(Directory.Exists(projects));
     }
@@ -108,7 +125,7 @@ public class SessionCarryTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(elsewhere)!);
         File.WriteAllText(elsewhere, "new\n");
 
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, "s-new", agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, "s-new", agent));
         Assert.Equal(["s-new.jsonl"], Directory.GetFiles(Path.Combine(agent, "session")).Select(f => Path.GetFileName(f)!).ToArray());
     }
 
@@ -128,7 +145,7 @@ public class SessionCarryTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, Lines(0, 4000, "pc"));
         Assert.True(new FileInfo(file).Length > 4_000_000);
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(DiskFileStore.Instance, pcProjects, pcCwd, sid, agent));
         var saved = Path.Combine(agent, "session", sid + ".jsonl");
 
         for (var turn = 0; turn < 3; turn++)
@@ -136,14 +153,14 @@ public class SessionCarryTests : IDisposable
             File.AppendAllText(file, Lines(4000 + turn * 3, 3, "pc"));
             var before = new FileInfo(saved).Length;
             using (new FileStream(saved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+                Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(DiskFileStore.Instance, pcProjects, pcCwd, sid, agent));
             Assert.InRange(new FileInfo(saved).Length - before, 3000, 3200);
             Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
         }
-        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(pcProjects, pcCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Nothing, SessionCarry.Keep(DiskFileStore.Instance, pcProjects, pcCwd, sid, agent));
         Assert.Empty(Directory.GetFiles(Path.Combine(agent, "session"), "*.copying"));
 
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(macProjects, macCwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Bring(DiskFileStore.Instance, macProjects, macCwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(SessionCarry.ConversationFile(macProjects, macCwd, sid)));
     }
 
@@ -157,25 +174,25 @@ public class SessionCarryTests : IDisposable
         var file = SessionCarry.ConversationFile(projects, cwd, sid);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, Lines(0, 300, "a"));
-        SessionCarry.Keep(projects, cwd, sid, agent);
+        SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, sid, agent);
         var saved = Path.Combine(agent, "session", sid + ".jsonl");
 
         File.WriteAllText(file, Lines(0, 100, "a") + Lines(100, 1, "b") + Lines(101, 210, "a"));
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
 
         var bytes = File.ReadAllBytes(file);
         bytes[^2] = (byte)'y';
         File.WriteAllBytes(file, [.. bytes, .. System.Text.Encoding.UTF8.GetBytes(Lines(400, 2, "a"))]);
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
 
         File.WriteAllText(file, Lines(0, 5, "c"));
-        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Copied, SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
 
         File.AppendAllText(file, Lines(5, 1, "c"));
-        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(projects, cwd, sid, agent));
+        Assert.Equal(SessionCarry.Outcome.Appended, SessionCarry.Keep(DiskFileStore.Instance, projects, cwd, sid, agent));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(saved));
     }
 
@@ -189,17 +206,17 @@ public class SessionCarryTests : IDisposable
         File.WriteAllText(file, "turn one\n");
 
         var gone = Path.Combine(_dir, "gone-agent");
-        Assert.Equal(SessionCarry.Outcome.Nothing, await SessionCarry.KeepLater(projects, cwd, "s-bg", gone, () => false));
+        Assert.Equal(SessionCarry.Outcome.Nothing, await SessionCarry.KeepLater(DiskFileStore.Instance, projects, cwd, "s-bg", gone, () => false));
         Assert.False(Directory.Exists(gone), "a forgotten agent's folder isn't made again");
 
         var forgetting = Path.Combine(_dir, "forgetting");
         var asked = 0;
-        await SessionCarry.KeepLater(projects, cwd, "s-bg", forgetting, () => ++asked == 1);
+        await SessionCarry.KeepLater(DiskFileStore.Instance, projects, cwd, "s-bg", forgetting, () => ++asked == 1);
         Assert.False(Directory.Exists(forgetting));
 
         var agent = Folder("agent");
-        var kept = SessionCarry.KeepLater(projects, cwd, "s-bg", agent, () => true);
-        var brought = SessionCarry.BringLater(Path.Combine(Folder("other-home"), "projects"), Folder("other-repo"), "s-bg", agent);
+        var kept = SessionCarry.KeepLater(DiskFileStore.Instance, projects, cwd, "s-bg", agent, () => true);
+        var brought = SessionCarry.BringLater(DiskFileStore.Instance, Path.Combine(Folder("other-home"), "projects"), Folder("other-repo"), "s-bg", agent);
         Assert.Equal(SessionCarry.Outcome.Copied, await kept);
         Assert.Equal(SessionCarry.Outcome.Copied, await brought);
     }

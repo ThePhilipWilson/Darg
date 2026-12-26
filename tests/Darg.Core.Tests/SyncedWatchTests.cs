@@ -42,7 +42,7 @@ public class SyncedWatchTests
         var reports = new System.Collections.Concurrent.ConcurrentQueue<IReadOnlySet<SyncedKind>>();
         try
         {
-            using var watch = new SyncedWatch(folder, reports.Enqueue, fake);
+            using var watch = new SyncedWatch(folder, reports.Enqueue, fake, DiskFileStore.Instance, TimeProvider.System);
             Assert.True(watch.Watching);
 
             fake.Raise(FileChangeKind.Changed, Path.Combine(folder, "last-open.json"));
@@ -65,7 +65,7 @@ public class SyncedWatchTests
         var folder = Path.Combine(Path.GetTempPath(), "darg-syncedwatch-no-" + Guid.NewGuid().ToString("N"));
         var fake = new FakeFileWatch();
         fake.Unwatchable.Add(folder);
-        try { using var watch = new SyncedWatch(folder, _ => { }, fake); Assert.False(watch.Watching); }
+        try { using var watch = new SyncedWatch(folder, _ => { }, fake, DiskFileStore.Instance, TimeProvider.System); Assert.False(watch.Watching); }
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
@@ -82,7 +82,7 @@ public class SyncedWatchTests
         var reports = new System.Collections.Concurrent.ConcurrentQueue<IReadOnlySet<SyncedKind>>();
         try
         {
-            using (var watch = new SyncedWatch(folder, reports.Enqueue, new DiskFileWatch()))
+            using (var watch = new SyncedWatch(folder, reports.Enqueue, new DiskFileWatch(), DiskFileStore.Instance, TimeProvider.System))
             {
                 Assert.True(watch.Watching);
                 Assert.True(Directory.Exists(folder), "the folder is made so a first pull is seen");

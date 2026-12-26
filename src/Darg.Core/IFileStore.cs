@@ -24,6 +24,8 @@ public interface IFileStore
     void Copy(string from, string to, bool overwrite);
     IDisposable? TryLock(string file);
     bool IsHeld(string file);
+    byte[] ReadRange(string file, long offset, int count);
+    void AppendBytes(string file, byte[] bytes);
     DateTime CreatedUtc(string path);
     (long Length, long WriteTicks) Stamp(string file);
     bool TryCreateNew(string file, string text);

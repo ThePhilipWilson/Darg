@@ -1871,7 +1871,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             if (take is not null && take(SpareSession.KeyFor(Services.Files, Cwd, args, ArtifactHost.Server?.ApiUrl, launch.Texts)) is { } spare) { session = spare; session.Retime(clock); }
             else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock, launcher: Launcher);
             _session = session;
-            if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(SessionCarry.Projects(Services.Environment), Cwd, resumed));
+            if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(Services.Files, SessionCarry.Projects(Services.Environment), Cwd, resumed));
             _resumeTokens = null;
             (_runModel, _runEffort) = (runModel, runEffort);
             var inbox = new StreamInbox(a => Dispatcher.UIThread.Post(a), events =>
@@ -1926,10 +1926,10 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         var folder = AgentStore.AgentFolder(store, Id);
         var branchOf = CardBranchOf;
         var ending = _ending;
-        SessionCarry.BringLater(SessionCarry.Projects(Services.Environment), cwd, sessionId, folder).ContinueWith(t =>
+        SessionCarry.BringLater(Services.Files, SessionCarry.Projects(Services.Environment), cwd, sessionId, folder).ContinueWith(t =>
         {
             try { ending.Wait(TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
-            var carried = SessionCarry.CarriedTokens(SessionCarry.Projects(Services.Environment), cwd, sessionId);
+            var carried = SessionCarry.CarriedTokens(Services.Files, SessionCarry.Projects(Services.Environment), cwd, sessionId);
             var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at)] : []).Result;
             Dispatcher.UIThread.Post(() =>
             {
@@ -1996,7 +1996,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     void KeepConversation()
     {
         if (StoreFolder is not { } store || SessionId is not { } sid || Gone) return;
-        SessionCarry.KeepLater(SessionCarry.Projects(Services.Environment), Cwd, sid, AgentStore.AgentFolder(store, Id), () => !Gone);
+        SessionCarry.KeepLater(Services.Files, SessionCarry.Projects(Services.Environment), Cwd, sid, AgentStore.AgentFolder(store, Id), () => !Gone);
     }
 
     public bool Gone { get; set; }
