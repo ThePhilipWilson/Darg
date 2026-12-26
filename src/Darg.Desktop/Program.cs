@@ -25,20 +25,20 @@ class Program
             env.Exit(3);
         }
         var instance = seams.InstanceFolder;
-        Darg.Core.Platform.ExitLog.Begin(instance, env.ProcessPath ?? "", env);
+        Darg.Core.Platform.ExitLog.Begin(instance, env.ProcessPath ?? "", env, seams.Files, seams.Clock, seams.Processes);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             try { System.IO.File.AppendAllText(System.IO.Path.Combine(instance, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss} (off the UI thread; Darg ends)\n{e.ExceptionObject}\n\n"); }
             catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             var ex = e.ExceptionObject as Exception;
-            Darg.Core.Platform.ExitLog.Write(instance, $"crashed: {ex?.GetType().Name ?? "unknown"}: {ex?.Message.Split('\n')[0]} (crash.log has the stack)", env);
+            Darg.Core.Platform.ExitLog.Write(instance, $"crashed: {ex?.GetType().Name ?? "unknown"}: {ex?.Message.Split('\n')[0]} (crash.log has the stack)", env, seams.Files, seams.Clock);
         };
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Darg.Core.Platform.ExitLog.Write(instance, $"ended (exit code {env.ExitCode})", env);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Darg.Core.Platform.ExitLog.Write(instance, $"ended (exit code {env.ExitCode})", env, seams.Files, seams.Clock);
         Darg.Core.Platform.ChildProcesses.TieToThisProcess();
         System.Threading.Tasks.Task.Run(() =>
         {
             if (!Darg.Core.Platform.SharedConsole.Make() && Darg.Core.Platform.SharedConsole.Why is { } why)
-                Darg.Core.Platform.ExitLog.Write(instance, $"no shared console: {why}", env);
+                Darg.Core.Platform.ExitLog.Write(instance, $"no shared console: {why}", env, seams.Files, seams.Clock);
         });
         System.Threading.Tasks.Task.Run(() => Darg.Core.Boards.InstalledCopy.NoteThisCopy());
 

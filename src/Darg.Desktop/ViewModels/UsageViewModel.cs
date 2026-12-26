@@ -22,7 +22,7 @@ public partial class UsageViewModel : ObservableObject
         _meterChanged = () => Dispatcher.UIThread.Post(Refresh);
         _meter.Changed += _meterChanged;
         _meter.Attach(instance);
-        TokenLedger.Shared.Attach(instance);
+        TokenLedger.Shared.Attach(instance, services.Files, _clock.GetLocalNow());
         Breakdown = new TokenBreakdownViewModel(meter: _meter, clock: _clock);
         _tick = (timers ?? UiTimers.Real).Create(TimeSpan.FromSeconds(20), () => { Refresh(); ReadWork(); });
         _tick.Start();

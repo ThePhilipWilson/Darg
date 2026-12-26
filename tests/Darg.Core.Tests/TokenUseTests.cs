@@ -143,7 +143,7 @@ public sealed class TokenUseTests : IDisposable
     public void The_ledger_keeps_turns_in_a_file_and_reads_them_back_from_a_time()
     {
         var ledger = new TokenLedger();
-        ledger.Attach(_dir, Now);
+        ledger.Attach(_dir, new DiskFileStore(), Now);
         ledger.Add(Entry("a", 1, 100, at: Now - TimeSpan.FromHours(6)));
         ledger.Add(Entry("b", 2, 200, card: "WOR-0001", queue: "Night"));
         ledger.Add(Entry("c", 0, 0) with { Models = [] });
@@ -152,7 +152,7 @@ public sealed class TokenUseTests : IDisposable
         Assert.Equal(("b", "WOR-0001", "Night", 200L, 2.0), (b.Agent, b.Card, b.Queue, b.Tokens, b.Cost));
         Assert.Equal(2, File.ReadAllLines(TokenLedger.PathFor(_dir)).Length);
         var again = new TokenLedger();
-        again.Attach(_dir, Now);
+        again.Attach(_dir, new DiskFileStore(), Now);
         Assert.Equal(2, again.Since(DateTimeOffset.MinValue).Count);
     }
 
@@ -161,13 +161,13 @@ public sealed class TokenUseTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         var ledger = new TokenLedger();
-        ledger.Attach(_dir, Now - TimeSpan.FromDays(20));
+        ledger.Attach(_dir, new DiskFileStore(), Now - TimeSpan.FromDays(20));
         ledger.Add(Entry("old", 1, 1, at: Now - TimeSpan.FromDays(9)));
         ledger.Add(Entry("new", 1, 1, at: Now - TimeSpan.FromDays(6)));
         ledger.Since(DateTimeOffset.MinValue);
         File.AppendAllText(TokenLedger.PathFor(_dir), "{\"at\":\"2026-11-30T1");
         var fresh = new TokenLedger();
-        fresh.Attach(_dir, Now);
+        fresh.Attach(_dir, new DiskFileStore(), Now);
         Assert.Equal("new", Assert.Single(fresh.Since(DateTimeOffset.MinValue)).Agent);
         Assert.Single(File.ReadAllLines(TokenLedger.PathFor(_dir)));
     }

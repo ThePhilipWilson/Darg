@@ -107,32 +107,34 @@ public sealed class TokenLedger
     readonly object _lock = new();
     readonly List<TokenEntry> _memory = [];
     string? _file;
+    IFileStore? _files;
     Task _tail = Task.CompletedTask;
 
     public static string PathFor(string instanceFolder) => Path.Combine(instanceFolder, FileName);
 
     static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    public void Attach(string instanceFolder, DateTimeOffset? now = null)
+    public void Attach(string instanceFolder, IFileStore files, DateTimeOffset now)
     {
         var path = PathFor(instanceFolder);
-        var cutoff = (now ?? DateTimeOffset.Now) - Keep;
+        var cutoff = now - Keep;
         lock (_lock)
         {
             _file = path;
             _memory.Clear();
-            _tail = _tail.ContinueWith(_ => Prune(path, cutoff), TaskScheduler.Default);
+            _files = files;
+            _tail = _tail.ContinueWith(_ => Prune(files, path, cutoff), TaskScheduler.Default);
         }
     }
 
-    static void Prune(string path, DateTimeOffset cutoff)
+    static void Prune(IFileStore files, string path, DateTimeOffset cutoff)
     {
         try
         {
-            if (!File.Exists(path)) return;
-            var lines = File.ReadAllLines(path);
+            if (!files.Exists(path)) return;
+            var lines = files.ReadAllLines(path);
             var kept = lines.Where(l => Parse(l) is { } e && e.At >= cutoff).ToList();
-            if (kept.Count < lines.Length) File.WriteAllLines(path, kept);
+            if (kept.Count < lines.Length) files.WriteAllLines(path, kept);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -144,18 +146,18 @@ public sealed class TokenLedger
         lock (_lock)
         {
             if (_file is null) { _memory.Add(e); return; }
-            var file = _file;
+            var (file, files) = (_file, _files!);
             var line = JsonSerializer.Serialize(e, Json) + "\n";
-            _tail = _tail.ContinueWith(_ => Append(file, line), TaskScheduler.Default);
+            _tail = _tail.ContinueWith(_ => Append(files, file, line), TaskScheduler.Default);
         }
     }
 
-    static void Append(string file, string line)
+    static void Append(IFileStore files, string file, string line)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.AppendAllText(file, line);
+            files.CreateDirectory(Path.GetDirectoryName(file)!);
+            files.AppendAllText(file, line);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -164,21 +166,20 @@ public sealed class TokenLedger
     public List<TokenEntry> Since(DateTimeOffset since)
     {
         string? file;
+        IFileStore? files;
         Task tail;
         lock (_lock)
         {
             if (_file is null) return _memory.Where(e => e.At >= since).ToList();
-            file = _file;
+            (file, files) = (_file, _files);
             tail = _tail;
         }
         tail.Wait();
         var list = new List<TokenEntry>();
         try
         {
-            if (!File.Exists(file)) return list;
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            while (reader.ReadLine() is { } line)
+            if (!files!.Exists(file)) return list;
+            foreach (var line in files.ReadAllLines(file))
                 if (Parse(line) is { } e && e.At >= since) list.Add(e);
         }
         catch (IOException) { }

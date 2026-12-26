@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 
 namespace Darg.Core.Platform;
@@ -14,12 +13,12 @@ public static class ExitLog
     public static string Line(DateTime when, int pid, string what) =>
         $"{when.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} pid {pid} · {what}";
 
-    public static void Write(string folder, string what, IEnvironment env)
+    public static void Write(string folder, string what, IEnvironment env, IFileStore files, TimeProvider clock)
     {
         try
         {
-            Directory.CreateDirectory(folder);
-            File.AppendAllText(PathIn(folder), Line(DateTime.Now, env.ProcessId, what) + Environment.NewLine);
+            files.CreateDirectory(folder);
+            files.AppendAllText(PathIn(folder), Line(clock.GetLocalNow().DateTime, env.ProcessId, what) + Environment.NewLine);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -67,32 +66,24 @@ public static class ExitLog
         return (line[..at], pid, line[(dot + 3)..]);
     }
 
-    public static void Begin(string folder, string exe, IEnvironment env)
+    public static void Begin(string folder, string exe, IEnvironment env, IFileStore files, TimeProvider clock, IProcessStarter processes)
     {
         try
         {
             var path = PathIn(folder);
-            if (File.Exists(path))
+            if (files.Exists(path))
             {
-                var lines = File.ReadAllLines(path);
-                if (new FileInfo(path).Length > KeepBytes) File.WriteAllLines(path, lines[(lines.Length / 2)..]);
-                foreach (var gone in Unfinished(lines, pid => IsDarg(pid, env))) Write(folder, "before this: " + gone, env);
+                var lines = files.ReadAllLines(path);
+                if (files.Stamp(path).Length > KeepBytes) files.WriteAllLines(path, lines[(lines.Length / 2)..]);
+                foreach (var gone in Unfinished(lines, pid => IsDarg(pid, env, processes))) Write(folder, "before this: " + gone, env, files, clock);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        Write(folder, Started(Parent(env), exe), env);
+        Write(folder, Started(Parent(env), exe), env, files, clock);
     }
 
-    static bool IsDarg(int pid, IEnvironment env)
-    {
-        if (pid == env.ProcessId) return true;
-        try
-        {
-            using var p = Process.GetProcessById(pid);
-            return p.ProcessName.StartsWith("Darg", StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
-    }
+    static bool IsDarg(int pid, IEnvironment env, IProcessStarter processes) =>
+        pid == env.ProcessId || processes.NameOf(pid)?.StartsWith("Darg", StringComparison.OrdinalIgnoreCase) == true;
 
     static string? Parent(IEnvironment env)
     {

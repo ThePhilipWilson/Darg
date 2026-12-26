@@ -70,7 +70,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
     IReadOnlyList<ShellInfo> DetectShells() => Shells.Detect(Processes);
-    void WriteExit(string what) => ExitLog.Write(Services.InstanceFolder, what, Env);
+    void WriteExit(string what) => ExitLog.Write(Services.InstanceFolder, what, Env, Services.Files, Services.Clock);
 
     static string MigrateSettings(DesktopSeams services)
     {

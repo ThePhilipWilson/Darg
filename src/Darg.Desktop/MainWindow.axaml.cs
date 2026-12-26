@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
         catch (Exception e)
         {
-            Darg.Core.Platform.ExitLog.Write(_seams.InstanceFolder, $"the leaving check failed, closing anyway: {e.Message}", vm.Env);
+            Darg.Core.Platform.ExitLog.Write(_seams.InstanceFolder, $"the leaving check failed, closing anyway: {e.Message}", vm.Env, _seams.Files, _seams.Clock);
         }
         if (!leave) { _checking = false; return; }
         _closing = true;
@@ -65,7 +65,7 @@ public sealed partial class MainWindow : Window, IDisposable
             if (!_checking)
             {
                 Darg.Core.Platform.ExitLog.Write(_seams.InstanceFolder, Darg.Core.Platform.ExitLog.Why(_byButton, e.CloseReason.ToString(),
-                    e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front(vm.Processes, vm.Env)), vm.Env);
+                    e.IsProgrammatic, CloseWitness.AltDown(), CloseWitness.Front(vm.Processes, vm.Env)), vm.Env, _seams.Files, _seams.Clock);
                 _byButton = false;
             }
             if (!vm.LeavingOnClose) { vm.SaveAll(); return; }
