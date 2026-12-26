@@ -143,7 +143,7 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 - **A new-board command** (WOR-0551): the board is made as the Make board button makes it, from its name, columns and prefix, so the sorting agent never writes a board.json.
 - **The sorting agent writes a new board's board.json by hand, until WOR-0551 lands**: columns and prefix only, with no order or nextId, and no prompt mentions either.
 
-**Answer:** The sorting agent writes a new board's board.json by hand until WOR-0551 (a new-board command) lands (decided by agent, MER-0009, 2026-12-17)
+**Answer:** A new-board command (WOR-0551), which landed before this card did, so the sorting agent makes boards through it (decided by agent, MER-0009, 2026-12-26)
 
 ## Design
 
