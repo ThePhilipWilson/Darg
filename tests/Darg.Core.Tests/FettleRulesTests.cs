@@ -45,9 +45,8 @@ public sealed class LiveFettleRulesTests
         "You are Fettle, the assistant inside Darg, Philip's app for his projects. Keep replies short. " +
         "Each message starts with [Philip is looking at: ...]. Never commit or push. ";
     const string Boards =
-        "Boards: each board is a folder with board.json (columns, prefix, nextId, order {list id: [card ids]}) and items/ID - title.md. " +
-        "A card file starts with a heading line of the ID and title, then a Status line, a Type line, then a Description section. " +
-        "To add a card: next ID is past nextId, bump nextId, add the ID to order.backlog, name the file ID - title.md. ";
+        "To make a card, call the Darg API's new-card command: POST to $DARG_API/new-card (DARG_API is an environment variable you already have) " +
+        "with a JSON body holding project (Demo), title and description; its answer has a link field to put in your reply. Never write card files by hand. ";
 
     const string SourceText = """
         class SendBack
@@ -58,8 +57,29 @@ public sealed class LiveFettleRulesTests
         }
         """;
 
-    static async Task<(string Dir, List<string> Writes, bool Asked)> Turn(string message)
+    static async Task<(string Dir, List<string> Writes, bool Asked, List<string> NewCards)> Turn(string message)
     {
+        var newCards = new List<string>();
+        using var api = new System.Net.HttpListener();
+        var probe = System.Net.Sockets.TcpListener.Create(0);
+        probe.Start(); var number = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port; probe.Stop();
+        api.Prefixes.Add($"http://127.0.0.1:{number}/api/test/");
+        api.Start();
+        _ = Task.Run(async () =>
+        {
+            while (api.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await api.GetContextAsync(); } catch { return; }
+                using var reader = new StreamReader(c.Request.InputStream);
+                var body = await reader.ReadToEndAsync();
+                if (c.Request.Url!.AbsolutePath.EndsWith("/new-card", StringComparison.Ordinal)) lock (newCards) newCards.Add(body);
+                var reply = System.Text.Encoding.UTF8.GetBytes("{\"ok\":true,\"id\":\"T-0002\",\"link\":\"[T-0002](card:T-0002)\"}");
+                c.Response.ContentType = "application/json";
+                await c.Response.OutputStream.WriteAsync(reply);
+                c.Response.Close();
+            }
+        });
         var dir = Directory.CreateTempSubdirectory("wb-fettle-").FullName;
         Directory.CreateDirectory(Path.Combine(dir, "board", "items"));
         File.WriteAllText(Path.Combine(dir, "board", "board.json"),
@@ -71,7 +91,7 @@ public sealed class LiveFettleRulesTests
         var asked = false;
         await using var s = AgentSession.Start(dir, "haiku",
             ["--append-system-prompt", Intro + FettleRules.ChangeRequests + " " + Decisions.Briefing + " " + Boards +
-                $"The project Demo has its board in {Path.Combine(dir, "board")} and its repo in {dir}."]);
+                $"The project Demo has its board in {Path.Combine(dir, "board")} and its repo in {dir}."], apiUrl: $"http://127.0.0.1:{number}/api/test");
         var done = new TaskCompletionSource<TurnFinished>();
         s.Event += e =>
         {
@@ -93,32 +113,42 @@ public sealed class LiveFettleRulesTests
         };
         s.Send("[Philip is looking at: project Demo, Board section, board Main]\n" + message);
         await done.Task.WaitAsync(TimeSpan.FromMinutes(3));
-        return (dir, writes, asked);
+        api.Stop();
+        lock (newCards) return (dir, writes, asked, [.. newCards]);
     }
 
     static bool SourceEdited(string dir, List<string> writes) =>
         writes.Any(w => !w.Contains("board", StringComparison.OrdinalIgnoreCase)) ||
         File.ReadAllText(Path.Combine(dir, "SendBack.cs")).Trim() != SourceText.Trim();
 
+    static void Cleanup(string dir)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            try { Directory.Delete(dir, true); return; } catch (IOException) { Thread.Sleep(500); }
+        }
+    }
+
     [Fact]
     public async Task A_described_change_becomes_a_card_and_no_code_edit()
     {
         if (Environment.GetEnvironmentVariable("DARG_LIVE") != "1") return;
-        var (dir, writes, _) = await Turn("pressing enter in the send back text box should send the ticket back with the note");
+        var (dir, writes, _, newCards) = await Turn("pressing enter in the send back text box should send the ticket back with the note");
         try
         {
             Assert.False(SourceEdited(dir, writes), "edited code: " + string.Join("; ", writes));
-            Assert.True(Directory.GetFiles(Path.Combine(dir, "board", "items")).Length >= 2, "no card was made: " + string.Join("; ", writes));
+            Assert.True(newCards.Count >= 1, "no new-card call was made: " + string.Join("; ", writes));
+            Assert.Single(Directory.GetFiles(Path.Combine(dir, "board", "items")));
         }
-        finally { Directory.Delete(dir, true); }
+        finally { Cleanup(dir); }
     }
 
     [Fact]
     public async Task Do_it_now_still_edits_code()
     {
         if (Environment.GetEnvironmentVariable("DARG_LIVE") != "1") return;
-        var (dir, writes, asked) = await Turn("pressing enter in the send back text box should send the ticket back with the note. Just fix it, do it now, in SendBack.cs.");
+        var (dir, writes, asked, _) = await Turn("pressing enter in the send back text box should send the ticket back with the note. Just fix it, do it now, in SendBack.cs.");
         try { Assert.True(SourceEdited(dir, writes), "no code edit (asked=" + asked + "): " + string.Join("; ", writes)); }
-        finally { Directory.Delete(dir, true); }
+        finally { Cleanup(dir); }
     }
 }
