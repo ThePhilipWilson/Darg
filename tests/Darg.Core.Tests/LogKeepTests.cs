@@ -1,10 +1,12 @@
 using Darg.Core;
+using Darg.Core.Platform.Adapters;
 
 namespace Darg.Core.Tests;
 
 public sealed class LogKeepTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "logkeep-" + Guid.NewGuid().ToString("N"));
+    static readonly DiskFileStore Disk = DiskFileStore.Instance;
     string Log => Path.Combine(_dir, "stalls.log");
     public LogKeepTests() => Directory.CreateDirectory(_dir);
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
@@ -20,10 +22,10 @@ public sealed class LogKeepTests : IDisposable
         {
             var l = Line(start.AddMinutes(i * 15));
             all.Add(l);
-            LogKeep.Append(Log, l, now: start.AddMinutes(i * 15), cap: 1000);
+            LogKeep.Append(Disk, Log, l, now: start.AddMinutes(i * 15), cap: 1000);
         }
-        Assert.True(LogKeep.Rolled(Log).Count > 10);
-        var read = LogKeep.All(Log).SelectMany(File.ReadAllLines).ToList();
+        Assert.True(LogKeep.Rolled(Disk, Log).Count > 10);
+        var read = LogKeep.All(Disk, Log).SelectMany(File.ReadAllLines).ToList();
         Assert.Equal(all.Select(l => l.TrimEnd()), read);
     }
 
@@ -52,10 +54,10 @@ public sealed class LogKeepTests : IDisposable
         File.WriteAllText(old, "old\n"); File.SetLastWriteTime(old, now.AddDays(-9));
         File.WriteAllText(young, "young\n"); File.SetLastWriteTime(young, now.AddDays(-5));
         File.WriteAllText(Log, new string('x', 2000));
-        LogKeep.Append(Log, "new\n", now, cap: 1000);
+        LogKeep.Append(Disk, Log, "new\n", now, cap: 1000);
         Assert.False(File.Exists(old));
         Assert.True(File.Exists(young));
-        Assert.Equal(3, LogKeep.All(Log).Count);
+        Assert.Equal(3, LogKeep.All(Disk, Log).Count);
     }
 
     [Fact]
@@ -64,17 +66,17 @@ public sealed class LogKeepTests : IDisposable
         var now = new DateTime(2026, 12, 10, 12, 0, 0);
         File.WriteAllText(Path.Combine(_dir, "stalls.old.log"), "legacy\n");
         File.SetLastWriteTime(Path.Combine(_dir, "stalls.old.log"), now.AddDays(-1));
-        Assert.Equal("stalls.old.log", Path.GetFileName(LogKeep.All(Log)[0]));
+        Assert.Equal("stalls.old.log", Path.GetFileName(LogKeep.All(Disk, Log)[0]));
         for (var i = 0; i < 4; i++)
         {
             var f = Path.Combine(_dir, $"stalls.2026120{i + 1}-000000.old.log");
             File.WriteAllText(f, new string('x', 600)); File.SetLastWriteTime(f, now.AddDays(-1));
         }
         File.WriteAllText(Log, new string('x', 2000));
-        LogKeep.Append(Log, "new\n", now, cap: 1000, totalCap: 2000);
-        var names = LogKeep.Rolled(Log).Select(Path.GetFileName).ToList();
+        LogKeep.Append(Disk, Log, "new\n", now, cap: 1000, totalCap: 2000);
+        var names = LogKeep.Rolled(Disk, Log).Select(Path.GetFileName).ToList();
         Assert.DoesNotContain("stalls.old.log", names);
         Assert.DoesNotContain("stalls.20261201-000000.old.log", names);
-        Assert.True(LogKeep.Rolled(Log).Sum(p => new FileInfo(p).Length) <= 2000);
+        Assert.True(LogKeep.Rolled(Disk, Log).Sum(p => new FileInfo(p).Length) <= 2000);
     }
 }

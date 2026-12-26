@@ -297,3 +297,7 @@ Trials: `baseline custom net-default-style net-recommended net-all meziantou ros
 The architecture-test and fake-helper probes are `tests/SeamTrial` (not in Darg.sln): `dotnet test tests/SeamTrial` runs all nine, about 20 s of test time after a build.
 - WOR-0546: AutoSync.cs (6 to 2, the UI dispatcher through IUiThread) and TokenBreakdownViewModel.cs (cleared; its clock argument was also never used, now it is) came off the baseline beside WOR-0545's four clock files. Baseline now 1,033 hits in 91 files. The rest continues on WOR-0550.
 - WOR-0546 (continued): MiddleScroll.cs takes an IUiThread (the middle-click handler post) and AgentsViewModel.Worktrees.cs asks the instance's IFileStore whether a repo folder exists; both came off the baseline. RS0030 now 1,023 hits in 85 files (with WOR-0545's own slices); the sections remain until it reaches 0.
+
+### RS0030 count log
+
+- WOR-0550: 1033 to 1018 hits (93 to 91 files). Log files (LogKeep, PerfLog, StallWatch, AgentTimings) write through `IFileStore` (new `AppendAllText`, contract-tested). Not zero yet; the final count is recorded when the baseline reaches it.

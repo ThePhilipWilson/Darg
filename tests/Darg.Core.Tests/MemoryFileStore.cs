@@ -47,6 +47,8 @@ public sealed class MemoryFileStore : IFileStore
         _written[k] = ++_tick;
     }
 
+    public void AppendAllText(string file, string text) => WriteAllText(file, (_files.GetValueOrDefault(Key(file)) ?? "") + text);
+
     public byte[] ReadAllBytes(string file) =>
         _bytes.TryGetValue(Key(file), out var b) ? b : System.Text.Encoding.UTF8.GetBytes(ReadAllText(file));
 

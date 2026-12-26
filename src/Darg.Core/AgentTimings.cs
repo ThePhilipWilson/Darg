@@ -13,6 +13,7 @@ public sealed class AgentTimings
     readonly Action<string>? _sink;
     readonly bool _toFile;
     readonly string? _logFile;
+    readonly IFileStore? _files;
 
     public string AgentId { get; }
 
@@ -30,7 +31,7 @@ public sealed class AgentTimings
 
     public string LastTurn { get; private set; } = "";
 
-    public AgentTimings(string agentId, Action<string>? sink = null, bool toFile = true, string? logFile = null) { AgentId = agentId; _sink = sink; _toFile = toFile; _logFile = logFile; }
+    public AgentTimings(string agentId, Action<string>? sink = null, bool toFile = true, string? logFile = null, IFileStore? files = null) { AgentId = agentId; _sink = sink; _toFile = toFile; _logFile = logFile; _files = files; }
 
     TimeSpan Now => _clock.Elapsed;
     static string S(TimeSpan t) => $"{t.TotalSeconds:0.00} s";
@@ -41,7 +42,7 @@ public sealed class AgentTimings
         var turn = _inTurn ? $" turn {_turn} +{S(at - _turnAt)}" : "";
         var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {AgentId} +{S(at)}{turn} · {what}";
         _sink?.Invoke(line);
-        if (_toFile && _logFile is { } file) Writer.Add(file, line);
+        if (_toFile && _logFile is { } file && _files is { } files) Writer.Add(files, file, line);
     }
 
     public void PickStarted() { lock (_lock) { _pickStart = Now; Mark("model pick start"); } }
@@ -212,15 +213,15 @@ public sealed class AgentTimings
 
     public static class Writer
     {
-        static readonly Channel<(string File, string Line)> Lines = Channel.CreateUnbounded<(string, string)>(new UnboundedChannelOptions { SingleReader = true });
+        static readonly Channel<(IFileStore Files, string File, string Line)> Lines = Channel.CreateUnbounded<(IFileStore, string, string)>(new UnboundedChannelOptions { SingleReader = true });
         static int _pending;
         static readonly Task Loop = Task.Run(Drain);
 
-        public static void Add(string file, string line)
+        public static void Add(IFileStore files, string file, string line)
         {
             _ = Loop;
             Interlocked.Increment(ref _pending);
-            Lines.Writer.TryWrite((file, line));
+            Lines.Writer.TryWrite((files, file, line));
         }
 
         public static async Task Flush(int ms = 3000)
@@ -231,12 +232,11 @@ public sealed class AgentTimings
 
         static async Task Drain()
         {
-            await foreach (var (file, line) in Lines.Reader.ReadAllAsync())
+            await foreach (var (files, file, line) in Lines.Reader.ReadAllAsync())
             {
                 try
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                    LogKeep.Append(file, line + Environment.NewLine);
+                    LogKeep.Append(files, file, line + Environment.NewLine);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 finally { Interlocked.Decrement(ref _pending); }

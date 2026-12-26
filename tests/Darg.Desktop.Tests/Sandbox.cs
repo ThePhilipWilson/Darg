@@ -56,6 +56,8 @@ public static class Sandbox
         TakeFolder();
         ClearInherited();
         var appHome = Directory.CreateDirectory(Path.Combine(RunFolder, "_app")).FullName;
+        StallWatch.Shared.Files = Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+        PerfLog.Shared.Files = Darg.Core.Platform.Adapters.DiskFileStore.Instance;
         StallWatch.Shared.LogFile = Path.Combine(appHome, "stalls.log");
         PerfLog.Shared.LogFile = Path.Combine(appHome, "perf.log");
 

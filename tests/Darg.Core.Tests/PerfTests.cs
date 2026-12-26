@@ -61,7 +61,7 @@ public sealed class PerfTests
         {
             long now = 0;
             var log = Path.Combine(dir, "stalls.log");
-            var watch = new StallWatch { Clock = new TickClock(() => now), LogFile = log, Sampler = () => "System.Threading.Monitor.Wait\nDarg.Core.Thing.Slow\n" };
+            var watch = new StallWatch { Clock = new TickClock(() => now), Files = Darg.Core.Platform.Adapters.DiskFileStore.Instance, LogFile = log, Sampler = () => "System.Threading.Monitor.Wait\nDarg.Core.Thing.Slow\n" };
             watch.Beat();
             now += 1500 * Tick;
             watch.Watch();
@@ -89,7 +89,7 @@ public sealed class PerfTests
                 new Reading(t0, TimeSpan.FromSeconds(10), 400L << 20, 100L << 20, 2, TimeSpan.FromMilliseconds(50), 20, 0),
                 new Reading(t0.AddSeconds(60), TimeSpan.FromSeconds(40), 500L << 20, 180L << 20, 5, TimeSpan.FromMilliseconds(170), 24, 3),
             ]);
-            var perf = new PerfLog(watch) { Read = () => readings.Dequeue(), LogFile = Path.Combine(dir, "perf.log") };
+            var perf = new PerfLog(watch) { Read = () => readings.Dequeue(), Files = Darg.Core.Platform.Adapters.DiskFileStore.Instance, LogFile = Path.Combine(dir, "perf.log") };
             Assert.Null(perf.Tick());
 
             using (watch.Section("Board.Reload")) { now += 40 * Tick; using (watch.Section("Agents.RefreshCards")) now += 30 * Tick; }

@@ -11,6 +11,8 @@ public sealed class StallWatch
     public TimeSpan Threshold { get; set; } = TimeSpan.FromMilliseconds(200);
     public TimeSpan Interval { get; init; } = TimeSpan.FromMilliseconds(50);
     public string? LogFile { get; set; }
+
+    public IFileStore? Files { get; set; }
     public TimeProvider Clock { get; init; } = TimeProvider.System;
     long Now() => Clock.GetTimestamp();
     public Func<TimeSpan> GcPauses { get; init; } = GC.GetTotalPauseDuration;
@@ -247,8 +249,8 @@ public sealed class StallWatch
             try
             {
                 if (next.Stall is { } done) text = done.Line() + Environment.NewLine + done.Detail();
-                if (LogFile is not { } file) continue;
-                LogKeep.Append(file, text);
+                if (LogFile is not { } file || Files is not { } files) continue;
+                LogKeep.Append(files, file, text);
             }
             catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"Stalls: {swallowed.Message}"); }
         }

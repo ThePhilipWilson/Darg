@@ -1447,7 +1447,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
         McpArgs = mcp;
         _takeSpare = spare;
-        _firstClock = new AgentTimings(Id, logFile: services.AgentsLog);
+        _firstClock = new AgentTimings(Id, logFile: services.AgentsLog, files: services.Files);
         Cwd = cwd;
         CardId = cardId;
         using (StallWatch.Shared.Section("Agent.Model"))
@@ -1864,7 +1864,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs());
             if (message is not null) NoteTokenSaver(runModel, runEffort);
             AgentSession session;
-            var clock = _firstClock ?? new AgentTimings(Id, logFile: Services.AgentsLog);
+            var clock = _firstClock ?? new AgentTimings(Id, logFile: Services.AgentsLog, files: Services.Files);
             _firstClock = null;
             var take = resume ? null : _takeSpare;
             _takeSpare = null;

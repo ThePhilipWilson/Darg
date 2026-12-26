@@ -25,6 +25,12 @@ public sealed class DiskFileStore : IFileStore
         File.WriteAllText(file, text, new UTF8Encoding(false));
     }
 
+    public void AppendAllText(string file, string text)
+    {
+        MakeFolderOf(file);
+        File.AppendAllText(file, text);
+    }
+
     public void WriteAllLines(string file, IEnumerable<string> lines)
     {
         MakeFolderOf(file);

@@ -41,6 +41,10 @@ public partial class App : Application, System.IDisposable
             catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             return true;
         });
+        Darg.Core.Platform.StallWatch.Shared.Files ??= _seams.Files;
+        Darg.Core.Platform.PerfLog.Shared.Files ??= _seams.Files;
+        Darg.Core.Platform.StallWatch.Shared.Files ??= _seams.Files;
+        Darg.Core.Platform.PerfLog.Shared.Files ??= _seams.Files;
         try { Darg.Core.Platform.StallWatch.Shared.LogFile ??= System.IO.Path.Combine(_seams.InstanceFolder, "stalls.log"); }
         catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
         if (int.TryParse(_seams.Environment.Variable("DARG_STALL_MS"), out var ms) && ms > 0)

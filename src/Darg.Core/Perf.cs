@@ -10,6 +10,8 @@ public sealed class PerfLog(StallWatch watch)
 
     public string? LogFile { get; set; }
 
+    public IFileStore? Files { get; set; }
+
     Reading? _last;
 
     public Func<Reading> Read { get; init; } = Reading.Now;
@@ -24,10 +26,10 @@ public sealed class PerfLog(StallWatch watch)
         _last = now;
         if (last is null) return null;
         var line = Line(last, now, tally, fresh);
-        if (LogFile is { } file)
+        if (LogFile is { } file && Files is { } files)
             try
             {
-                LogKeep.Append(file, line + Environment.NewLine);
+                LogKeep.Append(files, file, line + Environment.NewLine);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return line;

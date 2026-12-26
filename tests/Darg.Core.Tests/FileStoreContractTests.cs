@@ -41,6 +41,14 @@ public abstract class FileStoreContract : IDisposable
         Assert.Equal(["one", "two"], f.ReadAllLines(P("l.txt")));
     }
 
+    [Fact] public void Appended_text_makes_the_file_and_its_folder_then_adds_to_it()
+    {
+        var f = Make();
+        f.AppendAllText(P("n", "log.txt"), "a");
+        f.AppendAllText(P("n", "log.txt"), "b");
+        Assert.Equal("ab", f.ReadAllText(P("n", "log.txt")));
+    }
+
     [Fact] public void Files_lists_by_pattern_and_depth()
     {
         var f = Make();

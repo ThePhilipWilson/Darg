@@ -141,7 +141,7 @@ public sealed class StallTests
         try
         {
             long now = 0;
-            var watch = new StallWatch { Clock = new TickClock(() => now), LogFile = Path.Combine(dir, "stalls.log") };
+            var watch = new StallWatch { Clock = new TickClock(() => now), Files = Darg.Core.Platform.Adapters.DiskFileStore.Instance, LogFile = Path.Combine(dir, "stalls.log") };
             watch.Beat();
             now += Stopwatch.Frequency;
             watch.Beat();

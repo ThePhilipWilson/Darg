@@ -10,10 +10,10 @@ public sealed class SpareSession : IAsyncDisposable
     public string Key { get; }
     public string Id { get; }
 
-    SpareSession(string cwd, IReadOnlyList<string> args, string? apiUrl, string key, string id, IAgentLauncher? launcher, string? logFile)
+    SpareSession(string cwd, IReadOnlyList<string> args, string? apiUrl, string key, string id, IAgentLauncher? launcher, string? logFile, IFileStore? files)
     {
         Key = key; Id = id;
-        Session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id, logFile: logFile), launcher: launcher);
+        Session = AgentSession.Start(cwd, extraArgs: args, apiUrl: apiUrl, timings: new AgentTimings(id, logFile: logFile, files: files), launcher: launcher);
     }
 
     public static string KeyFor(string cwd, IReadOnlyList<string> args, string? apiUrl, IReadOnlyDictionary<string, string>? texts = null)
@@ -46,10 +46,10 @@ public sealed class SpareSession : IAsyncDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "(unreadable " + Guid.NewGuid() + ")"; }
     }
 
-    public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null, IAgentLauncher? launcher = null, string? logFile = null)
+    public static SpareSession Start(string cwd, IReadOnlyList<string> args, string? apiUrl, string? key = null, IAgentLauncher? launcher = null, string? logFile = null, IFileStore? files = null)
     {
         var id = "spare-" + Guid.NewGuid().ToString("N")[..6];
-        return new SpareSession(cwd, args, apiUrl, key ?? KeyFor(cwd, args, apiUrl), id, launcher, logFile);
+        return new SpareSession(cwd, args, apiUrl, key ?? KeyFor(cwd, args, apiUrl), id, launcher, logFile, files);
     }
 
     public bool Fits(string key) => Session.Running && Key == key;

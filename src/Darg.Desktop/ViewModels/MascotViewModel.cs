@@ -528,7 +528,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             var args = SpareArgs(project, home);
             var key = args is null ? null : SpareSession.KeyFor(home, args, api);
             if (args is null || key is null || _spare?.Fits(key) == true) return (key, null);
-            return (key, SpareSession.Start(home, args, api, key, Launcher, Services.AgentsLog));
+            return (key, SpareSession.Start(home, args, api, key, Launcher, Services.AgentsLog, Services.Files));
         }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
         {
             _spareStarting = false;

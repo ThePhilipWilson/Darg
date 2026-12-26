@@ -10,6 +10,7 @@ public interface IFileStore
     void WriteAllBytes(string file, byte[] bytes);
     DateTime LastWriteTime(string file);
     void WriteAllText(string file, string text);
+    void AppendAllText(string file, string text);
     void WriteAllLines(string file, IEnumerable<string> lines);
     void CreateDirectory(string folder);
     IReadOnlyList<string> Files(string folder, string pattern = "*", bool recursive = false);
