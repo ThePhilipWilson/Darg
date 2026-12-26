@@ -18,6 +18,7 @@ public sealed class MiddleScroll
     readonly ScrollViewer _sv;
     readonly IUiTimer _timer;
     readonly TimeProvider _clock;
+    readonly IUiThread _ui;
     long _frameAt;
     TopLevel? _top;
     Point _origin, _pointer;
@@ -29,11 +30,12 @@ public sealed class MiddleScroll
 
     public static MiddleScroll? Of(ScrollViewer sv) => All.TryGetValue(sv, out var m) ? m : null;
 
-    public static MiddleScroll On(ScrollViewer sv, IUiTimers? timers = null, TimeProvider? clock = null) =>
-        All.GetValue(sv, v => new MiddleScroll(v, timers ?? UiTimers.Real, clock ?? TimeProvider.System));
+    public static MiddleScroll On(ScrollViewer sv, IUiTimers? timers = null, TimeProvider? clock = null, IUiThread? ui = null) =>
+        All.GetValue(sv, v => new MiddleScroll(v, timers ?? UiTimers.Real, clock ?? TimeProvider.System, ui ?? UiThreads.Real));
 
-    MiddleScroll(ScrollViewer sv, IUiTimers timers, TimeProvider clock)
+    MiddleScroll(ScrollViewer sv, IUiTimers timers, TimeProvider clock, IUiThread ui)
     {
+        _ui = ui;
         _sv = sv;
         _clock = clock;
         _timer = timers.Create(TimeSpan.FromMilliseconds(15), Tick, render: true);
@@ -70,7 +72,7 @@ public sealed class MiddleScroll
         _top = top;
         _origin = _pointer = at;
         _pressed = true;
-        Dispatcher.UIThread.Post(() =>
+        _ui.Post(() =>
         {
             if (_top != top) return;
             top.AddHandler(InputElement.PointerPressedEvent, AnyPress, RoutingStrategies.Tunnel, handledEventsToo: true);

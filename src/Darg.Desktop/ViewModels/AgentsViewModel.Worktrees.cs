@@ -7,7 +7,7 @@ public partial class AgentsViewModel
     WorktreeTending? _worktrees;
 
     public WorktreeTending Worktrees => _worktrees ??= new WorktreeTending(
-        () => project.Repos.Where(Directory.Exists).ToList(), BusyCards, Services.Clock, Services.Timers);
+        () => project.Repos.Where(Services.Files.DirectoryExists).ToList(), BusyCards, Services.Clock, Services.Timers);
 
     IReadOnlySet<string> BusyCards() =>
         Agents.Where(a => a.CardId is not null && !a.Gone && (a.IsLiveOnCard || a.InBackground || a.State is not (AgentState.Saved or AgentState.Exited)))
