@@ -293,9 +293,15 @@ public partial class QueuesViewModel : ObservableObject
             foreach (var q in _queues)
                 if (QueueRun.Reopened(q, Card, AgentOf, _index, Detail)) { dirty = true; Row(q)?.Said(new QueueStep.Held(QueueRun.HeldText(q))); }
         }
+        foreach (var q in _queues.Where(q => QueueRun.AllDone(q, Card)).ToList())
+        {
+            _queues.Remove(q);
+            dirty = true;
+            Show();
+        }
         foreach (var q in _queues.ToList())
         {
-            var before = (q.Started.Count, q.Released.Count, q.Paused);
+            var before =(q.Started.Count, q.Released.Count, q.Paused);
             var step = QueueRun.Next(q, Card, AgentOf, _index, Detail);
             var began = new List<string>();
             while (step is QueueStep.Start first && q.Batch > 1 && began.Count < q.Batch)

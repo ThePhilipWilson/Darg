@@ -92,6 +92,18 @@ public sealed class CardQueueTests : IDisposable
     }
 
     [Fact]
+    public void A_queue_is_all_done_only_when_it_has_cards_and_each_is_Done_or_Completed()
+    {
+        var w = new World(C("A-1", "Done"), C("A-2", "In Progress"));
+        Func<string, BoardCard?> find = id => w.Cards.GetValueOrDefault(id);
+        Assert.False(QueueRun.AllDone(new CardQueue { Name = "q", Cards = ["A-1", "A-2"] }, find));
+        w.Move("A-2", "Done");
+        Assert.True(QueueRun.AllDone(new CardQueue { Name = "q", Cards = ["A-1", "A-2"] }, find));
+        Assert.False(QueueRun.AllDone(new CardQueue { Name = "q", Cards = ["A-1", "NOPE-1"] }, find));
+        Assert.False(QueueRun.AllDone(new CardQueue { Name = "q" }, find));
+    }
+
+    [Fact]
     public void MoveBefore_reorders_queued_cards_and_ignores_others()
     {
         var q = new CardQueue { Name = "q", Cards = ["A-1", "A-2", "A-3", "A-4"] };

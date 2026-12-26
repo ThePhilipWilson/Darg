@@ -545,8 +545,7 @@ public class QueueTests
         var done = app.Board.Columns.Last().Name;
         await app.Until(() => app.Read(first.Id).Status == done, "the first card to go to done", 60);
         await app.Until(() => app.Read(second.Id).Status == done, "the second card to go to done", 60);
-        await app.Until(() => lane.Doing.StartsWith("Finished", StringComparison.Ordinal), "the queue to finish", 30);
-        Assert.False(q.Paused);
+        await app.Until(() => app.Project.Queues!.Queues.All(r => r.Queue != q), "the finished queue to delete itself", 30);
         app.Shot("finished");
         Assert.Equal("", app.Crashes());
     }

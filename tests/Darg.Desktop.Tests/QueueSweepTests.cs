@@ -156,7 +156,7 @@ public class QueueSweepTests
         await app.Until(() => BoardStore.Load(DiskFileStore.Instance, app.BoardFolder).Lists[done.Id].Any(c => c.Id == raced.Id), "board.json to list the card in done", 10);
         await app.Until(() => File.ReadAllText(file).Contains($"- **Done:** {DateTime.Now:yyyy-MM-dd}"), "the card's Done date", 10);
         await app.Until(() => claude.Prompts().Any(p => p.Contains("FAKE_VERDICT PASS after")), "the next card to start", 30);
-        Assert.False(Queue(app, "R").Paused);
+        Assert.DoesNotContain(app.Project.Queues!.Queues, r => r.Queue.Name == "R" && r.Queue.Paused);
         Assert.Equal("", app.Crashes());
     }
 
@@ -232,8 +232,7 @@ public class QueueSweepTests
         await app.Until(() => app.Read(card.Id).Status == done, "the card to go to done once the QA passes", 60);
         Assert.True(run.Ended);
         Assert.Contains("PASS", run.Status);
-        await app.Until(() => Lane(app, "Bg").Doing.StartsWith("Finished", StringComparison.Ordinal), "the queue to finish", 30);
-        Assert.False(Queue(app, "Bg").Paused);
+        await app.Until(() => app.Project.Queues!.Queues.All(r => r.Queue.Name != "Bg"), "the finished queue to delete itself", 30);
         Assert.Equal("", app.Crashes());
     }
 }

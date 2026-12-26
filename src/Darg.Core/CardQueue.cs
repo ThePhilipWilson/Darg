@@ -152,6 +152,9 @@ public static class QueueRun
         return null;
     }
 
+    public static bool AllDone(CardQueue q, Func<string, BoardCard?> find) =>
+        q.Cards.Count > 0 && q.Cards.All(id => find(id) is { Done: true });
+
     public static void Started(CardQueue q, string id) { if (!q.IsStarted(id)) q.Started.Add(id); }
 
     public static void Pause(CardQueue q, string why, string? on = null) { q.Paused = true; q.Why = why; q.PausedOn = on; q.CutShort = false; }
