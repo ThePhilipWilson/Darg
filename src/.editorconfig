@@ -202,10 +202,6 @@ dotnet_diagnostic.RS0030.severity = none
 # count RS0030: 9
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Desktop/ViewModels/AutoSync.cs]
-# count RS0030: 2
-dotnet_diagnostic.RS0030.severity = none
-
 [Darg.Desktop/ViewModels/BoardViewModel.Archive.cs]
 # count RS0030: 5
 dotnet_diagnostic.RS0030.severity = none

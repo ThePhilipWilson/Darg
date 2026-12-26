@@ -6,7 +6,7 @@ namespace Darg.Desktop.ViewModels;
 
 public partial class MainViewModel
 {
-    public AutoSync Sync { get; } = new();
+    public AutoSync Sync { get; private set; } = null!;
 
     readonly Dictionary<string, ProjectViewModel> _synced = new(StringComparer.OrdinalIgnoreCase);
 

@@ -13,18 +13,18 @@ public sealed class AutoSync : IDisposable
         public TimeSpan CardWait { get; init; } = TimeSpan.FromSeconds(3);
         public TimeSpan CloseWait { get; init; } = TimeSpan.FromSeconds(10);
 
-        public static Timings FromEnvironment() => new(
-            Read("DARG_SYNC_SECONDS", 1000) ?? Default.Every,
-            Read("DARG_SYNC_GAP_MS", 1) ?? Default.Gap,
-            Read("DARG_SYNC_QUIET_MS", 1) ?? Default.Quiet,
+        public static Timings FromEnvironment(IEnvironment env) => new(
+            Read(env, "DARG_SYNC_SECONDS", 1000) ?? Default.Every,
+            Read(env, "DARG_SYNC_GAP_MS", 1) ?? Default.Gap,
+            Read(env, "DARG_SYNC_QUIET_MS", 1) ?? Default.Quiet,
             Default.Stagger)
         {
-            CardWait = Read("DARG_SYNC_CARD_MS", 1) ?? Default.CardWait,
-            CloseWait = Read("DARG_SYNC_CLOSE_MS", 1) ?? Default.CloseWait,
+            CardWait = Read(env, "DARG_SYNC_CARD_MS", 1) ?? Default.CardWait,
+            CloseWait = Read(env, "DARG_SYNC_CLOSE_MS", 1) ?? Default.CloseWait,
         };
 
-        static TimeSpan? Read(string name, double msPer) =>
-            double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0
+        static TimeSpan? Read(IEnvironment env, string name, double msPer) =>
+            double.TryParse(env.Variable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0
                 ? TimeSpan.FromMilliseconds(v * msPer) : null;
     }
 
@@ -98,12 +98,14 @@ public sealed class AutoSync : IDisposable
 
     readonly IFileWatch _files;
     readonly IUiThread _ui;
+    readonly IFileStore _store;
 
-    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null, IUiThread? ui = null)
+    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null, IUiThread? ui = null, IFileStore? store = null)
     {
         _ui = ui ?? UiThreads.Real;
+        _store = store ?? Darg.Core.Platform.Adapters.DiskFileStore.Instance;
         _files = files ?? DiskFileWatch.Instance;
-        Times = times ?? Timings.FromEnvironment();
+        Times = times ?? Timings.Default;
         _clock = clock ?? TimeProvider.System;
         _timers = timers ?? UiTimers.Real;
         _timer = _timers.Create(Times.Every, () => { foreach (var t in _targets.Values.ToList()) Run(t, Trigger.Timer); });
@@ -301,7 +303,7 @@ public sealed class AutoSync : IDisposable
 
     void Watch(Target t)
     {
-        if (t.Watcher is not null || !Directory.Exists(t.Folder) || !DiskProjectData.IsSynced(t.Folder)) return;
+        if (t.Watcher is not null || !_store.DirectoryExists(t.Folder) || !DiskProjectData.IsSynced(t.Folder)) return;
         try
         {
             var w = _files.Watch(t.Folder, subfolders: true);
