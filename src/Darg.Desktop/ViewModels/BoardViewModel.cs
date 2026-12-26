@@ -140,14 +140,15 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (value.CardId is { } id) SeeCard(id);
     }
 
-    public void CreateBoard(string name, IEnumerable<string> columns)
+    public string CreateBoard(string name, IEnumerable<string>? columns, string? prefix = null)
     {
-        var folder = BoardStore.CreateBoard(FileStore, _project.Boards!, name, columns);
+        var folder = BoardStore.CreateBoard(FileStore, _project.Boards!, name, columns, prefix);
         if (_watchBoards is null) WatchBoards();
         RefreshBoards();
         SelectedBoard = Path.GetFileName(folder);
         _notice = $"Made the board {SelectedBoard}. Right-click a card on another board to move it here.";
         Apply();
+        return folder;
     }
 
     public void SortIntoBoards(string? hint)
@@ -197,11 +198,11 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             "first option, marked (Recommended); add one or two real alternatives (fewer boards, or a different cut) and a " +
             "\"Leave the boards as they are\" option.",
             "4. Then make the boards and move the cards, exactly as Darg does:",
-            "   - A board is a folder with board.json and an items folder. Copy the columns of the board the cards come from " +
-            "(same names, ids c1, c2 and on), the same prefix, \"version\": 1, nextId one past the highest number used on any board " +
-            "with that prefix, and order {\"backlog\": []}. A board's name is its folder's name: none of / \\ : * ? \" < > |.",
+            "   - Make a board with the Darg API's new-board command (POST to $DARG_API/new-board with {project, name, columns?, prefix?}), never by writing its folder " +
+            "or board.json yourself. Give the columns of the board the cards come from (same names, in order; Backlog and Completed are always there, leave them out) " +
+            "and its prefix. A board's name is its folder's name: none of / \\ : * ? \" < > |.",
             "   - Moving a card: move its file from <old board>/items to <new board>/items unchanged (it keeps its ID and file name), " +
-            "remove its ID from every list in the old board.json's order, and add it to the new board.json's order under the list " +
+            "remove its ID from every list in the old board's order, and add it to the new board's order under the list " +
             "it belongs in: the column whose name matches its Status, else backlog (then set its Status line to Backlog).",
             "   - Don't renumber, rename or delete any card. If a board ends up empty, leave it and say so; I'll decide.",
             "5. When you stop, list the boards and what moved where. Darg shows the changes as you make them. " +

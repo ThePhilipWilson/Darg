@@ -57,7 +57,10 @@ public partial class MainViewModel
                      "{project, card, reason, until?}. It goes back to the backlog with the reason on its tile and panel, and Work on, Work All and queues leave it alone until cleared. " +
                      "until says when the wait ends: a date (2026-12-06) or installed <commit> + n days (the installed copy of Darg holding that commit) is cleared by Darg itself " +
                      "when it comes; anything else in words stays until unblock.", BlockApi);
-        Add("unblock", "clear a card's Blocked reason (WOR-0248): {project, card}. It stays in the backlog, ready to pick up.", UnblockApi);
+        Add("new-board", "make a board in a project, as the Make board button does (WOR-0551): {project, name, columns?, prefix?}. columns is a list (or names separated by commas), " +
+                         "else the default columns; Backlog and Completed are always there, so leave them out. prefix is the card id prefix (letters and digits), else the other boards'. " +
+                         "Use this rather than writing a board.json.", NewBoardApi);
+        Add("unblock","clear a card's Blocked reason (WOR-0248): {project, card}. It stays in the backlog, ready to pick up.", UnblockApi);
         Add("decide", "answer the decision a card in For Human Attention waits on, as picking an option on its panel does: {project, card, answer, notes?}. " +
                       "answer is an option's label (its action runs: done, send back or stay) or Philip's own words (they go to the agent that asked, or a new one). " +
                       "A card with no decision answers Approve or Send back. Only with Philip's answer.", Decide);
@@ -496,6 +499,25 @@ public partial class MainViewModel
         if (p.Board.BlockById(id, a.Need("reason"), a.Get("until")) is { } error) throw new ApiError(error);
         return Json(new JsonObject { ["id"] = id, ["blocked"] = true, ["reason"] = CardWait.OneLine(a.Need("reason")), ["until"] = a.Get("until") is { } u ? CardWait.OneLine(u) : null,
             ["said"] = $"Blocked {id} and moved it to the backlog." });
+    }
+
+    string NewBoardApi(ApiArgs a)
+    {
+        var p = FindProject(a);
+        if (p.Board is null || p.Config.Boards is null) throw new ApiError($"{p.Name} has no boards folder.");
+        var columns = a.List("columns");
+        string folder;
+        try { folder = p.Board.CreateBoard(a.Need("name"), columns.Count == 0 ? null : columns, a.Get("prefix")); }
+        catch (ArgumentException e) { throw new ApiError(e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't make the board: {e.Message}"); }
+        var json = JsonNode.Parse(Files.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
+        return Json(new JsonObject
+        {
+            ["board"] = Path.GetFileName(folder),
+            ["prefix"] = (string?)json["prefix"],
+            ["columns"] = new JsonArray(((json["columns"] as JsonArray) ?? []).Select(c => (JsonNode?)JsonValue.Create((string?)c?["name"])).ToArray()),
+            ["said"] = $"Made the board {Path.GetFileName(folder)}.",
+        });
     }
 
     string UnblockApi(ApiArgs a)
