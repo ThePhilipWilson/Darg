@@ -21,7 +21,7 @@ public sealed class SettingsSyncTests : SyncTestBase
         Assert.Equal(before, Pc.Git("rev-parse", "HEAD").Trim());
         Assert.False(r.Pushed);
 
-        var ok = Pc.Round(q => q with { Describe = changes => SettingsSync.Message(Pc.Darg, changes) });
+        var ok = Pc.Round(q => q with { Describe = changes => SettingsSync.Message(Pc.Darg, changes, DiskFileStore.Instance) });
         Assert.Equal(SyncKind.Synced, ok.State.Kind);
         Assert.Equal("Darg settings: 1 flow", ok.Committed);
     }
@@ -67,24 +67,24 @@ public sealed class SettingsSyncTests : SyncTestBase
         Pc.Write("settings.json", """{ "theme": "dark", "optimiseTokens": false, "idleCloseMinutes": 10 }""");
         Pc.Round();
         Pc.Write("settings.json", """{ "theme": "girlypop", "optimiseTokens": false, "idleCloseMinutes": 10 }""");
-        Assert.Equal("Darg settings: theme", SettingsSync.Message(f, [('M', "settings.json")]));
+        Assert.Equal("Darg settings: theme", SettingsSync.Message(f, [('M', "settings.json")], DiskFileStore.Instance));
         Pc.Round();
 
         Pc.Write("settings.json", """{ "theme": "girlypop", "optimiseTokens": true, "idleCloseMinutes": 0, "newThing": 1 }""");
         Assert.Equal("Darg settings: Optimise tokens, idle close, other settings",
-            SettingsSync.Message(f, [('M', "settings.json")]));
+            SettingsSync.Message(f, [('M', "settings.json")], DiskFileStore.Instance));
 
         var message = SettingsSync.Message(f,
         [
             ('A', "flows/alpha-art.md"), ('M', "flows/beta sweep.md"), ('A', "flows/.starters"), ('M', "profiles.md"), ('M', "ntfy.json"),
             ('M', "projects.json"), ('M', "last-open.json"), ('A', "chats/abc/chat.json"), ('A', "chats/abc/previews/p.png"),
             ('M', "sync/conflicts.json"), ('A', "profiles.mine.md"), ('A', "gamma.txt"),
-        ]);
+        ], DiskFileStore.Instance);
         Assert.Equal("Darg settings: model profiles, 2 flows, phone notifications, project list, last open, 1 chat, conflict record, 1 conflict copy, 1 file", message);
         foreach (var word in new[] { "alpha", "beta", "gamma", "abc" }) Assert.DoesNotContain(word, message, StringComparison.OrdinalIgnoreCase);
         Assert.Null(SyncRound.Refuses(message));
-        Assert.Equal("Darg settings: flow starters", SettingsSync.Message(f, [('M', "flows/.starters")]));
-        Assert.Equal("Darg settings: theme, Optimise tokens, idle close, other settings", SettingsSync.Message(f, [('A', "settings.json")]));
-        Assert.Equal("Darg settings: settings file", SettingsSync.Message(f, [('D', "settings.json")]));
+        Assert.Equal("Darg settings: flow starters", SettingsSync.Message(f, [('M', "flows/.starters")], DiskFileStore.Instance));
+        Assert.Equal("Darg settings: theme, Optimise tokens, idle close, other settings", SettingsSync.Message(f, [('A', "settings.json")], DiskFileStore.Instance));
+        Assert.Equal("Darg settings: settings file", SettingsSync.Message(f, [('D', "settings.json")], DiskFileStore.Instance));
     }
 }

@@ -78,7 +78,12 @@ public partial class BoardViewModel
         var board = BoardStore.Load(FileStore, folder);
         bool missed;
         lock (_stamps) { if (_stamps.Read(FileStore, folder, board).Count > 0) board = BoardStore.Load(FileStore, folder); missed = _stamps.Missed; }
-        if (missed) Ui.Post(() => DispatcherTimer.RunOnce(() => { if (!Root._disposed) Root.ReloadLater(); }, StampRetry));
+        if (missed) Ui.Post(() =>
+        {
+            IUiTimer? retry = null;
+            retry = Services.Timers.Create(StampRetry, () => { retry!.Stop(); if (!Root._disposed) Root.ReloadLater(); });
+            retry.Start();
+        });
         return board;
     }
 

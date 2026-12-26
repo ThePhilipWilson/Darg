@@ -11,7 +11,7 @@ public static class SettingsSync
 
     public static readonly TimeSpan StartWait = TimeSpan.FromSeconds(3);
 
-    public static SyncRequest? Request(string instanceFolder, IHubCli hub, MachineMark machine)
+    public static SyncRequest? Request(string instanceFolder, IHubCli hub, MachineMark machine, IFileStore store)
     {
         var folder = SyncedFolder.Path(instanceFolder);
         if (SettingsRepo.Read(instanceFolder) is not { } c || !DiskProjectData.IsSynced(folder)) return null;
@@ -22,13 +22,13 @@ public static class SettingsSync
             CardTravel.Git(folder, "config", "user.name", "Darg");
             CardTravel.Git(folder, "config", "user.email", "darg@localhost");
         }
-        return new SyncRequest(folder, machine, hub, branch, "origin", c.Account) { Describe = changes => Message(folder, changes) };
+        return new SyncRequest(folder, machine, hub, branch, "origin", c.Account) { Describe = changes => Message(folder, changes, store) };
     }
 
-    public static SyncResult Round(string instanceFolder, IHubCli hub, MachineMark machine) =>
-        Request(instanceFolder, hub, machine) is { } r ? SyncRound.Run(r) : new SyncResult(SyncState.Off("the settings repo isn't connected"), null, [], [], false);
+    public static SyncResult Round(string instanceFolder, IHubCli hub, MachineMark machine, IFileStore store) =>
+        Request(instanceFolder, hub, machine, store) is { } r ? SyncRound.Run(r) : new SyncResult(SyncState.Off("the settings repo isn't connected"), null, [], [], false);
 
-    public static string Message(string folder, IEnumerable<(char Status, string Path)> changes)
+    public static string Message(string folder, IEnumerable<(char Status, string Path)> changes, IFileStore store)
     {
         var settings = new List<string>();
         bool profiles = false, starters = false, ntfy = false, projects = false, lastOpen = false, record = false;
@@ -44,7 +44,7 @@ public static class SettingsSync
             switch (seg[0].ToLowerInvariant())
             {
                 case "settings.json" when seg.Length == 1:
-                    foreach (var s in SettingsChanged(folder, status)) if (!settings.Contains(s)) settings.Add(s);
+                    foreach (var s in SettingsChanged(folder, status, store)) if (!settings.Contains(s)) settings.Add(s);
                     break;
                 case "profiles.md" when seg.Length == 1: profiles = true; break;
                 case "ntfy.json" when seg.Length == 1: ntfy = true; break;
@@ -72,13 +72,13 @@ public static class SettingsSync
         return "Darg settings: " + (parts.Count == 0 ? "nothing changed" : string.Join(", ", parts));
     }
 
-    static IEnumerable<string> SettingsChanged(string folder, char status)
+    static IEnumerable<string> SettingsChanged(string folder, char status, IFileStore store)
     {
         if (status == 'D') return ["settings file"];
         var shown = status == 'A' ? (Code: 0, Output: "{}") : CardTravel.Git(folder, "show", "HEAD:settings.json");
         var before = shown.Code == 0 ? Read(shown.Output) : null;
         JsonObject? after;
-        try { after = Read(File.ReadAllText(Path.Combine(folder, "settings.json"))); }
+        try { after = Read(store.ReadAllText(Path.Combine(folder, "settings.json"))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { after = null; }
         if (before is null || after is null) return ["settings file"];
         var changed = before.Select(p => p.Key).Union(after.Select(p => p.Key))
