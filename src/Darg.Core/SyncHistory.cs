@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Darg.Core.Platform;
 
 namespace Darg.Core.Sync;
 
@@ -92,15 +93,15 @@ public static class SyncHistory
         return message["Darg: ".Length..].Replace(" changed", "", StringComparison.Ordinal);
     }
 
-    public static List<SyncHistoryEntry> Read(string projectId, string instanceFolder)
+    public static List<SyncHistoryEntry> Read(IFileStore files, string projectId, string instanceFolder)
     {
         var file = FileFor(projectId, instanceFolder);
         lock (Gate)
         {
             try
             {
-                if (!File.Exists(file)) return [];
-                return JsonNode.Parse(File.ReadAllText(file))?["rounds"] is JsonArray a
+                if (!files.Exists(file)) return [];
+                return JsonNode.Parse(files.ReadAllText(file))?["rounds"] is JsonArray a
                     ? a.Select(SyncHistoryEntry.From).OfType<SyncHistoryEntry>().OrderByDescending(e => e.When).ToList()
                     : [];
             }
@@ -108,23 +109,22 @@ public static class SyncHistory
         }
     }
 
-    public static List<SyncHistoryEntry> Add(string projectId, SyncHistoryEntry entry, string instanceFolder)
+    public static List<SyncHistoryEntry> Add(IFileStore files, string projectId, SyncHistoryEntry entry, string instanceFolder)
     {
         var file = FileFor(projectId, instanceFolder);
         lock (Gate)
         {
-            var list = Read(projectId, instanceFolder);
+            var list = Read(files, projectId, instanceFolder);
             if (list.Count > 0 && list[0].Folds(entry))
                 list[0] = entry with { Times = list[0].Times + 1, Since = list[0].Since ?? list[0].When };
             else list.Insert(0, entry);
             list = list.OrderByDescending(e => e.When).Take(Keep).ToList();
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 var json = new JsonObject { ["rounds"] = new JsonArray(list.Select(e => (JsonNode)e.ToJson()).ToArray()) }.ToJsonString(Indented);
                 var tmp = file + ".tmp";
-                File.WriteAllText(tmp, json, new UTF8Encoding(false));
-                File.Move(tmp, file, overwrite: true);
+                files.WriteAllText(tmp, json);
+                files.Move(tmp, file, overwrite: true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return list;

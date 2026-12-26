@@ -10,9 +10,9 @@ public partial class ProjectViewModel
         if (Design is null) throw new InvalidOperationException($"{Name} has no docs folder for its plans to go in.");
         idea = idea.Trim();
         if (idea.Length == 0) throw new InvalidOperationException("Say in a line what the plan is for.");
-        Directory.CreateDirectory(Design.Folder);
+        Files.CreateDirectory(Design.Folder);
         var file = Planner.FileFor(Design.Folder, idea, Files, Agents.PlanFiles);
-        var plans = Directory.EnumerateFiles(Design.Folder, "*.md").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        var plans = Files.Files(Design.Folder, "*.md").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
         var prompt = Planner.Prompt(Name, idea, kind, file, Config.Docs, Config.Boards, plans, PlanCommits(), parent);
         var agent = Agents.StartPlanner(prompt, file, $"Plan: {ChatTitle.Guess(idea)}", idea, PlanDirs());
         if (show) Design.Drafting(agent, file);

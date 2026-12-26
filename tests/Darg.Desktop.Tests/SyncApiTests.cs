@@ -67,7 +67,7 @@ public class SyncApiTests
         var mineFile = Assert.Single(row["mineFiles"]!.AsArray())!.ToString();
         Assert.Equal("the PC's version", s.Machines.Pc.Read(mineFile));
         Assert.Contains(s.CardFile, (string?)sync["text"]);
-        await app.Until(() => SyncHistory.Read("proj", instanceFolder: app.Home) is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs", DargApp.GitWorkSeconds);
+        await app.Until(() => SyncHistory.Read(app.Main.Files, "proj", instanceFolder: app.Home) is [{ Met: 1 }, ..], "the round that met the conflict in the last syncs", DargApp.GitWorkSeconds);
         sync = Sync(await app.Api("sync", new { project = "proj" }));
         var newest = sync["last"]!.AsArray()[0]!;
         Assert.Equal("conflict", (string?)newest["kind"]);
@@ -108,7 +108,7 @@ public class SyncApiTests
         Assert.Contains("synced", line);
         Assert.Contains("pushed", line);
         Assert.Equal(card, s.Machines.OnRemote(s.CardFile)?.Replace("\r", ""));
-        await app.Until(() => SyncHistory.Read("proj", instanceFolder: app.Home) is [{ Pushed: true }, ..], "the pushed round in the last syncs", DargApp.GitWorkSeconds);
+        await app.Until(() => SyncHistory.Read(app.Main.Files, "proj", instanceFolder: app.Home) is [{ Pushed: true }, ..], "the pushed round in the last syncs", DargApp.GitWorkSeconds);
         var sync = Sync(await app.Api("sync", new { project = "proj" }));
         Assert.Equal("synced", (string?)sync["state"]!["kind"]);
         Assert.True((bool)sync["last"]![0]!["pushed"]!);

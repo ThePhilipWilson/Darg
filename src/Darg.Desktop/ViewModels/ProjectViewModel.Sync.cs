@@ -38,7 +38,7 @@ public partial class ProjectViewModel
         if (result.State.Kind == SyncKind.Off) return;
         var id = Config.Id;
         var entry = SyncHistory.Of(result);
-        Task.Run(() => SyncHistory.Add(id, entry, instanceFolder: Services.InstanceFolder)).ContinueWith(_ => Ui.Post(() =>
+        Task.Run(() => SyncHistory.Add(Files, id, entry, instanceFolder: Services.InstanceFolder)).ContinueWith(_ => Ui.Post(() =>
         {
             if (OnSync) SyncPanel.Reload();
         }), TaskScheduler.Default);

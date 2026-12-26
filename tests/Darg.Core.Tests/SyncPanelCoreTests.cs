@@ -138,20 +138,20 @@ public class SyncPanelCoreTests : IDisposable
     public void The_last_50_are_kept_newest_first_and_rounds_that_moved_nothing_fold()
     {
         for (var i = 0; i < 60; i++)
-            SyncHistory.Add("proj", SyncHistory.Of(Round(SyncKind.Synced, $"Darg: {i + 1} cards changed", pushed: true)) with { When = DateTimeOffset.Now.AddMinutes(i) }, _dir);
-        var list = SyncHistory.Read("proj", _dir);
+            SyncHistory.Add(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "proj", SyncHistory.Of(Round(SyncKind.Synced, $"Darg: {i + 1} cards changed", pushed: true)) with { When = DateTimeOffset.Now.AddMinutes(i) }, _dir);
+        var list = SyncHistory.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "proj", _dir);
         Assert.Equal(SyncHistory.Keep, list.Count);
         Assert.Equal("out: 60 cards changed", list[0].Line);
         Assert.True(File.Exists(SyncHistory.FileFor("proj", _dir)));
 
-        for (var i = 0; i < 3; i++) SyncHistory.Add("proj", SyncHistory.Of(Round(SyncKind.Synced)) with { When = DateTimeOffset.Now.AddMinutes(61 + i) }, _dir);
-        list = SyncHistory.Read("proj", _dir);
+        for (var i = 0; i < 3; i++) SyncHistory.Add(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "proj", SyncHistory.Of(Round(SyncKind.Synced)) with { When = DateTimeOffset.Now.AddMinutes(61 + i) }, _dir);
+        list = SyncHistory.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "proj", _dir);
         Assert.Equal(3, list[0].Times);
         Assert.StartsWith("nothing to sync · 3 rounds alike since ", list[0].Line);
-        SyncHistory.Add("proj", SyncHistory.Of(Round(SyncKind.Offline, reason: "down")) with { When = DateTimeOffset.Now.AddMinutes(70) }, _dir);
-        list = SyncHistory.Read("proj", _dir);
+        SyncHistory.Add(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "proj", SyncHistory.Of(Round(SyncKind.Offline, reason: "down")) with { When = DateTimeOffset.Now.AddMinutes(70) }, _dir);
+        list = SyncHistory.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "proj", _dir);
         Assert.Equal(1, list[0].Times);
         Assert.Equal(3, list[1].Times);
-        Assert.Empty(SyncHistory.Read("other", _dir));
+        Assert.Empty(SyncHistory.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, "other", _dir));
     }
 }

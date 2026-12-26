@@ -67,7 +67,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
         var id = project.Config.Id;
         var here = project.Services.Machine;
         var files = project.Files;
-        Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(files, folder, c, here)).ToList(), History: SyncHistory.Read(id, project.Services.InstanceFolder)))
+        Task.Run(() => (Conflicts: SyncConflicts.List(folder).Select(c => SyncConflictRow.Read(files, folder, c, here)).ToList(), History: SyncHistory.Read(files, id, project.Services.InstanceFolder)))
             .ContinueWith(t => project.Ui.Post(() =>
             {
                 if (at != _reading) return;

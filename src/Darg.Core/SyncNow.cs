@@ -7,19 +7,19 @@ public sealed record SyncNowPlan(string? Repo, bool Ready, bool FirstSync, strin
 
 public static class SyncNow
 {
-    public static SyncNowPlan Plan(string instanceFolder, IHubCli hub, ProjectConfig p)
+    public static SyncNowPlan Plan(IFileStore files, string instanceFolder, IHubCli hub, ProjectConfig p)
     {
         if (ProjectData.RepoOf(p.Id, instanceFolder) is not { } repo)
             return new(null, false, false, $"{p.Name} has no git repo on this machine, so its .darg has no branch to sync.");
         if (DargBranch.IsAttached(repo)) return new(repo, true, false, "");
         if (DargBranch.TrackedBy(repo) is { } tracked) return new(repo, false, false, tracked);
-        return new(repo, false, true, Confirm(instanceFolder, hub, p, repo));
+        return new(repo, false, true, Confirm(files, instanceFolder, hub, p, repo));
     }
 
-    static string Confirm(string instanceFolder, IHubCli hub, ProjectConfig p, string repo)
+    static string Confirm(IFileStore fileStore, string instanceFolder, IHubCli hub, ProjectConfig p, string repo)
     {
         var folder = Path.Combine(repo, ProjectData.FolderName);
-        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count() : 0;
+        var files = fileStore.Files(folder, "*", recursive: true).Count;
         var lines = new List<string>
         {
             $"First sync for {p.Name}: it puts .darg ({Count(files, "file")}) on its own {DargBranch.Branch} branch in {Path.GetFileName(repo)}.",

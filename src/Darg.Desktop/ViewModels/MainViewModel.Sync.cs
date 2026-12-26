@@ -59,7 +59,7 @@ public partial class MainViewModel
             var instance = InstanceConfig.Folder(env: Services.Environment);
             var folder = ProjectData.Root(config.Id, instance);
             var onBranch = DiskProjectData.IsSynced(folder);
-            var last = SyncHistory.Read(config.Id, instance);
+            var last = SyncHistory.Read(Files, config.Id, instance);
             var state = seen ?? (last.FirstOrDefault() is { } e ? new SyncState(e.Kind, e.When, 0, e.Met, e.Reason) : null);
             if (!config.Syncs) state = SyncState.Off("sync is switched off for this project in Setup");
             else if (!onBranch) state = SyncState.Off($"{config.Name}'s .darg isn't on its darg branch yet; its first sync (sync-now with confirm: true, only when Philip asks) puts it there");
@@ -219,7 +219,7 @@ public partial class MainViewModel
             var instance = InstanceConfig.Folder(env: Services.Environment);
             var config = p.Config;
             var machine = Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder);
-            var plan = await Task.Run(() => SyncNowCore.Plan(instance, Services.Hub, config));
+            var plan = await Task.Run(() => SyncNowCore.Plan(Files, instance, Services.Hub, config));
             if (plan.Ready)
             {
                 p.SyncRunning = true;
