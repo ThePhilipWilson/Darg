@@ -69,7 +69,7 @@ public class DecisionReportTests
             Assert.Null(DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now.AddSeconds(30), TimeSpan.FromMinutes(2)));
             Assert.Single(ReportStore.List(reports, DiskFileStore.Instance));
 
-            DecisionReport.Settle(file!, DecisionReport.SentBack, "Wrong colour");
+            DecisionReport.Settle(Darg.Core.Platform.Adapters.DiskFileStore.Instance, file!, DecisionReport.SentBack, "Wrong colour");
             var r = ReportStore.List(reports, DiskFileStore.Instance).Single();
             Assert.Equal("sent back", r.Decision);
             Assert.Contains("- [x] Send back", r.Body);
@@ -157,7 +157,7 @@ public class DecisionReportTests
 
             var qa = DecisionReport.Write(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C, card, "", now.AddHours(1), TimeSpan.FromMinutes(2))!;
             DecisionReport.Archive(Darg.Core.Platform.Adapters.DiskFileStore.Instance, reports, C.Id);
-            DecisionReport.Settle(qa, DecisionReport.Approved, "ok");
+            DecisionReport.Settle(Darg.Core.Platform.Adapters.DiskFileStore.Instance, qa, DecisionReport.Approved, "ok");
             Assert.Contains("Notes: ok", File.ReadAllText(Path.Combine(reports, "archive", Path.GetFileName(qa))));
         }
         finally { Directory.Delete(dir, true); }

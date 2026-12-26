@@ -128,12 +128,12 @@ public static partial class DecisionReport
         var existing = ReportStore.List(folder, files).Where(r => r.Card == card.Id).ToList();
         if (Recent(existing, card.Id, within, now) is not null) return null;
         string text;
-        try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
+        try { text = files.ReadAllText(cardFile); } catch (IOException) { text = ""; }
         var agentReport = existing.Where(r => r.Qa && r.Decision.Length == 0).OrderByDescending(r => r.Date, StringComparer.Ordinal).FirstOrDefault();
         var report = Build(card, text, CommitsFor(repo, card.Id), repo, agentReport, now);
-        Directory.CreateDirectory(folder);
+        files.CreateDirectory(folder);
         var file = Path.Combine(folder, FileName(card.Id, now));
-        System.IO.File.WriteAllText(file, report, new UTF8Encoding(false));
+        files.WriteAllText(file, report);
         return file;
     }
 
@@ -146,13 +146,13 @@ public static partial class DecisionReport
         {
             try
             {
-                if (r.Decision.Length == 0 || r.Decision == Pending) Settle(r.File, Approved, "");
+                if (r.Decision.Length == 0 || r.Decision == Pending) Settle(files, r.File, Approved, "");
                 var archive = Path.Combine(folder, ArchiveFolder);
-                Directory.CreateDirectory(archive);
+                files.CreateDirectory(archive);
                 var to = Path.Combine(archive, Path.GetFileName(r.File));
-                if (System.IO.File.Exists(to)) to = Path.Combine(archive, DateTime.Now.ToString("HHmmssfff", CultureInfo.InvariantCulture) + "-" + Path.GetFileName(r.File));
+                if (files.Exists(to)) to = Path.Combine(archive, DateTime.Now.ToString("HHmmssfff", CultureInfo.InvariantCulture) + "-" + Path.GetFileName(r.File));
                 DargSync.Deleting(r.File);
-                System.IO.File.Move(r.File, to);
+                files.Move(r.File, to, false);
                 moved.Add(r with { File = to });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -167,20 +167,20 @@ public static partial class DecisionReport
             && DateTime.TryParse(r.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && (since is { } s ? d >= s - TimeSpan.FromMinutes(1) : now - d <= within && now >= d - TimeSpan.FromMinutes(1));
         if (ReportStore.List(folder, files).Any(Counts)) return null;
         string text;
-        try { text = System.IO.File.ReadAllText(cardFile); } catch (IOException) { text = ""; }
+        try { text = files.ReadAllText(cardFile); } catch (IOException) { text = ""; }
         var qa = archived.OrderByDescending(r => r.Date, StringComparer.Ordinal).FirstOrDefault();
         var commits = qa?.Commits is { Count: > 0 } c ? c : CommitsFor(repo, card.Id);
         var file = Path.Combine(folder, $"{now:yyyyMMdd-HHmm}-{card.Id}.md");
-        if (System.IO.File.Exists(file)) return null;
-        Directory.CreateDirectory(folder);
-        System.IO.File.WriteAllText(file, BuildDone(card, text, commits, repo, qa, now, DocsFor(repo.Length > 0 ? repo : qa?.Repo ?? "", commits, docs)), new UTF8Encoding(false));
+        if (files.Exists(file)) return null;
+        files.CreateDirectory(folder);
+        files.WriteAllText(file, BuildDone(card, text, commits, repo, qa, now, DocsFor(repo.Length > 0 ? repo : qa?.Repo ?? "", commits, docs)));
         return file;
     }
 
     public static (int Archived, int Written) CleanUp(IFileStore files, string folder, IEnumerable<(Card Card, string File)> doneCards, Func<Card, string> repoFor, DateTime now, string? docs = null)
     {
         int archived = 0, written = 0;
-        var inArchive = Directory.Exists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder), files).Where(r => r.Qa).ToList() : [];
+        var inArchive = files.DirectoryExists(Path.Combine(folder, ArchiveFolder)) ? ReportStore.List(Path.Combine(folder, ArchiveFolder), files).Where(r => r.Qa).ToList() : [];
         foreach (var (card, file) in doneCards)
         {
             var moved = Archive(files, folder, card.Id);
@@ -218,11 +218,11 @@ public static partial class DecisionReport
         return sb.ToString();
     }
 
-    public static void Settle(string file, string decision, string notes)
+    public static void Settle(IFileStore files, string file, string decision, string notes)
     {
-        if (!System.IO.File.Exists(file) && Path.GetDirectoryName(file) is { } dir && System.IO.File.Exists(Path.Combine(dir, ArchiveFolder, Path.GetFileName(file))))
+        if (!files.Exists(file) && Path.GetDirectoryName(file) is { } dir && files.Exists(Path.Combine(dir, ArchiveFolder, Path.GetFileName(file))))
             file = Path.Combine(dir, ArchiveFolder, Path.GetFileName(file));
-        var text = System.IO.File.ReadAllText(file).Replace("\r\n", "\n");
+        var text = files.ReadAllText(file).Replace("\r\n", "\n");
         text = DecisionLine().IsMatch(text) ? DecisionLine().Replace(text, $"decision: {decision}", 1)
             : Regex.Replace(text, "^(status:.*)$", "$1\ndecision: " + decision, RegexOptions.Multiline);
         var box = decision == Approved ? "- [ ] Approve" : decision == SentBack ? "- [ ] Send back" : null;
@@ -230,7 +230,7 @@ public static partial class DecisionReport
         if (at >= 0) text = text[..(at + 3)] + "x" + text[(at + 4)..];
         var n = text.LastIndexOf("\nNotes:", StringComparison.Ordinal);
         if (n >= 0) text = text[..n] + $"\nNotes: {notes.Trim()}\n";
-        System.IO.File.WriteAllText(file, text, new UTF8Encoding(false));
+        files.WriteAllText(file, text);
     }
 
     [GeneratedRegex(@"^decision\s*:.*$", RegexOptions.Multiline)]

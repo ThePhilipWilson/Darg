@@ -55,13 +55,13 @@ public sealed class SyncedProjects
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static ProjectList? Read(string instanceFolder)
+    public static ProjectList? Read(string instanceFolder, IFileStore files)
     {
         var path = FilePath(instanceFolder);
         try
         {
-            if (!File.Exists(path)) return new ProjectList();
-            var list = JsonSerializer.Deserialize<ProjectList>(File.ReadAllText(path), Json);
+            if (!files.Exists(path)) return new ProjectList();
+            var list = JsonSerializer.Deserialize<ProjectList>(files.ReadAllText(path), Json);
             if (list is null) return null;
             list.Projects = [.. list.Projects.Where(p => p is { Id.Length: > 0 })];
             foreach (var p in list.Projects) p.Repos = [.. (p.Repos ?? []).Where(r => r is { Name.Length: > 0 })];
@@ -102,25 +102,25 @@ public sealed class SyncedProjects
         return new SyncedProjects(missing, repos, gone);
     }
 
-    public static bool Write(InstanceConfig config, string instanceFolder, string machine, IEnumerable<string>? removeEverywhere = null,
+    public static bool Write(InstanceConfig config, string instanceFolder, IFileStore files, string machine, IEnumerable<string>? removeEverywhere = null,
         IEnumerable<string>? added = null, Func<string, string?>? originOf = null)
     {
         var instance = instanceFolder;
         lock (Gate)
         {
-            var old = Read(instance);
+            var old = Read(instance, files);
             if (old is null) return false;
             var next = Build(old, config.Projects, removeEverywhere ?? [], added ?? [], originOf ?? ProjectData.RemoteOf,
-                machine, DateTimeOffset.Now);
+                machine, DateTimeOffset.Now, files);
             var path = FilePath(instance);
             var text = JsonSerializer.Serialize(next, Json);
             try
             {
-                if (File.Exists(path) && File.ReadAllText(path) == text) return false;
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (files.Exists(path) && files.ReadAllText(path) == text) return false;
+                files.CreateDirectory(Path.GetDirectoryName(path)!);
                 var temp = path + ".tmp";
-                File.WriteAllText(temp, text);
-                File.Move(temp, path, true);
+                files.WriteAllText(temp, text);
+                files.Move(temp, path, true);
                 return true;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
@@ -130,7 +130,7 @@ public sealed class SyncedProjects
     static readonly object Gate = new();
     static Task _queue = Task.CompletedTask;
 
-    public static Task WriteLater(InstanceConfig config, string instance, string machine, IEnumerable<string>? removeEverywhere = null, IEnumerable<string>? added = null)
+    public static Task WriteLater(InstanceConfig config, string instance, IFileStore files, string machine, IEnumerable<string>? removeEverywhere = null, IEnumerable<string>? added = null)
     {
         var copy = new InstanceConfig
         {
@@ -142,13 +142,13 @@ public sealed class SyncedProjects
         lock (Gate)
             return _queue = _queue.ContinueWith(_ =>
             {
-                try { Write(copy, instance, machine, remove, add); }
+                try { Write(copy, instance, files, machine, remove, add); }
                 catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
             }, TaskScheduler.Default);
     }
 
     internal static ProjectList Build(ProjectList old, IReadOnlyList<ProjectConfig> projects, IEnumerable<string> removeEverywhere,
-        IEnumerable<string> added, Func<string, string?> originOf, string machine, DateTimeOffset now)
+        IEnumerable<string> added, Func<string, string?> originOf, string machine, DateTimeOffset now, IFileStore files)
     {
         var removed = old.Removed.Select(r => new RemovedProject { Id = r.Id, Name = r.Name, By = r.By, When = r.When }).ToList();
         foreach (var id in removeEverywhere.Where(i => i.Length > 0))
@@ -172,7 +172,7 @@ public sealed class SyncedProjects
             {
                 var name = ProjectConfig.RepoName(path);
                 if (name.Length == 0 || repos.Any(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
-                var remote = Directory.Exists(path) ? Clean(originOf(path))
+                var remote = files.DirectoryExists(path) ? Clean(originOf(path))
                     : was?.Repos.FirstOrDefault(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Remote;
                 repos.Add(new SyncedRepo { Name = name, Remote = remote });
             }
@@ -193,10 +193,10 @@ public sealed class SyncedProjects
         return new ProjectList { Projects = list, Removed = removed };
     }
 
-    public static string DropRemoved(InstanceConfig config, string instanceFolder)
+    public static string DropRemoved(InstanceConfig config, string instanceFolder, IFileStore files)
     {
         var instance = instanceFolder;
-        if (Read(instance) is not { Removed.Count: > 0 } list) return "";
+        if (Read(instance, files) is not { Removed.Count: > 0 } list) return "";
         var drop = config.Projects.Where(p => list.Removed.Any(r => r.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))).ToList();
         if (drop.Count == 0) return "";
         foreach (var p in drop) config.Projects.Remove(p);

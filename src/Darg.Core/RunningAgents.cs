@@ -33,6 +33,7 @@ public sealed class RunningAgents
     static readonly ConcurrentDictionary<string, RunningAgents> Opened = new(StringComparer.OrdinalIgnoreCase);
 
     readonly string _folder;
+    readonly IFileStore _files;
     readonly object _gate = new();
     readonly Dictionary<string, RunningEntry> _now = new(StringComparer.Ordinal);
     readonly List<RunningEntry> _was;
@@ -41,9 +42,10 @@ public sealed class RunningAgents
     string? _runningText, _wasText;
     int _runningWrites, _wasWrites;
 
-    RunningAgents(string folder, List<RunningEntry> was, string? wasText, TimeSpan? quiet)
+    RunningAgents(string folder, IFileStore files, List<RunningEntry> was, string? wasText, TimeSpan? quiet)
     {
         _folder = folder;
+        _files = files;
         _was = was;
         _wasText = wasText;
         _writer = new BurstWriter(WriteNow, quiet);
@@ -57,12 +59,12 @@ public sealed class RunningAgents
 
     static string Key(string instanceFolder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(instanceFolder));
 
-    public static RunningAgents Start(string instanceFolder, TimeSpan? quiet = null)
+    public static RunningAgents Start(string instanceFolder, IFileStore files, TimeSpan? quiet = null)
     {
         var folder = Key(instanceFolder);
         if (Opened.TryGetValue(folder, out var old)) old.Freeze();
-        var was = Read(Path.Combine(folder, WasFileName));
-        foreach (var e in Read(Path.Combine(folder, FileName)))
+        var was = Read(files, Path.Combine(folder, WasFileName));
+        foreach (var e in Read(files, Path.Combine(folder, FileName)))
         {
             was.RemoveAll(w => w.Id == e.Id);
             was.Add(e);
@@ -70,20 +72,20 @@ public sealed class RunningAgents
         var wasText = Text(was);
         try
         {
-            Directory.CreateDirectory(folder);
-            WriteFile(Path.Combine(folder, WasFileName), wasText);
-            File.Delete(Path.Combine(folder, FileName));
+            files.CreateDirectory(folder);
+            WriteFile(files, Path.Combine(folder, WasFileName), wasText);
+            files.Delete(Path.Combine(folder, FileName));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var log = new RunningAgents(folder, was, wasText, quiet);
+        var log = new RunningAgents(folder, files, was, wasText, quiet);
         Opened[folder] = log;
         return log;
     }
 
-    public static RunningAgents For(string instanceFolder)
+    public static RunningAgents For(string instanceFolder, IFileStore files)
     {
         var folder = Key(instanceFolder);
-        return Opened.TryGetValue(folder, out var log) ? log : Start(folder);
+        return Opened.TryGetValue(folder, out var log) ? log : Start(folder, files);
     }
 
     public void Running(RunningEntry e)
@@ -156,9 +158,9 @@ public sealed class RunningAgents
         lock (_gate) { now = Text(_now.Values.OrderBy(e => e.Since)); was = Text(_was); }
         try
         {
-            Directory.CreateDirectory(_folder);
-            if (now != _runningText) { WriteFile(RunningFile, now); _runningText = now; Interlocked.Increment(ref _runningWrites); }
-            if (was != _wasText) { WriteFile(WasFile, was); _wasText = was; Interlocked.Increment(ref _wasWrites); }
+            _files.CreateDirectory(_folder);
+            if (now != _runningText) { WriteFile(_files, RunningFile, now); _runningText = now; Interlocked.Increment(ref _runningWrites); }
+            if (was != _wasText) { WriteFile(_files, WasFile, was); _wasText = was; Interlocked.Increment(ref _wasWrites); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -174,16 +176,16 @@ public sealed class RunningAgents
     static string? Text(IEnumerable<RunningEntry> entries) =>
         entries.ToList() is { Count: > 0 } list ? JsonSerializer.Serialize(list, Json) : null;
 
-    static void WriteFile(string path, string? text)
+    static void WriteFile(IFileStore files, string path, string? text)
     {
-        if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
+        if (text is null) { if (files.Exists(path)) files.Delete(path); return; }
         var tmp = path + ".tmp";
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                File.WriteAllText(tmp, text);
-                File.Move(tmp, path, overwrite: true);
+                files.WriteAllText(tmp, text);
+                files.Move(tmp, path, true);
                 return;
             }
             catch (IOException) when (attempt < 4)
@@ -193,11 +195,11 @@ public sealed class RunningAgents
         }
     }
 
-    public static List<RunningEntry> Read(string path)
+    public static List<RunningEntry> Read(IFileStore files, string path)
     {
         try
         {
-            return File.Exists(path) && JsonSerializer.Deserialize<List<RunningEntry>>(File.ReadAllText(path), Json) is { } list
+            return files.Exists(path) && JsonSerializer.Deserialize<List<RunningEntry>>(files.ReadAllText(path), Json) is { } list
                 ? list.Where(e => e.Id.Length > 0).ToList() : [];
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return []; }

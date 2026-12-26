@@ -59,7 +59,7 @@ public class SyncedProjectsTests : IDisposable
     {
         var a = MachineA();
 
-        Assert.True(SyncedProjects.Write(a, A, machine: "PC"));
+        Assert.True(SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC"));
 
         var text = File.ReadAllText(SyncedProjects.FilePath(A));
         Assert.Equal(Path.Combine(A, "synced", "projects.json"), SyncedProjects.FilePath(A));
@@ -68,7 +68,7 @@ public class SyncedProjectsTests : IDisposable
         Assert.DoesNotContain("secret-token", text);
         Assert.DoesNotContain("nowhere", text);
 
-        var list = SyncedProjects.Read(A)!;
+        var list = SyncedProjects.Read(A, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!;
         Assert.Equal(["site", "alpha", "beta", "notes"], list.Projects.Select(p => p.Id));
         var site = list.Projects[0];
         Assert.Equal("Site", site.Name);
@@ -81,14 +81,14 @@ public class SyncedProjectsTests : IDisposable
         Assert.Empty(list.Projects[3].Repos);
 
         var written = File.GetLastWriteTimeUtc(SyncedProjects.FilePath(A));
-        Assert.False(SyncedProjects.Write(a, A, machine: "PC"));
+        Assert.False(SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC"));
         Assert.Equal(written, File.GetLastWriteTimeUtc(SyncedProjects.FilePath(A)));
     }
 
     [Fact]
     public void B_is_told_which_projects_are_missing_and_which_have_a_repo_missing()
     {
-        SyncedProjects.Write(MachineA(), A, machine: "PC");
+        SyncedProjects.Write(MachineA(), A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC");
         Carry(A, B);
 
         var mac = Path.Combine(_root, "b", "code");
@@ -103,7 +103,7 @@ public class SyncedProjectsTests : IDisposable
             ],
         };
 
-        var here = SyncedProjects.For(SyncedProjects.Read(B)!, b);
+        var here = SyncedProjects.For(SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!, b);
 
         Assert.Equal(["beta", "notes"], here.Missing.Select(p => p.Id));
         var repo = Assert.Single(here.ReposMissing);
@@ -118,57 +118,57 @@ public class SyncedProjectsTests : IDisposable
     public void Removed_here_only_on_A_stays_listed_for_B_and_shows_on_A_as_on_the_other_machine()
     {
         var a = MachineA();
-        SyncedProjects.Write(a, A, machine: "PC");
+        SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC");
         Carry(A, B);
         var b = new InstanceConfig { Projects = [Project("alpha", "Alpha", "example-studio"), Project("beta", "Beta", null)] };
-        SyncedProjects.Write(b, B, machine: "Mac");
+        SyncedProjects.Write(b, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "Mac");
         Carry(B, A);
 
         a.Projects.RemoveAll(p => p.Id == "alpha");
-        SyncedProjects.Write(a, A, machine: "PC");
+        SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC");
         Carry(A, B);
 
-        var list = SyncedProjects.Read(B)!;
+        var list = SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!;
         Assert.Equal(["site", "alpha", "beta", "notes"], list.Projects.Select(p => p.Id));
         Assert.Empty(list.Removed);
         Assert.Equal("https://github.com/example-studio/Alpha.git", list.Projects[1].Repos.Single().Remote);
-        Assert.Equal("", SyncedProjects.DropRemoved(b, B));
+        Assert.Equal("", SyncedProjects.DropRemoved(b, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Contains(b.Projects, p => p.Id == "alpha");
         Assert.DoesNotContain(SyncedProjects.For(list, b).Missing, p => p.Id == "alpha");
-        Assert.Contains(SyncedProjects.For(SyncedProjects.Read(A)!, a).Missing, p => p.Id == "alpha");
+        Assert.Contains(SyncedProjects.For(SyncedProjects.Read(A, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!, a).Missing, p => p.Id == "alpha");
     }
 
     [Fact]
     public void Removed_everywhere_on_A_leaves_the_list_and_B_takes_it_off_without_writing_it_back()
     {
         var a = MachineA();
-        SyncedProjects.Write(a, A, machine: "PC");
+        SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC");
         Carry(A, B);
         var b = new InstanceConfig { Projects = [Project("alpha", "Alpha", "example-studio"), Project("beta", "Beta", null)] };
         b.Save(B);
 
         a.Projects.RemoveAll(p => p.Id == "alpha");
-        SyncedProjects.Write(a, A, removeEverywhere: ["alpha"], machine: "PC");
+        SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, removeEverywhere: ["alpha"], machine: "PC");
         Carry(A, B);
 
-        var list = SyncedProjects.Read(B)!;
+        var list = SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!;
         Assert.DoesNotContain(list.Projects, p => p.Id == "alpha");
         var gone = Assert.Single(list.Removed);
         Assert.Equal(("alpha", "Alpha", "PC"), (gone.Id, gone.Name, gone.By));
         Assert.Equal(["alpha"], SyncedProjects.For(list, b).RemovedElsewhere.Select(p => p.Id));
 
-        var line = SyncedProjects.DropRemoved(b, B);
+        var line = SyncedProjects.DropRemoved(b, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal("Took Alpha off this machine: removed everywhere on PC. Its files are as they were.", line);
         Assert.Equal(["beta"], InstanceConfig.Load(B).Projects.Select(p => p.Id));
-        SyncedProjects.Write(new InstanceConfig { Projects = [Project("alpha", "Alpha", null), Project("beta", "Beta", null)] }, B, machine: "Mac");
-        Assert.DoesNotContain(SyncedProjects.Read(B)!.Projects, p => p.Id == "alpha");
+        SyncedProjects.Write(new InstanceConfig { Projects = [Project("alpha", "Alpha", null), Project("beta", "Beta", null)] }, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "Mac");
+        Assert.DoesNotContain(SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!.Projects, p => p.Id == "alpha");
 
-        SyncedProjects.Write(new InstanceConfig { Projects = [Project("beta", "Beta", null), Project("alpha", "Alpha", null)] }, B, added: ["alpha"], machine: "Mac");
+        SyncedProjects.Write(new InstanceConfig { Projects = [Project("beta", "Beta", null), Project("alpha", "Alpha", null)] }, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance, added: ["alpha"], machine: "Mac");
         Carry(B, A);
-        var again = SyncedProjects.Read(A)!;
+        var again = SyncedProjects.Read(A, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!;
         Assert.Contains(again.Projects, p => p.Id == "alpha");
         Assert.Empty(again.Removed);
-        Assert.Equal("", SyncedProjects.DropRemoved(a, A));
+        Assert.Equal("", SyncedProjects.DropRemoved(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
@@ -177,8 +177,8 @@ public class SyncedProjectsTests : IDisposable
         Directory.CreateDirectory(SyncedFolder.Path(A));
         File.WriteAllText(SyncedProjects.FilePath(A), "{ \"projects\": [ half written");
 
-        Assert.Null(SyncedProjects.Read(A));
-        Assert.False(SyncedProjects.Write(MachineA(), A, machine: "PC"));
+        Assert.Null(SyncedProjects.Read(A, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.False(SyncedProjects.Write(MachineA(), A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC"));
         Assert.Equal("{ \"projects\": [ half written", File.ReadAllText(SyncedProjects.FilePath(A)));
     }
 
@@ -191,7 +191,7 @@ public class SyncedProjectsTests : IDisposable
         };
         var here = new List<ProjectConfig> { Project("b", "b", null), Project("a", "a", null), Project("c", "c", null) };
 
-        var list = SyncedProjects.Build(old, here, [], [], _ => null, "PC", DateTimeOffset.Now);
+        var list = SyncedProjects.Build(old, here, [], [], _ => null, "PC", DateTimeOffset.Now, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         Assert.Equal(["x", "b", "a", "y", "z", "c"], list.Projects.Select(p => p.Id));
 

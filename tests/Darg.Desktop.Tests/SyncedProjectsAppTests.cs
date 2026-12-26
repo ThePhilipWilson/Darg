@@ -14,7 +14,7 @@ public class SyncedProjectsAppTests
         GitRunner.Default.Run(app.Repo, "remote", "add", "origin", "https://github.com/example-studio/proj.git");
         await app.Start();
 
-        ProjectList List() => SyncedProjects.Read(app.Home) ?? new ProjectList();
+        ProjectList List() => SyncedProjects.Read(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance) ?? new ProjectList();
         await app.Until(() => List().Projects.FirstOrDefault(p => p.Id == "proj")?.Repos.SingleOrDefault()?.Remote
             == "https://github.com/example-studio/proj.git", "the start to list Proj with its repo's remote");
         Assert.DoesNotContain(app.Folder.Replace("\\", "\\\\"), File.ReadAllText(SyncedProjects.FilePath(app.Home)));

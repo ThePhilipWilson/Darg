@@ -94,11 +94,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try { settings = ProjectData.MoveSettings(instanceFolder: Services.InstanceFolder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder, home: Services.Home, probe: Services.StoreProbe); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Moved = string.Join(" ", new[] { settings, Moved, settingsMoved }.Where(s => s.Length > 0));
-        RunningAgents.Start(instanceFolder: Services.InstanceFolder);
+        RunningAgents.Start(instanceFolder: Services.InstanceFolder, Services.Files);
         var config = InstanceConfig.Load(folder: Services.InstanceFolder);
-        try { if (SyncedProjects.DropRemoved(config, instanceFolder: Services.InstanceFolder) is { Length: > 0 } dropped) Moved = string.Join(" ", new[] { Moved, dropped }.Where(s => s.Length > 0)); }
+        try { if (SyncedProjects.DropRemoved(config, Services.InstanceFolder, Services.Files) is { Length: > 0 } dropped) Moved = string.Join(" ", new[] { Moved, dropped }.Where(s => s.Length > 0)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name);
+        SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
         InstanceFile = InstanceConfig.FilePath(folder: Services.InstanceFolder);
         WorktreeWarnGb = config.WorktreeWarnGb ?? AgentWorktrees.DefaultWarnGb;
         foreach (var p in config.Projects) Projects.Add(Make(p, opening: true));
@@ -498,7 +498,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void SaveAll()
     {
-        RunningAgents.For(instanceFolder: Services.InstanceFolder).Freeze();
+        RunningAgents.For(Services.InstanceFolder, Services.Files).Freeze();
         LastOpen?.Flush();
         foreach (var p in Projects) p.Agents?.SaveAll();
         Mascot.SaveAll();

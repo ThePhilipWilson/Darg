@@ -7,7 +7,7 @@ namespace Darg.Desktop.ViewModels;
 
 public partial class AgentsViewModel
 {
-    RunningAgents _running => RunningAgents.For(Services.InstanceFolder);
+    RunningAgents _running => RunningAgents.For(Services.InstanceFolder, Services.Files);
 
     public ObservableCollection<WasRunningRow> WasRunning { get; } = [];
     [ObservableProperty] public partial bool HasWasRunning { get; set; }

@@ -41,7 +41,7 @@ public partial class SetupViewModel : ObservableObject
 
     internal void RefreshOtherMachine()
     {
-        var listed = SyncedProjects.Read(instanceFolder: Services.InstanceFolder) is { } list
+        var listed = SyncedProjects.Read(Services.InstanceFolder, Services.Files) is { } list
             ? SyncedProjects.For(list, new InstanceConfig { Projects = Projects.Select(p => p.ToConfig()).ToList() }).Missing : [];
         if (listed.Select(l => l.Id).SequenceEqual(OtherMachine.Select(r => r.Listed.Id))) return;
         foreach (var gone in OtherMachine.Where(r => !listed.Any(l => l.Id == r.Listed.Id)).ToList()) OtherMachine.Remove(gone);
@@ -88,7 +88,7 @@ public partial class SetupViewModel : ObservableObject
             if (!config.Projects.Any(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase)))
                 config.Projects.Add(new ProjectConfig { Id = listed.Id, Name = listed.Name, Color = listed.Color ?? Palette[config.Projects.Count % Palette.Count], GitHub = listed.Account, Repos = cloned });
             config.Save(folder: Services.InstanceFolder);
-            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name);
+            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
             _main.Apply(config, closeSetup: false);
             var added = config.Projects.First(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase));
             _had.Add(added.Id);
@@ -171,7 +171,7 @@ public partial class SetupViewModel : ObservableObject
         try { config.Save(folder: Services.InstanceFolder); }
         catch (Exception e) { Error = $"Couldn't save: {e.Message}"; return; }
         var ids = configs.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name, _everywhere.Where(id => !ids.Contains(id)), ids.Where(id => !_had.Contains(id)));
+        SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name, _everywhere.Where(id => !ids.Contains(id)), ids.Where(id => !_had.Contains(id)));
         _main.Apply(config);
     }
 
@@ -186,7 +186,7 @@ public partial class SetupViewModel : ObservableObject
             if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Id, StringComparison.OrdinalIgnoreCase)) is not { } saved) return (false, null);
             saved.Repos = repos;
             config.Save(folder: Services.InstanceFolder);
-            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Machine.Name);
+            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
             _main.Apply(config, closeSetup: false);
             return (true, null);
         }
@@ -289,7 +289,7 @@ public partial class ProjectSetup : ObservableObject
         DefaultFlowText = p.DefaultFlow ?? "";
         _keep = p;
         _file = MissingRepos.FileOf(p);
-        _listed = p.Id.Length > 0 ? SyncedProjects.Read(_setup.Services.InstanceFolder)?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
+        _listed = p.Id.Length > 0 ? SyncedProjects.Read(_setup.Services.InstanceFolder, _setup.Services.Files)?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
         FindMissing();
         foreach (var f in Core.Projects.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
         Swatches = SetupViewModel.Palette.Select(c => new SwatchChoice(new SolidColorBrush(Avalonia.Media.Color.Parse(c)), new RelayCommand(() => Color = c))).ToList();

@@ -67,7 +67,7 @@ public class WasRunningTests
         var worker = app.Agents.ForCard(card.Id)!;
         var chat = app.Agents.Find(await StartChat(app, "tidy the readme", "Tidy the readme"))!;
         var (workSession, chatSession) = (await MidTurn(app, worker), await MidTurn(app, chat));
-        var running = RunningAgents.For(app.Home);
+        var running = RunningAgents.For(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         running.Flush();
         Assert.Equal(new[] { worker.Id, chat.Id }.Order(), running.Now().Select(e => e.Id).Order());
         var kept = running.Now().Single(e => e.Id == worker.Id);
@@ -110,8 +110,8 @@ public class WasRunningTests
         agents.RestartWasRunningCommand.Execute(stopped);
         await app.Until(() => Resumes(app, chatSession) == 1, "the chat's session to be resumed");
         Assert.False(agents.HasWasRunning);
-        RunningAgents.For(app.Home).Flush();
-        Assert.Empty(RunningAgents.Read(Path.Combine(app.Home, RunningAgents.WasFileName)));
+        RunningAgents.For(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Flush();
+        Assert.Empty(RunningAgents.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, Path.Combine(app.Home, RunningAgents.WasFileName)));
         Assert.Equal("", app.Crashes());
     });
 
@@ -175,7 +175,7 @@ public class WasRunningTests
         await app.Start();
         var done = await StartChat(app, "tidy the readme", "Tidy the readme");
         await app.Until(() => app.Agents.Find(done) is { State: AgentState.Idle, SessionId: not null }, "a short turn to end");
-        var running = RunningAgents.For(app.Home);
+        var running = RunningAgents.For(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         running.Flush();
         Assert.Empty(running.Now());
 
@@ -215,7 +215,7 @@ public class WasRunningTests
             await MidTurn(app, chat);
             chats.Add(chat);
         }
-        RunningAgents.For(app.Home).Flush();
+        RunningAgents.For(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Flush();
         await app.Reopen();
         await DargApp.Settle(1500);
         var agents = app.Agents;

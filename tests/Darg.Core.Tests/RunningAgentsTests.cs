@@ -19,15 +19,15 @@ public class RunningAgentsTests : IDisposable
     [Fact]
     public void What_was_running_when_the_run_ended_is_listed_next_start_and_nothing_else()
     {
-        var run = RunningAgents.Start(_home);
+        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         run.Running(Entry("a"));
         run.Running(Entry("b"));
         run.Running(Entry("c", project: "other"));
         run.Stopped("b");
         run.Flush();
-        Assert.Equal(["a", "c"], RunningAgents.Read(run.RunningFile).Select(e => e.Id).Order());
+        Assert.Equal(["a", "c"], RunningAgents.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, run.RunningFile).Select(e => e.Id).Order());
 
-        var next = RunningAgents.Start(_home);
+        var next = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(["a"], next.WasRunning("proj").Select(e => e.Id));
         Assert.Equal(["c"], next.WasRunning("other").Select(e => e.Id));
         Assert.False(File.Exists(next.RunningFile));
@@ -40,55 +40,55 @@ public class RunningAgentsTests : IDisposable
     [Fact]
     public void Not_seen_to_it_is_still_listed_after_another_restart_until_dismissed()
     {
-        RunningAgents.Start(_home).Running(Entry("a"));
-        RunningAgents.For(_home).Flush();
-        RunningAgents.Start(_home);
-        var third = RunningAgents.Start(_home);
+        RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Running(Entry("a"));
+        RunningAgents.For(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Flush();
+        RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var third = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Single(third.WasRunning("proj"));
         third.Dismiss("proj", "a");
         third.Flush();
-        Assert.Empty(RunningAgents.Start(_home).WasRunning("proj"));
+        Assert.Empty(RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).WasRunning("proj"));
     }
 
     [Fact]
     public void Carrying_on_is_kept_until_a_crash_cuts_it_off_again()
     {
-        RunningAgents.Start(_home).Running(Entry("a"));
-        RunningAgents.For(_home).Flush();
-        var next = RunningAgents.Start(_home);
+        RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Running(Entry("a"));
+        RunningAgents.For(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Flush();
+        var next = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var at = new DateTimeOffset(2026, 12, 1, 7, 49, 0, TimeSpan.Zero);
         Assert.True(next.CarriedOn("proj", "a", at));
         Assert.False(next.CarriedOn("proj", "a"));
         Assert.False(next.CarriedOn("proj", "nobody"));
         next.Flush();
-        Assert.Equal(at, Assert.Single(RunningAgents.Start(_home).WasRunning("proj")).CarriedOn);
+        Assert.Equal(at, Assert.Single(RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).WasRunning("proj")).CarriedOn);
 
-        var third = RunningAgents.For(_home);
+        var third = RunningAgents.For(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         third.Running(Entry("a"));
         third.Flush();
-        Assert.Null(Assert.Single(RunningAgents.Start(_home).WasRunning("proj")).CarriedOn);
+        Assert.Null(Assert.Single(RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).WasRunning("proj")).CarriedOn);
     }
 
     [Fact]
     public void Closing_freezes_the_record_so_agents_ending_as_the_app_goes_stay_listed()
     {
-        var run = RunningAgents.Start(_home);
+        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         run.Running(Entry("a"));
         run.Freeze();
         run.Stopped("a");
-        Assert.Single(RunningAgents.Start(_home).WasRunning("proj"));
+        Assert.Single(RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).WasRunning("proj"));
     }
 
     [Fact]
     public void An_entry_noted_again_keeps_when_it_was_first_seen_running()
     {
-        var run = RunningAgents.Start(_home);
+        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var first = Entry("a");
         first.Since = new DateTimeOffset(2026, 12, 1, 5, 0, 0, TimeSpan.Zero);
         run.Running(first);
         run.Running(Entry("a", session: "s-2"));
         run.Flush();
-        var e = Assert.Single(RunningAgents.Read(run.RunningFile));
+        var e = Assert.Single(RunningAgents.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, run.RunningFile));
         Assert.Equal("s-2", e.Session);
         Assert.Equal(first.Since, e.Since);
     }
@@ -96,7 +96,7 @@ public class RunningAgentsTests : IDisposable
     [Fact]
     public void Ten_agents_flipping_together_write_each_file_once_or_twice()
     {
-        var run = RunningAgents.Start(_home);
+        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Parallel.For(0, 10, new ParallelOptions { MaxDegreeOfParallelism = 10 }, i =>
         {
             var id = "a" + i;
@@ -111,7 +111,7 @@ public class RunningAgentsTests : IDisposable
         Thread.Sleep(BurstWriter.DefaultQuiet * 2);
         Assert.InRange(run.RunningWrites, 1, 2);
         Assert.Equal(0, run.WasWrites);
-        var kept = RunningAgents.Read(run.RunningFile);
+        var kept = RunningAgents.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, run.RunningFile);
         Assert.Equal(10, kept.Count);
         Assert.All(kept, e => Assert.Equal("s-last", e.Session));
 
@@ -148,7 +148,7 @@ public class RunningAgentsTests : IDisposable
     [Fact]
     public void A_write_another_program_holds_up_is_tried_again()
     {
-        var run = RunningAgents.Start(_home);
+        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var held = new FileStream(run.RunningFile + ".tmp", FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         try
         {
@@ -157,7 +157,7 @@ public class RunningAgentsTests : IDisposable
             Assert.False(File.Exists(run.RunningFile));
         }
         finally { held.Dispose(); }
-        Assert.True(SpinWait.SpinUntil(() => RunningAgents.Read(run.RunningFile).Count == 1, TimeSpan.FromSeconds(10)), "never written once let go");
+        Assert.True(SpinWait.SpinUntil(() => RunningAgents.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, run.RunningFile).Count == 1, TimeSpan.FromSeconds(10)), "never written once let go");
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class RunningAgentsTests : IDisposable
     {
         var since = new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);
         RunningEntry A() { var e = Entry("a"); e.Since = since; return e; }
-        var run = RunningAgents.Start(_home, TimeSpan.FromMinutes(5));
+        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance, TimeSpan.FromMinutes(5));
         run.Running(A());
         run.Flush();
         Assert.True(run.WaitSettled(TimeSpan.FromSeconds(60)), "the writer never settled");
@@ -181,7 +181,7 @@ public class RunningAgentsTests : IDisposable
     public void A_file_that_will_not_read_is_none_and_a_long_prompt_is_clipped()
     {
         File.WriteAllText(Path.Combine(_home, RunningAgents.FileName), "{ half written");
-        Assert.Empty(RunningAgents.Start(_home).WasRunning("proj"));
+        Assert.Empty(RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).WasRunning("proj"));
         var clipped = RunningAgents.Clip(new string('x', RunningAgents.PromptLength + 50));
         Assert.Equal(RunningAgents.PromptLength + 1, clipped.Length);
         Assert.EndsWith("…", clipped);

@@ -125,7 +125,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     {
         var r = _all.Where(x => x.Card == card).OrderByDescending(x => x.Date, StringComparer.Ordinal).FirstOrDefault();
         if (r is null || !(r.Decision == DecisionReport.Pending || (r.Qa && r.Decision.Length == 0))) return;
-        try { DecisionReport.Settle(r.File, decision, notes); }
+        try { DecisionReport.Settle(_fileStore, r.File, decision, notes); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't write the decision into {r.Id}: {e.Message}"; return; }
         Status = decision == DecisionReport.Approved ? $"{card} approved and moved to done." : decision == DecisionReport.SentBack ? $"{card} sent back." : $"{card} answered.";
         Reload();
@@ -142,7 +142,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     void Settle(ReportRow row, string decision)
     {
-        try { DecisionReport.Settle(row.Report.File, decision, DecisionNotes); }
+        try { DecisionReport.Settle(_fileStore, row.Report.File, decision, DecisionNotes); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Can't write the decision into {row.Report.Id}: {e.Message}"; return; }
         DecisionNotes = "";
         Status = decision == DecisionReport.Approved ? $"{row.Report.Card} approved and moved to done." : $"{row.Report.Card} sent back.";
@@ -165,7 +165,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
         try
         {
-            Directory.CreateDirectory(folder);
+            _fileStore.CreateDirectory(folder);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(folder, "*.md");
             void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Reports"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
@@ -326,7 +326,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrEmpty(sha) || Selected is not { } s) return;
         var repo = s.Report.Repo;
-        if (repo.Length == 0 || !Directory.Exists(repo)) { Status = $"The report doesn't say which repo {sha} is in."; return; }
+        if (repo.Length == 0 || !_fileStore.DirectoryExists(repo)) { Status = $"The report doesn't say which repo {sha} is in."; return; }
         if (GitHub.RepoOf(repo, _hub) is not { } gh) { Status = $"{repo} isn't on GitHub; {sha} is in its history."; return; }
         Open($"https://github.com/{gh.Owner}/{gh.Name}/commit/{sha}");
     }
