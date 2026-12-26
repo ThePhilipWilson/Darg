@@ -9,7 +9,7 @@ public class AutoSyncSkipTests
 {
     static (AutoSync Sync, Func<int> Rounds) Held(TwoMachines m, ManualResetEventSlim checking, ManualResetEventSlim release)
     {
-        var sync = new AutoSync(AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1), Gap = TimeSpan.Zero, Quiet = TimeSpan.FromMilliseconds(100), CardWait = TimeSpan.FromMinutes(1) })
+        var sync = new AutoSync(Darg.Core.Platform.Adapters.DiskFileStore.Instance, AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1), Gap = TimeSpan.Zero, Quiet = TimeSpan.FromMilliseconds(100), CardWait = TimeSpan.FromMinutes(1) })
         {
             ChangesIn = (_, _) => { checking.Set(); release.Wait(TimeSpan.FromSeconds(60)); return false; },
         };
@@ -52,7 +52,7 @@ public class AutoSyncSkipTests
     {
         using var m = new TwoMachines();
         var calls = 0;
-        using var sync = new AutoSync(AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1), Gap = TimeSpan.Zero, Quiet = TimeSpan.FromHours(1) });
+        using var sync = new AutoSync(Darg.Core.Platform.Adapters.DiskFileStore.Instance, AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1), Gap = TimeSpan.Zero, Quiet = TimeSpan.FromHours(1) });
         sync.Add(new AutoSync.Target("proj", m.Pc.Darg, DargRemote.Branch, () =>
         {
             if (Interlocked.Increment(ref calls) <= throws) throw new IOException("a file is held");

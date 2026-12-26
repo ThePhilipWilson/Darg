@@ -88,7 +88,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Files = seams.Files;
         Shell = seams.Shell; Processes = seams.Processes; _toasts = seams.Toasts;
         Env = seams.Environment; _readings = seams.Readings;
-        Sync = new(AutoSync.Timings.FromEnvironment(Env), store: seams.Files);
+        Sync = new(seams.Files, AutoSync.Timings.FromEnvironment(Env));
         _shells = new(DetectShells);
         var settings = "";
         try { settings = ProjectData.MoveSettings(instanceFolder: Services.InstanceFolder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

@@ -171,7 +171,7 @@ public class AutoSyncCardTests
         using var app = DargApp.Make();
         using var s = await AutoSyncTests.Make(app, Never);
         await s.Opened();
-        using var sync = new AutoSync(AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1) });
+        using var sync = new AutoSync(Darg.Core.Platform.Adapters.DiskFileStore.Instance, AutoSync.Timings.Default with { Every = TimeSpan.FromHours(1) });
         var release = new ManualResetEventSlim();
         sync.Add(new AutoSync.Target("slow", s.Machines.Pc.Darg, DargRemote.Branch, () =>
         {

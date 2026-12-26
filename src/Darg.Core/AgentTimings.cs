@@ -40,7 +40,7 @@ public sealed class AgentTimings
     {
         var at = Now;
         var turn = _inTurn ? $" turn {_turn} +{S(at - _turnAt)}" : "";
-        var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {AgentId} +{S(at)}{turn} · {what}";
+        var line = $"{TimeProvider.System.GetLocalNow():yyyy-MM-dd HH:mm:ss.fff} {AgentId} +{S(at)}{turn} · {what}";
         _sink?.Invoke(line);
         if (_toFile && _logFile is { } file && _files is { } files) Writer.Add(files, file, line);
     }
@@ -224,10 +224,11 @@ public sealed class AgentTimings
             Lines.Writer.TryWrite((files, file, line));
         }
 
-        public static async Task Flush(int ms = 3000)
+        public static async Task Flush(int ms = 3000, TimeProvider? time = null)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(ms);
-            while (Volatile.Read(ref _pending) > 0 && DateTime.UtcNow < end) await Task.Delay(20);
+            time ??= TimeProvider.System;
+            var end = time.GetUtcNow().AddMilliseconds(ms);
+            while (Volatile.Read(ref _pending) > 0 && time.GetUtcNow() < end) await Task.Delay(TimeSpan.FromMilliseconds(20), time);
         }
 
         static async Task Drain()

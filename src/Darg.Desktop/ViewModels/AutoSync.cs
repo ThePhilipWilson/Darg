@@ -100,10 +100,10 @@ public sealed class AutoSync : IDisposable
     readonly IUiThread _ui;
     readonly IFileStore _store;
 
-    public AutoSync(Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null, IUiThread? ui = null, IFileStore? store = null)
+    public AutoSync(IFileStore store, Timings? times = null, TimeProvider? clock = null, IUiTimers? timers = null, IFileWatch? files = null, IUiThread? ui = null)
     {
         _ui = ui ?? UiThreads.Real;
-        _store = store ?? Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+        _store = store;
         _files = files ?? DiskFileWatch.Instance;
         Times = times ?? Timings.Default;
         _clock = clock ?? TimeProvider.System;
