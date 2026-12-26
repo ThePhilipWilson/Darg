@@ -175,7 +175,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var planFiles = PlanStore.FolderFor(_project) is { } pf
             ? PlanStore.List(pf, FileStore).Where(p => cards.Any(c => PlanRules.PlanOf([p], c.Id) is not null)).Select(p => p.File).ToList() : [];
         StartAgent(Stories.Prompt(_project.Name, folder, done, cards, inColumn.Where(c => c.IsStory).ToList(), busy, stories, reports,
-                _project.ExistingRepos(), Core.Projects.Commits.For(_project, folder), stories is null ? null : Core.Projects.Commits.For(_project, stories), planFiles),
+                _project.ExistingRepos(), Core.Projects.Commits.For(_project, folder), stories is null ? null : Core.Projects.Commits.For(_project, stories), planFiles,
+                allInDone: inColumn),
             folder, $"Wrap up {_project.Name}'s {done.Name} into stories", stories is null ? [] : [_project.Docs!]);
     }
 
@@ -202,8 +203,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
             "or board.json yourself. Give the columns of the board the cards come from (same names, in order; Backlog and Completed are always there, leave them out) " +
             "and its prefix. A board's name is its folder's name: none of / \\ : * ? \" < > |.",
             "   - Moving a card: move its file from <old board>/items to <new board>/items unchanged (it keeps its ID and file name), " +
-            "remove its ID from every list in the old board's order, and add it to the new board's order under the list " +
-            "it belongs in: the column whose name matches its Status, else backlog (then set its Status line to Backlog).",
+            "set its Status line to the column whose name it belongs under (else Backlog), and take its Rank line out, so Darg places it in its new list. " +
+            "Never edit a board.json to move a card.",
             "   - Don't renumber, rename or delete any card. If a board ends up empty, leave it and say so; I'll decide.",
             "5. When you stop, list the boards and what moved where. Darg shows the changes as you make them. " +
             (commits is { } rule ? Core.Projects.Commits.Describe(rule, boardsFolder) : "Never commit or push."),

@@ -132,6 +132,18 @@ In a synced `.darg` (a `.darg` folder with its own `.git`, `ProjectData.IsSynced
 - **Take it out on every load of a synced board that has one**: one more check on each load, and a synced board an older Darg or an agent wrote `order` back into loses it at the next load.
 
 **Answer:** Take it out only when a load finds a card with no Rank (decided by agent, MER-0004, 2026-12-17)
+### How does a card that new-card makes get a place in its column?
+- **An optional `rank` on new-card** (recommended): a prompt that wants a place works out a Rank key with `CardRank` when it writes the prompt, and passes it; the card lands with that Rank line, and nothing else on the board moves.
+- **The agent writes the Rank line itself after making the card**: a second edit to the card's file, and every prompt that wants a place has to explain Rank keys by hand.
+- **No rank: a card made in a column lands on top, as any unranked arrival does**: a story in Done needs no key, but a prompt could then ask for no other place.
+
+**Answer:** An optional `rank` on new-card (decided by agent, MER-0009, 2026-12-17)
+
+### Who makes a new board now that agents stop editing board.json?
+- **A new-board command** (WOR-0551): the board is made as the Make board button makes it, from its name, columns and prefix, so the sorting agent never writes a board.json.
+- **The sorting agent writes a new board's board.json by hand, until WOR-0551 lands**: columns and prefix only, with no order or nextId, and no prompt mentions either.
+
+**Answer:** The sorting agent writes a new board's board.json by hand until WOR-0551 (a new-board command) lands (decided by agent, MER-0009, 2026-12-17)
 
 ## Design
 

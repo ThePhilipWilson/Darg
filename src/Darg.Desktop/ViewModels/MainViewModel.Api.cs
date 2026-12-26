@@ -72,7 +72,9 @@ public partial class MainViewModel
                         "The description must score at least amber (2 of 3) for ticket quality, or nothing is made and the answer says what's missing: " +
                         "write it as " + TicketQuality.Shape + ". " +
                         "Returns its id, board, file and link (markdown that opens the card when clicked: put it in your reply); Haiku then moves it to the story board it fits, if the project has others. Use this rather than writing card files. " +
-                        "board? and column? (a name, or backlog, qa, attention, rework, done) put it straight there instead, with no placing (the phone's quick-add).", NewCard);
+                        "board? and column? (a name, or backlog, qa, attention, rework, done) put it straight there instead, with no placing (the phone's quick-add). " +
+                        "A card made in the board's done column is done that day (its Done line). rank? is a card's Rank key (CardRank) for the place it lands in its column, with board or column only: " +
+                        "a prompt that wants a place works one out and passes it. Never write a card file or a board.json to make a card: this is the way.", NewCard);
         AddAsync("plan-cards", "make a plan's cards on its story board, as the Design page's Make button does: {project, plan, only?, confirm?, ready?}. plan is a plan's file name, " +
                           "or its title; only is a list of card headings (or headings separated by new lines) to make, else every card with no id. The board is the plan's board:, " +
                           "made with the project's columns if there is none; cards are made in Blocked by order with the new ids in their Blocked by lines, each id is written into " +
@@ -652,11 +654,15 @@ public partial class MainViewModel
             ? CardTypes.All.FirstOrDefault(x => x.Equals(t.Trim(), StringComparison.OrdinalIgnoreCase))
               ?? throw new ApiError($"No card type \"{t}\". Types: {string.Join(", ", CardTypes.All)}.")
             : CardTypes.Guess(title + "\n" + description, labels);
+        var rank = a.Get("rank")?.Trim() is { Length: > 0 } r ? r : null;
+        if (rank is not null && (a.Get("board") ?? a.Get("column")) is null)
+            throw new ApiError("rank goes with board or column: a card that lands in the inbox is placed by Darg, not by a rank.");
+        if (rank is not null && !CardRank.IsValid(rank)) throw new ApiError($"\"{rank}\" isn't a rank: a key of digits and letters, as CardRank makes.");
         if ((a.Get("board") ?? a.Get("column")) is not null)
         {
             var boardName = a.Get("board") ?? Path.GetFileName(inbox.TrimEnd('\\', '/'));
             Card added;
-            try { added = await p.CardMaking.Add(p.Config.Boards!, boardName, a.Get("column"), title, description, labels, (a.Get("priority") ?? "").Trim(), type); }
+            try { added = await p.CardMaking.Add(p.Config.Boards!, boardName, a.Get("column"), title, description, labels, (a.Get("priority") ?? "").Trim(), type, rank); }
             catch (ArgumentException e) { throw new ApiError(e.Message); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't make the card: {e.Message}"); }
             var at = CardIndex.Find(Files, p.Config.Boards, added.Id)!;

@@ -41,10 +41,11 @@ public sealed class StoriesTests
         Assert.Contains("WOR-0009 Look and feel", p);
         Assert.Contains("AskUserQuestion before changing anything", p);
         Assert.Contains("D:/vault/Code/Darg/Stories/<story name>.md", p);
-        Assert.Contains("- **Type:** Story", p);
-        Assert.Contains("order.c3", p);
-        Assert.Contains("order.completed", p);
+        Assert.Contains("\"type\": \"Story\"", p);
+        Assert.Contains("\"project\": \"Darg\", \"board\": \"Main\", \"column\": \"done\"", p);
+        Assert.Contains($"\"rank\": \"{CardRank.Before(null)}\"", p);
         Assert.Contains("Status line to Completed", p);
+        Assert.Contains("take its Rank line out", p);
         Assert.Contains("C:/r/reports", p);
         Assert.Contains("git log --grep", p);
         Assert.Contains("In C:/b/Main, never commit or push.", p);
@@ -56,7 +57,7 @@ public sealed class StoriesTests
     public void A_wrap_up_prompt_takes_its_date_from_the_clock_it_is_given()
     {
         var clock = new FixedClock(new DateTimeOffset(2031, 4, 5, 12, 0, 0, TimeSpan.Zero));
-        var p = Stories.Prompt("Darg", "C:/b/Main", Done, [C(1, "Logo")], [], [], null, null, [], clock: clock);
+        var p = Stories.Prompt("Darg", "C:/b/Main", Done, [C(1, "Logo")], [], [], "C:/docs/Stories", null, [], clock: clock);
         Assert.Contains("2031-04-05", p);
         Assert.Equal(new DateTimeOffset(2031, 4, 5, 12, 0, 0, TimeSpan.Zero), SyncState.Off("x", clock).When);
     }

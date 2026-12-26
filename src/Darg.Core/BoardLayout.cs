@@ -67,7 +67,7 @@ public static class BoardLayouts
     }
 
     public static Card Add(IFileStore files, string boardsFolder, string boardName, string? column, string title, string description = "",
-        IEnumerable<string>? labels = null, string priority = "", string? type = null)
+        IEnumerable<string>? labels = null, string priority = "", string? type = null, string? rank = null)
     {
         var name = BoardStore.List(files, boardsFolder).FirstOrDefault(b => b.Equals(boardName.Trim(), StringComparison.OrdinalIgnoreCase))
                    ?? throw new ArgumentException($"No board \"{boardName}\". Boards: {string.Join(", ", BoardStore.List(files, boardsFolder))}.");
@@ -79,7 +79,9 @@ public static class BoardLayouts
                 $"No column \"{column}\" on {name}. Columns: {string.Join(", ", board.ListOrder().Select(l => l.Name).Concat(Kinds))}.");
         var labelList = labels?.ToList() ?? [];
         var card = BoardStore.Create(files, folder, title, description, labelList, priority, type ?? CardTypes.Guess(title + "\n" + description, labelList));
-        if (list is not null && list != Board.Backlog) BoardStore.Move(files, folder, card.Id, list);
+        if (list is not null && list == board.Columns.LastOrDefault()?.Id) BoardStore.MoveToDone(files, folder, card.Id);
+        else if (list is not null && list != Board.Backlog) BoardStore.Move(files, folder, card.Id, list);
+        if (rank is not null) BoardStore.SetRank(files, folder, card.Id, rank);
         return BoardStore.ReadCards(files, folder).First(c => c.Id == card.Id);
     }
 }

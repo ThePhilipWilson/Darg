@@ -227,7 +227,7 @@ public static partial class ReportStore
         var howToCheck = "a section headed ## How to check to the card file, below the description, with what changed, the branch and commit ids to look at, " +
             "the exact command to run or file to open to try it (a screenshot path if you took one), and what to look for";
         var qa = qaColumn is not null
-            ? $"first add {howToCheck}; then set its Status to {qaColumn} and move its id into that column in board.json's order"
+            ? $"first add {howToCheck}; then set its Status to {qaColumn} and take its Rank line out (Darg places it in the column)"
             : $"first add {howToCheck}, and leave the card where it is (this board has no QA column)";
         return
             AddTest + " " + TestSuite + " " +
@@ -241,7 +241,7 @@ public static partial class ReportStore
             "## Checked (what you verified yourself and how, and what you could not check), and, only if you made follow-up cards, ## Left (the id of each and what it is for). " + ReportMedia + " " +
             "Otherwise, when you are confident it is done and verified, move the card to done yourself: " +
             "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
-            "and move its id into that column in board.json's order. Then, as the very last thing you do (after any merge, so the commit ids are final), " +
+            "and take its Rank line out, so Darg places it at the top of Done. Then, as the very last thing you do (after any merge, so the commit ids are final), " +
             $"write a short report to {FileFor("")} for me to read later; Darg lists it under Reports as unread " +
             "and forgets this agent once your turn ends, so the report is what I will see of this work. " +
             $"It starts with these properties between --- lines: {props}. Below them, three short sections: ## Asked (the problem, in a sentence or two), " +
@@ -280,13 +280,13 @@ public static partial class ReportStore
         "and the project's CLAUDE.md. Then do the checking yourself as far as you can: build it from the branch or commit the card names " +
         "(in a git worktree of its own if that is not what the main folder is on), run the tests and the commands the section gives, and exercise what it says to look for. " +
         "Check by automation, not by handing steps to me: drive the app the way the project's CLAUDE.md says (its environment variables, its API, " +
-        "a throwaway instance, fake agents, moving a card by editing its file and board.json, UI Automation) and write a script or test where none exists. " +
+        "a throwaway instance, fake agents, moving a card by its Status line, UI Automation) and write a script or test where none exists. " +
         (worktrees is null ? "" : QaWorktrees.Rule(worktrees) + " ") +
         TestSuite + " " +
         (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
         "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +
-        (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and move its id into that column in board.json's order; " : "everything passed: leave it where it is; ") +
+        (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and take its Rank line out; " : "everything passed: leave it where it is; ") +
         (attentionColumn is not null ? $"it passed but something needs my judgement (how it looks or feels, a choice that is mine), or a part could not be checked by automation even after you tried: " +
             $"say in the card exactly why that part can't be automated, so it can be ticketed, and move it to {attentionColumn} the same way (Darg writes the decision report itself); " +
             CardDecision.Rules(attentionColumn) + " " : "") +

@@ -390,6 +390,18 @@ def background(path):
 
 verdict = None  # FAKE_VERDICT: kept for the process's later turns (a send-back or recheck doesn't carry the task)
 
+def move_card(path, status):
+    # MER-0009: a card moved the way an agent is told to, by its Status line alone: its Status set and its Rank line
+    # taken out, nothing else in the file or on the board touched
+    with open(path, encoding="utf-8", newline="") as f:
+        raw = f.read()
+    crlf = "\r\n" in raw
+    text = raw.replace("\r\n", "\n")
+    text = re.sub(r"^- \*\*Status:\*\*.*$", lambda m: "- **Status:** " + status, text, count=1, flags=re.M)
+    text = re.sub(r"^- \*\*Rank:\*\*.*\n", "", text, flags=re.M)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text.replace("\n", "\r\n") if crlf else text)
+
 def work(text):
     global asks, verdict
     said_verdict = re.search(r"FAKE_VERDICT (PASS|FAIL)", text)
@@ -435,6 +447,10 @@ def work(text):
         asks += 1
         answer = permit(asks)
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Bash: " + str(answer.get("behavior"))}]}})
+    moved = re.search(r"^FAKE_MOVE_TO (.+)$", text, flags=re.M)  # a line of the card's description: the card goes to that Status
+    if moved and card:
+        move_card(card, moved.group(1).strip())
+        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Moved it to " + moved.group(1).strip() + "."}]}})
     made = re.search(r"FAKE_CARD (\S+): (.+)", text)
     if made:
         try:

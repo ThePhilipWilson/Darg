@@ -507,6 +507,14 @@ public static class BoardStore
     public static string MoveToDoneWhenFree(IFileStore files, string folder, string cardId, TimeSpan within, TimeSpan? every = null) =>
         HeldFile.Retry(() => MoveToDone(files, folder, cardId), within, every);
 
+    public static void SetRank(IFileStore files, string folder, string cardId, string rank)
+    {
+        if (!CardRank.IsValid(rank)) throw new ArgumentException($"\"{rank}\" isn't a rank.", nameof(rank));
+        var card = ReadCards(files, folder).FirstOrDefault(c => c.Id == cardId)
+                   ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
+        RewriteFields(folder, card, files, t => WithProperty(t, RankField, rank, "Moved"));
+    }
+
     internal static bool Busy(IOException e) => HeldFile.Busy(e);
 
     public static void Move(IFileStore files, string folder, string cardId, string toList, string? beforeId = null)

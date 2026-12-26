@@ -14,9 +14,13 @@ public static class Stories
 
     public static string Prompt(string projectName, string boardFolder, Column done, IReadOnlyList<Card> cards, IReadOnlyList<Card> stories,
         IReadOnlyList<string> busy, string? storiesFolder, string? reportsFolder, IReadOnlyList<string> repos,
-        CommitRule? boardCommits = null, CommitRule? docsCommits = null, IReadOnlyList<string>? plans = null, TimeProvider? clock = null)
+        CommitRule? boardCommits = null, CommitRule? docsCommits = null, IReadOnlyList<string>? plans = null, TimeProvider? clock = null,
+        IReadOnlyList<Card>? allInDone = null)
     {
         var today = (clock ?? TimeProvider.System).GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var topRank = (allInDone ?? [.. cards, .. stories]).Select(c => c.Rank).OfType<string>().OrderBy(r => r, StringComparer.Ordinal).FirstOrDefault();
+        var storyRank = CardRank.Before(topRank);
+        var boardName = Path.GetFileName(boardFolder.TrimEnd('\\', '/'));
         var lines = new List<string>
         {
             $"Wrap up the {done.Name} column of the {projectName} board in {boardFolder} (your working folder) into stories, " +
@@ -52,16 +56,15 @@ public static class Stories
                     "A story whose cards came from a plan gets a property plan: <the plan's file name without .md> and a line Plan: <its full path> under the heading, " +
                     "so the plan says what was meant and the story what was made. Don't edit the plan." : ""));
         lines.AddRange([
-            "   - Its card, made exactly as Darg makes one: the next id is board.json's nextId (one past the highest number any board with " +
-            "this prefix uses, if that's higher), the file is items/<ID> - <title>.md (title with / \\ : * ? \" < > | taken out, cut to 60 " +
-            "characters), and nextId goes up by one. Its text: # <ID>: <story name>, a blank line, then the lines - **Status:** " +
-            $"{done.Name}, - **Priority:**, - **Type:** Story, - **Labels:**, - **Created:** {today}, - **Done:** {today}, a blank line, " +
-            "## Description, a blank line, a short paragraph on what the story is, " +
+            "   - Its card, made with the Darg API's new-card, which picks its id, writes its file and gives it its Done line: " +
+            "POST $DARG_API/new-card with the JSON {\"project\": \"" + projectName + "\", \"board\": \"" + boardName + "\", \"column\": \"done\", " +
+            "\"type\": \"Story\", \"title\": \"<story name>\", \"description\": \"<the text below>\", \"rank\": \"" + storyRank + "\"}. " +
+            "The rank is Darg's: it puts the story above every card in " + done.Name + ", so pass it as it is. " +
+            "The title is the story name. The description is a short paragraph on what the story is, " +
             (storiesFolder is not null ? "a line Doc: <the doc's full path>, " : "the write-up the doc would hold (what was built, ## Cards, ## Left) in place of a doc, ") +
-            "and a line Cards: <the card ids, comma-separated>. Put its id at the top of the " +
-            $"{done.Name} list in board.json's order (order.{done.Id}). An existing story's card gets the new ids added to its Cards line.",
+            "and a line Cards: <the card ids, comma-separated>. An existing story's card gets the new ids added to its Cards line, by editing its description.",
             "   - Each of its cards goes to Completed: set its Status line to Completed (keep its Done date), add a line Story: <story id> " +
-            $"<story name> at the end of its description, and move its id from order.{done.Id} to the end of order.completed in board.json. " +
+            "<story name> at the end of its description, and take its Rank line out, so Darg places it in Completed. " +
             "Its file stays in items/, unchanged otherwise.",
             "   - Don't renumber, rename or delete any card, and leave Story cards in the column: they are the stories.",
             "5. When you stop, list the stories and which cards went into each. Darg shows the board change as you make it.",

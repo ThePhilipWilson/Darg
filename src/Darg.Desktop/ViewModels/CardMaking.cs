@@ -24,8 +24,8 @@ public sealed class CardMaking(IFileStore fileStore)
         Run(() => BoardStore.Create(_fileStore, boardFolder, title, description, labels, priority, type));
 
     public Task<Card> Add(string boardsFolder, string boardName, string? column, string title, string description = "",
-        IEnumerable<string>? labels = null, string priority = "", string? type = null) =>
-        Run(() => BoardLayouts.Add(_fileStore, boardsFolder, boardName, column, title, description, labels, priority, type));
+        IEnumerable<string>? labels = null, string priority = "", string? type = null, string? rank = null) =>
+        Run(() => BoardLayouts.Add(_fileStore, boardsFolder, boardName, column, title, description, labels, priority, type, rank));
 
     public Task<(Note Note, Card Card)> Ticket(string notesFolder, Note note, string boardFolder, IFileStore files) =>
         Run(() => NoteStore.MakeTicket(notesFolder, note, boardFolder, files));

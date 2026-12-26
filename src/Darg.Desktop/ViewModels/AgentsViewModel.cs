@@ -1018,7 +1018,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
                   "When you stop, say what is done and what is left. " + (finish ??
                   "When the work is finished and pushed, move the card to done yourself: " +
                   "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
-                  "and move its id into that column in board.json's order. Leave the card where it is while work is left."));
+                  "and take its Rank line out, so Darg places it in that column. Leave the card where it is while work is left."));
         if (projectId is not null) lines.Add(FollowUpCards.Rules(projectId, card.Id));
         lines.Add(CardWait.Rules(file));
         if (commits is not null) lines.Add(commits + " This is Darg's rule for that folder and wins over any general one.");
