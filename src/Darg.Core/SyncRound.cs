@@ -565,7 +565,14 @@ public sealed class SyncRound
     static string Why(string step, (int Code, string Out, string Err) r)
     {
         var said = (r.Err + "\n" + r.Out).Trim();
-        if (said.Length > 0) return $"{step}: {FirstLine(said)}";
+        if (said.Length > 0)
+        {
+            var at = said.LastIndexOf("(lock cause: ", StringComparison.Ordinal);
+            var line = FirstLine(said);
+            return at >= 0 && !line.Contains("(lock cause: ", StringComparison.Ordinal)
+                ? $"{step}: {line} {said[at..].Trim()}"
+                : $"{step}: {line}";
+        }
         return $"{step} exited {ExitText(r.Code)} and said nothing";
     }
 
@@ -588,7 +595,7 @@ public sealed class SyncRound
 
     public static readonly TimeSpan GitWait = TimeSpan.FromSeconds(60);
 
-    public static List<string> ClearGitLocks(string folder, DateTime olderThan, DateTime? since = null)
+    public static List<string> ClearGitLocks(string folder, DateTime olderThan, DateTime? since = null, List<string>? failed = null)
     {
         var cleared = new List<string>();
         if (SyncLock.FileFor(folder) is not { } mark || Path.GetDirectoryName(mark) is not { } gitDir || !Directory.Exists(gitDir)) return cleared;
@@ -603,7 +610,7 @@ public sealed class SyncRound
                 File.Delete(file);
                 cleared.Add(name);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed?.Add(GitLockCause.DeleteFailed(name, e.Message)); }
         }
         return cleared;
     }
@@ -627,10 +634,14 @@ public sealed class SyncRound
         var o = _git.Bytes(folder, GitWait, null, null, args);
         if (o.TimedOut)
         {
-            ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started);
-            return (-1, null, "git took too long");
+            var failed = new List<string>();
+            ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started, failed);
+            var cause = GitLockCause.FromGitSaid(o.Stderr) ?? failed.FirstOrDefault();
+            return (-1, null, cause is null ? "git took too long" : $"git took too long ({cause})");
         }
-        return (o.Code, o.Code == -1 && o.Stdout.Length == 0 ? null : o.Stdout, o.Stderr);
+        var stderr = o.Stderr;
+        if (o.Code != 0 && GitLockCause.FromGitSaid(stderr) is { } named) stderr = $"{stderr.TrimEnd()}\n(lock cause: {named})";
+        return (o.Code, o.Code == -1 && o.Stdout.Length == 0 ? null : o.Stdout, stderr);
     }
 }
 static class RefFiles

@@ -68,6 +68,50 @@ public sealed class SyncRoundGitLocksTests : IDisposable
     }
 
     [Fact]
+    public void A_lock_git_could_not_unlink_is_named_as_held_by_another_program()
+    {
+        Pc.Write(Card, "a card");
+        var git = new FaultyGit().Fail("commit", 1, 128,
+            "warning: unable to unlink 'x/index.lock': Permission denied\nfatal: Unable to create 'x/index.lock': File exists.");
+
+        var r = Pc.Round(with: q => q with { Git = git });
+
+        Assert.Equal(SyncKind.CantPush, r.State.Kind);
+        Assert.Contains(GitLockCause.Held, r.State.Text);
+    }
+
+    [Fact]
+    public void Git_for_Windows_unlink_prompt_is_named_when_it_left_the_lock()
+    {
+        Pc.Write(Card, "a card");
+        var git = new FaultyGit().Fail("commit", 1, 128,
+            "Unlink of file 'x/index.lock' failed. Should I try again? (y/n)");
+
+        var r = Pc.Round(with: q => q with { Git = git });
+
+        Assert.Equal(SyncKind.CantPush, r.State.Kind);
+        Assert.Contains(GitLockCause.Prompt, r.State.Text);
+    }
+
+    [Fact]
+    public void A_lock_that_could_not_be_deleted_after_the_kill_is_named()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Pc.Write(Card, "a card");
+        FileStream? holder = null;
+        var git = new FaultyGit().Hang("commit", 1, before: () => holder = new FileStream(IndexLock, FileMode.Create, FileAccess.ReadWrite, FileShare.None));
+        try
+        {
+            var r = Pc.Round(with: q => q with { Git = git });
+
+            Assert.Equal(SyncKind.CantPush, r.State.Kind);
+            Assert.Contains("took too long", r.State.Text);
+            Assert.Contains("couldn't delete index.lock", r.State.Text);
+        }
+        finally { holder?.Dispose(); }
+    }
+
+    [Fact]
     public void A_git_commit_ended_for_taking_too_long_takes_its_index_lock_with_it()
     {
         Pc.Write(Card, "a card");
