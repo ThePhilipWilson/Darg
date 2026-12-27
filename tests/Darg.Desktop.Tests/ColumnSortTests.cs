@@ -33,7 +33,7 @@ public class ColumnSortTests
         list.SortNewestCommand.Execute(null);
         Assert.Equal("gamma | alpha | beta", Titles(list));
 
-        var kept = ColumnSorts.Load("proj", instanceFolder: app.Home);
+        var kept = ColumnSorts.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home);
         Assert.Equal(new ColumnSort(SortBy.Newest), kept[list.Key]);
         app.Board.Reload();
         Assert.Equal("gamma | alpha | beta", Titles(list));
@@ -51,7 +51,7 @@ public class ColumnSortTests
 
         list.SortManualCommand.Execute(null);
         Assert.Equal("beta | alpha | gamma | delta", Titles(list));
-        Assert.False(ColumnSorts.Load("proj", instanceFolder: app.Home).ContainsKey(list.Key));
+        Assert.False(ColumnSorts.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).ContainsKey(list.Key));
         Assert.Equal("", app.Crashes());
     }
 
@@ -73,7 +73,7 @@ public class ColumnSortTests
         list.SortByNumberCommand.Execute(null);
 
         Assert.Equal("beta | alpha | gamma", Titles(list));
-        Assert.False(ColumnSorts.Load("proj", instanceFolder: app.Home).ContainsKey(list.Key));
+        Assert.False(ColumnSorts.Load(DiskFileStore.Instance, "proj", instanceFolder: app.Home).ContainsKey(list.Key));
         app.Board.Reload();
         Assert.Equal("beta | alpha | gamma", Titles(list));
         Assert.Equal("delta", Titles(progress));

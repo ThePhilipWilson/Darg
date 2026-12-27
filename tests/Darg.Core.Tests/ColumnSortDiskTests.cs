@@ -67,8 +67,8 @@ public sealed class ColumnSortDiskTests : IDisposable
         var instance = Directory.CreateTempSubdirectory("wb-sorts-").FullName;
         try
         {
-            ColumnSorts.Save("p", new Dictionary<string, ColumnSort> { ["Main/c1"] = new(SortBy.Longest, true), ["Main/c2"] = ColumnSort.Manual }, instance);
-            var loaded = ColumnSorts.Load("p", instance);
+            ColumnSorts.Save(DiskFileStore.Instance, "p", new Dictionary<string, ColumnSort> { ["Main/c1"] = new(SortBy.Longest, true), ["Main/c2"] = ColumnSort.Manual }, instance);
+            var loaded = ColumnSorts.Load(DiskFileStore.Instance, "p", instance);
             Assert.Equal(new ColumnSort(SortBy.Longest, true), loaded["Main/c1"]);
             Assert.False(loaded.ContainsKey("Main/c2"));
         }

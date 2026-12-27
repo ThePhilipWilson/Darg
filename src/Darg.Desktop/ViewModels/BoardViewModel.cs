@@ -56,7 +56,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     Dictionary<string, ColumnSort>? _sorts;
 
     public ColumnSort SortOf(string key) =>
-        (Root._sorts ??= ColumnSorts.Load(_project.Id, instanceFolder: Services.InstanceFolder)).GetValueOrDefault(key, ColumnSort.Manual);
+        (Root._sorts ??= ColumnSorts.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder)).GetValueOrDefault(key, ColumnSort.Manual);
 
     public void OrderByNumber(ListViewModel list)
     {
@@ -70,9 +70,9 @@ public partial class BoardViewModel : ObservableObject, IDisposable
 
     public void SetSort(ListViewModel list, ColumnSort sort)
     {
-        var all = Root._sorts ??= ColumnSorts.Load(_project.Id, instanceFolder: Services.InstanceFolder);
+        var all = Root._sorts ??= ColumnSorts.Load(FileStore, _project.Id, instanceFolder: Services.InstanceFolder);
         if (sort.IsManual) all.Remove(list.Key); else all[list.Key] = sort;
-        ColumnSorts.Save(_project.Id, all, instanceFolder: Services.InstanceFolder);
+        ColumnSorts.Save(FileStore, _project.Id, all, instanceFolder: Services.InstanceFolder);
         Root.ApplyAll();
     }
     Dictionary<string, double>? _widths;
@@ -1511,7 +1511,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         _debounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
         _watch = _files.Watch(Folder, subfolders: true);
         void Poke() { StallWatch.Shared.Count("Watch.Board"); Ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
-        _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(); };
+        _watch.Changed += e => { if (e.Kind == FileChangeKind.Changed && _stamps.Wrote(FileStore, e.Path)) StallWatch.Shared.Count("Watch.Board own"); else Poke(); };
     }
 
     public void ReloadAll()

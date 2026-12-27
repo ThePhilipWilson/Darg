@@ -103,13 +103,13 @@ public sealed class CardFileCacheTests : IDisposable
         var file = Make(1, "one");
         var watch = new MovedWatch();
         Assert.Empty(watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
-        Assert.False(watch.Wrote(file));
+        Assert.False(watch.Wrote(DiskFileStore.Instance, file));
         Make(1, "one", "Doing", DateTime.UtcNow.AddMinutes(-1));
         Assert.Equal(["T-0001"], watch.Read(DiskFileStore.Instance, _dir, BoardStore.Load(DiskFileStore.Instance, _dir)));
-        Assert.True(watch.Wrote(file));
+        Assert.True(watch.Wrote(DiskFileStore.Instance, file));
         Assert.NotNull(Assert.Single(BoardStore.ReadCards(DiskFileStore.Instance, _dir)).Moved);
         File.AppendAllText(file, "more\n");
-        Assert.False(watch.Wrote(file));
-        Assert.False(watch.Wrote(Path.Combine(_dir, "items", "T-0002 - other.md")));
+        Assert.False(watch.Wrote(DiskFileStore.Instance, file));
+        Assert.False(watch.Wrote(DiskFileStore.Instance, Path.Combine(_dir, "items", "T-0002 - other.md")));
     }
 }

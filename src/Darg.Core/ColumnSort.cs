@@ -33,14 +33,14 @@ public static class ColumnSorts
     public static string FileFor(string projectId, string instanceFolder) =>
         Path.Combine(Path.GetDirectoryName(ReportStore.FolderFor(projectId, instanceFolder))!, "column-sorts");
 
-    public static Dictionary<string, ColumnSort> Load(string projectId, string instanceFolder)
+    public static Dictionary<string, ColumnSort> Load(IFileStore files, string projectId, string instanceFolder)
     {
         var all = new Dictionary<string, ColumnSort>();
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            if (!File.Exists(file)) return all;
-            foreach (var line in File.ReadAllLines(file))
+            if (!files.Exists(file)) return all;
+            foreach (var line in files.ReadAllLines(file))
             {
                 var p = line.Split('\t');
                 if (p.Length >= 2 && Enum.TryParse<SortBy>(p[1], true, out var by) && by != SortBy.Manual)
@@ -51,13 +51,13 @@ public static class ColumnSorts
         return all;
     }
 
-    public static void Save(string projectId, IReadOnlyDictionary<string, ColumnSort> sorts, string instanceFolder)
+    public static void Save(IFileStore files, string projectId, IReadOnlyDictionary<string, ColumnSort> sorts, string instanceFolder)
     {
         try
         {
             var file = FileFor(projectId, instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllLines(file, sorts.Where(s => !s.Value.IsManual).OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
+            files.CreateDirectory(Path.GetDirectoryName(file)!);
+            files.WriteAllLines(file, sorts.Where(s => !s.Value.IsManual).OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(s => $"{s.Key}\t{s.Value.By}\t{(s.Value.Reversed ? "reversed" : "")}"));
         }
         catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
@@ -101,7 +101,7 @@ public sealed class MovedWatch
                 Missed = true;
             }
             else _misses.Remove(card.Id);
-            lock (_wrote) { if (StampOf(file) is { } after) _wrote[file] = after; else _wrote.Remove(file); }
+            lock (_wrote) { if (StampOf(files, file) is { } after) _wrote[file] = after; else _wrote.Remove(file); }
         }
         return stamped;
     }
@@ -116,24 +116,24 @@ public sealed class MovedWatch
         }
     }
 
-    readonly Dictionary<string, (DateTime, long)?> _wrote = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (long, long)?> _wrote = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool Wrote(string path)
+    public bool Wrote(IFileStore files, string path)
     {
         var file = Path.GetFullPath(path);
         lock (_wrote)
         {
             if (!_wrote.TryGetValue(file, out var was)) return false;
             if (was is null) return true;
-            if (StampOf(file) == was) return true;
+            if (StampOf(files, file) == was) return true;
             _wrote.Remove(file);
             return false;
         }
     }
 
-    static (DateTime, long)? StampOf(string file)
+    static (long, long)? StampOf(IFileStore files, string file)
     {
-        try { var i = new FileInfo(file); return i.Exists ? (i.LastWriteTimeUtc, i.Length) : null; }
+        try { return files.Exists(file) ? files.Stamp(file) : null; }
         catch (Exception) { return null; }
     }
 }
