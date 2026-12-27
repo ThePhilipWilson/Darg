@@ -119,7 +119,7 @@ public partial class MainViewModel
         var all = CardIndex.Read(p.Files, p.Boards);
         if (all.FirstOrDefault(x => x.Card.Id.Equals(id.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } c) throw new ApiError($"No card {id} on {p.Name}'s boards.");
         string text;
-        try { text = File.ReadAllText(c.File); }
+        try { text = p.Files.ReadAllText(c.File); }
         catch (IOException e) { throw new ApiError($"Couldn't read {c.File}: {e.Message}"); }
         var on = p.On(c.Card.Id);
         var live = on.FirstOrDefault(x => x.Live);

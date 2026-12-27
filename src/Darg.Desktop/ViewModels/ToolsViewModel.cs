@@ -121,9 +121,8 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         Busy = false;
         if (png is null) { Error = error; return; }
         var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", services.Clock.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"{services.Clock.GetLocalNow():HHmmss}.png");
-        await File.WriteAllBytesAsync(file, png);
+        services.Files.WriteAllBytes(file, png);
         SavedTo = file;
         using var ms = new MemoryStream(png);
         Picture?.Dispose();

@@ -64,7 +64,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
         _ = Refresh();
         try
         {
-            Directory.CreateDirectory(Folder);
+            services.Files.CreateDirectory(Folder);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(Folder, subfolders: true);
             void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Artifacts"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;

@@ -17,7 +17,7 @@ public partial class BoardViewModel
     public IReadOnlyList<string> LastSweep { get; private set; } = [];
 
     string? BoardFolder(string board) =>
-        _project.Boards is { } f && Directory.Exists(Path.Combine(f, board)) ? Path.Combine(f, board) : null;
+        _project.Boards is { } f && Services.Files.DirectoryExists(Path.Combine(f, board)) ? Path.Combine(f, board) : null;
 
     public string? BlockById(string id, string reason, string? until = null)
     {

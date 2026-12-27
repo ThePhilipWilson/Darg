@@ -150,8 +150,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
             if (text is not null)
             {
                 var file = Path.Combine(folder, o.Path.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                File.WriteAllText(file, text, new System.Text.UTF8Encoding(false));
+                project.Files.WriteAllText(file, text);
             }
             if (!SyncConflicts.Settle(folder, o.Path, keep)) label = $"{o.Thing} was settled already.";
         }

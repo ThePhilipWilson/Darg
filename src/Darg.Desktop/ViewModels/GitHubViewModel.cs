@@ -63,7 +63,7 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         if (_loaded) return;
         _loaded = true;
         Status = "Asking GitHub…";
-        var repos = project.Repos.Where(Directory.Exists).ToList();
+        var repos = project.Repos.Where(fileStore.DirectoryExists).ToList();
         var account = project.GitHub;
         var hubCli = cli;
             var found = await Off(() => repos.Select(r => GitHub.Load(r, account, hubCli)).ToList());

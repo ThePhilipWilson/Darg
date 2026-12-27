@@ -189,7 +189,7 @@ public partial class HomeViewModel : ObservableObject
         string full;
         try { full = Path.GetFullPath(Path.Combine(ReadmeFolder ?? _project.Config.WorkingFolder(_project.Services.Home), Uri.UnescapeDataString(link.Split('#')[0]).TrimStart('/', '\\'))); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException) { Status = $"Can't open {link}"; return; }
-        if (!File.Exists(full) && !Directory.Exists(full)) { Status = $"Nothing at {full}"; return; }
+        if (!_project.Services.Files.Exists(full) && !_project.Services.Files.DirectoryExists(full)) { Status = $"Nothing at {full}"; return; }
         if (full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && _project.Docs?.Show(full) == true)
         {
             _project.OpenCommand.Execute(nameof(Section.Docs));

@@ -39,7 +39,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         try
         {
             var dir = Path.GetDirectoryName(file)!;
-            Directory.CreateDirectory(dir);
+            _fileStore.CreateDirectory(dir);
             _watch = (watch ?? DiskFileWatch.Instance).Watch(dir, MistakeLog.FileName);
             void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Mistakes"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
             _watch.Changed += Poke;
@@ -59,7 +59,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         SelectedCategory = Tally.FirstOrDefault(t => t.Name == keep) ?? Tally[0];
         Apply();
         var due = Tally.Where(t => t.Due).Select(t => t.Name).ToList();
-        Status = !System.IO.File.Exists(File) ? $"No mistakes logged yet. Agents write them to {File}."
+        Status = !_fileStore.Exists(File) ? $"No mistakes logged yet. Agents write them to {File}."
             : $"{_all.Count} {(_all.Count == 1 ? "entry" : "entries")} in {File}"
               + (due.Count > 0 ? $" · {string.Join(", ", due)} {(due.Count == 1 ? "has" : "have")} come up {MistakeLog.GateAt}+ times: time for a hook or gate" : "");
     }

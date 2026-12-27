@@ -28,7 +28,7 @@ public partial class BoardViewModel
         try
         {
             var file = ArchivedBoards.FileFor(_project.Id, instanceFolder: Services.InstanceFolder);
-            if (Path.GetDirectoryName(file) is not { } folder || !Directory.Exists(folder)) return;
+            if (Path.GetDirectoryName(file) is not { } folder || !Services.Files.DirectoryExists(folder)) return;
             IUiTimer? t = null;
             t = Services.Timers.Create(TimeSpan.FromMilliseconds(400), () => { t!.Stop(); ArchivedChanged(); });
             _watchArchived?.Dispose();
