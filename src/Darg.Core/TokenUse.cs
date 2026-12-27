@@ -39,14 +39,13 @@ public sealed class TokenTally
             foreach (var t in totals) _seen[t.Model] = t;
     }
 
-    public static IReadOnlyList<ModelTokens> CostState(string? conversationFile)
+    public static IReadOnlyList<ModelTokens> CostState(string? conversationFile, IFileStore files)
     {
         if (conversationFile is null) return [];
         try
         {
             IReadOnlyList<ModelTokens> last = [];
-            using var f = new FileStream(conversationFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var r = new StreamReader(f);
+            using var r = new StringReader(files.ReadAllTextShared(conversationFile));
             for (var line = r.ReadLine(); line is not null; line = r.ReadLine())
             {
                 if (!line.Contains("\"cost-state\"", StringComparison.Ordinal)) continue;
@@ -231,14 +230,14 @@ public static class TokenBreakdown
             .ToList();
     }
 
-    public static JsonObject Report(ApiArgs a, TokenLedger? ledger = null, UsageMeter? meter = null, DateTimeOffset? at = null)
+    public static JsonObject Report(ApiArgs a, TokenLedger? ledger = null, UsageMeter? meter = null, DateTimeOffset? at = null, TimeProvider? clock = null)
     {
         var period = a.Get("period")?.Trim().ToLowerInvariant() ?? Window;
         if (period is not (Window or Today or Week)) throw new ApiError($"period takes window, today or week, not \"{period}\".");
         var by = a.Get("by")?.Trim().ToLowerInvariant();
         if (by is not null && !Groupings.Contains(by)) throw new ApiError($"by takes {string.Join(", ", Groupings)}, not \"{by}\".");
         var top = int.TryParse(a.Get("top"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var t) && t > 0 ? t : 10;
-        var now = at ?? DateTimeOffset.Now;
+        var now = at ?? (clock ?? TimeProvider.System).GetLocalNow();
         var since = Start(period, now, meter);
         var entries = (ledger ?? TokenLedger.Shared).Since(since);
         var groups = new JsonObject();

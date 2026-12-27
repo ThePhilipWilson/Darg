@@ -15,8 +15,8 @@ public sealed record RunningOnMark(string Machine, DateTimeOffset Since, string 
         && DateTimeOffset.TryParse((string?)o["since"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var since)
             ? new RunningOnMark(m, since, t) : null;
 
-    public static RunningOnMark? Of(MachineMark? m, DateTimeOffset? since, MachineMark here) =>
-        Machines.RunningOn(m, since, here) is { } text ? new RunningOnMark(Machines.Label(m!, here), since!.Value, text) : null;
+    public static RunningOnMark? Of(MachineMark? m, DateTimeOffset? since, MachineMark here, TimeProvider? time = null) =>
+        Machines.RunningOn(m, since, here, time) is { } text ? new RunningOnMark(Machines.Label(m!, here), since!.Value, text) : null;
 }
 
 public static class Machines
@@ -58,11 +58,11 @@ public static class Machines
         return m.Os == here.Os && m.Id != here.Id && m.Name.Length > 0 ? $"{kind} ({m.Name})" : kind;
     }
 
-    public static string? RunningOn(MachineMark? m, DateTimeOffset? since, MachineMark here)
+    public static string? RunningOn(MachineMark? m, DateTimeOffset? since, MachineMark here, TimeProvider? time = null)
     {
         if (m is null || IsThis(m, here) || since is not { } at) return null;
         var local = at.ToLocalTime();
-        var clock = local.Date == DateTime.Today
+        var clock = local.Date == (time ?? TimeProvider.System).GetLocalNow().Date
             ? local.ToString("HH:mm", CultureInfo.InvariantCulture)
             : local.ToString("ddd HH:mm", CultureInfo.InvariantCulture);
         return $"Running on {Label(m, here)} since {clock}";

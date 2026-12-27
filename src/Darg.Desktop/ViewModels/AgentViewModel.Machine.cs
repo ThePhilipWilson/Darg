@@ -16,9 +16,9 @@ public partial class AgentViewModel
     public DateTimeOffset? TurnStarted => _turnStarted;
     public bool OnOtherMachine => !Machines.IsThis(_machine, _here);
     public string? OtherMachine => _machine is { } m && OnOtherMachine ? Machines.Label(m, _here) : null;
-    public string? RunningOn => Machines.RunningOn(_machine, _turnStarted, _here);
+    public string? RunningOn => Machines.RunningOn(_machine, _turnStarted, _here, Services.Clock);
     public bool RunningElsewhere => RunningOn is not null;
-    public RunningOnMark? RunningMark => RunningOnMark.Of(_machine, _turnStarted, _here);
+    public RunningOnMark? RunningMark => RunningOnMark.Of(_machine, _turnStarted, _here, Services.Clock);
     public bool CanCompose => !RunningElsewhere;
     public string ComposeHint => RunningOn is { } on
         ? $"{on}. Nothing can be sent to it here until that turn ends, or Take over."

@@ -117,7 +117,7 @@ public partial class MainViewModel
         api.Add("token-use", "where the tokens went (WOR-0249; what a click on the header's usage bar shows): {period?: window (the 5-hour window, default) " +
                              "| today | week, by?: project|agent|queue|card|kind|model (default every one), top?: rows each (10)}. Darg's agents' turns, heaviest first, " +
                              "each with its share (by cost at API prices), tokens, turns and cost. Terminal use isn't in it.",
-            a => Task.Run(() => Json(TokenBreakdown.Report(a))));
+            a => Task.Run(() => Json(TokenBreakdown.Report(a, clock: Services.Clock))));
         Add("idle-close", "how long an agent may sit idle before Darg closes its claude process (Settings' Idle agents, WOR-0291): {} says it; " +
                           "{minutes} sets it (0: never). A closed agent stays listed and carries on with its conversation when sent a message; " +
                           "one mid-turn, asking Philip something or waiting on a background task is never closed. Only when Philip asks.", IdleCloseApi);

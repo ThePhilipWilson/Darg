@@ -47,6 +47,18 @@ public class MachineTests : IDisposable
     }
 
     [Fact]
+    public void Running_on_takes_today_from_the_clock_it_is_given()
+    {
+        var since = new DateTimeOffset(new DateTime(2026, 3, 4, 14, 2, 0, DateTimeKind.Local));
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(since.AddHours(1));
+        clock.SetLocalTimeZone(TimeZoneInfo.Local);
+        Assert.Equal("Running on the Mac since 14:02", Machines.RunningOn(Mac, since, Pc, clock));
+        clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal($"Running on the Mac since {since:ddd} 14:02", Machines.RunningOn(Mac, since, Pc, clock));
+        Assert.Equal("the Mac", RunningOnMark.Of(Mac, since, Pc, clock)!.Machine);
+    }
+
+    [Fact]
     public void The_api_mark_reads_back_as_written()
     {
         var mark = RunningOnMark.Of(Mac, DateTimeOffset.Now.AddMinutes(-5), Pc)!;
