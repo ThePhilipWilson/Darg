@@ -6,7 +6,7 @@ public sealed class FakeUiTimers : IUiTimers
 {
     public List<FakeTimer> Made { get; } = [];
 
-    public IUiTimer Create(TimeSpan interval, Action tick, bool render = false)
+    public IUiTimer Create(TimeSpan interval, Action tick, bool render = false, UiPriority? priority = null)
     {
         var t = new FakeTimer(interval, tick);
         Made.Add(t);

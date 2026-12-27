@@ -13,7 +13,8 @@ public partial class DocsViewModel : ObservableObject, IDisposable
 {
     readonly List<string> _all = [];
     readonly IFileWatcher? _watch;
-    readonly DispatcherTimer _debounce;
+    readonly IUiTimer _debounce;
+    readonly TimeProvider _clock;
 
     public string Folder { get; }
     public ObservableCollection<DocEntry> Files { get; } = [];
@@ -36,13 +37,14 @@ public partial class DocsViewModel : ObservableObject, IDisposable
 
     readonly IUiThread _ui;
 
-    public DocsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null)
+    public DocsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null, IUiTimers? timers = null, TimeProvider? clock = null)
     {
 
         _ui = ui ?? UiThreads.Real;
+        _clock = clock ?? TimeProvider.System;
         _fileStore = fileStore;
         Folder = folder;
-        _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Refresh(); });
+        _debounce = (timers ?? UiTimers.Real).Create(TimeSpan.FromMilliseconds(400), () => { _debounce!.Stop(); Refresh(); });
         Scan();
         try
         {
@@ -171,7 +173,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
             File.WriteAllText(path, crlf ? EditText.Replace("\n", "\r\n") : EditText, new UTF8Encoding(false));
             Text = EditText;
             Editing = false;
-            Status = $"Saved {Selected.Path} at {DateTime.Now:HH:mm}";
+            Status = $"Saved {Selected.Path} at {_clock.GetLocalNow():HH:mm}";
         }
         catch (Exception e) { Status = $"Couldn't save: {e.Message}"; }
     }

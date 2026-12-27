@@ -11,6 +11,8 @@ public sealed class SystemEnvironment : IEnvironment
     public string DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public string TempFolder => Path.GetTempPath();
     public string MachineName => Environment.MachineName;
+    public string UserName => Environment.UserName;
+    public string CurrentDirectory => Environment.CurrentDirectory;
     public int ProcessId => Environment.ProcessId;
     public string? ProcessPath => Environment.ProcessPath;
     public int ExitCode => Environment.ExitCode;

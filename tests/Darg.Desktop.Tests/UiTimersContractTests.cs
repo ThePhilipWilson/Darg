@@ -55,4 +55,16 @@ public sealed class FakeUiTimersContractTests : UiTimersContract
         timers.Fire();
         Assert.Equal((1, 0), (a, b));
     }
+
+    [AvaloniaFact]
+    public void Once_runs_the_action_a_single_time_and_a_disposed_one_never_runs()
+    {
+        var timers = new FakeUiTimers();
+        var ran = 0;
+        timers.Once(TimeSpan.FromSeconds(1), () => ran++);
+        timers.Once(TimeSpan.FromSeconds(1), () => ran += 10).Dispose();
+        timers.Fire();
+        timers.Fire();
+        Assert.Equal(1, ran);
+    }
 }

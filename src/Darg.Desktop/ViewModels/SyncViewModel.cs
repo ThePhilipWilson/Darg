@@ -49,7 +49,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
 
     public void Reload()
     {
-        var now = DateTimeOffset.Now;
+        var now = project.Services.Clock.GetLocalNow();
         OnPropertyChanged(nameof(OnOff));
         State = project.LastSync is { } s
             ? $"{SyncLineViewModel.Words(s, false, now)} · last round ended {s.When.LocalDateTime:HH:mm}" + (s.Reason.Length > 0 && s.Kind != SyncKind.Synced ? $" · {s.Reason}" : "")
@@ -88,7 +88,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
                 else if (!Editing) Opened = again;
 
                 History.Clear();
-                foreach (var h in t.IsCompletedSuccessfully ? t.Result.History : []) History.Add(new SyncHistoryRow(h));
+                foreach (var h in t.IsCompletedSuccessfully ? t.Result.History : []) History.Add(new SyncHistoryRow(h, project.Services.Clock));
                 HistoryStatus = History.Count == 0 ? "No syncs on this machine yet." : History.Count == 1 ? "The last sync on this machine." : $"The last {History.Count} syncs on this machine, newest first.";
             }), TaskScheduler.Default);
     }
@@ -161,7 +161,7 @@ public partial class SyncViewModel(ProjectViewModel project) : ObservableObject
             return;
         }
         Said = label + " Syncing it to the other machine…";
-        _settled = (DateTimeOffset.Now, label);
+        _settled = (project.Services.Clock.GetLocalNow(), label);
         Editing = false;
         Opened = null;
         Reload();
@@ -213,9 +213,9 @@ public sealed record SyncDiffLine(string Left, string Right, bool Marked, bool L
         new(r.Left ?? "", r.Right ?? "", r.Kind != DiffKind.Same, r.Left is null, r.Right is null);
 }
 
-public sealed record SyncHistoryRow(SyncHistoryEntry Entry)
+public sealed record SyncHistoryRow(SyncHistoryEntry Entry, TimeProvider Clock)
 {
-    public string When => Entry.When.LocalDateTime.Date == DateTime.Today
+    public string When => Entry.When.LocalDateTime.Date == Clock.GetLocalNow().Date
         ? Entry.When.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)
         : Entry.When.LocalDateTime.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
     public string Line => Entry.Line;

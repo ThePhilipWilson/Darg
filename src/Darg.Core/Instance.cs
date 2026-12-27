@@ -61,14 +61,15 @@ public sealed class InstanceConfig
         return string.IsNullOrWhiteSpace(v) ? null : v;
     }
 
-    public static void MigrateFromWorkbench(string appData)
+    public static void MigrateFromWorkbench(string appData, IJunction? junction = null)
     {
+        junction ??= Adapters.JunctionSeams.Real;
         var old = Path.Combine(appData, "Workbench");
         var now = Path.Combine(appData, "Darg");
         if (!Directory.Exists(old) || IsLink(old)) return;
         if (!Directory.Exists(now))
         {
-            if (Move(old, now)) Link(old, now);
+            if (Move(old, now)) Link(old, now, junction);
             return;
         }
         string[] inside;
@@ -77,7 +78,7 @@ public sealed class InstanceConfig
         {
             var to = Path.Combine(now, Path.GetFileName(dir));
             if (IsLink(dir) || Directory.Exists(to) || File.Exists(to)) continue;
-            if (Move(dir, to)) Link(dir, to);
+            if (Move(dir, to)) Link(dir, to, junction);
         }
     }
 
@@ -91,22 +92,10 @@ public sealed class InstanceConfig
         try { Directory.Move(from, to); return true; } catch (Exception) { return false; }
     }
 
-    static void Link(string link, string target)
+    static void Link(string link, string target, IJunction junction)
     {
         try { Directory.CreateSymbolicLink(link, target); }
-        catch (Exception) { TryJunction(link, target); }
-    }
-
-    static void TryJunction(string link, string target)
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        try
-        {
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
-                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
-            p?.WaitForExit(5000);
-        }
-        catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
+        catch (Exception) { junction.Make(link, target); }
     }
 
     public static string FilePath(string folder) => Path.Combine(folder, "instance.json");

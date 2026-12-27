@@ -49,10 +49,10 @@ public partial class MainViewModel
 
     public bool IsCardPrefix(string prefix)
     {
-        if (_cardPrefixes is null || DateTime.UtcNow - _cardPrefixesRead > TimeSpan.FromSeconds(30))
+        if (_cardPrefixes is null || Services.Clock.GetUtcNow().UtcDateTime - _cardPrefixesRead > TimeSpan.FromSeconds(30))
         {
             _cardPrefixes = CardLinks.Prefixes(Projects.Select(p => p.Config.Boards), Files);
-            _cardPrefixesRead = DateTime.UtcNow;
+            _cardPrefixesRead = Services.Clock.GetUtcNow().UtcDateTime;
         }
         return _cardPrefixes.Contains(prefix);
     }

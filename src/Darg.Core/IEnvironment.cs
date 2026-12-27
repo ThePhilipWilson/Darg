@@ -20,6 +20,10 @@ public interface IEnvironment
 
     string MachineName { get; }
 
+    string UserName { get; }
+
+    string CurrentDirectory { get; }
+
     int ProcessId { get; }
 
     string? ProcessPath { get; }

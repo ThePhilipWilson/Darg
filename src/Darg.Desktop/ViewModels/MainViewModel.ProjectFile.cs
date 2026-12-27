@@ -23,7 +23,7 @@ public partial class MainViewModel
         public string Path { get; } = path;
         public string? Seen { get; set; } = ReadText(path);
         public IFileWatcher? Watcher { get; set; }
-        public DispatcherTimer? Quiet { get; set; }
+        public IUiTimer? Quiet { get; set; }
         public void Dispose()
         {
             Watcher?.Dispose();
@@ -75,9 +75,9 @@ public partial class MainViewModel
     void Later(SettingsWatch w)
     {
         if (w.Watcher is null) return;
-        w.Quiet ??= new DispatcherTimer(TimeSpan.FromMilliseconds(SettingsQuietMs), DispatcherPriority.Background, async (s, _) =>
+        w.Quiet ??= Services.Timers.Create(TimeSpan.FromMilliseconds(SettingsQuietMs), async () =>
         {
-            ((DispatcherTimer)s!).Stop();
+            w.Quiet!.Stop();
             var text = await Task.Run(() => ReadText(w.Path));
             SettingsChanged(w, text);
         });

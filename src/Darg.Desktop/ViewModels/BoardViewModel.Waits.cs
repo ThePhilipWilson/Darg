@@ -9,7 +9,7 @@ public partial class BoardViewModel
 {
     public static TimeSpan WaitEvery { get; set; } = TimeSpan.FromMinutes(10);
 
-    DispatcherTimer? _waitTimer;
+    IUiTimer? _waitTimer;
     bool _sweeping, _sweepAgain;
     readonly Dictionary<string, (DateTime Asked, DateTime? Since)> _installed = new(StringComparer.OrdinalIgnoreCase);
 
@@ -54,12 +54,12 @@ public partial class BoardViewModel
         root._sweepAgain = false;
         if (root._waitTimer is null)
         {
-            root._waitTimer = new DispatcherTimer(WaitEvery, DispatcherPriority.Background, (_, _) => { if (!root._disposed) root.SweepWaits(); });
+            root._waitTimer = Services.Timers.Create(WaitEvery, () => { if (!root._disposed) root.SweepWaits(); });
         }
         if (!root._waitTimer.IsEnabled) root._waitTimer.Start();
         _ = Task.Run(() =>
         {
-            var steps = CardWait.Sweep(blocked, DateTime.Now, live.Contains, root.InstalledSince);
+            var steps = CardWait.Sweep(blocked, Services.Clock.GetLocalNow().DateTime, live.Contains, root.InstalledSince);
             return steps.Count == 0 ? [] : CardWait.Apply(FileStore, steps, b => boards is null ? null : Path.Combine(boards, b));
         }).ContinueWith(t => Ui.Post(() =>
         {
@@ -80,9 +80,9 @@ public partial class BoardViewModel
     DateTime? InstalledSince(string commit)
     {
         lock (_installed)
-            if (_installed.TryGetValue(commit, out var had) && DateTime.Now - had.Asked < TimeSpan.FromMinutes(5)) return had.Since;
+            if (_installed.TryGetValue(commit, out var had) && Services.Clock.GetLocalNow().DateTime - had.Asked < TimeSpan.FromMinutes(5)) return had.Since;
         var since = InstalledCopy.Since(commit, _project.Repos, at: Services.Installed);
-        lock (_installed) _installed[commit] = (DateTime.Now, since);
+        lock (_installed) _installed[commit] = (Services.Clock.GetLocalNow().DateTime, since);
         return since;
     }
 

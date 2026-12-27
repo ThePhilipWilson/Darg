@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Darg.Core;
+using Darg.Desktop.ViewModels;
 using Span = Darg.Core.Platform.Span;
 
 namespace Darg.Desktop.Views;
@@ -175,7 +176,7 @@ public sealed class MarkdownView : StackPanel
             if (!await Copy(text)) return;
             copy.Content = "Copied";
             reset?.Dispose();
-            reset = DispatcherTimer.RunOnce(() => copy.Content = "Copy", TimeSpan.FromSeconds(1.5));
+            reset = UiTimers.Real.Once(TimeSpan.FromSeconds(1.5), () => copy.Content = "Copy");
         };
         var block = new Border
         {
@@ -289,7 +290,7 @@ public sealed class MarkdownView : StackPanel
             ToolTip.SetTip(tb, "Copied");
             ToolTip.SetIsOpen(tb, true);
             tipReset?.Dispose();
-            tipReset = DispatcherTimer.RunOnce(() => ToolTip.SetIsOpen(tb, false), TimeSpan.FromSeconds(1.2));
+            tipReset = UiTimers.Real.Once(TimeSpan.FromSeconds(1.2), () => ToolTip.SetIsOpen(tb, false));
         }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
     }
 

@@ -42,7 +42,10 @@ public sealed partial class DesignViewModel : ObservableObject
 
     readonly IUiThread _ui;
 
-    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell, IFileStore files, IUiThread? ui = null)
+    readonly IEnvironment? _environment;
+    readonly TimeProvider _clock;
+
+    public DesignViewModel(ProjectConfig config, string folder, IShellOpen shell, IFileStore files, IUiThread? ui = null, IEnvironment? environment = null, TimeProvider? clock = null)
     {
 
         _ui = ui ?? UiThreads.Real;
@@ -386,7 +389,7 @@ public sealed partial class DesignViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(answer) || Page is not { } page) return;
         try
         {
-            if (!PlanStore.Answer(page.File, q.Question, answer, Environment.UserName, DateTime.Now, _files))
+            if (!PlanStore.Answer(page.File, q.Question, answer, _environment?.UserName ?? "", _clock.GetLocalNow().DateTime, _files))
             { Status = $"No question \"{q.Question}\" in {Path.GetFileName(page.File)} any more: it changed on disk."; Reload(); return; }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't write the answer: {e.Message}"; return; }

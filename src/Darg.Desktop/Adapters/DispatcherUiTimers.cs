@@ -5,9 +5,9 @@ namespace Darg.Desktop.Adapters;
 
 public sealed class DispatcherUiTimers : IUiTimers
 {
-    public IUiTimer Create(TimeSpan interval, Action tick, bool render = false)
+    public IUiTimer Create(TimeSpan interval, Action tick, bool render = false, UiPriority? priority = null)
     {
-        var t = new DispatcherTimer(render ? DispatcherPriority.Render : DispatcherPriority.Background) { Interval = interval };
+        var t = new DispatcherTimer(render ? DispatcherPriority.Render : priority switch { UiPriority.Input => DispatcherPriority.Input, UiPriority.Normal => DispatcherPriority.Normal, UiPriority.Loaded => DispatcherPriority.Loaded, _ => DispatcherPriority.Background }) { Interval = interval };
         t.Tick += (_, _) => tick();
         return new Wrapped(t);
     }

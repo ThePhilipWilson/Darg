@@ -7,7 +7,7 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) : ObservableObject
+public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore, TimeProvider? clock = null) : ObservableObject
 {
     bool _loaded;
     readonly List<(RepoTree Repo, string Path)> _all = [];
@@ -64,7 +64,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore) 
         var existing = Tabs.FirstOrDefault(t => t.Repo == repo && t.Path == path);
         if (existing is null)
         {
-            existing = new OpenFile(this, repo, path);
+            existing = new OpenFile(this, repo, path, clock ?? TimeProvider.System);
             Tabs.Add(existing);
         }
         Current = existing;
@@ -210,14 +210,17 @@ public sealed partial class OpenFile : ObservableObject, IDisposable
         {
             File.WriteAllText(FullPath, Edited, new System.Text.UTF8Encoding(false));
             Dirty = false;
-            Saved = $"Saved {Path} at {DateTime.Now:HH:mm:ss}";
+            Saved = $"Saved {Path} at {_clock.GetLocalNow():HH:mm:ss}";
             return null;
         }
         catch (Exception e) { return e.Message; }
     }
 
-    public OpenFile(CodeViewModel code, RepoTree repo, string path)
+    readonly TimeProvider _clock;
+
+    public OpenFile(CodeViewModel code, RepoTree repo, string path, TimeProvider clock)
     {
+        _clock = clock;
         Repo = repo; Path = path;
         CloseCommand = new RelayCommand(() => code.Close(this));
         if (Images.Contains(Extension))

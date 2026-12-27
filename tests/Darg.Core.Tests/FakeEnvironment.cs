@@ -13,6 +13,8 @@ public sealed class FakeEnvironment : IEnvironment
     public string DesktopFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-desktop");
     public string TempFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-temp");
     public string MachineName { get; set; } = "FAKE-PC";
+    public string UserName { get; set; } = "fake-user";
+    public string CurrentDirectory { get; set; } = "C:\\fake\\cwd";
     public int ProcessId { get; set; } = 4242;
     public string? ProcessPath { get; set; } = "fake/Darg.Desktop.exe";
     public int ExitCode { get; set; }

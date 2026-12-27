@@ -9,7 +9,7 @@ namespace Darg.Desktop.ViewModels;
 
 public enum HubTab { Overview, Actions, Pulls, Issues, Commits, Branches, Releases, Notifications }
 
-public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IHubCli cli, IUiThread? ui = null) : ObservableObject, IDisposable
+public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardFolder, IShellOpen shell, IFileStore fileStore, IHubCli cli, IUiThread? ui = null, TimeProvider? clock = null) : ObservableObject, IDisposable
 {
     readonly IUiThread _ui = ui ?? UiThreads.Real;
     bool _loaded;
@@ -72,11 +72,11 @@ public partial class GitHubViewModel(ProjectConfig project, Func<string?> boardF
         var tab = TabIndex;
         _details.Clear();
         Repos.Clear();
-        foreach (var r in found) Repos.Add(new HubRepoView(r));
+        foreach (var r in found) Repos.Add(new HubRepoView(r, clock ?? TimeProvider.System));
         OnPropertyChanged(nameof(ManyRepos));
         Repo = Repos.FirstOrDefault(r => r.Name == was) ?? Repos.FirstOrDefault();
         TabIndex = tab;
-        Status = repos.Count == 0 ? "This project has no repos set." : $"Read {DateTime.Now:HH:mm} {Account}";
+        Status = repos.Count == 0 ? "This project has no repos set." : $"Read {(clock ?? TimeProvider.System).GetLocalNow():HH:mm} {Account}";
     }
 
     [RelayCommand] void Refresh() { _loaded = false; _ = Load(); }
@@ -287,9 +287,11 @@ public sealed class HubRepoView
     public string Counts { get; }
     public bool HasDescription => Repo.Description.Length > 0;
     readonly Dictionary<HubTab, List<HubRow>> _rows = [];
+    readonly TimeProvider _clock;
 
-    public HubRepoView(HubRepo r)
+    public HubRepoView(HubRepo r, TimeProvider clock)
     {
+        _clock = clock;
         Repo = r;
         Name = r.Full.Length > 1 ? r.Full : r.Name;
         var src = r.IsGitLab ? "GitLab" : "GitHub";
@@ -345,31 +347,31 @@ public sealed class HubRepoView
     static string Count(string name, int n) => n > 0 ? $"{name} {n}" : name;
     internal static bool Bad(string state) => state is "failure" or "timed_out" or "startup_failure" or "error";
 
-    static HubRow Row(HubRun x) => new(HubKind.Run, $"run:{x.Id}:{x.Url}", GitHubDetail.Mark(x.State), x.Title.Length > 0 ? x.Title : x.Name,
+    HubRow Row(HubRun x) => new(HubKind.Run, $"run:{x.Id}:{x.Url}", GitHubDetail.Mark(x.State), x.Title.Length > 0 ? x.Title : x.Name,
         Join(x.Name, x.Branch, x.Event, x.Number > 0 ? $"#{x.Number}" : "", x.Took > TimeSpan.Zero ? GitHubDetail.Duration(x.Took) : "", Ago(x.Updated)),
         x.State, x.Url, x);
 
-    static HubRow PullRow(HubItem p) => new(HubKind.Pull, $"pull:{p.Number}", $"#{p.Number}", (p.Draft ? "[draft] " : "") + p.Title,
+    HubRow PullRow(HubItem p) => new(HubKind.Pull, $"pull:{p.Number}", $"#{p.Number}", (p.Draft ? "[draft] " : "") + p.Title,
         Join(p.Author, p.Head.Length > 0 ? $"{p.Head} → {p.Base}" : "", p.Additions + p.Deletions > 0 ? $"+{p.Additions} −{p.Deletions}" : "",
             p.Checks.Length > 0 ? $"checks {GitHubDetail.Mark(p.Checks)}" : "", p.Review.ToLowerInvariant().Replace('_', ' '),
             p.Comments > 0 ? Many(p.Comments, "comment") : "", Ago(p.Updated)),
         p.Checks.ToLowerInvariant(), p.Url, p);
 
-    static HubRow IssueRow(HubItem i) => new(HubKind.Issue, $"issue:{i.Number}", $"#{i.Number}", i.Title,
+    HubRow IssueRow(HubItem i) => new(HubKind.Issue, $"issue:{i.Number}", $"#{i.Number}", i.Title,
         Join(i.Author, string.Join(", ", i.Labels), i.Assignees.Count > 0 ? "→ " + string.Join(", ", i.Assignees) : "",
             i.Comments > 0 ? Many(i.Comments, "comment") : "", Ago(i.Updated)), "", i.Url, i);
 
-    static HubRow CommitRow(HubCommit c) => new(HubKind.Commit, $"commit:{c.Sha}", c.Short, c.Headline,
+    HubRow CommitRow(HubCommit c) => new(HubKind.Commit, $"commit:{c.Sha}", c.Short, c.Headline,
         Join(c.Author, Ago(c.Date), c.Checks.Length > 0 ? $"checks {GitHubDetail.Mark(c.Checks)}" : ""), c.Checks.ToLowerInvariant(), c.Url, c);
 
-    static HubRow BranchRow(HubBranch b) => new(HubKind.Branch, $"commit:{b.Tip?.Sha}", b.Tip is { Checks.Length: > 0 } t ? GitHubDetail.Mark(t.Checks) : "⎇",
+    HubRow BranchRow(HubBranch b) => new(HubKind.Branch, $"commit:{b.Tip?.Sha}", b.Tip is { Checks.Length: > 0 } t ? GitHubDetail.Mark(t.Checks) : "⎇",
         b.Name + (b.Default ? " (default)" : ""), Join(b.Tip?.Headline ?? "", b.Tip?.Author ?? "", Ago(b.Tip?.Date ?? DateTime.MinValue), b.Pull > 0 ? $"PR #{b.Pull}" : ""),
         b.Tip?.Checks.ToLowerInvariant() ?? "", b.Tip?.Url ?? "", b);
 
-    static HubRow ReleaseRow(HubRelease x) => new(HubKind.Release, $"release:{x.Tag}", x.Tag, x.Name.Length > 0 ? x.Name : x.Tag,
+    HubRow ReleaseRow(HubRelease x) => new(HubKind.Release, $"release:{x.Tag}", x.Tag, x.Name.Length > 0 ? x.Name : x.Tag,
         Join(x.Draft ? "draft" : x.Prerelease ? "pre-release" : "", x.Author, Ago(x.Date), x.Assets.Count > 0 ? Many(x.Assets.Count, "asset") : ""), "", x.Url, x);
 
-    static HubRow NoticeRow(HubNotice n, List<HubRow> runs, List<HubRow> pulls, List<HubRow> issues)
+    HubRow NoticeRow(HubNotice n, List<HubRow> runs, List<HubRow> pulls, List<HubRow> issues)
     {
         HubRow? target = n.Type switch
         {
@@ -386,10 +388,14 @@ public sealed class HubRepoView
 
     static string Join(params string[] bits) => string.Join(" · ", bits.Where(b => b.Length > 0));
 
-    internal static string Ago(DateTime t)
+    
+
+    string Ago(DateTime t) => Ago(t, _clock.GetLocalNow().DateTime);
+
+    internal static string Ago(DateTime t, DateTime now)
     {
         if (t == DateTime.MinValue) return "";
-        var d = DateTime.Now - t.ToLocalTime();
+        var d = now - t.ToLocalTime();
         return d.TotalMinutes < 60 ? $"{Math.Max(1, (int)d.TotalMinutes)}m ago" : d.TotalHours < 24 ? $"{(int)d.TotalHours}h ago"
             : d.TotalDays < 30 ? $"{(int)d.TotalDays}d ago" : t.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
     }

@@ -52,7 +52,8 @@ public partial class NotesViewModel : ObservableObject, IDisposable
     }
 
     readonly IFileWatcher? _watch, _watchBoards, _watchWall;
-    readonly DispatcherTimer _debounce;
+    readonly IUiTimer _debounce;
+    readonly IUiTimers _timers;
     readonly BackgroundRead<WallRead> _read;
     volatile HashSet<string> _tickets = new(StringComparer.OrdinalIgnoreCase);
     double _savedWidth = NoteStore.DefaultWidth;
@@ -76,11 +77,11 @@ public partial class NotesViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string Filter { get; set; } = "";
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty] public partial double ColumnWidth { get; set; } = NoteStore.DefaultWidth;
-    DispatcherTimer? _widthSave;
+    IUiTimer? _widthSave;
     partial void OnColumnWidthChanged(double value)
     {
         if (Math.Abs(value - _savedWidth) < 0.5) return;
-        _widthSave ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) =>
+        _widthSave ??= _timers.Create(TimeSpan.FromMilliseconds(400), () =>
         {
             _widthSave!.Stop();
             try { NoteStore.SetColumnWidth(Folder, ColumnWidth, FileStore); _savedWidth = ColumnWidth; }
@@ -112,10 +113,11 @@ public partial class NotesViewModel : ObservableObject, IDisposable
 
     readonly IUiThread _ui;
 
-    public NotesViewModel(string folder, IFileStore fileStore, string? boards = null, IFileWatch? watch = null, IUiThread? ui = null)
+    public NotesViewModel(string folder, IFileStore fileStore, string? boards = null, IFileWatch? watch = null, IUiThread? ui = null, IUiTimers? timers = null)
     {
 
         _ui = ui ?? UiThreads.Real;
+        _timers = timers ?? UiTimers.Real;
         FileStore = fileStore;
         CardMaking = new CardMaking(fileStore);
         Folder = folder;
@@ -128,7 +130,7 @@ public partial class NotesViewModel : ObservableObject, IDisposable
             Colours.Add(chip);
         }
         _read = new(() => NoteStore.ReadWall(folder, boards, fileStore), Applied, e => Status = $"Couldn't read the notes: {e.Message}");
-        _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); Changed(); });
+        _debounce = _timers.Create(TimeSpan.FromMilliseconds(300), () => { _debounce!.Stop(); Changed(); });
         _ = Reload();
         try
         {

@@ -20,6 +20,8 @@ public sealed class AppEnvironment : IEnvironment
     public string DesktopFolder => Path.Combine(Sandbox.RunFolder, "_desktop");
     public string TempFolder => Path.Combine(Sandbox.RunFolder, "_temp");
     public string MachineName => _real.MachineName;
+    public string UserName => _real.UserName;
+    public string CurrentDirectory => _real.CurrentDirectory;
     public int ProcessId => _real.ProcessId;
     public string? ProcessPath => _real.ProcessPath;
     public int ExitCode => _real.ExitCode;

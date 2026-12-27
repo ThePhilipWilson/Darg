@@ -12,7 +12,7 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     public string File { get; }
     readonly string _projectName;
     readonly IFileWatcher? _watch;
-    readonly DispatcherTimer _debounce;
+    readonly IUiTimer _debounce;
     List<Mistake> _all = [];
 
     public ObservableCollection<MistakeCategory> Tally { get; } = [];
@@ -26,15 +26,14 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
 
     readonly IUiThread _ui;
 
-    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null)
+    public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null, IUiTimers? timers = null)
     {
 
         _ui = ui ?? UiThreads.Real;
         _fileStore = fileStore;
         File = file;
         _projectName = projectName;
-        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
+        _debounce = (timers ?? UiTimers.Real).Create(TimeSpan.FromMilliseconds(300), () => { _debounce!.Stop(); Reload(); });
         try
         {
             var dir = Path.GetDirectoryName(file)!;

@@ -11,7 +11,8 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 {
     public string Folder { get; }
     readonly IFileWatcher? _watch;
-    readonly DispatcherTimer _debounce;
+    readonly IUiTimer _debounce;
+    readonly TimeProvider _clock;
 
     public ObservableCollection<ReportRow> Reports { get; } = [];
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSelected))] public partial ReportRow? Selected { get; set; }
@@ -156,13 +157,13 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
 
     readonly IHubCli _hub;
 
-    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IHubCli hub, IFileWatch? watch = null, IUiThread? ui = null)
+    public ReportsViewModel(string folder, IShellOpen shell, IFileStore fileStore, IHubCli hub, IFileWatch? watch = null, IUiThread? ui = null, IUiTimers? timers = null, TimeProvider? clock = null)
     {
 
         _ui = ui ?? UiThreads.Real;
+        _clock = clock ?? TimeProvider.System;
         Folder = folder; _fileStore = fileStore; _hub = hub;
-        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
+        _debounce = (timers ?? UiTimers.Real).Create(TimeSpan.FromMilliseconds(400), () => { _debounce!.Stop(); Reload(); });
         try
         {
             _fileStore.CreateDirectory(folder);
@@ -248,7 +249,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
         Selected = Reports.FirstOrDefault(r => r.Report.File == keep);
         Count();
         HasReports = _all.Count > 0;
-        if (DateTime.UtcNow < _heldUntil) return;
+        if (_clock.GetUtcNow().UtcDateTime < _heldUntil) return;
         _summary = true;
         Status = _all.Count == 0 ? $"No reports yet. Card agents file them in {Folder} when they finish."
             : $"{_all.Count} {(_all.Count == 1 ? "report" : "reports")}, {Unread} unread · {Folder}";
@@ -258,7 +259,7 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     public static TimeSpan Hold { get; set; } = TimeSpan.FromSeconds(8);
     DateTime _heldUntil;
     bool _summary;
-    partial void OnStatusChanged(string value) => _heldUntil = _summary ? default : DateTime.UtcNow + Hold;
+    partial void OnStatusChanged(string value) => _heldUntil = _summary ? default : _clock.GetUtcNow().UtcDateTime + Hold;
 
     void RelabelKinds(List<AgentReport> source)
     {

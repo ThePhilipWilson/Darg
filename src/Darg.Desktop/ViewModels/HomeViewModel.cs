@@ -10,7 +10,7 @@ namespace Darg.Desktop.ViewModels;
 public partial class HomeViewModel : ObservableObject
 {
     readonly ProjectViewModel _project;
-    readonly DispatcherTimer _tick;
+    readonly IUiTimer _tick;
     int _loading;
 
     public string Name => _project.Name;
@@ -53,7 +53,7 @@ public partial class HomeViewModel : ObservableObject
         var repos = project.Config.ExistingRepos();
         Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder(project.Services.Home);
         if (project.Board is not null) project.Board.Reloaded += () => { if (Shown) Glance(); };
-        _tick = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => { if (Shown) Glance(); });
+        _tick = project.Services.Timers.Create(TimeSpan.FromSeconds(3), () => { if (Shown) Glance(); });
         _tick.Start();
     }
 
@@ -86,7 +86,7 @@ public partial class HomeViewModel : ObservableObject
         ReadmeText = text;
         OnPropertyChanged(nameof(ReadmeFolder));
         Loading = false;
-        var now = DateTimeOffset.Now;
+        var now = _project.Services.Clock.GetLocalNow();
         var several = config.ExistingRepos().Count(Repo.IsGit) > 1;
         Commits.Clear();
         foreach (var (repo, c) in commits)
@@ -118,7 +118,7 @@ public partial class HomeViewModel : ObservableObject
         }
         if (_project.Artifacts is { } artifacts)
         {
-            var now = DateTime.Now;
+            var now = _project.Services.Clock.GetLocalNow().DateTime;
             var list = artifacts.All.Take(5)
                 .Select(a => new HomeArtifact(a.Path, a.Title, ProjectHome.Ago(a.Modified, now))).ToList();
             Sync(Artifacts, list);

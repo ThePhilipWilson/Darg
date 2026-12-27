@@ -6,9 +6,10 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes, IToolNetwork network, IUiThread? ui = null) : ObservableObject, IDisposable
+public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes, IToolNetwork network, IEnvironment environment, IUiThread? ui = null, TimeProvider? clock = null) : ObservableObject, IDisposable
 {
     readonly IUiThread _ui = ui ?? UiThreads.Real;
+    readonly TimeProvider _clock = clock ?? TimeProvider.System;
     public PreviewConfig Config { get; } = config;
     DevServer? _server;
     bool _opened;
@@ -37,7 +38,7 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
         _server?.Dispose();
         Log = "";
         Status = $"Starting: {Config.Command}";
-        try { _server = new DevServer(processes, Config.Command!, Config.Cwd ?? Environment.CurrentDirectory); }
+        try { _server = new DevServer(processes, Config.Command!, Config.Cwd ?? environment.CurrentDirectory); }
         catch (Exception e) { Status = $"Couldn't start {Config.Command}: {e.Message}"; ShowLog = true; return; }
         var server = _server;
         ServerRunning = true;
@@ -55,7 +56,7 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
             {
                 for (var i = 0; i < 60 && _server == server && server.Url is null; i++)
                 {
-                    await Task.Delay(1000);
+                    await Task.Delay(TimeSpan.FromMilliseconds(1000), _clock);
                     if (server.Url is null && await Preview.Answers(url, network)) { _ui.Post(() => { if (server.Url is null) Go(url); }); return; }
                 }
             });
@@ -63,7 +64,7 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
 
     async Task ShowWhenUp(DevServer server, string url)
     {
-        for (var i = 0; i < 30 && _server == server && !await Preview.Answers(url, network); i++) await Task.Delay(500);
+        for (var i = 0; i < 30 && _server == server && !await Preview.Answers(url, network); i++) await Task.Delay(TimeSpan.FromMilliseconds(500), _clock);
         if (_server != server) return;
         Status = $"Serving at {url}";
         Go(url);

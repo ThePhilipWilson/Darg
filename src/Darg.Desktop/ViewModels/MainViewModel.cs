@@ -959,7 +959,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         PluginProblems = problems;
         if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore, ui: ui);
         if (PlanStore.FolderFor(config) is { } plans)
-            Design = new DesignViewModel(config, plans, shell, fileStore, ui)
+            Design = new DesignViewModel(config, plans, shell, fileStore, ui, Services.Environment, Services.Clock)
             {
                 CardMaking = CardMaking,
                 AgentFor = id => Agents?.ForCard(id),
@@ -986,9 +986,9 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 Ticketed = (board, id, retitled) => Board?.PlaceLater(board, id, retitled),
                 OpenTicket = id => { if (Board?.OpenById(id) == true) Section = Section.Board; },
             };
-        if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
-        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, Services.Hub, ui) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config, home: Services.Home, Services.Files) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, Services.Network, ui);
+        if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore, Services.Clock);
+        if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, Services.Hub, ui, Services.Clock) { CardMaking = CardMaking };
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config, home: Services.Home, Services.Files) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, Services.Network, Services.Environment, ui, Services.Clock);
         Home = new HomeViewModel(this);
         _ = Home.Load();
         if (Board is not null && Agents is not null)

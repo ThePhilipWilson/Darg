@@ -11,7 +11,7 @@ public partial class BoardViewModel
     readonly Dictionary<string, BlockBoard> _blockBoards = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, BoardCard>? _blockIndex;
     bool _blockAllRead;
-    DispatcherTimer? _blockDebounce;
+    IUiTimer? _blockDebounce;
     int _blockEvents, _blockSeen;
     public int FreshWaits => Root._freshWaits;
     int _freshWaits;
@@ -122,7 +122,7 @@ public partial class BoardViewModel
         if (_parent is not null || _project.Boards is null) return;
         var name = Path.GetFileName(Path.GetDirectoryName(path));
         if (name is null || Rows.Any(r => string.Equals(r.SelectedBoard, name, StringComparison.OrdinalIgnoreCase))) return;
-        _blockDebounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) =>
+        _blockDebounce ??= Services.Timers.Create(TimeSpan.FromMilliseconds(500), () =>
         {
             _blockDebounce!.Stop();
             if (!_disposed) ReloadLater();
