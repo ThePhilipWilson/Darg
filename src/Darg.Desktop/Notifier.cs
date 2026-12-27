@@ -53,6 +53,8 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
 
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    public IToolNetwork Network { get; init; } = Darg.Core.Projects.Adapters.ToolSeams.Network;
+
     public Darg.Desktop.ViewModels.IUiTimers Timers { get; init; } = Darg.Desktop.ViewModels.UiTimers.Real;
 
     public string InstanceFolder => InstanceConfig.Folder(Environment);

@@ -70,7 +70,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     readonly IMachineReadings _readings;
     readonly IToasts _toasts;
     readonly Lazy<IReadOnlyList<ShellInfo>> _shells;
-    IReadOnlyList<ShellInfo> DetectShells() => Shells.Detect(Processes);
+    IReadOnlyList<ShellInfo> DetectShells() => Shells.Detect(Processes, Services.Files, Services.Environment);
     void WriteExit(string what) => ExitLog.Write(Services.InstanceFolder, what, Env, Services.Files, Services.Clock);
 
     static string MigrateSettings(DesktopSeams services)
@@ -125,7 +125,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OpenWhereLast();
         if (ArtifactHost.Server is { } artifacts)
         {
-            artifacts.Runs = new PluginRunner(Processes);
+            artifacts.Runs = new PluginRunner(Processes, Services.Files, Services.Clock);
             _reply = r => Ui.Post(() => FromArtifact(r));
             artifacts.Reply += _reply;
             artifacts.ListAgents = () => Ui.InvokeAsync(() => ListAgents());
@@ -167,7 +167,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         CardRenumber.Renumbered -= _renumbered;
         if (ArtifactHost.Server is { } artifacts)
         {
-            artifacts.Runs = new PluginRunner(new NoProcessStarter());
+            artifacts.Runs = new PluginRunner(new NoProcessStarter(), Services.Files, Services.Clock);
             artifacts.Reply -= _reply;
             if (artifacts.ListAgents?.Target == this) artifacts.ListAgents = null;
             if (artifacts.Refuse?.Target == this) artifacts.Refuse = null;
@@ -954,7 +954,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
         }
         if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, services, ui);
-        var (plugins, problems) = PluginStore.For(config);
+        var (plugins, problems) = PluginStore.For(config, Services.Files);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell, services.Clock)).ToList();
         PluginProblems = problems;
         if (config.Uses(Features.Docs) && config.Docs is { Length: > 0 } docs) Docs = new DocsViewModel(docs, shell, fileStore, ui: ui);
@@ -988,7 +988,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             };
         if (config.Uses(Features.Code) && config.Repos.Count > 0) Code = new CodeViewModel(config, fileStore);
         if (config.Uses(Features.GitHub) && config.Repos.Count > 0) Hub = new GitHubViewModel(config, () => Board?.Folder, shell, fileStore, Services.Hub, ui) { CardMaking = CardMaking };
-        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config, home: Services.Home) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, ui);
+        if (config.Uses(Features.Preview) && Core.Projects.Preview.For(config, home: Services.Home, Services.Files) is { } preview) Preview = new PreviewViewModel(preview, shell, processes, Services.Network, ui);
         Home = new HomeViewModel(this);
         _ = Home.Load();
         if (Board is not null && Agents is not null)

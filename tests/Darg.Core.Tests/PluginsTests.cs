@@ -27,7 +27,7 @@ public class PluginsTests : IDisposable
               "command": "bin/scan.exe --quiet \"two words\"",
             }
             """);
-        var p = PluginStore.Load(folder);
+        var p = PluginStore.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal("Disk", p.Name);
         Assert.Equal("disk-space", p.Id);
         Assert.Equal("◫", p.Icon);
@@ -42,7 +42,7 @@ public class PluginsTests : IDisposable
         var noJson = Plugin("nojson", null);
         var noPage = Plugin("nopage", """{"name": "No page"}""", page: false);
         var bad = Plugin("bad", "{ not json");
-        var (plugins, problems) = PluginStore.For(new ProjectConfig { Plugins = [good, noJson, noPage, bad, Path.Combine(_dir, "missing")] });
+        var (plugins, problems) = PluginStore.For(new ProjectConfig { Plugins = [good, noJson, noPage, bad, Path.Combine(_dir, "missing")] }, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal("Good", Assert.Single(plugins).Name);
         Assert.Null(plugins[0].Command);
         Assert.Equal(4, problems.Count);
@@ -58,8 +58,8 @@ public class PluginsTests : IDisposable
         var folder = Plugin("echo", """{"name": "Echo", "command": "cmd /c run.cmd"}""");
         File.WriteAllText(Path.Combine(folder, "run.cmd"),
             "@echo off\r\nif \"%1\"==\"wait\" (echo waiting & waitfor /t 30 %2 >nul 2>&1 & exit /b 0)\r\necho first %1\r\necho second %2\r\necho oops 1>&2\r\nexit /b 3\r\n");
-        var runner = new PluginRunner(new Darg.Core.Platform.Adapters.SystemProcessStarter());
-        var plugin = PluginStore.Load(folder);
+        var runner = new PluginRunner(new Darg.Core.Platform.Adapters.SystemProcessStarter(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, TimeProvider.System);
+        var plugin = PluginStore.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         var job = runner.Start(plugin, ["a", "b c"]);
         Assert.Same(job, runner.Find(job.Id));
@@ -83,10 +83,10 @@ public class PluginsTests : IDisposable
     [Fact]
     public void A_plugin_without_a_command_or_with_one_that_isnt_there_says_so()
     {
-        var runner = new PluginRunner(new FakeProcessStarter { StartFails = new System.ComponentModel.Win32Exception("not found") });
-        var pageOnly = PluginStore.Load(Plugin("page", """{"name": "Page"}"""));
+        var runner = new PluginRunner(new FakeProcessStarter { StartFails = new System.ComponentModel.Win32Exception("not found") }, Darg.Core.Platform.Adapters.DiskFileStore.Instance, TimeProvider.System);
+        var pageOnly = PluginStore.Load(Plugin("page", """{"name": "Page"}"""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Contains("has no command", Assert.Throws<InvalidOperationException>(() => runner.Start(pageOnly, [])).Message);
-        var missing = PluginStore.Load(Plugin("gone", """{"name": "Gone", "command": "no-such-program-here.exe"}"""));
+        var missing = PluginStore.Load(Plugin("gone", """{"name": "Gone", "command": "no-such-program-here.exe"}"""), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Contains("couldn't start no-such-program-here.exe", Assert.Throws<InvalidOperationException>(() => runner.Start(missing, [])).Message);
     }
 

@@ -872,7 +872,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     void EditProfiles()
     {
-        ModelProfiles.Load(instanceFolder: Services.InstanceFolder);
+        ModelProfiles.Load(Services.InstanceFolder, Services.Files);
         Shell.Open(ModelProfiles.FilePath(instanceFolder: Services.InstanceFolder));
     }
 
@@ -930,7 +930,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         }
         var forJob = job with { Project = job.Project ?? project.Id, Purpose = job.Purpose ?? purpose, FavourSonnet = project.FavourSonnet == true };
         var pick = StallWatch.Shared.Section("Agents.Pick");
-        var profile = ModelProfiles.StartPick(forJob, () => ModelProfiles.Load(Services.InstanceFolder), launcher: Launcher);
+        var profile = ModelProfiles.StartPick(forJob, () => ModelProfiles.Load(Services.InstanceFolder, Services.Files), launcher: Launcher);
         pick.Dispose();
         var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder(home: Services.Home) : cwd;
         using (StallWatch.Shared.Section("Agents.Checks")) { CheckDisk(); CheckMemory(); }
@@ -1591,7 +1591,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             flags ??= McpServers.LaunchArgs(null, services.InstanceFolder, McpServers.Sources.Here(services.Environment));
             List<string>? made = null;
             if (args is not null) try { made = args().ToList(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
-            IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs() : [];
+            IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs(services.Files, services.Clock) : [];
             var texts = spare ? SpareSession.FileTexts(services.Files, [.. made ?? argsNow, .. flags, .. hooks]) : null;
             bool here;
             try { here = services.Files.DirectoryExists(cwd); } catch (Exception) { here = false; }
@@ -1859,7 +1859,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             var (runModel, runEffort) = Running();
             args.AddRange(AgentChoices.LaunchArgs(runModel, runEffort, _mode));
             args.AddRange(NoMcp ? ModelProfiles.NoMcpArgs : launch.Mcp);
-            if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs());
+            if (NoHooks) args.AddRange(ModelProfiles.NoHooksArgs(Services.Files, Services.Clock));
             if (message is not null) NoteTokenSaver(runModel, runEffort);
             AgentSession session;
             var clock = _firstClock ?? new AgentTimings(Id, logFile: Services.AgentsLog, files: Services.Files);

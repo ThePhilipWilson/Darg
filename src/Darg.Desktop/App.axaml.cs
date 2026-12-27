@@ -56,6 +56,7 @@ public partial class App : Application, System.IDisposable
         try { Darg.Core.Platform.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(_seams.InstanceFolder, "perf.log"); }
         catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
         var perfEvery = int.TryParse(_seams.Environment.Variable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
+        Darg.Core.Platform.PerfLog.Shared.Read ??= () => _seams.Readings.ProcessReading(_seams.Clock);
         Darg.Core.Platform.PerfLog.Shared.Tick();
         _perfTimer?.Dispose();
         _perfTimer = _seams.Clock.CreateTimer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,

@@ -8,8 +8,8 @@ public class SeamUseTests
     public void Draws_canvas_opens_through_the_shell()
     {
         var shell = new FakeShellOpen();
-        ClaudeDraw.Open(shell);
-        Assert.Equal([ClaudeDraw.Url], shell.Opened);
+        ClaudeDraw.Open(shell, new FakeEnvironment());
+        Assert.Equal([ClaudeDraw.Url(new FakeEnvironment())], shell.Opened);
     }
 
     [Fact]
@@ -27,6 +27,6 @@ public class SeamUseTests
     {
         var starter = new FakeProcessStarter { Succeeds = false };
         Assert.False(Tools.Launch(starter, "nothing"));
-        Assert.False(ClaudeDraw.Start(starter, new FakeEnvironment()));
+        Assert.False(ClaudeDraw.Start(starter, new FakeEnvironment(), new MemoryFileStore()));
     }
 }

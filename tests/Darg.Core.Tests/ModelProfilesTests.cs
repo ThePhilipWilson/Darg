@@ -39,7 +39,7 @@ public class ModelProfilesTests
         Assert.Equal("sonnet, no hooks", set.Profiles[0].Summary);
         Assert.Equal("opus", set.Profiles[2].Summary);
 
-        var args = ModelProfiles.NoHooksArgs();
+        var args = ModelProfiles.NoHooksArgs(Darg.Core.Platform.Adapters.DiskFileStore.Instance, TimeProvider.System);
         Assert.Equal("--settings", args[0]);
         Assert.Equal("""{"disableAllHooks": true}""", File.ReadAllText(args[1]));
     }
@@ -189,9 +189,9 @@ public class ModelProfilesTests
         var dir = Path.Combine(Path.GetTempPath(), "wb-profiles-" + Guid.NewGuid().ToString("N"));
         try
         {
-            Assert.Equal(3, ModelProfiles.Load(dir).Profiles.Count);
+            Assert.Equal(3, ModelProfiles.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Profiles.Count);
             File.WriteAllText(ModelProfiles.FilePath(dir), "## Only\nModel: sonnet\n");
-            Assert.Equal("Only", Assert.Single(ModelProfiles.Load(dir).Profiles).Name);
+            Assert.Equal("Only", Assert.Single(ModelProfiles.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Profiles).Name);
         }
         finally { Directory.Delete(dir, true); }
     }

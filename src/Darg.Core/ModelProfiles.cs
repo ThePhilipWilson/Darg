@@ -53,17 +53,17 @@ public static partial class ModelProfiles
 {
     public static string FilePath(string instanceFolder) => SyncedFolder.File("profiles.md", instanceFolder);
 
-    public static ProfileSet Load(string instanceFolder)
+    public static ProfileSet Load(string instanceFolder, IFileStore files)
     {
         try
         {
             var path = FilePath(instanceFolder);
-            if (!File.Exists(path))
+            if (!files.Exists(path))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, Starter);
+                files.CreateDirectory(Path.GetDirectoryName(path)!);
+                files.WriteAllText(path, Starter);
             }
-            return Parse(File.ReadAllText(path));
+            return Parse(files.ReadAllText(path));
         }
         catch (Exception) { return ProfileSet.None; }
     }
@@ -313,18 +313,18 @@ public static partial class ModelProfiles
     [GeneratedRegex(@"^(off|no|none|false|skip)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Off();
 
-    public static IReadOnlyList<string> NoHooksArgs()
+    public static IReadOnlyList<string> NoHooksArgs(IFileStore files, TimeProvider clock)
     {
         var path = NoHooksFile;
-        var now = Environment.TickCount64;
+        var now = clock.GetTimestamp();
         var last = Interlocked.Read(ref _noHooksChecked);
-        if (last != 0 && now - last < NoHooksRecheck.TotalMilliseconds && _noHooksPath == path) return ["--settings", path];
+        if (last != 0 && clock.GetElapsedTime(last, now) < NoHooksRecheck && _noHooksPath == path) return ["--settings", path];
         try
         {
-            if (!File.Exists(path) || File.ReadAllText(path) != NoHooksJson)
+            if (!files.Exists(path) || files.ReadAllText(path) != NoHooksJson)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, NoHooksJson);
+                files.CreateDirectory(Path.GetDirectoryName(path)!);
+                files.WriteAllText(path, NoHooksJson);
             }
             _noHooksPath = path;
             Interlocked.Exchange(ref _noHooksChecked, now);

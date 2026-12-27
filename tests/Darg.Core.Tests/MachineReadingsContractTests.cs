@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using Darg.Core.Platform.Adapters;
 
 namespace Darg.Core.Tests;
@@ -13,6 +14,15 @@ public abstract class MachineReadingsContract
     [Fact]
     public void The_commit_charge_is_unknown_or_a_percent() =>
         Assert.True(Make().CommitPercent() is null or (>= 0 and <= 100));
+
+    [Fact]
+    public void The_process_reading_has_memory_threads_and_the_clocks_time()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero));
+        var r = Make().ProcessReading(clock);
+        Assert.Equal(clock.GetLocalNow().DateTime, r.At);
+        Assert.True(r.WorkingSet > 0 && r.GcHeap >= 0 && r.Threads > 0 && r.Cpu >= TimeSpan.Zero);
+    }
 
     [Fact]
     public void The_load_line_is_unknown_or_has_words() =>

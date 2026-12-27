@@ -9,6 +9,7 @@ public sealed class FakeEnvironment : IEnvironment
     public string UserProfileFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-profile");
     public string LocalAppDataFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-localappdata");
     public string ProgramsFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-programs");
+    public string ProgramFilesFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-programfiles");
     public string DesktopFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-desktop");
     public string TempFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake-temp");
     public string MachineName { get; set; } = "FAKE-PC";

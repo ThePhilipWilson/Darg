@@ -67,7 +67,7 @@ public partial class QueuesViewModel : ObservableObject
         }
     }
     string _newWith = QueueWith.Default;
-    public IReadOnlyList<string> ProfileNames() => ModelProfiles.Load(_agents.Services.InstanceFolder).Profiles.Select(p => p.Name).ToList();
+    public IReadOnlyList<string> ProfileNames() => ModelProfiles.Load(_agents.Services.InstanceFolder, _agents.Services.Files).Profiles.Select(p => p.Name).ToList();
     public IReadOnlyList<string> FlowNames() { _agents.ReloadFlows(); return _agents.Flows.Select(f => f.Name).ToList(); }
     public void RefreshChoices() => SyncChoices(QueueWith.Choices(ProfileNames(), FlowNames()));
 

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Diagnostics;
 using System.Text;
 
 namespace Darg.Core.Platform;
@@ -14,11 +13,12 @@ public sealed class PerfLog(StallWatch watch)
 
     Reading? _last;
 
-    public Func<Reading> Read { get; init; } = Reading.Now;
+    public Func<Reading>? Read { get; set; }
 
     public string? Tick()
     {
-        var now = Read();
+        if (Read is not { } read) return null;
+        var now = read();
         var tally = watch.TakeTally();
         var stalls = watch.Recent;
         var fresh = _last is { } l ? stalls.Where(s => s.At > l.At).ToList() : [];
@@ -52,14 +52,4 @@ public sealed class PerfLog(StallWatch watch)
     }
 }
 
-public sealed record Reading(DateTime At, TimeSpan Cpu, long WorkingSet, long GcHeap, int Gen2, TimeSpan GcPaused, int Threads, long Queued)
-{
-    public static Reading Now() => Now(TimeProvider.System);
-
-    public static Reading Now(TimeProvider clock)
-    {
-        using var p = Process.GetCurrentProcess();
-        return new Reading(clock.GetLocalNow().DateTime, p.TotalProcessorTime, p.WorkingSet64, GC.GetGCMemoryInfo().HeapSizeBytes,
-            GC.CollectionCount(2), GC.GetTotalPauseDuration(), ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount);
-    }
-}
+public sealed record Reading(DateTime At, TimeSpan Cpu, long WorkingSet, long GcHeap, int Gen2, TimeSpan GcPaused, int Threads, long Queued);

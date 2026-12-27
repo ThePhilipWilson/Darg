@@ -1,24 +1,20 @@
 using System.Globalization;
-using System.Diagnostics;
-using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 
 namespace Darg.Core.Remote;
 
 public static class ClaudeDraw
 {
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
-
-    public static int Port => int.TryParse(Environment.GetEnvironmentVariable("CLAUDE_DRAW_PORT"), out var p) ? p : 7331;
-    public static string Url => $"http://127.0.0.1:{Port}/";
+        public static int Port(IEnvironment env) => int.TryParse(env.Variable("CLAUDE_DRAW_PORT"), out var p) ? p : 7331;
+    public static string Url(IEnvironment env) => $"http://127.0.0.1:{Port(env)}/";
 
     public sealed record State(int Canvases, bool Asking, int Queued, int Unread, int Sessions, bool Lan, string? Code, string? LanUrl);
 
-    public static async Task<State?> Read()
+    public static async Task<State?> Read(IEnvironment env, IToolNetwork net)
     {
         try
         {
-            var s = JsonNode.Parse(await Http.GetStringAsync(Url + "state"));
+            var s = JsonNode.Parse((await net.Get(Url(env) + "state")).Body);
             if (s is null || (bool?)s["ok"] != true) return null;
             return new State(
                 (int?)s["canvases"] ?? 0,
@@ -47,40 +43,40 @@ public static class ClaudeDraw
         return string.Join(" · ", parts);
     }
 
-    public static async Task<string?> Blank()
+    public static async Task<string?> Blank(IEnvironment env, IToolNetwork net)
     {
         try
         {
-            using var r = await Http.PostAsJsonAsync(Url + "blank", new { });
-            if (r.IsSuccessStatusCode) return null;
-            var body = JsonNode.Parse(await r.Content.ReadAsStringAsync());
-            return (string?)body?["error"] ?? $"the daemon said {(int)r.StatusCode}";
+            var r = await net.PostJson(Url(env) + "blank", "{}");
+            if (r.Ok) return null;
+            var body = JsonNode.Parse(r.Body);
+            return (string?)body?["error"] ?? $"the daemon said {r.Status}";
         }
         catch (Exception e) { return e.Message; }
     }
 
-    public static void Open(IShellOpen shell) => shell.Open(Url);
+    public static void Open(IShellOpen shell, IEnvironment env) => shell.Open(Url(env));
 
-    public static string? DaemonScript(IEnvironment env)
+    public static string? DaemonScript(IEnvironment env, IFileStore files)
     {
         var claude = UserHome.Claude(env);
         var skill = Path.Combine(claude, "skills", "claude-draw", "server", "daemon.js");
-        if (File.Exists(skill)) return skill;
+        if (files.Exists(skill)) return skill;
         var plugins = Path.Combine(claude, "plugins");
-        if (!Directory.Exists(plugins)) return null;
+        if (!files.DirectoryExists(plugins)) return null;
         try
         {
-            return Directory.EnumerateFiles(plugins, "daemon.js", SearchOption.AllDirectories)
+            return files.Files(plugins, "daemon.js", recursive: true)
                 .Where(f => f.Replace('\\', '/').Contains("claude-draw") && f.Replace('\\', '/').EndsWith("server/daemon.js", StringComparison.Ordinal))
-                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .OrderByDescending(files.LastWriteTime)
                 .FirstOrDefault();
         }
         catch (Exception) { return null; }
     }
 
-    public static bool Start(IProcessStarter starter, IEnvironment env) =>
-        DaemonScript(env) is { } script
-        && starter.Launch(new ProcessSpec("node", [script, "--port", Port.ToString(CultureInfo.InvariantCulture)], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
+    public static bool Start(IProcessStarter starter, IEnvironment env, IFileStore files) =>
+        DaemonScript(env, files) is { } script
+        && starter.Launch(new ProcessSpec("node", [script, "--port", Port(env).ToString(CultureInfo.InvariantCulture)], Hidden: true, WorkingFolder: Path.GetDirectoryName(script)));
 
     public static string AskToDraw(string about) =>
         about.Trim().Length == 0

@@ -22,6 +22,7 @@ public abstract class EnvironmentContract
         Assert.NotEmpty(env.AppDataFolder);
         Assert.NotEmpty(env.UserProfileFolder);
         Assert.NotEmpty(env.LocalAppDataFolder);
+        Assert.NotNull(env.ProgramFilesFolder);
         Assert.True(env.ProcessId > 0);
     }
 }

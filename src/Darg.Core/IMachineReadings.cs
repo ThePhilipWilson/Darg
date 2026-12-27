@@ -7,4 +7,6 @@ public interface IMachineReadings
     double? CommitPercent();
 
     string? Load();
+
+    Reading ProcessReading(TimeProvider clock);
 }

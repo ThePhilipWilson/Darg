@@ -7,6 +7,7 @@ public sealed class SystemEnvironment : IEnvironment
     public string UserProfileFolder => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public string LocalAppDataFolder => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public string ProgramsFolder => Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+    public string ProgramFilesFolder => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     public string DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public string TempFolder => Path.GetTempPath();
     public string MachineName => Environment.MachineName;

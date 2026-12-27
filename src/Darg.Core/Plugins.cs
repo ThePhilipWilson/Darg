@@ -12,24 +12,24 @@ public static class PluginStore
 {
     public const string FileName = "plugin.json";
 
-    public static PluginInfo Load(string folder)
+    public static PluginInfo Load(string folder, IFileStore files)
     {
         var full = Path.GetFullPath(folder);
         var file = Path.Combine(full, FileName);
-        if (!File.Exists(file)) throw new InvalidDataException($"{full} has no {FileName}.");
+        if (!files.Exists(file)) throw new InvalidDataException($"{full} has no {FileName}.");
         JsonObject o;
-        try { o = JsonNode.Parse(File.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+        try { o = JsonNode.Parse(files.ReadAllText(file), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
                   ?? throw new InvalidDataException($"{file} isn't a JSON object."); }
         catch (JsonException e) { throw new InvalidDataException($"{file} doesn't read: {e.Message}", e); }
         string? Str(string key) => o.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value?.GetValue<string>();
         var name = Str("name") is { Length: > 0 } n ? n : Path.GetFileName(full);
         var page = Str("page") is { Length: > 0 } p ? p : "index.html";
-        if (!File.Exists(Path.Combine(full, page))) throw new InvalidDataException($"{name}'s page {page} isn't in {full}.");
+        if (!files.Exists(Path.Combine(full, page))) throw new InvalidDataException($"{name}'s page {page} isn't in {full}.");
         var command = Str("command") is { Length: > 0 } c ? Words(c) : null;
         return new PluginInfo(full, IdOf(full), name, Str("icon") is { Length: > 0 } i ? i : "◆", Str("tip") ?? name, page, command);
     }
 
-    public static (List<PluginInfo> Plugins, List<string> Problems) For(ProjectConfig project)
+    public static (List<PluginInfo> Plugins, List<string> Problems) For(ProjectConfig project, IFileStore files)
     {
         var list = new List<PluginInfo>();
         var problems = new List<string>();
@@ -37,7 +37,7 @@ public static class PluginStore
         {
             try
             {
-                var p = Load(folder);
+                var p = Load(folder, files);
                 if (list.Any(x => x.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))) problems.Add($"{folder}: another plugin has the folder name {p.Id}.");
                 else list.Add(p);
             }
@@ -82,7 +82,7 @@ public sealed class PluginJob
 
     internal void Line(string? s) { if (s is null) return; lock (_lines) _lines.Add(s); }
     internal void Error(string? s) { if (s is null) return; lock (_errors) { if (_errors.Length < 64_000) _errors.AppendLine(s); } }
-    internal void End(int exit) { Exit = exit; Ended = DateTime.UtcNow; Done = true; }
+    internal void End(int exit, DateTime ended) { Exit = exit; Ended = ended; Done = true; }
 
     public (List<string> Lines, bool Done, int Exit, string Errors) Read(int from)
     {
@@ -95,7 +95,7 @@ public sealed class PluginJob
     }
 }
 
-public sealed class PluginRunner(IProcessStarter starter)
+public sealed class PluginRunner(IProcessStarter starter, IFileStore files, TimeProvider clock)
 {
     readonly ConcurrentDictionary<string, PluginJob> _jobs = new();
     public static readonly TimeSpan Keep = TimeSpan.FromMinutes(2);
@@ -106,8 +106,8 @@ public sealed class PluginRunner(IProcessStarter starter)
         Forget();
         var exe = command[0];
         var local = Path.Combine(plugin.Folder, exe);
-        if (File.Exists(local)) exe = local;
-        else if (OperatingSystem.IsWindows() && File.Exists(local + ".exe")) exe = local + ".exe";
+        if (files.Exists(local)) exe = local;
+        else if (OperatingSystem.IsWindows() && files.Exists(local + ".exe")) exe = local + ".exe";
         var spec = new ProcessSpec(exe, [.. command.Skip(1), .. args], WorkingFolder: plugin.Folder, Stdin: true,
             Env: new Dictionary<string, string?> { ["NoDefaultCurrentDirectoryInExePath"] = null });
         var job = new PluginJob { Plugin = plugin.Id };
@@ -126,7 +126,7 @@ public sealed class PluginRunner(IProcessStarter starter)
         {
             await p.WaitForExitAsync();
             await Task.WhenAll(output, errors);
-            job.End(p.ExitCode);
+            job.End(p.ExitCode, clock.GetUtcNow().UtcDateTime);
             p.Dispose();
         });
         return job;
@@ -143,6 +143,6 @@ public sealed class PluginRunner(IProcessStarter starter)
     void Forget()
     {
         foreach (var (id, job) in _jobs)
-            if (job.Done && DateTime.UtcNow - job.Ended > Keep) _jobs.TryRemove(id, out _);
+            if (job.Done && clock.GetUtcNow().UtcDateTime - job.Ended > Keep) _jobs.TryRemove(id, out _);
     }
 }

@@ -14,29 +14,29 @@ public sealed class PreviewConfig
 
 public static partial class Preview
 {
-    public static PreviewConfig? For(ProjectConfig p, string home)
+    public static PreviewConfig? For(ProjectConfig p, string home, IFileStore files)
     {
         if (p.Preview is { } set && (set.Command is { Length: > 0 } || set.Url is { Length: > 0 }))
         {
-            var root = p.Repos.FirstOrDefault(Directory.Exists) ?? p.WorkingFolder(home);
+            var root = p.Repos.FirstOrDefault(files.DirectoryExists) ?? p.WorkingFolder(home);
             return new PreviewConfig
             {
                 Command = set.Command, Url = set.Url,
                 Cwd = set.Cwd is null ? root : Path.IsPathRooted(set.Cwd) ? set.Cwd : Path.Combine(root, set.Cwd),
             };
         }
-        foreach (var repo in p.Repos.Where(Directory.Exists))
-            if (Detect(repo) is { } found) return found;
+        foreach (var repo in p.Repos.Where(files.DirectoryExists))
+            if (Detect(repo, files) is { } found) return found;
         return null;
     }
 
-    public static PreviewConfig? Detect(string folder)
+    public static PreviewConfig? Detect(string folder, IFileStore files)
     {
         var file = Path.Combine(folder, "package.json");
-        if (!File.Exists(file)) return null;
+        if (!files.Exists(file)) return null;
         try
         {
-            var json = JsonNode.Parse(File.ReadAllText(file));
+            var json = JsonNode.Parse(files.ReadAllText(file));
             var scripts = json?["scripts"] as JsonObject;
             if (scripts?["dev"] is null) return null;
             var deps = string.Join(' ', new[] { "dependencies", "devDependencies" }
@@ -58,12 +58,11 @@ public static partial class Preview
         return url.Replace("0.0.0.0", "localhost").Replace("[::]", "localhost");
     }
 
-    public static async Task<bool> Answers(string url)
+    public static async Task<bool> Answers(string url, IToolNetwork net)
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            using var r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            await net.Get(url);
             return true;
         }
         catch (Exception) { return false; }

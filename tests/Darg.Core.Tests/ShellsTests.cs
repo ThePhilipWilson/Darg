@@ -44,7 +44,7 @@ public class ShellsTests
     public void ThisMachineHasAShellAndPickFallsBackToIt()
     {
         var starter = new FakeProcessStarter { Script = p => p.Exit(0) };
-        var all = Shells.Detect(starter);
+        var all = Shells.Detect(starter, Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Darg.Core.Platform.Adapters.SystemEnvironment());
         Assert.NotEmpty(all);
         Assert.Equal(all[0].Name, Shells.Pick(all, "no such shell").Name);
     }
@@ -54,7 +54,7 @@ public class ShellsTests
     {
         if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
         var starter = new FakeProcessStarter { Script = p => { p.Say("Ubuntu"); p.Say("docker-desktop"); p.Exit(0); } };
-        var all = Shells.Detect(starter);
+        var all = Shells.Detect(starter, Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Darg.Core.Platform.Adapters.SystemEnvironment());
         Assert.Contains(all, s => s.Name == "Ubuntu (WSL)");
         Assert.DoesNotContain(all, s => s.Name.StartsWith("docker-desktop"));
         var wsl = Assert.Single(starter.Started);
@@ -67,7 +67,7 @@ public class ShellsTests
     {
         if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
         var starter = new FakeProcessStarter { StartFails = new System.ComponentModel.Win32Exception("no wsl") };
-        Assert.DoesNotContain(Shells.Detect(starter), s => s.Name.EndsWith("(WSL)"));
+        Assert.DoesNotContain(Shells.Detect(starter, Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Darg.Core.Platform.Adapters.SystemEnvironment()), s => s.Name.EndsWith("(WSL)"));
     }
 
     [Fact]
@@ -75,7 +75,31 @@ public class ShellsTests
     {
         if (!OperatingSystem.IsWindows() || !File.Exists(Path.Combine(Environment.SystemDirectory, "wsl.exe"))) return;
         var starter = new FakeProcessStarter();
-        Assert.DoesNotContain(Shells.Detect(starter), s => s.Name.EndsWith("(WSL)"));
+        Assert.DoesNotContain(Shells.Detect(starter, Darg.Core.Platform.Adapters.DiskFileStore.Instance, new Darg.Core.Platform.Adapters.SystemEnvironment()), s => s.Name.EndsWith("(WSL)"));
         Assert.True(Assert.Single(starter.Started).Killed);
+    }
+
+    [Fact]
+    public void Windows_shells_come_from_the_files_and_folders_the_seams_say_exist()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var env = new FakeEnvironment { ProgramFilesFolder = @"X:\Programs" };
+        var files = new MemoryFileStore().With(@"X:\Programs\PowerShell\7\pwsh.exe", "").With(@"X:\Programs\Git\bin\bash.exe", "");
+        var all = Shells.Detect(new FakeProcessStarter { Script = p => p.Exit(0) }, files, env);
+        Assert.Equal(@"X:\Programs\PowerShell\7\pwsh.exe", all.First(s => s.Name == "PowerShell").Path);
+        Assert.Equal(@"X:\Programs\Git\bin\bash.exe", all.First(s => s.Name == "Git Bash").Path);
+        Assert.Contains(all, s => s.Name == "Command Prompt");
+    }
+
+    [Fact]
+    public void A_shell_found_on_PATH_is_used_when_not_in_program_files()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var env = new FakeEnvironment { ProgramFilesFolder = @"X:\Nowhere" };
+        env.Variables["PATH"] = @"Y:\tools;Z:\bin";
+        var files = new MemoryFileStore().With(@"Z:\bin\pwsh.exe", "");
+        var all = Shells.Detect(new FakeProcessStarter { Script = p => p.Exit(0) }, files, env);
+        Assert.Equal(@"Z:\bin\pwsh.exe", all.First(s => s.Name == "PowerShell").Path);
+        Assert.DoesNotContain(all, s => s.Name == "Git Bash");
     }
 }

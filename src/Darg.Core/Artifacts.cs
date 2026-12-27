@@ -150,14 +150,14 @@ public sealed class ArtifactServer : IDisposable
     public DargApi Api { get; } = new();
     public Func<string, string, PluginInfo?>? FindPlugin { get; set; }
     public Func<IReadOnlyDictionary<string, string>>? Theme { get; set; }
-    public PluginRunner Runs { get; set; } = new(new NoProcessStarter());
+    public PluginRunner Runs { get; set; }
 
     public string PluginUrl(string project, PluginInfo p) =>
         $"{Root}p/{Uri.EscapeDataString(project)}/{Uri.EscapeDataString(p.Id)}/{Esc(p.Page.Replace('\\', '/'))}";
 
     ArtifactServer(string instance, int port, string token, IFileStore files, IHttpHosting hosting)
     {
-        _instance = instance; Port = port; _token = token; _files = files;
+        _instance = instance; Port = port; _token = token; _files = files; Runs = new(new NoProcessStarter(), files, TimeProvider.System);
         _http = hosting.Start(Root);
         _ = Task.Run(Loop);
     }

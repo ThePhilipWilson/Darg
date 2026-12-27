@@ -12,6 +12,8 @@ public interface IEnvironment
 
     string ProgramsFolder { get; }
 
+    string ProgramFilesFolder { get; }
+
     string DesktopFolder { get; }
 
     string TempFolder { get; }

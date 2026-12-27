@@ -15,6 +15,7 @@ public sealed class AppEnvironment : IEnvironment
     public string AppDataFolder => Path.Combine(Sandbox.RunFolder, "_appdata");
     public string UserProfileFolder => Sandbox.UserFolder;
     public string LocalAppDataFolder => Path.Combine(Sandbox.RunFolder, "_localappdata");
+    public string ProgramFilesFolder => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     public string ProgramsFolder => Path.Combine(Sandbox.RunFolder, "_programs");
     public string DesktopFolder => Path.Combine(Sandbox.RunFolder, "_desktop");
     public string TempFolder => Path.Combine(Sandbox.RunFolder, "_temp");

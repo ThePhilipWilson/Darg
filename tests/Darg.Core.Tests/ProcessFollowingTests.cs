@@ -119,8 +119,8 @@ public class ProcessFollowingTests
             File.WriteAllText(Path.Combine(folder, "plugin.json"), """{"name": "Echo", "command": "tool --flag"}""");
             File.WriteAllText(Path.Combine(folder, "index.html"), "<html></html>");
             var starter = new FakeProcessStarter();
-            var runner = new PluginRunner(starter);
-            var job = runner.Start(PluginStore.Load(folder), ["a", "b c"]);
+            var runner = new PluginRunner(starter, Darg.Core.Platform.Adapters.DiskFileStore.Instance, TimeProvider.System);
+            var job = runner.Start(PluginStore.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance), ["a", "b c"]);
             var p = Assert.Single(starter.Started);
             Assert.Equal(["--flag", "a", "b c"], p.Spec.Args);
             Assert.Equal(folder, p.Spec.WorkingFolder);
@@ -136,7 +136,7 @@ public class ProcessFollowingTests
             Assert.Equal(3, exit);
             Assert.Contains("oops", errors);
 
-            var slow = runner.Start(PluginStore.Load(folder), []);
+            var slow = runner.Start(PluginStore.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance), []);
             var q = starter.Started[1];
             Assert.True(runner.Stop(slow.Id));
             Assert.True(q.KilledTree);

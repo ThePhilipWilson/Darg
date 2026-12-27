@@ -19,7 +19,7 @@ public partial class ToolsViewModel : ObservableObject
         _main = main;
         foreach (var t in tools) Cards.Add(new ToolCard(t, main.Shell, main.Processes, main.Services));
         if (!Cards.Any(c => c.IsDraw))
-            Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url }, main.Shell, main.Processes, main.Services));
+            Cards.Add(new ToolCard(new ToolConfig { Id = "claude-draw", Name = "claude-draw", Kind = "claude-draw", Url = ClaudeDraw.Url(main.Services.Environment) }, main.Shell, main.Processes, main.Services));
         RefreshCommand.Execute(null);
     }
 
@@ -38,7 +38,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     public bool IsOllama => Tool.Kind == "ollama";
     public bool IsComfy => Tool.Kind == "comfyui";
     public bool IsDraw => Tool.Kind == "claude-draw";
-    public bool CanStart => IsDraw ? ClaudeDraw.DaemonScript(services.Environment) is not null : Tool.Start is not null;
+    public bool CanStart => IsDraw ? ClaudeDraw.DaemonScript(services.Environment, services.Files) is not null : Tool.Start is not null;
     public ObservableCollection<string> Models { get; } = [];
     public ObservableCollection<Bitmap> Recent { get; } = [];
 
@@ -63,7 +63,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     {
         if (IsDraw)
         {
-            var d = await ClaudeDraw.Read();
+            var d = await ClaudeDraw.Read(services.Environment, services.Network);
             Up = d is not null;
             Detail = ClaudeDraw.Describe(d);
             return;
@@ -89,7 +89,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
     [RelayCommand]
     async Task Start()
     {
-        if (IsDraw) Detail = ClaudeDraw.Start(processes, env: services.Environment) ? "starting…" : "couldn't start it (is node on PATH?)";
+        if (IsDraw) Detail = ClaudeDraw.Start(processes, services.Environment, services.Files) ? "starting…" : "couldn't start it (is node on PATH?)";
         else if (Tool.Start is null) return;
         else Detail = Tools.Launch(processes, Tool.Start) ? "starting…" : "couldn't start it";
         for (var i = 0; i < 20 && !Up; i++) { await Task.Delay(1500); await Check(); }
@@ -107,8 +107,8 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         Error = "";
         if (!Up) await Start();
         if (!Up) return;
-        if (await ClaudeDraw.Blank() is { } error) { Error = $"Couldn't start a blank canvas: {error}"; return; }
-        if ((await ClaudeDraw.Read())?.Canvases is 0) ClaudeDraw.Open(shell);
+        if (await ClaudeDraw.Blank(services.Environment, services.Network) is { } error) { Error = $"Couldn't start a blank canvas: {error}"; return; }
+        if ((await ClaudeDraw.Read(services.Environment, services.Network))?.Canvases is 0) ClaudeDraw.Open(shell, services.Environment);
         await Check();
     }
 

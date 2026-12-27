@@ -283,7 +283,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     ProfilePicking ProfileFor(string text, string? project = null)
     {
         var job = new AgentJob(JobKinds.Fettle, text, Project: project ?? ProjectId);
-        return ModelProfiles.StartPick(job, () => ModelProfiles.Load(Services.InstanceFolder), launcher: Launcher);
+        return ModelProfiles.StartPick(job, () => ModelProfiles.Load(Services.InstanceFolder, Services.Files), launcher: Launcher);
     }
 
     public IAgentLauncher? Launcher { get; set; }
@@ -545,7 +545,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     List<string>? SpareArgs(string? project, string home)
     {
-        if (!ModelProfiles.PickWithoutText(ModelProfiles.Load(instanceFolder: Services.InstanceFolder), new AgentJob(JobKinds.Fettle, "", Project: project), out var pick)) return null;
+        if (!ModelProfiles.PickWithoutText(ModelProfiles.Load(Services.InstanceFolder, Services.Files), new AgentJob(JobKinds.Fettle, "", Project: project), out var pick)) return null;
         string? model = pick is null || pick.Profile.Model == AgentChoices.Default ? null : pick.Profile.Model;
         string? effort = pick is null || pick.Profile.Effort == AgentChoices.Default ? null : pick.Profile.Effort;
         var (runModel, runEffort) = TokenSaver.Running(model, effort, AgentChoices.DefaultModel(home, env: Services.Environment));
@@ -556,7 +556,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             try { args.AddRange(McpFor(project)()); }
             catch (Exception) { args.AddRange(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment))); }
         }
-        if (pick is { Profile.Hooks: false }) args.AddRange(ModelProfiles.NoHooksArgs());
+        if (pick is { Profile.Hooks: false }) args.AddRange(ModelProfiles.NoHooksArgs(Services.Files, Services.Clock));
         return args;
     }
 

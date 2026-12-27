@@ -6,7 +6,7 @@ using Darg.Core;
 
 namespace Darg.Desktop.ViewModels;
 
-public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes, IUiThread? ui = null) : ObservableObject, IDisposable
+public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IProcessStarter processes, IToolNetwork network, IUiThread? ui = null) : ObservableObject, IDisposable
 {
     readonly IUiThread _ui = ui ?? UiThreads.Real;
     public PreviewConfig Config { get; } = config;
@@ -27,7 +27,7 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
     {
         if (_opened) return;
         _opened = true;
-        if (Config.Url is { Length: > 0 } url && await Preview.Answers(url)) { Status = $"Already running at {url}"; Go(url); return; }
+        if (Config.Url is { Length: > 0 } url && await Preview.Answers(url, network)) { Status = $"Already running at {url}"; Go(url); return; }
         if (HasCommand) StartServer();
         else Status = $"Nothing answers at {Config.Url}";
     }
@@ -56,14 +56,14 @@ public partial class PreviewViewModel(PreviewConfig config, IShellOpen shell, IP
                 for (var i = 0; i < 60 && _server == server && server.Url is null; i++)
                 {
                     await Task.Delay(1000);
-                    if (server.Url is null && await Preview.Answers(url)) { _ui.Post(() => { if (server.Url is null) Go(url); }); return; }
+                    if (server.Url is null && await Preview.Answers(url, network)) { _ui.Post(() => { if (server.Url is null) Go(url); }); return; }
                 }
             });
     }
 
     async Task ShowWhenUp(DevServer server, string url)
     {
-        for (var i = 0; i < 30 && _server == server && !await Preview.Answers(url); i++) await Task.Delay(500);
+        for (var i = 0; i < 30 && _server == server && !await Preview.Answers(url, network); i++) await Task.Delay(500);
         if (_server != server) return;
         Status = $"Serving at {url}";
         Go(url);
