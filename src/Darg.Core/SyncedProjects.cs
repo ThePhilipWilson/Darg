@@ -103,7 +103,7 @@ public sealed class SyncedProjects
     }
 
     public static bool Write(InstanceConfig config, string instanceFolder, IFileStore files, string machine, IEnumerable<string>? removeEverywhere = null,
-        IEnumerable<string>? added = null, Func<string, string?>? originOf = null)
+        IEnumerable<string>? added = null, Func<string, string?>? originOf = null, TimeProvider? clock = null)
     {
         var instance = instanceFolder;
         lock (Gate)
@@ -111,7 +111,7 @@ public sealed class SyncedProjects
             var old = Read(instance, files);
             if (old is null) return false;
             var next = Build(old, config.Projects, removeEverywhere ?? [], added ?? [], originOf ?? ProjectData.RemoteOf,
-                machine, DateTimeOffset.Now, files);
+                machine, (clock ?? TimeProvider.System).GetLocalNow(), files);
             var path = FilePath(instance);
             var text = JsonSerializer.Serialize(next, Json);
             try

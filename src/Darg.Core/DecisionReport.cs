@@ -139,7 +139,7 @@ public static partial class DecisionReport
 
     public const string ArchiveFolder = "archive";
 
-    public static List<AgentReport> Archive(IFileStore files, string folder, string card)
+    public static List<AgentReport> Archive(IFileStore files, string folder, string card, TimeProvider? clock = null)
     {
         var moved = new List<AgentReport>();
         foreach (var r in ReportStore.List(folder, files).Where(r => r.Card == card && r.Qa))
@@ -150,7 +150,7 @@ public static partial class DecisionReport
                 var archive = Path.Combine(folder, ArchiveFolder);
                 files.CreateDirectory(archive);
                 var to = Path.Combine(archive, Path.GetFileName(r.File));
-                if (files.Exists(to)) to = Path.Combine(archive, DateTime.Now.ToString("HHmmssfff", CultureInfo.InvariantCulture) + "-" + Path.GetFileName(r.File));
+                if (files.Exists(to)) to = Path.Combine(archive, (clock ?? TimeProvider.System).GetLocalNow().ToString("HHmmssfff", CultureInfo.InvariantCulture) + "-" + Path.GetFileName(r.File));
                 DargSync.Deleting(r.File);
                 files.Move(r.File, to, false);
                 moved.Add(r with { File = to });

@@ -16,7 +16,7 @@ public static class AgentPictures
             && ProjectData.Projects(place.Instance).FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))?.FullPictures == true;
     }
 
-    public static string NewName() => $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png";
+    public static string NewName(TimeProvider? clock = null) => $"{(clock ?? TimeProvider.System).GetLocalNow():yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png";
 
     public static string CopyName(string original, bool full = false, string? size = null)
     {

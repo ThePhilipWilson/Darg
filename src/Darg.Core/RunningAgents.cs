@@ -125,13 +125,13 @@ public sealed class RunningAgents
         lock (_gate) return _was.Where(e => e.Project == projectId).OrderBy(e => e.Since).ToList();
     }
 
-    public bool CarriedOn(string projectId, string id, DateTimeOffset? at = null)
+    public bool CarriedOn(string projectId, string id, DateTimeOffset? at = null, TimeProvider? clock = null)
     {
         lock (_gate)
         {
             var e = _was.FirstOrDefault(w => w.Project == projectId && w.Id == id);
             if (_frozen || e is null || e.CarriedOn is not null) return false;
-            e.CarriedOn = at ?? DateTimeOffset.Now;
+            e.CarriedOn = at ?? (clock ?? TimeProvider.System).GetLocalNow();
         }
         WriteLater();
         return true;
