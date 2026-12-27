@@ -21,7 +21,7 @@ public sealed class UsageMeter
 
     readonly object _lock = new();
     readonly BurstWriter _writer;
-    string? _file;
+    string? _file;IFileStore? _files;
     Snapshot _now = new([], null);
 
     public UsageMeter(TimeProvider? clock = null)
@@ -41,19 +41,19 @@ public sealed class UsageMeter
 
     public void Forget()
     {
-        lock (_lock) { _now = new([], null); _file = null; }
+        lock (_lock) { _now = new([], null); _file = null; _files = null; }
         Changed?.Invoke();
     }
 
-    public void Attach(string instanceFolder)
+    public void Attach(string instanceFolder, IFileStore files)
     {
         var path = FilePath(instanceFolder);
         Snapshot? saved = null;
-        try { if (File.Exists(path)) saved = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(path)); }
+        try { if (files.Exists(path)) saved = JsonSerializer.Deserialize<Snapshot>(files.ReadAllText(path)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         lock (_lock)
         {
-            _file = path;
+            _file = path; _files = files;
             if (saved is { Windows: not null } s && (_now.SeenAt is null || s.SeenAt > _now.SeenAt)) _now = s;
         }
         Changed?.Invoke();
@@ -83,15 +83,15 @@ public sealed class UsageMeter
 
     void Save()
     {
-        string? path; Snapshot s;
-        lock (_lock) { path = _file; s = _now; }
-        if (path is null || s.SeenAt is null) return;
+        string? path; Snapshot s; IFileStore? files;
+        lock (_lock) { path = _file; s = _now; files = _files; }
+        if (path is null || files is null || s.SeenAt is null) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            files.CreateDirectory(Path.GetDirectoryName(path)!);
             var tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(s));
-            File.Move(tmp, path, overwrite: true);
+            files.WriteAllText(tmp, JsonSerializer.Serialize(s));
+            files.Move(tmp, path, overwrite: true);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

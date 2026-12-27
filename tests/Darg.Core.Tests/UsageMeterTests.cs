@@ -40,7 +40,7 @@ public sealed class UsageMeterTests : IDisposable
     public void A_report_is_kept_and_read_back_on_the_next_start()
     {
         var meter = new UsageMeter();
-        meter.Attach(_dir);
+        meter.Attach(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var changed = 0;
         meter.Changed += () => changed++;
         meter.Report(Parse(Real), Now);
@@ -50,7 +50,7 @@ public sealed class UsageMeterTests : IDisposable
         Assert.True(meter.WaitForWrites(1, TimeSpan.Zero), "never written");
 
         var next = new UsageMeter();
-        next.Attach(_dir);
+        next.Attach(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(0.55, next.Window(UsageWindow.Week)!.Used, 3);
         Assert.Equal(Now, next.SeenAt);
     }
@@ -68,7 +68,7 @@ public sealed class UsageMeterTests : IDisposable
     public void Ten_agents_reporting_at_once_write_the_file_once_or_twice_and_never_torn()
     {
         var meter = new UsageMeter();
-        meter.Attach(_dir);
+        meter.Attach(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var path = UsageMeter.FilePath(_dir);
         using var stop = new CancellationTokenSource();
         var torn = 0;
@@ -105,7 +105,7 @@ public sealed class UsageMeterTests : IDisposable
         Assert.InRange(meter.Writes, 1, 2 + (int)(burst.Elapsed / BurstWriter.DefaultQuiet));
         Assert.Equal(0, torn);
         var next = new UsageMeter();
-        next.Attach(_dir);
+        next.Attach(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(meter.SeenAt, next.SeenAt);
     }
 
@@ -130,7 +130,7 @@ public sealed class UsageMeterTests : IDisposable
         Directory.CreateDirectory(_dir);
         File.WriteAllText(UsageMeter.FilePath(_dir), "{not json");
         var meter = new UsageMeter();
-        meter.Attach(_dir);
+        meter.Attach(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Empty(meter.Windows);
     }
 
