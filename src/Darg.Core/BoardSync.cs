@@ -23,7 +23,7 @@ public static class BoardSync
             var r = CardRenumber.Apply(files, project, c.Id, c.NewId);
             done.Add(r);
             var tracked = GitRunner.Default.Run(top, "ls-files", "-z").Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
-            var paths = r.Changed.Where(p => File.Exists(Path.Combine(top, p)) || tracked.Contains(p)).ToList();
+            var paths = r.Changed.Where(p => files.Exists(Path.Combine(top, p)) || tracked.Contains(p)).ToList();
             if (paths.Count > 0)
             {
                 var add = GitRunner.Default.Run(top, ["--literal-pathspecs", "add", "-A", "--", .. paths]);
@@ -52,7 +52,7 @@ public static class BoardSync
         var theirCards = CardsIn(theirs, relative);
         if (theirCards.Count == 0) return [];
 
-        var mine = LocalCards(boards);
+        var mine = LocalCards(files, boards);
         var shared = SharedCommit(top, fetchedRef);
         var known = shared is null ? [] : CardsIn(Repo.FilesAt(top, shared, GitRunner.Default.Git, relative)
                 ?? throw new IOException($"git couldn't list the cards in the commit both machines share ({shared[..Math.Min(7, shared.Length)]}), so no card was renumbered."), relative)
@@ -107,16 +107,16 @@ public static class BoardSync
         return cards;
     }
 
-    static List<CardFile> LocalCards(string boards)
+    static List<CardFile> LocalCards(IFileStore files, string boards)
     {
         var cards = new List<CardFile>();
-        if (!Directory.Exists(boards)) return cards;
-        foreach (var b in Directory.GetDirectories(boards))
+        if (!files.DirectoryExists(boards)) return cards;
+        foreach (var b in files.Folders(boards))
             foreach (var sub in new[] { "items", ".deleted" })
             {
                 var dir = Path.Combine(b, sub);
-                if (!Directory.Exists(dir)) continue;
-                foreach (var file in Directory.GetFiles(dir, "*.md"))
+                if (!files.DirectoryExists(dir)) continue;
+                foreach (var file in files.Files(dir, "*.md"))
                     if (!MineCopy.Is(file) && Card(Path.GetFileName(file), file) is { } c) cards.Add(c);
             }
         return cards;

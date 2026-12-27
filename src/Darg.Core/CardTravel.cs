@@ -65,7 +65,7 @@ public static class CardTravel
             : $"{changed} uncommitted {(changed == 1 ? "change" : "changes")} in {CardBranch.Worktree(branch)} {(changed == 1 ? "stays" : "stay")} on this machine: only commits travel.";
     }
 
-    public static Result Bring(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null)
+    public static Result Bring(string repo, string branch, string? account, IHubCli hub, IFileStore files, RepoVisibility? visibility = null)
     {
         if (!Repo.IsGit(repo)) return Result.Nothing;
         var dir = CardBranch.Worktree(branch);
@@ -90,7 +90,7 @@ public static class CardTravel
         else if (pushed is not null && Git(repo, "rev-parse", $"refs/heads/{branch}").Output.Trim() != Git(repo, "rev-parse", pushed).Output.Trim()
                  && Git(repo, "merge-base", "--is-ancestor", $"refs/heads/{branch}", pushed).Code == 0)
             Git(repo, "update-ref", $"refs/heads/{branch}", pushed);
-        ExcludeWorktrees(repo);
+        ExcludeWorktrees(repo, files);
         var add = Git(repo, "worktree", "add", dir, branch);
         if (add.Code != 0) return new(false, $"Couldn't check {branch} out in {dir}: {FirstLine(add.Output)}");
         return new(true, remote is not null && pushed is not null
@@ -128,7 +128,7 @@ public static class CardTravel
         return head.Code is 0 or 1 ? "ref\0" + head.Output.Trim() + "\0" + inTree : null;
     }
 
-    public static Result Bring(CardBranchAt at) => Bring(at.Repo, at.Branch, at.Account, at.Hub, at.Visibility);
+    public static Result Bring(CardBranchAt at, IFileStore files) => Bring(at.Repo, at.Branch, at.Account, at.Hub, files, at.Visibility);
 
     static bool HasBranch(string repo, string branch) => Git(repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
 
@@ -137,17 +137,16 @@ public static class CardTravel
 
     static bool Missing(string said) => said.Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase);
 
-    static void ExcludeWorktrees(string repo)
+    static void ExcludeWorktrees(string repo, IFileStore files)
     {
         var common = Git(repo, "rev-parse", "--git-common-dir").Output.Trim();
         if (common.Length == 0) return;
         var file = Path.Combine(Path.IsPathRooted(common) ? common : Path.Combine(repo, common), "info", "exclude");
         try
         {
-            var text = File.Exists(file) ? File.ReadAllText(file) : "";
+            var text = files.Exists(file) ? files.ReadAllText(file) : "";
             if (text.Split('\n').Any(l => l.Trim() is ".claude/worktrees/" or ".claude/worktrees" or "/.claude/worktrees/")) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + ".claude/worktrees/\n");
+            files.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + ".claude/worktrees/\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

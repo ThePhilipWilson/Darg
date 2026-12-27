@@ -39,7 +39,7 @@ public sealed class CardTravelTests : IDisposable
         Assert.Contains(pushed, l => l.StartsWith("Pushed age-0008 (1 commit) to origin", StringComparison.Ordinal));
         Assert.Equal(commit, Git(_remote, "rev-parse", "refs/heads/age-0008").Trim());
 
-        var brought = CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
+        var brought = CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.True(brought.Done, brought.Note);
         var tree = Path.Combine(_mac, ".claude", "worktrees", "age-0008");
         Assert.Equal("age-0008", Git(tree, "branch", "--show-current").Trim());
@@ -48,7 +48,7 @@ public sealed class CardTravelTests : IDisposable
         Assert.Contains(".claude/worktrees/", File.ReadAllText(Path.Combine(_mac, ".git", "info", "exclude")));
         Assert.Empty(Git(_mac, "status", "--porcelain").Trim());
 
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private)));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class CardTravelTests : IDisposable
         File.WriteAllText(Path.Combine(_pc, ".claude", "worktrees", "age-0008", "half.txt"), "not committed");
         var lines = CardTravel.AfterTurn(new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
         Assert.Contains(lines, l => l.StartsWith("1 uncommitted change in .claude/worktrees/age-0008 stays", StringComparison.Ordinal));
-        CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private));
+        CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.False(File.Exists(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "half.txt")));
     }
 
@@ -154,7 +154,7 @@ public sealed class CardTravelTests : IDisposable
         Assert.NotEqual("", Git(dargRemote, "branch", "--list", "age-0008").Trim());
 
         Git(_mac, "remote", "add", CardTravel.DargRemote, dargRemote);
-        Assert.True(CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Public)).Done);
+        Assert.True(CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Public), Darg.Core.Platform.Adapters.DiskFileStore.Instance).Done);
         Assert.True(File.Exists(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "work.txt")));
     }
 
@@ -178,27 +178,27 @@ public sealed class CardTravelTests : IDisposable
         var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         CardTravel.AfterTurn(at);
         var mac = at with { Repo = _mac };
-        Assert.True(CardTravel.Bring(mac).Done);
+        Assert.True(CardTravel.Bring(mac, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Done);
         Git(_mac, "worktree", "remove", Path.Combine(_mac, ".claude", "worktrees", "age-0008"));
         var tree = Path.Combine(_pc, ".claude", "worktrees", "age-0008");
         File.WriteAllText(Path.Combine(tree, "work.txt"), "more work");
         Git(tree, "commit", "-q", "-am", "AGE-0008: more");
         CardTravel.AfterTurn(at);
-        Assert.True(CardTravel.Bring(mac).Done);
+        Assert.True(CardTravel.Bring(mac, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Done);
         Assert.Equal("more work", File.ReadAllText(Path.Combine(_mac, ".claude", "worktrees", "age-0008", "work.txt")));
 
         Git(_pc, "merge", "-q", "--ff-only", "age-0008"); Git(_pc, "push", "-q", "origin", "main");
         var other = Path.Combine(_dir, "other", "Repo");
         Git(_dir, "clone", "-q", _remote, other);
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(at with { Repo = other }));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(at with { Repo = other }, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.False(Directory.Exists(Path.Combine(other, ".claude", "worktrees", "age-0008")));
     }
 
     [Fact]
     public void A_branch_never_pushed_is_nothing_to_bring()
     {
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private)));
-        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Unknown)));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+        Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Unknown), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
