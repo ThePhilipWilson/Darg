@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Collections.ObjectModel;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Darg.Core;
@@ -10,13 +9,14 @@ namespace Darg.Desktop.ViewModels;
 public partial class QueuesViewModel : ObservableObject
 {
     public IAgentLauncher? Launcher { get; set; }
+    internal IUiThread Ui => _agents.Services.Ui;
 
     readonly ProjectConfig _config;
     readonly AgentsViewModel _agents;
     readonly IFileStore _fileStore;
     readonly string _file;
     readonly List<CardQueue> _queues;
-    readonly DispatcherTimer _timer;
+    readonly IUiTimer _timer;
     readonly HashSet<string> _checking = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, BoardCard> _index = new(StringComparer.OrdinalIgnoreCase);
     bool _reading, _again;
@@ -62,7 +62,7 @@ public partial class QueuesViewModel : ObservableObject
         get => _newWith;
         set
         {
-            if (string.IsNullOrWhiteSpace(value)) { Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(NewWith))); return; }
+            if (string.IsNullOrWhiteSpace(value)) { _agents.Services.Ui.Post(() => OnPropertyChanged(nameof(NewWith))); return; }
             SetProperty(ref _newWith, value);
         }
     }
@@ -89,7 +89,7 @@ public partial class QueuesViewModel : ObservableObject
         _file = file ?? QueueStore.PathFor(config.Id, agents.Services.InstanceFolder);
         _queues = QueueStore.Load(_fileStore, _file);
         SyncChoices([QueueWith.Default]);
-        _timer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => Look());
+        _timer = agents.Services.Timers.Create(TimeSpan.FromSeconds(3), Look);
         Show();
         Look();
     }
@@ -234,11 +234,11 @@ public partial class QueuesViewModel : ObservableObject
     public void AgentChanged(string? cardId)
     {
         if (_closed || cardId is null || !Has(cardId)) return;
-        _changed[cardId] = DateTime.UtcNow;
+        _changed[cardId] = _agents.Services.Clock.GetUtcNow().UtcDateTime;
         foreach (var r in Queues) if (r.Queue.Has(cardId)) r.Refresh();
         if (_lookPosted || !_queues.Any(q => !q.Paused)) return;
         _lookPosted = true;
-        Dispatcher.UIThread.Post(() => { _lookPosted = false; Look(); }, DispatcherPriority.Background);
+        _agents.Services.Ui.Post(() => { _lookPosted = false; Look(); }, UiPriority.Background);
     }
     bool _lookPosted;
 
@@ -251,9 +251,9 @@ public partial class QueuesViewModel : ObservableObject
         if (_reading) { _again = true; return; }
         _reading = true;
         var boards = _config.Boards;
-        var from = DateTime.UtcNow;
+        var from = _agents.Services.Clock.GetUtcNow().UtcDateTime;
         Task.Run(() => { try { return CardIndex.Read(_fileStore, boards); } catch (Exception) { return []; } })
-            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            .ContinueWith(t => _agents.Services.Ui.Post(() =>
             {
                 _reading = false;
                 if (_closed) return;
@@ -385,9 +385,9 @@ public partial class QueuesViewModel : ObservableObject
     void Check(CardQueue q, string id, string next)
     {
         if (Card(id) is not { } card || Card(next) is not { } nextCard || !_checking.Add(id)) return;
-        string Text(BoardCard c) { try { return File.ReadAllText(c.File); } catch (Exception) { return c.Card.Title + "\n\n" + c.Card.Description; } }
+        string Text(BoardCard c) { try { return _fileStore.ReadAllText(c.File); } catch (Exception) { return c.Card.Title + "\n\n" + c.Card.Description; } }
         var prompt = QueueCheck.Prompt(card.Card, Text(card), nextCard.Card, Text(nextCard));
-        Ask(prompt).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        Ask(prompt).ContinueWith(t => _agents.Services.Ui.Post(() =>
         {
             _checking.Remove(id);
             var answer = QueueCheck.Parse(t.IsCompletedSuccessfully ? t.Result : null);
@@ -493,7 +493,7 @@ public partial class QueueViewModel(QueuesViewModel owner, CardQueue queue) : Ob
         get => QueueWith.Label(Queue);
         set
         {
-            if (string.IsNullOrWhiteSpace(value)) { Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(With))); return; }
+            if (string.IsNullOrWhiteSpace(value)) { owner.Ui.Post(() => OnPropertyChanged(nameof(With))); return; }
             if (QueueWith.Parse(value) is not { } w || value == With) return;
             WithError = owner.SetWith(Queue, w.Profile, w.Flow) ?? "";
             OnPropertyChanged();
