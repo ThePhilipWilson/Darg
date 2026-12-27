@@ -30,6 +30,8 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
     {
 
         _ui = ui ?? UiThreads.Real;
+
+        _shell = shell;
         _fileStore = fileStore;
         File = file;
         _projectName = projectName;

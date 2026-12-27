@@ -41,6 +41,8 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     {
 
         _ui = ui ?? UiThreads.Real;
+
+        _shell = shell;
         _clock = clock ?? TimeProvider.System;
         _fileStore = fileStore;
         Folder = folder;

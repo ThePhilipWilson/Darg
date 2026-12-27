@@ -49,6 +49,12 @@ public sealed partial class DesignViewModel : ObservableObject
     {
 
         _ui = ui ?? UiThreads.Real;
+
+        _shell = shell;
+
+        _environment = environment;
+
+        _clock = clock ?? TimeProvider.System;
         _config = config;
         _files = files;
         CardMaking = new CardMaking(files);

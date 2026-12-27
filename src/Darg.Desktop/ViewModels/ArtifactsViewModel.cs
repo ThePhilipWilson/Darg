@@ -55,6 +55,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     public ArtifactsViewModel(string projectId, Func<string, string?> agentName, IShellOpen shell, DesktopSeams services, IFileWatch? watch = null, IUiThread? ui = null)
     {
         _ui = ui ?? UiThreads.Real;
+        _shell = shell;
         _agentName = agentName;
         Folder = ArtifactStore.Folder(projectId, services.InstanceFolder);
         _read = new(() => ArtifactStore.List(projectId, services.InstanceFolder, services.Files), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");

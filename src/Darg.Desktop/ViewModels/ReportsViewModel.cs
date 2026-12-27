@@ -161,6 +161,8 @@ public partial class ReportsViewModel : ObservableObject, IDisposable
     {
 
         _ui = ui ?? UiThreads.Real;
+
+        _shell = shell;
         _clock = clock ?? TimeProvider.System;
         Folder = folder; _fileStore = fileStore; _hub = hub;
         _debounce = (timers ?? UiTimers.Real).Create(TimeSpan.FromMilliseconds(400), () => { _debounce!.Stop(); Reload(); });

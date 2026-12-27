@@ -49,7 +49,11 @@ public sealed class CmdJunctionContractTests : JunctionContract
             Assert.True(Make().Make(Path.Combine(root, "link"), target));
             Assert.True(Directory.Exists(Path.Combine(root, "link")));
         }
-        finally { Directory.Delete(root, true); }
+        finally
+        {
+            if (Directory.Exists(Path.Combine(root, "link"))) Directory.Delete(Path.Combine(root, "link"));
+            Directory.Delete(root, true);
+        }
     }
 }
 
