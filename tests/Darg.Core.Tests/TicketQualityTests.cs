@@ -213,4 +213,17 @@ public class TicketQualityTests
             "**What is wanted:** a button on the board's menu that saves every card as one row of a CSV file, so the board can go into a spreadsheet.\r\n" +
             where + "\r\n**Done when:** the file holds a row per card.").Stars);
     }
+
+    [Fact]
+    public void The_memo_keeps_one_score_until_its_inputs_change()
+    {
+        var memo = new ScoreMemo();
+        var a = memo.Of(Words, ["board"], false);
+        Assert.Same(a, memo.Of(Words, ["board"], false));
+        Assert.NotSame(a, memo.Of(Words, ["board"], true));
+        var b = memo.Of(Words, ["board"], true);
+        Assert.NotSame(b, memo.Of(Words + " More.", ["board"], true));
+        var c = memo.Of(Words, ["board"], true);
+        Assert.NotSame(c, memo.Of(Words, ["ui"], true));
+    }
 }

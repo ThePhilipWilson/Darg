@@ -1934,7 +1934,8 @@ public partial class CardEditor : ObservableObject, IDisposable
     [ObservableProperty] public partial string Type { get; set; }
     [ObservableProperty] public partial string Title { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Pictures), nameof(Quality), nameof(ShowImprove))] public partial string Description { get; set; }
-    public TicketScore Quality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? [], _card is not null && _board.OnInbox);
+    readonly ScoreMemo _qualityMemo = new();
+    public TicketScore Quality => _qualityMemo.Of(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? [], _card is not null && _board.OnInbox);
     TicketScore ImproveQuality => TicketQuality.Score(TicketQuality.TicketText(Description ?? "", _card?.Card.Sections ?? ""), _card?.Card.Labels ?? []);
     public IReadOnlyList<Avalonia.Media.Imaging.Bitmap> Pictures => _board.Folder is null ? [] :
         Darg.Core.Platform.Pictures.InDescription(_board.Folder, Description, _board.FileStore).Select(p =>
