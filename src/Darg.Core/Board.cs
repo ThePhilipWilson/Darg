@@ -251,15 +251,16 @@ public static class BoardStore
     }
 
     static JsonObject ReadJson(string folder, IFileStore files) => JsonNode.Parse(files.ReadAllText(Path.Combine(folder, "board.json")))!.AsObject();
-    static void WriteJson(string folder, JsonObject json, IFileStore files)
+    static void WriteJson(string folder, JsonObject json, IFileStore files, TimeProvider? time = null)
     {
         var path = Path.Combine(folder, "board.json");
         var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(1);
+        time ??= TimeProvider.System;
+        var started = time.GetTimestamp();
         while (true)
         {
             try { files.WriteAllText(path, text); return; }
-            catch (IOException e) when (Busy(e) && DateTime.UtcNow < until) { Thread.Sleep(20); }
+            catch (IOException e) when (Busy(e) && time.GetElapsedTime(started) < TimeSpan.FromSeconds(1)) { Thread.Sleep(20); }
         }
     }
     static JsonArray ColumnsOf(JsonObject json) => json["columns"] as JsonArray ?? (JsonArray)(json["columns"] = new JsonArray());
@@ -301,7 +302,7 @@ public static class BoardStore
         foreach (var card in cards) RewriteFields(folder, card, files, t => SetField(t, "Status", name));
     }
 
-    public static int RemoveColumn(IFileStore files, string folder, string columnId)
+    public static int RemoveColumn(IFileStore files, string folder, string columnId, TimeProvider? time = null)
     {
         var json = ReadJson(folder, files);
         var cols = ColumnsOf(json);
@@ -314,8 +315,8 @@ public static class BoardStore
         cols.Remove(col);
         if (!InSyncedDarg(files, folder) && json["order"] is JsonObject order) order.Remove(columnId);
         if (json["minimized"] is JsonArray min) foreach (var x in min.Where(x => (string?)x == columnId).ToList()) min.Remove(x);
-        WriteJson(folder, json, files);
-        var now = DateTime.Now;
+        WriteJson(folder, json, files, time);
+        var now = Now(time);
         var ids = PlaceInList(folder, files, backlog, cards, backlog.Count, t => StampMoved(SetField(t, "Status", "Backlog"), now));
         MirrorOrder(folder, files, json, cards.Select(c => c.Id), new Dictionary<string, List<string>> { [Board.Backlog] = ids });
         return cards.Count;
@@ -331,10 +332,10 @@ public static class BoardStore
         WriteJson(folder, json, files);
     }
 
-    public static IReadOnlyList<Card> FixStatuses(IFileStore files, string folder, BoardJsonMergeResult merge, Func<DateTime>? clock = null)
+    public static IReadOnlyList<Card> FixStatuses(IFileStore files, string folder, BoardJsonMergeResult merge, Func<DateTime>? clock = null, TimeProvider? time = null)
     {
         var done = new List<Card>();
-        var now = (clock ?? (() => DateTime.Now))();
+        var now = (clock ?? (() => Now(time)))();
         foreach (var (card, status) in merge.Stale(ReadCards(files, folder)))
         {
             RewriteFields(folder, card, files, t => status == "Backlog" ? StampMoved(SetField(t, "Status", status), now) : SetField(t, "Status", status));
@@ -492,15 +493,17 @@ public static class BoardStore
         return text.Insert(after.Index + after.Length, $"\n- **Moved:** {value}");
     }
 
-    public static void MarkMoved(IFileStore files, string folder, Card card, DateTime? when = null) =>
-        RewriteFields(folder, card, files, t => StampMoved(t, when ?? DateTime.Now));
+    public static void MarkMoved(IFileStore files, string folder, Card card, DateTime? when = null, TimeProvider? time = null) =>
+        RewriteFields(folder, card, files, t => StampMoved(t, when ?? Now(time)));
 
-    public static string MoveToDone(IFileStore files, string folder, string cardId)
+    static DateTime Now(TimeProvider? time) => (time ?? TimeProvider.System).GetLocalNow().DateTime;
+
+    public static string MoveToDone(IFileStore files, string folder, string cardId, TimeProvider? time = null)
     {
         var done = Load(files, folder).Columns.LastOrDefault()?.Id ?? Board.Completed;
-        Move(files, folder, cardId, done);
+        Move(files, folder, cardId, done, time: time);
         if (done != Board.Completed && ReadCards(files, folder).FirstOrDefault(c => c.Id == cardId) is { } card)
-            RewriteFields(folder, card, files, t => SetField(t, "Done", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            RewriteFields(folder, card, files, t => SetField(t, "Done", Now(time).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         return done;
     }
 
@@ -517,7 +520,7 @@ public static class BoardStore
 
     internal static bool Busy(IOException e) => HeldFile.Busy(e);
 
-    public static void Move(IFileStore files, string folder, string cardId, string toList, string? beforeId = null)
+    public static void Move(IFileStore files, string folder, string cardId, string toList, string? beforeId = null, TimeProvider? time = null)
     {
         var json = ReadJson(folder, files);
         var columns = (json["columns"] as JsonArray ?? [])
@@ -534,7 +537,7 @@ public static class BoardStore
                    ?? throw new ArgumentException($"No card {cardId} on this board.", nameof(cardId));
         var others = board.Lists[toList].Where(c => c.Id != cardId).ToList();
         var at = beforeId is null ? -1 : others.FindIndex(c => c.Id == beforeId);
-        var now = DateTime.Now;
+        var now = Now(time);
         var ids = PlaceInList(folder, files, others, [card], at < 0 ? others.Count : at, text =>
         {
             text = SetField(text, "Status", status);
@@ -557,7 +560,7 @@ public static class BoardStore
     }
 
     public static Card Create(IFileStore files, string folder, string title, string description = "", IEnumerable<string>? labels = null,
-        string priority = "", string type = "Task")
+        string priority = "", string type = "Task", TimeProvider? time = null)
     {
         title = Regex.Replace(title.Replace('\n', ' ').Replace('\r', ' '), @"\s+", " ").Trim();
         if (title.Length == 0) throw new ArgumentException("A card needs a title.", nameof(title));
@@ -569,7 +572,7 @@ public static class BoardStore
         var labelText = string.Join(", ", (labels ?? []).Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase));
         var text = $"# {id}: {title}\n\n- **Status:** Backlog\n- **Priority:**{(priority.Length > 0 ? " " + priority : "")}\n" +
                    $"- **Type:** {type}\n- **Labels:**{(labelText.Length > 0 ? " " + labelText : "")}\n" +
-                   $"- **Created:** {DateTime.Now:yyyy-MM-dd}\n- **Done:**\n\n## Description\n\n{description.Trim()}\n";
+                   $"- **Created:** {Now(time):yyyy-MM-dd}\n- **Done:**\n\n## Description\n\n{description.Trim()}\n";
         var items = Path.Combine(folder, "items");
         var file = $"{id} - {FileTitle(title)}.md";
         files.WriteAllText(Path.Combine(items, file), text);
@@ -692,7 +695,7 @@ public static class BoardStore
         return folder;
     }
 
-    public static Card Transfer(IFileStore files, string fromFolder, string toFolder, string cardId)
+    public static Card Transfer(IFileStore files, string fromFolder, string toFolder, string cardId, TimeProvider? time = null)
     {
         if (string.Equals(Path.GetFullPath(fromFolder).TrimEnd('\\', '/'), Path.GetFullPath(toFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("That is the board it's on.", nameof(toFolder));
@@ -717,7 +720,7 @@ public static class BoardStore
         {
             var raw = files.ReadAllText(target);
             var crlf = raw.Contains("\r\n");
-            var text = StampMoved(SetField(raw.Replace("\r\n", "\n"), "Status", "Backlog"), DateTime.Now);
+            var text = StampMoved(SetField(raw.Replace("\r\n", "\n"), "Status", "Backlog"), Now(time));
             files.WriteAllText(target, crlf ? text.Replace("\n", "\r\n") : text);
         }
 

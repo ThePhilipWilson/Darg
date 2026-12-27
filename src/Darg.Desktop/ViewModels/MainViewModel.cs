@@ -511,7 +511,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void CloseSetup() => Setup = null;
 
     [ObservableProperty] public partial ToolsViewModel? ToolsPage { get; set; }
-    [RelayCommand] void OpenTools() => ToolsPage = new ToolsViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults());
+    [RelayCommand] void OpenTools() => ToolsPage = new ToolsViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(Services.Environment, Services.Files));
     public void CloseTools() => ToolsPage = null;
 
     [ObservableProperty] public partial SettingsViewModel? SettingsPage { get; set; }

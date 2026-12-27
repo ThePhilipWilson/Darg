@@ -14,7 +14,7 @@ public sealed class InstanceConfig
     public int? RemotePort { get; set; }
     public bool? RemoteLoopback { get; set; }
     public double? WorktreeWarnGb { get; set; }
-    public List<ToolConfig> ToolsOrDefaults() => Tools is { Count: > 0 } t ? t : ToolConfig.Defaults();
+    public List<ToolConfig> ToolsOrDefaults(IEnvironment env, IFileStore files) => Tools is { Count: > 0 } t ? t : ToolConfig.Defaults(env, files);
 
     static readonly JsonSerializerOptions Json = new()
     {

@@ -821,7 +821,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         try { Directory.CreateDirectory(shared ? sharedFolder : own); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         List<string> others = [sharedFolder, .. Directory.Exists(own) ? [own] : Array.Empty<string>()];
         List<ToolConfig> tools = [];
-        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
+        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(Services.Environment, Services.Files); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
         var prompt = FlowGenerator.Prompt(project.Name, kind, description, shared ? sharedFolder : own, shared, others, tools);
         var what = (kind == FlowKind.Art ? "art flow" : "flow") + (shared ? " for all projects" : "");
         var a = Start(prompt, Folder, name: description.Trim().Length > 0 ? $"New {what}: {ChatTitle.Guess(description)}" : $"New {what}",

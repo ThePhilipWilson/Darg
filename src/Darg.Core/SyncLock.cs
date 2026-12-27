@@ -29,20 +29,21 @@ public sealed class SyncLock : IDisposable
         return Path.Combine(dir, FileName);
     }
 
-    public static SyncLock? Take(string folder, TimeSpan wait, TimeSpan? takeOverAfter = null, TimeSpan? poll = null, CancellationToken cancel = default, IFileStore? files = null, IProcessProbe? processes = null)
+    public static SyncLock? Take(string folder, TimeSpan wait, TimeSpan? takeOverAfter = null, TimeSpan? poll = null, CancellationToken cancel = default, IFileStore? files = null, IProcessProbe? processes = null, TimeProvider? time = null)
     {
         files ??= SyncLockSeams.Files;
         processes ??= SyncLockSeams.Processes;
+        time ??= TimeProvider.System;
         var file = FileFor(folder, files) ?? throw new InvalidOperationException($"{folder} isn't a git repository.");
-        var until = DateTime.UtcNow + wait;
+        var started = time.GetTimestamp();
         while (true)
         {
 #pragma warning disable CA2000, IDISP001
-            var got = TryTake(files, processes, file, takeOverAfter ?? TakeOverAfter);
+            var got = TryTake(files, processes, time, file, takeOverAfter ?? TakeOverAfter);
             if (got is not null) return got;
 #pragma warning restore CA2000, IDISP001
-            if (DateTime.UtcNow >= until || cancel.IsCancellationRequested) return null;
-            try { Task.Delay(poll ?? TimeSpan.FromMilliseconds(200), cancel).Wait(cancel); }
+            if (time.GetElapsedTime(started) >= wait || cancel.IsCancellationRequested) return null;
+            try { Task.Delay(poll ?? TimeSpan.FromMilliseconds(200), time, cancel).Wait(cancel); }
             catch (OperationCanceledException) { return null; }
         }
     }
@@ -62,10 +63,10 @@ public sealed class SyncLock : IDisposable
             return new Holder(p, started, d.GetValueOrDefault("token") ?? "", taken);
         }
 
-        public static Holder Here(string token, IProcessProbe? processes = null)
+        public static Holder Here(string token, IProcessProbe? processes = null, TimeProvider? time = null)
         {
             processes ??= SyncLockSeams.Processes;
-            return new(processes.CurrentId, processes.Look(processes.CurrentId).StartTicks ?? 0, token, DateTimeOffset.Now);
+            return new(processes.CurrentId, processes.Look(processes.CurrentId).StartTicks ?? 0, token, (time ?? TimeProvider.System).GetLocalNow());
         }
     }
 
@@ -77,28 +78,28 @@ public sealed class SyncLock : IDisposable
         return look.StartTicks is null || Math.Abs(look.StartTicks.Value - h.Started) < TimeSpan.TicksPerSecond;
     }
 
-    static SyncLock? TryTake(IFileStore files, IProcessProbe processes, string file, TimeSpan takeOverAfter)
+    static SyncLock? TryTake(IFileStore files, IProcessProbe processes, TimeProvider time, string file, TimeSpan takeOverAfter)
     {
         var token = Guid.NewGuid().ToString("N");
-        if (Create(files, processes, file, token)) return new SyncLock(files, file, token);
+        if (Create(files, processes, time, file, token)) return new SyncLock(files, file, token);
 
         string text;
         DateTime written;
         try { text = files.ReadAllTextShared(file); written = files.LastWriteTime(file).ToUniversalTime(); }
-        catch (FileNotFoundException) { return Create(files, processes, file, token) ? new SyncLock(files, file, token) : null; }
+        catch (FileNotFoundException) { return Create(files, processes, time, file, token) ? new SyncLock(files, file, token) : null; }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
         var holder = Holder.Parse(text);
         if (holder is not null && IsLive(holder, processes)) return null;
         var taken = holder is { Taken: var t } && t != default ? t.UtcDateTime : written;
-        if (DateTime.UtcNow - taken < takeOverAfter) return null;
+        if (time.GetUtcNow().UtcDateTime - taken < takeOverAfter) return null;
         try { files.Delete(file); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; }
-        return Create(files, processes, file, token) ? new SyncLock(files, file, token) : null;
+        return Create(files, processes, time, file, token) ? new SyncLock(files, file, token) : null;
     }
 
-    static bool Create(IFileStore files, IProcessProbe processes, string file, string token)
+    static bool Create(IFileStore files, IProcessProbe processes, TimeProvider time, string file, string token)
     {
-        try { return files.TryCreateNew(file, Holder.Here(token, processes).Render()); }
+        try { return files.TryCreateNew(file, Holder.Here(token, processes, time).Render()); }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }

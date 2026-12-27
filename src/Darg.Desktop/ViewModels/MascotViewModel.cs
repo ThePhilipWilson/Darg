@@ -94,7 +94,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     readonly List<IFileWatcher> _watches = [];
     readonly IFileWatch _files = files ?? DiskFileWatch.Instance;
     bool _watching;
-    DispatcherTimer? _followTimer;
+    IUiTimer? _followTimer;
     BackgroundRead<(DateTime At, Dictionary<string, List<AgentRecord>> ByFolder)>? _follow;
     readonly Dictionary<string, DateTime> _forgottenAt = [];
 
@@ -107,16 +107,16 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         foreach (var folder in Folders())
             try
             {
-                Directory.CreateDirectory(folder);
+                fileStore.CreateDirectory(folder);
                 var w = _files.Watch(folder, subfolders: true);
                 void Poke(FileChange e)
                 {
                     if (!AgentStore.IsRecordChange(folder, e.Path)) return;
                     StallWatch.Shared.Count("Watch.Chats");
-                    Dispatcher.UIThread.Post(FollowSoon);
+                    Services.Ui.Post(FollowSoon);
                 }
                 w.Changed += Poke;
-                w.Lost += () => Dispatcher.UIThread.Post(FollowSoon);
+                w.Lost += () => Services.Ui.Post(FollowSoon);
                 _watches.Add(w);
             }
             catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"MascotViewModel: {swallowed.Message}"); }
@@ -131,7 +131,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     void FollowSoon()
     {
         if (_closed) return;
-        _followTimer ??= new DispatcherTimer(AgentsViewModel.FollowAfter, DispatcherPriority.Background, (_, _) => { _followTimer!.Stop(); _ = FollowNow(); });
+        _followTimer ??= Services.Timers.Create(AgentsViewModel.FollowAfter, () => { _followTimer!.Stop(); _ = FollowNow(); });
         _followTimer.Stop();
         _followTimer.Start();
     }
@@ -147,7 +147,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     (DateTime, Dictionary<string, List<AgentRecord>>) ReadChats()
     {
-        var at = DateTime.Now;
+        var at = Services.Clock.GetLocalNow().DateTime;
         var folders = _followFolders;
         return (at, folders.ToDictionary(f => f, f => AgentStore.List(f, cache: _chatCache), StringComparer.OrdinalIgnoreCase));
     }
@@ -162,7 +162,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         var held = _phone.Values.Concat(_finishing).ToHashSet();
         var listed = Live().Where(a => !a.Gone).Select(a => held.Contains(a) ? a.Listed() with { Live = true } : a.Listed());
         var changes = StoreFollow.Diff(all, listed, read.At, _forgottenAt, Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder, files: Services.Files));
-        foreach (var id in changes.Removed.Where(id => !read.ByFolder.Keys.Any(f => File.Exists(AgentStore.PathOf(f, id)))))
+        foreach (var id in changes.Removed.Where(id => !read.ByFolder.Keys.Any(f => fileStore.Exists(AgentStore.PathOf(f, id)))))
         {
             foreach (var a in Live().Where(a => a.Id == id).ToList()) { a.Gone = true; a.End(); }
             foreach (var k in _open.Where(kv => kv.Value?.Id == id).Select(kv => kv.Key).ToList()) _open[k] = null;
@@ -238,7 +238,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (!left.Working && !left.NeedsYou) { left.End(); return; }
         if (!_finishing.Add(left)) return;
         left.TurnEnded += Ended;
-        void Ended(bool _) => Dispatcher.UIThread.Post(() =>
+        void Ended(bool _) => Services.Ui.Post(() =>
         {
             if (left.Working || left.NeedsYou) return;
             left.TurnEnded -= Ended;
@@ -335,7 +335,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     public void ForgetChat(string id)
     {
         foreach (var a in Live().Where(a => a.Id == id).ToList()) a.End();
-        _forgottenAt[id] = DateTime.Now;
+        _forgottenAt[id] = Services.Clock.GetLocalNow().DateTime;
         _finishing.RemoveWhere(a => a.Id == id);
         foreach (var k in _open.Where(kv => kv.Value?.Id == id).Select(kv => kv.Key).ToList()) _open[k] = null;
         foreach (var folder in Folders()) AgentStore.Delete(folder, id, Services.StoreProbe);
@@ -353,7 +353,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (Busy) return false;
         Fresh();
         var home = InstanceConfig.Folder(env: Services.Environment);
-        Directory.CreateDirectory(home);
+        fileStore.CreateDirectory(home);
         Agent = Wire(new AgentViewModel(Services, fileStore, home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
         Agent.Save();
         ListChats();
@@ -371,10 +371,10 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         try
         {
             var folder = Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots");
-            Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, $"fettle-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png").Replace('\\', '/');
+            fileStore.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"fettle-{Services.Clock.GetLocalNow():yyyyMMdd-HHmmss-fff}.png").Replace('\\', '/');
             save(path);
-            if (!File.Exists(path)) return null;
+            if (!fileStore.Exists(path)) return null;
             var line = $"[screenshot of Darg: {path}]";
             Compose = Compose.Length == 0 ? line + Environment.NewLine : Compose.TrimEnd() + Environment.NewLine + line + Environment.NewLine;
             return path;
@@ -391,7 +391,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(fileStore, () => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), DateTime.Now, fileStore),
+        var p = new PictureAttachments(fileStore, () => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), Services.Clock.GetLocalNow().DateTime, fileStore),
             why => AttachNote = why);
         p.Changed += () => { AttachNote = null; OnPropertyChanged(nameof(HasAttachments)); };
         return p;
@@ -416,7 +416,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (Agent is null || (Agent.State is AgentState.Exited or AgentState.Saved && Agent.SessionId is null))
         {
             var home = InstanceConfig.Folder(env: Services.Environment);
-            Directory.CreateDirectory(home);
+            fileStore.CreateDirectory(home);
             Agent = Wire(new AgentViewModel(Services, fileStore, home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
             ListChats();
@@ -435,7 +435,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (chat is null || (chat.State is AgentState.Exited or AgentState.Saved && chat.SessionId is null))
         {
             var home = InstanceConfig.Folder(env: Services.Environment);
-            Directory.CreateDirectory(home);
+            fileStore.CreateDirectory(home);
             chat = Wire(new AgentViewModel(Services, fileStore, home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
                 { StoreFolder = StoreOf(projectId), Project = projectId });
             chat.Save();
@@ -463,25 +463,25 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         var dirs = Projects.SelectMany(p => new[] { p.Boards is null ? null : Path.GetDirectoryName(Path.GetFullPath(p.Boards)), p.NotesFolder(), p.Docs }
                 .Concat(p.Repos.Cast<string?>()))
-            .OfType<string>().Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+            .OfType<string>().Where(fileStore.DirectoryExists).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var d in dirs) { yield return "--add-dir"; yield return d; }
         var file = Path.Combine(InstanceConfig.Folder(env: Services.Environment), "fettle-briefing.md");
-        WriteBriefing(file, Briefing());
+        WriteBriefing(fileStore, file, Briefing());
         yield return "--append-system-prompt-file";
         yield return file;
     }
 
-    static void WriteBriefing(string file, string text)
+    static void WriteBriefing(IFileStore files, string file, string text)
     {
         lock (BriefingLock)
         {
             try
             {
-                if (File.Exists(file) && File.ReadAllText(file) == text) return;
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                if (files.Exists(file) && files.ReadAllText(file) == text) return;
+                files.CreateDirectory(Path.GetDirectoryName(file)!);
                 var temp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
-                File.WriteAllText(temp, text);
-                File.Move(temp, file, overwrite: true);
+                files.WriteAllText(temp, text);
+                files.Move(temp, file, overwrite: true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -492,7 +492,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     public static TimeSpan? SpareAfter { get; set; } = TimeSpan.FromSeconds(5);
 
     SpareSession? _spare;
-    DispatcherTimer? _spareTimer;
+    IUiTimer? _spareTimer;
     bool _spareStarting, _closed;
     int _spareAsked;
 
@@ -506,8 +506,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         _spareAsked++;
         if (_spareTimer is null)
         {
-            _spareTimer = new DispatcherTimer(DispatcherPriority.Background);
-            _spareTimer.Tick += (_, _) => { _spareTimer.Stop(); MakeSpare(); };
+            _spareTimer = Services.Timers.Create(TimeSpan.FromMilliseconds(1), () => { _spareTimer!.Stop(); MakeSpare(); });
         }
         _spareTimer.Stop();
         _spareTimer.Interval = after > TimeSpan.Zero ? after : TimeSpan.FromMilliseconds(1);
@@ -524,12 +523,12 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         Task.Run<(string? Key, SpareSession? Made)>(() =>
         {
             var home = InstanceConfig.Folder(env: Services.Environment);
-            Directory.CreateDirectory(home);
+            fileStore.CreateDirectory(home);
             var args = SpareArgs(project, home);
             var key = args is null ? null : SpareSession.KeyFor(Services.Files, home, args, api);
             if (args is null || key is null || _spare?.Fits(key) == true) return (key, null);
             return (key, SpareSession.Start(home, args, api, key, Launcher, Services.AgentsLog, Services.Files));
-        }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        }).ContinueWith(t => Services.Ui.Post(() =>
         {
             _spareStarting = false;
             if (t.IsFaulted) return;
@@ -643,6 +642,6 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
 public sealed record ChatEntry(string Id, string Name, DateTime Updated)
 {
-    public string When => Updated.Date == DateTime.Today ? Updated.ToString("HH:mm", CultureInfo.InvariantCulture) : Updated.ToString("d MMM", CultureInfo.CurrentCulture);
+    public string When => Updated.Date == TimeProvider.System.GetLocalNow().Date ? Updated.ToString("HH:mm", CultureInfo.InvariantCulture) : Updated.ToString("d MMM", CultureInfo.CurrentCulture);
     public override string ToString() => $"{Name} · {When}";
 }

@@ -51,4 +51,24 @@ public class SyncLockSeamTests
         Assert.Null(SyncLock.Take(Folder, TimeSpan.Zero, TimeSpan.FromMinutes(2), files: files, processes: new FakeProcessProbe().Running(7, 111_000_000)));
         Assert.NotNull(SyncLock.Take(Folder, TimeSpan.Zero, TimeSpan.FromMinutes(2), files: files, processes: new FakeProcessProbe().Running(7, 999_000_000_000)));
     }
-}
+
+    [Fact] public async Task The_wait_and_the_takeover_age_run_on_the_given_clock()
+    {
+        var files = Repo();
+        var procs = new FakeProcessProbe();
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+        using var first = SyncLock.Take(Folder, TimeSpan.Zero, files: files, processes: procs, time: time);
+        Assert.NotNull(first);
+        var waiting = Task.Run(() => SyncLock.Take(Folder, TimeSpan.FromSeconds(1), poll: TimeSpan.FromMilliseconds(200), files: files, processes: procs, time: time));
+        while (!waiting.IsCompleted) { time.Advance(TimeSpan.FromMilliseconds(200)); await Task.Delay(5); }
+        Assert.Null(await waiting);
+
+        var lockFile = SyncLock.FileFor(Folder, files)!;
+        first!.Dispose();
+        files.With(lockFile, new SyncLock.Holder(7, 1, "old", time.GetLocalNow().AddSeconds(-30)).Render());
+        Assert.Null(SyncLock.Take(Folder, TimeSpan.Zero, TimeSpan.FromMinutes(2), files: files, processes: procs, time: time));
+        time.Advance(TimeSpan.FromMinutes(3));
+        using var taken = SyncLock.Take(Folder, TimeSpan.Zero, TimeSpan.FromMinutes(2), files: files, processes: procs, time: time);
+        Assert.NotNull(taken);
+        Assert.Contains("taken 2026-12-01T10:03", files.ReadAllText(lockFile).Replace("\r", ""));
+    }}

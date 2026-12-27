@@ -104,22 +104,25 @@ public static class Dictation
         var mine = ++session;
         active = b;
         savedHint = box.PlaceholderText;
-        lastSound = DateTime.UtcNow;
+        var services = (TopLevel.GetTopLevel(b) as MainWindow)?.Services;
+        var ui = services?.Ui ?? UiThreads.Real;
+        var clock = services?.Clock ?? TimeProvider.System;
+        lastSound = clock.GetUtcNow().UtcDateTime;
         heardSound = false;
         Show(b, true);
         _ = Task.Run(async () =>
         {
-            void SayUi(string t) => Dispatcher.UIThread.Post(() => { if (mine == session) Say(b, t); });
+            void SayUi(string t) => ui.Post(() => { if (mine == session) Say(b, t); });
             try
             {
                 var f = await LoadAsync(SayUi);
                 using var src = await audio.Open();
                 if (mine != session) return;
-                await Run(b, box, f, mine, SayUi, src);
+                await Run(b, box, f, mine, SayUi, src, ui, clock);
             }
             catch (Exception ex)
             {
-                Dispatcher.UIThread.Post(() =>
+                ui.Post(() =>
                 {
                     if (mine != session) return;
                     Say(b, "Couldn't start dictation: " + ex.Message);
@@ -160,8 +163,9 @@ public static class Dictation
         }
     }
 
-    static async Task Run(Button b, TextBox box, WhisperFactory f, int mine, Action<string> say, ISampleSource src)
+    static async Task Run(Button b, TextBox box, WhisperFactory f, int mine, Action<string> say, ISampleSource src, IUiThread ui, TimeProvider clock)
     {
+        DateTime Now() => clock.GetUtcNow().UtcDateTime;
         using var processor = f.CreateBuilder().WithLanguage("en")
             .WithPrompt("Darg, Fettle, Claude, Avalonia, agent, card, board, commit, branch.").Build();
         var run = new Listening(src);
@@ -171,21 +175,21 @@ public static class Dictation
             run.Feed(x);
             double level; bool hearing;
             lock (run.Seg) { level = run.Seg.Level * 100; hearing = run.Seg.Hearing; }
-            Dispatcher.UIThread.Post(() =>
+            ui.Post(() =>
             {
                 if (mine != session) return;
                 b.Content = hearing ? "🔊" : level >= 1 ? "🔉" : "⏺";
-                if (level >= 1) { lastSound = DateTime.UtcNow; heardSound = true; }
-                else if (!heardSound && DateTime.UtcNow - lastSound > QuietWarning)
+                if (level >= 1) { lastSound = Now(); heardSound = true; }
+                else if (!heardSound && Now() - lastSound > QuietWarning)
                 {
-                    lastSound = DateTime.UtcNow;
+                    lastSound = Now();
                     Say(b, "No sound from the microphone. In Windows Settings > Sound > Input pick your mic and watch its level bar while you talk.");
                 }
             });
         };
         src.Stopped += run.Finish;
         current = run;
-        lastSound = DateTime.UtcNow;
+        lastSound = Now();
         src.Start();
         say("Listening: speak, then pause. Each phrase appears when you stop.");
         await foreach (var phrase in run.Work.Reader.ReadAllAsync())
@@ -195,7 +199,7 @@ public static class Dictation
             await foreach (var s in processor.ProcessAsync(phrase)) sb.Append(s.Text);
             var text = SpeechText.Clean(sb.ToString());
             if (text.Length == 0) { say("Listening (heard no words in that)."); continue; }
-            Dispatcher.UIThread.Post(() => { Say(b, "Typed: " + text); Insert(box, text); });
+            ui.Post(() => { Say(b, "Typed: " + text); Insert(box, text); });
         }
     }
 #endif
