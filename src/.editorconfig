@@ -2,20 +2,16 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953, S2930; static hooks a test swaps, SEAM001; comments, CMT001, WOR-0548, in Core, Desktop, Mobile and Android), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 156
-# files: 22
+# total: 74
+# files: 19
 root = false
 
 [Darg.Core/Instance.cs]
-# count RS0030: 27
+# count RS0030: 21
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/ProjectFile.cs]
 # count RS0030: 9
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/App.axaml.cs]
-# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/ArtifactsViewModel.cs]
@@ -23,35 +19,35 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Archive.cs]
-# count RS0030: 5
+# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Blockers.cs]
-# count RS0030: 7
+# count RS0030: 3
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/BoardViewModel.Waits.cs]
-# count RS0030: 9
+# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/CodeViewModel.cs]
-# count RS0030: 3
+# count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/DesignViewModel.cs]
-# count RS0030: 8
+# count RS0030: 6
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/DocsViewModel.cs]
-# count RS0030: 14
+# count RS0030: 8
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/GitHubViewModel.cs]
-# count RS0030: 3
+# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/HomeViewModel.cs]
-# count RS0030: 7
+# count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.Api.cs]
@@ -59,31 +55,23 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.Cards.cs]
-# count RS0030: 3
+# count RS0030: 1
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/MainViewModel.ProjectFile.cs]
-# count RS0030: 8
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/MistakesViewModel.cs]
-# count RS0030: 9
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/NotesViewModel.cs]
-# count RS0030: 16
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop/ViewModels/PreviewViewModel.cs]
 # count RS0030: 3
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Desktop/ViewModels/ReportsViewModel.cs]
-# count RS0030: 9
+[Darg.Desktop/ViewModels/MistakesViewModel.cs]
+# count RS0030: 2
+dotnet_diagnostic.RS0030.severity = none
+
+[Darg.Desktop/ViewModels/NotesViewModel.cs]
+# count RS0030: 4
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/SyncViewModel.cs]
-# count RS0030: 5
+# count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/ViewModels/ToolsViewModel.cs]
@@ -91,5 +79,5 @@ dotnet_diagnostic.RS0030.severity = none
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/Views/MarkdownView.cs]
-# count RS0030: 5
+# count RS0030: 3
 dotnet_diagnostic.RS0030.severity = none
