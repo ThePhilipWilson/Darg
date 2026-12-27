@@ -26,7 +26,7 @@ public class McpPickTests
     {
         using var app = DargApp.Make();
         File.WriteAllText(Path.Combine(app.Repo, ".mcp.json"), """{ "mcpServers": { "repo-tool": { "command": "node", "args": ["tool.js"] } } }""");
-        var claudeJson = McpServers.Sources.Here(env: app.Env).ClaudeJson;
+        var claudeJson = McpServers.Sources.Here(env: app.Env, files: Darg.Core.Platform.Adapters.DiskFileStore.Instance).ClaudeJson;
         Assert.StartsWith(Path.GetFullPath(Sandbox.Root), Path.GetFullPath(claudeJson), StringComparison.OrdinalIgnoreCase);
         File.WriteAllText(claudeJson, """{ "mcpServers": { "design-tool": { "command": "npx", "args": ["-y", "example-design-mcp"] } } }""");
         try

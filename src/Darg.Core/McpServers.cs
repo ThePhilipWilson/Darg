@@ -21,16 +21,18 @@ public static class McpServers
 {
     public const string ClaudeDraw = "claude-draw";
 
-    public sealed record Sources(string ClaudeDir, string ClaudeJson)
+    public sealed record Sources(string ClaudeDir, string ClaudeJson, IFileStore Files, TimeProvider? Clock = null)
     {
-        public static Sources Here(IEnvironment env) => env.Variable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d
-            ? new(d, Path.Combine(d, ".claude.json"))
-            : new(UserHome.Claude(env), Path.Combine(UserHome.Folder(env), ".claude.json"));
+        public static Sources Here(IEnvironment env, IFileStore files, TimeProvider? clock = null) => env.Variable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d
+            ? new(d, Path.Combine(d, ".claude.json"), files, clock)
+            : new(UserHome.Claude(env), Path.Combine(UserHome.Folder(env), ".claude.json"), files, clock);
+
+        internal DateTime Now => (Clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
     }
 
-    public static bool IsUnityProject(ProjectConfig project)
+    public static bool IsUnityProject(ProjectConfig project, IFileStore files)
     {
-        try { return project.ExistingRepos().Any(r => FolderHere(Path.Combine(r, "ProjectSettings"))); }
+        try { return project.ExistingRepos().Any(r => FolderHere(files, Path.Combine(r, "ProjectSettings"))); }
         catch (Exception) { return false; }
     }
 
@@ -44,7 +46,7 @@ public static class McpServers
     {
         var list = new List<McpServer>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var unity = IsUnityProject(project);
+        var unity = IsUnityProject(project, from.Files);
         void Add(string name, string source, JsonObject def, bool defaultOn, string? why)
         {
             if (name.Trim().Length == 0 || !seen.Add(name)) return;
@@ -52,7 +54,7 @@ public static class McpServers
             list.Add(new McpServer(name, source, def, defaultOn, why));
         }
         var repos = SafeRepos(project);
-        var claudeJson = ReadObject(from.ClaudeJson);
+        var claudeJson = ReadObject(from, from.ClaudeJson);
 
         if (claudeJson?["projects"] is JsonObject projects)
             foreach (var (path, entry) in projects)
@@ -60,11 +62,11 @@ public static class McpServers
                     foreach (var (name, def) in Servers(entry?["mcpServers"]))
                         Add(name, $"this machine, for {ProjectConfig.RepoName(path)}", def, true, "set up for this project's folder");
         foreach (var r in repos)
-            foreach (var (name, def) in Servers(ReadObject(Path.Combine(r, ".mcp.json"))?["mcpServers"]))
+            foreach (var (name, def) in Servers(ReadObject(from, Path.Combine(r, ".mcp.json"))?["mcpServers"]))
                 Add(name, $"{ProjectConfig.RepoName(r)}/.mcp.json", def, true, "the project's .mcp.json");
         foreach (var (name, def) in Servers(claudeJson?["mcpServers"]))
             Add(name, "~/.claude.json", def, false, null);
-        foreach (var (plugin, name, def) in PluginServers(repos, from.ClaudeDir))
+        foreach (var (plugin, name, def) in PluginServers(from, repos, from.ClaudeDir))
             Add(name, $"plugin {plugin}", def, name.Equals(ClaudeDraw, StringComparison.OrdinalIgnoreCase),
                 name.Equals(ClaudeDraw, StringComparison.OrdinalIgnoreCase) ? "Darg's ✎ Draw uses it" : null);
         return list;
@@ -122,7 +124,7 @@ public static class McpServers
             var file = FileFor(project.Id, instanceFolder);
             var text = KeptText(project, file, from);
             if (text is null) return args;
-            WriteIfChanged(file, text);
+            WriteIfChanged(from, file, text);
             args.AddRange(["--mcp-config", file]);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
@@ -132,13 +134,14 @@ public static class McpServers
 
     sealed record Stamp(string Path, bool Folder, bool Exists, long Length, long Ticks)
     {
-        public static Stamp Of(string path, bool folder)
+        public static Stamp Of(IFileStore files, string path, bool folder)
         {
             try
             {
-                if (folder) { var d = new DirectoryInfo(path); return d.Exists ? new(path, true, true, 0, d.LastWriteTimeUtc.Ticks) : new(path, true, false, 0, 0); }
-                var f = new FileInfo(path);
-                return f.Exists ? new(path, false, true, f.Length, f.LastWriteTimeUtc.Ticks) : new(path, false, false, 0, 0);
+                if (folder) return files.DirectoryExists(path) ? new(path, true, true, 0, files.LastWriteUtc(path).Ticks) : new(path, true, false, 0, 0);
+                if (!files.Exists(path)) return new(path, false, false, 0, 0);
+                var (length, ticks) = files.Stamp(path);
+                return new(path, false, true, length, ticks);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -146,7 +149,7 @@ public static class McpServers
             }
         }
 
-        public bool Current => Of(Path, Folder) == this;
+        public bool IsCurrent(IFileStore files) => Of(files, Path, Folder) == this;
 
         public bool SettledBy(DateTime lookedAt) => !Exists || Ticks < (lookedAt - Racy).Ticks;
     }
@@ -167,15 +170,15 @@ public static class McpServers
 
     public static event Action<string>? Writing;
 
-    static Stamp Look(string path, bool folder)
+    static Stamp Look(IFileStore files, string path, bool folder)
     {
-        var s = Stamp.Of(path, folder);
+        var s = Stamp.Of(files, path, folder);
         _looked?.Add(s);
         return s;
     }
 
-    static bool FileHere(string path) => Look(path, false).Exists;
-    static bool FolderHere(string path) => Look(path, true).Exists;
+    static bool FileHere(IFileStore files, string path) => Look(files, path, false).Exists;
+    static bool FolderHere(IFileStore files, string path) => Look(files, path, true).Exists;
 
     static string? KeptText(ProjectConfig project, string file, Sources from)
     {
@@ -184,13 +187,13 @@ public static class McpServers
             JsonSerializer.Serialize(project.Mcp));
         Kept? kept;
         lock (Gate) Answers.TryGetValue(file, out kept);
-        if (kept is not null && kept.Key == key && kept.Stamps.All(s => s.Current)) return kept.Text;
+        if (kept is not null && kept.Key == key && kept.Stamps.All(s => s.IsCurrent(from.Files))) return kept.Text;
 
         var outer = _looked;
         _looked = [];
         try
         {
-            var lookedAt = DateTime.UtcNow;
+            var lookedAt = from.Now;
             var chosen = Chosen(project, from);
             var text = chosen.Count == 0 ? null : ConfigText(chosen);
             lock (Gate)
@@ -201,33 +204,32 @@ public static class McpServers
         finally { _looked = outer; }
     }
 
-    static void WriteIfChanged(string file, string text)
+    static void WriteIfChanged(Sources from, string file, string text)
     {
         (string Text, Stamp Stamp) last;
         bool known;
         lock (Gate) known = Written.TryGetValue(file, out last);
-        if (known && last.Text == text && last.Stamp.Current) return;
-        var now = Stamp.Of(file, false);
+        if (known && last.Text == text && last.Stamp.IsCurrent(from.Files)) return;
+        var now = Stamp.Of(from.Files, file, false);
         if (now.Exists && now.Length < KeepTextUnder * 4)
         {
             Reading?.Invoke(file);
-            if (File.ReadAllText(file) == text) { lock (Gate) Written[file] = (text, now); return; }
+            if (from.Files.ReadAllText(file) == text) { lock (Gate) Written[file] = (text, now); return; }
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         Writing?.Invoke(file);
         var temp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
-        File.WriteAllText(temp, text, new UTF8Encoding(false));
-        File.Move(temp, file, overwrite: true);
-        lock (Gate) Written[file] = (text, Stamp.Of(file, false));
+        from.Files.WriteAllText(temp, text);
+        from.Files.Move(temp, file, overwrite: true);
+        lock (Gate) Written[file] = (text, Stamp.Of(from.Files, file, false));
     }
 
-    static string ReadText(string file, Stamp stamp)
+    static string ReadText(Sources from, string file, Stamp stamp)
     {
         lock (Gate)
             if (Texts.TryGetValue(file, out var t) && t.Stamp == stamp) return t.Text;
-        var readAt = DateTime.UtcNow;
+        var readAt = from.Now;
         Reading?.Invoke(file);
-        var text = File.ReadAllText(file);
+        var text = from.Files.ReadAllText(file);
         lock (Gate)
             if (stamp.Length < KeepTextUnder && stamp.SettledBy(readAt)) Texts[file] = (stamp, text);
             else Texts.Remove(file);
@@ -246,13 +248,13 @@ public static class McpServers
         catch (Exception) { return false; }
     }
 
-    static JsonObject? ReadObject(string file)
+    static JsonObject? ReadObject(Sources from, string file)
     {
         try
         {
-            var stamp = Look(file, false);
+            var stamp = Look(from.Files, file, false);
             if (!stamp.Exists) return null;
-            return JsonNode.Parse(ReadText(file, stamp), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+            return JsonNode.Parse(ReadText(from, file, stamp), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
@@ -264,12 +266,12 @@ public static class McpServers
             if (def is JsonObject d) yield return (name, (JsonObject)d.DeepClone());
     }
 
-    static IEnumerable<(string Plugin, string Server, JsonObject Def)> PluginServers(List<string> repos, string dir)
+    static IEnumerable<(string Plugin, string Server, JsonObject Def)> PluginServers(Sources from, List<string> repos, string dir)
     {
         var enabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         void ReadEnabled(string file)
         {
-            if (ReadObject(file)?["enabledPlugins"] is not JsonObject e) return;
+            if (ReadObject(from, file)?["enabledPlugins"] is not JsonObject e) return;
             foreach (var (k, v) in e)
                 if (v is JsonValue jv && jv.TryGetValue<bool>(out var b)) enabled[k] = b;
         }
@@ -281,7 +283,7 @@ public static class McpServers
         }
 
         var roots = new List<(string Key, string Root)>();
-        if (ReadObject(Path.Combine(dir, "plugins", "installed_plugins.json"))?["plugins"] is JsonObject installed)
+        if (ReadObject(from, Path.Combine(dir, "plugins", "installed_plugins.json"))?["plugins"] is JsonObject installed)
             foreach (var (key, entries) in installed)
             {
                 if (!enabled.TryGetValue(key, out var on) || !on) continue;
@@ -297,11 +299,11 @@ public static class McpServers
         var skills = Path.Combine(dir, "skills");
         try
         {
-            if (FolderHere(skills))
-                foreach (var d in Directory.EnumerateDirectories(skills))
-                    if (FileHere(Path.Combine(d, ".claude-plugin", "plugin.json")))
+            if (FolderHere(from.Files, skills))
+                foreach (var d in from.Files.Folders(skills))
+                    if (FileHere(from.Files, Path.Combine(d, ".claude-plugin", "plugin.json")))
                     {
-                        var name = (string?)ReadObject(Path.Combine(d, ".claude-plugin", "plugin.json"))?["name"] ?? Path.GetFileName(d);
+                        var name = (string?)ReadObject(from, Path.Combine(d, ".claude-plugin", "plugin.json"))?["name"] ?? Path.GetFileName(d);
                         var key = $"{name}@skills-dir";
                         if (enabled.TryGetValue(key, out var on) && !on) continue;
                         roots.Add((key, d));
@@ -314,14 +316,14 @@ public static class McpServers
             var at = key.IndexOf('@');
             var plugin = at > 0 ? key[..at] : key;
             var data = Path.Combine(dir, "plugins", "data", key.Replace('@', '-'));
-            var manifest = ReadObject(Path.Combine(root, ".claude-plugin", "plugin.json"));
+            var manifest = ReadObject(from, Path.Combine(root, ".claude-plugin", "plugin.json"));
             var found = new List<(string, JsonObject)>();
             switch (manifest?["mcpServers"])
             {
                 case JsonObject inline: found.AddRange(ServersIn(inline)); break;
-                case JsonValue v when v.TryGetValue<string>(out var rel): found.AddRange(ServersIn(ReadObject(Path.Combine(root, rel)))); break;
+                case JsonValue v when v.TryGetValue<string>(out var rel): found.AddRange(ServersIn(ReadObject(from, Path.Combine(root, rel)))); break;
             }
-            if (found.Count == 0) found.AddRange(ServersIn(ReadObject(Path.Combine(root, ".mcp.json"))));
+            if (found.Count == 0) found.AddRange(ServersIn(ReadObject(from, Path.Combine(root, ".mcp.json"))));
             foreach (var (name, def) in found)
                 yield return (plugin, name, (JsonObject)Fill(def, root, data));
         }

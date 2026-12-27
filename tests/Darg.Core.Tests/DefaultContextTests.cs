@@ -41,7 +41,7 @@ public class DefaultContextTests
         Directory.CreateDirectory(root);
         try
         {
-            var text = DefaultContext.Build(new ProjectConfig { Id = "p", Name = "Demo" }, root, DiskFileStore.Instance, userHome: root, instanceFolder: root, mcpSources: new McpServers.Sources(root, Path.Combine(root, ".claude.json")));
+            var text = DefaultContext.Build(new ProjectConfig { Id = "p", Name = "Demo" }, root, DiskFileStore.Instance, userHome: root, instanceFolder: root, mcpSources: new McpServers.Sources(root, Path.Combine(root, ".claude.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
 
             Assert.Contains("# Default Claude context: Demo", text);
             Assert.Contains("--add-dir", text);

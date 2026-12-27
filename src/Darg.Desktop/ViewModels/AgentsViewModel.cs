@@ -960,7 +960,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
 
     public static string NewId() => Guid.NewGuid().ToString("N")[..10];
 
-    IReadOnlyList<string> McpLaunch() => McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment));
+    IReadOnlyList<string> McpLaunch() => McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock));
 
     IReadOnlyList<string>? McpPrepared()
     {
@@ -1588,7 +1588,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             IReadOnlyList<string>? flags = null;
             if (ready is not null) try { flags = await ready.ConfigureAwait(false); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             if (flags is null && mcp is not null) try { flags = mcp(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
-            flags ??= McpServers.LaunchArgs(null, services.InstanceFolder, McpServers.Sources.Here(services.Environment));
+            flags ??= McpServers.LaunchArgs(null, services.InstanceFolder, McpServers.Sources.Here(services.Environment, services.Files, services.Clock));
             List<string>? made = null;
             if (args is not null) try { made = args().ToList(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); }
             IReadOnlyList<string> hooks = noHooks || spare ? ModelProfiles.NoHooksArgs(services.Files, services.Clock) : [];
@@ -1842,7 +1842,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             return;
         }
         _prepared = null;
-        var launch = prepared.IsCompletedSuccessfully ? prepared.Result : new Launch(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment)), null, true, null);
+        var launch = prepared.IsCompletedSuccessfully ? prepared.Result : new Launch(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock)), null, true, null);
         _broughtIn = false;
         if (!launch.FolderHere && FolderMissing()) return;
         Resting = false;

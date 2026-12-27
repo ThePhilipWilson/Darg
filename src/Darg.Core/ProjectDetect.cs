@@ -13,12 +13,12 @@ public static class ProjectDetect
 {
     static readonly string[] Palette = ["#e0a84a", "#6aa5e8", "#a784e0", "#5fbf7f", "#e06464", "#e07ab8", "#4fc1c1", "#c9c9c9"];
 
-    public static DetectedProject FromFolder(string root, IReadOnlyList<ProjectConfig> others,
+    public static DetectedProject FromFolder(IFileStore files, string root, IReadOnlyList<ProjectConfig> others,
         IReadOnlyList<string> ghAccounts, string dataFolder, IHubCli hub)
     {
         root = Path.GetFullPath(root).TrimEnd('\\', '/');
         var found = new List<string>();
-        var (file, holder, error) = SharedIn(root);
+        var (file, holder, error) = SharedIn(files, root);
         if (error is not null) found.Add($"{error}; worked out from the folder instead.");
         if (file is not null && file.Id.Length > 0
             && others.FirstOrDefault(o => string.Equals(o.Id, file.Id, StringComparison.OrdinalIgnoreCase)) is { } existing)
@@ -41,12 +41,12 @@ public static class ProjectDetect
             p.Preview = file.Preview is { } pv ? new PreviewConfig { Command = pv.Command, Cwd = pv.Cwd, Url = pv.Url } : null;
             p.GitHub = file.GitHub;
             p.Features = [.. file.Features];
-            MatchRepos(p, file, holder!, root, found);
+            MatchRepos(files, p, file, holder!, root, found);
         }
         else
         {
             if (Repo.IsGit(root)) p.Repos.Add(Fwd(root));
-            foreach (var d in SafeDirs(root))
+            foreach (var d in SafeDirs(files, root))
                 if (Repo.IsGit(d)) p.Repos.Add(Fwd(d));
             found.Add(p.Repos.Count switch
             {
@@ -56,14 +56,14 @@ public static class ProjectDetect
             });
         }
 
-        var boards = FindBoards(root);
+        var boards = FindBoards(files, root);
         if (boards is not null) { p.Boards = Fwd(boards); found.Add($"Boards found: {p.Boards}"); }
         else if (p.Repos.Count > 0)
         {
             var repo = Path.GetFullPath(p.Repos[0]);
-            var isNew = !Directory.Exists(Path.Combine(repo, ProjectData.FolderName));
+            var isNew = !files.DirectoryExists(Path.Combine(repo, ProjectData.FolderName));
             var tasks = Path.Combine(repo, ProjectData.FolderName, "tasks");
-            NewBoard(Path.Combine(tasks, "Main"), Prefix(name));
+            NewBoard(files, Path.Combine(tasks, "Main"), Prefix(name));
             if (isNew) ProjectData.Exclude(repo);
             p.Boards = Fwd(tasks);
             found.Add($"No boards in the folder: made an empty one (Main, {Prefix(name)}-) in {ProjectData.FolderName}/tasks in the repo, which git ignores.");
@@ -71,19 +71,19 @@ public static class ProjectDetect
         else
         {
             var tasks = Path.Combine(dataFolder, "projects", id, "tasks");
-            NewBoard(Path.Combine(tasks, "Main"), Prefix(name));
+            NewBoard(files, Path.Combine(tasks, "Main"), Prefix(name));
             p.Boards = Fwd(tasks);
             found.Add($"No boards in the folder: made an empty one (Main, {Prefix(name)}-) in Darg's own data, not in your repo.");
         }
 
         var vaultCode = others.Select(o => o.Docs).OfType<string>().Select(d => Path.GetDirectoryName(Path.GetFullPath(d)))
-            .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(Directory.Exists);
-        var inVault = vaultCode is null ? null : SafeDirs(vaultCode).FirstOrDefault(d =>
+            .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(files.DirectoryExists);
+        var inVault = vaultCode is null ? null : SafeDirs(files, vaultCode).FirstOrDefault(d =>
             Path.GetFileName(d).Equals(Path.GetFileName(root), StringComparison.OrdinalIgnoreCase) ||
             Slug(Path.GetFileName(d)) == Slug(name));
         var local = p.Repos.Select(Path.GetFullPath).Append(root)
             .SelectMany(r => new[] { "docs", "Docs", "doc", "documentation" }.Select(d => Path.Combine(r, d)))
-            .FirstOrDefault(Directory.Exists);
+            .FirstOrDefault(files.DirectoryExists);
         if (local is not null) { p.Docs = Fwd(local); found.Add($"Docs: {p.Docs}"); }
         else if (inVault is not null) { p.Docs = Fwd(inVault); found.Add($"Docs in the vault: {p.Docs}"); }
         else found.Add("No docs folder found; set one if the project has docs.");
@@ -98,10 +98,10 @@ public static class ProjectDetect
         return new(p, found);
     }
 
-    public static (ProjectFile? File, string? Holder, string? Error) SharedIn(string root)
+    public static (ProjectFile? File, string? Holder, string? Error) SharedIn(IFileStore files, string root)
     {
         root = Path.GetFullPath(root).TrimEnd('\\', '/');
-        foreach (var repo in (Repo.IsGit(root) ? [root] : Array.Empty<string>()).Concat(SafeDirs(root).Where(Repo.IsGit)))
+        foreach (var repo in (Repo.IsGit(root) ? [root] : Array.Empty<string>()).Concat(SafeDirs(files, root).Where(Repo.IsGit)))
         {
             var read = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(repo, ProjectData.FolderName)));
             if (read.File is { } f) return (f, repo, null);
@@ -110,13 +110,13 @@ public static class ProjectDetect
         return (null, null, null);
     }
 
-    static void MatchRepos(ProjectConfig p, ProjectFile file, string holder, string root, List<string> found)
+    static void MatchRepos(IFileStore files, ProjectConfig p, ProjectFile file, string holder, string root, List<string> found)
     {
         holder = Path.GetFullPath(holder).TrimEnd('\\', '/');
         var near = new List<string> { holder };
         if (Repo.IsGit(root)) near.Add(root);
-        near.AddRange(SafeDirs(root).Where(Repo.IsGit));
-        if (Path.GetDirectoryName(holder) is { } parent) near.AddRange(SafeDirs(parent).Where(Repo.IsGit));
+        near.AddRange(SafeDirs(files, root).Where(Repo.IsGit));
+        if (Path.GetDirectoryName(holder) is { } parent) near.AddRange(SafeDirs(files, parent).Where(Repo.IsGit));
         var candidates = near.Select(d => Path.GetFullPath(d).TrimEnd('\\', '/')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var remotes = candidates.ToDictionary(c => c, c => RemoteKey(ProjectData.RemoteOf(c)), StringComparer.OrdinalIgnoreCase);
 
@@ -175,23 +175,23 @@ public static class ProjectDetect
         return $"Read {ProjectData.FolderName}/{ProjectFile.FileName}: {string.Join(", ", parts)}.";
     }
 
-    static string? FindBoards(string root)
+    static string? FindBoards(IFileStore files, string root)
     {
-        bool HasBoards(string d) => SafeDirs(d).Any(b => File.Exists(Path.Combine(b, "board.json")));
+        bool HasBoards(string d) => SafeDirs(files, d).Any(b => files.Exists(Path.Combine(b, "board.json")));
         if (HasBoards(root)) return root;
-        foreach (var d in SafeDirs(root))
+        foreach (var d in SafeDirs(files, root))
         {
             if (Path.GetFileName(d).StartsWith('.') && !IsDargFolder(d)) continue;
             if (HasBoards(d)) return d;
-            foreach (var dd in SafeDirs(d)) if (HasBoards(dd)) return dd;
+            foreach (var dd in SafeDirs(files, d)) if (HasBoards(dd)) return dd;
         }
         return null;
     }
 
-    public static void NewBoard(string folder, string prefix)
+    public static void NewBoard(IFileStore files, string folder, string prefix)
     {
-        if (File.Exists(Path.Combine(folder, "board.json"))) return;
-        Directory.CreateDirectory(Path.Combine(folder, "items"));
+        if (files.Exists(Path.Combine(folder, "board.json"))) return;
+        files.CreateDirectory(Path.Combine(folder, "items"));
         var json = new JsonObject
         {
             ["columns"] = new JsonArray(
@@ -200,14 +200,14 @@ public static class ProjectDetect
                 new JsonObject { ["id"] = "c3", ["name"] = "Done" }),
             ["prefix"] = prefix, ["version"] = 1, ["nextId"] = 1, ["order"] = new JsonObject { ["backlog"] = new JsonArray() },
         };
-        File.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        files.WriteAllText(Path.Combine(folder, "board.json"), json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
     static bool IsDargFolder(string d) => Path.GetFileName(d) is ".darg" or ".workbench";
 
-    static IEnumerable<string> SafeDirs(string d)
+    static IEnumerable<string> SafeDirs(IFileStore files, string d)
     {
-        try { return Directory.GetDirectories(d).Where(x => !Path.GetFileName(x).StartsWith('.') || IsDargFolder(x)).ToList(); }
+        try { return files.Folders(d).Where(x => !Path.GetFileName(x).StartsWith('.') || IsDargFolder(x)).ToList(); }
         catch (Exception) { return []; }
     }
 

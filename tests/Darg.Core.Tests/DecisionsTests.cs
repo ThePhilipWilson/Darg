@@ -19,7 +19,7 @@ public class DecisionsTests
         Directory.CreateDirectory(folder);
         try
         {
-            var text = DefaultContext.Build(new ProjectConfig { Id = "p", Name = "P" }, folder, DiskFileStore.Instance, userHome: folder, instanceFolder: folder, mcpSources: new McpServers.Sources(folder, Path.Combine(folder, ".claude.json")));
+            var text = DefaultContext.Build(new ProjectConfig { Id = "p", Name = "P" }, folder, DiskFileStore.Instance, userHome: folder, instanceFolder: folder, mcpSources: new McpServers.Sources(folder, Path.Combine(folder, ".claude.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             Assert.Contains(Decisions.Briefing, text);
         }
         finally { Directory.Delete(folder, true); }

@@ -307,7 +307,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (projectId is not null)
             try { project = InstanceConfig.Load(folder: Services.InstanceFolder).Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
             catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
-        return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment));
+        return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock));
     };
 
     string WithContext(string text)
@@ -554,7 +554,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         else
         {
             try { args.AddRange(McpFor(project)()); }
-            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment))); }
+            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock))); }
         }
         if (pick is { Profile.Hooks: false }) args.AddRange(ModelProfiles.NoHooksArgs(Services.Files, Services.Clock));
         return args;

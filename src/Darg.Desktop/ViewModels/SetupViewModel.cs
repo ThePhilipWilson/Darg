@@ -126,7 +126,7 @@ public partial class SetupViewModel : ObservableObject
         }
         try
         {
-            var detected = ProjectDetect.FromFolder(folder, existing, GitHub.Accounts(Services.Hub), InstanceConfig.Folder(env: Services.Environment), Services.Hub);
+            var detected = ProjectDetect.FromFolder(Services.Files, folder, existing, GitHub.Accounts(Services.Hub), InstanceConfig.Folder(env: Services.Environment), Services.Hub);
             if (detected.Existing is { } same)
             {
                 Selected = Projects[existing.IndexOf(same)];

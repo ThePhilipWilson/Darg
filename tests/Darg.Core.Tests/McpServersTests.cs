@@ -14,7 +14,7 @@ public sealed class McpServersTests : IDisposable
         _claudeDir = Directory.CreateDirectory(Path.Combine(_root, "user", ".claude")).FullName;
         _repo = Directory.CreateDirectory(Path.Combine(_root, "repo")).FullName;
         _instance = Directory.CreateDirectory(Path.Combine(_root, "instance")).FullName;
-        _from = new McpServers.Sources(_claudeDir, Path.Combine(_root, "user", ".claude.json"));
+        _from = new McpServers.Sources(_claudeDir, Path.Combine(_root, "user", ".claude.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Write(_from.ClaudeJson, new JsonObject
         {
             ["mcpServers"] = new JsonObject

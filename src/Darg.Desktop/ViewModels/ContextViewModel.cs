@@ -19,7 +19,7 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
     public void Reload()
     {
         var keep = Selected;
-        var items = ContextFiles.List(project, fileStore, userHome: Services.Home, instanceFolder: Services.InstanceFolder, mcpSources: McpServers.Sources.Here(Services.Environment));
+        var items = ContextFiles.List(project, fileStore, userHome: Services.Home, instanceFolder: Services.InstanceFolder, mcpSources: McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock));
         Items.Clear();
         foreach (var i in items) Items.Add(i);
         Selected = Items.FirstOrDefault(i => keep is not null && i.Path == keep.Path && i.Name == keep.Name) ?? Items.FirstOrDefault();
@@ -32,7 +32,7 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
     void ReloadServers()
     {
         List<McpServers.Row> rows;
-        try { rows = McpServers.Rows(project, McpServers.Sources.Here(Services.Environment)); }
+        try { rows = McpServers.Rows(project, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock)); }
         catch (Exception e) { rows = []; ServersNote = $"Couldn't read the MCP servers: {e.Message}"; }
         Servers.Clear();
         foreach (var r in rows) Servers.Add(new McpTick(this, r));
