@@ -76,7 +76,7 @@ public sealed class MovedWatch
 
     public bool Missed { get; private set; }
 
-    public IReadOnlyList<string> Read(IFileStore files, string folder, Board board)
+    public IReadOnlyList<string> Read(IFileStore files, string folder, Board board, TimeProvider? clock = null)
     {
         var now = board.Lists.SelectMany(l => l.Value.Select(c => (Place: l.Key, Card: c))).ToList();
         var known = _places is not null && _folder == folder;
@@ -91,7 +91,7 @@ public sealed class MovedWatch
         foreach (var (place, card) in now)
         {
             if (twice.Contains(card.Id) || !before!.TryGetValue(card.Id, out var was) || was == place) { _misses.Remove(card.Id); continue; }
-            if (card.Moved is { } m && DateTime.Now - m < TimeSpan.FromSeconds(10)) { _misses.Remove(card.Id); continue; }
+            if (card.Moved is { } m && (clock ?? TimeProvider.System).GetLocalNow().DateTime - m < TimeSpan.FromSeconds(10)) { _misses.Remove(card.Id); continue; }
             var file = Path.GetFullPath(Path.Combine(folder, "items", card.File));
             lock (_wrote) _wrote[file] = null;
             if (Stamp(files, folder, card)) { stamped.Add(card.Id); _misses.Remove(card.Id); }

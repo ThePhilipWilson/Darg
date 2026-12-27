@@ -29,8 +29,8 @@ public static class CardRenumber
 
     static readonly ConcurrentDictionary<string, (string From, DateTime When)> Recent = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string? OldIdOf(string id) =>
-        Recent.TryGetValue(id, out var r) && DateTime.UtcNow - r.When < TimeSpan.FromDays(1) ? r.From : null;
+    public static string? OldIdOf(string id, TimeProvider? clock = null) =>
+        Recent.TryGetValue(id, out var r) && (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime - r.When < TimeSpan.FromDays(1) ? r.From : null;
 
     public static Regex Token(string id) => new($@"(?<![A-Za-z0-9]){Regex.Escape(id)}(?![0-9])");
 
@@ -46,7 +46,7 @@ public static class CardRenumber
         return true;
     }
 
-    public static CardRenumbered Apply(IFileStore files, RenumberScope project, string from, string to, DateTime? today = null)
+    public static CardRenumbered Apply(IFileStore files, RenumberScope project, string from, string to, DateTime? today = null, TimeProvider? clock = null)
     {
         from = from.Trim().ToUpperInvariant();
         to = to.Trim().ToUpperInvariant();
@@ -57,7 +57,7 @@ public static class CardRenumber
         if (CardFiles(files, boards, to).Count > 0) throw new ArgumentException($"{to} is already a card's id.", nameof(to));
         var card = BoardStore.Parse(files.ReadAllText(cards[0]), cards[0]);
         var title = card?.Title ?? "";
-        Recent[to] = (from, DateTime.UtcNow);
+        Recent[to] = (from, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
         var changed = new SortedSet<string>(StringComparer.Ordinal);
         string Rel(string path) => Path.GetRelativePath(darg, path).Replace('\\', '/');
 
@@ -69,7 +69,7 @@ public static class CardRenumber
         foreach (var (was, now) in ReportStore.RenumberCard(Path.Combine(darg, "reports"), from, to, files)) { changed.Add(Rel(was)); changed.Add(Rel(now)); }
         foreach (var f in AgentStore.RenumberCard(Path.Combine(darg, "agents"), from, to)) changed.Add(Rel(f));
 
-        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var date = (today ?? (clock ?? TimeProvider.System).GetLocalNow().DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var cardFile = "";
         foreach (var f in cards)
         {
@@ -104,7 +104,7 @@ public static class CardRenumber
 
     static string BoardsOf(string cardFile) => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(cardFile))!)!)!;
 
-    public static CardRenumbered ApplyOne(IFileStore files, string cardFile, string to, DateTime? today = null)
+    public static CardRenumbered ApplyOne(IFileStore files, string cardFile, string to, DateTime? today = null, TimeProvider? clock = null)
     {
         cardFile = Path.GetFullPath(cardFile);
         to = to.Trim().ToUpperInvariant();
@@ -113,8 +113,8 @@ public static class CardRenumber
         var from = card.Id.ToUpperInvariant();
         var boards = BoardsOf(cardFile);
         if (CardFiles(files, boards, to).Count > 0) throw new ArgumentException($"{to} is already a card's id.", nameof(to));
-        Recent[to] = (from, DateTime.UtcNow);
-        var date = (today ?? DateTime.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Recent[to] = (from, (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+        var date = (today ?? (clock ?? TimeProvider.System).GetLocalNow().DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var text = Replace(files.ReadAllText(cardFile).Replace("\r\n", "\n"), from, to);
         text = WithProperty(text, $"- **{Field}:** {from} ({date})");
         var name = Path.GetFileName(cardFile);

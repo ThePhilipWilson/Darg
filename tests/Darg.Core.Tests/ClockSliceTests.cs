@@ -67,4 +67,19 @@ public sealed class ClockSliceTests : IDisposable
         DecisionReport.Archive(DiskFileStore.Instance, reports, card.Id, At(7));
         Assert.True(File.Exists(Path.Combine(reports, "archive", "070506000-" + name)));
     }
-}
+
+    [Fact]
+    public void A_renumber_is_dated_and_remembered_by_the_given_clock()
+    {
+        var boards = Path.Combine(_dir, "tasks");
+        BoardStore.CreateBoard(DiskFileStore.Instance, boards, "Main", ["To Do", "Done"], "T");
+        var file = Path.Combine(boards, "Main", "items", "T-0009 - clocked.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "# T-0009: clocked\n\n- **Status:** Backlog\n- **Type:** Task\n- **Done:**\n\n## Description\n\nx\n");
+        var clock = At(9);
+        var done = CardRenumber.ApplyOne(DiskFileStore.Instance, file, "T-0010", clock: clock);
+        Assert.Contains("- **Renumbered from:** T-0009 (2026-03-04)", File.ReadAllText(done.File));
+        Assert.Equal("T-0009", CardRenumber.OldIdOf("T-0010", clock));
+        clock.Advance(TimeSpan.FromDays(2));
+        Assert.Null(CardRenumber.OldIdOf("T-0010", clock));
+    }}

@@ -315,7 +315,8 @@ public sealed class AgentSession : IAsyncDisposable
     public string? SessionId { get; private set; }
     public bool Running => !_starting.IsCompleted || _starting.Result && (_relaunching || !_proc.HasExited);
     public AgentTimings? Timings { get; private set; }
-    public DateTime StartedAt { get; private set; } = DateTime.UtcNow;
+    TimeProvider _clock = TimeProvider.System;
+    public DateTime StartedAt { get; private set; } = TimeProvider.System.GetUtcNow().UtcDateTime;
 
     AgentSession(IAgentLauncher launcher, AgentLaunch launch) { _launcher = launcher; _launch = launch; _proc = launcher.Create(launch); Cwd = launch.WorkingDirectory ?? ""; }
 
@@ -326,10 +327,10 @@ public sealed class AgentSession : IAsyncDisposable
         var was = Timings;
         Timings = timings;
         was?.Note($"spare taken by {timings.AgentId}");
-        timings.Note($"took spare session {was?.AgentId ?? "?"} (started {(DateTime.UtcNow - StartedAt).TotalSeconds:0.0} s ago)");
+        timings.Note($"took spare session {was?.AgentId ?? "?"} (started {(_clock.GetUtcNow().UtcDateTime - StartedAt).TotalSeconds:0.0} s ago)");
     }
 
-    public static AgentSession Start(string cwd, string? model = null, IEnumerable<string>? extraArgs = null, string? apiUrl = null, AgentTimings? timings = null, IAgentLauncher? launcher = null)
+    public static AgentSession Start(string cwd, string? model = null, IEnumerable<string>? extraArgs = null, string? apiUrl = null, AgentTimings? timings = null, IAgentLauncher? launcher = null, TimeProvider? clock = null)
     {
         launcher ??= AgentLaunchers.Real;
         var claude = launcher.FindClaude() ?? throw new FileNotFoundException("Couldn't find claude. Set CLAUDE_PATH or put it on PATH.");
@@ -341,12 +342,12 @@ public sealed class AgentSession : IAsyncDisposable
         var env = new Dictionary<string, string?>();
         foreach (var (k, v) in AgentShell.Env) env[k] = v;
         if (apiUrl is not null) env["DARG_API"] = apiUrl;
-        return Run(new AgentLaunch(claude, cwd, args, env, OnSharedConsole: true, NoBuildNodeReuse: true), timings, launcher);
+        return Run(new AgentLaunch(claude, cwd, args, env, OnSharedConsole: true, NoBuildNodeReuse: true), timings, launcher, clock);
     }
 
-    public static AgentSession Run(AgentLaunch launch, AgentTimings? timings = null, IAgentLauncher? launcher = null)
+    public static AgentSession Run(AgentLaunch launch, AgentTimings? timings = null, IAgentLauncher? launcher = null, TimeProvider? clock = null)
     {
-        var s = new AgentSession(launcher ?? AgentLaunchers.Real, launch) { Timings = timings };
+        var s = new AgentSession(launcher ?? AgentLaunchers.Real, launch) { Timings = timings, _clock = clock ?? TimeProvider.System };
         var proc = s._proc;
         s._starting = Task.Run(() =>
         {
@@ -358,7 +359,7 @@ public sealed class AgentSession : IAsyncDisposable
                 s.CouldntStart($"Couldn't start Claude: {e.Message}");
                 return false;
             }
-            s.StartedAt = DateTime.UtcNow;
+            s.StartedAt = s._clock.GetUtcNow().UtcDateTime;
             timings?.ProcessStarted(spawn.Elapsed, launch.Args.Count, launch.HasArg("--resume"));
             s.Attach(proc);
             Pipes.Start("agent in", s.WriteLoop);
@@ -418,7 +419,7 @@ public sealed class AgentSession : IAsyncDisposable
                     if (_closing) return false;
                     try { proc.Start(); }
                     catch (AgentStartException) { return false; }
-                    StartedAt = DateTime.UtcNow;
+                    StartedAt = _clock.GetUtcNow().UtcDateTime;
                     lock (_stderr) _stderr.Clear();
                     Attach(proc);
                     _proc = proc;
