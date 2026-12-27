@@ -12,12 +12,14 @@ public sealed class StickToBottom
 {
     const double Near = 40;
     readonly ScrollViewer _sv;
+    readonly Darg.Desktop.IUiThread _ui;
     readonly GoToBottom? _button;
     bool _stick = true;
 
-    public StickToBottom(ScrollViewer sv, GoToBottom? button = null)
+    public StickToBottom(ScrollViewer sv, GoToBottom? button = null, Darg.Desktop.IUiThread? ui = null)
     {
         _sv = sv;
+        _ui = ui ?? Darg.Desktop.UiThreads.Real;
         _button = button;
         if (button is not null) button.Click += (_, _) => GoToEnd();
         sv.PropertyChanged += (_, e) =>
@@ -47,7 +49,7 @@ public sealed class StickToBottom
             if (v is StyledElement { DataContext: IPending p }) { ask = p; break; }
         }
         if (ask is not { Pending: true }) return;
-        Dispatcher.UIThread.Post(() => { if (!ask.Pending) Reset(); }, DispatcherPriority.Background);
+        _ui.Post(() => { if (!ask.Pending) Reset(); }, Darg.Desktop.UiPriority.Background);
     }
 
     public bool Away => !_stick && !AtBottom;
@@ -77,6 +79,6 @@ public sealed class StickToBottom
     {
         _stick = true;
         ShowButton();
-        Dispatcher.UIThread.Post(() => _sv.ScrollToEnd(), DispatcherPriority.Loaded);
+        _ui.Post(() => _sv.ScrollToEnd(), Darg.Desktop.UiPriority.Loaded);
     }
 }

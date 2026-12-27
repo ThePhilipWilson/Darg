@@ -36,7 +36,7 @@ public partial class App : Application, System.IDisposable
             try
             {
                 var log = System.IO.Path.Combine(_seams.InstanceFolder, "crash.log");
-                System.IO.File.AppendAllText(log, $"--- {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{e}\n\n");
+                _seams.Files.AppendAllText(log, $"--- {_seams.Clock.GetLocalNow():yyyy-MM-dd HH:mm:ss}\n{e}\n\n");
             }
             catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             return true;
@@ -58,7 +58,7 @@ public partial class App : Application, System.IDisposable
         var perfEvery = int.TryParse(_seams.Environment.Variable("DARG_PERF_SECONDS"), out var ps) && ps > 0 ? ps : 60;
         Darg.Core.Platform.PerfLog.Shared.Tick();
         _perfTimer?.Dispose();
-        _perfTimer = System.TimeProvider.System.CreateTimer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,
+        _perfTimer = _seams.Clock.CreateTimer(_ => Darg.Core.Platform.PerfLog.Shared.Tick(), null,
             System.TimeSpan.FromSeconds(perfEvery), System.TimeSpan.FromSeconds(perfEvery));
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

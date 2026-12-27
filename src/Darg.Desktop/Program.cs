@@ -18,8 +18,8 @@ class Program
             try
             {
                 var folder = seams.InstanceFolder;
-                System.IO.Directory.CreateDirectory(folder);
-                System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "crash.log"), $"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss}\n{refusal}\n\n");
+                seams.Files.CreateDirectory(folder);
+                seams.Files.AppendAllText(System.IO.Path.Combine(folder, "crash.log"), $"--- {seams.Clock.GetLocalNow():yyyy-MM-dd HH:mm:ss}\n{refusal}\n\n");
             }
             catch (Exception swallowed) when (swallowed is System.ArgumentException or System.NotSupportedException or System.IO.IOException or System.UnauthorizedAccessException) { }
             env.Exit(3);
