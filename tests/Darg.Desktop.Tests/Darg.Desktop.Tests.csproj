@@ -31,6 +31,7 @@
     <Compile Include="../Darg.Core.Tests/FakeHubCli.cs" Link="FakeHubCli.cs" />
     <Compile Include="../Darg.Core.Tests/FakeFileWatch.cs" Link="FakeFileWatch.cs" />
     <Compile Include="../Darg.Core.Tests/FakeEnvironment.cs" Link="FakeEnvironment.cs" />
+    <Compile Include="../Darg.Core.Tests/MemoryFileStore.cs" Link="MemoryFileStore.cs" />
     <Compile Include="../Darg.Core.Tests/FakeMachineReadings.cs" Link="FakeMachineReadings.cs" />
     <!-- two machines syncing .darg through a bare remote (AUT-0003), shared with the unit tests -->
     <Compile Include="../Darg.Core.Tests/TwoMachines.cs" Link="TwoMachines.cs" />

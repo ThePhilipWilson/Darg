@@ -14,6 +14,8 @@ public interface IEnvironment
 
     string DesktopFolder { get; }
 
+    string TempFolder { get; }
+
     string MachineName { get; }
 
     int ProcessId { get; }

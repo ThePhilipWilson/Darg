@@ -2171,7 +2171,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 Activity = OneLine(item.Summary.Length > 0 ? $"{c.Name}: {item.Summary}" : c.Name);
                 break;
             case ToolResult r when _tools.TryGetValue(r.ToolUseId, out var tool):
-                using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, FileStore, PictureHome());
+                using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, FileStore, Services.Environment, Clock, PictureHome());
                 if (State == AgentState.Working) SetPhase("thinking");
                 break;
             case PermissionAsked { ToolName: "AskUserQuestion" } q:
@@ -2615,7 +2615,7 @@ public sealed partial class ToolItem : TranscriptItem
     public bool ReadsPicture { get; init; }
     internal IFileStore Files { get; init; } = null!;
 
-    public void SetResult(ToolResult r, string cwd, IFileStore files, PictureHome? home = null)
+    public void SetResult(ToolResult r, string cwd, IFileStore files, IEnvironment env, TimeProvider clock, PictureHome? home = null)
     {
         Done = true;
         IsError = r.IsError;
@@ -2626,9 +2626,9 @@ public sealed partial class ToolItem : TranscriptItem
         {
             try
             {
-                var dir = home is null ? Path.Combine(Path.GetTempPath(), "darg-previews") : AgentPictures.Folder(home.AgentFolder);
+                var dir = home is null ? Path.Combine(env.TempFolder, "darg-previews") : AgentPictures.Folder(home.AgentFolder);
                 files.CreateDirectory(dir);
-                var file = Path.Combine(dir, AgentPictures.NewName());
+                var file = Path.Combine(dir, AgentPictures.NewName(clock));
                 files.WriteAllBytes(file, bytes);
                 AddPreview(file);
             }
@@ -2672,8 +2672,13 @@ public sealed partial class ToolItem : TranscriptItem
                 {
                     files.CreateDirectory(dir);
                     var tmp = copy + ".tmp";
-                    if (home.Full) files.WriteAllBytes(tmp, files.ReadAllBytes(original));
-                    else { using var f = new MemoryStream(); shown.Save(f); files.WriteAllBytes(tmp, f.ToArray()); }
+                    if (home.Full) files.Copy(original, tmp, overwrite: true);
+                    else
+                    {
+                        using var png = new MemoryStream();
+                        shown.Save(png);
+                        files.WriteAllBytes(tmp, png.ToArray());
+                    }
                     files.Move(tmp, copy, overwrite: true);
                 }
                 done(copy);
