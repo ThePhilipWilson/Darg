@@ -19,10 +19,13 @@ public static class Repo
     static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase)
         { ".git", "bin", "obj", "node_modules", "Library", "Temp", "Logs", ".vs", ".idea", "__pycache__" };
 
-    public static bool IsGit(string root) => Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git"));
+    public static bool IsGit(string root) => GitRunner.Default.Git.IsRepo(root);
 
-    public static List<string> Files(string root, int max = 200_000)
+    static IFileStore Disk(IFileStore? files) => files ?? Adapters.RepoSeams.Files;
+
+    public static List<string> Files(string root, int max = 200_000, IFileStore? store = null)
     {
+        var files = Disk(store);
         if (IsGit(root))
         {
             var (code, output) = Git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z");
@@ -36,9 +39,9 @@ public static class Repo
             var dir = stack.Pop();
             try
             {
-                foreach (var d in Directory.GetDirectories(dir))
+                foreach (var d in files.Folders(dir))
                     if (!Skip.Contains(Path.GetFileName(d))) stack.Push(d);
-                list.AddRange(Directory.GetFiles(dir).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')));
+                list.AddRange(files.Files(dir).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')));
             }
             catch (UnauthorizedAccessException) { }
         }
@@ -103,12 +106,13 @@ public static class Repo
         return list;
     }
 
-    public static (string? Text, string Why) Read(string path, long maxBytes = 2_000_000)
+    public static (string? Text, string Why) Read(string path, long maxBytes = 2_000_000, IFileStore? store = null)
     {
-        var info = new FileInfo(path);
-        if (!info.Exists) return (null, "The file isn't there any more.");
-        if (info.Length > maxBytes) return (null, $"{info.Length / 1024:N0} KB is too big to show here.");
-        var bytes = File.ReadAllBytes(path);
+        var files = Disk(store);
+        if (!files.Exists(path)) return (null, "The file isn't there any more.");
+        var length = files.Stamp(path).Length;
+        if (length > maxBytes) return (null, $"{length / 1024:N0} KB is too big to show here.");
+        var bytes = files.ReadAllBytes(path);
         if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).Contains((byte)0)) return (null, "A binary file.");
         return (Encoding.UTF8.GetString(bytes).TrimStart('﻿'), "");
     }
@@ -151,10 +155,10 @@ public static class Repo
         return code == 0 ? output : null;
     }
 
-    public static bool Tracks(string file)
+    public static bool Tracks(string file, IFileStore? store = null)
     {
         var dir = Path.GetDirectoryName(Path.GetFullPath(file));
-        if (dir is null || !Directory.Exists(dir)) return false;
+        if (dir is null || !Disk(store).DirectoryExists(dir)) return false;
         return Git(dir, "ls-files", "--error-unmatch", "--", Path.GetFileName(file)).Code == 0;
     }
 
@@ -188,33 +192,25 @@ public static class Repo
         return r.TimedOut ? new GitReply(-1, "", "git took too long", TimedOut: true) : new GitReply(r.Code, r.Output, r.Error);
     }
 
-    public static string? Clone(string url, string target, string? account, TimeSpan wait, IHubCli hub)
+    public static string? Clone(string url, string target, string? account, TimeSpan wait, IHubCli hub, IFileStore? store = null)
     {
+        var files = Disk(store);
         if (string.IsNullOrWhiteSpace(url)) return "There is no remote to clone it from.";
         target = Path.GetFullPath(target).TrimEnd('\\', '/');
         var parent = Path.GetDirectoryName(target);
-        if (parent is null || !Directory.Exists(parent)) return $"{parent ?? target} isn't there.";
-        var existed = Directory.Exists(target) || File.Exists(target);
-        if (File.Exists(target) || (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()))
+        if (parent is null || !files.DirectoryExists(parent)) return $"{parent ?? target} isn't there.";
+        var existed = files.DirectoryExists(target) || files.Exists(target);
+        if (files.Exists(target) || (files.DirectoryExists(target) && !files.IsEmpty(target)))
             return $"{target.Replace('\\', '/')} is already there, so nothing was cloned into it.";
         var r = TalkTo(parent, url, account, wait, ["clone", "--", url, target], GitRunner.Default.Git, hub);
         if (r.Code == 0 && IsGit(target)) return null;
-        if (!existed) DeleteAll(target);
+        if (!existed) DeleteAll(target, files);
         var said = string.Join(Environment.NewLine, (r.Error + "\n" + r.Output).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Where(l => !l.StartsWith("Cloning into ", StringComparison.Ordinal)));
         return said.Length > 0 ? said : $"git clone ended with code {r.Code}.";
     }
 
-    internal static void DeleteAll(string folder)
-    {
-        if (!Directory.Exists(folder)) return;
-        try
-        {
-            foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-            Directory.Delete(folder, true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
+    internal static void DeleteAll(string folder, IFileStore? store = null) => Disk(store).ForceDeleteTree(folder);
 
     static (int Code, string Output) Git(string root, params string[] args) => Git(GitRunner.Default.Git, root, args);
 

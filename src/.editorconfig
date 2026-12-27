@@ -2,48 +2,16 @@
 # Each section is a file that still has hits the build would refuse (banned outside calls, RS0030; undisposed disposables,
 # IDISP001, IDISP003, IDISP004, IDISP006, IDISP007, IDISP008, IDISP009, CA1001, CA2000, CA2213, S2953, S2930; static hooks a test swaps, SEAM001; comments, CMT001, WOR-0548, in Core, Desktop, Mobile and Android), with how many of each. A count may only go down: tools/banned-baseline.ps1 -Check
 # (run by tools/test.ps1) fails when one changes, up or down, or when a rule gains a hit in a file not listed.
-# total: 280
-# files: 30
+# total: 156
+# files: 22
 root = false
-
-[Darg.Core/Agent.cs]
-# count RS0030: 3
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/AgentStore.cs]
-# count RS0030: 21
-dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Core/Instance.cs]
 # count RS0030: 27
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Core/McpServers.cs]
-# count RS0030: 13
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/ProjectDetect.cs]
-# count RS0030: 8
-dotnet_diagnostic.RS0030.severity = none
-
 [Darg.Core/ProjectFile.cs]
 # count RS0030: 9
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/Repo.cs]
-# count RS0030: 20
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/SettingsRepo.cs]
-# count RS0030: 17
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/SyncConflicts.cs]
-# count RS0030: 19
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Core/SyncRound.cs]
-# count RS0030: 23
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop/App.axaml.cs]

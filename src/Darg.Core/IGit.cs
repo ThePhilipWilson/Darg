@@ -15,4 +15,6 @@ public sealed record GitOutput(int Code, byte[] Stdout, string Stderr, bool Time
 public interface IGit
 {
     GitOutput Run(string dir, IReadOnlyList<string> args, TimeSpan timeout, IReadOnlyDictionary<string, string>? env = null, string? input = null);
+
+    bool IsRepo(string root);
 }

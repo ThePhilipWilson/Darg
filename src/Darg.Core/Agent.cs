@@ -75,7 +75,7 @@ public static class AgentChoices
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Env, string? Model)> Kept = new();
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Rereading = new();
 
-    public static string? DefaultModel(string? cwd, IEnvironment env, string? home = null)
+    public static string? DefaultModel(string? cwd, IEnvironment env, string? home = null, IFileStore? store = null)
     {
         if (env.Variable("ANTHROPIC_MODEL") is { Length: > 0 } model) return model;
         home ??= UserHome.ClaudeConfig(env);
@@ -90,7 +90,7 @@ public static class AgentChoices
         {
             try
             {
-                if (File.Exists(f) && JsonNode.Parse(File.ReadAllText(f)) is JsonObject o
+                if ((store ?? AgentStoreSeams.Files).Exists(f) && JsonNode.Parse((store ?? AgentStoreSeams.Files).ReadAllText(f)) is JsonObject o
                     && o["model"] is JsonValue v && v.TryGetValue<string>(out var m) && m.Trim().Length > 0) return m.Trim();
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
@@ -482,7 +482,7 @@ public sealed class AgentSession : IAsyncDisposable
             content.Add(new JsonObject
             {
                 ["type"] = "image",
-                ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = MediaType(p), ["data"] = Convert.ToBase64String(File.ReadAllBytes(p)) },
+                ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = MediaType(p), ["data"] = Convert.ToBase64String(AgentStoreSeams.Files.ReadAllBytes(p)) },
             });
         SendRaw(new JsonObject { ["type"] = "user", ["message"] = new JsonObject { ["role"] = "user", ["content"] = content } });
         Timings?.Sent();

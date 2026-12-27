@@ -7,6 +7,8 @@ public sealed class ProcessGit : IGit
 {
     public static readonly ProcessGit Shared = new();
 
+    public bool IsRepo(string root) => Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git"));
+
     public GitOutput Run(string dir, IReadOnlyList<string> args, TimeSpan timeout, IReadOnlyDictionary<string, string>? env = null, string? input = null)
     {
         var psi = new ProcessStartInfo("git")

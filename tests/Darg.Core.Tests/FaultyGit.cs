@@ -17,6 +17,8 @@ public sealed class FaultyGit(IGit? inner = null) : IGit
     readonly List<string> _calls = [];
     readonly object _gate = new();
 
+    public bool IsRepo(string root) => _inner.IsRepo(root);
+
     public FaultyGit Die(string command, int times, params string[] with) { lock (_gate) _rules.Add(new(command, false, times, with, null)); return this; }
 
     public FaultyGit Fail(string command, int times, int code, string said) { lock (_gate) _rules.Add(new(command, false, times, [], null, new GitOutput(code, [], said))); return this; }
