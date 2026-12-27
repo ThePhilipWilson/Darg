@@ -1,4 +1,5 @@
 using System.Text;
+using Darg.Core.Projects.Adapters;
 
 namespace Darg.Core.Projects;
 
@@ -10,11 +11,12 @@ public static class ProjectData
     static (string File, DateTime Stamp, InstanceConfig Config)? _cached;
     static readonly HashSet<string> Ensured = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string Root(string projectId, string instanceFolder)
+    public static string Root(string projectId, string instanceFolder, IFileStore? files = null)
     {
         var instance = instanceFolder;
+        files ??= ProjectDataSeams.Files;
         FileReads.Note("project root", instance);
-        if (RepoOf(projectId, instance) is { } repo) return Ensure(repo);
+        if (RepoOf(projectId, instance, files) is { } repo) return Ensure(repo, files);
         return LegacyRoot(projectId, instance);
     }
 
@@ -26,22 +28,23 @@ public static class ProjectData
 
     public static string Safe(string id) => FileNames.Safe(id);
 
-    public static string? RepoOf(string projectId, string instanceFolder)
+    public static string? RepoOf(string projectId, string instanceFolder, IFileStore? files = null)
     {
-        var config = Config(instanceFolder);
+        files ??= ProjectDataSeams.Files;
+        var config = Config(instanceFolder, files);
         var p = config?.Projects.FirstOrDefault(x => string.Equals(x.Id, projectId, StringComparison.OrdinalIgnoreCase));
-        return p?.Repos.FirstOrDefault(Directory.Exists) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
+        return p?.Repos.FirstOrDefault(files.DirectoryExists) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
     }
 
-    public static IReadOnlyList<ProjectConfig> Projects(string instanceFolder) => Config(instanceFolder)?.Projects ?? [];
+    public static IReadOnlyList<ProjectConfig> Projects(string instanceFolder, IFileStore? files = null) => Config(instanceFolder, files ?? ProjectDataSeams.Files)?.Projects ?? [];
 
-    static InstanceConfig? Config(string instanceFolder)
+    static InstanceConfig? Config(string instanceFolder, IFileStore files)
     {
         var file = InstanceConfig.FilePath(instanceFolder);
         try
         {
-            if (!File.Exists(file)) return null;
-            var stamp = File.GetLastWriteTimeUtc(file);
+            if (!files.Exists(file)) return null;
+            var stamp = files.LastWriteTime(file).ToUniversalTime();
             lock (Gate)
             {
                 if (_cached is { } c && c.File == file && c.Stamp == stamp) return c.Config;
@@ -55,22 +58,23 @@ public static class ProjectData
 
     public static readonly string[] SharedKeys = ["name", "color", "commands", "commits", "preview", "gitHub", "features", "favourSonnet"];
 
-    internal static string? FirstRepo(ProjectConfig p) =>
-        p.Repos.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) is { } r && Directory.Exists(r) ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
+    internal static string? FirstRepo(ProjectConfig p, IFileStore? files = null) =>
+        p.Repos.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) is { } r && (files ?? ProjectDataSeams.Files).DirectoryExists(r) ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
 
-    public static string? SettingsFile(ProjectConfig p) =>
-        FirstRepo(p) is { } repo ? ProjectFile.PathIn(Path.Combine(repo, FolderName)) : null;
+    public static string? SettingsFile(ProjectConfig p, IFileStore? files = null) =>
+        FirstRepo(p, files) is { } repo ? ProjectFile.PathIn(Path.Combine(repo, FolderName)) : null;
 
-    public static bool ReadSettings(ProjectConfig p, string instanceFolder)
+    public static bool ReadSettings(ProjectConfig p, string instanceFolder, IFileStore? files = null)
     {
+        files ??= ProjectDataSeams.Files;
         var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
-        if (SettingsFile(p) is { } path)
+        if (SettingsFile(p, files) is { } path)
         {
             var read = ProjectFile.Read(path);
             if (read.File is { } f && SameId(f, p))
             {
                 Fill(p, f);
-                if (kept is not null) Keep(path, kept);
+                if (kept is not null) Keep(path, kept, files);
                 return true;
             }
             return false;
@@ -102,31 +106,32 @@ public static class ProjectData
         p.FavourSonnet = f.FavourSonnet ? true : null;
     }
 
-    public static bool WriteSettings(ProjectConfig p, string instanceFolder)
+    public static bool WriteSettings(ProjectConfig p, string instanceFolder, IFileStore? files = null)
     {
+        files ??= ProjectDataSeams.Files;
         var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
-        if (FirstRepo(p) is not { } repo)
+        if (FirstRepo(p, files) is not { } repo)
         {
             if (kept is not null && ProjectFile.Read(kept).File is { } copy && SameId(copy, p))
             {
-                FillFile(copy, p, copy, null);
+                FillFile(copy, p, copy, null, files);
                 copy.Write(kept);
             }
             return false;
         }
-        var path = ProjectFile.PathIn(Ensure(repo));
+        var path = ProjectFile.PathIn(Ensure(repo, files));
         var read = ProjectFile.Read(path);
         if (read.Error is not null) return false;
         var had = read.File;
         if (had is not null && !SameId(had, p)) return false;
         var f = had ?? new ProjectFile();
-        FillFile(f, p, had, repo);
+        FillFile(f, p, had, repo, files);
         if (f.Write(path).Error is not null) return false;
-        if (kept is not null) Keep(path, kept);
+        if (kept is not null) Keep(path, kept, files);
         return true;
     }
 
-    static void FillFile(ProjectFile f, ProjectConfig p, ProjectFile? had, string? repo)
+    static void FillFile(ProjectFile f, ProjectConfig p, ProjectFile? had, string? repo, IFileStore files)
     {
         f.Id = p.Id;
         f.Name = p.Name;
@@ -140,7 +145,7 @@ public static class ProjectData
         var repos = p.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r =>
         {
             var name = ProjectConfig.RepoName(r);
-            var remote = Directory.Exists(r) ? RemoteOf(r) : null;
+            var remote = files.DirectoryExists(r) ? RemoteOf(r, files) : null;
             remote ??= had?.Repos.FirstOrDefault(x => string.Equals(x.Folder, name, StringComparison.OrdinalIgnoreCase))?.Remote;
             return new ProjectRepo { Folder = name, Remote = remote };
         }).ToList();
@@ -149,20 +154,20 @@ public static class ProjectData
         f.Repos = repos;
     }
 
-    static void Keep(string file, string kept)
+    static void Keep(string file, string kept, IFileStore files)
     {
         try
         {
-            var bytes = File.ReadAllBytes(file);
-            if (File.Exists(kept) && File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+            var bytes = files.ReadAllBytes(file);
+            if (files.Exists(kept) && files.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) return;
+            files.CreateDirectory(Path.GetDirectoryName(kept)!);
             var temp = kept + "." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             try
             {
-                File.WriteAllBytes(temp, bytes);
-                File.Move(temp, kept, overwrite: true);
+                files.WriteAllBytes(temp, bytes);
+                files.Move(temp, kept, overwrite: true);
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            finally { if (files.Exists(temp)) files.Delete(temp); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -182,13 +187,14 @@ public static class ProjectData
             ? Path.GetRelativePath(repo, full).Replace('\\', '/') : cwd;
     }
 
-    public static string? RemoteOf(string repo)
+    public static string? RemoteOf(string repo, IFileStore? files = null)
     {
+        files ??= ProjectDataSeams.Files;
         try
         {
-            if (GitDir(repo) is not { } git || !File.Exists(Path.Combine(git, "config"))) return null;
+            if (GitDir(repo, files) is not { } git || !files.Exists(Path.Combine(git, "config"))) return null;
             string? section = null, first = null;
-            foreach (var raw in File.ReadLines(Path.Combine(git, "config")))
+            foreach (var raw in files.ReadAllLines(Path.Combine(git, "config")))
             {
                 var line = raw.Trim();
                 if (line.StartsWith('[')) { section = line; continue; }
@@ -204,17 +210,17 @@ public static class ProjectData
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    static string Ensure(string repo)
+    static string Ensure(string repo, IFileStore files)
     {
         var folder = Path.Combine(repo, FolderName);
         lock (Gate)
         {
             if (Ensured.Contains(folder)) return folder;
-            var isNew = !Directory.Exists(folder);
+            var isNew = !files.DirectoryExists(folder);
             try
             {
-                Directory.CreateDirectory(folder);
-                if (isNew) Exclude(repo);
+                files.CreateDirectory(folder);
+                if (isNew) Exclude(repo, files: files);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             Ensured.Add(folder);
@@ -222,31 +228,32 @@ public static class ProjectData
         return folder;
     }
 
-    public static bool Exclude(string repo, string folder = FolderName)
+    public static bool Exclude(string repo, string folder = FolderName, IFileStore? files = null)
     {
-        var git = GitDir(repo);
+        files ??= ProjectDataSeams.Files;
+        var git = GitDir(repo, files);
         if (git is null) return false;
         var file = Path.Combine(git, "info", "exclude");
-        var text = File.Exists(file) ? File.ReadAllText(file) : "";
+        var text = files.Exists(file) ? files.ReadAllText(file) : "";
         if (text.Split('\n').Any(l => l.Trim().Trim('/') == folder)) return false;
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + $"{folder}/\n");
+        files.CreateDirectory(Path.GetDirectoryName(file)!);
+        files.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + $"{folder}/\n");
         return true;
     }
 
-    static string? GitDir(string repo)
+    static string? GitDir(string repo, IFileStore files)
     {
         var dotGit = Path.Combine(repo, ".git");
-        if (Directory.Exists(dotGit)) return dotGit;
-        if (!File.Exists(dotGit)) return null;
-        var line = File.ReadLines(dotGit).FirstOrDefault(l => l.StartsWith("gitdir:", StringComparison.OrdinalIgnoreCase));
+        if (files.DirectoryExists(dotGit)) return dotGit;
+        if (!files.Exists(dotGit)) return null;
+        var line = files.ReadAllLines(dotGit).FirstOrDefault(l => l.StartsWith("gitdir:", StringComparison.OrdinalIgnoreCase));
         if (line is null) return null;
         var dir = line["gitdir:".Length..].Trim();
         dir = Path.GetFullPath(Path.IsPathRooted(dir) ? dir : Path.Combine(repo, dir));
         var common = Path.Combine(dir, "commondir");
-        if (File.Exists(common))
-            dir = Path.GetFullPath(Path.Combine(dir, File.ReadAllText(common).Trim()));
-        return Directory.Exists(dir) ? dir : null;
+        if (files.Exists(common))
+            dir = Path.GetFullPath(Path.Combine(dir, files.ReadAllText(common).Trim()));
+        return files.DirectoryExists(dir) ? dir : null;
     }
 
     public static string Migrate(string instanceFolder, string? home, IFileStore files, IAgentStoreProbe? probe = null)
@@ -261,7 +268,7 @@ public static class ProjectData
             if (p.Repos.FirstOrDefault(files.DirectoryExists) is not { } repo) continue;
             var old = LegacyRoot(p.Id, instance);
             if (!files.DirectoryExists(old)) continue;
-            var target = Ensure(Path.GetFullPath(repo).TrimEnd('\\', '/'));
+            var target = Ensure(Path.GetFullPath(repo).TrimEnd('\\', '/'), files);
             try
             {
                 var n = MoveInto(files, old, target);

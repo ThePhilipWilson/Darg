@@ -73,7 +73,7 @@ public sealed class SyncedProjects
 
     public static SyncedProjects For(ProjectList list, InstanceConfig config, Func<string, string?>? originOf = null)
     {
-        originOf ??= ProjectData.RemoteOf;
+        originOf ??= r => ProjectData.RemoteOf(r);
         var origins = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         string? OriginKey(string repo)
         {
@@ -110,7 +110,7 @@ public sealed class SyncedProjects
         {
             var old = Read(instance, files);
             if (old is null) return false;
-            var next = Build(old, config.Projects, removeEverywhere ?? [], added ?? [], originOf ?? ProjectData.RemoteOf,
+            var next = Build(old, config.Projects, removeEverywhere ?? [], added ?? [], originOf ?? (r => ProjectData.RemoteOf(r)),
                 machine, (clock ?? TimeProvider.System).GetLocalNow(), files);
             var path = FilePath(instance);
             var text = JsonSerializer.Serialize(next, Json);
