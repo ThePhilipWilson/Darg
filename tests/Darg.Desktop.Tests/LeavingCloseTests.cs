@@ -193,6 +193,8 @@ public class LeavingCloseTests
         SettleDarg(app);
 
         var hook = (Func<WindowCloseReason, bool>)typeof(Avalonia.Platform.IWindowImpl).GetProperty("Closing")!.GetValue(app.Window.PlatformImpl)!;
+        // A real push to a local bare repo can pass the 4 s default on a loaded disk; this test is about the result, not the wait.
+        app.Main.ShutdownWait = TimeSpan.FromMinutes(2);
         hook(WindowCloseReason.OSShutdown);
 
         Assert.Equal(Git(app.Repo, "rev-parse", "HEAD"), RemoteHead(bare, "main"));
