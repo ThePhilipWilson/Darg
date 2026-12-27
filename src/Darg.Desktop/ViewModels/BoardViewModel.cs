@@ -1780,7 +1780,16 @@ public sealed partial class CardViewModel : ObservableObject
     public bool ShowsKind => !Card.Kind.Equals(CardTypes.Task, StringComparison.OrdinalIgnoreCase);
     public IReadOnlyList<string> Labels => Card.Labels;
     public string Description => Card.Description;
-    public TicketScore Quality => TicketQuality.Score(Card, Board.OnInbox);
+    TicketScore? _quality; bool _qualityInbox;
+    public TicketScore Quality
+    {
+        get
+        {
+            var inbox = Board.OnInbox;
+            if (_quality is null || _qualityInbox != inbox) { _quality = TicketQuality.Score(Card, inbox); _qualityInbox = inbox; }
+            return _quality;
+        }
+    }
     public IReadOnlyList<MoveTarget> MoveTargets => Menu();
     readonly IReadOnlyList<(string Id, string Name)> _lists;
     public bool InQa { get; }

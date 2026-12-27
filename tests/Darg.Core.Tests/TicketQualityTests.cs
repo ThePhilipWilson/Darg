@@ -11,6 +11,23 @@ public class TicketQualityTests
         $"# WOR-0200: A card\n\n- **Status:** Backlog\n- **Type:** Task\n- **Labels:** board\n\n## Description\n\n{body}\n", "WOR-0200 - A card.md")!;
 
     [Fact]
+    public void The_tip_gives_the_value_and_what_the_score_says_and_doesnt()
+    {
+        var tip = new TicketScore(2, [TicketQuality.Wanted, TicketQuality.Where], [TicketQuality.Done]).Tip;
+        Assert.StartsWith("Ticket quality 2/3", tip);
+        Assert.Contains($"\nSays {TicketQuality.Wanted}, {TicketQuality.Where}.", tip);
+        Assert.Contains($"\nDoesn't say {TicketQuality.Done}:", tip);
+    }
+
+    [Fact]
+    public void The_tip_of_a_full_score_has_no_missing_line()
+    {
+        var tip = new TicketScore(3, [TicketQuality.Wanted, TicketQuality.Where, TicketQuality.Done], []).Tip;
+        Assert.StartsWith("Ticket quality 3/3", tip);
+        Assert.DoesNotContain("Doesn't say", tip);
+    }
+
+    [Fact]
     public void A_bare_ticket_is_red_with_nothing_said()
     {
         foreach (var bare in new[] { "", "fix logo aliasing", "From a note on the wall (20261117-144501-143c).\n\n![](images/a.png)" })
