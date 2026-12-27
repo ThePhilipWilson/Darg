@@ -29,7 +29,8 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
 {
     readonly Func<string, string?> _agentName;
     readonly IFileWatcher? _watch;
-    readonly DispatcherTimer _debounce;
+    readonly IUiTimer _debounce;
+    readonly DesktopSeams _services;
     readonly HashSet<string> _closed = new(StringComparer.OrdinalIgnoreCase);
     readonly BackgroundRead<List<Artifact>> _read;
 
@@ -57,7 +58,8 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
         _agentName = agentName;
         Folder = ArtifactStore.Folder(projectId, services.InstanceFolder);
         _read = new(() => ArtifactStore.List(projectId, services.InstanceFolder, services.Files), Apply, e => Status = $"Couldn't read the artifacts: {e.Message}");
-        _debounce = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => { _debounce!.Stop(); _ = Refresh(); });
+        _services = services;
+        _debounce = services.Timers.Create(TimeSpan.FromMilliseconds(400), () => { _debounce!.Stop(); _ = Refresh(); });
         _ = Refresh();
         try
         {
@@ -82,7 +84,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
         foreach (var g in all.GroupBy(a => a.Agent))
         {
             var group = new ArtifactGroup(g.Key, _agentName(g.Key) ?? "an agent no longer listed", !_closed.Contains(g.Key), this);
-            foreach (var a in g) group.Children.Add(new ArtifactEntry(a));
+            foreach (var a in g) group.Children.Add(new ArtifactEntry(a, _services.Clock));
             Groups.Add(group);
         }
         OnPropertyChanged(nameof(Empty));
@@ -125,7 +127,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     void Reload()
     {
         if (Selected is null) return;
-        Page = new Uri(Url(Selected.Artifact) + $"?r={DateTime.Now.Ticks}");
+        Page = new Uri(Url(Selected.Artifact) + $"?r={_services.Clock.GetLocalNow().Ticks}");
     }
 
     [RelayCommand]
@@ -139,7 +141,7 @@ public partial class ArtifactsViewModel : ObservableObject, IDisposable
     void ShowFile()
     {
         if (Selected is null) return;
-        try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{Selected.Artifact.Path}\"")?.Dispose(); } catch (Exception swallowed) when (swallowed is System.InvalidOperationException or System.ComponentModel.Win32Exception or System.NotSupportedException or System.IO.IOException) { }
+        _services.Processes.Launch(new ProcessSpec("explorer.exe", RawArgs: $"/select,\"{Selected.Artifact.Path}\""));
     }
 }
 
@@ -153,11 +155,11 @@ public sealed partial class ArtifactGroup(string agent, string name, bool expand
     partial void OnIsExpandedChanged(bool value) => owner.Expanded(Agent, value);
 }
 
-public sealed class ArtifactEntry(Artifact artifact)
+public sealed class ArtifactEntry(Artifact artifact, TimeProvider clock)
 {
     public Artifact Artifact { get; } = artifact;
     public string Title => Artifact.Title;
-    public string When => Artifact.Modified.Date == DateTime.Today ? Artifact.Modified.ToString("HH:mm", CultureInfo.InvariantCulture) : Artifact.Modified.ToString("d MMM", CultureInfo.CurrentCulture);
+    public string When => Artifact.Modified.Date == clock.GetLocalNow().Date ? Artifact.Modified.ToString("HH:mm", CultureInfo.InvariantCulture) : Artifact.Modified.ToString("d MMM", CultureInfo.CurrentCulture);
     public IEnumerable<ArtifactEntry> Children => [];
     public bool IsExpanded { get; set; }
 }

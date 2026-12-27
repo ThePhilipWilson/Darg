@@ -92,7 +92,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         if (IsDraw) Detail = ClaudeDraw.Start(processes, services.Environment, services.Files) ? "starting…" : "couldn't start it (is node on PATH?)";
         else if (Tool.Start is null) return;
         else Detail = Tools.Launch(processes, Tool.Start) ? "starting…" : "couldn't start it";
-        for (var i = 0; i < 20 && !Up; i++) { await Task.Delay(1500); await Check(); }
+        for (var i = 0; i < 20 && !Up; i++) { await Task.Delay(TimeSpan.FromMilliseconds(1500), services.Clock); await Check(); }
     }
 
     [RelayCommand]
@@ -120,9 +120,9 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         var (png, error) = await Tools.ForgeTxt2Img(Tool.Url, Prompt, Negative, Width, Height, Steps);
         Busy = false;
         if (png is null) { Error = error; return; }
-        var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", services.Clock.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, $"{DateTime.Now:HHmmss}.png");
+        var file = Path.Combine(dir, $"{services.Clock.GetLocalNow():HHmmss}.png");
         await File.WriteAllBytesAsync(file, png);
         SavedTo = file;
         using var ms = new MemoryStream(png);

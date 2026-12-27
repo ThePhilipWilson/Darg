@@ -628,7 +628,7 @@ public partial class MainViewModel
         var text = $"Question: {a.Need("question")}\n" + string.Join("\n", lines.Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => l.StartsWith('-') ? l : "- " + l));
         var decision = CardDecision.Parse(text);
         if (!decision.Valid || decision.Options.Count > 4) throw new ApiError("A decision needs a question and two to four options, each a line like: Label (recommended) → done: what it means.");
-        decision = decision with { Context = a.Get("context") ?? "", AskedBy = $"Fettle, {DateTime.Now:yyyy-MM-dd HH:mm}" };
+        decision = decision with { Context = a.Get("context") ?? "", AskedBy = $"Fettle, {Services.Clock.GetLocalNow():yyyy-MM-dd HH:mm}" };
         if (p.Board.Folder is null) throw new ApiError($"{p.Name}'s board isn't loaded.");
         try { decision.WriteTo(Files, Path.GetFullPath(Path.Combine(card.Board.Folder!, "items", card.Card.File))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ApiError($"Couldn't write the decision into {id}: {e.Message}"); }

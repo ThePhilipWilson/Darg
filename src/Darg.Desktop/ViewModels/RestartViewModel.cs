@@ -96,9 +96,7 @@ public partial class RestartViewModel : ObservableObject
         catch (IOException) { }
         if (install is null && Live is null && Source is not null)
         {
-            var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-            timer.Tick += async (_, _) => await CheckSource();
-            timer.Start();
+            services.Timers.Create(TimeSpan.FromMinutes(1), async () => await CheckSource()).Start();
         }
         _rebuild = rebuild ?? (install is null && Live is not null
             ? new RebuildSetup(() => InstalledCopy.Folder(services.Installed), InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder, services.Files).InstalledRebuildMinutes) : null);
@@ -109,9 +107,7 @@ public partial class RestartViewModel : ObservableObject
             LastRebuilt = looks.LastOrDefault(r => r.Outcome == InstalledRebuild.Outcome.Rebuilt);
             if (rebuild is null)
             {
-                var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-                timer.Tick += async (_, _) => await RebuildTick(services.Clock.GetLocalNow().DateTime);
-                timer.Start();
+                services.Timers.Create(TimeSpan.FromMinutes(1), async () => await RebuildTick(services.Clock.GetLocalNow().DateTime)).Start();
             }
         }
     }
@@ -153,7 +149,7 @@ public partial class RestartViewModel : ObservableObject
     }
 
     static string Every(int minutes) => minutes % 60 == 0 ? (minutes == 60 ? "hour" : $"{minutes / 60} hours") : $"{minutes} min";
-    static string When(DateTime at) => at.Date == DateTime.Today ? $"at {at:HH:mm}" : $"on {at:d MMM} at {at:HH:mm}";
+    string When(DateTime at) => at.Date == _services.Clock.GetLocalNow().Date ? $"at {at:HH:mm}" : $"on {at:d MMM} at {at:HH:mm}";
     static string Cut(string s, int max) => s.Length <= max ? s : s[..max] + "…";
 
     public async Task RebuildTick(DateTime now)
