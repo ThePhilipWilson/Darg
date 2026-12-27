@@ -1928,7 +1928,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         {
             try { ending.Wait(TimeSpan.FromSeconds(10)); } catch (AggregateException) { }
             var carried = SessionCarry.CarriedTokens(Services.Files, SessionCarry.Projects(Services.Environment), cwd, sessionId);
-            var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at)] : []).Result;
+            var branch = BranchLater(() => branchOf?.Invoke() is { } at ? [CardTravel.Bring(at, Services.Files)] : []).Result;
             Services.Ui.Post(() =>
             {
                 if (_bringingIn != held) return;
