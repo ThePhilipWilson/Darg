@@ -275,4 +275,5 @@ sealed class WindowLinks(ViewModels.MainViewModel vm) : Views.IMarkdownLinks
     public bool OpenDoc(string link) => vm.OpenDocLink(link);
     public string? FindFile(string path) => vm.FindLinkedFile(path);
     public bool IsCardPrefix(string prefix) => vm.IsCardPrefix(prefix);
+    public Darg.Core.Platform.IFileStore Files => vm.Files;
 }

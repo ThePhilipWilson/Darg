@@ -62,14 +62,14 @@ public partial class DocsViewModel : ObservableObject, IDisposable
     void Scan()
     {
         _all.Clear();
-        if (Directory.Exists(Folder))
-            _all.AddRange(Directory.EnumerateFiles(Folder, "*.md", SearchOption.AllDirectories)
+        if (_fileStore.DirectoryExists(Folder))
+            _all.AddRange(_fileStore.Files(Folder, "*.md", recursive: true)
                 .Select(f => Path.GetRelativePath(Folder, f).Replace('\\', '/'))
                 .Where(f => !f.Split('/').Any(part => part.StartsWith('.')))
                 .Order(StringComparer.OrdinalIgnoreCase));
         Filter();
         BuildTree();
-        Status = Directory.Exists(Folder) ? $"{_all.Count} docs in {Folder}" : $"No folder at {Folder}";
+        Status = _fileStore.DirectoryExists(Folder) ? $"{_all.Count} docs in {Folder}" : $"No folder at {Folder}";
     }
 
     void BuildTree()
@@ -152,7 +152,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
 
     void Load(string path)
     {
-        try { Text = File.ReadAllText(Path.Combine(Folder, path)); }
+        try { Text = _fileStore.ReadAllText(Path.Combine(Folder, path)); }
         catch (Exception e) { Text = $"Couldn't read {path}: {e.Message}"; }
     }
 
@@ -171,8 +171,8 @@ public partial class DocsViewModel : ObservableObject, IDisposable
         var path = Path.Combine(Folder, Selected.Path);
         try
         {
-            var crlf = File.Exists(path) && File.ReadAllText(path).Contains("\r\n");
-            File.WriteAllText(path, crlf ? EditText.Replace("\n", "\r\n") : EditText, new UTF8Encoding(false));
+            var crlf = _fileStore.Exists(path) && _fileStore.ReadAllText(path).Contains("\r\n");
+            _fileStore.WriteAllText(path, crlf ? EditText.Replace("\n", "\r\n") : EditText);
             Text = EditText;
             Editing = false;
             Status = $"Saved {Selected.Path} at {_clock.GetLocalNow():HH:mm}";
@@ -196,7 +196,7 @@ public partial class DocsViewModel : ObservableObject, IDisposable
             Reveal(hit);
             return true;
         }
-        if (!File.Exists(full)) { Status = $"No doc at {full}"; return false; }
+        if (!_fileStore.Exists(full)) { Status = $"No doc at {full}"; return false; }
         var path = full.Replace('\\', '/');
         if (!path.Equals(Selected?.Path, StringComparison.OrdinalIgnoreCase)) Selected = new DocEntry(path);
         _revealing = true; SelectedNode = null; _revealing = false;

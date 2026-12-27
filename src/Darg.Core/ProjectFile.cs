@@ -55,10 +55,11 @@ public sealed class ProjectFile
 
     public static string PathIn(string dargFolder) => Path.Combine(dargFolder, FileName);
 
-    public static ProjectFileRead Read(string path)
+    public static ProjectFileRead Read(string path, IFileStore? store = null)
     {
-        if (!File.Exists(path)) return new(null, null, false);
-        try { return FromText(File.ReadAllText(path), Path.GetFileName(path)); }
+        var files = store ?? Adapters.InstanceSeams.Files;
+        if (!files.Exists(path)) return new(null, null, false);
+        try { return FromText(files.ReadAllText(path), Path.GetFileName(path)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return new(null, $"{Path.GetFileName(path)} can't be read: {e.Message}", true);
@@ -82,12 +83,13 @@ public sealed class ProjectFile
     public static bool TakeWritten(string path, string? text) =>
         Written.TryRemove(Key(path), out var mine) && text is not null && mine == text;
 
-    public ProjectFileWrite Write(string path)
+    public ProjectFileWrite Write(string path, IFileStore? store = null)
     {
+        var files = store ?? Adapters.InstanceSeams.Files;
         JsonObject? disk = null;
-        if (File.Exists(path))
+        if (files.Exists(path))
         {
-            try { disk = Parse(File.ReadAllText(path)); }
+            try { disk = Parse(files.ReadAllText(path)); }
             catch (Exception e) when (e is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
             { return new(false, $"{Path.GetFileName(path)} can't be read, so it was left as it was: {e.Message}"); }
         }
@@ -96,16 +98,16 @@ public sealed class ProjectFile
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            files.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             var temp = path + "." + Environment.ProcessId + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             try
             {
                 var text = node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-                File.WriteAllText(temp, text, new UTF8Encoding(false));
+                files.WriteAllText(temp, text);
                 Written[Key(path)] = text;
-                File.Move(temp, path, overwrite: true);
+                files.Move(temp, path, overwrite: true);
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            finally { if (files.Exists(temp)) files.Delete(temp); }
             return new(true, null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

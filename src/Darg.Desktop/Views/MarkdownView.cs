@@ -146,16 +146,18 @@ public sealed class MarkdownView : StackPanel
         try
         {
             var path = Uri.UnescapeDataString(src.Split('?', '#')[0]);
-            var full = Path.IsPathRooted(path) && File.Exists(path) ? path
+            if (Links?.Files is not { } files) return null;
+            var full = Path.IsPathRooted(path) && files.Exists(path) ? path
                 : BaseFolder is { } b ? Path.GetFullPath(Path.Combine(b, path.TrimStart('/', '\\'))) : null;
-            return full is not null && File.Exists(full) ? full : null;
+            return full is not null && files.Exists(full) ? full : null;
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
     }
 
-    static Avalonia.Media.Imaging.Bitmap? Load(string file)
+    Avalonia.Media.Imaging.Bitmap? Load(string file)
     {
-        try { using var f = File.OpenRead(file); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 1400); }
+        if (Links?.Files is not { } files) return null;
+        try { using var f = new MemoryStream(files.ReadAllBytes(file)); return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(f, 1400); }
         catch (Exception) { return null; }
     }
 

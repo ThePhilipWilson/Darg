@@ -12,6 +12,7 @@ public sealed partial class DesignViewModel : ObservableObject
 {
     readonly ProjectConfig _config;
     readonly IFileStore _files;
+    internal IFileStore Files => _files;
     int _generation;
     bool _pending, _again;
     public Action? AfterRead { get; set; }
@@ -166,7 +167,7 @@ public sealed partial class DesignViewModel : ObservableObject
         Status = $"Drafting {Path.GetFileName(file)}: it opens here when the planner's turn ends.";
         AfterTurn(agent, () =>
         {
-            if (!File.Exists(file)) { Status = $"The planner's turn ended without writing {Path.GetFileName(file)}: ask it why in the chat."; return; }
+            if (!_files.Exists(file)) { Status = $"The planner's turn ended without writing {Path.GetFileName(file)}: ask it why in the chat."; return; }
             NotePlanner(agent);
             if (IsDrafting && _draft?.File == file) { _selectAfter = file; IsDrafting = false; }
             Status = $"{Path.GetFileName(file)} drafted: a draft to judge. Answer its questions, edit a part, or ask the planner beside it.";
@@ -210,7 +211,7 @@ public sealed partial class DesignViewModel : ObservableObject
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't check what the planner changed: {e.Message}"; }
             }
-            if (Page is null && IsDrafting && File.Exists(file)) { _selectAfter = file; IsDrafting = false; }
+            if (Page is null && IsDrafting && _files.Exists(file)) { _selectAfter = file; IsDrafting = false; }
             NotePlanner(agent);
             Reload();
         });
@@ -243,7 +244,7 @@ public sealed partial class DesignViewModel : ObservableObject
 
     void NotePlanner(AgentViewModel agent)
     {
-        if (agent.Plan is not { } file || agent.SessionId is not { Length: > 0 } session || !File.Exists(file)) return;
+        if (agent.Plan is not { } file || agent.SessionId is not { Length: > 0 } session || !_files.Exists(file)) return;
         try
         {
             if (!PlanStore.SetProperty(file, PlanStore.PlannerKey, session, _files)) return;
@@ -501,7 +502,7 @@ public sealed partial class DesignViewModel : ObservableObject
     internal bool IsDraftingPlan(string slug)
     {
         var path = Path.Combine(Folder, slug + ".md");
-        return !File.Exists(path) && PlannerFor?.Invoke(path) is { IsLiveOnCard: true };
+        return !_files.Exists(path) && PlannerFor?.Invoke(path) is { IsLiveOnCard: true };
     }
 
     public sealed record MadeFeatures(IReadOnlyList<(string Title, string File, string Agent)> Started, string Problem, bool NeedsConfirm, IReadOnlyList<string> OpenQuestions);
@@ -580,7 +581,7 @@ public sealed partial class DesignViewModel : ObservableObject
     void OpenFile()
     {
         var target = Page?.File ?? Folder;
-        if (Page is null && !Directory.Exists(Folder)) return;
+        if (Page is null && !_files.DirectoryExists(Folder)) return;
         if (!_shell.Open(target)) Status = $"Couldn't open {target}";
     }
 }
@@ -786,7 +787,7 @@ public sealed partial class PlanPage : ObservableObject
         Unticked = owner.UntickedFor(plan.File, features: false, plan.Unticked);
         UntickedFeatures = owner.UntickedFor(plan.File, features: true, plan.UntickedFeatures);
         string raw;
-        try { raw = System.IO.File.ReadAllText(plan.File); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { raw = ""; }
+        try { raw = owner.Files.ReadAllText(plan.File); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { raw = ""; }
         Goals = new PlanTextPart(owner, "Goals", PlanText.Section(raw, "Goals"), "What is different when it's done, a few lines.");
         var notDoing = new[] { "Not doing", "Non-goals", "Out of scope" }.FirstOrDefault(h => PlanText.Has(raw, h)) ?? "Not doing";
         NotDoing = new PlanTextPart(owner, notDoing, PlanText.Section(raw, notDoing), "What is out, so a card agent doesn't drift into it.") { Label = "Not doing" };

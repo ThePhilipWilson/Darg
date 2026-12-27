@@ -366,7 +366,7 @@ public partial class MainViewModel
         }
         if (a.Get("artifact") is { } file)
         {
-            if (!File.Exists(file) || ArtifactStore.Owner(file, Services.InstanceFolder, Services.Files) is null) throw new ApiError($"\"{file}\" isn't an artifact.");
+            if (!Files.Exists(file) || ArtifactStore.Owner(file, Services.InstanceFolder, Services.Files) is null) throw new ApiError($"\"{file}\" isn't an artifact.");
             OpenArtifact(file);
             done.Add($"artifact {Path.GetFileName(file)} open");
         }
@@ -428,7 +428,7 @@ public partial class MainViewModel
         var p = FindProject(a);
         if (p.Agents is null) throw new ApiError($"{p.Name} doesn't use agents.");
         var cwd = a.Get("cwd");
-        if (cwd is not null && !Directory.Exists(cwd)) throw new ApiError($"No folder {cwd}.");
+        if (cwd is not null && !Files.DirectoryExists(cwd)) throw new ApiError($"No folder {cwd}.");
         var agent = p.Agents.Start(a.Need("prompt"), cwd, name: a.Get("name"));
         return $"Started \"{agent.Name}\" (id {agent.Id}) in {p.Name}.";
     }

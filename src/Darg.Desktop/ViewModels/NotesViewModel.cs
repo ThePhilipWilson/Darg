@@ -13,12 +13,12 @@ public partial class NotesViewModel : ObservableObject, IDisposable
 {
     public IAgentLauncher? Launcher { get; set; }
 
-    public static Bitmap? LoadPicture(string folder, string image, int width)
+    public static Bitmap? LoadPicture(IFileStore files, string folder, string image, int width)
     {
         try
         {
-            if (Pictures.Resolve(folder, image) is not { } path || !File.Exists(path)) return null;
-            using var f = File.OpenRead(path);
+            if (Pictures.Resolve(folder, image) is not { } path || !files.Exists(path)) return null;
+            using var f = new MemoryStream(files.ReadAllBytes(path));
             return Bitmap.DecodeToWidth(f, width);
         }
         catch (Exception) { return null; }
@@ -134,7 +134,7 @@ public partial class NotesViewModel : ObservableObject, IDisposable
         _ = Reload();
         try
         {
-            Directory.CreateDirectory(folder);
+            fileStore.CreateDirectory(folder);
             var files = watch ?? DiskFileWatch.Instance;
             _watch = files.Watch(folder, "*.md");
             void Poke(FileChange e) { StallWatch.Shared.Count("Watch.Notes"); _ui.Post(() => { _debounce.Stop(); _debounce.Start(); }); }
@@ -145,7 +145,7 @@ public partial class NotesViewModel : ObservableObject, IDisposable
         catch (Exception e) { _notice = $"Can't watch {folder}: {e.Message}"; }
         try
         {
-            if (boards is not null && Directory.Exists(boards))
+            if (boards is not null && fileStore.DirectoryExists(boards))
             {
                 _watchBoards = (watch ?? DiskFileWatch.Instance).Watch(boards, "*.md", subfolders: true);
                 void Poke(FileChange e)
@@ -475,7 +475,7 @@ public sealed partial class NoteViewModel(Note note, NotesViewModel wall, string
     public Note Note { get; } = note;
     public string Id => Note.Id;
     public string Text => Note.Text;
-    public Bitmap? Picture { get; } = NotesViewModel.LoadPicture(wall.Folder, note.Image, 400);
+    public Bitmap? Picture { get; } = NotesViewModel.LoadPicture(wall.FileStore, wall.Folder, note.Image, 400);
     public bool HasPicture => Picture is not null;
     public IBrush Paper => HasPicture ? NotesViewModel.PolaroidCard : NotesViewModel.PaperFor(note.Colour);
     public IBrush Tape => NotesViewModel.TapeFor(note.Colour);
@@ -508,7 +508,7 @@ public partial class NoteEditor : ObservableObject
     [ObservableProperty] public partial string Column { get; set; }
     [ObservableProperty] public partial string Error { get; set; } = "";
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Picture), nameof(HasPicture))] public partial string Image { get; set; } = "";
-    public Bitmap? Picture => NotesViewModel.LoadPicture(_wall.Folder, Image, 600);
+    public Bitmap? Picture => NotesViewModel.LoadPicture(_wall.FileStore, _wall.Folder, Image, 600);
     public bool HasPicture => Picture is not null;
     public IBrush Brush => NotesViewModel.BrushFor(Colour);
 

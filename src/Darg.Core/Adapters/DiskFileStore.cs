@@ -131,6 +131,16 @@ public sealed class DiskFileStore : IFileStore
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    public bool IsLink(string folder)
+    {
+        try { return new DirectoryInfo(folder).LinkTarget is not null; } catch (Exception) { return true; }
+    }
+
+    public bool TryLink(string link, string target)
+    {
+        try { Directory.CreateSymbolicLink(link, target); return true; } catch (Exception) { return false; }
+    }
+
     public bool ForceDeleteTree(string folder)
     {
         try

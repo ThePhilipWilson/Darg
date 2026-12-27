@@ -64,7 +64,7 @@ public partial class CodeViewModel(ProjectConfig project, IFileStore fileStore, 
         var existing = Tabs.FirstOrDefault(t => t.Repo == repo && t.Path == path);
         if (existing is null)
         {
-            existing = new OpenFile(this, repo, path, clock ?? TimeProvider.System);
+            existing = new OpenFile(this, repo, path, clock ?? TimeProvider.System, fileStore);
             Tabs.Add(existing);
         }
         Current = existing;
@@ -208,7 +208,7 @@ public sealed partial class OpenFile : ObservableObject, IDisposable
         if (!Dirty || Edited is null) return null;
         try
         {
-            File.WriteAllText(FullPath, Edited, new System.Text.UTF8Encoding(false));
+            _files.WriteAllText(FullPath, Edited);
             Dirty = false;
             Saved = $"Saved {Path} at {_clock.GetLocalNow():HH:mm:ss}";
             return null;
@@ -218,17 +218,20 @@ public sealed partial class OpenFile : ObservableObject, IDisposable
 
     readonly TimeProvider _clock;
 
-    public OpenFile(CodeViewModel code, RepoTree repo, string path, TimeProvider clock)
+    readonly IFileStore _files;
+
+    public OpenFile(CodeViewModel code, RepoTree repo, string path, TimeProvider clock, IFileStore files)
     {
         _clock = clock;
+        _files = files;
         Repo = repo; Path = path;
         CloseCommand = new RelayCommand(() => code.Close(this));
         if (Images.Contains(Extension))
         {
-            try { using var f = File.OpenRead(FullPath); Image = new Bitmap(f); }
+            try { using var f = new System.IO.MemoryStream(_files.ReadAllBytes(FullPath)); Image = new Bitmap(f); }
             catch (Exception e) { Why = e.Message; }
             return;
         }
-        (Text, Why) = Core.Git.Repo.Read(FullPath);
+        (Text, Why) = Core.Git.Repo.Read(FullPath, store: _files);
     }
 }

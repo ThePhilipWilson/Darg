@@ -62,7 +62,7 @@ public partial class BoardViewModel
 
     static ProjectBoards Read(IFileStore fileStore, List<RowRead> rows, string? boards, Dictionary<string, (DateTime, long)> stamps)
     {
-        foreach (var name in BoardStore.List(fileStore, boards)) stamps[name] = StampOf(Path.Combine(boards!, name));
+        foreach (var name in BoardStore.List(fileStore, boards)) stamps[name] = StampOf(fileStore, Path.Combine(boards!, name));
         var loaded = new Dictionary<string, Board>();
         foreach (var r in rows)
         {

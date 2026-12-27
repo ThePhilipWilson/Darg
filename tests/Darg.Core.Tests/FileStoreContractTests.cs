@@ -41,6 +41,16 @@ public abstract class FileStoreContract : IDisposable
         Assert.Equal("abc", f.ReadAllText(P("t", "sub", "a.txt")));
     }
 
+    [Fact] public void A_plain_folder_is_no_link_and_a_link_is_refused_onto_a_path_that_is_there()
+    {
+        var f = Make();
+        f.WriteAllText(P("plain", "a.txt"), "1");
+        Assert.False(f.IsLink(P("plain")));
+        Assert.False(f.TryLink(P("plain"), P("elsewhere")));
+        Assert.False(f.IsLink(P("plain")));
+        if (f.TryLink(P("ln"), P("plain"))) Assert.True(f.IsLink(P("ln")));
+    }
+
     [Fact] public void A_rename_onto_a_folder_that_is_there_is_refused()
     {
         var f = Make();

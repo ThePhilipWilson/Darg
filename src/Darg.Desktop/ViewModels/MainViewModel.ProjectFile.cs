@@ -17,11 +17,11 @@ public partial class MainViewModel
     readonly Dictionary<string, SettingsWatch> _settingsWatch = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> _settingsHeld = new(StringComparer.OrdinalIgnoreCase);
 
-    sealed class SettingsWatch(string id, string path) : IDisposable
+    sealed class SettingsWatch(string id, string path, IFileStore files) : IDisposable
     {
         public string Id { get; } = id;
         public string Path { get; } = path;
-        public string? Seen { get; set; } = ReadText(path);
+        public string? Seen { get; set; } = ReadText(files, path);
         public IFileWatcher? Watcher { get; set; }
         public IUiTimer? Quiet { get; set; }
         public void Dispose()
@@ -49,10 +49,10 @@ public partial class MainViewModel
         foreach (var (id, path) in want)
         {
             if (_settingsWatch.ContainsKey(id)) continue;
-            var w = new SettingsWatch(id, path!);
+            var w = new SettingsWatch(id, path!, Files);
             _settingsWatch[id] = w;
             var folder = System.IO.Path.GetDirectoryName(path)!;
-            if (!Directory.Exists(folder)) continue;
+            if (!Files.DirectoryExists(folder)) continue;
             try
             {
                 var watcher = _files.Watch(folder);
@@ -78,17 +78,17 @@ public partial class MainViewModel
         w.Quiet ??= Services.Timers.Create(TimeSpan.FromMilliseconds(SettingsQuietMs), async () =>
         {
             w.Quiet!.Stop();
-            var text = await Task.Run(() => ReadText(w.Path));
+            var text = await Task.Run(() => ReadText(Files, w.Path));
             SettingsChanged(w, text);
         });
         w.Quiet.Stop();
         w.Quiet.Start();
     }
 
-    static string? ReadText(string path)
+    static string? ReadText(IFileStore files, string path)
     {
         for (var i = 0; ; i++)
-            try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+            try { return files.Exists(path) ? files.ReadAllText(path) : null; }
             catch (IOException) when (i < 5) { Thread.Sleep(50); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

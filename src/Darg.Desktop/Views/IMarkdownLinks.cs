@@ -8,4 +8,5 @@ public interface IMarkdownLinks
     bool OpenDoc(string link);
     string? FindFile(string path);
     bool IsCardPrefix(string prefix);
+    Darg.Core.Platform.IFileStore Files { get; }
 }

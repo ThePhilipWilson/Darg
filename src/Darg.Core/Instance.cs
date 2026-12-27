@@ -36,22 +36,23 @@ public sealed class InstanceConfig
     static readonly HashSet<string> Migrated = new(StringComparer.OrdinalIgnoreCase);
     static readonly Dictionary<string, string> Found = new(StringComparer.OrdinalIgnoreCase);
 
-    internal static string FolderIn(string appData, string name)
+    internal static string FolderIn(string appData, string name, IFileStore? store = null)
     {
+        var files = store ?? Adapters.InstanceSeams.Files;
         var key = Path.Combine(appData, name);
         lock (FolderGate)
             if (Found.TryGetValue(key, out var known)) return known;
         bool first;
         lock (FolderGate) first = Migrated.Add(appData);
-        if (first) MigrateFromWorkbench(appData);
+        if (first) MigrateFromWorkbench(appData, null, files);
         var folder = Path.Combine(appData, "Darg", name);
-        if (Directory.Exists(folder))
+        if (files.DirectoryExists(folder))
         {
             lock (FolderGate) Found[key] = folder;
             return folder;
         }
         var old = Path.Combine(appData, "Workbench", name);
-        return Directory.Exists(old) ? old : folder;
+        return files.DirectoryExists(old) ? old : folder;
     }
 
     static string? Env(IEnvironment env, string name)
@@ -61,64 +62,56 @@ public sealed class InstanceConfig
         return string.IsNullOrWhiteSpace(v) ? null : v;
     }
 
-    public static void MigrateFromWorkbench(string appData, IJunction? junction = null)
+    public static void MigrateFromWorkbench(string appData, IJunction? junction = null, IFileStore? store = null)
     {
         junction ??= Adapters.JunctionSeams.Real;
+        var files = store ?? Adapters.InstanceSeams.Files;
         var old = Path.Combine(appData, "Workbench");
         var now = Path.Combine(appData, "Darg");
-        if (!Directory.Exists(old) || IsLink(old)) return;
-        if (!Directory.Exists(now))
+        if (!files.DirectoryExists(old) || files.IsLink(old)) return;
+        if (!files.DirectoryExists(now))
         {
-            if (Move(old, now)) Link(old, now, junction);
+            if (files.TryRenameFolder(old, now)) Link(old, now, junction, files);
             return;
         }
-        string[] inside;
-        try { inside = Directory.GetDirectories(old); } catch (Exception) { return; }
+        IReadOnlyList<string> inside;
+        try { inside = files.Folders(old); } catch (Exception) { return; }
         foreach (var dir in inside)
         {
             var to = Path.Combine(now, Path.GetFileName(dir));
-            if (IsLink(dir) || Directory.Exists(to) || File.Exists(to)) continue;
-            if (Move(dir, to)) Link(dir, to, junction);
+            if (files.IsLink(dir) || files.DirectoryExists(to) || files.Exists(to)) continue;
+            if (files.TryRenameFolder(dir, to)) Link(dir, to, junction, files);
         }
     }
 
-    static bool IsLink(string dir)
+    static void Link(string link, string target, IJunction junction, IFileStore files)
     {
-        try { return new DirectoryInfo(dir).LinkTarget is not null; } catch (Exception) { return true; }
-    }
-
-    static bool Move(string from, string to)
-    {
-        try { Directory.Move(from, to); return true; } catch (Exception) { return false; }
-    }
-
-    static void Link(string link, string target, IJunction junction)
-    {
-        try { Directory.CreateSymbolicLink(link, target); }
-        catch (Exception) { junction.Make(link, target); }
+        if (!files.TryLink(link, target)) junction.Make(link, target);
     }
 
     public static string FilePath(string folder) => Path.Combine(folder, "instance.json");
 
-    public static InstanceConfig Load(string folder)
+    public static InstanceConfig Load(string folder, IFileStore? store = null)
     {
+        var files = store ?? Adapters.InstanceSeams.Files;
         var path = FilePath(folder);
-        if (!File.Exists(path))
+        if (!files.Exists(path))
         {
             var fresh = new InstanceConfig();
-            fresh.Save(folder);
+            fresh.Save(folder, files);
             return fresh;
         }
-        var config = JsonSerializer.Deserialize<InstanceConfig>(File.ReadAllText(path), Json) ?? new InstanceConfig();
+        var config = JsonSerializer.Deserialize<InstanceConfig>(files.ReadAllText(path), Json) ?? new InstanceConfig();
         var instance = Path.GetDirectoryName(Path.GetFullPath(path))!;
         foreach (var p in config.Projects) ProjectData.ReadSettings(p, instance);
         return config;
     }
 
-    public void Save(string folder)
+    public void Save(string folder, IFileStore? store = null)
     {
+        var files = store ?? Adapters.InstanceSeams.Files;
         var path = FilePath(folder);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        files.CreateDirectory(Path.GetDirectoryName(path)!);
         var instance = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
         var split = new List<string>();
@@ -129,24 +122,24 @@ public sealed class InstanceConfig
                     foreach (var key in ProjectData.SharedKeys) entry.Remove(key);
                     split.Add(Projects[i].Id);
                 }
-        if (split.Count > 0) KeepBackup(path, split);
-        File.WriteAllText(path, node.ToJsonString(Json));
+        if (split.Count > 0) KeepBackup(files, path, split);
+        files.WriteAllText(path, node.ToJsonString(Json));
     }
 
-    static void KeepBackup(string path, List<string> split)
+    static void KeepBackup(IFileStore files, string path, List<string> split)
     {
         var backup = path + ".bak";
         try
         {
-            if (File.Exists(backup) || !File.Exists(path)) return;
-            var disk = JsonNode.Parse(File.ReadAllText(path), null,
+            if (files.Exists(backup) || !files.Exists(path)) return;
+            var disk = JsonNode.Parse(files.ReadAllText(path), null,
                 new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             if (disk?["projects"] is not JsonArray old) return;
             var unsplit = old.OfType<JsonObject>().Any(e =>
                 e.FirstOrDefault(k => string.Equals(k.Key, "id", StringComparison.OrdinalIgnoreCase)).Value is JsonValue v
                 && v.TryGetValue<string>(out var id) && split.Contains(id, StringComparer.OrdinalIgnoreCase)
                 && e.Any(k => ProjectData.SharedKeys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)));
-            if (unsplit) File.Copy(path, backup);
+            if (unsplit) files.Copy(path, backup);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
     }
@@ -182,11 +175,13 @@ public sealed class ProjectConfig
 
     public List<string>? Plugins { get; set; }
 
-    public string WorkingFolder(string home) =>
-        Repos.FirstOrDefault(Directory.Exists) ?? (Boards is not null && Directory.Exists(Boards) ? Boards
-            : home);
+    public string WorkingFolder(string home, IFileStore? store = null)
+    {
+        var files = store ?? Adapters.InstanceSeams.Files;
+        return Repos.FirstOrDefault(files.DirectoryExists) ?? (Boards is not null && files.DirectoryExists(Boards) ? Boards : home);
+    }
 
-    public List<string> ExistingRepos() => Repos.Where(Directory.Exists).ToList();
+    public List<string> ExistingRepos(IFileStore? store = null) => Repos.Where((store ?? Adapters.InstanceSeams.Files).DirectoryExists).ToList();
 
     public static string RepoName(string repo) => Path.GetFileName(repo.TrimEnd('\\', '/'));
 

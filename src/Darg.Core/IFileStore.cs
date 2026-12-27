@@ -37,4 +37,6 @@ public interface IFileStore
     bool TryRenameFolder(string from, string to);
     bool ForceDeleteTree(string folder);
     long TreeBytes(string folder);
+    bool IsLink(string folder);
+    bool TryLink(string link, string target);
 }

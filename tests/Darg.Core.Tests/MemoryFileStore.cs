@@ -236,6 +236,18 @@ public sealed class MemoryFileStore : IFileStore
         return true;
     }
 
+    readonly HashSet<string> _links = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsLink(string folder) => _links.Contains(Key(folder));
+
+    public bool TryLink(string link, string target)
+    {
+        if (DirectoryExists(link) || _files.ContainsKey(Key(link))) return false;
+        _folders.Add(Key(link));
+        _links.Add(Key(link));
+        return true;
+    }
+
     public bool ForceDeleteTree(string folder)
     {
         if (DirectoryExists(folder)) DeleteTree(folder);

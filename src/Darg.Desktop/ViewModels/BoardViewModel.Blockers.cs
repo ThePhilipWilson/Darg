@@ -38,9 +38,9 @@ public partial class BoardViewModel
 
     bool HasBlockedCards => _board?.AllCards.Any(c => c.BlockedBy.Count > 0) == true;
 
-    static (DateTime, long) StampOf(string folder)
+    static (DateTime, long) StampOf(IFileStore files, string folder)
     {
-        try { var f = new FileInfo(Path.Combine(folder, "board.json")); return f.Exists ? (f.LastWriteTimeUtc, f.Length) : default; }
+        try { var file = Path.Combine(folder, "board.json"); if (!files.Exists(file)) return default; var s = files.Stamp(file); return (new DateTime(s.WriteTicks, DateTimeKind.Utc), s.Length); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return default; }
     }
 
@@ -48,7 +48,7 @@ public partial class BoardViewModel
     {
         if (_board is null || Folder is null) return;
         var root = Root;
-        root._blockBoards[_board.Name] = new BlockBoard(CardIndex.Cards(_board.Name, _board), StampOf(Folder), _board.Columns);
+        root._blockBoards[_board.Name] = new BlockBoard(CardIndex.Cards(_board.Name, _board), StampOf(FileStore, Folder), _board.Columns);
         root._blockIndex = null;
     }
 
