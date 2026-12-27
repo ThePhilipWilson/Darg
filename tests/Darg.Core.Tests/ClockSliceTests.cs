@@ -21,7 +21,7 @@ public sealed class ClockSliceTests : IDisposable
     public void A_picture_name_takes_the_given_clock()
     {
         Assert.StartsWith("20260304-070506-", AgentPictures.NewName(At(7)));
-        Assert.EndsWith(".png", AgentPictures.NewName());
+        Assert.EndsWith(".png", AgentPictures.NewName(TimeProvider.System));
     }
 
     [Fact]
