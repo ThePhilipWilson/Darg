@@ -47,6 +47,20 @@ public sealed class AgentWorktreesTests : IDisposable
     public void A_worktrees_name_says_its_card(string name, string? card) => Assert.Equal(card, AgentWorktrees.CardOf(name));
 
     [Fact]
+    public void A_leftovers_age_is_judged_by_the_given_clock()
+    {
+        var stray = Tree("stray");
+        Directory.CreateDirectory(stray);
+        File.WriteAllText(Path.Combine(stray, "x.txt"), "x");
+        var files = Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        Assert.Empty(AgentWorktrees.Leftovers(files, _repo, TimeSpan.FromMinutes(10), clock));
+        clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(Path.GetFullPath(stray), Assert.Single(AgentWorktrees.Leftovers(files, _repo, TimeSpan.FromMinutes(10), clock)), ignoreCase: true);
+        Assert.Empty(AgentWorktrees.Sweep(files, _repo, _ => false, idle: TimeSpan.Zero, leftoverAge: TimeSpan.FromMinutes(10), clock: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow)).LeftoversDeleted);
+        Assert.True(Directory.Exists(stray));
+    }
+    [Fact]
     public void A_merged_worktree_whose_card_is_done_with_goes_and_its_branch_stays()
     {
         var tree = Add("wor-0001");

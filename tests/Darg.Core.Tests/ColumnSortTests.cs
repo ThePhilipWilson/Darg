@@ -21,6 +21,25 @@ public sealed class ColumnSortTests
     List<Card> Todo() => BoardStore.Load(_files, _dir).Lists["c1"];
 
     [Fact]
+    public void A_move_stamped_a_moment_ago_by_the_given_clock_is_left_alone()
+    {
+        Make(1, "one", "2026-11-10", "2026-11-12 09:00:00");
+        var board = BoardStore.Load(_files, _dir);
+        var file = _files.Files(Path.Combine(_dir, "items"))[0];
+        string[] Moved(DateTime now)
+        {
+            var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(now, TimeSpan.Zero));
+            clock.SetLocalTimeZone(TimeZoneInfo.Utc);
+            var watch = new MovedWatch();
+            _files.WriteAllText(file, _files.ReadAllText(file).Replace("**Status:** Doing", "**Status:** To Do"));
+            watch.Read(_files, _dir, BoardStore.Load(_files, _dir), clock);
+            _files.WriteAllText(file, _files.ReadAllText(file).Replace("**Status:** To Do", "**Status:** Doing"));
+            return [.. watch.Read(_files, _dir, BoardStore.Load(_files, _dir), clock)];
+        }
+        Assert.Empty(Moved(new DateTime(2026, 11, 12, 9, 0, 5)));
+        Assert.Equal(["T-0001"], Moved(new DateTime(2026, 11, 12, 12, 0, 0)));
+    }
+    [Fact]
     public void Each_sort_orders_a_column_and_reverses()
     {
         Make(1, "banana", "2026-11-10", "2026-11-12 09:00:00");
