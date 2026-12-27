@@ -14,18 +14,19 @@ public sealed class WorkTimer
 
     readonly string _folder;
     readonly TimeSpan _break;
+    readonly IFileStore _files;
     readonly Dictionary<string, (DateTime Written, List<Turn> Turns)> _cache = new(StringComparer.OrdinalIgnoreCase);
 
-    public WorkTimer(string folder, TimeSpan breakAfter) { _folder = folder; _break = breakAfter; }
+    public WorkTimer(string folder, TimeSpan breakAfter, IFileStore files) { _folder = folder; _break = breakAfter; _files = files; }
 
-    public static WorkTimer? FromConfig(string home)
+    public static WorkTimer? FromConfig(string home, IFileStore files)
     {
         var folder = Path.Combine(home, ".claude", "stats", "timings");
         var breakAfter = DefaultBreak;
         try
         {
             var config = Path.Combine(home, ".claude", "timer-config.json");
-            if (File.Exists(config) && JsonNode.Parse(File.ReadAllText(config)) is JsonObject c)
+            if (files.Exists(config) && JsonNode.Parse(files.ReadAllText(config)) is JsonObject c)
             {
                 if (c["timings_dir"] is JsonValue d && d.TryGetValue<string>(out var dir) && dir.Length > 0)
                     folder = dir.StartsWith('~') ? home + dir[1..] : dir;
@@ -34,7 +35,7 @@ public sealed class WorkTimer
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
-        return Directory.Exists(folder) ? new WorkTimer(folder, breakAfter) : null;
+        return files.DirectoryExists(folder) ? new WorkTimer(folder, breakAfter, files) : null;
     }
 
     public static DateTimeOffset DayStart(DateTimeOffset now)
@@ -52,12 +53,12 @@ public sealed class WorkTimer
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var oldest = (from - OpenTurnCap).UtcDateTime;
         List<string> files;
-        try { files = [.. new DirectoryInfo(_folder).EnumerateFiles("*.jsonl").Where(i => i.LastWriteTimeUtc >= oldest).Select(i => i.FullName)]; }
+        try { files = [.. _files.Files(_folder, "*.jsonl").Where(i => _files.LastWriteTime(i).ToUniversalTime() >= oldest)]; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { files = []; }
         foreach (var f in files)
         {
             DateTime written;
-            try { written = File.GetLastWriteTimeUtc(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            try { written = _files.LastWriteTime(f).ToUniversalTime(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             if (written < oldest) continue;
             seen.Add(f);
             if (!_cache.TryGetValue(f, out var c) || c.Written != written)
@@ -68,9 +69,9 @@ public sealed class WorkTimer
         return Measure(turns, from, now, _break);
     }
 
-    static IEnumerable<string> ReadLines(string file)
+    IEnumerable<string> ReadLines(string file)
     {
-        try { return File.ReadAllLines(file); }
+        try { return _files.ReadAllLines(file); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 

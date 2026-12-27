@@ -87,7 +87,7 @@ public sealed class WorkTimerTests : IDisposable
         var file = Path.Combine(_dir, "2026-11-16_12-00-00_a.jsonl");
         File.WriteAllLines(file, [Ev("a", "prompt_submit", 0), Ev("a", "agent_stop", 10)]);
         File.WriteAllLines(Path.Combine(_dir, "2026-11-16_12-00-00_b.jsonl"), [Ev("b", "prompt_submit", 5), Ev("b", "agent_stop", 15)]);
-        var timer = new WorkTimer(_dir, Break);
+        var timer = new WorkTimer(_dir, Break, new DiskFileStore());
         var now = T0.AddHours(1);
         Assert.Equal(TimeSpan.FromMinutes(15), timer.Today(now).Active);
 
@@ -97,13 +97,28 @@ public sealed class WorkTimerTests : IDisposable
     }
 
     [Fact]
+    public void Today_and_the_config_are_read_through_the_file_store()
+    {
+        var files = new MemoryFileStore();
+        var home = @"X:\nowhere\home";
+        Assert.Null(WorkTimer.FromConfig(home, files));
+        files.WriteAllText(Path.Combine(home, ".claude", "timer-config.json"), """{"timings_dir":"~/t","break_threshold_minutes":10}""");
+        Assert.Null(WorkTimer.FromConfig(home, files));
+        var folder = Path.Combine(home, "t");
+        files.WriteAllText(Path.Combine(folder, "a.jsonl"), string.Join("\n", [Ev("a", "prompt_submit", 0), Ev("a", "agent_stop", 10)]));
+        var timer = WorkTimer.FromConfig(home, files)!;
+        Assert.NotNull(timer);
+        Assert.Equal(TimeSpan.FromMinutes(10), timer.Today(T0.AddHours(1)).Active);
+    }
+
+    [Fact]
     public void Config_sets_the_folder_and_break()
     {
         var home = Path.Combine(_dir, "home");
         Directory.CreateDirectory(Path.Combine(home, ".claude"));
-        Assert.Null(WorkTimer.FromConfig(home));
+        Assert.Null(WorkTimer.FromConfig(home, new DiskFileStore()));
         Directory.CreateDirectory(Path.Combine(home, "t"));
         File.WriteAllText(Path.Combine(home, ".claude", "timer-config.json"), """{"timings_dir":"~/t","break_threshold_minutes":10}""");
-        Assert.NotNull(WorkTimer.FromConfig(home));
+        Assert.NotNull(WorkTimer.FromConfig(home, new DiskFileStore()));
     }
 }

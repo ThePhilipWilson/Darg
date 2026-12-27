@@ -15,7 +15,7 @@ public partial class UsageViewModel : ObservableObject
 
     public UsageViewModel(DesktopSeams services, UsageMeter? meter = null, TimeProvider? clock = null, IUiTimers? timers = null, IUiThread? ui = null)
     {
-        _work = WorkTimer.FromConfig(services.Home);
+        _work = WorkTimer.FromConfig(services.Home, services.Files);
         var instance = services.InstanceFolder;
         _clock = clock ?? TimeProvider.System;
         _ui = ui ?? UiThreads.Real;

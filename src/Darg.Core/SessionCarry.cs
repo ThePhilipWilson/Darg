@@ -90,7 +90,7 @@ public static class SessionCarry
     }
 
     public static IReadOnlyList<ModelTokens> CarriedTokens(IFileStore files, string projects, string cwd, string sessionId) =>
-        TokenTally.CostState(Find(files, projects, cwd, sessionId));
+        TokenTally.CostState(Find(files, projects, cwd, sessionId), files);
 
     static string? Find(IFileStore files, string projects, string cwd, string sessionId)
     {

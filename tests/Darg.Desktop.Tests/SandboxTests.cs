@@ -27,7 +27,7 @@ public class SandboxTests
         using var app = DargApp.Make();
         await app.Start();
         Assert.StartsWith(Path.GetFullPath(Sandbox.Root), Path.GetFullPath(Sandbox.UserFolder), StringComparison.OrdinalIgnoreCase);
-        Assert.Null(WorkTimer.FromConfig(home: app.Env.UserProfileFolder));
+        Assert.Null(WorkTimer.FromConfig(home: app.Env.UserProfileFolder, files: app.Main.Files));
         await DargApp.Settle(500);
         Assert.Equal("", app.Main.Usage.Today);
     }
