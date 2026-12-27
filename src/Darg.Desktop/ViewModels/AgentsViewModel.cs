@@ -2022,7 +2022,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 var was = StoreFolder;
                 StoreFolder = now;
                 var (from, to) = (AgentStore.AgentFolder(was, Id), AgentStore.AgentFolder(now, Id));
-                AgentPictures.Move(from, to);
+                AgentPictures.Move(FileStore, from, to);
                 foreach (var tool in Items.OfType<ToolItem>()) tool.Rebase(from, to);
                 AgentStore.Delete(was, Id, Services.StoreProbe);
             }

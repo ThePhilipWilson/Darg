@@ -64,30 +64,30 @@ public static class AgentPictures
         return r;
     }
 
-    public static void Move(string fromAgentFolder, string toAgentFolder)
+    public static void Move(IFileStore files, string fromAgentFolder, string toAgentFolder)
     {
         var from = Folder(fromAgentFolder);
-        if (!Directory.Exists(from)) return;
+        if (!files.DirectoryExists(from)) return;
         var to = Folder(toAgentFolder);
         DargSync.Deleting(from);
         try
         {
-            Directory.CreateDirectory(to);
-            foreach (var file in Directory.GetFiles(from))
+            files.CreateDirectory(to);
+            foreach (var file in files.Files(from))
             {
                 var dest = Path.Combine(to, Path.GetFileName(file));
-                if (File.Exists(dest)) continue;
-                try { File.Move(file, dest); }
-                catch (IOException) { try { File.Copy(file, dest); } catch (IOException) { } }
+                if (files.Exists(dest)) continue;
+                try { files.Move(file, dest, false); }
+                catch (IOException) { try { files.Copy(file, dest); } catch (IOException) { } }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    public static (int Moved, int Deleted, long Bytes) MoveInstancePreviews(string instance, IEnumerable<string> stores, IEnumerable<string> unread)
+    public static (int Moved, int Deleted, long Bytes) MoveInstancePreviews(IFileStore files, string instance, IEnumerable<string> stores, IEnumerable<string> unread)
     {
         var old = Path.Combine(instance, FolderName);
-        if (!Directory.Exists(old)) return (0, 0, 0);
+        if (!files.DirectoryExists(old)) return (0, 0, 0);
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var store in stores.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -101,11 +101,11 @@ public static class AgentPictures
                 var target = Path.Combine(dest, Path.GetFileName(p));
                 try
                 {
-                    if (!File.Exists(target))
+                    if (!files.Exists(target))
                     {
-                        if (!File.Exists(p)) return p;
-                        Directory.CreateDirectory(dest);
-                        File.Copy(p, target);
+                        if (!files.Exists(p)) return p;
+                        files.CreateDirectory(dest);
+                        files.Copy(p, target);
                     }
                     moved.Add(Path.GetFullPath(p));
                     changed = true;
@@ -125,26 +125,35 @@ public static class AgentPictures
         var names = string.Join("\n", unread);
         int deleted = 0;
         long bytes = 0;
-        foreach (var file in Directory.GetFiles(old, "*", SearchOption.AllDirectories))
+        foreach (var file in files.Files(old, "*", true))
         {
             var full = Path.GetFullPath(file);
             if (keep.Contains(full) || names.Contains(Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) continue;
             try
             {
-                var size = new FileInfo(file).Length;
-                File.Delete(file);
+                var size = files.Stamp(file).Length;
+                files.Delete(file);
                 if (!moved.Contains(full)) { deleted++; bytes += size; }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         try
         {
-            foreach (var dir in Directory.GetDirectories(old, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
-                if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
-            if (!Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
+            foreach (var dir in Below(files, old).OrderByDescending(d => d.Length))
+                if (files.IsEmpty(dir)) files.DeleteFolder(dir);
+            if (files.IsEmpty(old)) files.DeleteFolder(old);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return (moved.Count, deleted, bytes);
+    }
+
+    static IEnumerable<string> Below(IFileStore files, string folder)
+    {
+        foreach (var dir in files.Folders(folder))
+        {
+            yield return dir;
+            foreach (var deeper in Below(files, dir)) yield return deeper;
+        }
     }
 
     static IEnumerable<string> Paths(ItemRecord i)

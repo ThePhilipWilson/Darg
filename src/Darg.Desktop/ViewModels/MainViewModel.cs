@@ -92,7 +92,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _shells = new(DetectShells);
         var settings = "";
         try { settings = ProjectData.MoveSettings(instanceFolder: Services.InstanceFolder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder, home: Services.Home, probe: Services.StoreProbe); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder, home: Services.Home, files: Services.Files, probe: Services.StoreProbe); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Moved = string.Join(" ", new[] { settings, Moved, settingsMoved }.Where(s => s.Length > 0));
         RunningAgents.Start(instanceFolder: Services.InstanceFolder, Services.Files);
         var config = InstanceConfig.Load(folder: Services.InstanceFolder);

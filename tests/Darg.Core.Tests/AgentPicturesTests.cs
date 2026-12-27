@@ -51,7 +51,7 @@ public sealed class AgentPicturesTests : IDisposable
         AgentStore.Save(AgentStore.ChatsFolder(null, instance, TestHome.Folder), new AgentRecord { Id = "c2", Cwd = instance, Items = [Tool(null, shared)] });
         File.WriteAllText(Path.Combine(instance, "agents", "p", "broken.json"), "{ not json " + Path.GetFileName(named));
 
-        var said = ProjectData.Migrate(instance, TestHome.Folder);
+        var said = ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         Assert.Contains("Moved 3 preview pictures into the agents' folders that show them.", said);
         Assert.Contains("Deleted 1 old preview picture no saved agent showed", said);
@@ -72,7 +72,7 @@ public sealed class AgentPicturesTests : IDisposable
         Assert.False(File.Exists(orphan), "a preview no saved agent shows is deleted");
         Assert.Equal([named], Directory.GetFiles(previews));
 
-        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder));
+        Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class AgentPicturesTests : IDisposable
         var r = new AgentRecord { Id = "c1", Cwd = instance, Items = [new ItemRecord { Kind = "tool", Images = [preview, outside], ImageCopies = [null, copy], Machine = new MachineMark("pc-1", "PC", "windows") }] };
         AgentStore.Save(from, r);
 
-        AgentStore.Move(from, to, r);
+        AgentStore.Move(Darg.Core.Platform.Adapters.DiskFileStore.Instance, from, to, r);
         AgentStore.FlushDeletes();
 
         Assert.False(Directory.Exists(AgentStore.AgentFolder(from, "c1")));

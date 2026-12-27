@@ -148,10 +148,10 @@ public static class AgentStore
 
     public static string PicturesFolder(string folder, string id) => AgentPictures.Folder(AgentFolder(folder, id));
 
-    public static void Move(string from, string to, AgentRecord r, bool now = false, IAgentStoreProbe? probe = null)
+    public static void Move(IFileStore files, string from, string to, AgentRecord r, bool now = false, IAgentStoreProbe? probe = null)
     {
         var (was, there) = (AgentFolder(from, r.Id), AgentFolder(to, r.Id));
-        AgentPictures.Move(was, there);
+        AgentPictures.Move(files, was, there);
         AgentPictures.Rebase(r, was, there);
         Save(to, r);
         if (now) DeleteNow(from, r.Id, probe); else Delete(from, r.Id, probe);

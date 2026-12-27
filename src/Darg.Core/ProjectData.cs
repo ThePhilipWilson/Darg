@@ -249,7 +249,7 @@ public static class ProjectData
         return Directory.Exists(dir) ? dir : null;
     }
 
-    public static string Migrate(string instanceFolder, string? home, IAgentStoreProbe? probe = null)
+    public static string Migrate(string instanceFolder, string? home, IFileStore files, IAgentStoreProbe? probe = null)
     {
         var instance = instanceFolder;
         InstanceConfig config;
@@ -276,8 +276,8 @@ public static class ProjectData
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         if (changed) config.Save(instance);
-        var (agents, chats) = MoveAgents(instance, home, config, probe);
-        var (pictures, gone, bytes) = MovePreviews(instance, home, config);
+        var (agents, chats) = MoveAgents(instance, home, config, files, probe);
+        var (pictures, gone, bytes) = MovePreviews(instance, home, config, files);
         var lines = new List<string>();
         if (moved.Count > 0) lines.Add($"Moved projects' working files into .darg in their repos: {string.Join(", ", moved)}.");
         if (agents + chats > 0) lines.Add($"Moved {Count(agents, "saved agent")} and {Count(chats, "Fettle chat")} into their projects' folders.");
@@ -338,7 +338,7 @@ public static class ProjectData
         return ids;
     }
 
-    static (int Agents, int Chats) MoveAgents(string instance, string? home, InstanceConfig config, IAgentStoreProbe? probe)
+    static (int Agents, int Chats) MoveAgents(string instance, string? home, InstanceConfig config, IFileStore fileStore, IAgentStoreProbe? probe)
     {
         var root = Path.Combine(instance, "agents");
         if (!Directory.Exists(root)) return (0, 0);
@@ -369,13 +369,13 @@ public static class ProjectData
             }
             if (!isChats) TryDelete(dir);
         }
-        chats += MoveBenchChats(instance, home, listed, probe);
+        chats += MoveBenchChats(instance, home, listed, fileStore, probe);
         TryDelete(Path.Combine(root, AgentStore.NoProject));
         TryDelete(root);
         return (agents, chats);
     }
 
-    static int MoveBenchChats(string instance, string? home, HashSet<string> listed, IAgentStoreProbe? probe)
+    static int MoveBenchChats(string instance, string? home, HashSet<string> listed, IFileStore fileStore, IAgentStoreProbe? probe)
     {
         var old = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
         if (!Directory.Exists(old)) return 0;
@@ -387,7 +387,7 @@ public static class ProjectData
             {
                 if (File.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None) is { } kept && kept.Updated >= r.Updated)
                     AgentStore.DeleteNow(old, r.Id, probe);
-                else AgentStore.Move(old, target, r, now: true, probe);
+                else AgentStore.Move(fileStore, old, target, r, now: true, probe);
                 n++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -395,7 +395,7 @@ public static class ProjectData
         return n;
     }
 
-    static (int Moved, int Deleted, long Bytes) MovePreviews(string instance, string? home, InstanceConfig config)
+    static (int Moved, int Deleted, long Bytes) MovePreviews(string instance, string? home, InstanceConfig config, IFileStore files)
     {
         if (!Directory.Exists(Path.Combine(instance, AgentPictures.FolderName))) return (0, 0, 0);
         var stores = config.Projects.SelectMany(p => new[] { AgentStore.Folder(p.Id, instance, home), AgentStore.ChatsFolder(p.Id, instance, home) })
@@ -410,7 +410,7 @@ public static class ProjectData
                     unread.Add(File.ReadAllText(file));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (0, 0, 0); }
-        try { return AgentPictures.MoveInstancePreviews(instance, stores, unread); }
+        try { return AgentPictures.MoveInstancePreviews(files, instance, stores, unread); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (0, 0, 0); }
     }
 
