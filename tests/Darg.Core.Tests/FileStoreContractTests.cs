@@ -21,6 +21,15 @@ public abstract class FileStoreContract : IDisposable
         Assert.True(f.ForceDeleteTree(P("none")));
     }
 
+    [Fact] public void A_file_and_a_folder_both_have_a_utc_write_time()
+    {
+        var f = Make();
+        f.WriteAllText(P("d", "a.txt"), "x");
+        var near = DateTime.UtcNow;
+        Assert.InRange(f.LastWriteUtc(P("d", "a.txt")), near.AddMinutes(-5), near.AddMinutes(5));
+        Assert.InRange(f.LastWriteUtc(P("d")), near.AddMinutes(-5), near.AddMinutes(5));
+    }
+
     [Fact] public void A_folder_renames_with_its_files_and_back()
     {
         var f = Make();

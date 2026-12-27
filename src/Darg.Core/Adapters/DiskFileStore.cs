@@ -109,6 +109,7 @@ public sealed class DiskFileStore : IFileStore
         using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read, 1, FileOptions.SequentialScan);
         stream.Write(bytes, 0, bytes.Length);
     }
+    public DateTime LastWriteUtc(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : Directory.GetLastWriteTimeUtc(path);
     public DateTime FolderWriteUtc(string folder) => Directory.Exists(folder) ? Directory.GetLastWriteTimeUtc(folder) : DateTime.MinValue;
 
     public DateTime LatestWriteUtc(string folder)

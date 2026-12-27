@@ -195,6 +195,9 @@ public sealed class MemoryFileStore : IFileStore
     public (long Length, long WriteTicks) Stamp(string file) =>
         _files.TryGetValue(Key(file), out var t) ? (t.Length, _written[Key(file)]) : throw new FileNotFoundException(file);
 
+    public DateTime LastWriteUtc(string path) =>
+        _modified.TryGetValue(Key(path), out var t) ? t.ToUniversalTime() : FolderWriteUtc(path);
+
     public DateTime FolderWriteUtc(string folder) =>
         DirectoryExists(folder) ? _created.GetValueOrDefault(Key(folder), DateTime.UtcNow) : DateTime.MinValue;
 

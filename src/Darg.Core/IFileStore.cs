@@ -31,6 +31,7 @@ public interface IFileStore
     (long Length, long WriteTicks) Stamp(string file);
     bool TryCreateNew(string file, string text);
     string ReadAllTextShared(string file);
+    DateTime LastWriteUtc(string path);
     DateTime FolderWriteUtc(string folder);
     DateTime LatestWriteUtc(string folder);
     bool TryRenameFolder(string from, string to);
