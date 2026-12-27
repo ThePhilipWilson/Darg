@@ -34,18 +34,24 @@ public sealed class ClockCoreReadsTests : IDisposable
         Assert.Equal(At(8).GetUtcNow().UtcDateTime, sources.Now);
     }
 
-    [Fact]
-    public void A_stores_cache_trusts_a_record_by_the_given_clock()
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(60, 1)]
+    public void A_stores_cache_trusts_a_record_only_once_the_given_clock_says_it_has_settled(int minutesAfterWrite, int reads)
     {
         var store = Path.Combine(_dir, "agents");
         AgentStore.Save(store, new AgentRecord { Id = "a", Name = "first" });
-        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var cache = new StoreCache(clock: clock);
-        Assert.Equal("first", Assert.Single(AgentStore.List(store, cache: cache)).Name);
-        clock.Advance(TimeSpan.FromHours(1));
-        Assert.Equal("first", Assert.Single(AgentStore.List(store, cache: cache)).Name);
+        AgentStore.Flush(TimeSpan.FromSeconds(30));
+        var file = AgentStore.PathOf(store, "a");
+        File.WriteAllText(file, File.ReadAllText(file));
+        var seen = 0;
+        var probe = new FakeAgentStoreProbe { OnRead = _ => Interlocked.Increment(ref seen) };
+        var clock = new FakeTimeProvider(File.GetLastWriteTimeUtc(file) + TimeSpan.FromMinutes(minutesAfterWrite));
+        var cache = new StoreCache(probe, clock: clock);
+        AgentStore.List(store, probe: probe, cache: cache);
+        AgentStore.List(store, probe: probe, cache: cache);
+        Assert.Equal(reads, seen);
     }
-
     [Fact]
     public void A_session_notes_its_start_by_the_given_clock()
     {

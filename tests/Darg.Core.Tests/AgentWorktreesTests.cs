@@ -57,8 +57,8 @@ public sealed class AgentWorktreesTests : IDisposable
         Assert.Empty(AgentWorktrees.Leftovers(files, _repo, TimeSpan.FromMinutes(10), clock));
         clock.Advance(TimeSpan.FromHours(1));
         Assert.Equal(Path.GetFullPath(stray), Assert.Single(AgentWorktrees.Leftovers(files, _repo, TimeSpan.FromMinutes(10), clock)), ignoreCase: true);
-        Assert.Empty(AgentWorktrees.Sweep(files, _repo, _ => false, idle: TimeSpan.Zero, leftoverAge: TimeSpan.FromMinutes(10), clock: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow)).LeftoversDeleted);
-        Assert.True(Directory.Exists(stray));
+        Assert.Equal("stray", Assert.Single(AgentWorktrees.Sweep(files, _repo, _ => false, idle: TimeSpan.Zero, leftoverAge: TimeSpan.FromMinutes(10), clock: clock).LeftoversDeleted));
+        Assert.False(Directory.Exists(stray));
     }
     [Fact]
     public void A_merged_worktree_whose_card_is_done_with_goes_and_its_branch_stays()
