@@ -2,7 +2,7 @@ namespace Darg.Core.Tests;
 
 public class FileStoreCompositionTests
 {
-    static readonly string[] Allowed = ["DiskFileStore.cs", "DiskProjectData.cs", "SyncLockSeams.cs", "AutoSync.cs", "Program.cs", "App.axaml.cs"];
+    static readonly string[] Allowed = ["DiskFileStore.cs", "DiskProjectData.cs", "SyncLockSeams.cs", "ProjectDataSeams.cs", "AutoSync.cs", "Program.cs", "App.axaml.cs"];
 
     static readonly string[] StillToMove = [];
 
