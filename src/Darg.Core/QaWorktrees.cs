@@ -28,11 +28,11 @@ public static class QaWorktrees
         {
             var why = Unsafe(tree);
             if (why is not null) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder}: {why}."); continue; }
-            if (AgentWorktrees.Held(tree)) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder} for now: a program has a file open in it."); continue; }
+            if (AgentWorktrees.Held(files, tree)) { kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder} for now: a program has a file open in it."); continue; }
             var gone = CardTravel.Git(repo, AgentWorktrees.RemoveWait, "-c", "core.longpaths=true", "worktree", "remove", tree);
             if (gone.Code == 0 || !files.DirectoryExists(tree)) removed.Add(tree);
             else kept.Add($"QA worktree {Path.GetFileName(tree)} stays in {folder}: {FirstLine(gone.Output)}");
-            AgentWorktrees.ForgetGone(repo, tree);
+            AgentWorktrees.ForgetGone(files, repo, tree);
         }
         try { if (kept.Count == 0 && files.DirectoryExists(folder)) files.DeleteTree(folder); }
         catch (IOException) { } catch (UnauthorizedAccessException) { }

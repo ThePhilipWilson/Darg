@@ -9,13 +9,13 @@ public static class CardWorktree
         public static readonly Result Nothing = new(false, "");
     }
 
-    public static Result Remove(string repo, string branch, IGit git)
+    public static Result Remove(IFileStore files, string repo, string branch, IGit git)
     {
         var client = GitRunner.Default.With(git);
         if (!Repo.IsGit(repo)) return Result.Nothing;
         var rel = CardBranch.Worktree(branch);
         var tree = Path.GetFullPath(Path.Combine(repo, rel));
-        if (!Directory.Exists(tree)) { Prune(repo, tree); return Result.Nothing; }
+        if (!files.DirectoryExists(tree)) { Prune(files, repo, tree); return Result.Nothing; }
         if (!Repo.IsGit(tree)) return Result.Nothing;
         var list = Read(client, repo, "worktree", "list", "--porcelain");
         if (!list.Ok) return new(false, $"{rel} stays: couldn't list the repo's worktrees ({Why(list)}).");
@@ -42,23 +42,17 @@ public static class CardWorktree
         if (n > 0)
             return new(false, $"{rel} stays: {n} {(n == 1 ? "commit is" : "commits are")} on no other branch or remote.");
 
-        if (AgentWorktrees.Held(tree)) return new(false, $"{rel} stays for now: a program has a file open in it. Darg removes it once nothing holds it.");
+        if (AgentWorktrees.Held(files, tree)) return new(false, $"{rel} stays for now: a program has a file open in it. Darg removes it once nothing holds it.");
         var gone = CardTravel.Git(client, repo, TimeSpan.FromSeconds(30), "-c", "core.longpaths=true", "worktree", "remove", "--force", rel);
-        if (Directory.Exists(tree))
-        {
-            try { DeleteTree(tree); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                return new(false, $"{rel} stays: couldn't delete it ({e.Message}).");
-            }
-        }
-        Prune(repo, tree);
-        return Directory.Exists(tree)
+        if (files.DirectoryExists(tree) && !files.ForceDeleteTree(tree))
+            return new(false, $"{rel} stays: couldn't delete it ({CardTravel.FirstLine(gone.Output)}).");
+        Prune(files, repo, tree);
+        return files.DirectoryExists(tree)
             ? new(false, $"{rel} stays: couldn't delete it ({CardTravel.FirstLine(gone.Output)}).")
             : new(true, $"Removed the worktree {rel}; branch {branch} stays.");
     }
 
-    static void Prune(string repo, string tree) => AgentWorktrees.ForgetGone(repo, tree);
+    static void Prune(IFileStore files, string repo, string tree) => AgentWorktrees.ForgetGone(files, repo, tree);
 
     internal static readonly TimeSpan ReadWait = TimeSpan.FromSeconds(30);
 
@@ -74,14 +68,4 @@ public static class CardWorktree
     static bool SamePath(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, '/'), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, '/'),
             RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-
-    static void DeleteTree(string dir)
-    {
-        var prefix = new string(Path.DirectorySeparatorChar, 2) + "?" + Path.DirectorySeparatorChar;
-        var path = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !dir.StartsWith(prefix, StringComparison.Ordinal)
-            ? prefix + dir.TrimEnd(Path.DirectorySeparatorChar) : dir;
-        foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-            try { File.SetAttributes(f, FileAttributes.Normal); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        Directory.Delete(path, recursive: true);
-    }
 }

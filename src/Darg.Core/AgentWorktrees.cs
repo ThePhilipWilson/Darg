@@ -50,7 +50,7 @@ public static partial class AgentWorktrees
 
     public static string FolderOf(string repo) => Path.Combine(repo, ".claude", "worktrees");
 
-    public static List<AgentWorktree> Registered(string repo, bool includeMissing = false)
+    public static List<AgentWorktree> Registered(IFileStore files, string repo, bool includeMissing = false)
     {
         var list = new List<AgentWorktree>();
         if (!Repo.IsGit(repo)) return list;
@@ -59,7 +59,7 @@ public static partial class AgentWorktrees
         var locked = false;
         void Flush()
         {
-            if (path is not null && Norm(path).StartsWith(root, Cmp) && Norm(path).Length > root.Length && (includeMissing || Directory.Exists(path)))
+            if (path is not null && Norm(path).StartsWith(root, Cmp) && Norm(path).Length > root.Length && (includeMissing || files.DirectoryExists(path)))
                 list.Add(new(Norm(path), Path.GetFileName(Norm(path)), branch, locked));
             (path, branch, locked) = (null, null, false);
         }
@@ -74,20 +74,20 @@ public static partial class AgentWorktrees
         return list;
     }
 
-    public static List<string> Leftovers(string repo, TimeSpan? age = null)
+    public static List<string> Leftovers(IFileStore files, string repo, TimeSpan? age = null, TimeProvider? clock = null)
     {
         var folder = FolderOf(repo);
-        if (!Directory.Exists(folder)) return [];
-        var known = Registered(repo, includeMissing: true).Select(w => w.Path).ToList();
-        var before = DateTime.UtcNow - (age ?? LeftoverAge);
+        if (!files.DirectoryExists(folder)) return [];
+        var known = Registered(files, repo, includeMissing: true).Select(w => w.Path).ToList();
+        var before = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime - (age ?? LeftoverAge);
         var list = new List<string>();
-        foreach (var dir in SafeDirs(folder))
+        foreach (var dir in SafeDirs(files, folder))
         {
             var path = Norm(dir);
             var inside = path + Path.DirectorySeparatorChar;
             if (known.Any(k => k.Equals(path, Cmp) || k.StartsWith(inside, Cmp)) || Path.GetFileName(path).Equals(LiveName, Cmp)) continue;
-            if (File.Exists(Path.Combine(path, ".git")) || Directory.Exists(Path.Combine(path, ".git"))) continue;
-            if (LastChange(path) > before) continue;
+            if (files.Exists(Path.Combine(path, ".git")) || files.DirectoryExists(Path.Combine(path, ".git"))) continue;
+            if (files.LatestWriteUtc(path) > before) continue;
             list.Add(path);
         }
         return list;
@@ -105,109 +105,105 @@ public static partial class AgentWorktrees
         return n == 0 ? null : n == 1 ? "1 commit on no other branch or remote" : $"{n} commits on no other branch or remote";
     }
 
-    public static bool Held(string tree)
+    public static bool Held(IFileStore files, string tree)
     {
-        if (!Directory.Exists(tree)) return false;
+        if (!files.DirectoryExists(tree)) return false;
         var probe = tree.TrimEnd('/', '\\') + ".darg-check";
-        try { Directory.Move(tree, probe); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+        if (!files.TryRenameFolder(tree, probe)) return true;
         for (var i = 0; ; i++)
         {
-            try { Directory.Move(probe, tree); return false; }
-            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && i < 150) { Thread.Sleep(200); }
+            if (files.TryRenameFolder(probe, tree)) return false;
+            if (i >= 150) throw new IOException($"{probe} would not go back to {tree}");
+            Thread.Sleep(200);
         }
     }
 
-    public static KeptWorktree? Remove(string repo, AgentWorktree w, Func<string, bool>? busy = null)
+    public static KeptWorktree? Remove(IFileStore files, string repo, AgentWorktree w, Func<string, bool>? busy = null)
     {
         if (w.Locked) return new(w.Name, w.Card, "locked with git worktree lock");
         if (Busy(w, busy) is { } at) return at;
         if (WorkIn(w.Path, w.Branch) is { } work) return new(w.Name, w.Card, work) { HoldsWork = true };
-        if (Held(w.Path)) return new(w.Name, w.Card, "in use: a program has a file open in it or is working there") { InUse = true };
+        if (Held(files, w.Path)) return new(w.Name, w.Card, "in use: a program has a file open in it or is working there") { InUse = true };
         if (Busy(w, busy) is { } now) return now;
         var gone = CardTravel.Git(repo, RemoveWait, "-c", "core.longpaths=true", "worktree", "remove", w.Path);
-        if (!Directory.Exists(w.Path))
+        if (!files.DirectoryExists(w.Path))
         {
-            ForgetGone(repo, w.Path);
+            ForgetGone(files, repo, w.Path);
             return null;
         }
-        if (!File.Exists(Path.Combine(w.Path, ".git")))
-            return DeleteTree(w.Path) ? null : new(w.Name, w.Card, "partly removed: a program holds the rest; Darg tries again later") { InUse = true };
+        if (!files.Exists(Path.Combine(w.Path, ".git")))
+            return files.ForceDeleteTree(w.Path) ? null : new(w.Name, w.Card, "partly removed: a program holds the rest; Darg tries again later") { InUse = true };
         return new(w.Name, w.Card, gone.Code == 0 ? "git left it in place" : $"git wouldn't remove it: {CardTravel.FirstLine(gone.Output)}");
     }
 
     static KeptWorktree? Busy(AgentWorktree w, Func<string, bool>? busy) =>
         w.Card is { } card && busy?.Invoke(card) == true ? new(w.Name, card, $"an agent on {card} is still at it") : null;
 
-    public static WorktreeSweep ForCard(string repo, string card, Func<string, bool>? busy = null)
+    public static WorktreeSweep ForCard(IFileStore files, string repo, string card, Func<string, bool>? busy = null)
     {
         var removed = new List<string>();
         var kept = new List<KeptWorktree>();
-        if (!Directory.Exists(FolderOf(repo))) return WorktreeSweep.Nothing;
-        foreach (var w in Registered(repo).Where(w => string.Equals(w.Card, card, StringComparison.OrdinalIgnoreCase) && !w.Name.Equals(LiveName, Cmp)))
+        if (!files.DirectoryExists(FolderOf(repo))) return WorktreeSweep.Nothing;
+        foreach (var w in Registered(files, repo).Where(w => string.Equals(w.Card, card, StringComparison.OrdinalIgnoreCase) && !w.Name.Equals(LiveName, Cmp)))
         {
-            if (Remove(repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
+            if (Remove(files, repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
         }
         return new(removed, kept, [], []);
     }
 
-    public static WorktreeSweep Sweep(string repo, Func<string, bool> busy, TimeSpan? idle = null, TimeSpan? leftoverAge = null)
+    public static WorktreeSweep Sweep(IFileStore files, string repo, Func<string, bool> busy, TimeSpan? idle = null, TimeSpan? leftoverAge = null, TimeProvider? clock = null)
     {
-        if (!Repo.IsGit(repo) || !Directory.Exists(FolderOf(repo))) return WorktreeSweep.Nothing;
+        if (!Repo.IsGit(repo) || !files.DirectoryExists(FolderOf(repo))) return WorktreeSweep.Nothing;
         var deleted = new List<string>();
         var held = new List<string>();
-        foreach (var dir in Leftovers(repo, leftoverAge))
-            (DeleteTree(dir) ? deleted : held).Add(Path.GetFileName(dir));
+        foreach (var dir in Leftovers(files, repo, leftoverAge, clock))
+            (files.ForceDeleteTree(dir) ? deleted : held).Add(Path.GetFileName(dir));
         var removed = new List<string>();
         var kept = new List<KeptWorktree>();
-        var quiet = DateTime.UtcNow - (idle ?? Idle);
-        foreach (var w in Registered(repo))
+        var quiet = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime - (idle ?? Idle);
+        foreach (var w in Registered(files, repo))
         {
             if (w.Name.Equals(LiveName, Cmp)) continue;
             if (w.Card is not { } card) { kept.Add(new(w.Name, null, "no card in its name, so Darg leaves it to you")); continue; }
             if (busy(card)) { kept.Add(new(w.Name, card, $"an agent on {card} is still at it")); continue; }
-            if (LastGit(w.Path) > quiet)
+            if (LastGit(files, w.Path) > quiet)
             {
                 if (WorkIn(w.Path, w.Branch) is { } work) kept.Add(new(w.Name, card, work) { HoldsWork = true });
                 continue;
             }
-            if (Remove(repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
+            if (Remove(files, repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
         }
         return new(removed, kept, deleted, held);
     }
 
-    public static void ForgetGone(string repo, string tree)
+    public static void ForgetGone(IFileStore files, string repo, string tree)
     {
-        if (Directory.Exists(tree)) return;
+        if (files.DirectoryExists(tree)) return;
         var common = CardTravel.Git(repo, "rev-parse", "--git-common-dir").Output.Trim();
         if (common.Length == 0) return;
         var admin = Path.Combine(Path.IsPathRooted(common) ? common : Path.Combine(repo, common), "worktrees");
-        if (!Directory.Exists(admin)) return;
+        if (!files.DirectoryExists(admin)) return;
         var want = Norm(Path.Combine(tree, ".git"));
-        foreach (var entry in SafeDirs(admin))
+        foreach (var entry in SafeDirs(files, admin))
         {
             try
             {
                 var gitdir = Path.Combine(entry, "gitdir");
-                if (!File.Exists(gitdir) || !Norm(File.ReadAllText(gitdir).Trim()).Equals(want, Cmp)) continue;
-                DeleteTree(entry);
+                if (!files.Exists(gitdir) || !Norm(files.ReadAllText(gitdir).Trim()).Equals(want, Cmp)) continue;
+                files.ForceDeleteTree(entry);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 
-    public static WorktreeSize Measure(string repo)
+    public static WorktreeSize Measure(IFileStore files, string repo)
     {
         var folder = FolderOf(repo);
-        if (!Directory.Exists(folder)) return new(0, 0);
-        long bytes = 0;
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, ReturnSpecialDirectories = false,
-        };
-        try { foreach (var f in new DirectoryInfo(folder).EnumerateFiles("*", options)) bytes += f.Length; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return new(bytes, SafeDirs(folder).Count());
+        if (!files.DirectoryExists(folder)) return new(0, 0);
+        long bytes;
+        try { bytes = files.TreeBytes(folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { bytes = 0; }
+        return new(bytes, SafeDirs(files, folder).Count());
     }
 
     public static string? Warning(WorktreeSize size, double limitGb) =>
@@ -223,62 +219,27 @@ public static partial class AgentWorktrees
         _ => FormattableString.Invariant($"{b / 1024.0:0} KB"),
     };
 
-    public static bool DeleteTree(string dir)
+    static DateTime LastGit(IFileStore files, string tree)
     {
-        try
-        {
-            var info = new DirectoryInfo(dir);
-            if (!info.Exists) return true;
-            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint)) { info.Delete(); return true; }
-            foreach (var e in info.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }))
-            {
-                try
-                {
-                    if (e is DirectoryInfo d) { DeleteTree(d.FullName); continue; }
-                    if (e.Attributes.HasFlag(FileAttributes.ReadOnly)) e.Attributes &= ~FileAttributes.ReadOnly;
-                    e.Delete();
-                }
-                catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
-            }
-            info.Delete();
-            return true;
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return !Directory.Exists(dir); }
-    }
-
-    static DateTime LastGit(string tree)
-    {
-        var last = Directory.GetLastWriteTimeUtc(tree);
+        var last = files.FolderWriteUtc(tree);
         try
         {
             var dotGit = Path.Combine(tree, ".git");
-            if (!File.Exists(dotGit)) return last;
-            var line = File.ReadLines(dotGit).FirstOrDefault(l => l.StartsWith("gitdir:", StringComparison.Ordinal));
+            if (!files.Exists(dotGit)) return last;
+            var line = files.ReadAllLines(dotGit).FirstOrDefault(l => l.StartsWith("gitdir:", StringComparison.Ordinal));
             if (line is null) return last;
             var admin = line[7..].Trim();
             if (!Path.IsPathRooted(admin)) admin = Path.GetFullPath(Path.Combine(tree, admin));
             foreach (var f in new[] { "HEAD", "index", Path.Combine("logs", "HEAD"), "ORIG_HEAD" })
-                if (File.Exists(Path.Combine(admin, f)) && File.GetLastWriteTimeUtc(Path.Combine(admin, f)) is var t && t > last) last = t;
+                if (files.Exists(Path.Combine(admin, f)) && files.LastWriteTime(Path.Combine(admin, f)).ToUniversalTime() is var t && t > last) last = t;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return last;
     }
 
-    static DateTime LastChange(string dir)
+    static IEnumerable<string> SafeDirs(IFileStore files, string folder)
     {
-        var last = Directory.GetLastWriteTimeUtc(dir);
-        try
-        {
-            foreach (var e in new DirectoryInfo(dir).EnumerateFileSystemInfos())
-                if (e.LastWriteTimeUtc > last) last = e.LastWriteTimeUtc;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return last;
-    }
-
-    static IEnumerable<string> SafeDirs(string folder)
-    {
-        try { return Directory.GetDirectories(folder); }
+        try { return files.Folders(folder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 

@@ -11,6 +11,7 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
     readonly Func<IReadOnlySet<string>> _busy;
     readonly SemaphoreSlim _one = new(1, 1);
     IUiTimer? _timer;
+    readonly IFileStore _files;
     readonly TimeProvider _clock;
     readonly IUiThread _ui;
     readonly IUiTimers _timers;
@@ -24,8 +25,9 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
     public const int Tries = 3;
     public static readonly TimeSpan MeasureEvery = TimeSpan.FromMinutes(5);
 
-    public WorktreeTending(Func<IReadOnlyList<string>> repos, Func<IReadOnlySet<string>> busy, TimeProvider? clock = null, IUiTimers? timers = null, IUiThread? ui = null)
+    public WorktreeTending(IFileStore files, Func<IReadOnlyList<string>> repos, Func<IReadOnlySet<string>> busy, TimeProvider? clock = null, IUiTimers? timers = null, IUiThread? ui = null)
     {
+        _files = files;
         _clock = clock ?? TimeProvider.System;
         _timers = timers ?? UiTimers.Real;
         _ui = ui ?? UiThreads.Real;
@@ -86,7 +88,7 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
         var repos = _repos();
         return Run(() =>
         {
-            return repos.Select(r => AgentWorktrees.Sweep(r, LiveBusy, idle, leftoverAge)).ToList();
+            return repos.Select(r => AgentWorktrees.Sweep(_files, r, LiveBusy, idle, leftoverAge, _clock)).ToList();
         }, results =>
         {
             ListSync(Kept, results.SelectMany(r => r.Kept).ToList());
@@ -110,7 +112,7 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
             var held = false;
             await Run(() =>
             {
-                return repos.Select(r => AgentWorktrees.ForCard(r, card, LiveBusy)).ToList();
+                return repos.Select(r => AgentWorktrees.ForCard(_files, r, card, LiveBusy)).ToList();
             }, results =>
             {
                 var kept = results.SelectMany(r => r.Kept).ToList();
@@ -146,7 +148,7 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
                 WorktreeSize? size = null;
                 if (measure)
                 {
-                    var sizes = repos.Select(AgentWorktrees.Measure).ToList();
+                    var sizes = repos.Select(r => AgentWorktrees.Measure(_files, r)).ToList();
                     size = new(sizes.Sum(s => s.Bytes), sizes.Sum(s => s.Folders));
                 }
                 return (r, size);

@@ -39,7 +39,7 @@ public sealed class CardWorktreeTests : IDisposable
     {
         var tree = Make();
         Directory.CreateDirectory(Path.Combine(tree, "bin")); File.WriteAllText(Path.Combine(tree, "bin", "x.dll"), "build");
-        var r = CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git);
+        var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git);
         Assert.True(r.Removed, r.Why);
         Assert.False(Directory.Exists(tree));
         Assert.DoesNotContain("wor-0276", Git(_repo, "worktree", "list"));
@@ -51,7 +51,7 @@ public sealed class CardWorktreeTests : IDisposable
     {
         var tree = Make(commit: true);
         File.WriteAllText(Path.Combine(tree, "half.txt"), "not yet");
-        var r = CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git);
+        var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git);
         Assert.False(r.Removed);
         Assert.Contains("1 uncommitted change", r.Why);
         Assert.True(Directory.Exists(tree));
@@ -62,7 +62,7 @@ public sealed class CardWorktreeTests : IDisposable
     public void A_commit_nowhere_else_keeps_it_and_says_why()
     {
         var tree = Make(commit: true);
-        var r = CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git);
+        var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git);
         Assert.False(r.Removed);
         Assert.Contains("1 commit is on no other branch or remote", r.Why);
         Assert.True(Directory.Exists(tree));
@@ -73,7 +73,7 @@ public sealed class CardWorktreeTests : IDisposable
     {
         var tree = Make(commit: true);
         Git(tree, "push", "-q", "origin", "wor-0276");
-        Assert.True(CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git).Removed);
+        Assert.True(CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git).Removed);
         Assert.False(Directory.Exists(tree));
     }
 
@@ -82,7 +82,7 @@ public sealed class CardWorktreeTests : IDisposable
     {
         var tree = Make(commit: true);
         Git(_repo, "merge", "-q", "--ff-only", "wor-0276");
-        Assert.True(CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git).Removed);
+        Assert.True(CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git).Removed);
         Assert.False(Directory.Exists(tree));
     }
 
@@ -93,13 +93,13 @@ public sealed class CardWorktreeTests : IDisposable
         var tree = Make();
         using (File.Open(Path.Combine(tree, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
-            var r = CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git);
+            var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git);
             Assert.False(r.Removed);
             Assert.Contains("a program has a file open in it", r.Why);
             Assert.True(File.Exists(Path.Combine(tree, ".git")), "whole, .git and all");
             Assert.Contains(tree.Replace('\\', '/'), Git(_repo, "worktree", "list"), StringComparison.OrdinalIgnoreCase);
         }
-        Assert.True(CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git).Removed);
+        Assert.True(CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git).Removed);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class CardWorktreeTests : IDisposable
         var fake = new FaultyGit().Die("status", 9);
 
         CardWorktree.Result r;
-        r = CardWorktree.Remove(_repo, "wor-0276", fake);
+        r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", fake);
 
         Assert.False(r.Removed);
         Assert.Contains("couldn't read its changes", r.Why);
@@ -127,7 +127,7 @@ public sealed class CardWorktreeTests : IDisposable
 
         using (File.Open(Path.Combine(tree, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
-            var r = CardWorktree.Remove(_repo, "wor-0276", fake);
+            var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", fake);
             Assert.False(r.Removed);
             Assert.Contains("a program has a file open in it", r.Why);
         }
@@ -138,7 +138,7 @@ public sealed class CardWorktreeTests : IDisposable
     [Fact]
     public void No_worktree_is_nothing()
     {
-        var r = CardWorktree.Remove(_repo, "wor-0999", GitRunner.Default.Git);
+        var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0999", GitRunner.Default.Git);
         Assert.False(r.Removed);
         Assert.Equal("", r.Why);
     }
@@ -153,7 +153,7 @@ public sealed class CardWorktreeTests : IDisposable
         Directory.CreateDirectory(deep);
         File.WriteAllText(Path.Combine(deep, "f.txt"), "x");
         Assert.True(deep.Length > 400);
-        var r = CardWorktree.Remove(_repo, "wor-0276", GitRunner.Default.Git);
+        var r = CardWorktree.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "wor-0276", GitRunner.Default.Git);
         Assert.True(r.Removed, r.Why);
         Assert.False(Directory.Exists(tree));
         Assert.DoesNotContain("wor-0276", Git(_repo, "worktree", "list"));

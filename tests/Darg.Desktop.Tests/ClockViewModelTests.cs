@@ -12,7 +12,7 @@ public class ClockViewModelTests
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 14, 9, 5, 0, TimeSpan.Zero));
         var timers = new FakeUiTimers();
-        var tending = new WorktreeTending(() => [], () => new HashSet<string>(), clock, timers);
+        var tending = new WorktreeTending(Darg.Core.Platform.Adapters.DiskFileStore.Instance, () => [], () => new HashSet<string>(), clock, timers);
         tending.Start();
         var timer = Assert.Single(timers.Made);
         Assert.True(timer.IsEnabled);

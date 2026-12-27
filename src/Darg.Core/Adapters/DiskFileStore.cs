@@ -108,6 +108,62 @@ public sealed class DiskFileStore : IFileStore
         using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read, 1, FileOptions.SequentialScan);
         stream.Write(bytes, 0, bytes.Length);
     }
+    public DateTime FolderWriteUtc(string folder) => Directory.Exists(folder) ? Directory.GetLastWriteTimeUtc(folder) : DateTime.MinValue;
+
+    public DateTime LatestWriteUtc(string folder)
+    {
+        if (!Directory.Exists(folder)) return DateTime.MinValue;
+        var last = Directory.GetLastWriteTimeUtc(folder);
+        try
+        {
+            foreach (var e in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+                if (e.LastWriteTimeUtc > last) last = e.LastWriteTimeUtc;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return last;
+    }
+
+    public bool TryRenameFolder(string from, string to)
+    {
+        try { Directory.Move(from, to); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    public bool ForceDeleteTree(string folder)
+    {
+        try
+        {
+            var info = new DirectoryInfo(folder);
+            if (!info.Exists) return true;
+            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint)) { info.Delete(); return true; }
+            foreach (var e in info.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }))
+            {
+                try
+                {
+                    if (e is DirectoryInfo d) { ForceDeleteTree(d.FullName); continue; }
+                    if (e.Attributes.HasFlag(FileAttributes.ReadOnly)) e.Attributes &= ~FileAttributes.ReadOnly;
+                    e.Delete();
+                }
+                catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            }
+            info.Delete();
+            return true;
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return !Directory.Exists(folder); }
+    }
+
+    public long TreeBytes(string folder)
+    {
+        if (!Directory.Exists(folder)) return 0;
+        long bytes = 0;
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, ReturnSpecialDirectories = false,
+        };
+        foreach (var f in new DirectoryInfo(folder).EnumerateFiles("*", options)) bytes += f.Length;
+        return bytes;
+    }
+
     public DateTime CreatedUtc(string path) => Directory.Exists(path) ? Directory.GetCreationTimeUtc(path) : File.GetCreationTimeUtc(path);
 
     public (long Length, long WriteTicks) Stamp(string file)

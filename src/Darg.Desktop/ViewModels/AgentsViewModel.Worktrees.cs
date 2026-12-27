@@ -6,7 +6,7 @@ public partial class AgentsViewModel
 {
     WorktreeTending? _worktrees;
 
-    public WorktreeTending Worktrees => _worktrees ??= new WorktreeTending(
+    public WorktreeTending Worktrees => _worktrees ??= new WorktreeTending(Services.Files,
         () => project.Repos.Where(Services.Files.DirectoryExists).ToList(), BusyCards, Services.Clock, Services.Timers);
 
     IReadOnlySet<string> BusyCards() =>

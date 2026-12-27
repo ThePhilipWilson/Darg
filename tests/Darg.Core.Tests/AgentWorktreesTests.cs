@@ -33,7 +33,7 @@ public sealed class AgentWorktreesTests : IDisposable
     }
 
     static WorktreeSweep SweepNow(string repo, params string[] busy) =>
-        AgentWorktrees.Sweep(repo, c => busy.Contains(c, StringComparer.OrdinalIgnoreCase), idle: TimeSpan.Zero, leftoverAge: TimeSpan.Zero);
+        AgentWorktrees.Sweep(Darg.Core.Platform.Adapters.DiskFileStore.Instance, repo, c => busy.Contains(c, StringComparer.OrdinalIgnoreCase), idle: TimeSpan.Zero, leftoverAge: TimeSpan.Zero);
 
     [Theory]
     [InlineData("wor-0275", "WOR-0275")]
@@ -54,7 +54,7 @@ public sealed class AgentWorktreesTests : IDisposable
         Git(tree, "add", "."); Git(tree, "commit", "-q", "-m", "WOR-0001: work");
         Git(_repo, "merge", "-q", "--ff-only", "wor-0001");
 
-        var done = AgentWorktrees.ForCard(_repo, "WOR-0001");
+        var done = AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0001");
 
         Assert.Equal(["wor-0001"], done.Removed);
         Assert.Empty(done.Kept);
@@ -71,7 +71,7 @@ public sealed class AgentWorktreesTests : IDisposable
         Git(tree, "add", "."); Git(tree, "commit", "-q", "-m", "WOR-0002: work");
         Git(tree, "push", "-q", "origin", "wor-0002");
 
-        Assert.Equal(["wor-0002"], AgentWorktrees.ForCard(_repo, "WOR-0002").Removed);
+        Assert.Equal(["wor-0002"], AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0002").Removed);
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class AgentWorktreesTests : IDisposable
         File.WriteAllText(Path.Combine(tree, "a.txt"), "changed");
         File.WriteAllText(Path.Combine(tree, "new.txt"), "untracked");
 
-        var done = AgentWorktrees.ForCard(_repo, "WOR-0003");
+        var done = AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0003");
 
         Assert.Empty(done.Removed);
         var kept = Assert.Single(done.Kept);
@@ -97,7 +97,7 @@ public sealed class AgentWorktreesTests : IDisposable
         File.WriteAllText(Path.Combine(tree, "work.txt"), "work");
         Git(tree, "add", "."); Git(tree, "commit", "-q", "-m", "WOR-0004: work");
 
-        var kept = Assert.Single(AgentWorktrees.ForCard(_repo, "WOR-0004").Kept);
+        var kept = Assert.Single(AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0004").Kept);
         Assert.True(kept.HoldsWork);
         Assert.Equal("1 commit on no other branch or remote", kept.Why);
         Assert.True(Directory.Exists(tree));
@@ -138,7 +138,7 @@ public sealed class AgentWorktreesTests : IDisposable
     public void The_sweep_leaves_a_worktree_git_has_just_been_used_in()
     {
         var tree = Add("wor-0008");
-        var swept = AgentWorktrees.Sweep(_repo, _ => false, idle: TimeSpan.FromHours(1), leftoverAge: TimeSpan.Zero);
+        var swept = AgentWorktrees.Sweep(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, _ => false, idle: TimeSpan.FromHours(1), leftoverAge: TimeSpan.Zero);
         Assert.Empty(swept.Removed);
         Assert.True(Directory.Exists(tree));
     }
@@ -150,7 +150,7 @@ public sealed class AgentWorktreesTests : IDisposable
         Add("qa-wor0009", detached: true);
         var other = Add("wor-0010");
 
-        var done = AgentWorktrees.ForCard(_repo, "WOR-0009");
+        var done = AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0009");
 
         Assert.Equal(["qa-wor0009", "wor-0009"], done.Removed.Order());
         Assert.True(Directory.Exists(other));
@@ -164,7 +164,7 @@ public sealed class AgentWorktreesTests : IDisposable
         File.WriteAllText(Path.Combine(leftover, "src", "bin", "held.dll"), "x");
         File.SetAttributes(Path.Combine(leftover, "src", "bin", "held.dll"), FileAttributes.ReadOnly);
 
-        Assert.Empty(AgentWorktrees.Sweep(_repo, _ => false, idle: TimeSpan.Zero).LeftoversDeleted);
+        Assert.Empty(AgentWorktrees.Sweep(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, _ => false, idle: TimeSpan.Zero).LeftoversDeleted);
         Assert.True(Directory.Exists(leftover));
 
         var swept = SweepNow(_repo);
@@ -192,10 +192,10 @@ public sealed class AgentWorktreesTests : IDisposable
         var gone = Add("wor-0015");
         var elsewhere = Path.Combine(_dir, "elsewhere");
         Git(_repo, "worktree", "add", "-q", "--detach", elsewhere, "HEAD");
-        AgentWorktrees.DeleteTree(gone);
-        AgentWorktrees.DeleteTree(elsewhere);
+        Darg.Core.Platform.Adapters.DiskFileStore.Instance.ForceDeleteTree(gone);
+        Darg.Core.Platform.Adapters.DiskFileStore.Instance.ForceDeleteTree(elsewhere);
 
-        AgentWorktrees.ForgetGone(_repo, gone);
+        AgentWorktrees.ForgetGone(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, gone);
 
         var listed = Git(_repo, "worktree", "list", "--porcelain");
         Assert.DoesNotContain("wor-0015", listed);
@@ -234,14 +234,14 @@ public sealed class AgentWorktreesTests : IDisposable
         var held = File.Open(Path.Combine(tree, "bin", "app.dll"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         try
         {
-            var kept = Assert.Single(AgentWorktrees.ForCard(_repo, "WOR-0012").Kept);
+            var kept = Assert.Single(AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0012").Kept);
             Assert.True(kept.InUse);
             Assert.False(kept.HoldsWork);
             Assert.True(File.Exists(Path.Combine(tree, ".git")));
             Assert.True(File.Exists(Path.Combine(tree, "a.txt")));
         }
         finally { held.Dispose(); }
-        Assert.Equal(["wor-0012"], AgentWorktrees.ForCard(_repo, "WOR-0012").Removed);
+        Assert.Equal(["wor-0012"], AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo, "WOR-0012").Removed);
         Assert.False(Directory.Exists(tree));
     }
 
@@ -267,7 +267,7 @@ public sealed class AgentWorktreesTests : IDisposable
     public void The_folders_size_is_warned_about_past_the_limit()
     {
         Add("wor-0014");
-        var size = AgentWorktrees.Measure(_repo);
+        var size = AgentWorktrees.Measure(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo);
         Assert.Equal(1, size.Folders);
         Assert.True(size.Bytes >= 4096);
 
@@ -294,6 +294,6 @@ public sealed class AgentWorktreesTests : IDisposable
 
     public void Dispose()
     {
-        try { AgentWorktrees.DeleteTree(_dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { Darg.Core.Platform.Adapters.DiskFileStore.Instance.ForceDeleteTree(_dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

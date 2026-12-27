@@ -32,7 +32,7 @@ public class LiveQaWorktreeTests
         Assert.True(Directory.Exists(tree), "the sweep removed a live flow stage's QA worktree");
         Assert.Contains(app.Agents.Worktrees.Kept, k => k.Card == card.Id);
 
-        Assert.Empty(AgentWorktrees.ForCard(app.Repo, card.Id, c => string.Equals(c, card.Id, StringComparison.OrdinalIgnoreCase)).Removed);
+        Assert.Empty(AgentWorktrees.ForCard(Darg.Core.Platform.Adapters.DiskFileStore.Instance, app.Repo, card.Id, c => string.Equals(c, card.Id, StringComparison.OrdinalIgnoreCase)).Removed);
         Assert.True(Directory.Exists(tree), "the card's clean-up removed a live flow stage's QA worktree");
         turns.Release();
     }
@@ -45,7 +45,7 @@ public class LiveQaWorktreeTests
         await app.Start();
         var tree = MakeQaTree(app, card.Id);
         var asked = 0;
-        var swept = AgentWorktrees.Sweep(app.Repo, _ => asked++ > 0, TimeSpan.Zero);
+        var swept = AgentWorktrees.Sweep(Darg.Core.Platform.Adapters.DiskFileStore.Instance, app.Repo, _ => asked++ > 0, TimeSpan.Zero);
         Assert.True(Directory.Exists(tree), "a worktree whose card was taken up meanwhile was removed");
         Assert.Empty(swept.Removed);
     }
@@ -64,9 +64,9 @@ public class LiveQaWorktreeTests
         {
             await Task.Delay(1500);
             Assert.False(waiting.HasExited, "the waiting process ended on its own");
-            Assert.True(AgentWorktrees.Held(tree), "a folder a program is working in did not read as held");
-            var w = AgentWorktrees.Registered(app.Repo).Single(x => x.Path.StartsWith(Path.GetFullPath(tree), StringComparison.OrdinalIgnoreCase));
-            var kept = AgentWorktrees.Remove(app.Repo, w);
+            Assert.True(AgentWorktrees.Held(Darg.Core.Platform.Adapters.DiskFileStore.Instance, tree), "a folder a program is working in did not read as held");
+            var w = AgentWorktrees.Registered(Darg.Core.Platform.Adapters.DiskFileStore.Instance, app.Repo).Single(x => x.Path.StartsWith(Path.GetFullPath(tree), StringComparison.OrdinalIgnoreCase));
+            var kept = AgentWorktrees.Remove(Darg.Core.Platform.Adapters.DiskFileStore.Instance, app.Repo, w);
             Assert.NotNull(kept);
             Assert.True(kept!.InUse);
             Assert.True(Directory.Exists(tree));

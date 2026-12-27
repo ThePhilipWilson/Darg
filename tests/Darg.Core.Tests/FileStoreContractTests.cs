@@ -11,6 +11,54 @@ public abstract class FileStoreContract : IDisposable
 
     public virtual void Dispose() { }
 
+    [Fact] public void A_missing_folder_has_no_time_size_or_rename()
+    {
+        var f = Make();
+        Assert.Equal(DateTime.MinValue, f.FolderWriteUtc(P("none")));
+        Assert.Equal(DateTime.MinValue, f.LatestWriteUtc(P("none")));
+        Assert.Equal(0, f.TreeBytes(P("none")));
+        Assert.False(f.TryRenameFolder(P("none"), P("other")));
+        Assert.True(f.ForceDeleteTree(P("none")));
+    }
+
+    [Fact] public void A_folder_renames_with_its_files_and_back()
+    {
+        var f = Make();
+        f.WriteAllText(P("t", "sub", "a.txt"), "abc");
+        Assert.True(f.TryRenameFolder(P("t"), P("t2")));
+        Assert.False(f.DirectoryExists(P("t")));
+        Assert.Equal("abc", f.ReadAllText(P("t2", "sub", "a.txt")));
+        Assert.True(f.TryRenameFolder(P("t2"), P("t")));
+        Assert.Equal("abc", f.ReadAllText(P("t", "sub", "a.txt")));
+    }
+
+    [Fact] public void A_rename_onto_a_folder_that_is_there_is_refused()
+    {
+        var f = Make();
+        f.WriteAllText(P("one", "a.txt"), "1");
+        f.WriteAllText(P("two", "b.txt"), "2");
+        Assert.False(f.TryRenameFolder(P("one"), P("two")));
+        Assert.True(f.Exists(P("one", "a.txt")));
+    }
+
+    [Fact] public void The_size_of_a_tree_adds_its_files_and_the_latest_write_is_not_before_the_folders()
+    {
+        var f = Make();
+        f.WriteAllText(P("s", "a.txt"), "abcd");
+        f.WriteAllText(P("s", "deep", "b.txt"), "ef");
+        Assert.Equal(6, f.TreeBytes(P("s")));
+        Assert.True(f.LatestWriteUtc(P("s")) >= f.FolderWriteUtc(P("s")));
+        Assert.True(f.FolderWriteUtc(P("s")) > DateTime.UtcNow.AddHours(-1));
+    }
+
+    [Fact] public void A_forced_delete_takes_the_whole_tree_and_says_so()
+    {
+        var f = Make();
+        f.WriteAllText(P("g", "sub", "a.txt"), "x");
+        Assert.True(f.ForceDeleteTree(P("g")));
+        Assert.False(f.DirectoryExists(P("g")));
+    }
+
     [Fact] public void A_missing_file_and_folder_are_not_there()
     {
         var f = Make();

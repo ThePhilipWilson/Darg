@@ -30,4 +30,9 @@ public interface IFileStore
     (long Length, long WriteTicks) Stamp(string file);
     bool TryCreateNew(string file, string text);
     string ReadAllTextShared(string file);
+    DateTime FolderWriteUtc(string folder);
+    DateTime LatestWriteUtc(string folder);
+    bool TryRenameFolder(string from, string to);
+    bool ForceDeleteTree(string folder);
+    long TreeBytes(string folder);
 }

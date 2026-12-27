@@ -171,6 +171,56 @@ public sealed class MemoryFileStore : IFileStore
     public (long Length, long WriteTicks) Stamp(string file) =>
         _files.TryGetValue(Key(file), out var t) ? (t.Length, _written[Key(file)]) : throw new FileNotFoundException(file);
 
+    public DateTime FolderWriteUtc(string folder) =>
+        DirectoryExists(folder) ? _created.GetValueOrDefault(Key(folder), DateTime.UtcNow) : DateTime.MinValue;
+
+    public DateTime LatestWriteUtc(string folder)
+    {
+        if (!DirectoryExists(folder)) return DateTime.MinValue;
+        var k = Key(folder);
+        var last = FolderWriteUtc(folder);
+        foreach (var f in _files.Keys.Where(f => f.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase)))
+            if (_modified.TryGetValue(f, out var m) && m.ToUniversalTime() > last) last = m.ToUniversalTime();
+        return last;
+    }
+
+    public bool TryRenameFolder(string from, string to)
+    {
+        var f = Key(from);
+        var t = Key(to);
+        if (!DirectoryExists(from) || DirectoryExists(to) || _locked.Any(l => l.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase))) return false;
+        string Re(string path) => t + path[f.Length..];
+        foreach (var file in _files.Keys.Where(x => x.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            var n = Re(file);
+            _files[n] = _files[file]; _files.Remove(file);
+            if (_bytes.Remove(file, out var b)) _bytes[n] = b;
+            if (_modified.Remove(file, out var m)) _modified[n] = m;
+            if (_created.Remove(file, out var c)) _created[n] = c;
+            if (_written.Remove(file, out var wr)) _written[n] = wr;
+        }
+        foreach (var d in _folders.Where(x => string.Equals(x, f, StringComparison.OrdinalIgnoreCase) || x.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            _folders.Remove(d);
+            _folders.Add(Re(d));
+        }
+        MakeFolders(Parent(t));
+        _folders.Add(t);
+        return true;
+    }
+
+    public bool ForceDeleteTree(string folder)
+    {
+        if (DirectoryExists(folder)) DeleteTree(folder);
+        return true;
+    }
+
+    public long TreeBytes(string folder)
+    {
+        var k = Key(folder);
+        return _files.Keys.Where(f => f.StartsWith(k + "\\", StringComparison.OrdinalIgnoreCase)).Sum(f => (long)ReadAllBytes(f).Length);
+    }
+
     public DateTime CreatedUtc(string file) =>
         _created.TryGetValue(Key(file), out var t) ? t : throw new FileNotFoundException(file);
 }
