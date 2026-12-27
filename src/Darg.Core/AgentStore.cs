@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Darg.Core.Agents.Adapters;
 
 namespace Darg.Core.Agents;
 
@@ -148,13 +149,15 @@ public static class AgentStore
 
     public static string PicturesFolder(string folder, string id) => AgentPictures.Folder(AgentFolder(folder, id));
 
+    static IFileStore Disk(IFileStore? files) => files ?? AgentStoreSeams.Files;
+
     public static void Move(IFileStore files, string from, string to, AgentRecord r, bool now = false, IAgentStoreProbe? probe = null)
     {
         var (was, there) = (AgentFolder(from, r.Id), AgentFolder(to, r.Id));
         AgentPictures.Move(files, was, there);
         AgentPictures.Rebase(r, was, there);
-        Save(to, r);
-        if (now) DeleteNow(from, r.Id, probe); else Delete(from, r.Id, probe);
+        Save(to, r, files: files);
+        if (now) DeleteNow(from, r.Id, probe, files); else Delete(from, r.Id, probe, files);
     }
 
     public static string PathOf(string folder, string id) => Path.Combine(AgentFolder(folder, id), FileName(folder));
@@ -165,31 +168,32 @@ public static class AgentStore
         return s is "" or "." or ".." ? "_" : s;
     }
 
-    public static void Save(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null)
+    public static void Save(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null, IFileStore? files = null)
     {
+        files = Disk(files);
         var path = PathOf(folder, r.Id);
         tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
         lock (Gate)
         {
             Waiting.Remove(path);
             Deleted.Remove(path);
-            if (_inHand == path) { Queue(path, r, tokens, folder, probe); return; }
+            if (_inHand == path) { Queue(path, r, tokens, folder, probe, files); return; }
         }
-        Write(path, r, tokens);
+        Write(files, path, r, tokens);
     }
 
-    static void Write(string path, AgentRecord r, PathTokens tokens)
+    static void Write(IFileStore files, string path, AgentRecord r, PathTokens tokens)
     {
         Task? going;
         lock (Gate) going = Going.GetValueOrDefault(Path.GetFullPath(path));
         try { going?.Wait(); } catch (AggregateException) { }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        files.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(tokens.Tokenise(r), Json));
+        files.WriteAllText(tmp, JsonSerializer.Serialize(tokens.Tokenise(r), Json));
         var full = Path.GetFullPath(path);
-        if (FileStamp.Of(tmp) is { } stamp) Written[full] = (stamp, r.Clone());
+        if (FileStamp.Of(tmp, files) is { } stamp) Written[full] = (stamp, r.Clone());
         else Written.TryRemove(full, out _);
-        File.Move(tmp, path, overwrite: true);
+        files.Move(tmp, path, overwrite: true);
     }
 
 
@@ -205,15 +209,16 @@ public static class AgentStore
         return mine.Record.Clone();
     }
 
-    public static AgentRecord? Read(string file, PathTokens tokens, IAgentStoreProbe? probe = null)
+    public static AgentRecord? Read(string file, PathTokens tokens, IAgentStoreProbe? probe = null, IFileStore? files = null)
     {
         probe?.Read(file);
-        try { return JsonSerializer.Deserialize<AgentRecord>(File.ReadAllText(file), Json) is { Id.Length: > 0 } r ? tokens.Expand(r) : null; }
+        try { return JsonSerializer.Deserialize<AgentRecord>(Disk(files).ReadAllText(file), Json) is { Id.Length: > 0 } r ? tokens.Expand(r) : null; }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static List<AgentRecord> List(string folder, PathTokens? tokens = null, StoreCache? cache = null, IAgentStoreProbe? probe = null)
+    public static List<AgentRecord> List(string folder, PathTokens? tokens = null, StoreCache? cache = null, IAgentStoreProbe? probe = null, IFileStore? files = null)
     {
+        files = Disk(files);
         Dictionary<string, AgentRecord> pending = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> deleted = new(StringComparer.OrdinalIgnoreCase);
         lock (Gate)
@@ -224,23 +229,24 @@ public static class AgentStore
             foreach (var d in Going.Keys) if (In(folder, d)) deleted.Add(d);
         }
         var list = pending.Values.Select(Copy).ToList();
-        if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
+        if (!files.DirectoryExists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
         tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
         var name = FileName(folder);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dir in Directory.GetDirectories(folder))
+        foreach (var dir in files.Folders(folder))
         {
             var full = Path.GetFullPath(Path.Combine(dir, name));
             seen.Add(full);
-            if (pending.ContainsKey(full) || deleted.Contains(full) || !File.Exists(full)) continue;
-            if ((cache is null ? Read(full, tokens, probe) : cache.Get(full, tokens)) is { } r) list.Add(r);
+            if (pending.ContainsKey(full) || deleted.Contains(full) || !files.Exists(full)) continue;
+            if ((cache is null ? Read(full, tokens, probe, files) : cache.Get(full, tokens)) is { } r) list.Add(r);
         }
         cache?.KeepOnly(folder, seen);
         return list.OrderByDescending(r => r.Updated).ToList();
     }
 
-    public static void Delete(string folder, string id, IAgentStoreProbe? probe = null)
+    public static void Delete(string folder, string id, IAgentStoreProbe? probe = null, IFileStore? files = null)
     {
+        files = Disk(files);
         var path = PathOf(folder, id);
         var full = Path.GetFullPath(path);
         lock (Gate)
@@ -250,7 +256,7 @@ public static class AgentStore
             Task? delete = null;
             delete = Task.Factory.StartNew(() =>
             {
-                try { DeleteFolder(path, probe: probe); }
+                try { DeleteFolder(files, path, probe: probe); }
                 finally
                 {
                     lock (Gate)
@@ -265,7 +271,7 @@ public static class AgentStore
         }
     }
 
-    public static void DeleteNow(string folder, string id, IAgentStoreProbe? probe = null)
+    public static void DeleteNow(string folder, string id, IAgentStoreProbe? probe = null, IFileStore? files = null)
     {
         var path = PathOf(folder, id);
         lock (Gate)
@@ -273,7 +279,7 @@ public static class AgentStore
             Waiting.Remove(path);
             if (_inHand == path) Deleted.Add(path);
         }
-        DeleteFolder(path, NowRetries, probe);
+        DeleteFolder(Disk(files), path, NowRetries, probe);
     }
 
     static readonly TimeSpan?[] NowRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200),
@@ -288,25 +294,26 @@ public static class AgentStore
         lock (Gate) return Going.ContainsKey(Path.GetFullPath(PathOf(folder, id)));
     }
 
-    public static List<string> RenumberCard(string folder, string from, string to)
+    public static List<string> RenumberCard(string folder, string from, string to, IFileStore? files = null)
     {
+        files = Disk(files);
         var changed = new List<string>();
         lock (Gate)
             foreach (var (_, w) in Waiting)
                 if (string.Equals(w.Record.CardId, from, StringComparison.OrdinalIgnoreCase)) w.Record.CardId = to;
-        if (!Directory.Exists(folder)) return changed;
-        foreach (var dir in Directory.GetDirectories(folder))
+        if (!files.DirectoryExists(folder)) return changed;
+        foreach (var dir in files.Folders(folder))
         {
             var file = Path.Combine(dir, AgentFile);
             try
             {
-                if (!File.Exists(file) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject json) continue;
+                if (!files.Exists(file) || System.Text.Json.Nodes.JsonNode.Parse(files.ReadAllText(file)) is not System.Text.Json.Nodes.JsonObject json) continue;
                 var key = json.Select(p => p.Key).FirstOrDefault(k => k.Equals("cardId", StringComparison.OrdinalIgnoreCase));
                 if (key is null || !string.Equals((string?)json[key], from, StringComparison.OrdinalIgnoreCase)) continue;
                 json[key] = to;
                 var tmp = file + ".tmp";
-                File.WriteAllText(tmp, json.ToJsonString(Json));
-                File.Move(tmp, file, overwrite: true);
+                files.WriteAllText(tmp, json.ToJsonString(Json));
+                files.Move(tmp, file, overwrite: true);
                 changed.Add(file);
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { }
@@ -314,7 +321,7 @@ public static class AgentStore
         return changed;
     }
 
-    static void DeleteFolder(string file, TimeSpan?[]? retries = null, IAgentStoreProbe? probe = null)
+    static void DeleteFolder(IFileStore files, string file, TimeSpan?[]? retries = null, IAgentStoreProbe? probe = null)
     {
         var dir = Path.GetDirectoryName(file)!;
         probe?.BeforeDelete(file);
@@ -322,14 +329,14 @@ public static class AgentStore
         DargSync.Deleting(dir);
         foreach (var pause in retries ?? DeleteRetries)
         {
-            try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); return; }
+            try { if (files.DirectoryExists(dir)) files.DeleteTree(dir); return; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (pause is null) break;
                 Thread.Sleep(pause.Value);
             }
         }
-        try { if (File.Exists(file)) File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { if (files.Exists(file)) files.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static readonly TimeSpan?[] DeleteRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500), null];
@@ -341,26 +348,26 @@ public static class AgentStore
 
 
     static readonly object Gate = new();
-    static readonly Dictionary<string, (AgentRecord Record, PathTokens? Tokens, string Folder, IAgentStoreProbe? Probe)> Waiting = [];
+    static readonly Dictionary<string, (AgentRecord Record, PathTokens? Tokens, string Folder, IAgentStoreProbe? Probe, IFileStore Files)> Waiting = [];
     static readonly HashSet<string> Deleted = new(StringComparer.OrdinalIgnoreCase);
     static Task _writer = Task.CompletedTask;
     static bool _writing;
     static string? _inHand;
     static AgentRecord? _inHandRecord;
 
-    public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null)
+    public static void SaveLater(string folder, AgentRecord r, PathTokens? tokens = null, IAgentStoreProbe? probe = null, IFileStore? files = null)
     {
         var path = PathOf(folder, r.Id);
         lock (Gate)
         {
             Deleted.Remove(path);
-            Queue(path, r, tokens, folder, probe);
+            Queue(path, r, tokens, folder, probe, Disk(files));
         }
     }
 
-    static void Queue(string path, AgentRecord r, PathTokens? tokens, string folder, IAgentStoreProbe? probe)
+    static void Queue(string path, AgentRecord r, PathTokens? tokens, string folder, IAgentStoreProbe? probe, IFileStore files)
     {
-        Waiting[path] = (r, tokens, folder, probe);
+        Waiting[path] = (r, tokens, folder, probe, files);
         if (_writing) return;
         _writing = true;
         _writer = Task.Factory.StartNew(WriteWaiting, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -386,11 +393,11 @@ public static class AgentStore
         return PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
     }
 
-    static void WriteTrying(string path, AgentRecord r, PathTokens tokens, IAgentStoreProbe? probe)
+    static void WriteTrying(IFileStore files, string path, AgentRecord r, PathTokens tokens, IAgentStoreProbe? probe)
     {
         foreach (var pause in WriteRetries)
         {
-            try { probe?.BeforeAttempt(path); Write(path, r, tokens); return; }
+            try { probe?.BeforeAttempt(path); Write(files, path, r, tokens); return; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (pause is null) return;
@@ -410,10 +417,11 @@ public static class AgentStore
             PathTokens? tokens;
             string path, folder;
             IAgentStoreProbe? probe;
+            IFileStore files;
             lock (Gate)
             {
                 if (Waiting.Count == 0) { _writing = false; _inHand = null; _inHandRecord = null; return; }
-                (path, (r, tokens, folder, probe)) = Waiting.First();
+                (path, (r, tokens, folder, probe, files)) = Waiting.First();
                 Waiting.Remove(path);
                 _inHand = path;
                 _inHandRecord = r;
@@ -421,7 +429,7 @@ public static class AgentStore
             probe?.BeforeWrite(path);
             bool dropped;
             lock (Gate) dropped = Deleted.Contains(path);
-            if (!dropped) WriteTrying(path, r, tokens ?? Tokens(folder, probe), probe);
+            if (!dropped) WriteTrying(files, path, r, tokens ?? Tokens(folder, probe), probe);
             while (true)
             {
                 bool deleted;
@@ -431,7 +439,7 @@ public static class AgentStore
                     if (!deleted) { _inHand = null; _inHandRecord = null; }
                 }
                 if (!deleted) break;
-                DeleteFolder(path, probe: probe);
+                DeleteFolder(files, path, probe: probe);
             }
         }
     }
@@ -467,36 +475,38 @@ public readonly record struct FileStamp(long Length, DateTime WrittenUtc)
 {
     public bool Settled(DateTime nowUtc) => nowUtc - WrittenUtc > CardFileCache.Racy;
 
-    public static FileStamp? Of(string path)
+    public static FileStamp? Of(string path, IFileStore? files = null)
     {
+        files ??= AgentStoreSeams.Files;
         try
         {
-            var f = new FileInfo(path);
-            return f.Exists ? new FileStamp(f.Length, f.LastWriteTimeUtc) : null;
+            if (!files.Exists(path)) return null;
+            var (length, ticks) = files.Stamp(path);
+            return new FileStamp(length, new DateTime(ticks, DateTimeKind.Utc));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
 }
 
-public sealed class StoreCache(IAgentStoreProbe? probe = null)
+public sealed class StoreCache(IAgentStoreProbe? probe = null, IFileStore? files = null, TimeProvider? clock = null)
 {
     readonly object _gate = new();
     readonly Dictionary<string, (FileStamp Stamp, bool Trusted, AgentRecord Record)> _files = new(StringComparer.OrdinalIgnoreCase);
 
     internal AgentRecord? Get(string file, PathTokens tokens)
     {
-        if (FileStamp.Of(file) is not { } stamp)
+        if (FileStamp.Of(file, files) is not { } stamp)
         {
             lock (_gate) _files.Remove(file);
             return null;
         }
-        var now = DateTime.UtcNow;
+        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         var r = AgentStore.TakeWritten(file, stamp, now);
         if (r is null)
         {
             lock (_gate)
                 if (_files.TryGetValue(file, out var c) && c.Stamp == stamp && c.Trusted) return c.Record.Clone();
-            r = AgentStore.Read(file, tokens, probe);
+            r = AgentStore.Read(file, tokens, probe, files);
         }
         lock (_gate)
         {

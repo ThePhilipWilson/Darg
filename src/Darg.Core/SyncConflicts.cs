@@ -1,4 +1,5 @@
 using System.Globalization;
+using Darg.Core.Sync.Adapters;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -85,22 +86,25 @@ public static class SyncConflicts
 
     public static string MineName(string path, int n = 1) => MineCopy.For(path.Replace('\\', '/'), n);
 
-    public static List<SyncConflict> List(string root) => Parse(ReadText(FileIn(root)));
+    public static List<SyncConflict> List(string root, IFileStore? store = null) => Parse(ReadText(Files(store), FileIn(root)));
 
-    public static List<SyncConflict> KeepAll(string root, IEnumerable<SyncSides> files, DateTimeOffset? when = null)
+    static IFileStore Files(IFileStore? store) => store ?? SyncLockSeams.Files;
+
+    public static List<SyncConflict> KeepAll(string root, IEnumerable<SyncSides> files, DateTimeOffset? when = null, IFileStore? store = null, TimeProvider? clock = null)
     {
         var all = files.ToList();
         var record = all.Where(IsRecord).ToList();
         var kept = new List<SyncConflict>();
         foreach (var f in record.Concat(all.Except(record)))
-            if (Keep(root, f, when) is { } c) kept.Add(c);
+            if (Keep(root, f, when, store, clock) is { } c) kept.Add(c);
         return kept;
     }
 
     static bool IsRecord(SyncSides s) => string.Equals(Normal(s.Path), FileName, StringComparison.OrdinalIgnoreCase);
 
-    public static SyncConflict? Keep(string root, SyncSides sides, DateTimeOffset? when = null)
+    public static SyncConflict? Keep(string root, SyncSides sides, DateTimeOffset? when = null, IFileStore? store = null, TimeProvider? clock = null)
     {
+        var files = Files(store);
         var path = Normal(sides.Path);
         var file = Full(root, path);
         var (mine, theirs) = (sides.Mine.Content, sides.Theirs.Content);
@@ -108,53 +112,54 @@ public static class SyncConflicts
         if (IsRecord(sides))
         {
             var merged = Merge(Text(sides.Base), Text(mine), Text(theirs));
-            WriteAtomic(file, Utf8.GetBytes(merged));
+            WriteAtomic(files, file, Utf8.GetBytes(merged));
             return null;
         }
         if (mine is null && theirs is null)
         {
-            if (File.Exists(file)) File.Delete(file);
+            if (files.Exists(file)) files.Delete(file);
             return null;
         }
         if (mine is not null && theirs is not null && mine.AsSpan().SequenceEqual(theirs))
         {
-            Write(file, mine);
+            Write(files, file, mine);
             return null;
         }
 
-        var rows = List(root);
+        var rows = List(root, files);
         var earlier = rows.FirstOrDefault(r => Same(r.Path, path));
-        var mineFiles = (earlier?.MineFiles ?? []).Where(f => File.Exists(Full(root, f))).ToList();
+        var mineFiles = (earlier?.MineFiles ?? []).Where(f => files.Exists(Full(root, f))).ToList();
         ConflictKind kind;
-        if (mine is null) { kind = ConflictKind.MineDeleted; Write(file, theirs!); }
-        else if (theirs is null) { kind = ConflictKind.TheirsDeleted; Write(file, mine); }
+        if (mine is null) { kind = ConflictKind.MineDeleted; Write(files, file, theirs!); }
+        else if (theirs is null) { kind = ConflictKind.TheirsDeleted; Write(files, file, mine); }
         else
         {
             kind = ConflictKind.Edited;
-            Write(file, theirs);
-            var same = mineFiles.FirstOrDefault(f => File.ReadAllBytes(Full(root, f)).AsSpan().SequenceEqual(mine));
+            Write(files, file, theirs);
+            var same = mineFiles.FirstOrDefault(f => files.ReadAllBytes(Full(root, f)).AsSpan().SequenceEqual(mine));
             if (same is not null) { mineFiles.Remove(same); mineFiles.Add(same); }
             else
             {
                 var n = 1;
-                while (File.Exists(Full(root, MineName(path, n)))) n++;
+                while (files.Exists(Full(root, MineName(path, n)))) n++;
                 var name = MineName(path, n);
-                Write(Full(root, name), mine);
+                Write(files, Full(root, name), mine);
                 mineFiles.Add(name);
             }
         }
 
-        var row = new SyncConflict(path, when ?? DateTimeOffset.Now, kind, sides.Theirs.Machine, sides.Mine.Machine, mineFiles);
+        var row = new SyncConflict(path, when ?? (clock ?? TimeProvider.System).GetLocalNow(), kind, sides.Theirs.Machine, sides.Mine.Machine, mineFiles);
         rows.RemoveAll(r => Same(r.Path, path));
         rows.Add(row);
-        Save(root, rows);
+        Save(files, root, rows);
         return row;
     }
 
-    public static bool Settle(string root, string path, SyncKeep keep)
+    public static bool Settle(string root, string path, SyncKeep keep, IFileStore? store = null)
     {
+        var files = Files(store);
         path = Normal(path);
-        var rows = List(root);
+        var rows = List(root, files);
         if (rows.FirstOrDefault(r => Same(r.Path, path)) is not { } row) return false;
         var file = Full(root, path);
 
@@ -162,30 +167,31 @@ public static class SyncConflicts
         {
             case (ConflictKind.Edited, SyncKeep.Mine):
                 var newest = row.MineFiles.Count > 0 ? Full(root, row.MineFiles[^1]) : null;
-                if (newest is null || !File.Exists(newest))
+                if (newest is null || !files.Exists(newest))
                     throw new InvalidOperationException($"The .mine copy of {path} is gone, so there's no other version to keep.");
-                Write(file, File.ReadAllBytes(newest));
+                Write(files, file, files.ReadAllBytes(newest));
                 break;
             case (ConflictKind.MineDeleted, SyncKeep.Mine):
             case (ConflictKind.TheirsDeleted, SyncKeep.Theirs):
                 DargSync.Deleting(file);
-                if (File.Exists(file)) File.Delete(file);
+                if (files.Exists(file)) files.Delete(file);
                 break;
         }
         DargSync.Deleting(row.MineFiles.Select(f => Full(root, f)));
         foreach (var f in row.MineFiles)
-            if (File.Exists(Full(root, f))) File.Delete(Full(root, f));
+            if (files.Exists(Full(root, f))) files.Delete(Full(root, f));
         rows.Remove(row);
-        Save(root, rows);
+        Save(files, root, rows);
         return true;
     }
 
-    public static (string? Theirs, string? Mine) Versions(string root, SyncConflict c)
+    public static (string? Theirs, string? Mine) Versions(string root, SyncConflict c, IFileStore? store = null)
     {
-        var file = ReadText(Full(root, c.Path));
+        var files = Files(store);
+        var file = ReadText(files, Full(root, c.Path));
         return c.Kind switch
         {
-            ConflictKind.Edited => (file, c.MineFiles.Count > 0 ? ReadText(Full(root, c.MineFiles[^1])) : null),
+            ConflictKind.Edited => (file, c.MineFiles.Count > 0 ? ReadText(files, Full(root, c.MineFiles[^1])) : null),
             ConflictKind.MineDeleted => (file, null),
             _ => (null, file),
         };
@@ -196,7 +202,7 @@ public static class SyncConflicts
         var path = c.Path;
         var seg = path.Split('/');
         var name = seg[^1];
-        string? Text() => ReadText(Full(root, path)) ?? (c.MineFiles.Count > 0 ? ReadText(Full(root, c.MineFiles[^1])) : null);
+        string? Text() => ReadText(files, Full(root, path)) ?? (c.MineFiles.Count > 0 ? ReadText(files, Full(root, c.MineFiles[^1])) : null);
         switch (seg[0].ToLowerInvariant())
         {
             case "tasks" when seg.Length >= 4 && seg[2] == "items" && name.EndsWith(".md", StringComparison.OrdinalIgnoreCase):
@@ -286,7 +292,7 @@ public static class SyncConflicts
             ["conflicts"] = new JsonArray(rows.OrderBy(r => r.Path, StringComparer.Ordinal).Select(r => (JsonNode)r.ToJson()).ToArray()),
         }.ToJsonString(Indented).Replace("\r\n", "\n") + "\n";
 
-    static void Save(string root, IEnumerable<SyncConflict> rows) => WriteAtomic(FileIn(root), Utf8.GetBytes(Render(rows)));
+    static void Save(IFileStore files, string root, IEnumerable<SyncConflict> rows) => WriteAtomic(files, FileIn(root), Utf8.GetBytes(Render(rows)));
 
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -294,23 +300,23 @@ public static class SyncConflicts
 
     static string? Text(byte[]? bytes) => bytes is null ? null : Utf8.GetString(bytes);
 
-    static string? ReadText(string file)
+    static string? ReadText(IFileStore files, string file)
     {
-        try { return File.Exists(file) ? File.ReadAllText(file) : null; }
+        try { return files.Exists(file) ? files.ReadAllText(file) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    static void Write(string file, byte[] content)
+    static void Write(IFileStore files, string file, byte[] content)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllBytes(file, content);
+        files.CreateDirectory(Path.GetDirectoryName(file)!);
+        files.WriteAllBytes(file, content);
     }
 
-    static void WriteAtomic(string file, byte[] content)
+    static void WriteAtomic(IFileStore files, string file, byte[] content)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        files.CreateDirectory(Path.GetDirectoryName(file)!);
         var tmp = file + ".tmp";
-        File.WriteAllBytes(tmp, content);
-        File.Move(tmp, file, overwrite: true);
+        files.WriteAllBytes(tmp, content);
+        files.Move(tmp, file, overwrite: true);
     }
 }

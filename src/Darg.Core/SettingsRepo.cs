@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Darg.Core.Sync.Adapters;
 
 namespace Darg.Core.Sync;
 
@@ -16,11 +17,11 @@ public sealed class SettingsRepo
     public static string DefaultName(string instanceFolder) =>
         "darg-settings-" + Path.GetFileName(Path.GetFullPath(instanceFolder).TrimEnd('\\', '/'));
 
-    public static Connection? Read(string instanceFolder)
+    public static Connection? Read(string instanceFolder, IFileStore? files = null)
     {
         try
         {
-            if (JsonNode.Parse(File.ReadAllText(FilePath(instanceFolder))) is JsonObject o
+            if (JsonNode.Parse((files ?? SyncLockSeams.Files).ReadAllText(FilePath(instanceFolder))) is JsonObject o
                 && (string?)o["account"] is { Length: > 0 } account && (string?)o["repo"] is { Length: > 0 } repo)
                 return new(account, repo);
         }
@@ -28,21 +29,23 @@ public sealed class SettingsRepo
         return null;
     }
 
-    static void Write(string instance, Connection c) =>
-        File.WriteAllText(FilePath(instance), new JsonObject { ["account"] = c.Account, ["repo"] = c.Repo }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    static void Write(IFileStore files, string instance, Connection c) =>
+        files.WriteAllText(FilePath(instance), new JsonObject { ["account"] = c.Account, ["repo"] = c.Repo }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
-    public static bool IsConnected(string instanceFolder) =>
-        Read(instanceFolder) is not null && Directory.Exists(Path.Combine(SyncedFolder.Path(instanceFolder), ".git"));
+    public static bool IsConnected(string instanceFolder, IFileStore? files = null) =>
+        Read(instanceFolder, files) is not null && (files ?? SyncLockSeams.Files).DirectoryExists(Path.Combine(SyncedFolder.Path(instanceFolder), ".git"));
 
     static string UrlFor(string owner, string name) => $"https://github.com/{owner}/{name}.git";
 
-    public static Result Connect(string instanceFolder, string? account, string? repoName, IGit git, IHubCli hub, MachineMark machine) =>
-        new SettingsRepo(GitRunner.Default.With(git), hub).ConnectCore(instanceFolder, account, repoName, machine);
+    public static Result Connect(string instanceFolder, string? account, string? repoName, IGit git, IHubCli hub, MachineMark machine, IFileStore? files = null) =>
+        new SettingsRepo(GitRunner.Default.With(git), hub, files ?? SyncLockSeams.Files).ConnectCore(instanceFolder, account, repoName, machine);
 
     readonly GitClient _git;
     readonly IHubCli _hub;
 
-    SettingsRepo(GitClient git, IHubCli hub) { _git = git; _hub = hub; }
+    readonly IFileStore _files;
+
+    SettingsRepo(GitClient git, IHubCli hub, IFileStore files) { _git = git; _hub = hub; _files = files; }
 
     Result ConnectCore(string instanceFolder, string? account, string? repoName, MachineMark machine)
     {
@@ -51,9 +54,9 @@ public sealed class SettingsRepo
         var name = repoName?.Trim() is { Length: > 0 } n ? n : DefaultName(instance);
         if (account is not { Length: > 0 }) return Refused("Pick the gh account the settings repo is under.");
         if (name.Contains('/') || name.Contains(' ')) return Refused($"\"{name}\" isn't a repo name: leave out the account and spaces.");
-        if (IsConnected(instance))
-            return Refused($"Already connected to {Read(instance)!.Account}/{Read(instance)!.Repo}.");
-        if (Directory.Exists(Path.Combine(SyncedFolder.Path(instance), ".git")))
+        if (IsConnected(instance, _files))
+            return Refused($"Already connected to {Read(instance, _files)!.Account}/{Read(instance, _files)!.Repo}.");
+        if (_files.DirectoryExists(Path.Combine(SyncedFolder.Path(instance), ".git")))
             return Refused("The synced folder is a git repo already, and this machine doesn't say which. Remove its .git folder to connect again.");
         if (GitHub.Token(account, _hub) is null) return Refused($"gh has no login for {account}.");
 
@@ -77,12 +80,12 @@ public sealed class SettingsRepo
         }
 
         var synced = SyncedFolder.Path(instance);
-        Directory.CreateDirectory(synced);
+        _files.CreateDirectory(synced);
         var temp = Path.Combine(instance, "synced.connecting");
         try
         {
-            if (Directory.Exists(temp)) Directory.Delete(temp, true);
-            Directory.CreateDirectory(temp);
+            if (_files.DirectoryExists(temp)) _files.DeleteTree(temp);
+            _files.CreateDirectory(temp);
             if (Git(temp, "init", "-q") is { Code: not 0 } init) return Refused($"git couldn't start a repo here: {Why("git init", init)}.");
             Git(temp, "config", "core.autocrlf", "false");
             if (Git(temp, "remote", "add", "origin", UrlFor(account, name)) is { Code: not 0 } added) return Refused($"git couldn't add the remote: {Why("git remote add", added)}.");
@@ -106,30 +109,30 @@ public sealed class SettingsRepo
 
                     var conflicts = new List<SyncConflict>();
             int came = 0;
-            foreach (var file in Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories).Where(f => !InGit(temp, f)))
+            foreach (var file in _files.Files(temp, "*", recursive: true).Where(f => !InGit(temp, f)))
             {
                 var rel = Path.GetRelativePath(temp, file).Replace('\\', '/');
                 var here = Path.Combine(synced, rel);
-                var theirs = File.ReadAllBytes(file);
-                if (!File.Exists(here))
+                var theirs = _files.ReadAllBytes(file);
+                if (!_files.Exists(here))
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(here)!);
-                    File.WriteAllBytes(here, theirs);
+                    _files.CreateDirectory(Path.GetDirectoryName(here)!);
+                    _files.WriteAllBytes(here, theirs);
                     came++;
                 }
-                else if (SyncConflicts.Keep(synced, new SyncSides(rel, new(File.ReadAllBytes(here), machine), new(theirs, null))) is { } row)
+                else if (SyncConflicts.Keep(synced, new SyncSides(rel, new(_files.ReadAllBytes(here), machine), new(theirs, null)), store: _files) is { } row)
                     conflicts.Add(row);
             }
 
-            Directory.Move(Path.Combine(temp, ".git"), Path.Combine(synced, ".git"));
-            Write(instance, new Connection(account, name));
+            _files.MoveFolder(Path.Combine(temp, ".git"), Path.Combine(synced, ".git"));
+            Write(_files, instance, new Connection(account, name));
             var tail = Finish(synced, account, machine, branch, came, conflicts.Count);
             var said = $"Connected {account}/{name}" + (make ? " (made, private)" : "") + ". " + tail.Text;
             return new Result(tail.Pushed, tail.Pushed ? said : said + " Not pushed yet.", conflicts);
         }
         finally
         {
-            try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { if (_files.DirectoryExists(temp)) _files.DeleteTree(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 

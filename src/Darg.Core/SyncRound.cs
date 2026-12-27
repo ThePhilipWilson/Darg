@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Darg.Core.Sync.Adapters;
 
 namespace Darg.Core.Sync;
 
@@ -28,6 +29,10 @@ public sealed record SyncRequest(string Folder, MachineMark Machine, IHubCli Hub
     public CancellationToken Cancel { get; init; }
 
     public IGit Git { get; init; } = GitRunner.Default.Git;
+
+    public IFileStore Files { get; init; } = SyncLockSeams.Files;
+
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
 }
 
 public sealed record SyncPulled(string Folder, IReadOnlyList<string> Files);
@@ -46,10 +51,14 @@ public sealed class SyncRound
     public const string MachineTrailer = "Machine";
 
     readonly GitClient _git;
+    readonly IFileStore _files;
+    readonly TimeProvider _clock;
 
-    SyncRound(GitClient git) { _git = git; }
+    SyncRound(GitClient git, IFileStore files, TimeProvider clock) { _git = git; _files = files; _clock = clock; }
 
-    public static SyncResult Run(SyncRequest r) => new SyncRound(GitRunner.Default.With(r.Git)).RunRound(r);
+    DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
+
+    public static SyncResult Run(SyncRequest r) => new SyncRound(GitRunner.Default.With(r.Git), r.Files, r.Clock).RunRound(r);
 
     SyncResult RunRound(SyncRequest r)
     {
@@ -58,10 +67,10 @@ public sealed class SyncRound
         var machine = r.Machine;
 
         SyncResult result;
-        using (var held = SyncLock.Take(r.Folder, r.LockWait, r.TakeOverAfter, cancel: r.Cancel))
+        using (var held = SyncLock.Take(r.Folder, r.LockWait, r.TakeOverAfter, cancel: r.Cancel, files: r.Files, time: r.Clock))
         {
             if (held is null)
-                return Done(new SyncState(SyncKind.Syncing, DateTimeOffset.Now, Ahead(r), Conflicts(r.Folder), "another copy of Darg is syncing this folder"));
+                return Done(new SyncState(SyncKind.Syncing, _clock.GetLocalNow(), Ahead(r), Conflicts(r.Folder), "another copy of Darg is syncing this folder"));
             var restored = new List<string>();
             var renumbered = new List<CardRenumbered>();
             result = Locked(r, machine, restored, renumbered);
@@ -77,8 +86,8 @@ public sealed class SyncRound
     SyncResult Locked(SyncRequest r, MachineMark machine, List<string> restored, List<CardRenumbered> renumbered)
     {
         var f = r.Folder;
-        ClearGitLocks(f, olderThan: DateTime.UtcNow - StaleGitLock);
-        if (RefFiles.GitDir(f) is { } gitDir ? File.Exists(Path.Combine(gitDir, "MERGE_HEAD")) : Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0)
+        ClearGitLocks(f, olderThan: UtcNow - StaleGitLock, files: _files);
+        if (RefFiles.GitDir(f, _files) is { } gitDir ? _files.Exists(Path.Combine(gitDir, "MERGE_HEAD")) : Git(f, "rev-parse", "-q", "--verify", "MERGE_HEAD").Code == 0)
             Git(f, "merge", "--abort");
 
         if (CheckoutTracking(f) is { } why) return Done(State(SyncKind.CantPush, r, why));
@@ -117,14 +126,14 @@ public sealed class SyncRound
                     if (merged.Error is not null) return new(State(SyncKind.CantPush, r, merged.Error), committed, pulled, met, false);
                     if (merged.Committed is not null) committed = committed is null ? merged.Committed : $"{committed}; {merged.Committed}";
                 }
-                var same = RefFiles.Same(f, "HEAD", theirs);
+                var same = RefFiles.Same(f, "HEAD", theirs, _files);
                 if ((same ?? Ahead(r) == 0)) return new(State(SyncKind.Synced, r, ahead: 0), committed, pulled, met, false);
             }
             var push = Talk(f, url, r, "push", "--porcelain", r.Remote, $"refs/heads/{r.Branch}:refs/heads/{r.Branch}");
             var outcome = LeavingCheck.Outcome(push);
             if (outcome == LeavingCheck.PushOutcome.Pushed)
             {
-                var followed = RefFiles.Same(f, "HEAD", theirs) is true
+                var followed = RefFiles.Same(f, "HEAD", theirs, _files) is true
                     || Git(f, "update-ref", theirs, "HEAD").Code == 0;
                 return new(State(SyncKind.Synced, r, ahead: followed ? 0 : null), committed, pulled, met, true);
             }
@@ -166,10 +175,10 @@ public sealed class SyncRound
         var n = ahead ?? Ahead(r);
         if (kind == SyncKind.Synced && n > 0) kind = SyncKind.ToPush;
         if (conflicts > 0 && kind is not SyncKind.Off) kind = SyncKind.Conflict;
-        return new SyncState(kind, DateTimeOffset.Now, n, conflicts, reason);
+        return new SyncState(kind, _clock.GetLocalNow(), n, conflicts, reason);
     }
 
-    int Conflicts(string folder) => SyncConflicts.List(folder).Count;
+    int Conflicts(string folder) => SyncConflicts.List(folder, _files).Count;
 
     int Ahead(SyncRequest r)
     {
@@ -221,9 +230,9 @@ public sealed class SyncRound
 
     (string? Error, HashSet<string> Held) Hold(string f, IReadOnlyList<(char Status, string Path)> staged, TimeSpan quiet)
     {
-        var since = DateTime.UtcNow - quiet;
+        var since = UtcNow - quiet;
         var held = staged
-            .Where(c => c.Status != 'D' && IsConversation(c.Path) && WrittenSince(Path.Combine(f, c.Path), since))
+            .Where(c => c.Status != 'D' && IsConversation(c.Path) && WrittenSince(_files, Path.Combine(f, c.Path), since))
             .Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
         if (held.Count == 0) return (null, held);
         var hasHead = HasHead(f) ?? Step(f, "rev-parse", "-q", "--verify", "HEAD").Code == 0;
@@ -231,9 +240,9 @@ public sealed class SyncRound
         var back = Step(f, [.. unstage, .. held]);
         return back.Code == 0 ? (null, held) : ($"couldn't hold back {held.Count} conversation copies: {Why("git reset", back)}", []);
 
-        static bool WrittenSince(string file, DateTime since)
+        static bool WrittenSince(IFileStore files, string file, DateTime since)
         {
-            try { return File.GetLastWriteTimeUtc(file) > since; }
+            try { return files.LastWriteUtc(file) > since; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
         }
     }
@@ -263,17 +272,17 @@ public sealed class SyncRound
         var list = Path.Combine(Path.GetTempPath(), $"darg-restore-{Guid.NewGuid():N}.txt");
         try
         {
-            File.WriteAllText(list, string.Concat(lost.Select(p => p + "\0")), new UTF8Encoding(false));
+            _files.WriteAllBytes(list, new UTF8Encoding(false).GetBytes(string.Concat(lost.Select(p => p + "\0"))));
             var back = Git(f, "--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree",
                 $"--pathspec-from-file={list}", "--pathspec-file-nul");
             if (back.Code != 0) return ($"couldn't put back {Count(lost.Count, "deleted file")}: {FirstLine(back.Err + back.Out)}", null);
         }
-        finally { try { File.Delete(list); } catch (IOException) { } }
+        finally { try { _files.Delete(list); } catch (IOException) { } }
         restored.AddRange(lost.Where(p => !restored.Contains(p)));
         return (null, null);
     }
 
-    bool? HasHead(string f) => RefFiles.Resolve(f, "HEAD") is { Sure: true } head ? head.Sha is not null : null;
+    bool? HasHead(string f) => RefFiles.Resolve(f, "HEAD", _files) is { Sure: true } head ? head.Sha is not null : null;
 
     static List<(char Status, string Path)> Split(string nameStatusZ)
     {
@@ -325,7 +334,7 @@ public sealed class SyncRound
     string? CheckoutTracking(string f)
     {
         if (InCodeCheckout(f) is not { } rel) return null;
-        var at = RefFiles.Resolve(f, "main-worktree/HEAD") is { Sha: { } sha } ? $"{Path.GetFullPath(f)}|{sha}" : null;
+        var at = RefFiles.Resolve(f, "main-worktree/HEAD", _files) is { Sha: { } sha } ? $"{Path.GetFullPath(f)}|{sha}" : null;
         if (at is not null && Tracking.TryGetValue(at, out var kept)) return kept;
         var tracked = Git(f, "ls-tree", "-r", "--name-only", "-z", "main-worktree/HEAD", "--", rel + "/");
         if (tracked.Code != 0) return null;
@@ -333,7 +342,7 @@ public sealed class SyncRound
         var why = n == 0 ? null
             : $"the code checkout is on a commit that tracks {Count(n, "file")} in {rel} (a checkout, or a pull or rebase stopped part way), " +
               "so nothing is synced until it moves off it";
-        if (at is not null && RefFiles.Resolve(f, "main-worktree/HEAD") is { Sha: { } still } && at.EndsWith("|" + still, StringComparison.Ordinal))
+        if (at is not null && RefFiles.Resolve(f, "main-worktree/HEAD", _files) is { Sha: { } still } && at.EndsWith("|" + still, StringComparison.Ordinal))
         {
             if (Tracking.Count > 200) Tracking.Clear();
             Tracking[at] = why;
@@ -348,7 +357,7 @@ public sealed class SyncRound
         if (InCodeCheckout(f) is not { } rel) return [];
         var log = Git(f, "log", "-g", "--format=%H %gd", "--date=unix", "-n", "1000", "main-worktree/HEAD");
         if (log.Code != 0) return [];
-        var since = DateTimeOffset.UtcNow - DargSync.MarkKept;
+        var since = _clock.GetUtcNow() - DargSync.MarkKept;
         var commits = log.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(l => l.Split(' ', 2)).Where(p => p.Length == 2 && Moved(p[1]) is { } at && at >= since)
             .Select(p => p[0]).Distinct().ToList();
@@ -371,7 +380,7 @@ public sealed class SyncRound
 
     bool? UpToDate(string f, string theirs)
     {
-        if (RefFiles.Same(f, "HEAD", theirs) is true) return true;
+        if (RefFiles.Same(f, "HEAD", theirs, _files) is true) return true;
         return Git(f, "merge-base", "--is-ancestor", theirs, "HEAD").Code switch { 0 => true, 1 => false, _ => null };
     }
 
@@ -389,7 +398,7 @@ public sealed class SyncRound
                 return new([], [], null, $"couldn't renumber the cards both machines numbered: {e.Message}");
             }
         }
-        var before = RefFiles.Resolve(f, "HEAD") is { Sha: { } sha } ? sha : Git(f, "rev-parse", "HEAD").Out.Trim();
+        var before = RefFiles.Resolve(f, "HEAD", _files) is { Sha: { } sha } ? sha : Git(f, "rev-parse", "HEAD").Out.Trim();
         string? committed = null;
         (int Code, string Out, string Err) merge = default;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -416,7 +425,7 @@ public sealed class SyncRound
                 new SyncSide(Blob(f, $":2:{p}"), machine),
                 new SyncSide(Blob(f, $":3:{p}"), MachineOf(f, "MERGE_HEAD", p)),
                 Blob(f, $":1:{p}"))).ToList();
-            kept.AddRange(SyncConflicts.KeepAll(f, sides));
+            kept.AddRange(SyncConflicts.KeepAll(f, sides, null, _files, _clock));
             var add = Git(f, "add", "-A");
             var done = add.Code == 0 ? Git(f, "commit", "-q", "--no-edit", "-m", $"Darg: merged the other machine's changes, {Count(sides.Count, "conflict")} kept both sides", "-m", Trailer(machine)) : add;
             if (done.Code != 0)
@@ -425,7 +434,7 @@ public sealed class SyncRound
                 return new([], [], committed, $"couldn't finish the merge: {FirstLine(done.Err + done.Out)}");
             }
         }
-        var changed = RefFiles.Resolve(f, "HEAD") is { Sha: { } after } && after == before ? []
+        var changed = RefFiles.Resolve(f, "HEAD", _files) is { Sha: { } after } && after == before ? []
             : Paths(Git(f, "diff", "--name-only", "--no-renames", "-z", before, "HEAD").Out);
         return new(changed, kept, committed, null);
     }
@@ -595,19 +604,20 @@ public sealed class SyncRound
 
     public static readonly TimeSpan GitWait = TimeSpan.FromSeconds(60);
 
-    public static List<string> ClearGitLocks(string folder, DateTime olderThan, DateTime? since = null, List<string>? failed = null)
+    public static List<string> ClearGitLocks(string folder, DateTime olderThan, DateTime? since = null, List<string>? failed = null, IFileStore? files = null)
     {
+        files ??= SyncLockSeams.Files;
         var cleared = new List<string>();
-        if (SyncLock.FileFor(folder) is not { } mark || Path.GetDirectoryName(mark) is not { } gitDir || !Directory.Exists(gitDir)) return cleared;
-        foreach (var file in Directory.EnumerateFiles(gitDir, "*.lock"))
+        if (SyncLock.FileFor(folder, files) is not { } mark || Path.GetDirectoryName(mark) is not { } gitDir || !files.DirectoryExists(gitDir)) return cleared;
+        foreach (var file in files.Files(gitDir, "*.lock"))
         {
             var name = Path.GetFileName(file);
             if (string.Equals(name, SyncLock.FileName, StringComparison.OrdinalIgnoreCase)) continue;
             try
             {
-                if (File.GetLastWriteTimeUtc(file) >= olderThan) continue;
-                if (since is { } from && File.GetLastWriteTimeUtc(file) < from) continue;
-                File.Delete(file);
+                if (files.LastWriteUtc(file) >= olderThan) continue;
+                if (since is { } from && files.LastWriteUtc(file) < from) continue;
+                files.Delete(file);
                 cleared.Add(name);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed?.Add(GitLockCause.DeleteFailed(name, e.Message)); }
@@ -630,12 +640,12 @@ public sealed class SyncRound
 
     (int Code, byte[]? Out, string Err) RunGit(string folder, params string[] args)
     {
-        var started = DateTime.UtcNow.AddSeconds(-1);
+        var started = UtcNow.AddSeconds(-1);
         var o = _git.Bytes(folder, GitWait, null, null, args);
         if (o.TimedOut)
         {
             var failed = new List<string>();
-            ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started, failed);
+            ClearGitLocks(folder, olderThan: DateTime.MaxValue, since: started, failed, _files);
             var cause = GitLockCause.FromGitSaid(o.Stderr) ?? failed.FirstOrDefault();
             return (-1, null, cause is null ? "git took too long" : $"git took too long ({cause})");
         }
@@ -648,25 +658,26 @@ static class RefFiles
 {
     public readonly record struct Answer(bool Sure, string? Sha);
 
-    public static string? GitDir(string folder)
+    public static string? GitDir(string folder, IFileStore? files = null)
     {
-        try { return SyncLock.FileFor(folder) is { } mark ? Path.GetDirectoryName(mark) : null; }
+        try { return SyncLock.FileFor(folder, files) is { } mark ? Path.GetDirectoryName(mark) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static Answer Resolve(string folder, string name)
+    public static Answer Resolve(string folder, string name, IFileStore? files = null)
     {
+        files ??= SyncLockSeams.Files;
         try
         {
-            if (GitDir(folder) is not { } gitDir || !Directory.Exists(gitDir)) return default;
+            if (GitDir(folder, files) is not { } gitDir || !files.DirectoryExists(gitDir)) return default;
             var common = gitDir;
             var commondir = Path.Combine(gitDir, "commondir");
-            if (File.Exists(commondir))
+            if (files.Exists(commondir))
             {
-                var c = File.ReadAllText(commondir).Trim();
+                var c = files.ReadAllText(commondir).Trim();
                 common = Path.GetFullPath(Path.IsPathRooted(c) ? c : Path.Combine(gitDir, c));
             }
-            if (Directory.Exists(Path.Combine(common, "reftable"))) return default;
+            if (files.DirectoryExists(Path.Combine(common, "reftable"))) return default;
             var dir = gitDir;
             if (name.StartsWith("main-worktree/", StringComparison.Ordinal)) { dir = common; name = name["main-worktree/".Length..]; }
             for (var depth = 0; depth < 5; depth++)
@@ -676,11 +687,11 @@ static class RefFiles
                     && !name.StartsWith("refs/worktree/", StringComparison.Ordinal)
                     && !name.StartsWith("refs/rewritten/", StringComparison.Ordinal);
                 var file = Path.Combine(shared ? common : dir, name.Replace('/', Path.DirectorySeparatorChar));
-                string? text = File.Exists(file) ? File.ReadAllText(file).Trim() : null;
+                string? text = files.Exists(file) ? files.ReadAllText(file).Trim() : null;
                 if (text is null)
                 {
                     if (!shared) return default;
-                    return Packed(common, name) is { } packed ? new(true, packed) : new(true, null);
+                    return Packed(files, common, name) is { } packed ? new(true, packed) : new(true, null);
                 }
                 if (text.StartsWith("ref: ", StringComparison.Ordinal)) { name = text[5..].Trim(); continue; }
                 return IsSha(text) ? new(true, text.ToLowerInvariant()) : default;
@@ -693,14 +704,14 @@ static class RefFiles
         }
     }
 
-    public static bool? Same(string folder, string a, string b) =>
-        Resolve(folder, a) is { Sure: true, Sha: { } x } && Resolve(folder, b) is { Sure: true, Sha: { } y } ? x == y : null;
+    public static bool? Same(string folder, string a, string b, IFileStore? files = null) =>
+        Resolve(folder, a, files) is { Sure: true, Sha: { } x } && Resolve(folder, b, files) is { Sure: true, Sha: { } y } ? x == y : null;
 
-    static string? Packed(string common, string name)
+    static string? Packed(IFileStore files, string common, string name)
     {
         var file = Path.Combine(common, "packed-refs");
-        if (!File.Exists(file)) return null;
-        foreach (var line in File.ReadLines(file))
+        if (!files.Exists(file)) return null;
+        foreach (var line in files.ReadAllLines(file))
         {
             if (line.Length == 0 || line[0] is '#' or '^') continue;
             var space = line.IndexOf(' ');
