@@ -127,23 +127,23 @@ public sealed class AppSettings
 
     public static string FilePath(string instanceFolder) => SyncedFolder.File("settings.json", instanceFolder);
 
-    public static AppSettings Load(string instanceFolder)
+    public static AppSettings Load(string instanceFolder, IFileStore files)
     {
         try
         {
             var path = FilePath(instanceFolder);
-            return File.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new() : new();
+            return files.Exists(path) ? JsonSerializer.Deserialize<AppSettings>(files.ReadAllText(path), Json) ?? new() : new();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
-    public string? Save(string instanceFolder)
+    public string? Save(string instanceFolder, IFileStore files)
     {
         try
         {
             var path = FilePath(instanceFolder);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+            files.CreateDirectory(Path.GetDirectoryName(path)!);
+            files.WriteAllText(path, JsonSerializer.Serialize(this, Json));
             return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }

@@ -204,7 +204,7 @@ public sealed class DargApp : IDisposable
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         UsageMeter.Shared.Forget();
         ModelProfiles.PickCache.Clear();
-        ThemeManager.ApplySaved(Home);
+        ThemeManager.ApplySaved(Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         _window = new MainWindow(Services) { Width = 1400, Height = 900 };
         Memory?.Install(Main);
         _window.Show();

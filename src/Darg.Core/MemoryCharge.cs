@@ -16,14 +16,14 @@ public static class MemoryCharge
 
     public static void Load(AppSettings settings) => _hold = Math.Clamp(settings.MemoryHoldPercent, 0, 100);
 
-    public static string? Set(int percent, string instanceFolder)
+    public static string? Set(int percent, string instanceFolder, IFileStore files)
     {
         percent = Math.Clamp(percent, 0, 100);
         HoldAbovePercent = percent;
-        var settings = AppSettings.Load(instanceFolder);
+        var settings = AppSettings.Load(instanceFolder, files);
         if (settings.MemoryHoldPercent == percent) return null;
         settings.MemoryHoldPercent = percent;
-        return settings.Save(instanceFolder);
+        return settings.Save(instanceFolder, files);
     }
 
     public static bool Holds(double? percent) => HoldAbovePercent > 0 && percent is { } p && p > HoldAbovePercent;

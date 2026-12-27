@@ -16,7 +16,7 @@ public static class IdleClose
         set { _limit = value; }
     }
 
-    public static void Load(string instanceFolder) => Load(AppSettings.Load(instanceFolder));
+    public static void Load(string instanceFolder, IFileStore files) => Load(AppSettings.Load(instanceFolder, files));
 
     public static void Load(AppSettings settings)
     {
@@ -27,14 +27,14 @@ public static class IdleClose
 
     public const int MaxMinutes = 24 * 60;
 
-    public static string? Set(int minutes, string instanceFolder)
+    public static string? Set(int minutes, string instanceFolder, IFileStore files)
     {
         minutes = Math.Clamp(minutes, 0, MaxMinutes);
         Limit = TimeSpan.FromMinutes(minutes);
-        var settings = AppSettings.Load(instanceFolder);
+        var settings = AppSettings.Load(instanceFolder, files);
         if (settings.IdleCloseMinutes == minutes) return null;
         settings.IdleCloseMinutes = minutes;
-        return settings.Save(instanceFolder);
+        return settings.Save(instanceFolder, files);
     }
 
     public static int? Parse(string? text)

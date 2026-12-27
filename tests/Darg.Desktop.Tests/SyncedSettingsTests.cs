@@ -29,7 +29,7 @@ public class SyncedSettingsTests
             await app.Api("optimise-tokens", new { on = false });
             Assert.Contains("\"optimiseTokens\": false", File.ReadAllText(Path.Combine(synced, "settings.json")));
 
-            ThemeManager.ApplySaved(app.Home);
+            ThemeManager.ApplySaved(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.Same(Themes.Girlypop, ThemeManager.Current);
             await app.Api("theme", new { theme = "light" });
             Assert.Contains("\"theme\": \"light\"", File.ReadAllText(Path.Combine(synced, "settings.json")));
@@ -48,7 +48,7 @@ public class SyncedSettingsTests
         }
         finally
         {
-            TokenSaver.Set(false, app.Home);
+            TokenSaver.Set(false, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             ThemeManager.Apply(Themes.Dark);
         }
     }

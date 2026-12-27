@@ -29,9 +29,9 @@ public partial class UsageViewModel : ObservableObject
         _tick.Start();
         Refresh();
         ReadWork();
-        TokenSaver.Load(instance);
-        IdleClose.Load(instance);
-        AgentCap.LoadInstance(instance);
+        TokenSaver.Load(instance, services.Files);
+        IdleClose.Load(instance, services.Files);
+        AgentCap.LoadInstance(instance, services.Files);
         OptimiseTokens = TokenSaver.On;
     }
 

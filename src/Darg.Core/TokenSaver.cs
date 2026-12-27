@@ -12,20 +12,20 @@ public static class TokenSaver
         }
     }
 
-    public static void Load(string instanceFolder) => Load(AppSettings.Load(instanceFolder));
+    public static void Load(string instanceFolder, IFileStore files) => Load(AppSettings.Load(instanceFolder, files));
 
     public static void Load(AppSettings settings)
     {
         _on = settings.OptimiseTokens;
     }
 
-    public static string? Set(bool on, string instanceFolder)
+    public static string? Set(bool on, string instanceFolder, IFileStore files)
     {
         _on = on;
-        var settings = AppSettings.Load(instanceFolder);
+        var settings = AppSettings.Load(instanceFolder, files);
         if (settings.OptimiseTokens == on) return null;
         settings.OptimiseTokens = on;
-        return settings.Save(instanceFolder);
+        return settings.Save(instanceFolder, files);
     }
 
     static readonly string[] Ladder = ["haiku", "sonnet", "opus", "fable"];

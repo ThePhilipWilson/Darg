@@ -122,9 +122,9 @@ public class MemoryChargeTests
         try
         {
             Assert.Equal(85, new AppSettings().MemoryHoldPercent);
-            Assert.Null(MemoryCharge.Set(70, dir));
-            Assert.Equal(70, AppSettings.Load(dir).MemoryHoldPercent);
-            Assert.Null(MemoryCharge.Set(500, dir));
+            Assert.Null(MemoryCharge.Set(70, dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+            Assert.Equal(70, AppSettings.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).MemoryHoldPercent);
+            Assert.Null(MemoryCharge.Set(500, dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             Assert.Equal(100, MemoryCharge.HoldAbovePercent);
         }
         finally { MemoryCharge.HoldAbovePercent = was; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
@@ -142,16 +142,16 @@ public class InstanceCapTests
         try
         {
             Assert.Equal(15, new AppSettings().MaxAgentsAtWork);
-            Assert.Null(AgentCap.SetInstance(2, dir));
-            Assert.Equal(2, AppSettings.Load(dir).MaxAgentsAtWork);
+            Assert.Null(AgentCap.SetInstance(2, dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+            Assert.Equal(2, AppSettings.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).MaxAgentsAtWork);
             Assert.Equal(2, AgentCap.InstanceMax);
             Assert.False(AgentCap.InstanceFull(1));
             Assert.True(AgentCap.InstanceFull(2));
             Assert.Contains("instance's most at once is 2", AgentCap.WhyInstance(2));
             AgentCap.InstanceMax = 15;
-            AgentCap.LoadInstance(dir);
+            AgentCap.LoadInstance(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.Equal(2, AgentCap.InstanceMax);
-            Assert.Null(AgentCap.SetInstance(-3, dir));
+            Assert.Null(AgentCap.SetInstance(-3, dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             Assert.Equal(0, AgentCap.InstanceMax);
             Assert.False(AgentCap.InstanceFull(500));
             Assert.StartsWith("No limit", AgentCap.InstanceWords(0));

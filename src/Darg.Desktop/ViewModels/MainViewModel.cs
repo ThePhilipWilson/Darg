@@ -193,7 +193,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public string? SetOptimiseTokens(bool on)
     {
         Interlocked.Increment(ref _optimiseSaves);
-        var why = TokenSaver.Set(on, instanceFolder: Services.InstanceFolder);
+        var why = TokenSaver.Set(on, instanceFolder: Services.InstanceFolder, files: Services.Files);
         if (Usage.OptimiseTokens != on) Usage.OptimiseTokens = on;
         SwitchAgentsToTokenSaver();
         return why;
@@ -201,21 +201,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string? SetIdleClose(int minutes)
     {
-        var why = IdleClose.Set(minutes, instanceFolder: Services.InstanceFolder);
+        var why = IdleClose.Set(minutes, instanceFolder: Services.InstanceFolder, files: Services.Files);
         IdleLimitChanged();
         return why;
     }
 
     public string? SetMemoryHold(int percent)
     {
-        var why = MemoryCharge.Set(percent, instanceFolder: Services.InstanceFolder);
+        var why = MemoryCharge.Set(percent, instanceFolder: Services.InstanceFolder, files: Services.Files);
         MemoryHoldChanged();
         return why;
     }
 
     public string? SetInstanceMax(int max)
     {
-        var why = AgentCap.SetInstance(max, instanceFolder: Services.InstanceFolder);
+        var why = AgentCap.SetInstance(max, instanceFolder: Services.InstanceFolder, files: Services.Files);
         MemoryHoldChanged();
         return why;
     }
@@ -524,9 +524,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         ThemeManager.Apply(theme);
         OnPropertyChanged(nameof(Mark));
-        var settings = AppSettings.Load(instanceFolder: Services.InstanceFolder);
+        var settings = AppSettings.Load(instanceFolder: Services.InstanceFolder, files: Services.Files);
         settings.Theme = theme.Id;
-        return settings.Save(instanceFolder: Services.InstanceFolder) is { } why ? $"Showing {theme.Name}, but couldn't save it: {why}" : null;
+        return settings.Save(instanceFolder: Services.InstanceFolder, files: Services.Files) is { } why ? $"Showing {theme.Name}, but couldn't save it: {why}" : null;
     }
 
     public string? SetMaxAgents(ProjectViewModel p, int? max)

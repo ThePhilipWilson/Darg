@@ -12,7 +12,7 @@ public static class ThemeManager
 
     public static event Action? Changed;
 
-    public static void ApplySaved(string instanceFolder) => Apply(Themes.Get(AppSettings.Load(instanceFolder).Theme));
+    public static void ApplySaved(string instanceFolder, Darg.Core.Platform.IFileStore files) => Apply(Themes.Get(AppSettings.Load(instanceFolder, files).Theme));
 
     public static void Apply(Theme theme)
     {

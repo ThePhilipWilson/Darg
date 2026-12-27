@@ -45,8 +45,8 @@ public class SyncedFolderTests : IDisposable
         Assert.False(File.Exists(Old("profiles.md")));
         Assert.False(Directory.Exists(Old("flows")), "the old flows folder goes once empty");
         Assert.True(File.Exists(Old("instance.json")));
-        Assert.Equal("girlypop", AppSettings.Load(_instance).Theme);
-        Assert.True(AppSettings.Load(_instance).OptimiseTokens);
+        Assert.Equal("girlypop", AppSettings.Load(_instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Theme);
+        Assert.True(AppSettings.Load(_instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).OptimiseTokens);
         Assert.Equal("## Only\nModel: sonnet\n", File.ReadAllText(ModelProfiles.FilePath(_instance)));
         Assert.Contains(FlowStore.List(Darg.Core.Platform.Adapters.DiskFileStore.Instance, FlowStore.Folder(_instance)), f => f.Name == "Solo");
 
@@ -67,7 +67,7 @@ public class SyncedFolderTests : IDisposable
 
         var line = SyncedFolder.Migrate(DiskFileStore.Instance, _instance);
 
-        Assert.Equal("light", AppSettings.Load(_instance).Theme);
+        Assert.Equal("light", AppSettings.Load(_instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Theme);
         Assert.Equal("""{ "theme": "girlypop" }""", File.ReadAllText(Synced("settings.mine.json")));
         Assert.Contains("## Theirs", File.ReadAllText(Synced(Path.Combine("flows", "solo.md"))));
         Assert.Contains("## Mine", File.ReadAllText(Synced(Path.Combine("flows", "solo.mine.md"))));

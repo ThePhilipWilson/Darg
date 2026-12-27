@@ -79,7 +79,7 @@ public class SyncedLiveTests
         }
         finally
         {
-            TokenSaver.Set(false, app.Home);
+            TokenSaver.Set(false, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             ThemeManager.Apply(Themes.Dark);
         }
     }

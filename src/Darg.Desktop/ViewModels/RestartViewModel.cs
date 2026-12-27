@@ -101,7 +101,7 @@ public partial class RestartViewModel : ObservableObject
             timer.Start();
         }
         _rebuild = rebuild ?? (install is null && Live is not null
-            ? new RebuildSetup(() => InstalledCopy.Folder(services.Installed), InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder).InstalledRebuildMinutes) : null);
+            ? new RebuildSetup(() => InstalledCopy.Folder(services.Installed), InstalledRebuild.LogFile(services.InstanceFolder), AppSettings.Load(services.InstanceFolder, services.Files).InstalledRebuildMinutes) : null);
         if (_rebuild is not null)
         {
             var looks = InstalledRebuild.Read(services.Files, _rebuild.Log);

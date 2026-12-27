@@ -47,14 +47,14 @@ public class TokenSaverTests
         var folder = Directory.CreateTempSubdirectory("darg-tokensaver-").FullName;
         try
         {
-            Assert.Null(TokenSaver.Set(true, folder));
-            Assert.True(AppSettings.Load(folder).OptimiseTokens);
-            TokenSaver.Load(folder);
+            Assert.Null(TokenSaver.Set(true, folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+            Assert.True(AppSettings.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance).OptimiseTokens);
+            TokenSaver.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.True(TokenSaver.On);
-            Assert.Null(TokenSaver.Set(false, folder));
-            Assert.False(AppSettings.Load(folder).OptimiseTokens);
+            Assert.Null(TokenSaver.Set(false, folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
+            Assert.False(AppSettings.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance).OptimiseTokens);
             Assert.False(TokenSaver.On);
         }
-        finally { TokenSaver.Set(false, folder); Directory.Delete(folder, true); }
+        finally { TokenSaver.Set(false, folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance); Directory.Delete(folder, true); }
     }
 }

@@ -30,7 +30,7 @@ public class IdleLimitTests
             page.IdleMinutes = "25";
             page.SaveIdleCommand.Execute(null);
             Assert.Equal(TimeSpan.FromMinutes(25), IdleClose.Limit);
-            Assert.Equal(25, AppSettings.Load(instanceFolder: app.Home).IdleCloseMinutes);
+            Assert.Equal(25, AppSettings.Load(instanceFolder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).IdleCloseMinutes);
             Assert.Contains("25 minutes", page.IdleState);
             app.Shot("settings-idle");
 
@@ -42,7 +42,7 @@ public class IdleLimitTests
             page.IdleMinutes = "0";
             page.SaveIdleCommand.Execute(null);
             Assert.Equal(TimeSpan.Zero, IdleClose.Limit);
-            Assert.Equal(0, AppSettings.Load(instanceFolder: app.Home).IdleCloseMinutes);
+            Assert.Equal(0, AppSettings.Load(instanceFolder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).IdleCloseMinutes);
             Assert.StartsWith("Off", page.IdleState);
             page.CloseCommand.Execute(null);
         }
@@ -63,7 +63,7 @@ public class IdleLimitTests
             var pid = StartPid(app, 0);
 
             Assert.Contains("never", await app.Api("idle-close", new { minutes = 0 }));
-            Assert.Equal(0, AppSettings.Load(instanceFolder: app.Home).IdleCloseMinutes);
+            Assert.Equal(0, AppSettings.Load(instanceFolder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).IdleCloseMinutes);
             await Task.Delay(2500);
             await DargApp.Settle();
             Assert.Equal(AgentState.Idle, a.State);

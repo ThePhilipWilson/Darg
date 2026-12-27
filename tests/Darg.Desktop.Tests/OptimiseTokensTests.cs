@@ -70,7 +70,7 @@ public class OptimiseTokensTests
             Assert.False(TokenSaver.On);
             Assert.Contains(agent.Items.OfType<NoteItem>(), n => n.Text.Contains("Optimise tokens off: back to opus, effort high"));
         }
-        finally { TokenSaver.Set(false, app.Home); }
+        finally { TokenSaver.Set(false, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance); }
     }
 
     [AvaloniaFact]
@@ -95,7 +95,7 @@ public class OptimiseTokensTests
             await DargApp.Settle();
             Assert.True(Toggle(app).IsChecked);
         }
-        finally { TokenSaver.Set(false, app.Home); }
+        finally { TokenSaver.Set(false, app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance); }
     }
 
     [AvaloniaFact]

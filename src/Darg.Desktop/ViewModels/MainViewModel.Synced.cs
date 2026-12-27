@@ -20,7 +20,7 @@ public partial class MainViewModel
         try
         {
             var savesBefore = Volatile.Read(ref _optimiseSaves);
-            var settings = kinds.Contains(SyncedKind.Settings) ? AppSettings.Load(instanceFolder: Services.InstanceFolder) : null;
+            var settings = kinds.Contains(SyncedKind.Settings) ? AppSettings.Load(instanceFolder: Services.InstanceFolder, files: Services.Files) : null;
             var push = kinds.Contains(SyncedKind.Ntfy) ? new PushRead(NtfySettings.Load(Files, instanceFolder: Services.InstanceFolder)) : null;
             Dictionary<AgentsViewModel, List<Flow>>? flows = null;
             if (kinds.Contains(SyncedKind.Flows))

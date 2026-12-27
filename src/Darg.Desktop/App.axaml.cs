@@ -26,7 +26,7 @@ public partial class App : Application, System.IDisposable
     {
         AvaloniaXamlLoader.Load(this);
         try { Darg.Core.Sync.SyncedFolder.MigrateEarly(_seams.Files, _seams.InstanceFolder); } catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { }
-        ThemeManager.ApplySaved(_seams.InstanceFolder);
+        ThemeManager.ApplySaved(_seams.InstanceFolder, _seams.Files);
     }
 
     public override void OnFrameworkInitializationCompleted()

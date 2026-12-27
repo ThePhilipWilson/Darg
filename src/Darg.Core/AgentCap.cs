@@ -30,18 +30,18 @@ public static class AgentCap
         set => _instance = Math.Max(0, value);
     }
 
-    public static void LoadInstance(string instanceFolder) => LoadInstance(AppSettings.Load(instanceFolder));
+    public static void LoadInstance(string instanceFolder, IFileStore files) => LoadInstance(AppSettings.Load(instanceFolder, files));
 
     public static void LoadInstance(AppSettings settings) => _instance = Math.Max(0, settings.MaxAgentsAtWork);
 
-    public static string? SetInstance(int max, string instanceFolder)
+    public static string? SetInstance(int max, string instanceFolder, IFileStore files)
     {
         max = Math.Max(0, max);
         InstanceMax = max;
-        var settings = AppSettings.Load(instanceFolder);
+        var settings = AppSettings.Load(instanceFolder, files);
         if (settings.MaxAgentsAtWork == max) return null;
         settings.MaxAgentsAtWork = max;
-        return settings.Save(instanceFolder);
+        return settings.Save(instanceFolder, files);
     }
 
     public static bool InstanceFull(int running) => Of(InstanceMax) is { } cap && running >= cap;

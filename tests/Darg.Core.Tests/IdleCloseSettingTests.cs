@@ -25,17 +25,17 @@ public class IdleCloseSettingTests
         Directory.CreateDirectory(folder);
         try
         {
-            Assert.Null(IdleClose.Set(25, folder));
+            Assert.Null(IdleClose.Set(25, folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             Assert.Equal(TimeSpan.FromMinutes(25), IdleClose.Limit);
             Assert.Equal(25, IdleClose.Minutes);
-            Assert.Equal(25, AppSettings.Load(folder).IdleCloseMinutes);
+            Assert.Equal(25, AppSettings.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance).IdleCloseMinutes);
 
-            Assert.Null(IdleClose.Set(0, folder));
+            Assert.Null(IdleClose.Set(0, folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             Assert.Equal(TimeSpan.Zero, IdleClose.Limit);
-            Assert.Equal(0, AppSettings.Load(folder).IdleCloseMinutes);
+            Assert.Equal(0, AppSettings.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance).IdleCloseMinutes);
 
-            IdleClose.Set(99999, folder);
-            Assert.Equal(IdleClose.MaxMinutes, AppSettings.Load(folder).IdleCloseMinutes);
+            IdleClose.Set(99999, folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+            Assert.Equal(IdleClose.MaxMinutes, AppSettings.Load(folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance).IdleCloseMinutes);
         }
         finally
         {
