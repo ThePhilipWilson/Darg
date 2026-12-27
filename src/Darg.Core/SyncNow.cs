@@ -11,7 +11,7 @@ public static class SyncNow
     {
         if (ProjectData.RepoOf(p.Id, instanceFolder) is not { } repo)
             return new(null, false, false, $"{p.Name} has no git repo on this machine, so its .darg has no branch to sync.");
-        if (DargBranch.IsAttached(repo)) return new(repo, true, false, "");
+        if (DargBranch.IsAttached(files, repo)) return new(repo, true, false, "");
         if (DargBranch.TrackedBy(repo) is { } tracked) return new(repo, false, false, tracked);
         return new(repo, false, true, Confirm(files, instanceFolder, hub, p, repo));
     }
@@ -24,7 +24,7 @@ public static class SyncNow
         {
             $"First sync for {p.Name}: it puts .darg ({Count(files, "file")}) on its own {DargBranch.Branch} branch in {Path.GetFileName(repo)}.",
         };
-        foreach (var (what, from) in DargBranch.VaultPlan(instanceFolder, p.Id))
+        foreach (var (what, from) in DargBranch.VaultPlan(fileStore, instanceFolder, p.Id))
             lines.Add($"It moves the {what} in from {DargBranch.ShortPath(from)}, keeping the old folder as {Path.GetFileName(from)}{DargBranch.MovedMark}.");
         var target = DargRemote.Preview(repo, p.GitHub, hub);
         if (target.Remote is not { } remote) lines.Add($"It pushes nothing: {target.Note}");
@@ -51,7 +51,7 @@ public static class SyncNow
     public static (DargAttach Attach, string Line) First(IFileStore files, IHubCli hub, string instanceFolder, string? home, ProjectConfig p, string repo, MachineMark machine)
     {
         var target = DargRemote.For(repo, p.GitHub, hub);
-        var attach = DargBranch.AttachProject(instanceFolder, p.Id, home, target.Remote, machine);
+        var attach = DargBranch.AttachProject(files, instanceFolder, p.Id, home, target.Remote, machine);
         if (!attach.Ok) return (attach, $"{p.Name}'s first sync stopped: {attach.Message}");
         var round = DargSync.Round(files, hub, repo, machine, p.GitHub);
         return (attach, $"{attach.Message} {Line(p.Name, round)}");

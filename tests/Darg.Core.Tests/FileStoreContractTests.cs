@@ -127,6 +127,20 @@ public abstract class FileStoreContract : IDisposable
         Assert.Equal("new", f.ReadAllText(P("to.md")));
     }
 
+    [Fact] public void A_folder_moves_whole_with_what_is_in_it_and_never_onto_one_there()
+    {
+        var f = Make();
+        f.WriteAllText(P("old/a.md"), "a");
+        f.WriteAllText(P("old/sub/b.md"), "b");
+        f.WriteAllText(P("taken/x.md"), "x");
+        Assert.ThrowsAny<IOException>(() => f.MoveFolder(P("old"), P("taken")));
+        f.MoveFolder(P("old"), P("new"));
+        Assert.False(f.DirectoryExists(P("old")));
+        Assert.Equal("a", f.ReadAllText(P("new/a.md")));
+        Assert.Equal("b", f.ReadAllText(P("new/sub/b.md")));
+        Assert.Equal("x", f.ReadAllText(P("taken/x.md")));
+    }
+
     [Fact] public void Copy_keeps_the_source_and_refuses_an_existing_target()
     {
         var f = Make();

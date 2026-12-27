@@ -20,6 +20,7 @@ public interface IFileStore
     void DeleteTree(string folder);
     bool IsEmpty(string folder);
     void Move(string from, string to, bool overwrite);
+    void MoveFolder(string from, string to);
     void Copy(string from, string to);
     void Copy(string from, string to, bool overwrite);
     IDisposable? TryLock(string file);

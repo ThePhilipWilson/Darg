@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Darg.Core.Sync;
 
 public sealed record DargAttach(bool Ok, string Message, int Moved = 0, int Same = 0, int Kept = 0, int Left = 0)
@@ -26,10 +24,10 @@ public static class DargBranch
 
     static readonly TimeSpan FetchTime = TimeSpan.FromMinutes(2);
 
-    public static bool IsAttached(string repo)
+    public static bool IsAttached(IFileStore files, string repo)
     {
         var folder = Path.Combine(repo, ProjectData.FolderName);
-        if (!File.Exists(Path.Combine(folder, ".git"))) return false;
+        if (!files.Exists(Path.Combine(folder, ".git"))) return false;
         var head = GitRunner.Default.Run(folder, "rev-parse", "--abbrev-ref", "HEAD");
         return head.Ok && head.Output.Trim() == Branch;
     }
@@ -49,7 +47,7 @@ public static class DargBranch
         static IEnumerable<string> Paths(GitResult r) => r.Ok ? r.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries) : [];
     }
 
-    public static DargAttach Attach(string repo, string? remote = null, MachineMark? machine = null, string? project = null)
+    public static DargAttach Attach(IFileStore files, string repo, string? remote = null, MachineMark? machine = null, string? project = null)
     {
         repo = Path.GetFullPath(repo).TrimEnd('\\', '/');
         var name = project is { Length: > 0 } ? project : Path.GetFileName(repo);
@@ -59,11 +57,11 @@ public static class DargBranch
         var folder = Path.Combine(repo, ProjectData.FolderName);
         var aside = Path.Combine(repo, Aside);
         var note = "";
-        if (!IsAttached(repo))
+        if (!IsAttached(files, repo))
         {
-            if (File.Exists(Path.Combine(folder, ".git")))
+            if (files.Exists(Path.Combine(folder, ".git")))
                 return DargAttach.Refused($"{folder} is already a git checkout, but not of the {Branch} branch, so it was left as it is.");
-            if (Directory.Exists(folder) && Directory.Exists(aside))
+            if (files.DirectoryExists(folder) && files.DirectoryExists(aside))
                 return DargAttach.Refused($"Both {folder} and {aside} are there, from an earlier try that stopped part way. " +
                                           $"Look through {Aside}, move anything it alone has into .darg, delete it, and try again.");
 
@@ -72,9 +70,9 @@ public static class DargBranch
             note = why;
 
             var moved = false;
-            if (Directory.Exists(folder))
+            if (files.DirectoryExists(folder))
             {
-                try { Directory.Move(folder, aside); moved = true; }
+                try { files.MoveFolder(folder, aside); moved = true; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     if (made.Value) GitRunner.Default.Run(repo, "branch", "-D", Branch);
@@ -89,7 +87,7 @@ public static class DargBranch
             if (!add.Ok)
             {
                 if (moved)
-                    try { Directory.Move(aside, folder); }
+                    try { files.MoveFolder(aside, folder); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
                         return DargAttach.Refused($"git worktree add failed ({add.Text}), and {Aside} couldn't go back to .darg ({e.Message}): " +
@@ -101,9 +99,9 @@ public static class DargBranch
         }
 
         var attributes = Path.Combine(folder, ".gitattributes");
-        if (!File.Exists(attributes)) File.WriteAllText(attributes, Attributes, new UTF8Encoding(false));
+        if (!files.Exists(attributes)) files.WriteAllText(attributes, Attributes);
 
-        var (movedIn, same, kept, left) = BringIn(aside, folder, machine);
+        var (movedIn, same, kept, left) = BringIn(files, aside, folder, machine);
 
         var brought = movedIn + kept;
         GitRunner.Default.Run(folder, "add", "-A");
@@ -121,8 +119,8 @@ public static class DargBranch
         if (same > 0) parts.Add($"{same} the same as the branch's");
         if (kept > 0) parts.Add($"{kept} differing, both sides kept");
         if (left > 0) parts.Add($"{left} couldn't move and are still in {Aside}");
-        var files = parts.Count > 0 ? " Files: " + string.Join(", ", parts) + "." : "";
-        return new DargAttach(true, $"{name}'s .darg is on the {Branch} branch.{note}{files}{committed}", movedIn, same, kept, left);
+        var listed = parts.Count > 0 ? " Files: " + string.Join(", ", parts) + "." : "";
+        return new DargAttach(true, $"{name}'s .darg is on the {Branch} branch.{note}{listed}{committed}", movedIn, same, kept, left);
     }
 
     static (bool? Made, string Note) EnsureBranch(string repo, string? remote)
@@ -152,24 +150,24 @@ public static class DargBranch
         return made.Ok ? (true, note) : (null, $"git branch {Branch} failed: {made.Text}");
     }
 
-    static (int Moved, int Same, int Kept, int Left) BringIn(string aside, string folder, MachineMark? machine)
+    static (int Moved, int Same, int Kept, int Left) BringIn(IFileStore files, string aside, string folder, MachineMark? machine)
     {
-        if (!Directory.Exists(aside)) return (0, 0, 0, 0);
-        var before = Directory.EnumerateFiles(aside, "*", SearchOption.AllDirectories).Count();
+        if (!files.DirectoryExists(aside)) return (0, 0, 0, 0);
+        var before = files.Files(aside, "*", true).Count;
         int same = 0, kept = 0;
-        ProjectData.MoveInto(aside, folder, (mine, there) =>
+        ProjectData.MoveInto(files, aside, folder, (mine, there) =>
         {
-            var ours = File.ReadAllBytes(mine);
-            var theirs = File.ReadAllBytes(there);
-            if (SameContent(ours, theirs)) { File.Delete(mine); same++; return true; }
+            var ours = files.ReadAllBytes(mine);
+            var theirs = files.ReadAllBytes(there);
+            if (SameContent(ours, theirs)) { files.Delete(mine); same++; return true; }
             var path = Path.GetRelativePath(folder, there).Replace('\\', '/');
             SyncConflicts.Keep(folder, new SyncSides(path, new SyncSide(ours, machine), new SyncSide(theirs, null)));
-            File.Delete(mine);
+            files.Delete(mine);
             kept++;
             return true;
         });
-        var left = Directory.Exists(aside) ? Directory.EnumerateFiles(aside, "*", SearchOption.AllDirectories).Count() : 0;
-        if (left == 0) DeleteEmpty(aside);
+        var left = files.DirectoryExists(aside) ? files.Files(aside, "*", true).Count : 0;
+        if (left == 0) DeleteEmpty(files, aside);
         return (before - same - kept - left, same, kept, left);
     }
 
@@ -200,25 +198,25 @@ public static class DargBranch
 
     public const string MovedMark = ".moved-to-repo";
 
-    public static DargAttach AttachProject(string instanceFolder, string projectId, string? home, string? remote = null, MachineMark? machine = null)
+    public static DargAttach AttachProject(IFileStore files, string instanceFolder, string projectId, string? home, string? remote = null, MachineMark? machine = null)
     {
         var p = FindProject(instanceFolder, projectId, out _);
         if (p is null) return DargAttach.Refused($"The instance lists no project {projectId}.");
-        if (ProjectData.RepoOf(projectId, instanceFolder) is not { } repo)
+        if (RepoHere(files, p) is not { } repo)
             return DargAttach.Refused($"{p.Name} has no repo on this machine, so its .darg can't go on a branch.");
-        var attach = Attach(repo, remote, machine, p.Name);
+        var attach = Attach(files, repo, remote, machine, p.Name);
         if (!attach.Ok) return attach;
-        var vault = MoveVault(instanceFolder, projectId, home, machine);
+        var vault = MoveVault(files, instanceFolder, projectId, home, machine);
         return attach with { Message = vault.Message.Length > 0 ? attach.Message + " " + vault.Message : attach.Message, Vault = vault };
     }
 
-    public static VaultMove MoveVault(string instanceFolder, string projectId, string? home, MachineMark? machine = null)
+    public static VaultMove MoveVault(IFileStore files, string instanceFolder, string projectId, string? home, MachineMark? machine = null)
     {
         var p = FindProject(instanceFolder, projectId, out var config);
         if (p is null || config is null) return new VaultMove(false, $"The instance lists no project {projectId}.");
-        if (ProjectData.RepoOf(projectId, instanceFolder) is not { } repo)
+        if (RepoHere(files, p) is not { } repo)
             return new VaultMove(false, $"{p.Name} has no repo on this machine.");
-        if (!IsAttached(repo)) return new VaultMove(false, $"{p.Name}'s .darg isn't on the {Branch} branch yet, so its boards stay where they are.");
+        if (!IsAttached(files, repo)) return new VaultMove(false, $"{p.Name}'s .darg isn't on the {Branch} branch yet, so its boards stay where they are.");
         var darg = Path.Combine(repo, ProjectData.FolderName);
 
         var boardsFrom = p.Boards is { Length: > 0 } b ? Full(b) : null;
@@ -236,7 +234,7 @@ public static class DargBranch
         var notesInBoards = notesFrom is not null && boardsFrom is not null && Inside(notesFrom, boardsFrom);
         var notes = notesInBoards ? null : Folder("notes", notesFrom, Path.Combine(darg, "notes"));
         if (notes is { } nt) { p.Notes = Slashes(nt); changed = true; }
-        else if (boards is not null && notesWereDefault && notesFrom is not null && !notesInBoards && Directory.Exists(notesFrom))
+        else if (boards is not null && notesWereDefault && notesFrom is not null && !notesInBoards && files.DirectoryExists(notesFrom))
         {
             p.Notes = Slashes(notesFrom);
             changed = true;
@@ -251,15 +249,15 @@ public static class DargBranch
                                             $"the board still points at {string.Join(" and ", renamed)}, renamed with {MovedMark}; rename it back to use it.",
                     copied, same, kept, renamed);
             }
-            if (boards is not null) ProjectData.Rewrite(instanceFolder, home, p.Id, boardsFrom!, boards);
-            if (notes is not null) ProjectData.Rewrite(instanceFolder, home, p.Id, notesFrom!, notes);
+            if (boards is not null) ProjectData.Rewrite(files, instanceFolder, home, p.Id, boardsFrom!, boards);
+            if (notes is not null) ProjectData.Rewrite(files, instanceFolder, home, p.Id, notesFrom!, notes);
 
             GitRunner.Default.Run(darg, "add", "-A");
             if (GitRunner.Default.Run(darg, "diff", "--cached", "--quiet").Code == 1)
             {
-                var files = copied + kept;
+                var count = copied + kept;
                 var commit = GitRunner.Default.Run(darg, "commit", "-q", "-m",
-                    $"Darg: brought in the boards and notes from outside the repo, {files} file{(files == 1 ? "" : "s")}");
+                    $"Darg: brought in the boards and notes from outside the repo, {count} file{(count == 1 ? "" : "s")}");
                 if (!commit.Ok) said.Add($"They couldn't be committed yet ({commit.Text}); the next sync commits them.");
             }
         }
@@ -270,10 +268,10 @@ public static class DargBranch
         {
             if (from is null) return null;
             if (Inside(from, darg)) return null;
-            if (p.Repos.Where(Directory.Exists).Any(r => Inside(from, Full(r)))) return null;
+            if (p.Repos.Where(files.DirectoryExists).Any(r => Inside(from, Full(r)))) return null;
             var moved = from + MovedMark;
-            var resuming = !Directory.Exists(from) && Directory.Exists(moved);
-            if (!Directory.Exists(from) && !resuming) return null;
+            var resuming = !files.DirectoryExists(from) && files.DirectoryExists(moved);
+            if (!files.DirectoryExists(from) && !resuming) return null;
             if (Holds(config, p, from, what) is { } other)
             {
                 said.Add($"{p.Name}'s {what} stay in {from}: {other}, so moving it would change that too.");
@@ -283,8 +281,8 @@ public static class DargBranch
 
             if (!resuming)
             {
-                moved = Unused(moved);
-                try { Directory.Move(from, moved); }
+                moved = Unused(files, moved);
+                try { files.MoveFolder(from, moved); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     said.Add($"Something holds a file in {p.Name}'s {what} folder {from} open (Obsidian, a board app, an agent), so it " +
@@ -294,11 +292,11 @@ public static class DargBranch
                 }
             }
 
-            var result = CopyIn(moved, to, darg, machine);
+            var result = CopyIn(files, moved, to, darg, machine);
             if (result.Failed is { } failed)
             {
                 var back = "";
-                try { Directory.Move(moved, from); }
+                try { files.MoveFolder(moved, from); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { back = $" It couldn't be renamed back ({e.Message}), so it is still {moved}."; }
                 said.Add($"{p.Name}'s {what} weren't moved into .darg: {failed} The copies were taken out again and the board still reads {from}.{back}");
                 ok = false;
@@ -314,10 +312,10 @@ public static class DargBranch
         }
     }
 
-    public static IReadOnlyList<(string What, string From)> VaultPlan(string instanceFolder, string projectId)
+    public static IReadOnlyList<(string What, string From)> VaultPlan(IFileStore files, string instanceFolder, string projectId)
     {
         var p = FindProject(instanceFolder, projectId, out var config);
-        if (p is null || config is null || ProjectData.RepoOf(projectId, instanceFolder) is not { } repo) return [];
+        if (p is null || config is null || RepoHere(files, p) is not { } repo) return [];
         var darg = Path.Combine(repo, ProjectData.FolderName);
         var boards = p.Boards is { Length: > 0 } b ? Full(b) : null;
         var notes = p.NotesFolder() is { } n ? Full(n) : null;
@@ -327,9 +325,12 @@ public static class DargBranch
         return list;
 
         bool Moves(string what, string? from) =>
-            from is not null && !Inside(from, darg) && !p.Repos.Where(Directory.Exists).Any(r => Inside(from, Full(r)))
-            && (Directory.Exists(from) || Directory.Exists(from + MovedMark)) && Holds(config, p, from, what) is null;
+            from is not null && !Inside(from, darg) && !p.Repos.Where(files.DirectoryExists).Any(r => Inside(from, Full(r)))
+            && (files.DirectoryExists(from) || files.DirectoryExists(from + MovedMark)) && Holds(config, p, from, what) is null;
     }
+
+    static string? RepoHere(IFileStore files, ProjectConfig p) =>
+        p.Repos.FirstOrDefault(files.DirectoryExists) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
 
     static ProjectConfig? FindProject(string instanceFolder, string projectId, out InstanceConfig? config)
     {
@@ -361,28 +362,28 @@ public static class DargBranch
 
     sealed record CopyResult(int Copied, int Same, int Kept, string? Failed);
 
-    static CopyResult CopyIn(string from, string to, string darg, MachineMark? machine)
+    static CopyResult CopyIn(IFileStore files, string from, string to, string darg, MachineMark? machine)
     {
         var made = new List<string>();
         var checks = new List<(string Source, string Landed, bool Exact)>();
         int same = 0, kept = 0;
         try
         {
-            foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
-                Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
-            Directory.CreateDirectory(to);
-            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            foreach (var dir in AllFolders(files, from))
+                files.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+            files.CreateDirectory(to);
+            foreach (var file in files.Files(from, "*", true))
             {
                 var dest = Path.Combine(to, Path.GetRelativePath(from, file));
-                if (!File.Exists(dest))
+                if (!files.Exists(dest))
                 {
-                    File.Copy(file, dest);
+                    files.Copy(file, dest);
                     made.Add(dest);
                     checks.Add((file, dest, true));
                     continue;
                 }
-                var ours = File.ReadAllBytes(file);
-                var theirs = File.ReadAllBytes(dest);
+                var ours = files.ReadAllBytes(file);
+                var theirs = files.ReadAllBytes(dest);
                 if (SameContent(ours, theirs)) { same++; checks.Add((file, dest, false)); continue; }
                 var path = Path.GetRelativePath(darg, dest).Replace('\\', '/');
                 var row = SyncConflicts.Keep(darg, new SyncSides(path, new SyncSide(ours, machine), new SyncSide(theirs, null)));
@@ -393,8 +394,8 @@ public static class DargBranch
             }
             foreach (var (source, landed, exact) in checks)
             {
-                var a = File.ReadAllBytes(source);
-                var b = File.Exists(landed) ? File.ReadAllBytes(landed) : null;
+                var a = files.ReadAllBytes(source);
+                var b = files.Exists(landed) ? files.ReadAllBytes(landed) : null;
                 if (b is null || (exact ? !a.AsSpan().SequenceEqual(b) : !SameContent(a, b)))
                     return Undo($"{Path.GetRelativePath(from, source)} didn't arrive with the same bytes.");
             }
@@ -408,17 +409,17 @@ public static class DargBranch
         CopyResult Undo(string why)
         {
             foreach (var f in made)
-                try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (Directory.Exists(to)) DeleteEmpty(to);
+                try { files.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (files.DirectoryExists(to)) DeleteEmpty(files, to);
             return new CopyResult(0, 0, 0, why);
         }
     }
 
-    static string Unused(string path)
+    static string Unused(IFileStore files, string path)
     {
-        if (!Directory.Exists(path) && !File.Exists(path)) return path;
+        if (!files.DirectoryExists(path) && !files.Exists(path)) return path;
         var n = 2;
-        while (Directory.Exists($"{path}.{n}") || File.Exists($"{path}.{n}")) n++;
+        while (files.DirectoryExists($"{path}.{n}") || files.Exists($"{path}.{n}")) n++;
         return $"{path}.{n}";
     }
 
@@ -430,12 +431,15 @@ public static class DargBranch
         string.Equals(path, folder, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    static void DeleteEmpty(string dir)
+    static IEnumerable<string> AllFolders(IFileStore files, string root) =>
+        files.Folders(root).SelectMany(d => AllFolders(files, d).Prepend(d));
+
+    static void DeleteEmpty(IFileStore files, string dir)
     {
         try
         {
-            foreach (var sub in Directory.GetDirectories(dir)) DeleteEmpty(sub);
-            ProjectData.TryDelete(dir);
+            foreach (var sub in files.Folders(dir)) DeleteEmpty(files, sub);
+            ProjectData.TryDelete(files, dir);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

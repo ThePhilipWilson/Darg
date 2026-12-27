@@ -133,6 +133,30 @@ public sealed class MemoryFileStore : IFileStore
         _created[Key(to)] = made;
     }
 
+    public void MoveFolder(string from, string to)
+    {
+        var (a, b) = (Key(from), Key(to));
+        if (!DirectoryExists(a)) throw new DirectoryNotFoundException(from);
+        if (DirectoryExists(b) || Exists(b)) throw new IOException($"{to} exists");
+        string Re(string k) => b + k[a.Length..];
+        bool Under(string k) => string.Equals(k, a, StringComparison.OrdinalIgnoreCase) || k.StartsWith(a + "\\", StringComparison.OrdinalIgnoreCase);
+        MakeFolders(Parent(b));
+        foreach (var k in _files.Keys.Where(Under).ToList())
+        {
+            _files[Re(k)] = _files[k]; _files.Remove(k);
+            if (_bytes.Remove(k, out var bytes)) _bytes[Re(k)] = bytes;
+            if (_created.Remove(k, out var c)) _created[Re(k)] = c;
+            if (_modified.Remove(k, out var m)) _modified[Re(k)] = m;
+        }
+        foreach (var d in _folders.Where(Under).ToList())
+        {
+            _folders.Remove(d);
+            _folders.Add(Re(d));
+            if (_created.Remove(d, out var c)) _created[Re(d)] = c;
+        }
+        _folders.Add(b);
+    }
+
     public void Copy(string from, string to)
     {
         if (Exists(to)) throw new IOException($"{to} exists");

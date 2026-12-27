@@ -86,7 +86,7 @@ public class MigrationTests
         File.WriteAllText(file, old);
         try
         {
-            var line = ProjectData.MoveSettings(instance);
+            var line = ProjectData.MoveSettings(DiskFileStore.Instance, instance);
 
             Assert.Equal("Moved the settings of Darg out of instance.json into .darg/project.json (the old one kept as instance.json.bak). "
                 + "Left in instance.json: Project C (no repo here). "
@@ -124,7 +124,7 @@ public class MigrationTests
 
             var files = new[] { file, file + ".bak", Path.Combine(repo, ".darg", "project.json") };
             var was = files.Select(f => (File.ReadAllText(f), File.GetLastWriteTimeUtc(f))).ToList();
-            Assert.Equal("", ProjectData.MoveSettings(instance));
+            Assert.Equal("", ProjectData.MoveSettings(DiskFileStore.Instance, instance));
             Assert.Equal(was, files.Select(f => (File.ReadAllText(f), File.GetLastWriteTimeUtc(f))).ToList());
         }
         finally { Directory.Delete(dir, true); }

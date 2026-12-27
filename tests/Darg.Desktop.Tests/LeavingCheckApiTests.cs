@@ -133,7 +133,7 @@ public class LeavingCheckApiTests
         Remote(app, "push");
         var darg = Path.Combine(app.Repo, ProjectData.FolderName);
         Git(app.Repo, "worktree", "add", "-q", "--orphan", "-b", "darg", darg);
-        ProjectData.MoveSettings(app.Home);
+        ProjectData.MoveSettings(DiskFileStore.Instance, app.Home);
         Git(darg, "add", "project.json");
         Commit(darg, "README.md", "Darg's working files");
         Git(darg, "push", "-q", "-u", "origin", "darg");

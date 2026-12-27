@@ -71,6 +71,7 @@ public sealed class DiskFileStore : IFileStore
     public void DeleteTree(string folder) => Directory.Delete(folder, recursive: true);
     public bool IsEmpty(string folder) => Directory.GetFileSystemEntries(folder).Length == 0;
     public void Move(string from, string to, bool overwrite) => File.Move(from, to, overwrite);
+    public void MoveFolder(string from, string to) => Directory.Move(from, to);
     public void Copy(string from, string to) => File.Copy(from, to);
     public void Copy(string from, string to, bool overwrite) { MakeFolderOf(to); File.Copy(from, to, overwrite); }
 

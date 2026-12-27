@@ -57,10 +57,10 @@ public sealed class DargBranchTests : IDisposable
         foreach (var (path, bytes) in Today()) Put(darg, path, bytes);
         var head = Git(repo, "rev-parse", "HEAD").Trim();
 
-        var result = DargBranch.Attach(repo, machine: Pc, project: "Proj");
+        var result = DargBranch.Attach(DiskFileStore.Instance, repo, machine: Pc, project: "Proj");
 
         Assert.True(result.Ok, result.Message);
-        Assert.True(DargBranch.IsAttached(repo));
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, repo));
         Assert.Equal(Today().Count, result.Moved);
         Assert.Equal(0, result.Kept + result.Same + result.Left);
         foreach (var (path, bytes) in Today()) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, path)));
@@ -78,7 +78,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal("main", Git(repo, "branch", "--show-current").Trim());
         Assert.Equal("", Status(repo));
 
-        var again = DargBranch.Attach(repo, machine: Pc);
+        var again = DargBranch.Attach(DiskFileStore.Instance, repo, machine: Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(0, again.Moved + again.Kept + again.Same + again.Left);
         Assert.Equal("", Status(repo));
@@ -101,7 +101,7 @@ public sealed class DargBranchTests : IDisposable
         Put(macDarg, "tasks/Main/items/DAR-0001 - Mac card.md", "# DAR-0001: made on the Mac\n");
         Put(macDarg, "tasks/Main/items/WOR-0001 - First.md", "# WOR-0001: First\n\nWritten on Windows.\n");
         Put(macDarg, "tasks/Main/board.json", "{\"prefix\":\"WOR\",\"nextId\":4}\n");
-        Assert.True(DargBranch.Attach(mac).Ok);
+        Assert.True(DargBranch.Attach(DiskFileStore.Instance, mac).Ok);
         Git(macDarg, "push", "-q", "origin", "darg");
         var macCommit = Git(mac, "rev-parse", "darg").Trim();
 
@@ -115,7 +115,7 @@ public sealed class DargBranchTests : IDisposable
         Put(darg, "tasks/Main/items/WOR-0008 - PC card.md", "# WOR-0008: made on the PC\n");
         Put(darg, "reports/r.md", "a report");
 
-        var result = DargBranch.Attach(pc, remote: "origin", machine: Pc, project: "Proj");
+        var result = DargBranch.Attach(DiskFileStore.Instance, pc, remote: "origin", machine: Pc, project: "Proj");
 
         Assert.True(result.Ok, result.Message);
         Assert.Contains("origin's darg", result.Message);
@@ -148,7 +148,7 @@ public sealed class DargBranchTests : IDisposable
         Git(repo, "remote", "add", "origin", remote);
         Put(Path.Combine(repo, ".darg"), "notes/n.md", "a note");
 
-        var result = DargBranch.Attach(repo, remote: "origin");
+        var result = DargBranch.Attach(DiskFileStore.Instance, repo, remote: "origin");
 
         Assert.True(result.Ok, result.Message);
         Assert.Contains("origin remote has no darg branch yet", result.Message);
@@ -173,12 +173,12 @@ public sealed class DargBranchTests : IDisposable
         Put(darg, "reports/r.md", "a report");
         Git(repo, "add", "-f", ".darg/tasks"); Git(repo, "commit", "-q", "-m", "force-added cards");
 
-        var result = DargBranch.Attach(repo, project: "Proj");
+        var result = DargBranch.Attach(DiskFileStore.Instance, repo, project: "Proj");
 
         Assert.False(result.Ok);
         Assert.Contains("git rm -r --cached .darg", result.Message);
         Assert.Contains("branch main tracks 1 file under .darg/", result.Message);
-        Assert.False(DargBranch.IsAttached(repo));
+        Assert.False(DargBranch.IsAttached(DiskFileStore.Instance, repo));
         Assert.False(Run(repo, "rev-parse", "--verify", "--quiet", "refs/heads/darg").Ok);
         Assert.Equal("a report", File.ReadAllText(Path.Combine(darg, "reports", "r.md")));
         Assert.False(Directory.Exists(Path.Combine(repo, DargBranch.Aside)));
@@ -186,7 +186,7 @@ public sealed class DargBranchTests : IDisposable
         var staged = NewRepo("Staged");
         Put(Path.Combine(staged, ".darg"), "tasks/x.md", "x");
         Git(staged, "add", "-f", ".darg/tasks/x.md");
-        Assert.Contains("git rm -r --cached .darg", DargBranch.Attach(staged).Message);
+        Assert.Contains("git rm -r --cached .darg", DargBranch.Attach(DiskFileStore.Instance, staged).Message);
     }
 
     [Fact]
@@ -200,12 +200,12 @@ public sealed class DargBranchTests : IDisposable
 
         DargAttach result;
         using (new FileStream(Path.Combine(darg, "reports", "20261201-0400-WOR-0001.md"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            result = DargBranch.Attach(repo, project: "Proj");
+            result = DargBranch.Attach(DiskFileStore.Instance, repo, project: "Proj");
 
         Assert.False(result.Ok);
         Assert.Contains("Proj's .darg", result.Message);
         Assert.Contains("nothing was moved", result.Message);
-        Assert.False(DargBranch.IsAttached(repo));
+        Assert.False(DargBranch.IsAttached(DiskFileStore.Instance, repo));
         Assert.False(File.Exists(Path.Combine(darg, ".git")));
         Assert.False(Directory.Exists(Path.Combine(repo, DargBranch.Aside)));
         Assert.False(Run(repo, "rev-parse", "--verify", "--quiet", "refs/heads/darg").Ok);
@@ -214,8 +214,8 @@ public sealed class DargBranchTests : IDisposable
         foreach (var (path, bytes) in Today()) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(darg, path)));
         Assert.Equal("", Status(repo));
 
-        Assert.True(DargBranch.Attach(repo).Ok);
-        Assert.True(DargBranch.IsAttached(repo));
+        Assert.True(DargBranch.Attach(DiskFileStore.Instance, repo).Ok);
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, repo));
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public sealed class DargBranchTests : IDisposable
         var aside = Path.Combine(repo, DargBranch.Aside);
         Put(aside, "notes/n.md", "a note left aside");
         ProjectData.Exclude(repo, DargBranch.Aside);
-        Assert.True(DargBranch.Attach(repo).Ok);
+        Assert.True(DargBranch.Attach(DiskFileStore.Instance, repo).Ok);
 
         Assert.Equal("a note left aside", File.ReadAllText(Path.Combine(repo, ".darg", "notes", "n.md")));
         Assert.False(Directory.Exists(aside));
@@ -278,10 +278,10 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(2, BoardStore.Load(DiskFileStore.Instance, Path.Combine(boards, "Main")).AllCards.Count());
         Assert.Single(notesBefore);
 
-        var result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
+        var result = DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc);
 
         Assert.True(result.Ok, result.Message);
-        Assert.True(DargBranch.IsAttached(repo));
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, repo));
         var vault = result.Vault!;
         Assert.True(vault.Ok, vault.Message);
         Assert.Equal(boardFiles.Count + noteFiles.Count, vault.Copied);
@@ -314,7 +314,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal("", Status(darg));
         Assert.Equal("", Status(repo));
 
-        var again = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
+        var again = DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(0, again.Vault!.Copied + again.Vault.Same + again.Vault.Kept);
         Assert.Equal(Path.Combine(darg, "tasks"), Path.GetFullPath(Proj(instance).Boards!));
@@ -330,7 +330,7 @@ public sealed class DargBranchTests : IDisposable
         Put(darg, "tasks/Main/items/VLT-0002 - Made elsewhere.md", "# VLT-0002: Made elsewhere\n");
         var vaultFirst = File.ReadAllBytes(Path.Combine(boards, "Main/items/VLT-0001 - First card.md"));
 
-        var result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
+        var result = DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc);
 
         Assert.True(result.Ok, result.Message);
         Assert.True(result.Vault!.Ok, result.Vault.Message);
@@ -356,7 +356,7 @@ public sealed class DargBranchTests : IDisposable
 
         DargAttach result;
         using (new FileStream(Path.Combine(boards, "Main", "board.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            result = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
+            result = DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc);
 
         Assert.True(result.Ok, result.Message);
         Assert.False(result.Vault!.Ok);
@@ -369,7 +369,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(p.NotesFolder()!));
         Assert.NotEqual(before, File.ReadAllText(InstanceConfig.FilePath(instance)));
 
-        var again = DargBranch.MoveVault(instance, "proj", TestHome.Folder, Pc);
+        var again = DargBranch.MoveVault(DiskFileStore.Instance, instance, "proj", TestHome.Folder, Pc);
         Assert.True(again.Ok, again.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
         Assert.Equal(Path.Combine(repo, ".darg", "notes"), Path.GetFullPath(Proj(instance).NotesFolder()!));
@@ -384,7 +384,7 @@ public sealed class DargBranchTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var (instance, repo, boards, notes) = VaultProject();
         using (new FileStream(Path.Combine(notes, "n1.md"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            Assert.False(DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc).Vault!.Ok);
+            Assert.False(DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc).Vault!.Ok);
 
         var p = Proj(instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(p.Boards!));
@@ -396,10 +396,10 @@ public sealed class DargBranchTests : IDisposable
     public void Carries_on_from_a_vault_folder_renamed_before_a_stop()
     {
         var (instance, repo, boards, _) = VaultProject();
-        Assert.True(DargBranch.Attach(repo).Ok);
+        Assert.True(DargBranch.Attach(DiskFileStore.Instance, repo).Ok);
         Directory.Move(boards, boards + DargBranch.MovedMark);
 
-        var result = DargBranch.MoveVault(instance, "proj", TestHome.Folder, Pc);
+        var result = DargBranch.MoveVault(DiskFileStore.Instance, instance, "proj", TestHome.Folder, Pc);
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance).Boards!));
@@ -420,7 +420,7 @@ public sealed class DargBranchTests : IDisposable
         config.Projects.Add(new ProjectConfig { Id = "third", Name = "Third", Boards = Path.Combine(other, "board"), Repos = [other] });
         config.Save(instance);
 
-        var proj = DargBranch.AttachProject(instance, "proj", TestHome.Folder, machine: Pc);
+        var proj = DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc);
         Assert.True(proj.Ok, proj.Message);
         Assert.False(proj.Vault!.Ok);
         Assert.Contains("Proj's notes stay in", proj.Message);
@@ -429,7 +429,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.Equal(Path.Combine(repo, ".darg", "tasks"), Path.GetFullPath(Proj(instance, "proj").Boards!));
         Assert.False(Directory.Exists(boards));
 
-        var third = DargBranch.AttachProject(instance, "third", TestHome.Folder, machine: Pc);
+        var third = DargBranch.AttachProject(DiskFileStore.Instance, instance, "third", TestHome.Folder, machine: Pc);
         Assert.True(third.Ok, third.Message);
         Assert.True(third.Vault!.Ok, third.Vault.Message);
         Assert.Equal(0, third.Vault.Copied);

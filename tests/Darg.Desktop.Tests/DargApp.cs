@@ -200,7 +200,7 @@ public sealed class DargApp : IDisposable
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Be();
         Sandbox.Check(Home);
-        if (!OldInstanceJson) ProjectData.MoveSettings(Home);
+        if (!OldInstanceJson) ProjectData.MoveSettings(DiskFileStore.Instance, Home);
         lock (Sandbox.Notifications) Sandbox.Notifications.Clear();
         UsageMeter.Shared.Forget();
         ModelProfiles.PickCache.Clear();

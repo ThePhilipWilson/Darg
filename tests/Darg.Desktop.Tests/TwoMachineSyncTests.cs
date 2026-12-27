@@ -60,14 +60,14 @@ public class TwoMachineSyncTests(ITestOutputHelper output)
         var pcHad = Files(pcDarg);
         var pcLine = await FirstSync(pc);
         Assert.Contains("pushed", pcLine);
-        Assert.True(DargBranch.IsAttached(pc.Repo), pcLine);
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, pc.Repo), pcLine);
 
         var macHad = Files(macDarg);
         var macLine = await FirstSync(mac);
         Assert.Contains("started from origin's darg", macLine);
         Assert.Contains("both sides kept", macLine);
         Assert.Contains("pushed", macLine);
-        Assert.True(DargBranch.IsAttached(mac.Repo), macLine);
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, mac.Repo), macLine);
         Assert.False(Directory.Exists(Path.Combine(mac.Repo, DargBranch.Aside)), $"the Mac left files in {DargBranch.Aside}: {macLine}");
 
         var pcAgain = await Round(pc);

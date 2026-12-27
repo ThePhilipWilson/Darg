@@ -52,12 +52,12 @@ public class SyncNowTests
         Assert.Contains("pushes the branch to example-studio/proj.", confirm);
         Assert.DoesNotContain(app.Boards, confirm);
         Assert.All(confirm.Split('\n'), line => Assert.True(line.Length < 120, line));
-        Assert.False(DargBranch.IsAttached(app.Repo));
+        Assert.False(DargBranch.IsAttached(DiskFileStore.Instance, app.Repo));
         app.Shot("confirm");
 
         ConfirmButton(app, "Yes, sync").Command!.Execute(null);
         await app.Until(() => !app.Main.Syncing && app.Main.SyncLine.Contains("Synced Proj"), "the first sync to finish", 60);
-        Assert.True(DargBranch.IsAttached(app.Repo), app.Main.SyncLine);
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, app.Repo), app.Main.SyncLine);
         Assert.True(File.Exists(Path.Combine(app.Repo, ".darg", ".git")), "a worktree's .git file");
         Assert.Contains("pushed", app.Main.SyncLine);
         Assert.DoesNotContain(app.Boards, app.Main.SyncLine);
@@ -97,11 +97,11 @@ public class SyncNowTests
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("sync-now", new { project = "proj" }));
         Assert.Contains("First sync for Proj", refused.Message);
         Assert.Contains("confirm: true", refused.Message);
-        Assert.False(DargBranch.IsAttached(app.Repo));
+        Assert.False(DargBranch.IsAttached(DiskFileStore.Instance, app.Repo));
 
         var line = await app.Api("sync-now", new { project = "proj", confirm = true });
         Assert.Contains("Synced Proj", line);
-        Assert.True(DargBranch.IsAttached(app.Repo));
+        Assert.True(DargBranch.IsAttached(DiskFileStore.Instance, app.Repo));
         Assert.Equal(Here(app), Pushed(bare));
         await app.Until(() => app.Board.Lists.SelectMany(l => l.Cards).Count() == 1, "the board to show its card from .darg");
         Assert.Contains("sync-now", RemoteAccess.Commands);
@@ -120,7 +120,7 @@ public class SyncNowTests
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("sync-now", new { project = "proj", confirm = true }));
         Assert.Contains("at work on it", refused.Message);
-        Assert.False(DargBranch.IsAttached(app.Repo));
+        Assert.False(DargBranch.IsAttached(DiskFileStore.Instance, app.Repo));
         Assert.Contains("at work on it", app.Main.SyncLine);
         turns.Release();
         Assert.Equal("", app.Crashes());
@@ -140,7 +140,7 @@ public class SyncNowTests
         app.Main.Selected!.Section = Section.Terminal;
 
         await app.Api("sync-now", new { project = "proj", confirm = true });
-        await app.Until(() => !app.Main.Syncing && DargBranch.IsAttached(app.Repo), "the first sync to finish", 60);
+        await app.Until(() => !app.Main.Syncing && DargBranch.IsAttached(DiskFileStore.Instance, app.Repo), "the first sync to finish", 60);
 
         var after = app.Main.Selected!;
         Assert.Same(consoles, after.Consoles);
