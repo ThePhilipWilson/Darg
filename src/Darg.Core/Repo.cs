@@ -171,17 +171,17 @@ public static class Repo
         return parts.Length == 2 && parts[0].Length > 0 && parts[1].StartsWith("refs/heads/", StringComparison.Ordinal) ? (parts[0], parts[1]) : null;
     }
 
-    public static GitReply Push(string root, string remote, string branch, string remoteRef, string? account, TimeSpan wait, IHubCli hub, IGit? git = null) =>
+    public static GitReply Push(string root, string remote, string branch, string remoteRef, string? account, TimeSpan wait, IHubCli hub) =>
+        Push(root, remote, branch, remoteRef, account, wait, hub, GitRunner.Default.Git);
+
+    public static GitReply Push(string root, string remote, string branch, string remoteRef, string? account, TimeSpan wait, IHubCli hub, IGit git) =>
         Talk(git, root, remote, account, wait, hub, "push", "--porcelain", remote, $"refs/heads/{branch}:{remoteRef}");
 
     internal static GitReply Talk(string root, string remote, string? account, TimeSpan wait, IHubCli hub, params string[] args) =>
-        Talk(null, root, remote, account, wait, hub, args);
+        Talk(GitRunner.Default.Git, root, remote, account, wait, hub, args);
 
-    internal static GitReply Talk(IGit? git, string root, string remote, string? account, TimeSpan wait, IHubCli hub, params string[] args)
-    {
-        git ??= GitRunner.Default.Git;
-        return TalkTo(root, Git(git, root, "remote", "get-url", remote).Output.Trim(), account, wait, args, git, hub);
-    }
+    internal static GitReply Talk(IGit git, string root, string remote, string? account, TimeSpan wait, IHubCli hub, params string[] args) =>
+        TalkTo(root, Git(git, root, "remote", "get-url", remote).Output.Trim(), account, wait, args, git, hub);
 
     internal static GitReply TalkVia(IGit git, IHubCli hub, string root, string url, string? account, TimeSpan wait, params string[] args) =>
         TalkTo(root, url, account, wait, args, git, hub);

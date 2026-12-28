@@ -109,11 +109,15 @@ public static class LeavingCheck
     public static readonly TimeSpan PushWait = TimeSpan.FromSeconds(15);
 
     public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
-        Func<string, (bool Done, string Note)>? dargPushNow = null, IGit? git = null) =>
-        Task.Run(() => Push(state, account, hub, wait, visibility, dargPushNow, git));
+        Func<string, (bool Done, string Note)>? dargPushNow = null) =>
+        Task.Run(() => Push(state, account, hub, wait, visibility, dargPushNow));
 
     public static LeavingPushResult Push(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
-        Func<string, (bool Done, string Note)>? dargPushNow = null, IGit? git = null)
+        Func<string, (bool Done, string Note)>? dargPushNow = null) =>
+        Push(state, account, hub, wait, visibility, dargPushNow, GitRunner.Default.Git);
+
+    public static LeavingPushResult Push(LeavingState state, string? account, IHubCli hub, TimeSpan? wait, RepoVisibility? visibility,
+        Func<string, (bool Done, string Note)>? dargPushNow, IGit git)
     {
         var limit = wait ?? PushWait;
         var there = string.IsNullOrWhiteSpace(state.OtherMachine) ? "the other machine" : state.OtherMachine.Trim();
@@ -151,7 +155,7 @@ public static class LeavingCheck
                     $"{name}: card branch {b.Name} has {Count(b.Unpushed, "commit")} on no remote, and Darg didn't push it: {why}.", false, b.Name));
             }
 
-            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, git ?? GitRunner.Default.Git, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
+            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, git, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
         }
 
         var darg = state.Darg;

@@ -109,7 +109,7 @@ public sealed class LeavingPushTests : IDisposable
 
         var processes = new List<(int Pid, DateTime Start, IReadOnlyList<string> Args)>();
         var git = new RecordingGit(new Darg.Core.Git.Adapters.ProcessGit((pid, start, args) => { lock (processes) processes.Add((pid, start, args)); }));
-        var result = LeavingCheck.Push(state, account: null, Darg.Core.Git.Adapters.HubClis.Real, TimeSpan.FromSeconds(2), RepoVisibility.Private, git: git);
+        var result = LeavingCheck.Push(state, account: null, Darg.Core.Git.Adapters.HubClis.Real, TimeSpan.FromSeconds(2), RepoVisibility.Private, dargPushNow: null, git);
 
         Assert.Single(git.Started, a => a.Contains("push"));
         var push = Assert.Single(processes, p => p.Args.Contains("push"));

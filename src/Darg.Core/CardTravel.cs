@@ -5,7 +5,10 @@ namespace Darg.Core.Agents;
 
 public enum RepoVisibility { Unknown, Private, Public, Missing }
 
-public sealed record CardBranchAt(string Repo, string Branch, string? Account, IHubCli Hub, CommitRule? Rule = null, RepoVisibility? Visibility = null, IGit? Git = null);
+public sealed record CardBranchAt(string Repo, string Branch, string? Account, IHubCli Hub, CommitRule? Rule = null, RepoVisibility? Visibility = null)
+{
+    public IGit Git { get; init; } = GitRunner.Default.Git;
+}
 
 public static class CardTravel
 {
@@ -16,7 +19,10 @@ public static class CardTravel
         public static readonly Result Nothing = new(false, "", true);
     }
 
-    public static (string? Remote, string Why) RemoteFor(string repo, RepoVisibility visibility, CommitRule? rule = null, IGit? git = null)
+    public static (string? Remote, string Why) RemoteFor(string repo, RepoVisibility visibility, CommitRule? rule = null) =>
+        RemoteFor(repo, visibility, rule, GitRunner.Default.Git);
+
+    public static (string? Remote, string Why) RemoteFor(string repo, RepoVisibility visibility, CommitRule? rule, IGit git)
     {
         var remotes = Git(Client(git), repo, TimeSpan.FromSeconds(30), "remote").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (remotes.Length == 0) return (null, "");
@@ -32,14 +38,20 @@ public static class CardTravel
         };
     }
 
-    public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub, IGit? git = null)
+    public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub) =>
+        VisibilityOf(repo, account, hub, GitRunner.Default.Git);
+
+    public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub, IGit git)
     {
         if (GitHub.ParseRemote(Git(Client(git), repo, TimeSpan.FromSeconds(30), "config", "--get", "remote.origin.url").Output) is not { } gh) return RepoVisibility.Unknown;
         var seen = GitHub.Visibility(gh.Owner, gh.Name, account, hub);
         return seen == RepoVisibility.Missing ? RepoVisibility.Unknown : seen;
     }
 
-    public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null, CommitRule? rule = null, IGit? git = null)
+    public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null, CommitRule? rule = null) =>
+        Push(repo, branch, account, hub, visibility, rule, GitRunner.Default.Git);
+
+    public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility, CommitRule? rule, IGit git)
     {
         if (!Repo.IsGit(repo) || !HasBranch(repo, branch, git)) return Result.Nothing;
         var (code, count) = Git(Client(git), repo, TimeSpan.FromSeconds(30), "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
@@ -56,11 +68,13 @@ public static class CardTravel
             : new(false, $"Couldn't push {branch} to {remote}: {FirstLine(push.Output)}");
     }
 
-    public static string? Uncommitted(string repo, string branch, IGit? git = null)
+    public static string? Uncommitted(string repo, string branch) => Uncommitted(repo, branch, GitRunner.Default.Git);
+
+    public static string? Uncommitted(string repo, string branch, IGit git)
     {
         var tree = Path.Combine(repo, CardBranch.Worktree(branch));
         if (!Repo.IsGit(tree)) return null;
-        var changed = Repo.Status(tree, git ?? GitRunner.Default.Git).Changed.Count;
+        var changed = Repo.Status(tree, git).Changed.Count;
         return changed == 0 ? null
             : $"{changed} uncommitted {(changed == 1 ? "change" : "changes")} in {CardBranch.Worktree(branch)} {(changed == 1 ? "stays" : "stay")} on this machine: only commits travel.";
     }
@@ -70,7 +84,7 @@ public static class CardTravel
         if (!Repo.IsGit(repo)) return Result.Nothing;
         var dir = CardBranch.Worktree(branch);
         if (Repo.IsGit(Path.Combine(repo, dir)) || CheckedOut(repo, branch)) return Result.Nothing;
-        var local = HasBranch(repo, branch);
+        var local = HasBranch(repo, branch, GitRunner.Default.Git);
         var (remote, _) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub));
         string? pushed = null;
         if (remote is not null)
@@ -130,9 +144,9 @@ public static class CardTravel
 
     public static Result Bring(CardBranchAt at, IFileStore files) => Bring(at.Repo, at.Branch, at.Account, at.Hub, files, at.Visibility);
 
-    static bool HasBranch(string repo, string branch, IGit? git = null) => Git(Client(git), repo, TimeSpan.FromSeconds(30), "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
+    static bool HasBranch(string repo, string branch, IGit git) => Git(Client(git), repo, TimeSpan.FromSeconds(30), "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
 
-    static GitClient Client(IGit? git) => git is null ? GitRunner.Default : GitRunner.Default.With(git);
+    static GitClient Client(IGit git) => GitRunner.Default.With(git);
 
     static bool CheckedOut(string repo, string branch) =>
         Git(repo, "worktree", "list", "--porcelain").Output.Split('\n').Any(l => l.Trim() == $"branch refs/heads/{branch}");
@@ -160,9 +174,9 @@ public static class CardTravel
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal)) ?? "git gave no reason";
 
     internal static (int Code, string Output) GitAs(string repo, string remote, string? account, IHubCli hub, params string[] args) =>
-        GitAs(null, repo, remote, account, hub, args);
+        GitAs(GitRunner.Default.Git, repo, remote, account, hub, args);
 
-    internal static (int Code, string Output) GitAs(IGit? git, string repo, string remote, string? account, IHubCli hub, params string[] args)
+    internal static (int Code, string Output) GitAs(IGit git, string repo, string remote, string? account, IHubCli hub, params string[] args)
     {
         var r = Repo.Talk(git, repo, remote, account, TimeSpan.FromMinutes(2), hub, args);
         return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
