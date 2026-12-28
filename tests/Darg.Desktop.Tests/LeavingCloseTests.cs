@@ -184,6 +184,60 @@ public class LeavingCloseTests
     }
 
     [AvaloniaFact]
+    public async Task Closing_with_an_agent_mid_turn_waits_and_closes_by_itself_once_the_turn_ends()
+    {
+        using var app = DargApp.Make();
+        Remote(app, "commit");
+        var card = app.Card("make the coins round", "To Do");
+        await app.Start();
+        using var turns = app.HoldTurns();
+        var agent = app.Agents.Start("work on the coins", app.Repo, cardId: card.Id, name: $"{card.Id} coins");
+        await app.Until(() => agent.State == AgentState.Working, "the agent to be at work");
+        AgentStore.Flush();
+        SettleDarg(app);
+        var closed = false;
+        app.Window.Closed += (_, _) => closed = true;
+
+        app.Window.Close();
+        await app.Until(() => Held(app) && Rows(app).Count == 1 && Shows(app, "Waiting for"), "the panel to show the agent and say it waits");
+        Assert.Equal([$"Agent still running · {card.Id} coins"], Rows(app));
+        Assert.False(closed, "the window waits for the turn");
+        app.Shot("leaving-close-waiting");
+
+        turns.Release();
+        await app.Until(() => closed, "the window to close by itself once the turn ended");
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_waits_up_to_the_limit_then_stays_held_with_leave_anyway()
+    {
+        using var app = DargApp.Make();
+        Remote(app, "commit");
+        var card = app.Card("make the coins round", "To Do");
+        await app.Start();
+        app.Main.LeavingLimit = TimeSpan.FromSeconds(1);
+        using var turns = app.HoldTurns();
+        var agent = app.Agents.Start("work on the coins", app.Repo, cardId: card.Id, name: $"{card.Id} coins");
+        await app.Until(() => agent.State == AgentState.Working, "the agent to be at work");
+        AgentStore.Flush();
+        SettleDarg(app);
+        var closed = false;
+        app.Window.Closed += (_, _) => closed = true;
+
+        app.Window.Close();
+        await app.Until(() => Shows(app, "still mid-turn"), "the panel to say the wait ran out");
+        Assert.True(Held(app), "the panel still holds the close");
+        Assert.False(closed);
+        app.Shot("leaving-close-gave-up");
+
+        Click(Named(app, "Leave anyway"));
+        await app.Until(() => closed, "the window to close on Leave anyway");
+        turns.Release();
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
     public async Task A_shutdown_pushes_what_it_can_and_writes_what_is_left_to_the_footer()
     {
         using var app = DargApp.Make();

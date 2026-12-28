@@ -32,6 +32,8 @@
             <TextBlock Classes="small" IsVisible="{Binding AtClose}" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"
                        AutomationProperties.Name="Closing held"
                        Text="Darg hasn't closed yet. Leave anyway closes it now, as closing always does, and a turn still running is cut off. Stay open keeps it open; once nothing is left, closing goes ahead by itself."/>
+            <TextBlock Classes="small" IsVisible="{Binding HasWaitNote}" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"
+                       AutomationProperties.Name="Waiting for turns" Text="{Binding WaitNote}"/>
             <TextBlock Classes="small" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="Leaving check status"/>
             <!-- the pushed-just-now note -->
             <Border IsVisible="{Binding HasPushed}" Background="{DynamicResource OkBg}" BorderBrush="{DynamicResource OkLine}" BorderThickness="1"

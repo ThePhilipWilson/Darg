@@ -90,6 +90,13 @@ public partial class MainViewModel
     [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] public partial string LeavingNote { get; set; } = "";
     partial void OnLeavingNoteChanged(string value) => OnPropertyChanged(nameof(FooterLine));
 
+    public TimeSpan? LeavingLimit { get; set; }
+
+    internal IReadOnlyList<LeavingAgent> LeavingAgentsNow() =>
+        [.. Projects.SelectMany(p => p.Agents?.LeavingAgents() ?? [])];
+
+    internal List<LeavingAgent> MidTurn() => [.. LeavingAgentsNow().Where(LeavingWait.Holds)];
+
     public TimeSpan ShutdownWait { get; set; } = TimeSpan.FromSeconds(4);
 
     internal async Task<List<LeavingProjectRun>> CheckBeforeClosing()
@@ -106,6 +113,8 @@ public partial class MainViewModel
         var panel = new LeavingCheckViewModel(this);
         panel.ShowAtClose(runs, decide);
         LeavingPanel = panel;
+        if (runs.SelectMany(r => r.Findings).All(f => f.Kind == LeavingKind.LiveAgent) && MidTurn().Count > 0)
+            _ = panel.WaitForTurns(LeavingLimit);
         return decide.Task;
     }
 

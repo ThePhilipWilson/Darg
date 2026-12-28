@@ -38,7 +38,39 @@ public partial class LeavingCheckViewModel : ObservableObject
 
     [ObservableProperty] public partial bool AtClose { get; set; }
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWaitNote))] public partial string WaitNote { get; set; } = "";
+    public bool HasWaitNote => WaitNote.Length > 0;
+
     TaskCompletionSource<bool>? _decide;
+    Action? _stopWaiting;
+
+    internal async Task WaitForTurns(TimeSpan? limit)
+    {
+        using var stop = new CancellationTokenSource();
+        _stopWaiting = stop.Cancel;
+        try
+        {
+        while (_decide is not null && !stop.IsCancellationRequested && _main.MidTurn().Count > 0)
+        {
+            WaitNote = Waiting(_main.MidTurn(), limit);
+            var result = await LeavingWait.Run(_main.LeavingAgentsNow, limit, stop.Token, next => WaitNote = Waiting([.. next.Where(LeavingWait.Holds)], limit), _clock);
+            if (result.Stopped || _decide is null) break;
+            if (result.GaveUp) { WaitNote = result.Sentence ?? ""; return; }
+            WaitNote = "Their turns ended; checking again…";
+            Busy = true;
+            try { Present(await _main.RunLeaving(_main.LeavingOrder, push: true), pushed: true); }
+            catch (Exception e) { Status = $"The check failed: {e.Message}"; return; }
+            finally { Busy = false; }
+            if (!Groups.All(g => g.Rows.All(r => r.Finding.Kind == LeavingKind.LiveAgent))) break;
+        }
+        WaitNote = "";
+        }
+        finally { _stopWaiting = null; }
+    }
+
+    static string Waiting(IReadOnlyList<LeavingAgent> working, TimeSpan? limit) =>
+        $"Waiting for {(working.Count == 1 ? working[0].Name : Count(working.Count, "agent"))} to finish {(working.Count == 1 ? "its" : "their")} turn, "
+        + $"up to {LeavingWait.Say(limit ?? LeavingWait.Limit)}; Darg closes by itself when {(working.Count == 1 ? "it does" : "they do")}.";
 
     public string Title => Busy ? "Leaving check · checking…" : "Leaving check";
     public string PushLabel => Fixable > 0 ? $"⇡ Push what Darg may ({Fixable})" : "⇡ Push what Darg may";
@@ -69,6 +101,7 @@ public partial class LeavingCheckViewModel : ObservableObject
         var decide = _decide;
         if (decide is null) return;
         _decide = null;
+        _stopWaiting?.Invoke();
         AtClose = false;
         _main.CloseLeaving();
         decide.TrySetResult(leave);
