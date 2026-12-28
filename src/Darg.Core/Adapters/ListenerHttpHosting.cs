@@ -42,6 +42,7 @@ public sealed class ListenerHttpHosting : IHttpHosting
         public string HttpMethod => r.HttpMethod;
         public Uri? Url => r.Url;
         public NameValueCollection QueryString => r.QueryString;
+        public NameValueCollection Headers => r.Headers;
         public bool HasEntityBody => r.HasEntityBody;
         public Stream InputStream => r.InputStream;
     }

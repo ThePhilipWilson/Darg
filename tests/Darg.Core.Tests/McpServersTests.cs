@@ -123,6 +123,24 @@ public sealed class McpServersTests : IDisposable
         Assert.Equal("secret", (string?)servers["google-sheets"]!["env"]!["TOKEN"]);
     }
 
+    [Fact]
+    public void Darg_is_added_to_every_config_whatever_is_ticked_including_with_no_project()
+    {
+        var p = Project();
+        foreach (var s in McpServers.Offered(p, _from).Where(s => s.DefaultOn)) McpServers.Tick(p, s, false);
+        var withDarg = _from with { DargUrl = "http://localhost:47817/mcp/tok" };
+
+        var args = McpServers.LaunchArgs(p, _instance, withDarg);
+        var servers = JsonNode.Parse(File.ReadAllText(args[2]))!["mcpServers"]!.AsObject();
+        Assert.Equal(["darg"], servers.Select(kv => kv.Key));
+        Assert.Equal("http", (string?)servers["darg"]!["type"]);
+        Assert.Equal("http://localhost:47817/mcp/tok", (string?)servers["darg"]!["url"]);
+
+        var none = McpServers.LaunchArgs(null, _instance, withDarg);
+        Assert.Equal(["--strict-mcp-config", "--mcp-config"], none.Take(2));
+        Assert.Equal(["darg"], JsonNode.Parse(File.ReadAllText(none[2]))!["mcpServers"]!.AsObject().Select(kv => kv.Key));
+    }
+
     void Age()
     {
         var then = DateTime.UtcNow.AddHours(-1);

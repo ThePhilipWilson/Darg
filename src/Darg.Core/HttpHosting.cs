@@ -7,6 +7,7 @@ public interface IHttpRequestIn
     string HttpMethod { get; }
     Uri? Url { get; }
     NameValueCollection QueryString { get; }
+    NameValueCollection Headers { get; }
     bool HasEntityBody { get; }
     Stream InputStream { get; }
 }

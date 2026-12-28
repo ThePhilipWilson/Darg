@@ -116,6 +116,7 @@ public static class ArtifactStore
         "once delivered) and that arrives to you as a message starting From artifact. Use it for picks, approvals, ratings and comments: " +
         "give the page a clear Send button, show on the page that it was sent, and keep the page's own state so the person can send more than once. " +
         "To change an artifact, edit its file; the person reloads it. " +
+        "Darg's own API is the darg tool (an MCP tool): call it with command, the API command's name such as new-card, and args, an object of its arguments; its description lists every command. " +
         "For picking between images (art candidates, renders, variants) don't write a page: Darg has a picker of its own. " +
         $"Write a JSON file whose name ends in {ReviewSuffix} into that folder, holding an object with title, an optional note, " +
         "an optional folder (relative image paths are taken from it), and rows: a list of objects each with id, an optional note, " +
@@ -143,6 +144,9 @@ public sealed class ArtifactServer : IDisposable
     public int Port { get; }
     public string Root => $"http://localhost:{Port}/";
     public string ApiUrl => $"{Root}api/{_token}";
+    public string McpUrl => $"{Root}mcp/{_token}";
+    public string McpUrlNoToken => $"{Root}mcp";
+    DargMcp? _mcp;
     public event Action<ArtifactReply>? Reply;
     public Func<ArtifactReply, Task<string?>>? Refuse { get; set; }
     public Func<Task<string>>? ListAgents { get; set; }
@@ -216,6 +220,8 @@ public sealed class ArtifactServer : IDisposable
                 StallWatch.Shared.Count(parts.Length == 3 ? $"Api {parts[2]}" : "Api");
                 await CallApi(ctx, parts[1], parts.Length == 3 ? parts[2] : null);
             }
+            else if (parts.Length is 1 or 2 && parts[0] == "mcp")
+                await CallMcp(ctx, parts.Length == 2 ? parts[1] : null);
             else if (parts.Length is 2 or 3 && parts[0] == "agents")
                 await Agents(ctx, parts[1], parts.Length == 3 ? parts[2] : null);
             else if (parts.Length >= 4 && parts[0] == "p" && ctx.Request.HttpMethod == "GET")
@@ -284,6 +290,20 @@ public sealed class ArtifactServer : IDisposable
         else res.StatusCode = 404;
     }
 
+    async Task CallMcp(IHttpContextIn ctx, string? pathToken)
+    {
+        var res = ctx.Response;
+        var bearer = ctx.Request.Headers["Authorization"] is { } h && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : null;
+        if (!Allowed(pathToken ?? bearer ?? "")) { res.StatusCode = 401; return; }
+        if (ctx.Request.HttpMethod != "POST") { res.StatusCode = 405; res.Headers["Allow"] = "POST"; return; }
+        using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+        var body = await reader.ReadToEndAsync();
+        if (body.Length > MaxReply) { res.StatusCode = 413; return; }
+        StallWatch.Shared.Count("Api mcp");
+        var answer = await (_mcp ??= new DargMcp(Api)).Handle(body);
+        if (answer is null) { res.StatusCode = 202; return; }
+        await Write(res, Encoding.UTF8.GetBytes(answer.ToJsonString()), "application/json");
+    }
     async Task CallApi(IHttpContextIn ctx, string token, string? name)
     {
         var res = ctx.Response;

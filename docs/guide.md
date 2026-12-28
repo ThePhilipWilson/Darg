@@ -163,6 +163,11 @@ The instance's projects, in two parts per project: **Shared with the repo** (nam
 
 `instance.json` keeps what is about this machine: each project's `id`, its repo paths in the same order, `boards`, `notes` and `docs`, and the settings not shared (`mcp`, `maxAgents`, `autoContinue`, `fullPictures`, `sync`, `plugins`), plus the instance's own tools, shell, push and remote. If both files carry a setting, `project.json` wins. The first start moves a project's settings across, keeping `instance.json.bak`; a project with no repo here keeps them in `instance.json`.
 
+## The Darg tool
+
+Darg serves its own API as an MCP server on the port it already listens on (47817), with one tool, `darg(command, args)`; the tool's description is the API's usage listing, so an agent sees every command and what it takes. Every agent Darg starts (cards, chats, flow stages, planners, Fettle) gets it in its `mcp/<project>.json` with the instance's token in the address, whatever is ticked on the Context page; a profile with `MCP: none` gets none. It starts no process. An `ApiError` (a 400 from the HTTP API) comes back as a tool error carrying its message. The HTTP API stays as it is for the phone and scripts.
+
+A Claude Code terminal session in this repo gets it from `.mcp.json`, which sends the token as a bearer header so none is committed: `export DARG_TOKEN=$(cat <instance>/artifact-token)` first (the instance folder is `%APPDATA%\Darg\home`). The address is `http://localhost:47817/mcp`; if Darg had to take another port, `DARG_API` in an agent's environment shows it.
 ## Fettle
 
 The corner mascot, one Claude session for the whole instance ([architecture.md](architecture.md#fettle)).

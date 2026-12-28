@@ -35,7 +35,7 @@ public class McpPickTests
 
             var (args, servers) = await StartOne(app, "first agent");
             Assert.Contains("--strict-mcp-config", args);
-            Assert.Equal(["repo-tool"], servers);
+            Assert.Equal(["repo-tool", "darg"], servers);
 
             await app.Api("show", new { project = "proj", section = "Context" });
             var ctx = app.Project.Context;
@@ -52,12 +52,12 @@ public class McpPickTests
 
             (args, servers) = await StartOne(app, "second agent");
             Assert.Contains("--strict-mcp-config", args);
-            Assert.Equal(["design-tool"], servers);
+            Assert.Equal(["design-tool", "darg"], servers);
 
             ctx.Servers.Single(s => s.Name == "design-tool").On = false;
             (args, servers) = await StartOne(app, "third agent");
             Assert.Contains("--strict-mcp-config", args);
-            Assert.Null(servers);
+            Assert.Equal(["darg"], servers);
             Assert.Equal("", app.Crashes());
         }
         finally { File.Delete(claudeJson); }
@@ -77,6 +77,29 @@ public class McpPickTests
         var args = Starts(app)[0];
         Assert.Contains("--strict-mcp-config", args);
         var servers = JsonNode.Parse(File.ReadAllText(args[args.IndexOf("--mcp-config") + 1]))!["mcpServers"]!.AsObject().Select(kv => kv.Key);
-        Assert.Equal(["repo-tool"], servers);
+        Assert.Equal(["repo-tool", "darg"], servers);
+    }
+
+    [AvaloniaFact]
+    public async Task Every_agent_starts_with_darg_as_an_http_tool_and_calls_through_it_run_the_api()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var (args, servers) = await StartOne(app, "first agent");
+        Assert.Contains("--strict-mcp-config", args);
+        Assert.Equal(["darg"], servers);
+        var def = JsonNode.Parse(File.ReadAllText(args[args.IndexOf("--mcp-config") + 1]))!["mcpServers"]!["darg"]!;
+        Assert.Equal("http", (string?)def["type"]);
+        var url = (string)def["url"]!;
+        Assert.Contains("/mcp/", url);
+
+        // The endpoint in the file is the app's own: tools/list names the tool, and tools/call new-card makes a card.
+        using var http = new System.Net.Http.HttpClient();
+        async Task<JsonNode> Rpc(string json) => JsonNode.Parse(await (await http.PostAsync(url, new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json"))).Content.ReadAsStringAsync())!;
+        var list = await Rpc("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+        Assert.Equal("darg", (string?)list["result"]!["tools"]![0]!["name"]);
+        var bad = await Rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"darg","arguments":{"command":"new-card","args":{"project":"proj"}}}}""");
+        Assert.True((bool)bad["result"]!["isError"]!);
+        Assert.NotEmpty((string)bad["result"]!["content"]![0]!["text"]!);
     }
 }

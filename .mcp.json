@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "darg": {
+      "type": "http",
+      "url": "http://localhost:47817/mcp",
+      "headers": { "Authorization": "Bearer ${DARG_TOKEN}" }
+    }
+  }
+}

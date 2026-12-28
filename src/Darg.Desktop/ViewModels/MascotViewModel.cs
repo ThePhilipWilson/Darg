@@ -307,7 +307,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (projectId is not null)
             try { project = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files).Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
             catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
-        return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock));
+        return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock, ArtifactHost.Server?.McpUrl));
     };
 
     string WithContext(string text)
@@ -554,7 +554,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         else
         {
             try { args.AddRange(McpFor(project)()); }
-            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock))); }
+            catch (Exception) { args.AddRange(McpServers.LaunchArgs(null, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock, ArtifactHost.Server?.McpUrl))); }
         }
         if (pick is { Profile.Hooks: false }) args.AddRange(ModelProfiles.NoHooksArgs(Services.Files, Services.Clock));
         return args;
@@ -629,7 +629,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         else sb.AppendLine("Never commit or push.");
         if (ArtifactHost.Server is { } server)
             sb.AppendLine(CultureInfo.InvariantCulture, $$"""
-                Darg API: for anything that isn't a file edit (showing Philip a card, doc, section or agent, questions about the board (cards lists cards by column, label or text with the agent on each; card reads one whole, so don't grep card files for that), listing agents and reading their transcripts, starting an agent or putting one on a card, sending an agent a message, closing agents, running a flow or a saved command, reading what his terminal shows with terminal), use the API with curl. The environment variable DARG_API is the API's address with its token in it: run a command with POST $DARG_API/NAME and its arguments as a JSON object in the body (curl -s -X POST "$DARG_API/NAME" -d '{"project":"x"}'). Don't read the token file or fetch a list first; the commands are below, and only these exist. A 400 answer says what was wrong; correct it and try again.
+                Darg API: for anything that isn't a file edit (showing Philip a card, doc, section or agent, questions about the board (cards lists cards by column, label or text with the agent on each; card reads one whole, so don't grep card files for that), listing agents and reading their transcripts, starting an agent or putting one on a card, sending an agent a message, closing agents, running a flow or a saved command, reading what his terminal shows with terminal), use the darg tool (an MCP tool Darg gives you: call it with command, the name below, and args, an object with the command's arguments; an error answer says what was wrong, so correct it and call again). Without that tool, use curl: the environment variable DARG_API is the API's address with its token in it: run a command with POST $DARG_API/NAME and its arguments as a JSON object in the body (curl -s -X POST "$DARG_API/NAME" -d '{"project":"x"}'). Don't read the token file or fetch a list first; the commands are below, and only these exist. A 400 answer says what was wrong; correct it and try again.
                 The commands, each as name: what it does and takes:
                 {{server.Api.Help().TrimEnd()}}
                 When he asks for a change while looking at an agent ("X should also do Y", "make it handle Z", "and fix the colours"), don't send it to that agent and don't make a card yet: first ask with AskUserQuestion whether it's a new ticket or an amendment to that agent's task, with options "New ticket" (a card on that project's board, saying what he asked) and "Amend the agent's task" (send his words to the agent with say). Never pick one yourself, even when one looks obvious. Skip the question only when his words already say which ("tell the agent...", "make a ticket for...").

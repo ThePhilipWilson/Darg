@@ -31,9 +31,9 @@ public sealed class FakeHttpHosting : IHttpHosting
         public string Text => Encoding.UTF8.GetString(Body);
     }
 
-    public async Task<Answer> Send(string prefix, string method, string path, string body = "", string query = "")
+    public async Task<Answer> Send(string prefix, string method, string path, string body = "", string query = "", NameValueCollection? headers = null)
     {
-        var ctx = new Context(method, new Uri(prefix.TrimEnd('/') + path + (query.Length > 0 ? "?" + query : "")), body);
+        var ctx = new Context(method, new Uri(prefix.TrimEnd('/') + path + (query.Length > 0 ? "?" + query : "")), body, headers);
         _hosts[prefix].Incoming.Writer.TryWrite(ctx);
         await ctx.Done.Task.WaitAsync(TimeSpan.FromSeconds(30));
         return new Answer { Status = ctx.Res.StatusCode, ContentType = ctx.Res.ContentType, Body = ctx.Res.Output.ToArray() }.With(ctx.Res.Headers);
@@ -53,18 +53,19 @@ public sealed class FakeHttpHosting : IHttpHosting
         public readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IHttpRequestIn Request { get; }
         public IHttpResponseOut Response => Res;
-        public Context(string method, Uri url, string body)
+        public Context(string method, Uri url, string body, NameValueCollection? headers)
         {
-            Request = new Req(method, url, body);
+            Request = new Req(method, url, body, headers);
             Res.Closed = () => Done.TrySetResult();
         }
     }
 
-    sealed class Req(string method, Uri url, string body) : IHttpRequestIn
+    sealed class Req(string method, Uri url, string body, NameValueCollection? headers) : IHttpRequestIn
     {
         public string HttpMethod => method;
         public Uri? Url => url;
         public NameValueCollection QueryString { get; } = System.Web.HttpUtility.ParseQueryString(url.Query);
+        public NameValueCollection Headers { get; } = headers ?? [];
         public bool HasEntityBody => body.Length > 0;
         public Stream InputStream { get; } = new MemoryStream(Encoding.UTF8.GetBytes(body));
     }
@@ -226,5 +227,60 @@ public sealed class ArtifactServerSeamTests
         using var held = net.Start("http://localhost:47998/");
         using var server = ArtifactServer.Start(Instance, files, 47998, new FakeRemoteListening(), net);
         Assert.NotEqual(47998, server.Port);
+    }
+
+    static async Task<System.Text.Json.Nodes.JsonNode?> Rpc(FakeHttpHosting net, string root, string path, string json, NameValueCollection? headers = null)
+    {
+        var a = await net.Send(root, "POST", path, json, headers: headers);
+        return a.Text.Length == 0 ? null : System.Text.Json.Nodes.JsonNode.Parse(a.Text);
+    }
+
+    [Fact]
+    public async Task The_mcp_endpoint_lists_one_darg_tool_whose_description_is_the_api_usage()
+    {
+        var (server, net, _, root) = Start();
+        using var _ = server;
+        server.Api.Add("ping", "answers pong", _ => "pong");
+        var path = new Uri(server.McpUrl).AbsolutePath;
+        var init = await Rpc(net, root, path, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
+        Assert.Equal("2025-06-18", (string?)init!["result"]!["protocolVersion"]);
+        Assert.Null(await Rpc(net, root, path, """{"jsonrpc":"2.0","method":"notifications/initialized"}"""));
+        var list = await Rpc(net, root, path, """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+        var tools = list!["result"]!["tools"]!.AsArray();
+        var tool = Assert.Single(tools)!;
+        Assert.Equal("darg", (string?)tool["name"]);
+        Assert.Contains("ping: answers pong", (string?)tool["description"]);
+        Assert.Equal("command", (string?)tool["inputSchema"]!["required"]![0]);
+    }
+
+    [Fact]
+    public async Task The_mcp_tool_runs_a_command_and_an_api_error_is_a_tool_error_with_its_message()
+    {
+        var (server, net, _, root) = Start();
+        using var _ = server;
+        server.Api.Add("echo", "echoes args.say", a => "said " + a.Need("say"));
+        var path = new Uri(server.McpUrl).AbsolutePath;
+        var ok = await Rpc(net, root, path, """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"darg","arguments":{"command":"echo","args":{"say":"hi"}}}}""");
+        Assert.False((bool)ok!["result"]!["isError"]!);
+        Assert.Equal("said hi", (string?)ok["result"]!["content"]![0]!["text"]);
+        var bad = await Rpc(net, root, path, """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"darg","arguments":{"command":"echo","args":{}}}}""");
+        Assert.True((bool)bad!["result"]!["isError"]!);
+        Assert.Equal("Missing \"say\".", (string?)bad["result"]!["content"]![0]!["text"]);
+        var unknown = await Rpc(net, root, path, """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"darg","arguments":{"command":"nope"}}}""");
+        Assert.True((bool)unknown!["result"]!["isError"]!);
+        Assert.Contains("echo:", (string?)unknown["result"]!["content"]![0]!["text"]);
+    }
+
+    [Fact]
+    public async Task The_mcp_endpoint_wants_the_token_in_the_path_or_as_a_bearer_and_only_posts()
+    {
+        var (server, net, _, root) = Start();
+        using var _ = server;
+        const string list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+        Assert.Equal(401, (await net.Send(root, "POST", "/mcp/not-the-token", list)).Status);
+        Assert.Equal(401, (await net.Send(root, "POST", "/mcp", list)).Status);
+        var token = server.McpUrl.Split('/').Last();
+        Assert.Equal(200, (await net.Send(root, "POST", "/mcp", list, headers: new NameValueCollection { ["Authorization"] = "Bearer " + token })).Status);
+        Assert.Equal(405, (await net.Send(root, "GET", "/mcp/" + token)).Status);
     }
 }

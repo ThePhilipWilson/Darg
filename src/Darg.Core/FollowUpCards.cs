@@ -3,7 +3,7 @@ namespace Darg.Core.Boards;
 public static class FollowUpCards
 {
     static string HowToMake(string projectId, string cardId) =>
-        "make it with the Darg API, not by writing a card file: POST to $DARG_API/new-card (DARG_API is an environment variable you already have, " +
+        "make it with the Darg API, not by writing a card file: call your darg tool with command new-card and the fields below as args, or POST to $DARG_API/new-card (DARG_API is an environment variable you already have, " +
         $"the API's address with its token) with a JSON body holding project: {projectId}, title and description; it lands in the project's backlog. " +
         "The title says what to do in a short line; the description is written as " + TicketQuality.Shape +
         $", and starts by saying it is a follow-up from {cardId}. A 400 answer says what is missing: fix it and send again. " +

@@ -21,11 +21,15 @@ public static class McpServers
 {
     public const string ClaudeDraw = "claude-draw";
 
-    public sealed record Sources(string ClaudeDir, string ClaudeJson, IFileStore Files, TimeProvider? Clock = null)
+    public const string DargServer = "darg";
+
+    public static JsonObject DargDefinition(string url) => new() { ["type"] = "http", ["url"] = url };
+
+    public sealed record Sources(string ClaudeDir, string ClaudeJson, IFileStore Files, TimeProvider? Clock = null, string? DargUrl = null)
     {
-        public static Sources Here(IEnvironment env, IFileStore files, TimeProvider? clock = null) => env.Variable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d
-            ? new(d, Path.Combine(d, ".claude.json"), files, clock)
-            : new(UserHome.Claude(env), Path.Combine(UserHome.Folder(env), ".claude.json"), files, clock);
+        public static Sources Here(IEnvironment env, IFileStore files, TimeProvider? clock = null, string? dargUrl = null) => env.Variable("CLAUDE_CONFIG_DIR") is { Length: > 0 } d
+            ? new(d, Path.Combine(d, ".claude.json"), files, clock, dargUrl)
+            : new(UserHome.Claude(env), Path.Combine(UserHome.Folder(env), ".claude.json"), files, clock, dargUrl);
 
         internal DateTime Now => (Clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
     }
@@ -118,7 +122,18 @@ public static class McpServers
     public static List<string> LaunchArgs(ProjectConfig? project, string instanceFolder, Sources from)
     {
         List<string> args = ["--strict-mcp-config"];
-        if (project is null) return args;
+        if (project is null)
+        {
+            if (from.DargUrl is not { Length: > 0 } onlyDarg) return args;
+            try
+            {
+                var own = FileFor("", instanceFolder);
+                WriteIfChanged(from, own, ConfigText(new Dictionary<string, JsonObject> { [DargServer] = DargDefinition(onlyDarg) }));
+                args.AddRange(["--mcp-config", own]);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return args;
+        }
         try
         {
             var file = FileFor(project.Id, instanceFolder);
@@ -183,7 +198,7 @@ public static class McpServers
     static string? KeptText(ProjectConfig project, string file, Sources from)
     {
         var repos = SafeRepos(project, from.Files);
-        var key = string.Join('\n', project.Id, from.ClaudeDir, from.ClaudeJson, string.Join('|', repos),
+        var key = string.Join('\n', project.Id, from.ClaudeDir, from.ClaudeJson, from.DargUrl, string.Join('|', repos),
             JsonSerializer.Serialize(project.Mcp));
         Kept? kept;
         lock (Gate) Answers.TryGetValue(file, out kept);
@@ -195,6 +210,7 @@ public static class McpServers
         {
             var lookedAt = from.Now;
             var chosen = Chosen(project, from);
+            if (from.DargUrl is { Length: > 0 } dargUrl) chosen[DargServer] = DargDefinition(dargUrl);
             var text = chosen.Count == 0 ? null : ConfigText(chosen);
             lock (Gate)
                 if (_looked.All(s => s.SettledBy(lookedAt))) Answers[file] = new Kept(key, _looked, text);
