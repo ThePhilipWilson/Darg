@@ -4,25 +4,29 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Darg.Core;
+using Darg.Core.Platform;
+using Darg.Core.Platform.Adapters;
 
 namespace Darg.Mobile;
 
-public sealed class PhoneData(string folder)
+public sealed class PhoneData(string folder, IFileStore? files = null)
 {
+    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+
     public string Folder { get; } = folder;
 
     string SettingsFile => Path.Combine(Folder, "phone-settings.json");
 
-    public AnswerCache Answers { get; } = new(Path.Combine(folder, "answers"));
+    public AnswerCache Answers { get; } = new(Path.Combine(folder, "answers"), files);
 
-    public static PhoneData Beside(ConnectionStore store) => new(Path.GetDirectoryName(Path.GetFullPath(store.File))!);
+    public static PhoneData Beside(ConnectionStore store) => new(Path.GetDirectoryName(Path.GetFullPath(store.File))!, store.Files);
 
     public Theme LoadTheme()
     {
         try
         {
-            if (!File.Exists(SettingsFile)) return Themes.Dark;
-            using var doc = JsonDocument.Parse(File.ReadAllText(SettingsFile));
+            if (!_files.Exists(SettingsFile)) return Themes.Dark;
+            using var doc = JsonDocument.Parse(_files.ReadAllText(SettingsFile));
             return Themes.Get(doc.RootElement.TryGetProperty("theme", out var t) ? t.GetString() : null);
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return Themes.Dark; }
@@ -30,7 +34,7 @@ public sealed class PhoneData(string folder)
 
     public void SaveTheme(Theme theme)
     {
-        try { Directory.CreateDirectory(Folder); File.WriteAllText(SettingsFile, JsonSerializer.Serialize(new { theme = theme.Id })); }
+        try { _files.WriteAllText(SettingsFile, JsonSerializer.Serialize(new { theme = theme.Id })); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) {  }
     }
 
@@ -41,8 +45,10 @@ public sealed class PhoneData(string folder)
     }
 }
 
-public sealed class AnswerCache(string folder)
+public sealed class AnswerCache(string folder, IFileStore? files = null)
 {
+    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+
     public string Folder { get; } = folder;
 
     public int MaxFiles { get; init; } = 400;
@@ -72,7 +78,7 @@ public sealed class AnswerCache(string folder)
             lock (_lock)
             {
                 var file = FileFor(key);
-                if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not JsonObject o) return null;
+                if (!_files.Exists(file) || JsonNode.Parse(_files.ReadAllText(file)) is not JsonObject o) return null;
                 var at = DateTimeOffset.Parse(o["at"]!.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind);
                 var body = o["body"]?.GetValue<string>() ?? "";
                 return (Parse(body), at);
@@ -90,8 +96,7 @@ public sealed class AnswerCache(string folder)
             lock (_lock)
             {
                 if (_written.TryGetValue(key, out var last) && last.Body == body && now - last.At < Restamp) return;
-                Directory.CreateDirectory(Folder);
-                File.WriteAllText(FileFor(key), new JsonObject { ["at"] = now.ToString("o"), ["command"] = command, ["body"] = body }.ToJsonString());
+                _files.WriteAllText(FileFor(key), new JsonObject { ["at"] = now.ToString("o"), ["command"] = command, ["body"] = body }.ToJsonString());
                 _written[key] = (body, now);
                 if (++_writes % 50 == 1) Prune();
             }
@@ -101,10 +106,10 @@ public sealed class AnswerCache(string folder)
 
     void Prune()
     {
-        var files = new DirectoryInfo(Folder).GetFiles("*.json");
-        if (files.Length <= MaxFiles) return;
-        foreach (var f in files.OrderByDescending(f => f.LastWriteTimeUtc).Skip(MaxFiles))
-            try { f.Delete(); } catch (IOException) { }
+        var all = _files.Files(Folder, "*.json");
+        if (all.Count <= MaxFiles) return;
+        foreach (var f in all.OrderByDescending(f => _files.LastWriteUtc(f)).Skip(MaxFiles))
+            try { _files.Delete(f); } catch (IOException) { }
     }
 
     public void Clear()
@@ -112,7 +117,7 @@ public sealed class AnswerCache(string folder)
         lock (_lock)
         {
             _written.Clear();
-            try { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            try { if (_files.DirectoryExists(Folder)) _files.DeleteTree(Folder); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 
