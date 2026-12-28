@@ -7,13 +7,13 @@ public sealed record MissingRepo(string Folder, string? Remote, string? Path = n
 
 public static class MissingRepos
 {
-    public static ProjectFile? FileOf(ProjectConfig p) =>
-        ProjectData.SettingsFile(p) is { } path && ProjectFile.Read(path).File is { } f
+    public static ProjectFile? FileOf(ProjectConfig p, IFileStore files) =>
+        ProjectData.SettingsFile(p, files) is { } path && ProjectFile.Read(path, files).File is { } f
         && (f.Id.Length == 0 || p.Id.Length == 0 || string.Equals(f.Id, p.Id, StringComparison.OrdinalIgnoreCase)) ? f : null;
 
     public static List<MissingRepo> Of(ProjectConfig p, IFileStore files, ProjectFile? file = null)
     {
-        file ??= FileOf(p);
+        file ??= FileOf(p, files);
         var listed = p.Repos.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
         var here = listed.Where(files.DirectoryExists).Select(r => Path.GetFullPath(r).TrimEnd('\\', '/')).ToList();
         var hereRemotes = here.Select(r => ProjectDetect.RemoteKey(ProjectData.RemoteOf(r))).Where(k => k is not null).ToHashSet();

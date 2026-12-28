@@ -120,7 +120,7 @@ public partial class ToolCard(ToolConfig tool, IShellOpen shell, IProcessStarter
         var (png, error) = await Tools.ForgeTxt2Img(Tool.Url, Prompt, Negative, Width, Height, Steps);
         Busy = false;
         if (png is null) { Error = error; return; }
-        var dir = Path.Combine(InstanceConfig.Folder(services.Environment), "forge", services.Clock.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        var dir = Path.Combine(InstanceConfig.Folder(services.Environment, services.Files), "forge", services.Clock.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         var file = Path.Combine(dir, $"{services.Clock.GetLocalNow():HHmmss}.png");
         services.Files.WriteAllBytes(file, png);
         SavedTo = file;

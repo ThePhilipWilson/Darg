@@ -88,13 +88,13 @@ public class ProjectFileWatchTests
         {
             var path = ProjectFile.PathIn(folder);
             var f = new ProjectFile { Id = "proj", Name = "Proj" };
-            Assert.True(f.Write(path).Wrote);
+            Assert.True(f.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Wrote);
             var text = System.IO.File.ReadAllText(path);
 
             Assert.False(ProjectFile.TakeWritten(path, text + " "));
             Assert.False(ProjectFile.TakeWritten(path, text));
             f.Name = "Again";
-            f.Write(path);
+            f.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.True(ProjectFile.TakeWritten(path, System.IO.File.ReadAllText(path)));
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }

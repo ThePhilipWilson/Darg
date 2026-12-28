@@ -24,27 +24,26 @@ public sealed class InstanceConfig
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static string Folder(IEnvironment env)
+    public static string Folder(IEnvironment env, IFileStore files)
     {
         var home = Env(env, "DARG_HOME");
         if (home is not null) return home;
         var name = Env(env, "DARG_INSTANCE") ?? "home";
-        return FolderIn(env.AppDataFolder, name);
+        return FolderIn(env.AppDataFolder, name, files);
     }
 
     static readonly object FolderGate = new();
     static readonly HashSet<string> Migrated = new(StringComparer.OrdinalIgnoreCase);
     static readonly Dictionary<string, string> Found = new(StringComparer.OrdinalIgnoreCase);
 
-    internal static string FolderIn(string appData, string name, IFileStore? store = null)
+    internal static string FolderIn(string appData, string name, IFileStore files)
     {
-        var files = store ?? Adapters.InstanceSeams.Files;
         var key = Path.Combine(appData, name);
         lock (FolderGate)
             if (Found.TryGetValue(key, out var known)) return known;
         bool first;
         lock (FolderGate) first = Migrated.Add(appData);
-        if (first) MigrateFromWorkbench(appData, null, files);
+        if (first) MigrateFromWorkbench(appData, files);
         var folder = Path.Combine(appData, "Darg", name);
         if (files.DirectoryExists(folder))
         {
@@ -62,10 +61,9 @@ public sealed class InstanceConfig
         return string.IsNullOrWhiteSpace(v) ? null : v;
     }
 
-    public static void MigrateFromWorkbench(string appData, IJunction? junction = null, IFileStore? store = null)
+    public static void MigrateFromWorkbench(string appData, IFileStore files, IJunction? junction = null)
     {
         junction ??= Adapters.JunctionSeams.Real;
-        var files = store ?? Adapters.InstanceSeams.Files;
         var old = Path.Combine(appData, "Workbench");
         var now = Path.Combine(appData, "Darg");
         if (!files.DirectoryExists(old) || files.IsLink(old)) return;
@@ -91,9 +89,8 @@ public sealed class InstanceConfig
 
     public static string FilePath(string folder) => Path.Combine(folder, "instance.json");
 
-    public static InstanceConfig Load(string folder, IFileStore? store = null)
+    public static InstanceConfig Load(string folder, IFileStore files)
     {
-        var files = store ?? Adapters.InstanceSeams.Files;
         var path = FilePath(folder);
         if (!files.Exists(path))
         {
@@ -103,13 +100,12 @@ public sealed class InstanceConfig
         }
         var config = JsonSerializer.Deserialize<InstanceConfig>(files.ReadAllText(path), Json) ?? new InstanceConfig();
         var instance = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        foreach (var p in config.Projects) ProjectData.ReadSettings(p, instance);
+        foreach (var p in config.Projects) ProjectData.ReadSettings(p, instance, files);
         return config;
     }
 
-    public void Save(string folder, IFileStore? store = null)
+    public void Save(string folder, IFileStore files)
     {
-        var files = store ?? Adapters.InstanceSeams.Files;
         var path = FilePath(folder);
         files.CreateDirectory(Path.GetDirectoryName(path)!);
         var instance = Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -117,7 +113,7 @@ public sealed class InstanceConfig
         var split = new List<string>();
         if (node["projects"] is JsonArray entries)
             for (var i = 0; i < Projects.Count && i < entries.Count; i++)
-                if (entries[i] is JsonObject entry && ProjectData.WriteSettings(Projects[i], instance))
+                if (entries[i] is JsonObject entry && ProjectData.WriteSettings(Projects[i], instance, files))
                 {
                     foreach (var key in ProjectData.SharedKeys) entry.Remove(key);
                     split.Add(Projects[i].Id);
@@ -175,37 +171,36 @@ public sealed class ProjectConfig
 
     public List<string>? Plugins { get; set; }
 
-    public string WorkingFolder(string home, IFileStore? store = null)
+    public string WorkingFolder(string home, IFileStore files)
     {
-        var files = store ?? Adapters.InstanceSeams.Files;
         return Repos.FirstOrDefault(files.DirectoryExists) ?? (Boards is not null && files.DirectoryExists(Boards) ? Boards : home);
     }
 
-    public List<string> ExistingRepos(IFileStore? store = null) => Repos.Where((store ?? Adapters.InstanceSeams.Files).DirectoryExists).ToList();
+    public List<string> ExistingRepos(IFileStore files) => Repos.Where(files.DirectoryExists).ToList();
 
     public static string RepoName(string repo) => Path.GetFileName(repo.TrimEnd('\\', '/'));
 
-    public string? RepoNamed(string name)
+    public string? RepoNamed(string name, IFileStore files)
     {
         name = name.Trim().Trim('`', '"', '\'').TrimEnd('\\', '/');
         if (name.Length == 0) return null;
-        return ExistingRepos().FirstOrDefault(r => string.Equals(RepoName(r), name, StringComparison.OrdinalIgnoreCase)
+        return ExistingRepos(files).FirstOrDefault(r => string.Equals(RepoName(r), name, StringComparison.OrdinalIgnoreCase)
             || string.Equals(Path.GetFullPath(r).TrimEnd('\\', '/'), Path.IsPathRooted(name) ? Path.GetFullPath(name).TrimEnd('\\', '/') : null,
                 StringComparison.OrdinalIgnoreCase));
     }
 
-    public string? RepoFor(IEnumerable<string> labels, string description)
+    public string? RepoFor(IEnumerable<string> labels, string description, IFileStore files)
     {
         foreach (var l in labels)
             if (System.Text.RegularExpressions.Regex.Match(l.Trim(), @"^repo\s*[:/=]\s*(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
-                && RepoNamed(m.Groups[1].Value) is { } r) return r;
+                && RepoNamed(m.Groups[1].Value, files) is { } r) return r;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(description,
                      @"^[\s>*-]*\**repo\**\s*:\s*\**\s*(.+?)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Multiline))
-            if (RepoNamed(m.Groups[1].Value.Trim('*', ' ')) is { } r) return r;
+            if (RepoNamed(m.Groups[1].Value.Trim('*', ' '), files) is { } r) return r;
         return null;
     }
 
-    public List<string> OtherRepos(string cwd) => OthersOf(ExistingRepos(), cwd);
+    public List<string> OtherRepos(string cwd, IFileStore files) => OthersOf(ExistingRepos(files), cwd);
 
     public static List<string> OthersOf(IEnumerable<string> repos, string cwd)
     {

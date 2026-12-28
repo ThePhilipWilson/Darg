@@ -71,7 +71,7 @@ public sealed class SyncedProjects
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    public static SyncedProjects For(ProjectList list, InstanceConfig config, Func<string, string?>? originOf = null)
+    public static SyncedProjects For(ProjectList list, InstanceConfig config, IFileStore files, Func<string, string?>? originOf = null)
     {
         originOf ??= r => ProjectData.RemoteOf(r);
         var origins = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -88,9 +88,9 @@ public sealed class SyncedProjects
             if (removed.Contains(listed.Id)) continue;
             var keys = listed.Repos.Where(r => r.Remote is not null).Select(r => Key(r.Remote)).OfType<string>().ToHashSet();
             var here = config.Projects.FirstOrDefault(p => p.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase))
-                ?? (keys.Count == 0 ? null : config.Projects.FirstOrDefault(p => p.ExistingRepos().Any(r => OriginKey(r) is { } k && keys.Contains(k))));
+                ?? (keys.Count == 0 ? null : config.Projects.FirstOrDefault(p => p.ExistingRepos(files).Any(r => OriginKey(r) is { } k && keys.Contains(k))));
             if (here is null) { missing.Add(listed); continue; }
-            var have = here.ExistingRepos();
+            var have = here.ExistingRepos(files);
             foreach (var repo in listed.Repos)
             {
                 var found = have.Any(r => ProjectConfig.RepoName(r).Equals(repo.Name, StringComparison.OrdinalIgnoreCase))
@@ -200,7 +200,7 @@ public sealed class SyncedProjects
         var drop = config.Projects.Where(p => list.Removed.Any(r => r.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))).ToList();
         if (drop.Count == 0) return "";
         foreach (var p in drop) config.Projects.Remove(p);
-        config.Save(instance);
+        config.Save(instance, files);
         var by = list.Removed.Where(r => drop.Any(p => p.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase)))
             .Select(r => r.By).Where(b => !string.IsNullOrWhiteSpace(b)).Distinct().ToList();
         var names = drop.Select(p => p.Name).ToList();

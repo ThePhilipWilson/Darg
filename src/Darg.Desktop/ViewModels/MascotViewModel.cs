@@ -305,7 +305,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         ProjectConfig? project = null;
         if (projectId is not null)
-            try { project = InstanceConfig.Load(folder: Services.InstanceFolder).Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
+            try { project = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files).Projects.FirstOrDefault(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)); }
             catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
         return McpServers.LaunchArgs(project, Services.InstanceFolder, McpServers.Sources.Here(Services.Environment, Services.Files, Services.Clock));
     };
@@ -352,7 +352,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         if (Busy) return false;
         Fresh();
-        var home = InstanceConfig.Folder(env: Services.Environment);
+        var home = InstanceConfig.Folder(Services.Environment, Services.Files);
         fileStore.CreateDirectory(home);
         Agent = Wire(new AgentViewModel(Services, fileStore, home, WithContext(text), name: ChatTitle.Guess(shown), argsLater: Args, shown: shown, profile: ProfileFor(text), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
         Agent.Save();
@@ -370,7 +370,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
     {
         try
         {
-            var folder = Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots");
+            var folder = Path.Combine(InstanceConfig.Folder(Services.Environment, Services.Files), "shots");
             fileStore.CreateDirectory(folder);
             var path = Path.Combine(folder, $"fettle-{Services.Clock.GetLocalNow():yyyyMMdd-HHmmss-fff}.png").Replace('\\', '/');
             save(path);
@@ -391,7 +391,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(fileStore, () => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), Services.Clock.GetLocalNow().DateTime, fileStore),
+        var p = new PictureAttachments(fileStore, () => MessageImages.PastedPath(Agent?.StoreFolder, Agent?.Id ?? "", Path.Combine(InstanceConfig.Folder(Services.Environment, Services.Files), "shots"), Services.Clock.GetLocalNow().DateTime, fileStore),
             why => AttachNote = why);
         p.Changed += () => { AttachNote = null; OnPropertyChanged(nameof(HasAttachments)); };
         return p;
@@ -415,7 +415,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         var sent = WithContext(text);
         if (Agent is null || (Agent.State is AgentState.Exited or AgentState.Saved && Agent.SessionId is null))
         {
-            var home = InstanceConfig.Folder(env: Services.Environment);
+            var home = InstanceConfig.Folder(Services.Environment, Services.Files);
             fileStore.CreateDirectory(home);
             Agent = Wire(new AgentViewModel(Services, fileStore, home, sent, name: ChatTitle.Guess(words), argsLater: Args, shown: text, profile: ProfileFor(words), mcp: McpFor(ProjectId), spare: TakeSpare) { StoreFolder = StoreOf(ProjectId), Project = ProjectId });
             Agent.Save();
@@ -434,7 +434,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         if (chat is { NeedsYou: true }) throw new ApiError($"Fettle is waiting on an answer in \"{chat.Name}\"; answer it with fettle-answer.");
         if (chat is null || (chat.State is AgentState.Exited or AgentState.Saved && chat.SessionId is null))
         {
-            var home = InstanceConfig.Folder(env: Services.Environment);
+            var home = InstanceConfig.Folder(Services.Environment, Services.Files);
             fileStore.CreateDirectory(home);
             chat = Wire(new AgentViewModel(Services, fileStore, home, sent, name: ChatTitle.Guess(text), argsLater: Args, shown: text, profile: ProfileFor(text, projectId), mcp: McpFor(projectId))
                 { StoreFolder = StoreOf(projectId), Project = projectId });
@@ -465,7 +465,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
                 .Concat(p.Repos.Cast<string?>()))
             .OfType<string>().Where(fileStore.DirectoryExists).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var d in dirs) { yield return "--add-dir"; yield return d; }
-        var file = Path.Combine(InstanceConfig.Folder(env: Services.Environment), "fettle-briefing.md");
+        var file = Path.Combine(InstanceConfig.Folder(Services.Environment, Services.Files), "fettle-briefing.md");
         WriteBriefing(fileStore, file, Briefing());
         yield return "--append-system-prompt-file";
         yield return file;
@@ -522,7 +522,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         var api = ArtifactHost.Server?.ApiUrl;
         Task.Run<(string? Key, SpareSession? Made)>(() =>
         {
-            var home = InstanceConfig.Folder(env: Services.Environment);
+            var home = InstanceConfig.Folder(Services.Environment, Services.Files);
             fileStore.CreateDirectory(home);
             var args = SpareArgs(project, home);
             var key = args is null ? null : SpareSession.KeyFor(Services.Files, home, args, api);

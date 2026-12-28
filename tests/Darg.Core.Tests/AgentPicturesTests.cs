@@ -15,7 +15,7 @@ public sealed class AgentPicturesTests : IDisposable
         var instance = Dir("inst");
         var repo = Dir("repo");
         Git(repo, "init", "-q");
-        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
+        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         return (instance, repo);
     }
 

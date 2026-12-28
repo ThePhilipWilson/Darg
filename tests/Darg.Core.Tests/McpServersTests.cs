@@ -100,8 +100,8 @@ public sealed class McpServersTests : IDisposable
         Assert.Equal("npx", (string?)McpServers.Chosen(p, _from)["design-tool"]["command"]);
 
         var config = new InstanceConfig { Projects = [p] };
-        config.Save(_instance);
-        var back = InstanceConfig.Load(_instance).Projects.Single();
+        config.Save(_instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var back = InstanceConfig.Load(_instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Single();
         Assert.Equal(["github", "design-tool"], McpServers.Chosen(back, _from).Keys);
     }
 

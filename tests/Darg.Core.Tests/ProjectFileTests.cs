@@ -38,7 +38,7 @@ public class ProjectFileTests : IDisposable
     public void Reads_a_hand_written_file_with_comments_and_trailing_commas()
     {
         File.WriteAllText(P, Hand);
-        var r = ProjectFile.Read(P);
+        var r = ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Null(r.Error);
         var f = r.File!;
         Assert.Equal(("alpha", "Alpha", "#aabbcc", "example-studio"), (f.Id, f.Name, f.Color, f.GitHub));
@@ -57,7 +57,7 @@ public class ProjectFileTests : IDisposable
     [Fact]
     public void A_missing_file_is_not_an_error()
     {
-        var r = ProjectFile.Read(P);
+        var r = ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.False(r.Exists);
         Assert.Null(r.File);
         Assert.Null(r.Error);
@@ -67,9 +67,9 @@ public class ProjectFileTests : IDisposable
     public void Round_trips_and_creates_the_folder()
     {
         var path = Path.Combine(_dir, "sub", "project.json");
-        var f = ProjectFile.Read(WriteHand()).File!;
-        Assert.True(f.Write(path).Wrote);
-        var back = ProjectFile.Read(path).File!;
+        var f = ProjectFile.Read(WriteHand(), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
+        Assert.True(f.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Wrote);
+        var back = ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Equal(f.Id, back.Id);
         Assert.Equal(f.Commands.Select(c => (c.Name, c.Command, c.Cwd, c.Os)), back.Commands.Select(c => (c.Name, c.Command, c.Cwd, c.Os)));
         Assert.Equal(f.Commits, back.Commits);
@@ -82,16 +82,16 @@ public class ProjectFileTests : IDisposable
     [Fact]
     public void An_unknown_key_survives_a_rewrite_even_one_added_on_disk_meanwhile()
     {
-        var f = ProjectFile.Read(WriteHand()).File!;
+        var f = ProjectFile.Read(WriteHand(), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         f.Name = "Alpha 2";
         var o = JsonNode.Parse(File.ReadAllText(P), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
         o["laterKey"] = "kept";
         File.WriteAllText(P, o.ToJsonString());
-        Assert.True(f.Write(P).Wrote);
+        Assert.True(f.Write(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Wrote);
         var text = File.ReadAllText(P);
         Assert.Contains("futureKey", text);
         Assert.Contains("laterKey", text);
-        Assert.Equal("Alpha 2", ProjectFile.Read(P).File!.Name);
+        Assert.Equal("Alpha 2", ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!.Name);
     }
 
     [Fact]
@@ -99,19 +99,19 @@ public class ProjectFileTests : IDisposable
     {
         const string broken = "{ \"id\": \"alpha\", \"name\": ";
         File.WriteAllText(P, broken);
-        var r = ProjectFile.Read(P);
+        var r = ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Null(r.File);
         Assert.True(r.Exists);
         Assert.False(string.IsNullOrEmpty(r.Error));
 
-        var w = new ProjectFile { Id = "x", Name = "X" }.Write(P);
+        var w = new ProjectFile { Id = "x", Name = "X" }.Write(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.False(w.Wrote);
         Assert.NotNull(w.Error);
         Assert.Equal(broken, File.ReadAllText(P));
 
         File.WriteAllText(P, "[1, 2]");
-        Assert.NotNull(ProjectFile.Read(P).Error);
-        Assert.NotNull(new ProjectFile().Write(P).Error);
+        Assert.NotNull(ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Error);
+        Assert.NotNull(new ProjectFile().Write(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Error);
         Assert.Equal("[1, 2]", File.ReadAllText(P));
     }
 
@@ -123,17 +123,17 @@ public class ProjectFileTests : IDisposable
         File.SetLastWriteTimeUtc(P, past);
         var before = File.ReadAllText(P);
 
-        var w = ProjectFile.Read(P).File!.Write(P);
+        var w = ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!.Write(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.False(w.Wrote);
         Assert.Null(w.Error);
         Assert.Equal(past, File.GetLastWriteTimeUtc(P));
         Assert.Equal(before, File.ReadAllText(P));
 
-        var f = ProjectFile.Read(P).File!;
+        var f = ProjectFile.Read(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         f.Color = "#000000";
-        Assert.True(f.Write(P).Wrote);
+        Assert.True(f.Write(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Wrote);
         File.SetLastWriteTimeUtc(P, past);
-        Assert.False(f.Write(P).Wrote);
+        Assert.False(f.Write(P, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Wrote);
         Assert.Equal(past, File.GetLastWriteTimeUtc(P));
     }
 }

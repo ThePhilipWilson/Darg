@@ -18,7 +18,7 @@ public class SavedCommandOsTests
         setup.Selected!.CommandsText = $"Shared: git status\n[{other}] Theirs: do-it\n[{Machines.Os}] Mine: run-it";
         setup.SaveCommand.Execute(null);
 
-        var file = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json")).File!;
+        var file = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Equal(
             new (string, string?)[] { ("Shared", null), ("Theirs", other), ("Mine", Machines.Os) },
             file.Commands.Select(c => (c.Name, c.Os)));
@@ -36,7 +36,7 @@ public class SavedCommandOsTests
         Assert.Contains($"[{other}] Theirs: do-it", setup.Selected!.CommandsText);
         setup.Selected.Name += " ";
         setup.SaveCommand.Execute(null);
-        file = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json")).File!;
+        file = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Contains(file.Commands, c => c.Name == "Theirs" && c.Os == other);
     }
 }

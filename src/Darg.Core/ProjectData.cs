@@ -48,7 +48,7 @@ public static class ProjectData
             lock (Gate)
             {
                 if (_cached is { } c && c.File == file && c.Stamp == stamp) return c.Config;
-                var config = InstanceConfig.Load(instanceFolder);
+                var config = InstanceConfig.Load(instanceFolder, files);
                 _cached = (file, stamp, config);
                 return config;
             }
@@ -70,7 +70,7 @@ public static class ProjectData
         var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
         if (SettingsFile(p, files) is { } path)
         {
-            var read = ProjectFile.Read(path);
+            var read = ProjectFile.Read(path, files);
             if (read.File is { } f && SameId(f, p))
             {
                 Fill(p, f);
@@ -79,7 +79,7 @@ public static class ProjectData
             }
             return false;
         }
-        if (kept is null || ProjectFile.Read(kept).File is not { } copy || !SameId(copy, p)) return false;
+        if (kept is null || ProjectFile.Read(kept, files).File is not { } copy || !SameId(copy, p)) return false;
         Fill(p, copy);
         return true;
     }
@@ -112,21 +112,21 @@ public static class ProjectData
         var kept = instanceFolder is null || p.Id.Length == 0 ? null : KeptCopy(instanceFolder, p.Id);
         if (FirstRepo(p, files) is not { } repo)
         {
-            if (kept is not null && ProjectFile.Read(kept).File is { } copy && SameId(copy, p))
+            if (kept is not null && ProjectFile.Read(kept, files).File is { } copy && SameId(copy, p))
             {
                 FillFile(copy, p, copy, null, files);
-                copy.Write(kept);
+                copy.Write(kept, files);
             }
             return false;
         }
         var path = ProjectFile.PathIn(Ensure(repo, files));
-        var read = ProjectFile.Read(path);
+        var read = ProjectFile.Read(path, files);
         if (read.Error is not null) return false;
         var had = read.File;
         if (had is not null && !SameId(had, p)) return false;
         var f = had ?? new ProjectFile();
         FillFile(f, p, had, repo, files);
-        if (f.Write(path).Error is not null) return false;
+        if (f.Write(path, files).Error is not null) return false;
         if (kept is not null) Keep(path, kept, files);
         return true;
     }
@@ -260,7 +260,7 @@ public static class ProjectData
     {
         var instance = instanceFolder;
         InstanceConfig config;
-        try { config = InstanceConfig.Load(instance); } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return ""; }
+        try { config = InstanceConfig.Load(instance, files); } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return ""; }
         var moved = new List<string>();
         var changed = false;
         foreach (var p in config.Projects)
@@ -282,7 +282,7 @@ public static class ProjectData
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        if (changed) config.Save(instance);
+        if (changed) config.Save(instance, files);
         var (agents, chats) = MoveAgents(instance, home, config, files, probe);
         var (pictures, gone, bytes) = MovePreviews(instance, home, config, files);
         var lines = new List<string>();
@@ -303,12 +303,12 @@ public static class ProjectData
         var before = Unsplit(files, path);
         if (before.Count == 0) return "";
         InstanceConfig config;
-        try { config = InstanceConfig.Load(instance); }
+        try { config = InstanceConfig.Load(instance, files); }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { return ""; }
         var waiting = config.Projects.Where(p => before.Contains(p.Id) && SettingsFile(p) is not null).ToList();
         if (waiting.Count == 0) return "";
         var unmatched = waiting.SelectMany(p => Commits.Unmatched(p).Select(k => $"{p.Name}: {k}")).ToList();
-        config.Save(instance);
+        config.Save(instance, files);
         var after = Unsplit(files, path);
         var moved = waiting.Where(p => !after.Contains(p.Id)).ToList();
         var lines = new List<string>();

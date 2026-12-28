@@ -38,7 +38,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         _reports = ReportStore.FolderFor(project.Id, instanceFolder: Services.InstanceFolder);
         _artifacts = ArtifactStore.Folder(project.Id.Length > 0 ? project.Id : "default", instanceFolder: Services.InstanceFolder);
         _mistakeLog = MistakeLog.PathFor(project.Id, instanceFolder: Services.InstanceFolder);
-        _repos = project.ExistingRepos();
+        _repos = project.ExistingRepos(Services.Files);
         MissingRepoText = MissingRepos.Say(MissingRepos.Of(project, _fileStore));
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
@@ -152,7 +152,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     void CleanWorktrees(string cardId, IEnumerable<AgentViewModel> agents)
     {
         if (Agents.Any(x => x.CardId == cardId && x.IsLiveOnCard)) return;
-        var repos = agents.Select(x => x.Cwd).Concat(project.ExistingRepos())
+        var repos = agents.Select(x => x.Cwd).Concat(project.ExistingRepos(Services.Files))
             .Where(r => !string.IsNullOrEmpty(r) && Repo.IsGit(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (repos.Count == 0) return;
         Task.Run(() =>
@@ -614,8 +614,8 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string NewPrompt { get; set; } = "";
     [ObservableProperty] public partial string FlowTask { get; set; } = "";
     public Action? ShowAgents { get; set; }
-    public string Folder => SelectedRepo?.Path ?? project.WorkingFolder(home: Services.Home);
-    public IReadOnlyList<RepoChoice> RepoChoices => _repoChoices ??= project.ExistingRepos().Select(r => new RepoChoice(r)).ToList();
+    public string Folder => SelectedRepo?.Path ?? project.WorkingFolder(home: Services.Home, files: Services.Files);
+    public IReadOnlyList<RepoChoice> RepoChoices => _repoChoices ??= project.ExistingRepos(Services.Files).Select(r => new RepoChoice(r)).ToList();
     IReadOnlyList<RepoChoice>? _repoChoices;
     public bool HasRepoChoice => RepoChoices.Count > 1;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Folder))] public partial RepoChoice? SelectedRepo { get; set; }
@@ -728,7 +728,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         ShowDisk();
     }
 
-    Func<ProjectConfig, string[]> DiskPaths => Services.DiskPaths ?? (p => [p.WorkingFolder(Services.Home), ProjectData.Root(p.Id, Services.InstanceFolder)]);
+    Func<ProjectConfig, string[]> DiskPaths => Services.DiskPaths ?? (p => [p.WorkingFolder(Services.Home, Services.Files), ProjectData.Root(p.Id, Services.InstanceFolder)]);
 
     void ShowDisk()
     {
@@ -821,7 +821,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         try { Services.Files.CreateDirectory(shared ? sharedFolder : own); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException) { }
         List<string> others = [sharedFolder, .. Services.Files.DirectoryExists(own) ? [own] : Array.Empty<string>()];
         List<ToolConfig> tools = [];
-        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(Services.Environment, Services.Files); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
+        try { tools = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files).ToolsOrDefaults(Services.Environment, Services.Files); } catch (Exception swallowed) when (swallowed is System.IO.IOException or System.UnauthorizedAccessException or System.Text.Json.JsonException or System.FormatException or System.InvalidOperationException) { }
         var prompt = FlowGenerator.Prompt(project.Name, kind, description, shared ? sharedFolder : own, shared, others, tools);
         var what = (kind == FlowKind.Art ? "art flow" : "flow") + (shared ? " for all projects" : "");
         var a = Start(prompt, Folder, name: description.Trim().Length > 0 ? $"New {what}: {ChatTitle.Guess(description)}" : $"New {what}",
@@ -847,7 +847,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     {
         if (_closed) return null;
         var id = NewId();
-        var folder = project.WorkingFolder(home: Services.Home);
+        var folder = project.WorkingFolder(home: Services.Home, files: Services.Files);
         var now = Services.Clock.GetLocalNow().DateTime;
         var record = new AgentRecord
         {
@@ -923,7 +923,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (_closed)
         {
             var gate = new TaskCompletionSource<ProfilePick?>();
-            var never = new AgentViewModel(Services, _fileStore, project.WorkingFolder(home: Services.Home), prompt, cardId, name ?? ChatTitle.Guess(prompt), id: id, profile: ProfilePicking.Of(gate.Task)) { Purpose = purpose };
+            var never = new AgentViewModel(Services, _fileStore, project.WorkingFolder(home: Services.Home, files: Services.Files), prompt, cardId, name ?? ChatTitle.Guess(prompt), id: id, profile: ProfilePicking.Of(gate.Task)) { Purpose = purpose };
             never.Shut();
             gate.SetResult(null);
             return never;
@@ -932,7 +932,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         var pick = StallWatch.Shared.Section("Agents.Pick");
         var profile = ModelProfiles.StartPick(forJob, () => ModelProfiles.Load(Services.InstanceFolder, Services.Files), launcher: Launcher);
         pick.Dispose();
-        var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder(home: Services.Home) : cwd;
+        var folder = string.IsNullOrWhiteSpace(cwd) ? project.WorkingFolder(home: Services.Home, files: Services.Files) : cwd;
         using (StallWatch.Shared.Section("Agents.Checks")) { CheckDisk(); CheckMemory(); }
         var wait = _diskHold || _memHold || AgentCap.MustWait(project.MaxAgents, Running(), _pending.Count(a => a.IsPending))
             || AgentCap.InstanceFull(RunningEverywhere()) || OpenViews().Any(v => v != this && v.HeldByInstance());
@@ -970,7 +970,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     List<string> RepoArgs(string cwd)
     {
         if (Interlocked.Exchange(ref _reposLooking, 1) == 0)
-            _ = Task.Run(() => { try { _repos = project.ExistingRepos(); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); } finally { _reposLooking = 0; } });
+            _ = Task.Run(() => { try { _repos = project.ExistingRepos(Services.Files); } catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}"); } finally { _reposLooking = 0; } });
         try { return ProjectConfig.OthersOf(_repos, cwd).SelectMany(r => new[] { "--add-dir", r }).ToList(); }
         catch (Exception) { return []; }
     }
@@ -2318,7 +2318,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     PictureAttachments MakePictures()
     {
-        var p = new PictureAttachments(FileStore, () => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(env: Services.Environment), "shots"), Services.Clock.GetLocalNow().DateTime, FileStore),
+        var p = new PictureAttachments(FileStore, () => MessageImages.PastedPath(StoreFolder, Id, Path.Combine(InstanceConfig.Folder(Services.Environment, Services.Files), "shots"), Services.Clock.GetLocalNow().DateTime, FileStore),
             why => Items.Add(new NoteItem(why, true)));
         p.Changed += () => OnPropertyChanged(nameof(HasAttachments));
         return p;

@@ -11,7 +11,7 @@ public partial class MainViewModel
 
     IReadOnlySet<SyncedKind> PullSettingsFirst()
     {
-        var instance = InstanceConfig.Folder(env: Services.Environment);
+        var instance = InstanceConfig.Folder(Services.Environment, Services.Files);
         Sync.Started += t => { if (t.Key == SettingsSync.Key) { SettingsSyncRunning = true; SettingsSyncChanged?.Invoke(); } };
         Sync.Ended += (t, r) => { if (t.Key == SettingsSync.Key) { SettingsSyncState = r.State; SettingsSyncChanged?.Invoke(); } };
         Sync.Stopped += t => { if (t.Key == SettingsSync.Key) { SettingsSyncRunning = false; SettingsSyncChanged?.Invoke(); } };

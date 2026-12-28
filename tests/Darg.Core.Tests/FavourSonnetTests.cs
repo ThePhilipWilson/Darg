@@ -103,11 +103,11 @@ public class FavourSonnetTests
         try
         {
             var path = Path.Combine(dir, "project.json");
-            Assert.True(f.Write(path).Wrote);
+            Assert.True(f.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Wrote);
             Assert.Contains("\"favourSonnet\": true", File.ReadAllText(path));
-            Assert.True(ProjectFile.Read(path).File!.FavourSonnet);
+            Assert.True(ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!.FavourSonnet);
             var off = new ProjectFile { Id = "p", Name = "P" };
-            off.Write(path);
+            off.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.DoesNotContain("favourSonnet", File.ReadAllText(path));
         }
         finally { Directory.Delete(Path.GetDirectoryName(dir)!, true); }

@@ -143,9 +143,9 @@ public class CommitsTests
                 [Path.Combine(a.Repos[1], "public")] = "never", [elsewhere] = "push",
             };
             foreach (var r in a.Repos) Directory.CreateDirectory(r);
-            new InstanceConfig { Projects = [a] }.Save(Path.Combine(dir, "pc", "home"));
+            new InstanceConfig { Projects = [a] }.Save(Path.Combine(dir, "pc", "home"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             var fileA = Path.Combine(a.Repos[0], ".darg", ProjectFile.FileName);
-            var read = ProjectFile.Read(fileA).File!;
+            var read = ProjectFile.Read(fileA, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
             Assert.Equal(["Site", "Workspace", "docs", "boards", "Workspace/public", elsewhere], read.Commits.Keys);
 
             var mac = Path.Combine(dir, "mac");
@@ -164,7 +164,7 @@ public class CommitsTests
                 projects = new[] { new { id = b.Id, repos = b.Repos, docs = b.Docs, boards = b.Boards } },
             }));
 
-            var loaded = InstanceConfig.Load(home).Projects[0];
+            var loaded = InstanceConfig.Load(home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects[0];
             Assert.Equal(CommitRule.Ask, Commits.For(loaded, Path.Combine(b.Repos[0], "src")));
             Assert.Equal(CommitRule.Push, Commits.For(loaded, b.Repos[1]));
             Assert.Equal(CommitRule.Never, Commits.For(loaded, Path.Combine(b.Repos[1], "public", "img")));
@@ -183,9 +183,9 @@ public class CommitsTests
         var dir = Path.Combine(Path.GetTempPath(), "wb-commits-" + Guid.NewGuid().ToString("N"));
         try
         {
-            new InstanceConfig { Projects = [new ProjectConfig { Id = "a", Commits = new() { ["D:/Code/Bench"] = "push" } }] }.Save(dir);
+            new InstanceConfig { Projects = [new ProjectConfig { Id = "a", Commits = new() { ["D:/Code/Bench"] = "push" } }] }.Save(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.Contains("\"commits\"", File.ReadAllText(InstanceConfig.FilePath(dir)));
-            Assert.Equal(CommitRule.Push, Commits.For(InstanceConfig.Load(dir).Projects[0], "D:/Code/Bench"));
+            Assert.Equal(CommitRule.Push, Commits.For(InstanceConfig.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects[0], "D:/Code/Bench"));
         }
         finally { Directory.Delete(dir, true); }
     }

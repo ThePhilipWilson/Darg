@@ -85,7 +85,7 @@ public sealed class SecondMachineTests
         var text = File.ReadAllText(ProjectFile.PathIn(Path.Combine(mac.Repo, ProjectData.FolderName)));
         NoneOf(text, pc.Folder, "the PC's");
         NoneOf(text, mac.Folder, "the Mac's");
-        var shared = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(mac.Repo, ProjectData.FolderName))).File!;
+        var shared = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(mac.Repo, ProjectData.FolderName)), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Equal("proj", shared.Id);
         var repo = Assert.Single(shared.Repos);
         Assert.Equal(("repo", Remote), (repo.Folder, repo.Remote));

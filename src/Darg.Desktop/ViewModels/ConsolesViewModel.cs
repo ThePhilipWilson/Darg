@@ -90,18 +90,18 @@ public partial class ConsolesViewModel : ObservableObject
 
     string? SavedDefault()
     {
-        try { return InstanceConfig.Load(folder: Services.InstanceFolder).Shell; } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
+        try { return InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files).Shell; } catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
     }
 
     void OpenShell(ShellInfo sh)
     {
         DefaultShell = sh.Name;
-        var folder = SelectedRepo?.Path ?? _project.WorkingFolder(home: Services.Home);
+        var folder = SelectedRepo?.Path ?? _project.WorkingFolder(home: Services.Home, files: Services.Files);
         var name = HasRepoChoice && SelectedRepo is { } r ? $"{sh.Name} · {r.Name}" : sh.Name;
         Open(new ConsoleTab(this, name, folder, sh.Path, sh.Args));
     }
 
-    public IReadOnlyList<RepoChoice> RepoChoices => _repoChoices ??= _project.ExistingRepos().Select(r => new RepoChoice(r)).ToList();
+    public IReadOnlyList<RepoChoice> RepoChoices => _repoChoices ??= _project.ExistingRepos(Services.Files).Select(r => new RepoChoice(r)).ToList();
     IReadOnlyList<RepoChoice>? _repoChoices;
     public bool HasRepoChoice => RepoChoices.Count > 1;
     [ObservableProperty] public partial RepoChoice? SelectedRepo { get; set; }
@@ -111,17 +111,17 @@ public partial class ConsolesViewModel : ObservableObject
         OpenShell(sh);
         try
         {
-            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
             if (config.Shell == sh.Name) return;
             config.Shell = sh.Name;
-            config.Save(folder: Services.InstanceFolder);
+            config.Save(folder: Services.InstanceFolder, files: Services.Files);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
     }
 
     public void Run(SavedCommand c)
     {
-        var cwd = c.Cwd is { Length: > 0 } d ? (Path.IsPathRooted(d) ? d : Path.Combine(_project.WorkingFolder(home: Services.Home), d)) : _project.WorkingFolder(home: Services.Home);
+        var cwd = c.Cwd is { Length: > 0 } d ? (Path.IsPathRooted(d) ? d : Path.Combine(_project.WorkingFolder(home: Services.Home, files: Services.Files), d)) : _project.WorkingFolder(home: Services.Home, files: Services.Files);
         var sh = _shells.Value[0];
         Open(new ConsoleTab(this, c.Name, cwd, sh.Path, sh.RunArgs(c.Command)));
     }

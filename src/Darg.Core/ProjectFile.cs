@@ -55,9 +55,8 @@ public sealed class ProjectFile
 
     public static string PathIn(string dargFolder) => Path.Combine(dargFolder, FileName);
 
-    public static ProjectFileRead Read(string path, IFileStore? store = null)
+    public static ProjectFileRead Read(string path, IFileStore files)
     {
-        var files = store ?? Adapters.InstanceSeams.Files;
         if (!files.Exists(path)) return new(null, null, false);
         try { return FromText(files.ReadAllText(path), Path.GetFileName(path)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -83,9 +82,8 @@ public sealed class ProjectFile
     public static bool TakeWritten(string path, string? text) =>
         Written.TryRemove(Key(path), out var mine) && text is not null && mine == text;
 
-    public ProjectFileWrite Write(string path, IFileStore? store = null)
+    public ProjectFileWrite Write(string path, IFileStore files)
     {
-        var files = store ?? Adapters.InstanceSeams.Files;
         JsonObject? disk = null;
         if (files.Exists(path))
         {

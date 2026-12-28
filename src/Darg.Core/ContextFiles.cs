@@ -20,11 +20,11 @@ public static class ContextFiles
     public static List<ContextItem> List(ProjectConfig project, IFileStore files, string userHome, string instanceFolder, McpServers.Sources mcpSources)
     {
         var items = new List<ContextItem>();
-        var folder = project.WorkingFolder(userHome);
+        var folder = project.WorkingFolder(userHome, files);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in DefaultContext.ClaudeFiles(folder, files, userHome))
             if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
-        foreach (var repo in project.ExistingRepos().Where(r => !string.Equals(Path.GetFullPath(r), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)))
+        foreach (var repo in project.ExistingRepos(files).Where(r => !string.Equals(Path.GetFullPath(r), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)))
             foreach (var f in DefaultContext.ClaudeFiles(repo, files, userHome))
                 if (seen.Add(f)) items.Add(new ContextItem(InstructionsGroup, Label(f, userHome), f));
 

@@ -14,10 +14,10 @@ public class MigrationTests
         File.WriteAllText(Path.Combine(inst, "instance.json"), "{}");
         try
         {
-            InstanceConfig.MigrateFromWorkbench(appData);
+            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
             Assert.True(File.Exists(Path.Combine(inst, "instance.json")));
-            InstanceConfig.MigrateFromWorkbench(appData);
+            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
         }
         finally { try { Directory.Delete(Path.Combine(appData, "Workbench")); } catch (Exception) { } Directory.Delete(appData, true); }
@@ -31,19 +31,19 @@ public class MigrationTests
         try
         {
             var darg = Path.Combine(appData, "Darg", "home");
-            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home"));
+            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home", Darg.Core.Platform.Adapters.DiskFileStore.Instance));
             Assert.True(Directory.Exists(darg));
 
             var later = Path.Combine(appData, "Workbench", "later");
             if (Directory.Exists(Path.Combine(appData, "Workbench")) && new DirectoryInfo(Path.Combine(appData, "Workbench")).LinkTarget is null)
             {
                 Directory.CreateDirectory(later);
-                InstanceConfig.FolderIn(appData, "home");
+                InstanceConfig.FolderIn(appData, "home", Darg.Core.Platform.Adapters.DiskFileStore.Instance);
                 Assert.False(Directory.Exists(Path.Combine(appData, "Darg", "later")));
             }
 
             Directory.Delete(darg, true);
-            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home"));
+            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home", Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         }
         finally { try { Directory.Delete(Path.Combine(appData, "Workbench")); } catch (Exception) { } Directory.Delete(appData, true); }
     }
@@ -93,7 +93,7 @@ public class MigrationTests
                 + "Commit rules kept as written, naming no folder here: Darg: X:\\gone.", line);
             Assert.Equal(old, File.ReadAllText(file + ".bak"));
 
-            var shared = ProjectFile.Read(Path.Combine(repo, ".darg", "project.json")).File!;
+            var shared = ProjectFile.Read(Path.Combine(repo, ".darg", "project.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
             Assert.Equal("workbench", shared.Id);
             Assert.Equal("Darg", shared.Name);
             Assert.Equal("#3366CC", shared.Color);
@@ -117,7 +117,7 @@ public class MigrationTests
             Assert.Equal("make run", (string?)gamma["commands"]![0]!["command"]);
             Assert.False(Directory.Exists(missing));
 
-            var loaded = InstanceConfig.Load(instance);
+            var loaded = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.Equal(["workbench", "gamma"], loaded.Projects.Select(p => p.Id));
             Assert.Equal("Darg", loaded.Projects[0].Name);
             Assert.Equal("Project C", loaded.Projects[1].Name);
@@ -142,11 +142,11 @@ public class MigrationTests
         File.WriteAllText(Path.Combine(models, "model.bin"), "x");
         try
         {
-            InstanceConfig.MigrateFromWorkbench(appData);
+            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
             Assert.True(File.Exists(Path.Combine(models, "model.bin")));
             Assert.True(File.Exists(Path.Combine(inst, "instance.json")));
-            InstanceConfig.MigrateFromWorkbench(appData);
+            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
         }
         finally { try { Directory.Delete(inst); } catch (Exception) { } Directory.Delete(appData, true); }

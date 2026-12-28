@@ -11,10 +11,10 @@ public class SetupSplitTests
 
     static void SplitWithPreview(DargApp app)
     {
-        var config = InstanceConfig.Load(app.Home);
+        var config = InstanceConfig.Load(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         config.Projects[0].Preview = new PreviewConfig { Command = "npm run dev", Cwd = "web", Url = "http://localhost:5173" };
         config.Projects[0].Commands = [new SavedCommand { Name = "Test", Command = "pwsh -File tools/test.ps1" }];
-        config.Save(app.Home);
+        config.Save(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
     }
 
     [AvaloniaFact]
@@ -63,14 +63,14 @@ public class SetupSplitTests
         var setup = app.Main.Setup!;
 
         var path = ProjectFilePath(app);
-        var file = ProjectFile.Read(path).File!;
+        var file = ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         file.Commands = [new ProjectCommand { Name = "Test", Command = "pwsh -File tools/test.ps1 -Unit" }];
-        Assert.Null(file.Write(path).Error);
+        Assert.Null(file.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Error);
 
         setup.Selected!.Docs = Directory.CreateDirectory(Path.Combine(app.Folder, "proj", "docs-two")).FullName;
         setup.SaveCommand.Execute(null);
 
-        var after = ProjectFile.Read(path).File!;
+        var after = ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Equal("pwsh -File tools/test.ps1 -Unit", Assert.Single(after.Commands).Command);
         Assert.Equal("pwsh -File tools/test.ps1 -Unit", Assert.Single(app.Project.Config.Commands).Command);
     }
@@ -84,14 +84,14 @@ public class SetupSplitTests
         app.Main.OpenSetupCommand.Execute(null);
         var setup = app.Main.Setup!;
         var path = ProjectFilePath(app);
-        var file = ProjectFile.Read(path).File!;
+        var file = ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         file.Commands = [new ProjectCommand { Name = "Test", Command = "from the other machine" }];
-        file.Write(path);
+        file.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         setup.Selected!.CommandsText = "Test: typed in Setup";
         setup.SaveCommand.Execute(null);
 
-        Assert.Equal("typed in Setup", Assert.Single(ProjectFile.Read(path).File!.Commands).Command);
+        Assert.Equal("typed in Setup", Assert.Single(ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!.Commands).Command);
     }
 
     [AvaloniaFact]

@@ -32,7 +32,7 @@ public static class McpServers
 
     public static bool IsUnityProject(ProjectConfig project, IFileStore files)
     {
-        try { return project.ExistingRepos().Any(r => FolderHere(files, Path.Combine(r, "ProjectSettings"))); }
+        try { return project.ExistingRepos(files).Any(r => FolderHere(files, Path.Combine(r, "ProjectSettings"))); }
         catch (Exception) { return false; }
     }
 
@@ -53,7 +53,7 @@ public static class McpServers
             if (!defaultOn && unity && IsUnityServer(name, def)) (defaultOn, why) = (true, "a Unity server, in a Unity project");
             list.Add(new McpServer(name, source, def, defaultOn, why));
         }
-        var repos = SafeRepos(project);
+        var repos = SafeRepos(project, from.Files);
         var claudeJson = ReadObject(from, from.ClaudeJson);
 
         if (claudeJson?["projects"] is JsonObject projects)
@@ -182,7 +182,7 @@ public static class McpServers
 
     static string? KeptText(ProjectConfig project, string file, Sources from)
     {
-        var repos = SafeRepos(project);
+        var repos = SafeRepos(project, from.Files);
         var key = string.Join('\n', project.Id, from.ClaudeDir, from.ClaudeJson, string.Join('|', repos),
             JsonSerializer.Serialize(project.Mcp));
         Kept? kept;
@@ -237,9 +237,9 @@ public static class McpServers
     }
 
 
-    static List<string> SafeRepos(ProjectConfig project)
+    static List<string> SafeRepos(ProjectConfig project, IFileStore files)
     {
-        try { return project.ExistingRepos(); } catch (Exception) { return []; }
+        try { return project.ExistingRepos(files); } catch (Exception) { return []; }
     }
 
     static bool SamePath(string a, string b)

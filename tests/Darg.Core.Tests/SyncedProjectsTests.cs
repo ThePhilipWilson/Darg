@@ -103,7 +103,7 @@ public class SyncedProjectsTests : IDisposable
             ],
         };
 
-        var here = SyncedProjects.For(SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!, b);
+        var here = SyncedProjects.For(SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!, b, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         Assert.Equal(["beta", "notes"], here.Missing.Select(p => p.Id));
         var repo = Assert.Single(here.ReposMissing);
@@ -134,8 +134,8 @@ public class SyncedProjectsTests : IDisposable
         Assert.Equal("https://github.com/example-studio/Alpha.git", list.Projects[1].Repos.Single().Remote);
         Assert.Equal("", SyncedProjects.DropRemoved(b, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Contains(b.Projects, p => p.Id == "alpha");
-        Assert.DoesNotContain(SyncedProjects.For(list, b).Missing, p => p.Id == "alpha");
-        Assert.Contains(SyncedProjects.For(SyncedProjects.Read(A, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!, a).Missing, p => p.Id == "alpha");
+        Assert.DoesNotContain(SyncedProjects.For(list, b, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Missing, p => p.Id == "alpha");
+        Assert.Contains(SyncedProjects.For(SyncedProjects.Read(A, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!, a, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Missing, p => p.Id == "alpha");
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class SyncedProjectsTests : IDisposable
         SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "PC");
         Carry(A, B);
         var b = new InstanceConfig { Projects = [Project("alpha", "Alpha", "example-studio"), Project("beta", "Beta", null)] };
-        b.Save(B);
+        b.Save(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         a.Projects.RemoveAll(p => p.Id == "alpha");
         SyncedProjects.Write(a, A, Darg.Core.Platform.Adapters.DiskFileStore.Instance, removeEverywhere: ["alpha"], machine: "PC");
@@ -155,11 +155,11 @@ public class SyncedProjectsTests : IDisposable
         Assert.DoesNotContain(list.Projects, p => p.Id == "alpha");
         var gone = Assert.Single(list.Removed);
         Assert.Equal(("alpha", "Alpha", "PC"), (gone.Id, gone.Name, gone.By));
-        Assert.Equal(["alpha"], SyncedProjects.For(list, b).RemovedElsewhere.Select(p => p.Id));
+        Assert.Equal(["alpha"], SyncedProjects.For(list, b, Darg.Core.Platform.Adapters.DiskFileStore.Instance).RemovedElsewhere.Select(p => p.Id));
 
         var line = SyncedProjects.DropRemoved(b, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal("Took Alpha off this machine: removed everywhere on PC. Its files are as they were.", line);
-        Assert.Equal(["beta"], InstanceConfig.Load(B).Projects.Select(p => p.Id));
+        Assert.Equal(["beta"], InstanceConfig.Load(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Select(p => p.Id));
         SyncedProjects.Write(new InstanceConfig { Projects = [Project("alpha", "Alpha", null), Project("beta", "Beta", null)] }, B, Darg.Core.Platform.Adapters.DiskFileStore.Instance, machine: "Mac");
         Assert.DoesNotContain(SyncedProjects.Read(B, Darg.Core.Platform.Adapters.DiskFileStore.Instance)!.Projects, p => p.Id == "alpha");
 

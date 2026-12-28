@@ -64,7 +64,7 @@ public class ArchitectureTests
         return allowed.SelectMany(kv => kv.Value.Select(to => $"{kv.Key}->{to}")).Where(s => !used.Contains(s)).OrderBy(s => s).ToList();
     }
 
-    static readonly Dictionary<string, int> AdapterUsers = new() { ["Darg.Core.Platform.Adapters.DiskProjectData"] = 3, ["Darg.Core.Agents.Adapters.AgentLaunchers"] = 2, ["Darg.Core.Git.Adapters.ProcessGit"] = 1, ["Darg.Core.Remote.Adapters.TcpRemoteListening"] = 1, ["Darg.Core.Remote.Adapters.ListenerHttpHosting"] = 1, ["Darg.Core.Sync.Adapters.SyncLockSeams"] = 6, ["Darg.Core.Agents.Adapters.AgentStoreSeams"] = 4, ["Darg.Core.Git.Adapters.RepoSeams"] = 1, ["Darg.Core.Projects.Adapters.ToolSeams"] = 1, ["Darg.Core.Projects.Adapters.ProjectDataSeams"] = 1, ["Darg.Core.Projects.Adapters.JunctionSeams"] = 1, ["Darg.Core.Projects.Adapters.InstanceSeams"] = 3 };
+    static readonly Dictionary<string, int> AdapterUsers = new() { ["Darg.Core.Platform.Adapters.DiskProjectData"] = 3, ["Darg.Core.Agents.Adapters.AgentLaunchers"] = 2, ["Darg.Core.Git.Adapters.ProcessGit"] = 1, ["Darg.Core.Remote.Adapters.TcpRemoteListening"] = 1, ["Darg.Core.Remote.Adapters.ListenerHttpHosting"] = 1, ["Darg.Core.Sync.Adapters.SyncLockSeams"] = 6, ["Darg.Core.Agents.Adapters.AgentStoreSeams"] = 4, ["Darg.Core.Git.Adapters.RepoSeams"] = 1, ["Darg.Core.Projects.Adapters.ToolSeams"] = 1, ["Darg.Core.Projects.Adapters.ProjectDataSeams"] = 1, ["Darg.Core.Projects.Adapters.JunctionSeams"] = 1 };
 
     internal static List<string> AdapterViolations(IEnumerable<(string From, string FromType, string To, string ToType)> edges, Dictionary<string, int>? baseline = null)
     {

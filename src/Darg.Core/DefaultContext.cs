@@ -19,7 +19,7 @@ public static class DefaultContext
         sb.AppendLine("## Command-line arguments");
         sb.AppendLine();
         sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {artifactsDir}`: the agent's own artifacts folder, so it can write pages there.");
-        foreach (var r in project.OtherRepos(folder))
+        foreach (var r in project.OtherRepos(folder, files))
             sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {r}`: the project's {ProjectConfig.RepoName(r)} repo, so it can work there too.");
         var mistakes = MistakeLog.PathFor(project.Id, instanceFolder).Replace('\\', '/');
         sb.AppendLine(CultureInfo.InvariantCulture, $"- `--add-dir {Path.GetDirectoryName(mistakes)!.Replace('\\', '/')}`: the project's mistake log folder, so it can append to the log.");

@@ -25,7 +25,7 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
         Selected = Items.FirstOrDefault(i => keep is not null && i.Path == keep.Path && i.Name == keep.Name) ?? Items.FirstOrDefault();
         var n = Items.Count(i => i.Group == ContextFiles.InstructionsGroup);
         var m = Items.Count(i => i.Group == ContextFiles.MemoryGroup);
-        Status = $"{n} instruction file{(n == 1 ? "" : "s")}, {m} memory file{(m == 1 ? "" : "s")} for {project.WorkingFolder(home: Services.Home)}";
+        Status = $"{n} instruction file{(n == 1 ? "" : "s")}, {m} memory file{(m == 1 ? "" : "s")} for {project.WorkingFolder(home: Services.Home, files: Services.Files)}";
         ReloadServers();
     }
 
@@ -52,11 +52,11 @@ public partial class ContextViewModel(ProjectConfig project, IShellOpen shell, I
         McpServers.Tick(project, tick.Server, tick.On);
         try
         {
-            var config = InstanceConfig.Load(Services.InstanceFolder);
+            var config = InstanceConfig.Load(Services.InstanceFolder, Services.Files);
             if (config.Projects.FirstOrDefault(p => string.Equals(p.Id, project.Id, StringComparison.OrdinalIgnoreCase)) is { } saved)
             {
                 saved.Mcp = project.Mcp;
-                config.Save(Services.InstanceFolder);
+                config.Save(Services.InstanceFolder, Services.Files);
             }
             Count();
         }

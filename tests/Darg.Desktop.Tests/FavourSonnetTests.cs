@@ -33,7 +33,7 @@ public class FavourSonnetTests
 
         Assert.Same(agents, app.Agents);
         Assert.True(app.Project.Config.FavourSonnet);
-        var file = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(app.Repo, ".darg"))).File!;
+        var file = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(app.Repo, ".darg")), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.True(file.FavourSonnet);
 
         var card = app.Card("fix the logo aliasing", "To Do");

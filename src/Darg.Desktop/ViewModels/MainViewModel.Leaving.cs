@@ -59,7 +59,7 @@ public partial class MainViewModel
     {
         var cardWork = i.Work.Select(w => new LeavingCardWork(w.Repo,
             CardIndex.Find(Files, i.Config.Boards, w.Card)?.Card is { } card ? CardBranch.Of(card) : w.Card.ToLowerInvariant()));
-        var state = LeavingRun.Read(i.Config, i.Agents, cardWork);
+        var state = LeavingRun.Read(i.Config, Services.Files, i.Agents, cardWork);
         if (!push) return new LeavingProjectRun(i.Project, LeavingCheck.Check(state), []);
         var result = LeavingCheck.Push(state, i.Config.GitHub, Services.Hub);
         return new LeavingProjectRun(i.Project, result.Findings, result.Pushed);

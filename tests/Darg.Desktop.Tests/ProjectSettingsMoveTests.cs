@@ -22,7 +22,7 @@ public class ProjectSettingsMoveTests
         Assert.Equal("proj", (string?)entry["id"]);
         Assert.False(entry.ContainsKey("name"));
         Assert.False(entry.ContainsKey("color"));
-        var shared = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json")).File!;
+        var shared = ProjectFile.Read(Path.Combine(app.Repo, ".darg", "project.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Equal("proj", shared.Id);
         Assert.Equal("Proj", shared.Name);
         Assert.Equal("Proj", app.Project.Name);

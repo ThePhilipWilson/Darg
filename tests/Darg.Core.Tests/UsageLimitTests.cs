@@ -94,9 +94,9 @@ public sealed class UsageLimitTests
         var dir = Path.Combine(Path.GetTempPath(), "darg-autocontinue-" + Guid.NewGuid().ToString("N"));
         try
         {
-            new InstanceConfig { Projects = [new ProjectConfig { Id = "on", AutoContinue = true }, new ProjectConfig { Id = "off" }] }.Save(dir);
+            new InstanceConfig { Projects = [new ProjectConfig { Id = "on", AutoContinue = true }, new ProjectConfig { Id = "off" }] }.Save(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             Assert.Contains("\"autoContinue\": true", File.ReadAllText(InstanceConfig.FilePath(dir)));
-            var read = InstanceConfig.Load(dir).Projects;
+            var read = InstanceConfig.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects;
             Assert.True(read.Single(p => p.Id == "on").AutoContinue);
             Assert.Null(read.Single(p => p.Id == "off").AutoContinue);
         }

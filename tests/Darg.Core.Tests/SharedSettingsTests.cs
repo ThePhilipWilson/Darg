@@ -73,14 +73,14 @@ public class SharedSettingsTests : IDisposable
         var opened = Project();
         Assert.True(ProjectData.WriteSettings(opened, _root));
         var path = ProjectData.SettingsFile(opened)!;
-        var file = ProjectFile.Read(path).File!;
+        var file = ProjectFile.Read(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         file.Name = "Renamed there";
         file.Commands = [new ProjectCommand { Name = "Web", Command = "npm run start" }];
-        file.Write(path);
+        file.Write(path, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         var edited = Project();
         edited.Name = "Renamed here";
-        var taken = SharedSettings.TakeUnchanged(edited, opened, _root);
+        var taken = SharedSettings.TakeUnchanged(edited, opened, _root, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         Assert.Equal(["commands"], taken);
         Assert.Equal("Renamed here", edited.Name);
@@ -92,9 +92,9 @@ public class SharedSettingsTests : IDisposable
     {
         var opened = Project();
         var edited = Project();
-        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened, _root));
+        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened, _root, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.True(ProjectData.WriteSettings(Project("other"), _root));
-        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened, _root));
+        Assert.Empty(SharedSettings.TakeUnchanged(edited, opened, _root, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.Equal("npm run dev", edited.Commands[0].Command);
     }
 
@@ -102,22 +102,22 @@ public class SharedSettingsTests : IDisposable
     public void The_line_says_where_the_settings_go()
     {
         var p = Project();
-        var before = SharedSettings.Place(p);
+        var before = SharedSettings.Place(p, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.True(before.Shared);
         Assert.Null(before.File);
         Assert.Contains("written there when you save", before.Line);
 
         ProjectData.WriteSettings(p, _root);
-        var after = SharedSettings.Place(p);
+        var after = SharedSettings.Place(p, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(ProjectData.SettingsFile(p), after.File);
 
         File.WriteAllText(after.File!, "{ not json");
-        var broken = SharedSettings.Place(p);
+        var broken = SharedSettings.Place(p, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.False(broken.Shared);
         Assert.Equal(after.File, broken.File);
         Assert.Contains("won't read", broken.Line);
 
-        var nowhere = SharedSettings.Place(new ProjectConfig { Id = "proj", Repos = [Path.Combine(_root, "missing")] });
+        var nowhere = SharedSettings.Place(new ProjectConfig { Id = "proj", Repos = [Path.Combine(_root, "missing")] }, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.False(nowhere.Shared);
         Assert.Contains("No repo", nowhere.Line);
     }

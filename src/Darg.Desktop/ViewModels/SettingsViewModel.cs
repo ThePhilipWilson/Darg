@@ -111,7 +111,7 @@ public partial class SettingsViewModel : ObservableObject
 
     void ShowSync()
     {
-        var instance = InstanceConfig.Folder(env: Services.Environment);
+        var instance = InstanceConfig.Folder(Services.Environment, Services.Files);
         var now = SettingsRepo.Read(instance);
         SyncConnected = SettingsRepo.IsConnected(instance);
         SyncRepo = now?.Repo ?? SettingsRepo.DefaultName(instance);
@@ -132,7 +132,7 @@ public partial class SettingsViewModel : ObservableObject
         if (SyncBusy) return;
         SyncBusy = true;
         SyncState = "Connecting…";
-        var (instance, account, repo) = (InstanceConfig.Folder(env: Services.Environment), SyncAccount, SyncRepo);
+        var (instance, account, repo) = (InstanceConfig.Folder(Services.Environment, Services.Files), SyncAccount, SyncRepo);
         try
         {
             var result = await Task.Run(() => SettingsRepo.Connect(instance, account, repo, GitRunner.Default.Git, Services.Hub, machine: Services.Machine));
@@ -148,7 +148,7 @@ public partial class SettingsViewModel : ObservableObject
 
     void SyncChanged()
     {
-        if (!SyncConnected || SettingsRepo.Read(InstanceConfig.Folder(env: Services.Environment)) is not { } now) return;
+        if (!SyncConnected || SettingsRepo.Read(InstanceConfig.Folder(Services.Environment, Services.Files)) is not { } now) return;
         SyncState = Connected(now);
     }
 

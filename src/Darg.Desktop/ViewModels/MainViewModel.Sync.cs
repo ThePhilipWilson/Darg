@@ -56,7 +56,7 @@ public partial class MainViewModel
         var config = p.Config;
         return await Task.Run(() =>
         {
-            var instance = InstanceConfig.Folder(env: Services.Environment);
+            var instance = InstanceConfig.Folder(Services.Environment, Services.Files);
             var folder = ProjectData.Root(config.Id, instance);
             var onBranch = DiskProjectData.IsSynced(folder);
             var last = SyncHistory.Read(Files, config.Id, instance);
@@ -216,7 +216,7 @@ public partial class MainViewModel
         var id = p.Config.Id;
         try
         {
-            var instance = InstanceConfig.Folder(env: Services.Environment);
+            var instance = InstanceConfig.Folder(Services.Environment, Services.Files);
             var config = p.Config;
             var machine = Machines.This(env: Services.Environment, instanceFolder: Services.InstanceFolder, files: Services.Files);
             var plan = await Task.Run(() => SyncNowCore.Plan(Files, instance, Services.Hub, config));
@@ -264,7 +264,7 @@ public partial class MainViewModel
 
     void Reopen(ProjectViewModel old)
     {
-        var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+        var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
         var c = config.Projects.FirstOrDefault(x => string.Equals(x.Id, old.Config.Id, StringComparison.OrdinalIgnoreCase)) ?? old.Config;
         var vm = Make(c, old.Consoles);
         vm.Section = old.Section;

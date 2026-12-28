@@ -231,7 +231,7 @@ public class AutoSyncTests
         var setup = app.Main.Setup!;
         setup.Projects.Single(p => p.Name == "Proj").Sync = false;
         setup.SaveCommand.Execute(null);
-        Assert.False(InstanceConfig.Load(folder: app.Home).Projects.Single(p => p.Id == "proj").Syncs);
+        Assert.False(InstanceConfig.Load(folder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Single(p => p.Id == "proj").Syncs);
         await app.Until(() => s.Target.State?.Kind == SyncKind.Off && !s.Target.Running, "a round to find sync switched off before the moves", DargApp.GitWorkSeconds);
 
         s.MacMoves("Done");

@@ -18,7 +18,7 @@ public static partial class Preview
     {
         if (p.Preview is { } set && (set.Command is { Length: > 0 } || set.Url is { Length: > 0 }))
         {
-            var root = p.Repos.FirstOrDefault(files.DirectoryExists) ?? p.WorkingFolder(home);
+            var root = p.Repos.FirstOrDefault(files.DirectoryExists) ?? p.WorkingFolder(home, files);
             return new PreviewConfig
             {
                 Command = set.Command, Url = set.Url,

@@ -42,7 +42,7 @@ public partial class SetupViewModel : ObservableObject
     internal void RefreshOtherMachine()
     {
         var listed = SyncedProjects.Read(Services.InstanceFolder, Services.Files) is { } list
-            ? SyncedProjects.For(list, new InstanceConfig { Projects = Projects.Select(p => p.ToConfig()).ToList() }).Missing : [];
+            ? SyncedProjects.For(list, new InstanceConfig { Projects = Projects.Select(p => p.ToConfig()).ToList() }, Services.Files).Missing : [];
         if (listed.Select(l => l.Id).SequenceEqual(OtherMachine.Select(r => r.Listed.Id))) return;
         foreach (var gone in OtherMachine.Where(r => !listed.Any(l => l.Id == r.Listed.Id)).ToList()) OtherMachine.Remove(gone);
         foreach (var l in listed.Where(l => !OtherMachine.Any(r => r.Listed.Id == l.Id))) OtherMachine.Add(new OtherProjectRow(this, l));
@@ -54,7 +54,7 @@ public partial class SetupViewModel : ObservableObject
         if (CloneLocation.Beside(repos, _main.Files) is { } beside) return beside;
         if (CloneLocation.Root(_main.Files, Services.InstanceFolder) is { } root) return root;
         if (PickFolder is not { } pick) return null;
-        var start = CloneLocation.Suggest(InstanceConfig.Load(folder: Services.InstanceFolder), GitHub.ParseRemote(remote)?.Owner, _main.Files);
+        var start = CloneLocation.Suggest(InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files), GitHub.ParseRemote(remote)?.Owner, _main.Files);
         if (await pick($"Pick the folder to clone {what} into (kept as this machine's clone folder)", start is not null && _main.Files.DirectoryExists(start) ? start : null) is not { Length: > 0 } picked) return null;
         CloneLocation.SaveRoot(picked, _main.Files, Services.InstanceFolder);
         return picked;
@@ -84,10 +84,10 @@ public partial class SetupViewModel : ObservableObject
         if (cloned.Count == 0) { row.Error = failed!; return; }
         try
         {
-            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
             if (!config.Projects.Any(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase)))
                 config.Projects.Add(new ProjectConfig { Id = listed.Id, Name = listed.Name, Color = listed.Color ?? Palette[config.Projects.Count % Palette.Count], GitHub = listed.Account, Repos = cloned });
-            config.Save(folder: Services.InstanceFolder);
+            config.Save(folder: Services.InstanceFolder, files: Services.Files);
             SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
             _main.Apply(config, closeSetup: false);
             var added = config.Projects.First(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase));
@@ -126,7 +126,7 @@ public partial class SetupViewModel : ObservableObject
         }
         try
         {
-            var detected = ProjectDetect.FromFolder(Services.Files, folder, existing, GitHub.Accounts(Services.Hub), InstanceConfig.Folder(env: Services.Environment), Services.Hub);
+            var detected = ProjectDetect.FromFolder(Services.Files, folder, existing, GitHub.Accounts(Services.Hub), InstanceConfig.Folder(Services.Environment, Services.Files), Services.Hub);
             if (detected.Existing is { } same)
             {
                 Selected = Projects[existing.IndexOf(same)];
@@ -166,9 +166,9 @@ public partial class SetupViewModel : ObservableObject
             c.Id = id;
         }
         foreach (var (setup, c) in Projects.Zip(configs))
-            if (setup.Opened.Id.Length > 0) SharedSettings.TakeUnchanged(c, setup.Opened, instanceFolder: Services.InstanceFolder);
+            if (setup.Opened.Id.Length > 0) SharedSettings.TakeUnchanged(c, setup.Opened, instanceFolder: Services.InstanceFolder, files: Services.Files);
         var config = new InstanceConfig { Name = InstanceName.Trim().Length > 0 ? InstanceName.Trim() : "home", Projects = configs };
-        try { config.Save(folder: Services.InstanceFolder); }
+        try { config.Save(folder: Services.InstanceFolder, files: Services.Files); }
         catch (Exception e) { Error = $"Couldn't save: {e.Message}"; return; }
         var ids = configs.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name, _everywhere.Where(id => !ids.Contains(id)), ids.Where(id => !_had.Contains(id)));
@@ -182,10 +182,10 @@ public partial class SetupViewModel : ObservableObject
         if (p.Id.Length == 0) return (false, null);
         try
         {
-            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
             if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Id, StringComparison.OrdinalIgnoreCase)) is not { } saved) return (false, null);
             saved.Repos = repos;
-            config.Save(folder: Services.InstanceFolder);
+            config.Save(folder: Services.InstanceFolder, files: Services.Files);
             SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
             _main.Apply(config, closeSetup: false);
             return (true, null);
@@ -263,7 +263,7 @@ public partial class ProjectSetup : ObservableObject
     public SettingsPlace Place => SharedSettings.Place(new ProjectConfig
     {
         Id = _id, Repos = ReposText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList(),
-    });
+    }, _setup.Services.Files);
     public string PreviewLine => SharedSettings.PreviewLine(_keep.Preview);
     public IRelayCommand OpenProjectFileCommand { get; }
     public IRelayCommand RemoveEverywhereCommand { get; }
@@ -288,7 +288,7 @@ public partial class ProjectSetup : ObservableObject
         Sync = p.Syncs;
         DefaultFlowText = p.DefaultFlow ?? "";
         _keep = p;
-        _file = MissingRepos.FileOf(p);
+        _file = MissingRepos.FileOf(p, _setup.Services.Files);
         _listed = p.Id.Length > 0 ? SyncedProjects.Read(_setup.Services.InstanceFolder, _setup.Services.Files)?.Projects.FirstOrDefault(l => l.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) : null;
         FindMissing();
         foreach (var f in Core.Projects.Features.All) Features.Add(new FeatureTick(f, p.Uses(f)));
@@ -309,7 +309,7 @@ public partial class ProjectSetup : ObservableObject
         var here = new ProjectConfig { Id = _id, Repos = RepoLines() };
         var now = MissingRepos.Of(here, _setup.Main.Files, _file);
         if (_id.Length > 0 && _listed is { } listed)
-            foreach (var m in SyncedProjects.For(new ProjectList { Projects = [listed] }, new InstanceConfig { Projects = [here] }).ReposMissing)
+            foreach (var m in SyncedProjects.For(new ProjectList { Projects = [listed] }, new InstanceConfig { Projects = [here] }, _setup.Services.Files).ReposMissing)
                 if (!now.Any(n => n.Folder.Equals(m.Repo.Name, StringComparison.OrdinalIgnoreCase)))
                     now.Add(new MissingRepo(m.Repo.Name, m.Repo.Remote is { Length: > 0 } r ? r : null));
         if (now.SequenceEqual(Missing.Select(m => m.Repo))) return;

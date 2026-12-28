@@ -7,7 +7,7 @@ public static class ProjectHome
 
     public static string? Readme(ProjectConfig project, IFileStore files)
     {
-        foreach (var repo in project.ExistingRepos())
+        foreach (var repo in project.ExistingRepos(files))
             if (In(repo, files) is { } r) return r;
         if (project.Docs is { Length: > 0 } docs && files.DirectoryExists(docs))
             return In(docs, files) ?? (files.Exists(Path.Combine(docs, "index.md")) ? Path.Combine(docs, "index.md") : null);

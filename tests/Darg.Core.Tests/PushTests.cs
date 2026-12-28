@@ -133,7 +133,7 @@ public class PushTests : IDisposable
         var moved = NtfySettings.Load(DiskFileStore.Instance, _dir)!;
         Assert.Equal(("https://n.example", "darg-m", "t1"), (moved.Server, moved.Topic, moved.Token));
         Assert.DoesNotContain("push", File.ReadAllText(InstanceConfig.FilePath(_dir)));
-        Assert.Equal("home", InstanceConfig.Load(_dir).Name);
+        Assert.Equal("home", InstanceConfig.Load(_dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Name);
         Assert.True(File.Exists(Path.Combine(_dir, "push.json")));
         Assert.False(File.Exists(Path.Combine(_dir, "synced", "push.json")));
         Assert.Equal("", SyncedFolder.Migrate(DiskFileStore.Instance, _dir));

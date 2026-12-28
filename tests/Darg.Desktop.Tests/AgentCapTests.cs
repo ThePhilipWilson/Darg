@@ -235,7 +235,7 @@ public class DiskHoldTests
             Interlocked.Increment(ref asked);
             if (Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref onUi);
             gate.Wait(TimeSpan.FromSeconds(60));
-            return [p.WorkingFolder(Sandbox.UserFolder)];
+            return [p.WorkingFolder(Sandbox.UserFolder, Darg.Core.Platform.Adapters.DiskFileStore.Instance)];
         };
         try
         {

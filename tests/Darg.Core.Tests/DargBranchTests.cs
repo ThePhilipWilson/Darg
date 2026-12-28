@@ -254,7 +254,7 @@ public sealed class DargBranchTests : IDisposable
         new InstanceConfig
         {
             Projects = [new ProjectConfig { Id = "proj", Name = "Proj", Boards = boards, Notes = notes, Repos = [repo], Docs = Path.Combine(vault, "docs") }],
-        }.Save(instance);
+        }.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         return (instance, repo, boards, wall);
     }
 
@@ -265,7 +265,7 @@ public sealed class DargBranchTests : IDisposable
     static string Cards(string board) =>
         string.Join("\n", BoardStore.Load(DiskFileStore.Instance, board).AllCards.OrderBy(c => c.Id).Select(c => $"{c.Id} {c.Title} {c.Status} {c.Description.Trim()}"));
 
-    static ProjectConfig Proj(string instance) => InstanceConfig.Load(instance).Projects.Single();
+    static ProjectConfig Proj(string instance) => InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Single();
 
     [Fact]
     public void A_vault_board_and_notes_move_into_darg_the_config_points_there_and_the_vault_folder_is_renamed_not_gone()
@@ -412,13 +412,13 @@ public sealed class DargBranchTests : IDisposable
     {
         var shared = Path.Combine(_dir, "vault", "Shared");
         var (instance, repo, boards, _) = VaultProject(notes: Path.Combine(shared, "notes"));
-        var config = InstanceConfig.Load(instance);
+        var config = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var other = NewRepo("Other");
         Put(other, "board/Main/board.json", BoardJson);
         config.Projects[0].Notes = Path.Combine(shared, "notes");
         config.Projects.Add(new ProjectConfig { Id = "other", Name = "Other", Boards = shared, Repos = [Path.Combine(_dir, "nowhere")] });
         config.Projects.Add(new ProjectConfig { Id = "third", Name = "Third", Boards = Path.Combine(other, "board"), Repos = [other] });
-        config.Save(instance);
+        config.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         var proj = DargBranch.AttachProject(DiskFileStore.Instance, instance, "proj", TestHome.Folder, machine: Pc);
         Assert.True(proj.Ok, proj.Message);
@@ -437,7 +437,7 @@ public sealed class DargBranchTests : IDisposable
         Assert.True(File.Exists(Path.Combine(other, "board", "Main", "board.json")));
     }
 
-    static ProjectConfig Proj(string instance, string id) => InstanceConfig.Load(instance).Projects.Single(p => p.Id == id);
+    static ProjectConfig Proj(string instance, string id) => InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Single(p => p.Id == id);
 
     [Fact]
     public void Text_differing_only_in_line_endings_is_the_same_file_but_a_picture_is_compared_byte_for_byte()

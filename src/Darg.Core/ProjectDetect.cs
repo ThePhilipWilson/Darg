@@ -103,7 +103,7 @@ public static class ProjectDetect
         root = Path.GetFullPath(root).TrimEnd('\\', '/');
         foreach (var repo in (Repo.IsGit(root) ? [root] : Array.Empty<string>()).Concat(SafeDirs(files, root).Where(Repo.IsGit)))
         {
-            var read = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(repo, ProjectData.FolderName)));
+            var read = ProjectFile.Read(ProjectFile.PathIn(Path.Combine(repo, ProjectData.FolderName)), files);
             if (read.File is { } f) return (f, repo, null);
             if (read.Error is { } e) return (null, null, e);
         }

@@ -248,7 +248,7 @@ public partial class MainViewModel
             foreach (var s in Enum.GetValues<Section>()) if (p.Has(s)) sections.Add(s.ToString());
             list.Add(new JsonObject
             {
-                ["id"] = p.Config.Id, ["name"] = p.Name, ["folder"] = p.Config.WorkingFolder(home: Services.Home), ["onScreen"] = p == Selected,
+                ["id"] = p.Config.Id, ["name"] = p.Name, ["folder"] = p.Config.WorkingFolder(home: Services.Home, files: Services.Files), ["onScreen"] = p == Selected,
                 ["section"] = p.Section.ToString(), ["sections"] = sections,
                 ["board"] = p.Board?.SelectedBoard, ["boardsFolder"] = p.Config.Boards is null ? null : Path.GetFullPath(p.Config.Boards),
                 ["notes"] = p.Config.NotesFolder(), ["docs"] = p.Config.Docs,
@@ -309,7 +309,7 @@ public partial class MainViewModel
                     ["card"] = r.Card, ["title"] = r.Title, ["kind"] = r.Kind.ToString().ToLowerInvariant(), ["date"] = r.Date, ["file"] = r.File,
                 }).ToArray());
             var repos = new JsonArray();
-            foreach (var root in config.ExistingRepos().Where(Repo.IsGit))
+            foreach (var root in config.ExistingRepos(Services.Files).Where(Repo.IsGit))
             {
                 var status = Repo.Status(root, GitRunner.Default.Git);
                 repos.Add(new JsonObject

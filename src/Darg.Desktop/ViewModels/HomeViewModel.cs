@@ -24,7 +24,7 @@ public partial class HomeViewModel : ObservableObject
     public string ReadmeName => ReadmePath is null ? "" : $"{Path.GetFileName(Path.GetDirectoryName(ReadmePath))}/{Path.GetFileName(ReadmePath)}";
     public string? ReadmeFolder => ReadmePath is null ? null : Path.GetDirectoryName(ReadmePath);
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(NoReadme))] public partial bool Loading { get; set; } = true;
-    public bool CanDraft => _project.Agents is not null && _project.Config.ExistingRepos().Count > 0;
+    public bool CanDraft => _project.Agents is not null && _project.Config.ExistingRepos(_project.Services.Files).Count > 0;
 
     public bool ShowsCards => _project.Board is not null && _project.Config.Boards is not null;
     public ObservableCollection<HomeCard> Cards { get; } = [];
@@ -41,7 +41,7 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty] public partial string ArtifactsEmpty { get; set; } = "";
 
     public const int CommitsPerRepo = 3;
-    public bool ShowsCommits => _project.Config.ExistingRepos().Any(Repo.IsGit);
+    public bool ShowsCommits => _project.Config.ExistingRepos(_project.Services.Files).Any(Repo.IsGit);
     public ObservableCollection<HomeCommit> Commits { get; } = [];
     [ObservableProperty] public partial string CommitsEmpty { get; set; } = "";
 
@@ -50,8 +50,8 @@ public partial class HomeViewModel : ObservableObject
     public HomeViewModel(ProjectViewModel project)
     {
         _project = project;
-        var repos = project.Config.ExistingRepos();
-        Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder(project.Services.Home);
+        var repos = project.Config.ExistingRepos(_project.Services.Files);
+        Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder(project.Services.Home, project.Services.Files);
         if (project.Board is not null) project.Board.Reloaded += () => { if (Shown) Glance(); };
         _tick = project.Services.Timers.Create(TimeSpan.FromSeconds(3), () => { if (Shown) Glance(); });
         _tick.Start();
@@ -76,7 +76,7 @@ public partial class HomeViewModel : ObservableObject
                 var (read, why) = Repo.Read(path);
                 body = read ?? $"Couldn't show {Path.GetFileName(path)}: {why}";
             }
-            var repos = config.ExistingRepos().Where(Repo.IsGit).ToList();
+            var repos = config.ExistingRepos(_project.Services.Files).Where(Repo.IsGit).ToList();
             var log = repos.SelectMany(r => Repo.Log(r, GitRunner.Default.Git, CommitsPerRepo).Select(c => (Repo: ProjectConfig.RepoName(r), Commit: c)))
                 .OrderByDescending(x => x.Commit.When).ToList();
             return (path, body, log);
@@ -87,7 +87,7 @@ public partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(ReadmeFolder));
         Loading = false;
         var now = _project.Services.Clock.GetLocalNow();
-        var several = config.ExistingRepos().Count(Repo.IsGit) > 1;
+        var several = config.ExistingRepos(_project.Services.Files).Count(Repo.IsGit) > 1;
         Commits.Clear();
         foreach (var (repo, c) in commits)
             Commits.Add(new HomeCommit(c.Subject, $"{c.Hash} · {ProjectHome.Ago(c.When, now)} · {c.Author}", several ? repo : ""));
@@ -169,8 +169,8 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand]
     async Task DraftReadme()
     {
-        if (_project.Agents is null || _project.Config.ExistingRepos().FirstOrDefault() is not { } repo) return;
-        var others = _project.Config.ExistingRepos().Skip(1).ToList();
+        if (_project.Agents is null || _project.Config.ExistingRepos(_project.Services.Files).FirstOrDefault() is not { } repo) return;
+        var others = _project.Config.ExistingRepos(_project.Services.Files).Skip(1).ToList();
         var prompt = $"Write a README.md for the {Name} project at the top of {repo}." +
                      (others.Count > 0 ? $" The project also has {string.Join(", ", others)}; say what each is for." : "") +
                      " Read the code and any CLAUDE.md first. Say what the project is in a sentence or two, then how to build and run it and how it is laid out." +
@@ -187,7 +187,7 @@ public partial class HomeViewModel : ObservableObject
         if (link.Contains("://", StringComparison.Ordinal) || link.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) { Shell(link); return; }
         if (link.StartsWith('#')) return;
         string full;
-        try { full = Path.GetFullPath(Path.Combine(ReadmeFolder ?? _project.Config.WorkingFolder(_project.Services.Home), Uri.UnescapeDataString(link.Split('#')[0]).TrimStart('/', '\\'))); }
+        try { full = Path.GetFullPath(Path.Combine(ReadmeFolder ?? _project.Config.WorkingFolder(_project.Services.Home, _project.Services.Files), Uri.UnescapeDataString(link.Split('#')[0]).TrimStart('/', '\\'))); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException) { Status = $"Can't open {link}"; return; }
         if (!_project.Services.Files.Exists(full) && !_project.Services.Files.DirectoryExists(full)) { Status = $"Nothing at {full}"; return; }
         if (full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && _project.Docs?.Show(full) == true)

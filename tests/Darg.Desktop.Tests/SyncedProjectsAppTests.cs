@@ -43,7 +43,7 @@ public class SyncedProjectsAppTests
         var list = List();
         Assert.Equal(["proj", "spare"], list.Projects.Select(p => p.Id));
         Assert.Equal(["proj"], app.Main.Projects.Select(p => p.Config.Id));
-        Assert.Equal(["spare"], SyncedProjects.For(list, InstanceConfig.Load(app.Home)).Missing.Select(p => p.Id));
+        Assert.Equal(["spare"], SyncedProjects.For(list, InstanceConfig.Load(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance), Darg.Core.Platform.Adapters.DiskFileStore.Instance).Missing.Select(p => p.Id));
         Assert.Equal("", app.Crashes());
     }
 }

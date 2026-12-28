@@ -131,9 +131,9 @@ public class FettleSpareTests
         var spare = Starts(app)[0];
         Assert.Contains("--mcp-config", spare["args"]!.AsArray().Select(a => (string)a!));
 
-        var config = InstanceConfig.Load(folder: app.Home);
+        var config = InstanceConfig.Load(folder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         config.Projects[0].Mcp = new McpChoice { Off = ["repo-tool"] };
-        config.Save(folder: app.Home);
+        config.Save(folder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         fettle.Compose = "what's on the board?";
         fettle.SendCommand.Execute(null);
@@ -156,7 +156,7 @@ public class FettleSpareTests
         await app.Until(() => fettle.Spare is not null && Starts(app).Count == 1, "a spare Fettle session to start");
         var first = Pid(Starts(app)[0]);
 
-        var config = InstanceConfig.Load(folder: app.Home);
+        var config = InstanceConfig.Load(folder: app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var extra = Directory.CreateDirectory(Path.Combine(app.Folder, "other")).FullName;
         fettle.Projects = [.. config.Projects, new ProjectConfig { Id = "other", Name = "Other Thing", Repos = [extra] }];
         await app.Until(() => !Alive(first) && fettle.Spare is not null && Starts(app).Count == 2, "the spare to be replaced");

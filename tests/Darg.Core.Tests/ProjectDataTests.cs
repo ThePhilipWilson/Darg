@@ -13,7 +13,7 @@ public sealed class ProjectDataTests : IDisposable
         var instance = Dir("inst");
         var repo = Dir("repo");
         Directory.CreateDirectory(Path.Combine(repo, ".git"));
-        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = withRepo ? [repo] : [Path.Combine(_dir, "nowhere")] }] }.Save(instance);
+        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = withRepo ? [repo] : [Path.Combine(_dir, "nowhere")] }] }.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         return (instance, repo);
     }
 
@@ -62,10 +62,10 @@ public sealed class ProjectDataTests : IDisposable
         File.WriteAllText(Path.Combine(old, "tasks", "Main", "board.json"), "{}");
         Directory.CreateDirectory(Path.Combine(old, "notes"));
         File.WriteAllText(Path.Combine(old, "shown-boards"), "Main");
-        var config = InstanceConfig.Load(instance);
+        var config = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         config.Projects[0].Boards = Path.Combine(old, "tasks").Replace('\\', '/');
         config.Projects.Add(new() { Id = "q", Name = "Q", Repos = [repo], Boards = "C:/vault/Tatty" });
-        config.Save(instance);
+        config.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         var said = ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
@@ -74,7 +74,7 @@ public sealed class ProjectDataTests : IDisposable
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "tasks", "Main", "board.json")));
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "shown-boards")));
         Assert.False(Directory.Exists(old));
-        var after = InstanceConfig.Load(instance);
+        var after = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), after.Projects[0].Boards);
         Assert.Equal("C:/vault/Tatty", after.Projects[1].Boards);
         Assert.Equal("", ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
@@ -89,9 +89,9 @@ public sealed class ProjectDataTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, text);
         }
-        var config = InstanceConfig.Load(instance);
+        var config = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         config.Projects[0].Boards = Path.Combine(old, "tasks").Replace('\\', '/');
-        config.Save(instance);
+        config.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         return old;
     }
 
@@ -104,7 +104,7 @@ public sealed class ProjectDataTests : IDisposable
         try
         {
             Directory.CreateDirectory(Path.Combine(repo, ".git"));
-            new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
+            new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             var old = Legacy(instance);
 
             var said = ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
@@ -115,7 +115,7 @@ public sealed class ProjectDataTests : IDisposable
             Assert.Equal("page", Assert.Single(ArtifactStore.List("p", instance, DiskFileStore.Instance)).Title);
             Assert.True(File.Exists(Path.Combine(repo, ".darg", "reports", "r.md")));
             Assert.True(File.Exists(Path.Combine(repo, ".darg", "notes", "n.md")));
-            Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);
+            Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects[0].Boards);
             Assert.False(Directory.Exists(old));
         }
         finally { try { Directory.Delete(repo, true); } catch (IOException) { } }
@@ -135,7 +135,7 @@ public sealed class ProjectDataTests : IDisposable
         Assert.Contains("P (3)", said);
         Assert.True(File.Exists(held));
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "reports", "r.md")));
-        Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);
+        Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects[0].Boards);
 
         Assert.Contains("P (1)", ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "artifacts", "a1", "page.html")));
@@ -152,7 +152,7 @@ public sealed class ProjectDataTests : IDisposable
         using (new FileStream(board, FileMode.Open, FileAccess.Read, FileShare.None))
             ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
-        Assert.Equal(Path.Combine(old, "tasks").Replace('\\', '/'), InstanceConfig.Load(instance).Projects[0].Boards);
+        Assert.Equal(Path.Combine(old, "tasks").Replace('\\', '/'), InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects[0].Boards);
         Assert.True(File.Exists(board));
     }
 
@@ -384,7 +384,7 @@ public sealed class ProjectDataTests : IDisposable
         ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         Assert.True(File.Exists(Path.Combine(instance, "projects", "p", "agents", "a1", "agent.json")));
 
-        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
+        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         ProjectData.Migrate(instance, TestHome.Folder, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         Assert.True(File.Exists(Path.Combine(repo, ".darg", "agents", "a1", "agent.json")));

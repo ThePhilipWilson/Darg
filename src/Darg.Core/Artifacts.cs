@@ -102,7 +102,7 @@ public static class ArtifactStore
 
     static InstanceConfig? InstanceConfigOrNull(string instance, IFileStore files)
     {
-        try { return files.Exists(InstanceConfig.FilePath(instance)) ? InstanceConfig.Load(instance) : null; }
+        try { return files.Exists(InstanceConfig.FilePath(instance)) ? InstanceConfig.Load(instance, files) : null; }
         catch (Exception e) when (e is IOException or JsonException) { return null; }
     }
 

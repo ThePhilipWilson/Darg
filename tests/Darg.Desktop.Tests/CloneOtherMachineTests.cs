@@ -92,7 +92,7 @@ public sealed class CloneOtherMachineTests
             Assert.Single(asked);
             var instance = JsonNode.Parse(File.ReadAllText(Path.Combine(app.Home, "instance.json")))!;
             var added = instance["projects"]!.AsArray().Single(p => (string?)p!["id"] == "gamma")!;
-            Assert.Equal("work", InstanceConfig.Load(app.Home).Projects.Single(p => p.Id == "gamma").GitHub);
+            Assert.Equal("work", InstanceConfig.Load(app.Home, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Single(p => p.Id == "gamma").GitHub);
             Assert.Equal(new[] { Path.Combine(cloneRoot, "gamma-app"), Path.Combine(cloneRoot, "gamma-lib") }.Select(Path.GetFullPath),
                 added["repos"]!.AsArray().Select(r => Path.GetFullPath((string)r!)));
             Assert.True(File.Exists(Path.Combine(cloneRoot, "gamma-lib", "README.md")));

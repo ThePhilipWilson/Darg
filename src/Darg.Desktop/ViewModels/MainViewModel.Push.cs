@@ -62,7 +62,7 @@ public partial class MainViewModel
 
     void PushRenumbered(ProjectViewModel project, CardRenumbered r)
     {
-        var store = _push?.Store ?? (Files.Exists(Path.Combine(InstanceConfig.Folder(env: Services.Environment), "push.json")) ? new PushStore(Files, instanceFolder: Services.InstanceFolder) : null);
+        var store = _push?.Store ?? (Files.Exists(Path.Combine(InstanceConfig.Folder(Services.Environment, Services.Files), "push.json")) ? new PushStore(Files, instanceFolder: Services.InstanceFolder) : null);
         store?.Renumber(project.Config.Id, r.From, r.To);
     }
 

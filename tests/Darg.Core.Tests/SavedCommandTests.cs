@@ -81,13 +81,13 @@ public class SavedCommandTests : IDisposable
         File.WriteAllText(InstanceConfig.FilePath(instance),
             $$"""{ "name": "home", "projects": [ { "id": "site", "repos": [ {{System.Text.Json.JsonSerializer.Serialize(repo)}} ] } ] }""");
 
-        var config = InstanceConfig.Load(instance);
+        var config = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var p = config.Projects.Single();
         Assert.Equal(["Git"], SavedCommand.Here(p.Commands).Select(c => c.Name));
         p.Commands = SavedCommand.Parse(SavedCommand.Render(p.Commands) + $"\n[{Machines.Os}] Here only: run-it");
-        config.Save(instance);
+        config.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
-        var saved = ProjectFile.Read(projectJson).File!;
+        var saved = ProjectFile.Read(projectJson, Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
         Assert.Equal(
             new (string, string, string?)[] { ("Git", "git status", null), ("Other only", "do-it", other), ("Here only", "run-it", Machines.Os) },
             saved.Commands.Select(c => (c.Name, c.Command, c.Os)));

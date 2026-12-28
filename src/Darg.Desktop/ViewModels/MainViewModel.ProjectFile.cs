@@ -115,7 +115,7 @@ public partial class MainViewModel
         w.Seen = text;
         _settingsHeld.Remove(w.Id);
         var keep = new ProjectConfig { Id = w.Id, Repos = [.. vm.Config.Repos] };
-        var instance = InstanceConfig.Folder(env: Services.Environment);
+        var instance = InstanceConfig.Folder(Services.Environment, Services.Files);
         _ = Task.Run(() => ProjectData.ReadSettings(keep, instance));
         var inPlace = SetupViewModel.SameButCap(vm.Config, change.Config);
         Swap(Projects.Select(p => p == vm ? change.Config : p.Config).ToList());

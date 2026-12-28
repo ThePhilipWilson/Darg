@@ -57,7 +57,7 @@ public sealed class GitHubTests
     {
         var dir = Directory.CreateTempSubdirectory("wb-inst-").FullName;
         File.WriteAllText(Path.Combine(dir, "instance.json"), """{"projects":[{"id":"v","name":"V","github":"example-studio","Repos":["x"]}]}""");
-        var p = InstanceConfig.Load(dir).Projects.Single();
+        var p = InstanceConfig.Load(dir, Darg.Core.Platform.Adapters.DiskFileStore.Instance).Projects.Single();
         Assert.Equal(("example-studio", "x"), (p.GitHub, p.Repos.Single()));
         Directory.Delete(dir, true);
     }

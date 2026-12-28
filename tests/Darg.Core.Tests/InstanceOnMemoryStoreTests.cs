@@ -10,7 +10,7 @@ public sealed class InstanceOnMemoryStoreTests
         var files = new MemoryFileStore();
         files.WriteAllText(@"X:\app\Workbench\home\instance.json", "{}");
         var junction = new FakeJunction();
-        InstanceConfig.MigrateFromWorkbench(@"X:\app", junction, files);
+        InstanceConfig.MigrateFromWorkbench(@"X:\app", files, junction);
         Assert.True(files.Exists(@"X:\app\Darg\home\instance.json"));
         Assert.False(files.Exists(@"X:\app\Workbench\home\instance.json"));
         Assert.True(files.IsLink(@"X:\app\Workbench"));
@@ -23,7 +23,7 @@ public sealed class InstanceOnMemoryStoreTests
         var files = new MemoryFileStore();
         files.WriteAllText(@"X:\app\Darg\home\instance.json", "{}");
         files.TryLink(@"X:\app\Workbench", @"X:\app\Darg");
-        InstanceConfig.MigrateFromWorkbench(@"X:\app", new FakeJunction(), files);
+        InstanceConfig.MigrateFromWorkbench(@"X:\app", files, new FakeJunction());
         Assert.True(files.Exists(@"X:\app\Darg\home\instance.json"));
     }
 

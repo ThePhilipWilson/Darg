@@ -27,7 +27,7 @@ public sealed class DargStaysOffCodeBranchesTests : IDisposable
         var instance = Directory.CreateDirectory(Path.Combine(_dir, "inst")).FullName;
         Git(repo, "init", "-q", ".");
         File.Copy(Path.Combine(Root(), ".gitignore"), Path.Combine(repo, ".gitignore"));
-        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance);
+        new InstanceConfig { Projects = [new() { Id = "p", Name = "P", Repos = [repo] }] }.Save(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         var reports = Directory.CreateDirectory(ReportStore.FolderFor("p", instance)).FullName;
         Assert.Contains(".darg/", File.ReadAllLines(Path.Combine(repo, ".git", "info", "exclude")));

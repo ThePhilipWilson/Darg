@@ -31,7 +31,7 @@ public static class CloneLocation
     public static string? Suggest(InstanceConfig config, string? owner, IFileStore files)
     {
         if (string.IsNullOrEmpty(owner)) return null;
-        foreach (var repo in config.Projects.SelectMany(p => p.ExistingRepos()))
+        foreach (var repo in config.Projects.SelectMany(p => p.ExistingRepos(files)))
             if (GitHub.ParseRemote(ProjectData.RemoteOf(repo) ?? "") is { } r && r.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase))
                 return Beside([repo], files);
         return null;

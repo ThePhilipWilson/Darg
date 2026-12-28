@@ -96,7 +96,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try { Moved = ProjectData.Migrate(instanceFolder: Services.InstanceFolder, home: Services.Home, files: Services.Files, probe: Services.StoreProbe); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Moved = string.Join(" ", new[] { settings, Moved, settingsMoved }.Where(s => s.Length > 0));
         RunningAgents.Start(instanceFolder: Services.InstanceFolder, Services.Files);
-        var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+        var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
         try { if (SyncedProjects.DropRemoved(config, Services.InstanceFolder, Services.Files) is { Length: > 0 } dropped) Moved = string.Join(" ", new[] { Moved, dropped }.Where(s => s.Length > 0)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
@@ -364,11 +364,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             foreach (var p in order)
             {
-                var bases = p.Config.ExistingRepos().Append(p.Docs!.Folder).Append(Path.GetDirectoryName(Path.GetFullPath(p.Docs.Folder)) ?? "");
+                var bases = p.Config.ExistingRepos(Services.Files).Append(p.Docs!.Folder).Append(Path.GetDirectoryName(Path.GetFullPath(p.Docs.Folder)) ?? "");
                 full = bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, path.TrimStart('/')))).FirstOrDefault(Files.Exists);
                 if (full is not null) break;
             }
-            full ??= Path.GetFullPath(Path.Combine(order[0].Config.ExistingRepos().FirstOrDefault() ?? order[0].Docs!.Folder, path.TrimStart('/')));
+            full ??= Path.GetFullPath(Path.Combine(order[0].Config.ExistingRepos(Services.Files).FirstOrDefault() ?? order[0].Docs!.Folder, path.TrimStart('/')));
         }
         Setup = null; ToolsPage = null; SettingsPage = null;
         var owner = order.Select(p => (p, rel: Path.GetRelativePath(Path.GetFullPath(p.Docs!.Folder), full)))
@@ -392,7 +392,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var rel = path.TrimStart('/');
             foreach (var p in Projects.Where(p => p == Selected).Concat(Projects.Where(p => p != Selected)))
             {
-                var bases = p.Config.ExistingRepos().ToList();
+                var bases = p.Config.ExistingRepos(Services.Files).ToList();
                 if (p.Reports is { } r) { bases.Add(Path.GetDirectoryName(Path.GetFullPath(r.Folder)) ?? ""); bases.Add(r.Folder); }
                 if (p.Docs is { } d) { bases.Add(d.Folder); bases.Add(Path.GetDirectoryName(Path.GetFullPath(d.Folder)) ?? ""); }
                 if (bases.Where(b => b.Length > 0).Select(b => Path.GetFullPath(Path.Combine(b, rel))).FirstOrDefault(Files.Exists) is { } full) return full;
@@ -479,7 +479,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s.Append(CultureInfo.InvariantCulture, $", the {plugin.Name} plugin's page (its folder {plugin.Info.Folder})");
                 break;
             case Section.Context:
-                s.Append(CultureInfo.InvariantCulture, $", context page (CLAUDE.md files and memory for {p.Config.WorkingFolder(home: Services.Home)})");
+                s.Append(CultureInfo.InvariantCulture, $", context page (CLAUDE.md files and memory for {p.Config.WorkingFolder(home: Services.Home, files: Services.Files)})");
                 break;
             case Section.GitHub:
                 s.Append(CultureInfo.InvariantCulture, $", repos {string.Join(", ", p.Config.Repos)}");
@@ -488,7 +488,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 s.Append(CultureInfo.InvariantCulture, $", showing {p.Preview.Address}");
                 break;
             case Section.Terminal:
-                s.Append(CultureInfo.InvariantCulture, $", consoles in {p.Config.WorkingFolder(home: Services.Home)}");
+                s.Append(CultureInfo.InvariantCulture, $", consoles in {p.Config.WorkingFolder(home: Services.Home, files: Services.Files)}");
                 break;
             case Section.Sync:
                 s.Append($", sync of {p.SyncPanel.Folder}" + (p.LastSync is { } st ? $", {st.Text}" : "") + $" (conflicts listed in {SyncConflicts.FileIn(p.SyncPanel.Folder)})");
@@ -508,11 +508,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [ObservableProperty] public partial SetupViewModel? Setup { get; set; }
-    [RelayCommand] void OpenSetup() => Setup = new SetupViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder));
+    [RelayCommand] void OpenSetup() => Setup = new SetupViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files));
     public void CloseSetup() => Setup = null;
 
     [ObservableProperty] public partial ToolsViewModel? ToolsPage { get; set; }
-    [RelayCommand] void OpenTools() => ToolsPage = new ToolsViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder).ToolsOrDefaults(Services.Environment, Services.Files));
+    [RelayCommand] void OpenTools() => ToolsPage = new ToolsViewModel(this, InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files).ToolsOrDefaults(Services.Environment, Services.Files));
     public void CloseTools() => ToolsPage = null;
 
     [ObservableProperty] public partial SettingsViewModel? SettingsPage { get; set; }
@@ -536,11 +536,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         p.Agents?.CapChanged();
         try
         {
-            var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+            var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
             if (config.Projects.FirstOrDefault(c => string.Equals(c.Id, p.Config.Id, StringComparison.OrdinalIgnoreCase)) is { } saved)
             {
                 saved.MaxAgents = p.Config.MaxAgents;
-                config.Save(folder: Services.InstanceFolder);
+                config.Save(folder: Services.InstanceFolder, files: Services.Files);
             }
             return null;
         }
@@ -553,10 +553,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void MoveProject(int from, int to)
     {
         Projects.Move(from, to);
-        var config = InstanceConfig.Load(folder: Services.InstanceFolder);
+        var config = InstanceConfig.Load(folder: Services.InstanceFolder, files: Services.Files);
         var order = Projects.Select((p, i) => (p.Config.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.OrdinalIgnoreCase);
         config.Projects = config.Projects.OrderBy(c => order.GetValueOrDefault(c.Id, int.MaxValue)).ToList();
-        try { config.Save(folder: Services.InstanceFolder); } catch (IOException) { }
+        try { config.Save(folder: Services.InstanceFolder, files: Services.Files); } catch (IOException) { }
         Mascot.Projects = config.Projects;
     }
 
@@ -885,7 +885,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
     partial void OnWorktreeLineChanged(string value) => OnPropertyChanged(nameof(StatusLine));
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StatusLine))] public partial string QaNote { get; set; } = "";
 
-    public string StatusLine => WorktreeLine.Length > 0 ? WorktreeLine : $"{Name} · {Config.WorkingFolder(home: Services.Home)}" + (Board switch
+    public string StatusLine => WorktreeLine.Length > 0 ? WorktreeLine : $"{Name} · {Config.WorkingFolder(home: Services.Home, files: Services.Files)}" + (Board switch
     {
         { ShowingAll: true } => " · all boards",
         { SelectedBoard: { } b } => $" · board {b}",
@@ -1293,7 +1293,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
 
     internal static TimeSpan FlowDoneWithin = TimeSpan.FromSeconds(10);
 
-    string CardFolder(Card card) =>Config.RepoFor(card.Labels, card.Description) ?? Config.WorkingFolder(home: Services.Home);
+    string CardFolder(Card card) =>Config.RepoFor(card.Labels, card.Description, Services.Files) ?? Config.WorkingFolder(home: Services.Home, files: Services.Files);
 
     static bool SameFolder(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);

@@ -57,7 +57,7 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
 
     public Darg.Desktop.ViewModels.IUiTimers Timers { get; init; } = Darg.Desktop.ViewModels.UiTimers.Real;
 
-    public string InstanceFolder => InstanceConfig.Folder(Environment);
+    public string InstanceFolder => InstanceConfig.Folder(Environment, Files);
 
     public Darg.Core.Agents.IAgentStoreProbe? StoreProbe { get; init; }
 

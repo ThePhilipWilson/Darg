@@ -200,7 +200,7 @@ public static class DargBranch
 
     public static DargAttach AttachProject(IFileStore files, string instanceFolder, string projectId, string? home, string? remote = null, MachineMark? machine = null)
     {
-        var p = FindProject(instanceFolder, projectId, out _);
+        var p = FindProject(files, instanceFolder, projectId, out _);
         if (p is null) return DargAttach.Refused($"The instance lists no project {projectId}.");
         if (RepoHere(files, p) is not { } repo)
             return DargAttach.Refused($"{p.Name} has no repo on this machine, so its .darg can't go on a branch.");
@@ -212,7 +212,7 @@ public static class DargBranch
 
     public static VaultMove MoveVault(IFileStore files, string instanceFolder, string projectId, string? home, MachineMark? machine = null)
     {
-        var p = FindProject(instanceFolder, projectId, out var config);
+        var p = FindProject(files, instanceFolder, projectId, out var config);
         if (p is null || config is null) return new VaultMove(false, $"The instance lists no project {projectId}.");
         if (RepoHere(files, p) is not { } repo)
             return new VaultMove(false, $"{p.Name} has no repo on this machine.");
@@ -242,7 +242,7 @@ public static class DargBranch
 
         if (changed)
         {
-            try { config.Save(instanceFolder); }
+            try { config.Save(instanceFolder, files); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return new VaultMove(false, $"{p.Name}'s boards and notes were copied into .darg, but instance.json couldn't be saved ({e.Message}): " +
@@ -314,7 +314,7 @@ public static class DargBranch
 
     public static IReadOnlyList<(string What, string From)> VaultPlan(IFileStore files, string instanceFolder, string projectId)
     {
-        var p = FindProject(instanceFolder, projectId, out var config);
+        var p = FindProject(files, instanceFolder, projectId, out var config);
         if (p is null || config is null || RepoHere(files, p) is not { } repo) return [];
         var darg = Path.Combine(repo, ProjectData.FolderName);
         var boards = p.Boards is { Length: > 0 } b ? Full(b) : null;
@@ -332,9 +332,9 @@ public static class DargBranch
     static string? RepoHere(IFileStore files, ProjectConfig p) =>
         p.Repos.FirstOrDefault(files.DirectoryExists) is { } r ? Path.GetFullPath(r).TrimEnd('\\', '/') : null;
 
-    static ProjectConfig? FindProject(string instanceFolder, string projectId, out InstanceConfig? config)
+    static ProjectConfig? FindProject(IFileStore files, string instanceFolder, string projectId, out InstanceConfig? config)
     {
-        try { config = InstanceConfig.Load(instanceFolder); }
+        try { config = InstanceConfig.Load(instanceFolder, files); }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { config = null; return null; }
         return config.Projects.FirstOrDefault(x => string.Equals(x.Id, projectId, StringComparison.OrdinalIgnoreCase));
     }

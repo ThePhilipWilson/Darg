@@ -67,10 +67,10 @@ public static class SharedSettings
         return ProjectData.SharedKeys.Where(k => a[k] != b[k]).ToList();
     }
 
-    public static List<string> TakeUnchanged(ProjectConfig edited, ProjectConfig opened, string instanceFolder)
+    public static List<string> TakeUnchanged(ProjectConfig edited, ProjectConfig opened, string instanceFolder, IFileStore files)
     {
         var disk = new ProjectConfig { Id = edited.Id, Repos = [.. edited.Repos] };
-        if (!ProjectData.ReadSettings(disk, instanceFolder)) return [];
+        if (!ProjectData.ReadSettings(disk, instanceFolder, files)) return [];
         var (was, now, there) = (Shared(opened), Shared(edited), Shared(disk));
         var taken = new List<string>();
         foreach (var key in ProjectData.SharedKeys)
@@ -82,11 +82,11 @@ public static class SharedSettings
         return taken;
     }
 
-    public static SettingsPlace Place(ProjectConfig p)
+    public static SettingsPlace Place(ProjectConfig p, IFileStore files)
     {
-        if (ProjectData.SettingsFile(p) is not { } path)
+        if (ProjectData.SettingsFile(p, files) is not { } path)
             return new(null, false, "No repo of this project is on this machine yet, so all its settings stay here, in instance.json.");
-        var read = ProjectFile.Read(path);
+        var read = ProjectFile.Read(path, files);
         if (read.Error is not null)
             return new(path, false, $"Its project.json won't read ({read.Error}), so Save keeps these settings in instance.json and leaves that file as it is.");
         if (read.File is { Id.Length: > 0 } f && !string.Equals(f.Id, p.Id, StringComparison.OrdinalIgnoreCase) && p.Id.Length > 0)
