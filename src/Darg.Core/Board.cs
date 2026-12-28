@@ -368,6 +368,7 @@ public static class BoardStore
     {
         var items = Path.Combine(folder, "items");
         if (!files.DirectoryExists(items)) return [];
+        using var _ = TimingLedger.Shared.Time("board read");
         return CardFileCache.Read(files, items, file => Parse(files.ReadAllText(file), Path.GetFileName(file)));
     }
     public static Card? Parse(string text, string file)

@@ -58,6 +58,8 @@ public sealed class StallWatch
 
     public Action<string>? SectionEnded { get; set; }
 
+    public TimingLedger? Ledger { get; set; }
+
     public event Action<string, double>? SectionTimed;
 
     void Ended(string path, bool top, long started)
@@ -67,6 +69,7 @@ public sealed class StallWatch
         SectionEnded?.Invoke(path);
         var ms = Ms(Now() - started);
         SectionTimed?.Invoke(path, ms);
+        if (top) Ledger?.Record("ui " + path, ms);
         lock (_lock)
         {
             _done[path] = _done.TryGetValue(path, out var t) ? t with { Ms = t.Ms + ms, Count = t.Count + 1 } : new Timed(path, ms, top, 1);

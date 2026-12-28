@@ -67,6 +67,7 @@ public sealed class DargApi
     public async Task<(int Status, string Body)> Call(string name, ApiArgs args)
     {
         if (!_commands.TryGetValue(name, out var c)) return (404, $"No command \"{name}\". These are:\n{Help()}");
+        using var _ = TimingLedger.Shared.Time("api " + c.Name);
         try { return (200, await c.Run(args)); }
         catch (ApiError e) { return (400, e.Message); }
     }

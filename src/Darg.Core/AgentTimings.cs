@@ -52,12 +52,17 @@ public sealed class AgentTimings
         lock (_lock)
         {
             _pickTook = _pickStart is { } s ? Now - s : null;
+            if (_pickTook is { } took) TimingLedger.Shared.Record("agent start: model pick", took);
             Mark($"model pick end{(_pickTook is { } t ? $" ({S(t)})" : "")} · {(profile is null ? "none, own settings" : $"{profile}: {why}")}");
         }
     }
 
     public void ProcessStarted(TimeSpan spawn, int args, bool resume = false) =>
-        Locked(() => Mark($"process start (spawn {spawn.TotalMilliseconds:0} ms, {args} args{(resume ? ", resume" : "")})"));
+        Locked(() =>
+        {
+            TimingLedger.Shared.Record("agent start: process spawn", spawn);
+            Mark($"process start (spawn {spawn.TotalMilliseconds:0} ms, {args} args{(resume ? ", resume" : "")})");
+        });
 
     public void Describe(string kind) => Locked(() =>
     {

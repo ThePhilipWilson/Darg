@@ -50,6 +50,7 @@ public partial class App : Application, System.IDisposable
         if (int.TryParse(_seams.Environment.Variable("DARG_STALL_MS"), out var ms) && ms > 0)
             Darg.Core.Platform.StallWatch.Shared.Threshold = System.TimeSpan.FromMilliseconds(ms);
         Darg.Core.Platform.StallWatch.Shared.Machine = _seams.Readings.Load;
+        Darg.Core.Platform.StallWatch.Shared.Ledger = Darg.Core.Platform.TimingLedger.Shared;
         Darg.Desktop.ViewModels.UiTimers.Real.Create(Darg.Core.Platform.StallWatch.Shared.Interval, () => Darg.Core.Platform.StallWatch.Shared.Beat(), priority: Darg.Desktop.UiPriority.Input).Start();
         UiStacks.Start(_seams.Environment, _seams.Readings);
         try { Darg.Core.Platform.PerfLog.Shared.LogFile ??= System.IO.Path.Combine(_seams.InstanceFolder, "perf.log"); }

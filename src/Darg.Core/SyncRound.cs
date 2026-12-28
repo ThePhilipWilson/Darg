@@ -58,7 +58,11 @@ public sealed class SyncRound
 
     DateTime UtcNow => _clock.GetUtcNow().UtcDateTime;
 
-    public static SyncResult Run(SyncRequest r) => new SyncRound(GitRunner.Default.With(r.Git), r.Files, r.Clock).RunRound(r);
+    public static SyncResult Run(SyncRequest r)
+    {
+        using var _ = TimingLedger.Shared.Time("sync round");
+        return new SyncRound(GitRunner.Default.With(r.Git), r.Files, r.Clock).RunRound(r);
+    }
 
     SyncResult RunRound(SyncRequest r)
     {

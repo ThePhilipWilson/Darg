@@ -20,6 +20,7 @@ public sealed class ProcessGit : IGit
         psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("core.quotepath=off");
         foreach (var a in args) psi.ArgumentList.Add(a);
         foreach (var (k, v) in env ?? new Dictionary<string, string>()) psi.Environment[k] = v;
+        using var timed = TimingLedger.Shared.Time("git " + (args.FirstOrDefault(a => !a.StartsWith('-')) ?? "?"));
         try
         {
             using var p = Process.Start(psi)!;

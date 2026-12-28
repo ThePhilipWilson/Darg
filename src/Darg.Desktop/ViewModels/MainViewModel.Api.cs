@@ -118,7 +118,11 @@ public partial class MainViewModel
                              "| today | week, by?: project|agent|queue|card|kind|model (default every one), top?: rows each (10)}. Darg's agents' turns, heaviest first, " +
                              "each with its share (by cost at API prices), tokens, turns and cost. Terminal use isn't in it.",
             a => Task.Run(() => Json(TokenBreakdown.Report(a, clock: Services.Clock))));
-        Add("idle-close", "how long an agent may sit idle before Darg closes its claude process (Settings' Idle agents, WOR-0291): {} says it; " +
+        api.Add("timings", "where Darg's time goes (WOR-0578): {top?: how many slowest areas to name, 3}. Every timed area (git calls by subcommand, sync rounds, " +
+                           "agent start stages, board reads, API commands, the UI thread's sections) with its count, median and worst duration and total time since Darg started, " +
+                           "the slowest by total first; `slowest` names the top ones.",
+            a => Json(TimingLedger.Shared.ToJson(int.TryParse(a.Get("top"), out var n) && n > 0 ? n : 3)));
+        Add("idle-close","how long an agent may sit idle before Darg closes its claude process (Settings' Idle agents, WOR-0291): {} says it; " +
                           "{minutes} sets it (0: never). A closed agent stays listed and carries on with its conversation when sent a message; " +
                           "one mid-turn, asking Philip something or waiting on a background task is never closed. Only when Philip asks.", IdleCloseApi);
         Add("max-agents","a project's most agents at work at once (WOR-0245; Setup's box): {project} says it and how many are at work and waiting; " +
