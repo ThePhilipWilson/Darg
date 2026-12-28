@@ -38,7 +38,7 @@ Exact, by hand. Eight places start a `git` process; `Repo` is not one of them (i
 |---|---|---|---|---|---|
 | `GitRunner.RunWith` | `Darg.Core/GitRunner.cs` | 60 s default, per call | `Read` only (`StartFailure.Pauses`) | `GitRunner.UseGit` (async-local path) | yes |
 | `SyncRound.RunGit` | `Darg.Core/SyncRound.cs` | `GitWait` 60 s | `Step` / `Died` (own copy) | `SyncRound.UseGit` (own async-local) | yes |
-| `CardTravel.Git` | `Darg.Core/CardTravel.cs` | 30 s, 2 min for talking to a remote | none | none (`GitRunner.Note` counts starts) | only through `Repo.Talk` |
+| `CardTravel.Git` | `Darg.Core/CardTravel.cs` | 30 s, 2 min for talking to a remote | none | none (a test hands `CardBranchAt.Git` a `RecordingGit`, which counts starts, SEA-0005) | only through `Repo.Talk` |
 | `PlanCommits.Run` | `Darg.Core/PlanCommits.cs` | 60 s | `Died` (own copy) | `PlanCommits.StandIn` (async-local, returns output) | yes |
 | `LeavingDargStep.Git` | `Darg.Core/LeavingDargStep.cs` | 30 s | none | none | not seen |
 | `DecisionReport.GitLines` | `Darg.Core/DecisionReport.cs` | 15 s | none | none | not seen |
@@ -55,7 +55,7 @@ Wrappers over those: `SettingsRepo.Git` / `GitAs` call `CardTravel`, and add the
 | `SyncRound.UseGit(path, wait)` | `SyncRound.cs` | async-local | git executable in a round | `SyncRoundGitDiesTests`, `SyncRoundGitLocksTests` |
 | `PlanCommits.StandIn` | `PlanCommits.cs` | async-local | one git call's result | `PlanCommitsTests` |
 | `SettingsRepo.StandIn` | `SettingsRepo.cs` | async-local | one git call's result | `SettingsRepoTests` (Desktop) |
-| `GitRunner.Started` / `Processes` | `GitRunner.cs` | thread-static | observe git starts | `SyncRoundGitCountTests`, `BoundedGitTests` |
+| ~~`GitRunner.Started` / `Processes`~~ (gone, SEA-0005) | `RecordingGit` (tests) and `ProcessGit`'s started callback | an `IGit` handed in | observe git starts | `SyncRoundGitCountTests`, `CardTravelTests`, `LeavingPushTests`, `DargBranchTests` |
 | `SyncRequest.BeforeMerge` | `SyncRound.cs`, `DargSync.cs` | per request | write a file mid-round | `SyncRoundTests`, `BoardSyncTests` |
 | `MemoryCharge.Reader` | `MemoryCharge.cs` | process-wide static | commit charge reading | `AgentCapTests` (Desktop), `Sandbox` |
 | `DiskSpace.Reader` | `DiskSpace.cs` | process-wide static | free space | `AgentCapTests` (both), `Sandbox` |

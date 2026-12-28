@@ -167,7 +167,7 @@ The instance's projects, in two parts per project: **Shared with the repo** (nam
 
 Darg serves its own API as an MCP server on the port it already listens on (47817), with one tool, `darg(command, args)`; the tool's description is the API's usage listing, so an agent sees every command and what it takes. Every agent Darg starts (cards, chats, flow stages, planners, Fettle) gets it in its `mcp/<project>.json` with the instance's token in the address, whatever is ticked on the Context page; a profile with `MCP: none` gets none. It starts no process. An `ApiError` (a 400 from the HTTP API) comes back as a tool error carrying its message. The HTTP API stays as it is for the phone and scripts.
 
-A Claude Code terminal session in this repo gets it from `.mcp.json`, which sends the token as a bearer header so none is committed: `export DARG_TOKEN=$(cat <instance>/artifact-token)` first (the instance folder is `%APPDATA%\Darg\home`). The address is `http://localhost:47817/mcp`; if Darg had to take another port, `DARG_API` in an agent's environment shows it.
+A Claude Code terminal session in this repo gets it from `.mcp.json`, which sends the token as a bearer header so none is committed: put the contents of `<instance>/artifact-token` in the environment variable `.mcp.json` names, first (the instance folder is `%APPDATA%\Darg\home`). The address is `http://localhost:47817/mcp`; if Darg had to take another port, `DARG_API` in an agent's environment shows it.
 ## Fettle
 
 The corner mascot, one Claude session for the whole instance ([architecture.md](architecture.md#fettle)).
