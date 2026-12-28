@@ -21,5 +21,5 @@ public static class HeldFile
     public static void Retry(Action write, TimeSpan within, TimeSpan? every = null, TimeProvider? clock = null) =>
         Retry(() => { write(); return true; }, within, every, clock);
 
-    static void Pause(TimeSpan by, TimeProvider clock) => Task.Delay(by, clock).GetAwaiter().GetResult();
+    internal static void Pause(TimeSpan by, TimeProvider clock) => Task.Delay(by, clock).GetAwaiter().GetResult();
 }

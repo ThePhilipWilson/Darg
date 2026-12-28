@@ -17,21 +17,21 @@ public static class DargRemote
 
     public sealed record Pushed(bool Done, string Note);
 
-    public static Target For(string repo, string? account, IHubCli cli, bool markedPrivate = false, DateTime? now = null) =>
-        Decide(repo, account, markedPrivate, now, make: true, cli);
+    public static Target For(string repo, string? account, IHubCli cli, bool markedPrivate = false, DateTime? now = null, TimeProvider? clock = null) =>
+        Decide(repo, account, markedPrivate, now, make: true, cli, clock);
 
-    public static Target Preview(string repo, string? account, IHubCli cli, bool markedPrivate = false, DateTime? now = null) =>
-        Decide(repo, account, markedPrivate, now, make: false, cli);
+    public static Target Preview(string repo, string? account, IHubCli cli, bool markedPrivate = false, DateTime? now = null, TimeProvider? clock = null) =>
+        Decide(repo, account, markedPrivate, now, make: false, cli, clock);
 
-    static Target Decide(string repo, string? account, bool markedPrivate, DateTime? now, bool make, IHubCli cli)
+    static Target Decide(string repo, string? account, bool markedPrivate, DateTime? now, bool make, IHubCli cli, TimeProvider? clock)
     {
         var config = RemoteConfig.Read(repo);
-        var target = Choose(repo, account, markedPrivate, now, make, config, cli);
+        var target = Choose(repo, account, markedPrivate, now, make, config, cli, clock);
         return target.Remote is { } r && target.Url is null && config.Urls.TryGetValue(r, out var url) && url.Length > 0
             ? target with { Url = config.Rewrite(url) } : target;
     }
 
-    static Target Choose(string repo, string? account, bool markedPrivate, DateTime? now, bool make, RemoteConfig config, IHubCli cli)
+    static Target Choose(string repo, string? account, bool markedPrivate, DateTime? now, bool make, RemoteConfig config, IHubCli cli, TimeProvider? clock)
     {
         var remotes = config.Remotes;
         if (remotes.Length == 0) return new(null, "The repo has no remote, so its darg branch is committed here only.");
@@ -44,18 +44,18 @@ public static class DargRemote
         if (account is { Length: > 0 } && GitHub.Token(account, cli) is null)
             return markedPrivate ? new("origin", "")
                 : new(null, $"gh has no login for {account}, so Darg can't tell whether {owner}/{name} is private and its darg branch is committed here only.");
-        return GitHub.Visibility(owner, name, account, cli, now) switch
+        return GitHub.Visibility(owner, name, account, cli, now, clock) switch
         {
             RepoVisibility.Private => new("origin", ""),
-            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, config, now, cli, make),
+            RepoVisibility.Public => Public(repo, account, originUrl, owner, name, config, now, cli, make, clock),
             _ when markedPrivate => new("origin", ""),
             _ => new(null, $"Darg couldn't read whether {owner}/{name} is private as {AccountName(account)}, so its darg branch is committed here only."),
         };
     }
 
-    public static Pushed Push(string repo, string? account, IHubCli cli, Target? target = null, bool markedPrivate = false, DateTime? now = null)
+    public static Pushed Push(string repo, string? account, IHubCli cli, Target? target = null, bool markedPrivate = false, DateTime? now = null, TimeProvider? clock = null)
     {
-        target ??= For(repo, account, cli, markedPrivate, now);
+        target ??= For(repo, account, cli, markedPrivate, now, clock);
         if (target.Remote is not { } remote) return new(false, target.Note);
         if (CardTravel.Git(repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{Branch}").Code != 0)
             return new(false, "The repo has no darg branch to push.");
@@ -76,7 +76,7 @@ public static class DargRemote
         return url[..(cut + 1)] + last[..^git.Length] + Suffix + git;
     }
 
-    static Target Public(string repo, string? account, string originUrl, string owner, string name, RemoteConfig config, DateTime? now, IHubCli cli, bool make = true)
+    static Target Public(string repo, string? account, string originUrl, string owner, string name, RemoteConfig config, DateTime? now, IHubCli cli, bool make = true, TimeProvider? clock = null)
     {
         if (OnOrigin(repo, account, cli))
             return new(null, $"{owner}/{name} is public now and its darg branch is on origin, so Darg has stopped pushing it: "
@@ -86,7 +86,7 @@ public static class DargRemote
             var url = config.Urls.GetValueOrDefault(Name, "");
             if (GitHub.ParseRemote(url) is not { } d)
                 return new(null, $"{owner}/{name} is public and Darg can't tell whether its {Name} remote ({Host(url)}) is private, so its darg branch is committed here only.");
-            return GitHub.Visibility(d.Owner, d.Name, account, cli, now) switch
+            return GitHub.Visibility(d.Owner, d.Name, account, cli, now, clock) switch
             {
                 RepoVisibility.Private => new(Name, ""),
                 RepoVisibility.Public => new(null, $"{owner}/{name} is public and so is {d.Owner}/{d.Name}, its {Name} remote, so its darg branch is committed here only."),
@@ -95,7 +95,7 @@ public static class DargRemote
         }
         var darg = name + Suffix;
         var made = false;
-        switch (GitHub.Visibility(owner, darg, account, cli, now))
+        switch (GitHub.Visibility(owner, darg, account, cli, now, clock))
         {
             case RepoVisibility.Private: break;
             case RepoVisibility.Public:

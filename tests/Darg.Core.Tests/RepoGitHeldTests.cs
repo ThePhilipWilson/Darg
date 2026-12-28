@@ -6,6 +6,7 @@ public sealed class RepoGitHeldTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("darg-githeld-").FullName;
     readonly FaultyGit _git = new();
+    readonly ClockInstantSleep _clock = new();
 
     public void Dispose()
     {
@@ -26,10 +27,11 @@ public sealed class RepoGitHeldTests : IDisposable
 
         var repo = SmallRepo(3);
         List<Commit> log;
-        log = Repo.Log(repo, _git, 3);
+        log = Repo.Log(repo, _git, 3, _clock);
 
         Assert.Equal(3, log.Count);
         Assert.Equal(2, _git.Calls("log"));
+        Assert.Equal([GitRunner.ReadRetry], _clock.Pauses);
     }
 
     string SmallRepo(int commits = 1)
@@ -54,20 +56,22 @@ public sealed class RepoGitHeldTests : IDisposable
 
         var repo = SmallRepo();
         RepoStatus status;
-        status = Repo.Status(repo, _git);
+        status = Repo.Status(repo, _git, _clock);
 
         Assert.False(string.IsNullOrEmpty(status.Branch));
         var calls = _git.Calls("status");
         Assert.InRange(calls, 2, 1 + StartFailure.Pauses.Length);
+        Assert.Equal(StartFailure.Pauses.Take(calls - 1), _clock.Pauses);
     }
 
     [Fact]
     public void A_git_that_keeps_dying_is_tried_after_each_pause_and_answers_nothing()
     {
         _git.Die("log", 9);
-        var log = Repo.Log(ThisRepo(), _git, 3);
+        var log = Repo.Log(ThisRepo(), _git, 3, _clock);
 
         Assert.Empty(log);
+        Assert.Equal(StartFailure.Pauses, _clock.Pauses);
         Assert.Equal(1 + StartFailure.Pauses.Length, _git.Calls("log"));
     }
 

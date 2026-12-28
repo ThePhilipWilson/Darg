@@ -10,11 +10,11 @@ public sealed record GitResult(int Code, string Output, string Error, bool Timed
     public bool DidNotRun => TimedOut || StartFailure.Is(Code, Output, Error);
 }
 
-public sealed class GitClient(IGit git)
+public sealed class GitClient(IGit git, TimeProvider? clock = null)
 {
     public IGit Git => git;
 
-    public GitClient With(IGit other) => other == git ? this : new GitClient(other);
+    public GitClient With(IGit other) => other == git ? this : new GitClient(other, clock);
 
     public GitResult Run(string dir, params string[] args) => RunWith(dir, GitRunner.DefaultTimeout, null, null, args);
 
@@ -36,12 +36,12 @@ public sealed class GitClient(IGit git)
         if (!r.DidNotRun) return r;
         if (r.TimedOut)
         {
-            Thread.Sleep(GitRunner.ReadRetry);
+            HeldFile.Pause(GitRunner.ReadRetry, clock ?? TimeProvider.System);
             return Run(dir, timeout, args);
         }
         foreach (var pause in StartFailure.Pauses)
         {
-            Thread.Sleep(pause);
+            HeldFile.Pause(pause, clock ?? TimeProvider.System);
             r = Run(dir, timeout, args);
             if (!r.DidNotRun) break;
         }

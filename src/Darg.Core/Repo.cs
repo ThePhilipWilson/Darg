@@ -48,10 +48,10 @@ public static class Repo
         return list;
     }
 
-    public static RepoStatus Status(string root, IGit git)
+    public static RepoStatus Status(string root, IGit git, TimeProvider? clock = null)
     {
         if (!IsGit(root)) return RepoStatus.None;
-        var (code, output) = Git(git, root, "status", "--porcelain=v1", "-b", "-z", "--untracked-files=all");
+        var (code, output) = Git(git, clock, root, "status", "--porcelain=v1", "-b", "-z", "--untracked-files=all");
         return code == 0 ? ParseStatus(output) : RepoStatus.None;
     }
 
@@ -87,10 +87,10 @@ public static class Repo
         return new RepoStatus(branch, ahead, behind, changed, upstream);
     }
 
-    public static List<Commit> Log(string root, IGit git, int count = 5)
+    public static List<Commit> Log(string root, IGit git, int count = 5, TimeProvider? clock = null)
     {
         if (!IsGit(root)) return [];
-        var (code, output) = Git(git, root, "log", $"-n{count}", "--format=%h%x1f%s%x1f%an%x1f%cI%x1e");
+        var (code, output) = Git(git, clock, root, "log", $"-n{count}", "--format=%h%x1f%s%x1f%an%x1f%cI%x1e");
         return code == 0 ? ParseLog(output) : [];
     }
 
@@ -218,11 +218,13 @@ public static class Repo
 
     internal static void DeleteAll(string folder, IFileStore? store = null) => Disk(store).ForceDeleteTree(folder);
 
-    static (int Code, string Output) Git(string root, params string[] args) => Git(GitRunner.Default.Git, root, args);
+    static (int Code, string Output) Git(string root, params string[] args) => Git(GitRunner.Default.Git, null, root, args);
 
-    static (int Code, string Output) Git(IGit git, string root, params string[] args)
+    static (int Code, string Output) Git(IGit git, string root, params string[] args) => Git(git, null, root, args);
+
+    static (int Code, string Output) Git(IGit git, TimeProvider? clock, string root, params string[] args)
     {
-        var r = GitRunner.Default.With(git).Read(root, TimeSpan.FromSeconds(30), args);
+        var r = new GitClient(git, clock).Read(root, TimeSpan.FromSeconds(30), args);
         return (r.Code, r.Output);
     }
 }

@@ -211,19 +211,21 @@ public sealed class DargRemoteTests : IDisposable
         if (how == Unreadable.CantSeeIt) GitHubHas();
         else GitHubHas((_name, how == Unreadable.GhFails ? "ERROR" : "PRIVATE"));
 
-        var target = DargRemote.For(_repo, _account, cli: _cli);
+        var clock = new ClockInstantSleep();
+        var target = DargRemote.For(_repo, _account, cli: _cli, clock: clock);
         Assert.Null(target.Remote);
         Assert.Contains("committed here only", target.Note);
+        if (how == Unreadable.GhFails) Assert.Equal(GitHub.VisibilityRetries, clock.Pauses.Take(GitHub.VisibilityRetries.Length));
         if (how == Unreadable.NotGitHub) Assert.Contains("gitlab.com", target.Note);
         if (how == Unreadable.NoLogin) Assert.Contains($"no login for {_account}", target.Note);
-        var pushed = DargRemote.Push(_repo, _account, _cli, target);
+        var pushed = DargRemote.Push(_repo, _account, _cli, target, clock: clock);
         Assert.False(pushed.Done);
         Assert.Equal(target.Note, pushed.Note);
         Assert.Null(Tip(_origin));
         Assert.Null(Tip(_dargBare));
         Assert.DoesNotContain(GhCalls(), c => c.Contains("\"create\""));
 
-        Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true, cli: _cli).Remote);
+        Assert.Equal("origin", DargRemote.For(_repo, _account, markedPrivate: true, cli: _cli, clock: clock).Remote);
     }
 
     [Fact]

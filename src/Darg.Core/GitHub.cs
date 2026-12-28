@@ -321,7 +321,7 @@ public static class GitHub
         foreach (var pause in VisibilityRetries)
         {
             if (seen != RepoVisibility.Unknown) break;
-            Thread.Sleep(pause);
+            HeldFile.Pause(pause, clock);
             seen = ReadVisibility(owner, name, account, cli, clock);
         }
         if (seen == RepoVisibility.Unknown) Seen.TryRemove(key, out _);
