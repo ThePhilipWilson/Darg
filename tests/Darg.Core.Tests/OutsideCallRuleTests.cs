@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of the banned-API rule, which a real dotnet build of a probe project runs
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 

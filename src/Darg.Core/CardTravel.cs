@@ -5,7 +5,7 @@ namespace Darg.Core.Agents;
 
 public enum RepoVisibility { Unknown, Private, Public, Missing }
 
-public sealed record CardBranchAt(string Repo, string Branch, string? Account, IHubCli Hub, CommitRule? Rule = null, RepoVisibility? Visibility = null);
+public sealed record CardBranchAt(string Repo, string Branch, string? Account, IHubCli Hub, CommitRule? Rule = null, RepoVisibility? Visibility = null, IGit? Git = null);
 
 public static class CardTravel
 {
@@ -16,9 +16,9 @@ public static class CardTravel
         public static readonly Result Nothing = new(false, "", true);
     }
 
-    public static (string? Remote, string Why) RemoteFor(string repo, RepoVisibility visibility, CommitRule? rule = null)
+    public static (string? Remote, string Why) RemoteFor(string repo, RepoVisibility visibility, CommitRule? rule = null, IGit? git = null)
     {
-        var remotes = Git(repo, "remote").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var remotes = Git(Client(git), repo, TimeSpan.FromSeconds(30), "remote").Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (remotes.Length == 0) return (null, "");
         if (rule is CommitRule.Commit or CommitRule.Ask or CommitRule.Never)
             return (null, $"the project's commit rule for this repo is {Commits.Name(rule.Value)}, so nothing is pushed");
@@ -32,35 +32,35 @@ public static class CardTravel
         };
     }
 
-    public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub)
+    public static RepoVisibility VisibilityOf(string repo, string? account, IHubCli hub, IGit? git = null)
     {
-        if (GitHub.ParseRemote(Git(repo, "config", "--get", "remote.origin.url").Output) is not { } gh) return RepoVisibility.Unknown;
+        if (GitHub.ParseRemote(Git(Client(git), repo, TimeSpan.FromSeconds(30), "config", "--get", "remote.origin.url").Output) is not { } gh) return RepoVisibility.Unknown;
         var seen = GitHub.Visibility(gh.Owner, gh.Name, account, hub);
         return seen == RepoVisibility.Missing ? RepoVisibility.Unknown : seen;
     }
 
-    public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null, CommitRule? rule = null)
+    public static Result Push(string repo, string branch, string? account, IHubCli hub, RepoVisibility? visibility = null, CommitRule? rule = null, IGit? git = null)
     {
-        if (!Repo.IsGit(repo) || !HasBranch(repo, branch)) return Result.Nothing;
-        var (code, count) = Git(repo, "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
+        if (!Repo.IsGit(repo) || !HasBranch(repo, branch, git)) return Result.Nothing;
+        var (code, count) = Git(Client(git), repo, TimeSpan.FromSeconds(30), "rev-list", "--count", $"refs/heads/{branch}", "--not", "--remotes");
         if (code != 0 || !int.TryParse(count.Trim(), out var ahead)) return new(false, "");
         if (ahead == 0) return Result.Nothing;
-        var (remote, why) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub), rule);
+        var (remote, why) = RemoteFor(repo, visibility ?? VisibilityOf(repo, account, hub, git), rule, git);
         if (remote is null)
             return why.Length == 0 ? Result.Nothing
                 : new(false, $"{branch} has {CommitCount(ahead)} only this machine has: {why}. Carrying it on elsewhere won't find them.",
                     Settled: rule is CommitRule.Commit or CommitRule.Ask or CommitRule.Never);
-        var push = GitAs(repo, remote, account, hub, "push", "--porcelain", remote, $"refs/heads/{branch}:refs/heads/{branch}");
+        var push = GitAs(git, repo, remote, account, hub, "push", "--porcelain", remote, $"refs/heads/{branch}:refs/heads/{branch}");
         return push.Code == 0
             ? new(true, $"Pushed {branch} ({CommitCount(ahead)}) to {remote}, so carrying it on on another machine finds its work.", true)
             : new(false, $"Couldn't push {branch} to {remote}: {FirstLine(push.Output)}");
     }
 
-    public static string? Uncommitted(string repo, string branch)
+    public static string? Uncommitted(string repo, string branch, IGit? git = null)
     {
         var tree = Path.Combine(repo, CardBranch.Worktree(branch));
         if (!Repo.IsGit(tree)) return null;
-        var changed = Repo.Status(tree, GitRunner.Default.Git).Changed.Count;
+        var changed = Repo.Status(tree, git ?? GitRunner.Default.Git).Changed.Count;
         return changed == 0 ? null
             : $"{changed} uncommitted {(changed == 1 ? "change" : "changes")} in {CardBranch.Worktree(branch)} {(changed == 1 ? "stays" : "stay")} on this machine: only commits travel.";
     }
@@ -105,8 +105,8 @@ public static class CardTravel
         var look = Look(at);
         if (look is not null && look == before) { seen = before; return []; }
         var lines = new List<string>();
-        if (Uncommitted(at.Repo, at.Branch) is { } left) lines.Add(left);
-        var pushed = Push(at.Repo, at.Branch, at.Account, at.Hub, at.Visibility, at.Rule);
+        if (Uncommitted(at.Repo, at.Branch, at.Git) is { } left) lines.Add(left);
+        var pushed = Push(at.Repo, at.Branch, at.Account, at.Hub, at.Visibility, at.Rule, at.Git);
         if (pushed.Note is { Length: > 0 } said) lines.Add(said);
         seen = pushed.Settled ? look : null;
         return lines;
@@ -119,18 +119,20 @@ public static class CardTravel
         var inTree = "";
         if (Repo.IsGit(tree))
         {
-            var status = Git(tree, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all");
+            var status = Git(Client(at.Git), tree, TimeSpan.FromSeconds(30), "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all");
             if (status.Code != 0) return null;
             if (status.Output.Split('\0').Contains($"# branch.head {at.Branch}")) return "tree\0" + status.Output;
             inTree = status.Output;
         }
-        var head = Git(at.Repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{at.Branch}");
+        var head = Git(Client(at.Git), at.Repo, TimeSpan.FromSeconds(30), "rev-parse", "--verify", "--quiet", $"refs/heads/{at.Branch}");
         return head.Code is 0 or 1 ? "ref\0" + head.Output.Trim() + "\0" + inTree : null;
     }
 
     public static Result Bring(CardBranchAt at, IFileStore files) => Bring(at.Repo, at.Branch, at.Account, at.Hub, files, at.Visibility);
 
-    static bool HasBranch(string repo, string branch) => Git(repo, "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
+    static bool HasBranch(string repo, string branch, IGit? git = null) => Git(Client(git), repo, TimeSpan.FromSeconds(30), "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").Code == 0;
+
+    static GitClient Client(IGit? git) => git is null ? GitRunner.Default : GitRunner.Default.With(git);
 
     static bool CheckedOut(string repo, string branch) =>
         Git(repo, "worktree", "list", "--porcelain").Output.Split('\n').Any(l => l.Trim() == $"branch refs/heads/{branch}");
@@ -157,9 +159,12 @@ public static class CardTravel
         said.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault(l => !l.StartsWith("hint:", StringComparison.Ordinal)) ?? "git gave no reason";
 
-    internal static (int Code, string Output) GitAs(string repo, string remote, string? account, IHubCli hub, params string[] args)
+    internal static (int Code, string Output) GitAs(string repo, string remote, string? account, IHubCli hub, params string[] args) =>
+        GitAs(null, repo, remote, account, hub, args);
+
+    internal static (int Code, string Output) GitAs(IGit? git, string repo, string remote, string? account, IHubCli hub, params string[] args)
     {
-        var r = Repo.Talk(repo, remote, account, TimeSpan.FromMinutes(2), hub, args);
+        var r = Repo.Talk(git, repo, remote, account, TimeSpan.FromMinutes(2), hub, args);
         return (r.Code, r.Code == 0 ? r.Output : r.Error + r.Output);
     }
 

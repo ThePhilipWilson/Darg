@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of SyncRound on TwoMachines, a real bare remote and two real clones, which are the thing under test
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Darg.Core;

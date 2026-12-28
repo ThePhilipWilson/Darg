@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of the harness every integration test is built on: the real files, environment and processes the app under test starts on
 using Darg.Core.Tests;
 using System.Runtime.CompilerServices;
 using System.Text.Json;

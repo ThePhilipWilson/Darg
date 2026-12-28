@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of tools/test.ps1, which runs in a real pwsh against real counters and folders
 using System.Diagnostics;
 using Xunit;
 

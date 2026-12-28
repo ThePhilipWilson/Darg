@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of the real git process every real-git test starts, which this helper configures
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;

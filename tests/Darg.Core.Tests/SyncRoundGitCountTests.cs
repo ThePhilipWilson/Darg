@@ -5,17 +5,16 @@ namespace Darg.Core.Tests;
 
 public sealed class SyncRoundGitCountTests : SyncTestBase
 {
-    static (SyncResult Result, List<string[]> Started) Counting(Func<SyncResult> round)
+    static (SyncResult Result, List<string[]> Started) Counting(Func<RecordingGit, SyncResult> round)
     {
-        GitRunner.Started = [];
-        try { return (round(), GitRunner.Started); }
-        finally { GitRunner.Started = null; }
+        var git = new RecordingGit(Darg.Core.Git.Adapters.ProcessGit.Shared);
+        return (round(git), [.. git.Started]);
     }
 
-    static Func<SyncRequest, SyncRequest> Url(TwoMachines.Side side)
+    static Func<SyncRequest, SyncRequest> Url(TwoMachines.Side side, IGit? git = null)
     {
         var url = side.Git("remote", "get-url", "origin").Trim();
-        return q => q with { RemoteUrl = url };
+        return q => q with { RemoteUrl = url, Git = git ?? q.Git };
     }
 
     static string Names(List<string[]> started) =>
@@ -30,7 +29,7 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
         Pc.Round();
         Pc.Write(Card1, "changed");
 
-        var (r, started) = Counting(() => Pc.Round(Url(Pc)));
+        var (r, started) = Counting(g => Pc.Round(Url(Pc, g)));
 
         Assert.True(r.Pushed);
         Assert.Equal(SyncKind.Synced, r.State.Kind);
@@ -49,7 +48,7 @@ public sealed class SyncRoundGitCountTests : SyncTestBase
         Pc.Write(Card1, "start");
         Pc.Round();
 
-        var (r, started) = Counting(() => Pc.Round(Url(Pc)));
+        var (r, started) = Counting(g => Pc.Round(Url(Pc, g)));
 
         Assert.Equal(SyncKind.Synced, r.State.Kind);
         Assert.Null(r.Committed);

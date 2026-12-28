@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of IFileStore, run against the real disk adapter and the in-memory fake
 using Darg.Core;
 using Xunit;
 

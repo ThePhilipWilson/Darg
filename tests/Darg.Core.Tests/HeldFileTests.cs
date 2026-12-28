@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of a real file held open on Windows, which is the thing under test
 using Darg.Core.Platform.Adapters;
 using Darg.Core;
 

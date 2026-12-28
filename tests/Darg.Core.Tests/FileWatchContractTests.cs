@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of IFileWatch, run against the real file watcher and the fake
 using Darg.Core;
 
 namespace Darg.Core.Tests;

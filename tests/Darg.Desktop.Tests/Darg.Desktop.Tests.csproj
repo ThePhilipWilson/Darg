@@ -50,4 +50,12 @@
     <ProjectReference Include="..\..\src\Darg.Mobile\Darg.Mobile.csproj" />
   </ItemGroup>
 
+  <!-- SEA-0005: the test projects take the banned-API and seam rules like the code they test (docs/csharp-standards.md, Tests). -->
+  <ItemGroup>
+    <AdditionalFiles Include="..\..\src\Darg.Core\BannedSymbols.txt" />
+    <AdditionalFiles Include="..\..\src\Darg.Desktop\BannedSymbols.txt" />
+  </ItemGroup>
+
+  <Import Project="..\..\banned-api.props" />
+
 </Project>

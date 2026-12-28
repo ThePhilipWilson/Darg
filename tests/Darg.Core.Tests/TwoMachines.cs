@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of the sync round on a real bare remote and two real clones, the real git every sync test is built on
 using System.Diagnostics;
 using System.Text;
 using Darg.Core;

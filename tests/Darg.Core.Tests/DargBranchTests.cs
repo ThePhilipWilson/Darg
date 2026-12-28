@@ -451,15 +451,9 @@ public sealed class DargBranchTests : IDisposable
     [Fact]
     public void Git_runs_past_its_time_are_ended()
     {
-        GitRunner.Processes = [];
-        GitResult r;
-        List<(int Pid, DateTime Start, string[] Args)> processes;
-        try
-        {
-            r = GitRunner.Default.Run(_dir, TimeSpan.FromSeconds(1), "-c", "alias.wait=!sleep 20", "wait");
-            processes = GitRunner.Processes;
-        }
-        finally { GitRunner.Processes = null; }
+        var processes = new List<(int Pid, DateTime Start, IReadOnlyList<string> Args)>();
+        var watched = GitRunner.Default.With(new Darg.Core.Git.Adapters.ProcessGit((pid, start, args) => { lock (processes) processes.Add((pid, start, args)); }));
+        var r = watched.Run(_dir, TimeSpan.FromSeconds(1), "-c", "alias.wait=!sleep 20", "wait");
         Assert.Equal(-1, r.Code);
         Assert.Contains("took over", r.Error);
         Assert.True(r.TimedOut);

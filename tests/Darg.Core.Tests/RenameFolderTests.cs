@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of tools/rename-folder.ps1, run in a real pwsh on a throwaway repo and folders
 using System.Diagnostics;
 using Xunit;
 

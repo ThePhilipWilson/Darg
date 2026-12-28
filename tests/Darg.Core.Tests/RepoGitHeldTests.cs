@@ -65,14 +65,10 @@ public sealed class RepoGitHeldTests : IDisposable
     public void A_git_that_keeps_dying_is_tried_after_each_pause_and_answers_nothing()
     {
         _git.Die("log", 9);
-        List<string[]> started;
-        List<Commit> log;
-        GitRunner.Started = [];
-        try { log = Repo.Log(ThisRepo(), _git, 3); }
-        finally { started = GitRunner.Started; GitRunner.Started = null; }
+        var log = Repo.Log(ThisRepo(), _git, 3);
 
         Assert.Empty(log);
-        Assert.Equal(1 + StartFailure.Pauses.Length, started.Count(a => a.Contains("log")));
+        Assert.Equal(1 + StartFailure.Pauses.Length, _git.Calls("log"));
     }
 
     [Fact]

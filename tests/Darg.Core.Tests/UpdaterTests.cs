@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of Updater, whose real file copy and real process start are the thing under test
 using Darg.Core.Platform.Adapters;
 using System.Diagnostics;
 using Darg.Core;

@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of a real process run with a time limit, which is the helper every real-process test uses
 using System.Diagnostics;
 
 namespace Darg.Core.Tests;

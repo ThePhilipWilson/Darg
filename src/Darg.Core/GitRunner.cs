@@ -27,7 +27,6 @@ public sealed class GitClient(IGit git)
 
     public GitOutput Bytes(string dir, TimeSpan timeout, IReadOnlyDictionary<string, string>? env, string? input, params string[] args)
     {
-        GitRunner.Note(args);
         return git.Run(dir, args, timeout, env, input);
     }
 
@@ -59,9 +58,4 @@ public static class GitRunner
     static readonly GitClient Real = new(ProcessGit.Shared);
 
     public static GitClient Default => Real;
-    [ThreadStatic] internal static List<string[]>? Started;
-
-    internal static void Note(IEnumerable<string> args) => Started?.Add([.. args]);
-
-    [ThreadStatic] internal static List<(int Pid, DateTime Start, string[] Args)>? Processes;
 }

@@ -61,11 +61,11 @@ public sealed class CardTravelTests : IDisposable
         Assert.Empty(CardTravel.AfterTurn(at with { Branch = "no-such-branch" }));
     }
 
-    static (T Result, List<string[]> Started) Counting<T>(Func<T> act)
+    static (T Result, List<string[]> Started) Counting<T>(CardBranchAt at, Func<CardBranchAt, T> act)
     {
-        GitRunner.Started = [];
-        try { return (act(), GitRunner.Started); }
-        finally { GitRunner.Started = null; }
+        var git = new RecordingGit(Darg.Core.Git.Adapters.ProcessGit.Shared);
+        var result = act(at with { Git = git });
+        return (result, [.. git.Started]);
     }
 
     [Fact]
@@ -73,12 +73,12 @@ public sealed class CardTravelTests : IDisposable
     {
         WorkOnThePc();
         var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
-        var (first, full) = Counting(() => (Lines: CardTravel.AfterTurn(at, null, out var s), Seen: s));
+        var (first, full) = Counting(at, a => (Lines: CardTravel.AfterTurn(a, null, out var s), Seen: s));
         Assert.Contains(first.Lines, l => l.StartsWith("Pushed age-0008 (1 commit)", StringComparison.Ordinal));
         Assert.NotNull(first.Seen);
         Assert.True(full.Count >= 5, $"a full look runs status, rev-parse, rev-list, remote and push: {full.Count}");
 
-        var (second, quiet) = Counting(() => (Lines: CardTravel.AfterTurn(at, first.Seen, out var s), Seen: s));
+        var (second, quiet) = Counting(at, a => (Lines: CardTravel.AfterTurn(a, first.Seen, out var s), Seen: s));
         Assert.Empty(second.Lines);
         Assert.Equal(first.Seen, second.Seen);
         Assert.Single(quiet);
@@ -93,7 +93,7 @@ public sealed class CardTravelTests : IDisposable
         var fourth = CardTravel.AfterTurn(at, thirdSeen, out var fourthSeen);
         Assert.Contains(fourth, l => l.StartsWith("Pushed age-0008 (1 commit)", StringComparison.Ordinal));
         Assert.Equal(Git(tree, "rev-parse", "HEAD").Trim(), Git(_remote, "rev-parse", "refs/heads/age-0008").Trim());
-        Assert.Empty(Counting(() => CardTravel.AfterTurn(at, fourthSeen, out _)).Result);
+        Assert.Empty(Counting(at, a => CardTravel.AfterTurn(a, fourthSeen, out _)).Result);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class CardTravelTests : IDisposable
         Git(_pc, "worktree", "remove", Path.Combine(_pc, ".claude", "worktrees", "age-0008"));
         var at = new CardBranchAt(_pc, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private);
         CardTravel.AfterTurn(at, null, out var seen);
-        var (lines, started) = Counting(() => CardTravel.AfterTurn(at, seen, out _));
+        var (lines, started) = Counting(at, a => CardTravel.AfterTurn(a, seen, out _));
         Assert.Empty(lines);
         Assert.Equal(["rev-parse"], started.Select(a => a[0]));
 

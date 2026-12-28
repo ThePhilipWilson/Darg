@@ -107,19 +107,11 @@ public sealed class LeavingPushTests : IDisposable
         var before = RemoteHas("main");
         var state = State(CommitRule.Push, "lea-0002");
 
-        GitRunner.Started = [];
-        GitRunner.Processes = [];
-        LeavingPushResult result;
-        List<string[]> started;
-        List<(int Pid, DateTime Start, string[] Args)> processes;
-        try
-        {
-            result = LeavingCheck.Push(state, account: null, Darg.Core.Git.Adapters.HubClis.Real, TimeSpan.FromSeconds(2), RepoVisibility.Private);
-            (started, processes) = (GitRunner.Started, GitRunner.Processes);
-        }
-        finally { GitRunner.Started = null; GitRunner.Processes = null; }
+        var processes = new List<(int Pid, DateTime Start, IReadOnlyList<string> Args)>();
+        var git = new RecordingGit(new Darg.Core.Git.Adapters.ProcessGit((pid, start, args) => { lock (processes) processes.Add((pid, start, args)); }));
+        var result = LeavingCheck.Push(state, account: null, Darg.Core.Git.Adapters.HubClis.Real, TimeSpan.FromSeconds(2), RepoVisibility.Private, git: git);
 
-        Assert.Single(started, a => a.Contains("push"));
+        Assert.Single(git.Started, a => a.Contains("push"));
         var push = Assert.Single(processes, p => p.Args.Contains("push"));
         Assert.True(Ended(push.Pid, push.Start, TimeSpan.FromSeconds(10)), "the push that didn't answer is still running");
         Assert.Empty(result.Pushed);

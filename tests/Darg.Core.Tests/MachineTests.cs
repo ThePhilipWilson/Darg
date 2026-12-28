@@ -12,6 +12,16 @@ public class MachineTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
+    static readonly DateTime NoonLocal = new(2026, 3, 4, 12, 0, 0, DateTimeKind.Local);
+    static readonly DateTimeOffset Noon = new(NoonLocal);
+
+    static Microsoft.Extensions.Time.Testing.FakeTimeProvider ClockAtNoon()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Noon);
+        clock.SetLocalTimeZone(TimeZoneInfo.Local);
+        return clock;
+    }
+
     static readonly MachineMark Pc = new("pc-1", "DESKTOP-A", "windows"), Pc2 = new("pc-2", "DESKTOP-B", "windows"), Mac = new("mac-1", "STUDIO", "mac");
 
     [Fact]
@@ -37,13 +47,14 @@ public class MachineTests : IDisposable
     [Fact]
     public void Running_on_says_where_only_for_another_machine_mid_turn()
     {
-        var today = DateTimeOffset.Now.Date.AddHours(14).AddMinutes(2);
-        Assert.Equal("Running on the Mac since 14:02", Machines.RunningOn(Mac, new DateTimeOffset(today), Pc));
-        Assert.Null(Machines.RunningOn(Mac, null, Pc));
-        Assert.Null(Machines.RunningOn(Pc, DateTimeOffset.Now, Pc));
-        Assert.Null(Machines.RunningOn(null, DateTimeOffset.Now, Pc));
+        var clock = ClockAtNoon();
+        var today = NoonLocal.Date.AddHours(14).AddMinutes(2);
+        Assert.Equal("Running on the Mac since 14:02", Machines.RunningOn(Mac, new DateTimeOffset(today), Pc, clock));
+        Assert.Null(Machines.RunningOn(Mac, null, Pc, clock));
+        Assert.Null(Machines.RunningOn(Pc, Noon, Pc, clock));
+        Assert.Null(Machines.RunningOn(null, Noon, Pc, clock));
         var earlier = new DateTimeOffset(today.AddDays(-2));
-        Assert.Equal($"Running on the Mac since {earlier:ddd} 14:02", Machines.RunningOn(Mac, earlier, Pc));
+        Assert.Equal($"Running on the Mac since {earlier:ddd} 14:02", Machines.RunningOn(Mac, earlier, Pc, clock));
     }
 
     [Fact]
@@ -61,10 +72,11 @@ public class MachineTests : IDisposable
     [Fact]
     public void The_api_mark_reads_back_as_written()
     {
-        var mark = RunningOnMark.Of(Mac, DateTimeOffset.Now.AddMinutes(-5), Pc)!;
+        var clock = ClockAtNoon();
+        var mark = RunningOnMark.Of(Mac, Noon.AddMinutes(-5), Pc, clock)!;
         Assert.Equal("the Mac", mark.Machine);
         Assert.Equal(mark, RunningOnMark.From(JsonNode.Parse(mark.ToJson().ToJsonString())));
-        Assert.Null(RunningOnMark.Of(Pc, DateTimeOffset.Now, Pc));
+        Assert.Null(RunningOnMark.Of(Pc, Noon, Pc, clock));
         var item = new NeedsYouItem(NeedKind.Decision, "proj", "Proj", "Which?", Card: "WOR-0001", RunningOn: mark);
         Assert.Equal(mark, NeedsYouItem.From(item.ToJson())!.RunningOn);
     }
@@ -72,9 +84,9 @@ public class MachineTests : IDisposable
     [Fact]
     public void A_live_agent_whose_changed_record_names_another_machine_is_taken_over()
     {
-        var readAt = DateTime.Now;
+        var readAt = NoonLocal;
         var live = new ListedAgent("a", Live: true, Updated: readAt.AddMinutes(-5), SavedAt: readAt.AddMinutes(-5));
-        var theirs = new AgentRecord { Id = "a", Machine = Mac, TurnStarted = DateTimeOffset.Now, Updated = readAt.AddSeconds(-1) };
+        var theirs = new AgentRecord { Id = "a", Machine = Mac, TurnStarted = Noon, Updated = readAt.AddSeconds(-1) };
         var changes = StoreFollow.Diff([theirs], [live], readAt, null, Pc);
         Assert.Same(theirs, Assert.Single(changes.TakenOver));
         Assert.Empty(changes.Changed);
@@ -87,8 +99,8 @@ public class MachineTests : IDisposable
     public void A_record_keeps_its_machine_and_turn_start()
     {
         var store = Path.Combine(_dir, "agents");
-        var since = DateTimeOffset.Now.AddMinutes(-1);
-        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "x", Cwd = _dir, Machine = Mac, TurnStarted = since, Created = DateTime.Now, Updated = DateTime.Now }, new PathTokens(null, null, null, []));
+        var since = Noon.AddMinutes(-1);
+        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "x", Cwd = _dir, Machine = Mac, TurnStarted = since, Created = NoonLocal, Updated = NoonLocal }, new PathTokens(null, null, null, []));
         var back = AgentStore.List(store, new PathTokens(null, null, null, [])).Single();
         Assert.Equal(Mac, back.Machine);
         Assert.Equal(since, back.TurnStarted);

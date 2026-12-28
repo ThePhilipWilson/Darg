@@ -42,13 +42,13 @@ public sealed class RunningAgents
     string? _runningText, _wasText;
     int _runningWrites, _wasWrites;
 
-    RunningAgents(string folder, IFileStore files, List<RunningEntry> was, string? wasText, TimeSpan? quiet)
+    RunningAgents(string folder, IFileStore files, List<RunningEntry> was, string? wasText, TimeSpan? quiet, TimeProvider? clock)
     {
         _folder = folder;
         _files = files;
         _was = was;
         _wasText = wasText;
-        _writer = new BurstWriter(WriteNow, quiet);
+        _writer = new BurstWriter(WriteNow, quiet, clock);
     }
 
     public int RunningWrites => Volatile.Read(ref _runningWrites);
@@ -59,7 +59,7 @@ public sealed class RunningAgents
 
     static string Key(string instanceFolder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(instanceFolder));
 
-    public static RunningAgents Start(string instanceFolder, IFileStore files, TimeSpan? quiet = null)
+    public static RunningAgents Start(string instanceFolder, IFileStore files, TimeSpan? quiet = null, TimeProvider? clock = null)
     {
         var folder = Key(instanceFolder);
         if (Opened.TryGetValue(folder, out var old)) old.Freeze();
@@ -77,7 +77,7 @@ public sealed class RunningAgents
             files.Delete(Path.Combine(folder, FileName));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var log = new RunningAgents(folder, files, was, wasText, quiet);
+        var log = new RunningAgents(folder, files, was, wasText, quiet, clock);
         Opened[folder] = log;
         return log;
     }

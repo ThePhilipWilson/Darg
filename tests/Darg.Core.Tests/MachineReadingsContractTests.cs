@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of IMachineReadings, run against the real Windows counters and the fake
 using Microsoft.Extensions.Time.Testing;
 using Darg.Core.Platform.Adapters;
 

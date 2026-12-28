@@ -96,7 +96,9 @@ public class RunningAgentsTests : IDisposable
     [Fact]
     public void Ten_agents_flipping_together_write_each_file_once_or_twice()
     {
-        var run = RunningAgents.Start(_home, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+        var files = new MemoryFileStore();
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var run = RunningAgents.Start(_home, files, clock: clock);
         Parallel.For(0, 10, new ParallelOptions { MaxDegreeOfParallelism = 10 }, i =>
         {
             var id = "a" + i;
@@ -107,18 +109,18 @@ public class RunningAgentsTests : IDisposable
             }
             run.Running(Entry(id, session: "s-last"));
         });
-        Assert.True(SpinWait.SpinUntil(() => run.RunningWrites > 0, TimeSpan.FromSeconds(60)), "never written");
-        Thread.Sleep(BurstWriter.DefaultQuiet * 2);
+        Assert.True(SpinWait.SpinUntil(() => { clock.Advance(BurstWriter.DefaultQuiet); return run.RunningWrites > 0; }, TimeSpan.FromSeconds(60)), "never written");
+        clock.Advance(BurstWriter.DefaultQuiet * 2);
         Assert.InRange(run.RunningWrites, 1, 2);
         Assert.Equal(0, run.WasWrites);
-        var kept = RunningAgents.Read(Darg.Core.Platform.Adapters.DiskFileStore.Instance, run.RunningFile);
+        var kept = RunningAgents.Read(files, run.RunningFile);
         Assert.Equal(10, kept.Count);
         Assert.All(kept, e => Assert.Equal("s-last", e.Session));
 
         Parallel.For(0, 10, i => run.Stopped("a" + i));
         run.Flush();
         Assert.InRange(run.RunningWrites, 2, 3);
-        Assert.False(File.Exists(run.RunningFile));
+        Assert.False(files.Exists(run.RunningFile));
     }
 
     [Fact]

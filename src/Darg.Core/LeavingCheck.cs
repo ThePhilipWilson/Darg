@@ -109,11 +109,11 @@ public static class LeavingCheck
     public static readonly TimeSpan PushWait = TimeSpan.FromSeconds(15);
 
     public static Task<LeavingPushResult> PushAsync(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
-        Func<string, (bool Done, string Note)>? dargPushNow = null) =>
-        Task.Run(() => Push(state, account, hub, wait, visibility, dargPushNow));
+        Func<string, (bool Done, string Note)>? dargPushNow = null, IGit? git = null) =>
+        Task.Run(() => Push(state, account, hub, wait, visibility, dargPushNow, git));
 
     public static LeavingPushResult Push(LeavingState state, string? account, IHubCli hub, TimeSpan? wait = null, RepoVisibility? visibility = null,
-        Func<string, (bool Done, string Note)>? dargPushNow = null)
+        Func<string, (bool Done, string Note)>? dargPushNow = null, IGit? git = null)
     {
         var limit = wait ?? PushWait;
         var there = string.IsNullOrWhiteSpace(state.OtherMachine) ? "the other machine" : state.OtherMachine.Trim();
@@ -130,7 +130,7 @@ public static class LeavingCheck
             void Send(string branch, int commits, string remote, string remoteRef)
             {
                 var to = $"{remote}/{(remoteRef.StartsWith("refs/heads/", StringComparison.Ordinal) ? remoteRef["refs/heads/".Length..] : remoteRef)}";
-                var reply = offline.Contains(remote) ? null : Repo.Push(repo.Path, remote, branch, remoteRef, account, limit, hub);
+                var reply = offline.Contains(remote) ? null : Repo.Push(repo.Path, remote, branch, remoteRef, account, limit, hub, git);
                 var outcome = reply is null ? PushOutcome.Offline : Outcome(reply);
                 if (outcome == PushOutcome.Pushed) { pushed.Add(new LeavingPushed(repo.Path, branch, to, commits)); any = true; return; }
                 if (outcome == PushOutcome.Offline) offline.Add(remote);
@@ -145,13 +145,13 @@ public static class LeavingCheck
             {
                 if (b.Unpushed <= 0 || b.Name == s.Branch) continue;
                 if (Repo.UpstreamOf(repo.Path, b.Name) is { } own) { Send(b.Name, b.Unpushed, own.Remote, own.Ref); continue; }
-                var (remote, why) = CardTravel.RemoteFor(repo.Path, visibility ?? CardTravel.VisibilityOf(repo.Path, account, hub), repo.Rule);
+                var (remote, why) = CardTravel.RemoteFor(repo.Path, visibility ?? CardTravel.VisibilityOf(repo.Path, account, hub, git), repo.Rule, git);
                 if (remote is not null) Send(b.Name, b.Unpushed, remote, $"refs/heads/{b.Name}");
                 else failed.Add(new LeavingFinding(state.Project, repo.Path, LeavingKind.PushRejected,
                     $"{name}: card branch {b.Name} has {Count(b.Unpushed, "commit")} on no remote, and Darg didn't push it: {why}.", false, b.Name));
             }
 
-            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, GitRunner.Default.Git, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
+            repos.Add(any ? LeavingRepo.Read(repo.Path, repo.Rule, git ?? GitRunner.Default.Git, (repo.CardBranches ?? []).Select(b => b.Name)) : repo);
         }
 
         var darg = state.Darg;

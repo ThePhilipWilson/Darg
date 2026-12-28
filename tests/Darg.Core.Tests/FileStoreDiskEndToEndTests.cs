@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of DiskFileStore on a real disk, which is the thing under test
 using Darg.Core;
 
 namespace Darg.Core.Tests;

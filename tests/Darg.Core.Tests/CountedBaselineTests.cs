@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of the build gate, which runs real pwsh and dotnet over real files
 using System.Diagnostics;
 
 namespace Darg.Core.Tests;

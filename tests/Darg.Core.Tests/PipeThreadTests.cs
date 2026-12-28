@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of Pipes on real child processes, which are the thing under test
 using System.Diagnostics;
 using System.Text;
 using Darg.Core;

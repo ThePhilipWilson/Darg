@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of SharedConsole in a process with no console, which is the thing under test
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;

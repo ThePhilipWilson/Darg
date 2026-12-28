@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of ChildProcesses with real processes and a real Git Bash, which are the thing under test
 using System.Diagnostics;
 using Darg.Core;
 

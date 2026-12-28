@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of ChildProcesses following a real process tree, which is the thing under test
 using Darg.Core.Platform.Adapters;
 using Xunit;
 

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Darg.Core.Git.Adapters;
 
-public sealed class ProcessGit : IGit
+public sealed class ProcessGit(Action<int, DateTime, IReadOnlyList<string>>? started = null) : IGit
 {
     public static readonly ProcessGit Shared = new();
 
@@ -24,7 +24,7 @@ public sealed class ProcessGit : IGit
         try
         {
             using var p = Process.Start(psi)!;
-            GitRunner.Processes?.Add((p.Id, p.StartTime, [.. args]));
+            started?.Invoke(p.Id, p.StartTime, args);
             var copy = Pipes.ReadBytes(p.StandardOutput.BaseStream, "git out");
             var error = Pipes.ReadToEnd(p.StandardError, "git err");
             try

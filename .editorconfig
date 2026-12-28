@@ -118,6 +118,46 @@ dotnet_diagnostic.SEAM001.severity = none
 [tests/**.cs]
 dotnet_diagnostic.CA1849.severity = none
 
+# SEA-0005: the test projects take banned-api.props like the code they test, for the two rules that say a test reaches the outside through a seam:
+# RS0030 (a banned call) and SEAM001 (a static a test swaps), counted per file in tests/.editorconfig with a baseline that may only go down.
+# Every other analyzer the props bring (disposal, Sonar, Meziantou, Roslynator, comments) is the app's own rule set, so it is off here.
+dotnet_analyzer_diagnostic.severity = none
+dotnet_diagnostic.RS0030.severity = error
+dotnet_diagnostic.SEAM001.severity = error
+dotnet_diagnostic.SEAM002.severity = error
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1806.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA2008.severity = none
+dotnet_diagnostic.CA2025.severity = none
+dotnet_diagnostic.CA2101.severity = none
+dotnet_diagnostic.CA2213.severity = none
+dotnet_diagnostic.CA5392.severity = none
+dotnet_diagnostic.CMT001.severity = none
+dotnet_diagnostic.IDISP001.severity = none
+dotnet_diagnostic.IDISP002.severity = none
+dotnet_diagnostic.IDISP003.severity = none
+dotnet_diagnostic.IDISP004.severity = none
+dotnet_diagnostic.IDISP006.severity = none
+dotnet_diagnostic.IDISP007.severity = none
+dotnet_diagnostic.IDISP008.severity = none
+dotnet_diagnostic.IDISP009.severity = none
+dotnet_diagnostic.IDISP016.severity = none
+dotnet_diagnostic.MA0021.severity = none
+dotnet_diagnostic.MA0054.severity = none
+dotnet_diagnostic.RCS1075.severity = none
+dotnet_diagnostic.S1144.severity = none
+dotnet_diagnostic.S1172.severity = none
+dotnet_diagnostic.S1481.severity = none
+dotnet_diagnostic.S1854.severity = none
+dotnet_diagnostic.S1871.severity = none
+dotnet_diagnostic.S2178.severity = none
+dotnet_diagnostic.S2930.severity = none
+dotnet_diagnostic.S2953.severity = none
+dotnet_diagnostic.S3168.severity = none
+dotnet_diagnostic.S4275.severity = none
+dotnet_diagnostic.S4487.severity = none
+
 # Analyzer rules decided off (WOR-0487, src/analyzer-rules.tsv has the reason for each). None of these packs is in the build yet, so this
 # only keeps them quiet if one is added; tools/analyzer-rules.ps1 -Check fails when this block and the list disagree.
 # BEGIN analyzer-rules-off
