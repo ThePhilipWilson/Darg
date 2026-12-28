@@ -17,9 +17,12 @@ public sealed class DargClientException(string message, Exception? inner = null)
     public bool Unreachable { get; init; }
 }
 
-public sealed class DargClient(Connection connection, HttpMessageHandler? handler = null) : IDisposable
+public sealed class DargClient(Connection connection, IPhoneNetwork network) : IDisposable
 {
-    readonly HttpClient _http = Make(connection, handler);
+    readonly HttpClient _http = Make(connection, network);
+
+    public DargClient(Connection connection, HttpMessageHandler? handler = null)
+        : this(connection, handler is null ? new Adapters.HttpPhoneNetwork() : new Adapters.HandlerPhoneNetwork(handler)) { }
 
     public Connection Connection { get; } = connection;
 
@@ -38,9 +41,9 @@ public sealed class DargClient(Connection connection, HttpMessageHandler? handle
 
     internal static StringContent Body(object args) => new(System.Text.Json.JsonSerializer.Serialize(args), System.Text.Encoding.UTF8, "application/json");
 
-    static HttpClient Make(Connection c, HttpMessageHandler? handler)
+    static HttpClient Make(Connection c, IPhoneNetwork network)
     {
-        var http = new HttpClient(handler ?? (c.IsPinned ? PinnedTls.Handler(c.Fingerprint) : new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(10) };
+        var http = network.Client(TimeSpan.FromSeconds(10), c.IsPinned ? c.Fingerprint : null);
         if (c.IsPinned) http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", c.Token);
         return http;
     }

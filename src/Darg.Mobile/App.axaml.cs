@@ -15,7 +15,9 @@ public partial class App : Application
 
     public static Func<Task<string?>>? Scanner { get; set; }
 
-    public static string DeviceName { get; set; } = Environment.MachineName;
+    public static IEnvironment Env { get; set; } = new SystemEnvironment();
+
+    public static string DeviceName { get; set; } = Env.MachineName;
 
     public static ShellViewModel? Shell { get; private set; }
 
@@ -34,7 +36,7 @@ public partial class App : Application
         return shell;
     }
 
-    static ConnectionStore Store() => ConnectionFile is { } f ? new ConnectionStore(f, Darg.Core.Platform.Adapters.DiskFileStore.Instance) : ConnectionStore.Default(Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+    static ConnectionStore Store() => ConnectionFile is { } f ? new ConnectionStore(f, Darg.Core.Platform.Adapters.DiskFileStore.Instance) : ConnectionStore.Default(Env, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
     public override void Initialize()
     {

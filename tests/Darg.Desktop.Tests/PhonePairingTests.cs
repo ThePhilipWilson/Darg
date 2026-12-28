@@ -65,7 +65,7 @@ public class PhonePairingTests
         var list = again.OpenProjects();
         await app.Until(() => list.Projects.Count == 1, "the saved pairing to list the projects");
 
-        await Pairer.Pair(PairingLink.Parse(await Link(app))!, "Tablet");
+        await Pairer.Pair(PairingLink.Parse(await Link(app))!, "Tablet", new Darg.Mobile.Adapters.HttpPhoneNetwork());
         phone = app.Main.SettingsPage!.Phone!;
         await app.Until(() => phone.Devices.Count == 2, "Settings to list both phones");
 

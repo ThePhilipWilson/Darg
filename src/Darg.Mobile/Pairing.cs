@@ -29,22 +29,6 @@ public static class PinnedTls
     public static string Fingerprint(System.Security.Cryptography.X509Certificates.X509Certificate cert) =>
         Convert.ToHexString(SHA256.HashData(cert.GetRawCertData())).ToLowerInvariant();
 
-    public static HttpMessageHandler Handler(string fingerprint, Action<string>? mismatch = null) => new SocketsHttpHandler
-    {
-        ConnectTimeout = TimeSpan.FromSeconds(8),
-        SslOptions = new SslClientAuthenticationOptions
-        {
-            RemoteCertificateValidationCallback = (_, cert, _, _) =>
-            {
-                if (cert is null) return false;
-                var seen = Fingerprint(cert);
-                if (string.Equals(seen, fingerprint, StringComparison.OrdinalIgnoreCase)) return true;
-                mismatch?.Invoke(seen);
-                return false;
-            },
-        },
-    };
-
     public static bool IsCertificateFailure(Exception e)
     {
         for (var x = e; x is not null; x = x.InnerException) if (x is AuthenticationException) return true;
@@ -54,7 +38,7 @@ public static class PinnedTls
 
 public static class Pairer
 {
-    public static async Task<Connection> Pair(PairingLink link, string deviceName, CancellationToken ct = default)
+    public static async Task<Connection> Pair(PairingLink link, string deviceName, IPhoneNetwork network, CancellationToken ct = default)
     {
         string? last = null;
         var certProblem = false;
@@ -62,7 +46,7 @@ public static class Pairer
         {
             var shown = host.Contains(':') ? $"[{host}]" : host;
             var address = $"https://{shown}:{link.Port}";
-            using var http = new HttpClient(PinnedTls.Handler(link.Fingerprint, _ => certProblem = true), true) { Timeout = TimeSpan.FromSeconds(12) };
+            using var http = network.Client(TimeSpan.FromSeconds(12), link.Fingerprint, _ => certProblem = true);
             try
             {
                 using var res = await http.PostAsync($"{address}/pair", DargClient.Body(new { code = link.Code, name = deviceName }), ct);

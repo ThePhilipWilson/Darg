@@ -20,6 +20,10 @@ public sealed partial class ShellViewModel : ObservableObject
     readonly Func<Connection, DargClient> _clientFor;
 
     public ConnectionStore Store { get; }
+
+    public IPhoneNetwork Network { get; }
+
+    public string DeviceName { get; }
     public DargClient? Client { get; private set; }
 
     public PhoneData Data { get; }
@@ -48,12 +52,14 @@ public sealed partial class ShellViewModel : ObservableObject
 
     [ObservableProperty] bool _canOpenSettings;
 
-    public ShellViewModel(ConnectionStore store, Func<Connection, DargClient>? clientFor = null)
+    public ShellViewModel(ConnectionStore store, Func<Connection, DargClient>? clientFor = null, IPhoneNetwork? network = null, string? deviceName = null)
     {
         Store = store;
+        Network = network ?? new Adapters.HttpPhoneNetwork();
+        DeviceName = deviceName ?? App.DeviceName;
         Data = PhoneData.Beside(store);
         _theme = Data.LoadTheme();
-        _clientFor = clientFor ?? (c => new DargClient(c));
+        _clientFor = clientFor ?? (c => new DargClient(c, Network));
         var saved = store.Load();
         if (saved is { IsComplete: true })
         {
@@ -266,7 +272,7 @@ public sealed partial class ConnectViewModel : PageViewModel
         DargClient? client = null;
         try
         {
-            var c = await Pairer.Pair(link, App.DeviceName);
+            var c = await Pairer.Pair(link, _shell.DeviceName, _shell.Network);
             client = _shell.ClientFor(c);
             var projects = await client.Projects();
             PairText = "";

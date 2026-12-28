@@ -185,8 +185,8 @@ public class LeavingCheckApiTests
         var pair = JsonNode.Parse(await app.Api("phone-pair"))!;
         var q = System.Web.HttpUtility.ParseQueryString(new Uri((string)pair["uri"]!).Query);
         var link = PairingLink.Parse($"darg://pair?v=1&name=Desk&hosts=127.0.0.1&port={q["port"]}&code={q["code"]}&fp={q["fp"]}")!;
-        var phone = await Pairer.Pair(link, "Phone");
-        using var http = new HttpClient(PinnedTls.Handler(phone.Fingerprint));
+        var phone = await Pairer.Pair(link, "Phone", new Darg.Mobile.Adapters.HttpPhoneNetwork());
+        using var http = new HttpClient(Darg.Mobile.Adapters.HttpPhoneNetwork.PinnedHandler(phone.Fingerprint));
         http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", phone.Token);
         var root = phone.Address.TrimEnd('/');
 

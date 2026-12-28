@@ -40,8 +40,8 @@ public sealed class ConnectionStore(string file, IFileStore files)
 
     public IFileStore Files => _files;
 
-    public static ConnectionStore Default(IFileStore files) =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "connection.json"), files);
+    public static ConnectionStore Default(IEnvironment env, IFileStore files) =>
+        new(Path.Combine(env.LocalAppDataFolder, "connection.json"), files);
 
     public Connection? Load()
     {
