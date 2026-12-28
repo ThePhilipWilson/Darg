@@ -305,7 +305,7 @@ public static class ProjectData
         InstanceConfig config;
         try { config = InstanceConfig.Load(instance, files); }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { return ""; }
-        var waiting = config.Projects.Where(p => before.Contains(p.Id) && SettingsFile(p) is not null).ToList();
+        var waiting = config.Projects.Where(p => before.Contains(p.Id) && SettingsFile(p, files) is not null).ToList();
         if (waiting.Count == 0) return "";
         var unmatched = waiting.SelectMany(p => Commits.Unmatched(p).Select(k => $"{p.Name}: {k}")).ToList();
         config.Save(instance, files);
@@ -318,7 +318,7 @@ public static class ProjectData
             lines.Add($"Moved the settings of {string.Join(", ", moved.Select(p => p.Name))} out of instance.json into .darg/project.json{backup}.");
         }
         var left = config.Projects.Where(p => after.Contains(p.Id))
-            .Select(p => $"{p.Name} ({(SettingsFile(p) is null ? "no repo here" : "its project.json couldn't be written")})").ToList();
+            .Select(p => $"{p.Name} ({(SettingsFile(p, files) is null ? "no repo here" : "its project.json couldn't be written")})").ToList();
         if (left.Count > 0) lines.Add($"Left in instance.json: {string.Join(", ", left)}.");
         var kept = unmatched.Where(u => moved.Any(p => u.StartsWith(p.Name + ": ", StringComparison.Ordinal))).ToList();
         if (kept.Count > 0) lines.Add($"Commit rules kept as written, naming no folder here: {string.Join("; ", kept)}.");

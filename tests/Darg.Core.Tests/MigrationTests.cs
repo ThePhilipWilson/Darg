@@ -5,61 +5,55 @@ namespace Darg.Core.Tests;
 
 public class MigrationTests
 {
+    readonly MemoryFileStore fs = new();
+
     [Fact]
     public void The_Workbench_data_folder_moves_to_Darg_and_the_old_path_still_leads_there()
     {
-        var appData = Path.Combine(Path.GetTempPath(), "darg-mig-" + Guid.NewGuid().ToString("N"));
+        var appData = Path.GetFullPath("/mem/mig");
         var inst = Path.Combine(appData, "Workbench", "home");
-        Directory.CreateDirectory(inst);
-        File.WriteAllText(Path.Combine(inst, "instance.json"), "{}");
-        try
-        {
-            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
-            Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
-            Assert.True(File.Exists(Path.Combine(inst, "instance.json")));
-            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
-            Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
-        }
-        finally { try { Directory.Delete(Path.Combine(appData, "Workbench")); } catch (Exception) { } Directory.Delete(appData, true); }
+        fs.CreateDirectory(inst);
+        fs.WriteAllText(Path.Combine(inst, "instance.json"), "{}");
+            InstanceConfig.MigrateFromWorkbench(appData, fs);
+            Assert.True(fs.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
+            Assert.True(fs.IsLink(Path.Combine(appData, "Workbench")));
+            InstanceConfig.MigrateFromWorkbench(appData, fs);
+            Assert.True(fs.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
     }
 
     [Fact]
     public void The_instance_folder_tries_the_Workbench_move_once_per_process()
     {
-        var appData = Path.Combine(Path.GetTempPath(), "darg-mig-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(appData, "Workbench", "home"));
-        try
-        {
+        var appData = Path.GetFullPath("/mem/mig");
+        fs.CreateDirectory(Path.Combine(appData, "Workbench", "home"));
             var darg = Path.Combine(appData, "Darg", "home");
-            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home", Darg.Core.Platform.Adapters.DiskFileStore.Instance));
-            Assert.True(Directory.Exists(darg));
+            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home", fs));
+            Assert.True(fs.DirectoryExists(darg));
 
             var later = Path.Combine(appData, "Workbench", "later");
-            if (Directory.Exists(Path.Combine(appData, "Workbench")) && new DirectoryInfo(Path.Combine(appData, "Workbench")).LinkTarget is null)
+            if (fs.DirectoryExists(Path.Combine(appData, "Workbench")) && !fs.IsLink(Path.Combine(appData, "Workbench")))
             {
-                Directory.CreateDirectory(later);
-                InstanceConfig.FolderIn(appData, "home", Darg.Core.Platform.Adapters.DiskFileStore.Instance);
-                Assert.False(Directory.Exists(Path.Combine(appData, "Darg", "later")));
+                fs.CreateDirectory(later);
+                InstanceConfig.FolderIn(appData, "home", fs);
+                Assert.False(fs.DirectoryExists(Path.Combine(appData, "Darg", "later")));
             }
 
-            Directory.Delete(darg, true);
-            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home", Darg.Core.Platform.Adapters.DiskFileStore.Instance));
-        }
-        finally { try { Directory.Delete(Path.Combine(appData, "Workbench")); } catch (Exception) { } Directory.Delete(appData, true); }
+            fs.DeleteTree(darg);
+            Assert.Equal(darg, InstanceConfig.FolderIn(appData, "home", fs));
     }
 
     [Fact]
     public void Project_settings_move_out_of_instance_json_once()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "darg-mig-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.GetFullPath("/mem/mig");
         var instance = Path.Combine(dir, "home");
         var repo = Path.Combine(dir, "code", "Darg");
         var docs = Path.Combine(repo, "docs");
         var missing = Path.Combine(dir, "elsewhere", "Gamma");
-        Directory.CreateDirectory(instance);
-        Directory.CreateDirectory(Path.Combine(repo, ".git"));
-        Directory.CreateDirectory(docs);
-        File.WriteAllText(Path.Combine(repo, ".git", "config"),
+        fs.CreateDirectory(instance);
+        fs.CreateDirectory(Path.Combine(repo, ".git"));
+        fs.CreateDirectory(docs);
+        fs.WriteAllText(Path.Combine(repo, ".git", "config"),
             "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://github.com/example-studio/darg.git\n");
         string J(string p) => p.Replace("\\", "\\\\");
         var old = $$"""
@@ -83,17 +77,15 @@ public class MigrationTests
             }
             """;
         var file = InstanceConfig.FilePath(instance);
-        File.WriteAllText(file, old);
-        try
-        {
-            var line = ProjectData.MoveSettings(DiskFileStore.Instance, instance);
+        fs.WriteAllText(file, old);
+            var line = ProjectData.MoveSettings(fs, instance);
 
             Assert.Equal("Moved the settings of Darg out of instance.json into .darg/project.json (the old one kept as instance.json.bak). "
                 + "Left in instance.json: Project C (no repo here). "
                 + "Commit rules kept as written, naming no folder here: Darg: X:\\gone.", line);
-            Assert.Equal(old, File.ReadAllText(file + ".bak"));
+            Assert.Equal(old, fs.ReadAllText(file + ".bak"));
 
-            var shared = ProjectFile.Read(Path.Combine(repo, ".darg", "project.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance).File!;
+            var shared = ProjectFile.Read(Path.Combine(repo, ".darg", "project.json"), fs).File!;
             Assert.Equal("workbench", shared.Id);
             Assert.Equal("Darg", shared.Name);
             Assert.Equal("#3366CC", shared.Color);
@@ -105,7 +97,7 @@ public class MigrationTests
             Assert.Equal("never", shared.Commits["X:\\gone"]);
             Assert.Equal("https://github.com/example-studio/darg.git", Assert.Single(shared.Repos).Remote);
 
-            var now = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!["projects"]!.AsArray();
+            var now = System.Text.Json.Nodes.JsonNode.Parse(fs.ReadAllText(file))!["projects"]!.AsArray();
             var darg = now[0]!.AsObject();
             Assert.Equal("workbench", (string?)darg["id"]);
             foreach (var key in ProjectData.SharedKeys) Assert.False(darg.ContainsKey(key), key);
@@ -115,40 +107,34 @@ public class MigrationTests
             Assert.Equal("gamma", (string?)gamma["id"]);
             Assert.Equal("Project C", (string?)gamma["name"]);
             Assert.Equal("make run", (string?)gamma["commands"]![0]!["command"]);
-            Assert.False(Directory.Exists(missing));
+            Assert.False(fs.DirectoryExists(missing));
 
-            var loaded = InstanceConfig.Load(instance, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
+            var loaded = InstanceConfig.Load(instance, fs);
             Assert.Equal(["workbench", "gamma"], loaded.Projects.Select(p => p.Id));
             Assert.Equal("Darg", loaded.Projects[0].Name);
             Assert.Equal("Project C", loaded.Projects[1].Name);
 
             var files = new[] { file, file + ".bak", Path.Combine(repo, ".darg", "project.json") };
-            var was = files.Select(f => (File.ReadAllText(f), File.GetLastWriteTimeUtc(f))).ToList();
-            Assert.Equal("", ProjectData.MoveSettings(DiskFileStore.Instance, instance));
-            Assert.Equal(was, files.Select(f => (File.ReadAllText(f), File.GetLastWriteTimeUtc(f))).ToList());
-        }
-        finally { Directory.Delete(dir, true); }
+            var was = files.Select(f => (fs.ReadAllText(f), fs.LastWriteUtc(f))).ToList();
+            Assert.Equal("", ProjectData.MoveSettings(fs, instance));
+            Assert.Equal(was, files.Select(f => (fs.ReadAllText(f), fs.LastWriteUtc(f))).ToList());
     }
 
     [Fact]
     public void The_instance_moves_into_a_Darg_folder_that_is_already_there()
     {
-        var appData = Path.Combine(Path.GetTempPath(), "darg-mig-" + Guid.NewGuid().ToString("N"));
+        var appData = Path.GetFullPath("/mem/mig");
         var inst = Path.Combine(appData, "Workbench", "home");
-        Directory.CreateDirectory(inst);
-        File.WriteAllText(Path.Combine(inst, "instance.json"), "{}");
+        fs.CreateDirectory(inst);
+        fs.WriteAllText(Path.Combine(inst, "instance.json"), "{}");
         var models = Path.Combine(appData, "Darg", "models");
-        Directory.CreateDirectory(models);
-        File.WriteAllText(Path.Combine(models, "model.bin"), "x");
-        try
-        {
-            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
-            Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
-            Assert.True(File.Exists(Path.Combine(models, "model.bin")));
-            Assert.True(File.Exists(Path.Combine(inst, "instance.json")));
-            InstanceConfig.MigrateFromWorkbench(appData, Darg.Core.Platform.Adapters.DiskFileStore.Instance);
-            Assert.True(File.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
-        }
-        finally { try { Directory.Delete(inst); } catch (Exception) { } Directory.Delete(appData, true); }
+        fs.CreateDirectory(models);
+        fs.WriteAllText(Path.Combine(models, "model.bin"), "x");
+            InstanceConfig.MigrateFromWorkbench(appData, fs);
+            Assert.True(fs.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
+            Assert.True(fs.Exists(Path.Combine(models, "model.bin")));
+            Assert.True(fs.IsLink(inst));
+            InstanceConfig.MigrateFromWorkbench(appData, fs);
+            Assert.True(fs.Exists(Path.Combine(appData, "Darg", "home", "instance.json")));
     }
 }

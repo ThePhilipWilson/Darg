@@ -157,3 +157,5 @@ Replacing a static mutable hook: add the interface, make the code that read the 
 - **End to end**: a few, on the real git, the real claude process and the real window.
 
 Test once: a behaviour that is checked at the feature's level is not checked again through the window.
+
+What a feature test does with files (WOR-0582): it takes a `MemoryFileStore` and builds its paths under `Path.GetFullPath("/mem/<name>")`, never a bare `/mem/...` (code that calls `Path.GetFullPath` puts a drive on it, and the store keys by the full text). A link made in the store (`TryLink`) is checked with `IsLink`, not by reading through it. A test that has to see real sharing, junctions or timing keeps the real disk in a file of its own marked as a contract test (`SessionCarryDiskContractTests`).
