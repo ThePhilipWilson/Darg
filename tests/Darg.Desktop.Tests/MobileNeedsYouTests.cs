@@ -121,7 +121,7 @@ public class MobileNeedsYouTests
     static ConnectionStore Saved(DargApp app)
     {
         var parsed = Connection.ParseAddress(ArtifactHost.Server!.ApiUrl)!.Value;
-        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         store.Save(new Connection(parsed.Address, parsed.Token!));
         return store;
     }

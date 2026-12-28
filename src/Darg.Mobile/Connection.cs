@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Darg.Core.Platform;
-using Darg.Core.Platform.Adapters;
 
 namespace Darg.Mobile;
 
@@ -33,16 +32,16 @@ public sealed record Connection(string Address, string Token, string Fingerprint
     }
 }
 
-public sealed class ConnectionStore(string file, IFileStore? files = null)
+public sealed class ConnectionStore(string file, IFileStore files)
 {
-    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+    readonly IFileStore _files = files;
 
     public string File { get; } = file;
 
     public IFileStore Files => _files;
 
-    public static ConnectionStore Default() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "connection.json"));
+    public static ConnectionStore Default(IFileStore files) =>
+        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "connection.json"), files);
 
     public Connection? Load()
     {

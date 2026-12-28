@@ -32,7 +32,7 @@ public class PhonePairingTests
 
     static ShellViewModel NewShell(DargApp app, out ConnectionStore store)
     {
-        store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+        store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         return new ShellViewModel(store);
     }
 
@@ -177,7 +177,7 @@ public class PhonePairingTests
         var dir = Directory.CreateTempSubdirectory("darg-conn-").FullName;
         try
         {
-            var store = new ConnectionStore(Path.Combine(dir, "c.json"));
+            var store = new ConnectionStore(Path.Combine(dir, "c.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             var fp = new string('c', 64);
             store.Save(new Connection("https://10.0.0.2:47818", "tok", fp, "Desk"));
             var back = store.Load()!;

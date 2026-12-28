@@ -5,13 +5,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Darg.Core;
 using Darg.Core.Platform;
-using Darg.Core.Platform.Adapters;
 
 namespace Darg.Mobile;
 
-public sealed class PhoneData(string folder, IFileStore? files = null)
+public sealed class PhoneData(string folder, IFileStore files)
 {
-    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+    readonly IFileStore _files = files;
 
     public string Folder { get; } = folder;
 
@@ -45,9 +44,9 @@ public sealed class PhoneData(string folder, IFileStore? files = null)
     }
 }
 
-public sealed class AnswerCache(string folder, IFileStore? files = null)
+public sealed class AnswerCache(string folder, IFileStore files)
 {
-    readonly IFileStore _files = files ?? DiskFileStore.Instance;
+    readonly IFileStore _files = files;
 
     public string Folder { get; } = folder;
 

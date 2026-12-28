@@ -21,7 +21,7 @@ public class MobileFettleTests
 
     static async Task<(ShellViewModel shell, ProjectPageViewModel page, Window window)> OnProject(DargApp app)
     {
-        var shell = new ShellViewModel(new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json")));
+        var shell = new ShellViewModel(new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
         var window = new Window { Width = 412, Height = 860, Content = new ShellView { DataContext = shell } };
         window.Show();
         var connect = (ConnectViewModel)shell.Page!;

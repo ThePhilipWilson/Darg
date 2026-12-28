@@ -251,7 +251,7 @@ public class PhoneBoardTests
 
     static ConnectionStore Store(DargApp app, Connection c)
     {
-        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         store.Save(c);
         return store;
     }

@@ -29,7 +29,7 @@ public class MobileAgentsTests
             var agent = app.Agents.Agents.Single();
 
             var parsed = Connection.ParseAddress(ArtifactHost.Server!.ApiUrl)!.Value;
-            var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+            var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             store.Save(new Connection(parsed.Address, parsed.Token!));
             var shell = new ShellViewModel(store);
             var window = Phone(shell);
@@ -102,7 +102,7 @@ public class MobileAgentsTests
         var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "darg-reading-" + Guid.NewGuid().ToString("N")[..8])).FullName;
         try
         {
-            var store = new ConnectionStore(Path.Combine(folder, "connection.json"));
+            var store = new ConnectionStore(Path.Combine(folder, "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             store.Save(new Connection("http://localhost:1", "t"));
             var held = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var shell = new ShellViewModel(store, c => new DargClient(c, new Held(() => held.Task)));
@@ -126,7 +126,7 @@ public class MobileAgentsTests
 
             var refused = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             refused.SetException(new HttpRequestException("refused"));
-            var store2 = new ConnectionStore(Path.Combine(folder, "fresh", "connection.json"));
+            var store2 = new ConnectionStore(Path.Combine(folder, "fresh", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             store2.Save(new Connection("http://localhost:1", "t"));
             var shell2 = new ShellViewModel(store2, c => new DargClient(c, new Held(() => refused.Task)));
             var failing = new AgentPageViewModel(shell2, "a1", "header");

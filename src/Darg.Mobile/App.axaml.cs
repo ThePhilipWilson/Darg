@@ -34,7 +34,7 @@ public partial class App : Application
         return shell;
     }
 
-    static ConnectionStore Store() => ConnectionFile is { } f ? new ConnectionStore(f) : ConnectionStore.Default();
+    static ConnectionStore Store() => ConnectionFile is { } f ? new ConnectionStore(f, Darg.Core.Platform.Adapters.DiskFileStore.Instance) : ConnectionStore.Default(Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
     public override void Initialize()
     {

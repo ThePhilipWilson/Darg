@@ -32,7 +32,7 @@ public class MobileReadViewsTests
         app.Card("Phone views", column: "In Progress");
         await app.Start();
 
-        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var parsed = Connection.ParseAddress(ArtifactHost.Server!.ApiUrl)!.Value;
         store.Save(new Connection(parsed.Address, parsed.Token!));
         var shell = new ShellViewModel(store);
@@ -129,7 +129,7 @@ public class MobileReadViewsTests
         var folder = Directory.CreateTempSubdirectory("darg-phone-").FullName;
         try
         {
-            var store = new ConnectionStore(Path.Combine(folder, "connection.json"));
+            var store = new ConnectionStore(Path.Combine(folder, "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
             store.Save(new Connection("http://localhost:1", "t"));
             var answers = new Dictionary<string, string>
             {

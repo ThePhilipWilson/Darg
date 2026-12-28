@@ -17,7 +17,7 @@ public class MobileShellTests
         using var app = DargApp.Make();
         await app.Start();
         var apiUrl = ArtifactHost.Server!.ApiUrl;
-        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
 
         var shell = new ShellViewModel(store);
         var window = Phone(shell);
@@ -79,7 +79,7 @@ public class MobileShellTests
         using var app = DargApp.Make();
         await app.Start();
         var address = Connection.ParseAddress(ArtifactHost.Server!.ApiUrl)!.Value.Address;
-        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"));
+        var store = new ConnectionStore(Path.Combine(app.Folder, "phone", "connection.json"), Darg.Core.Platform.Adapters.DiskFileStore.Instance);
         var shell = new ShellViewModel(store);
         var connect = (ConnectViewModel)shell.Page!;
         connect.Address = address;
