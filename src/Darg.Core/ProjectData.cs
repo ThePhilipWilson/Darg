@@ -358,17 +358,17 @@ public static class ProjectData
             IReadOnlyList<string> found;
             try { found = fileStore.Files(dir, "*.json"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             if (found.Count == 0) continue;
-            var from = PathTokens.ForStore(dir, home);
+            var from = PathTokens.ForStore(dir, home, fileStore);
             foreach (var file in found)
             {
-                if (AgentStore.Read(file, from) is not { } r) continue;
-                var target = !isChats ? AgentStore.Folder(name, instance, home)
-                    : r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance, home)
-                    : AgentStore.ChatsFolder(null, instance, home);
+                if (AgentStore.Read(file, from, files: fileStore) is not { } r) continue;
+                var target = !isChats ? AgentStore.Folder(name, instance, home, fileStore)
+                    : r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance, home, fileStore)
+                    : AgentStore.ChatsFolder(null, instance, home, fileStore);
                 try
                 {
                     var there = AgentStore.PathOf(target, r.Id);
-                    if (!fileStore.Exists(there) || AgentStore.Read(there, PathTokens.None) is not { } kept || kept.Updated < r.Updated) AgentStore.Save(target, r);
+                    if (!fileStore.Exists(there) || AgentStore.Read(there, PathTokens.None, files: fileStore) is not { } kept || kept.Updated < r.Updated) AgentStore.Save(target, r, files: fileStore);
                     fileStore.Delete(file);
                     if (isChats) chats++; else agents++;
                 }
@@ -387,13 +387,13 @@ public static class ProjectData
         var old = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
         if (!fileStore.DirectoryExists(old)) return 0;
         var n = 0;
-        foreach (var r in AgentStore.List(old))
+        foreach (var r in AgentStore.List(old, files: fileStore))
         {
-            var target = r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance, home) : AgentStore.ChatsFolder(null, instance, home);
+            var target = r.Project is { } p && listed.Contains(p) ? AgentStore.ChatsFolder(p, instance, home, fileStore) : AgentStore.ChatsFolder(null, instance, home, fileStore);
             try
             {
-                if (fileStore.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None) is { } kept && kept.Updated >= r.Updated)
-                    AgentStore.DeleteNow(old, r.Id, probe);
+                if (fileStore.Exists(AgentStore.PathOf(target, r.Id)) && AgentStore.Read(AgentStore.PathOf(target, r.Id), PathTokens.None, files: fileStore) is { } kept && kept.Updated >= r.Updated)
+                    AgentStore.DeleteNow(old, r.Id, probe, fileStore);
                 else AgentStore.Move(fileStore, old, target, r, now: true, probe);
                 n++;
             }
@@ -405,8 +405,8 @@ public static class ProjectData
     static (int Moved, int Deleted, long Bytes) MovePreviews(string instance, string? home, InstanceConfig config, IFileStore files)
     {
         if (!files.DirectoryExists(Path.Combine(instance, AgentPictures.FolderName))) return (0, 0, 0);
-        var stores = config.Projects.SelectMany(p => new[] { AgentStore.Folder(p.Id, instance, home), AgentStore.ChatsFolder(p.Id, instance, home) })
-            .Append(AgentStore.ChatsFolder(null, instance, home)).ToList();
+        var stores = config.Projects.SelectMany(p => new[] { AgentStore.Folder(p.Id, instance, home, files), AgentStore.ChatsFolder(p.Id, instance, home, files) })
+            .Append(AgentStore.ChatsFolder(null, instance, home, files)).ToList();
         var unread = new List<string>();
         var old = Path.Combine(instance, "agents");
         try
@@ -481,8 +481,8 @@ public static class ProjectData
             if (!store.DirectoryExists(folder)) return;
             try { places.Add((folder, list(folder))); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        Add(AgentStore.Folder(projectId, instance, home), f => store.Files(f, AgentStore.AgentFile, true));
-        Add(AgentStore.ChatsFolder(projectId, instance, home), f => store.Files(f, AgentStore.ChatFile, true));
+        Add(AgentStore.Folder(projectId, instance, home, store), f => store.Files(f, AgentStore.AgentFile, true));
+        Add(AgentStore.ChatsFolder(projectId, instance, home, store), f => store.Files(f, AgentStore.ChatFile, true));
         Add(AgentStore.LegacyFolder(projectId, instance), f => store.Files(f, "*.json"));
         string[] Forms(string p) => [p, p.Replace('\\', '/'), p.Replace("\\", "\\\\")];
         var oldFull = Path.GetFullPath(old).TrimEnd('\\', '/');
@@ -491,7 +491,7 @@ public static class ProjectData
         {
             var from = Forms(oldFull);
             var to = Forms(targetFull);
-            var tokens = PathTokens.ForStore(folder, home);
+            var tokens = PathTokens.ForStore(folder, home, store);
             var (tokOld, tokTarget) = (tokens.Tokenise(oldFull), tokens.Tokenise(targetFull));
             if (tokOld != oldFull && tokOld != tokTarget) { from = [.. from, tokOld]; to = [.. to, tokTarget]; }
             foreach (var file in found)

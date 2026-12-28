@@ -92,16 +92,16 @@ public static class AgentStore
     public sealed record Place(string Instance, string? ProjectId, bool Chats, string? Home = null);
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Place> Places = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string Folder(string projectId, string instanceFolder, string? home)
+    public static string Folder(string projectId, string instanceFolder, string? home, IFileStore? files = null)
     {
         var instance = instanceFolder;
-        return Known(Path.Combine(ProjectData.Root(projectId, instance), "agents"), new Place(instance, projectId, false, home));
+        return Known(Path.Combine(ProjectData.Root(projectId, instance, files), "agents"), new Place(instance, projectId, false, home));
     }
 
-    public static string ChatsFolder(string? projectId, string instanceFolder, string? home)
+    public static string ChatsFolder(string? projectId, string instanceFolder, string? home, IFileStore? files = null)
     {
         var instance = instanceFolder;
-        var folder = projectId is null ? SyncedFolder.File("chats", instance) : Path.Combine(ProjectData.Root(projectId, instance), "chats");
+        var folder = projectId is null ? SyncedFolder.File("chats", instance) : Path.Combine(ProjectData.Root(projectId, instance, files), "chats");
         return Known(folder, new Place(instance, projectId, true, home));
     }
 
@@ -172,7 +172,7 @@ public static class AgentStore
     {
         files = Disk(files);
         var path = PathOf(folder, r.Id);
-        tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
+        tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home, files);
         lock (Gate)
         {
             Waiting.Remove(path);
@@ -230,7 +230,7 @@ public static class AgentStore
         }
         var list = pending.Values.Select(Copy).ToList();
         if (!files.DirectoryExists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
-        tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
+        tokens ??= PathTokens.ForStore(folder, PlaceOf(folder)?.Home, files);
         var name = FileName(folder);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var dir in files.Folders(folder))

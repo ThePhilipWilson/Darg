@@ -29,7 +29,7 @@ public sealed class PathTokens
         _roots = [.. roots.OrderByDescending(r => r.Segments.Length).ThenByDescending(r => r.Path.Length)];
     }
 
-    public static PathTokens ForStore(string folder, string? home)
+    public static PathTokens ForStore(string folder, string? home, IFileStore? files = null)
     {
         FileReads.Note("path tokens", folder);
         string instance;
@@ -47,11 +47,11 @@ public sealed class PathTokens
             chats = projectId == AgentStore.NoProject;
             if (chats) projectId = null;
         }
-        var projects = ProjectData.Projects(instance);
+        var projects = ProjectData.Projects(instance, files);
         var repos = chats
             ? projects.SelectMany(p => p.Repos)
             : projects.Where(p => string.Equals(p.Id, projectId, StringComparison.OrdinalIgnoreCase)).SelectMany(p => p.Repos);
-        var repo = projectId is null ? null : ProjectData.RepoOf(projectId, instance);
+        var repo = projectId is null ? null : ProjectData.RepoOf(projectId, instance, files);
         return new PathTokens(repo is null ? null : Path.Combine(repo, ProjectData.FolderName), instance, home, repos.ToList());
     }
 
