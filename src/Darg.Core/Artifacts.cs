@@ -15,8 +15,8 @@ public sealed record Artifact(string Project, string Agent, string Path, string 
 
 public static class ArtifactStore
 {
-    public static string Folder(string projectId, string instanceFolder) =>
-        Path.Combine(ProjectData.Root(projectId, instanceFolder), "artifacts");
+    public static string Folder(string projectId, string instanceFolder, IFileStore? files = null) =>
+        Path.Combine(ProjectData.Root(projectId, instanceFolder, files), "artifacts");
 
     public static string AgentFolder(string projectId, string agentId, string instanceFolder, IFileStore files)
     {
@@ -69,10 +69,8 @@ public static class ArtifactStore
         }
         try
         {
-            using var r = new StreamReader(file);
-            var head = new char[16384];
-            var n = r.ReadBlock(head, 0, head.Length);
-            var m = Regex.Match(new string(head, 0, n), @"<title[^>]*>\s*(.*?)\s*</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            var head = System.Text.Encoding.UTF8.GetString(files.ReadRange(file, 0, 16384));
+            var m = Regex.Match(head, @"<title[^>]*>\s*(.*?)\s*</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             if (m.Success && m.Groups[1].Value.Length > 0) return WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value, @"\s+", " "));
         }
         catch (IOException) { }

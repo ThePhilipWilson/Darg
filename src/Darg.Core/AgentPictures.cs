@@ -91,7 +91,7 @@ public static class AgentPictures
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var store in stores.Distinct(StringComparer.OrdinalIgnoreCase))
-        foreach (var r in AgentStore.List(store))
+        foreach (var r in AgentStore.List(store, files: files))
         {
             var dest = Folder(AgentStore.AgentFolder(store, r.Id));
             var changed = false;
@@ -116,7 +116,7 @@ public static class AgentPictures
             for (var i = 0; i < r.Items.Count; i++)
                 if (r.Items[i] is { HasPictures: true } item) r.Items[i] = item.MapPictures(Repoint);
             if (!changed) continue;
-            try { AgentStore.Save(store, r); }
+            try { AgentStore.Save(store, r, files: files); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 foreach (var it in r.Items) foreach (var p in Paths(it)) if (Under(p, dest)) keep.Add(Path.Combine(old, Path.GetFileName(p)));

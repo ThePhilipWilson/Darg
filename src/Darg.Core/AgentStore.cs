@@ -387,10 +387,10 @@ public static class AgentStore
         }
     }
 
-    static PathTokens Tokens(string folder, IAgentStoreProbe? probe)
+    static PathTokens Tokens(string folder, IAgentStoreProbe? probe, IFileStore files)
     {
         probe?.Tokens(folder);
-        return PathTokens.ForStore(folder, PlaceOf(folder)?.Home);
+        return PathTokens.ForStore(folder, PlaceOf(folder)?.Home, files);
     }
 
     static void WriteTrying(IFileStore files, string path, AgentRecord r, PathTokens tokens, IAgentStoreProbe? probe)
@@ -429,7 +429,7 @@ public static class AgentStore
             probe?.BeforeWrite(path);
             bool dropped;
             lock (Gate) dropped = Deleted.Contains(path);
-            if (!dropped) WriteTrying(files, path, r, tokens ?? Tokens(folder, probe), probe);
+            if (!dropped) WriteTrying(files, path, r, tokens ?? Tokens(folder, probe, files), probe);
             while (true)
             {
                 bool deleted;

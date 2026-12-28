@@ -6,6 +6,9 @@ namespace Darg.Desktop.Tests;
 
 public class SessionCarryTests
 {
+    static IFileStore Disk => Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+    static string Folder(string path) { Disk.CreateDirectory(path); return path; }
+
     [AvaloniaFact]
     public async Task After_a_turn_the_agents_conversation_is_kept_in_its_session_folder()
     {
@@ -20,12 +23,12 @@ public class SessionCarryTests
         var sid = Assert.IsType<string>(agent.SessionId);
         var claudes = SessionCarry.ConversationFile(SessionCarry.Projects(app.Env), agent.Cwd, sid);
         Assert.StartsWith(Path.GetFullPath(Sandbox.RunFolder), Path.GetFullPath(claudes), StringComparison.OrdinalIgnoreCase);
-        Assert.True(File.Exists(claudes), "fake claude wrote its conversation under the sandbox's Claude folder");
+        Assert.True(Disk.Exists(claudes), "fake claude wrote its conversation under the sandbox's Claude folder");
         var kept = Path.Combine(AgentStore.AgentFolder(AgentStore.Folder("proj", app.Home, app.UserHomeFolder), agent.Id), "session", sid + ".jsonl");
-        Assert.True(File.Exists(kept), "the conversation in the agent's .darg folder");
+        Assert.True(Disk.Exists(kept), "the conversation in the agent's .darg folder");
         Assert.StartsWith(Path.Combine(app.Repo, ".darg", "agents"), kept);
-        Assert.Equal(File.ReadAllText(claudes), File.ReadAllText(kept));
-        Assert.Contains("look at the code", File.ReadAllText(kept));
+        Assert.Equal(Disk.ReadAllText(claudes), Disk.ReadAllText(kept));
+        Assert.Contains("look at the code", Disk.ReadAllText(kept));
         Assert.Equal("", app.Crashes());
     }
 
@@ -42,11 +45,11 @@ public class SessionCarryTests
             Items = [new ItemRecord { Kind = "user", Text = "look at the docs" }, new ItemRecord { Kind = "text", Text = "Looked." }],
         });
         var saved = Path.Combine(AgentStore.AgentFolder(store, "carried"), "session", sid + ".jsonl");
-        Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
-        File.WriteAllText(saved, "{\"type\":\"user\",\"message\":{\"content\":\"look at the docs\"},\"cwd\":\"D:\\\\elsewhere\"}\n");
+        Disk.CreateDirectory(Path.GetDirectoryName(saved)!);
+        Disk.WriteAllText(saved, "{\"type\":\"user\",\"message\":{\"content\":\"look at the docs\"},\"cwd\":\"D:\\\\elsewhere\"}\n");
         var length = new FileInfo(saved).Length;
         var local = SessionCarry.ConversationFile(SessionCarry.Projects(app.Env), app.Repo, sid);
-        Assert.False(File.Exists(local));
+        Assert.False(Disk.Exists(local));
 
         await app.Start();
         var agent = app.Agents.Agents.Single(a => a.Id == "carried");
@@ -62,8 +65,8 @@ public class SessionCarryTests
         await app.Until(() => agent.State == AgentState.Idle, "its turn to end");
         AgentStore.Flush();
 
-        Assert.Contains("carry on from there", File.ReadAllText(saved));
-        Assert.Equal(File.ReadAllText(local), File.ReadAllText(saved));
+        Assert.Contains("carry on from there", Disk.ReadAllText(saved));
+        Assert.Equal(Disk.ReadAllText(local), Disk.ReadAllText(saved));
         Assert.Equal("", app.Crashes());
     }
 }

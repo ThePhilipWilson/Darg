@@ -22,8 +22,8 @@ public static partial class FlowStore
 {
     public static string Folder(string instanceFolder) => SyncedFolder.File("flows", instanceFolder);
 
-    public static string ProjectFolder(string projectId, string instanceFolder) =>
-        Path.Combine(ProjectData.Root(projectId, instanceFolder), "flows");
+    public static string ProjectFolder(string projectId, string instanceFolder, IFileStore? files = null) =>
+        Path.Combine(ProjectData.Root(projectId, instanceFolder, files), "flows");
 
     public static List<Flow> ForProject(string projectId, IFileStore files, string instanceFolder) =>
         ForProject(projectId, files, Folder(instanceFolder), ProjectFolder(projectId, instanceFolder));

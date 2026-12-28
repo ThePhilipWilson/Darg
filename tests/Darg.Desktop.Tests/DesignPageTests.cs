@@ -9,6 +9,9 @@ namespace Darg.Desktop.Tests;
 
 public class DesignPageTests
 {
+    static IFileStore Disk => Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+    static string Folder(string path) { Disk.CreateDirectory(path); return path; }
+
     static string ProjectPlan() => """
         ---
         kind: project
@@ -75,10 +78,10 @@ public class DesignPageTests
         {
             using var app = DargApp.Make();
             var made = app.Card("Remote access", "In Progress");
-            var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
-            File.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
+            var design = Folder(Path.Combine(app.Docs, "design"));
+            Disk.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
             var phoneFile = Path.Combine(design, "phone.md");
-            File.WriteAllText(phoneFile, FeaturePlan(made.Id).ReplaceLineEndings("\r\n"));
+            Disk.WriteAllText(phoneFile, FeaturePlan(made.Id).ReplaceLineEndings("\r\n"));
             await app.Start();
             await app.Api("work-on", new { project = "proj", card = made.Id });
             await app.Until(() => app.Agents.ForCard(made.Id) is not null, "an agent on the made card");
@@ -128,18 +131,18 @@ public class DesignPageTests
             Assert.InRange(scroll.Viewport.Width - parts.Bounds.Width, 0, 40);
 
             q.Options[0].PickCommand.Execute(null);
-            Assert.Contains($"**Answer:** Tailscale ({Environment.UserName}, {DateTime.Now:yyyy-MM-dd})", File.ReadAllText(phoneFile));
+            Assert.Contains($"**Answer:** Tailscale ({Environment.UserName}, {DateTime.Now:yyyy-MM-dd})", Disk.ReadAllText(phoneFile));
             await app.Until(() => d.Page is { } p && p != page && p.Questions[0].Answered, "the page read again with the answer");
             Assert.False(d.Page!.Questions[0].Asking);
             Assert.Contains("Saved to phone.md.", d.Status);
 
-            var before = File.ReadAllText(phoneFile);
+            var before = Disk.ReadAllText(phoneFile);
             var goals = d.Page.Goals;
             goals.EditCommand.Execute(null);
             Assert.Equal("- Answer agents from the sofa.", goals.Draft);
             goals.Draft = "- Answer agents from anywhere.\n- Never miss a decision.";
             goals.SaveCommand.Execute(null);
-            Assert.Equal(before.Replace("- Answer agents from the sofa.", "- Answer agents from anywhere.\r\n- Never miss a decision."), File.ReadAllText(phoneFile));
+            Assert.Equal(before.Replace("- Answer agents from the sofa.", "- Answer agents from anywhere.\r\n- Never miss a decision."), Disk.ReadAllText(phoneFile));
             await app.Until(() => d.Page!.Goals.Markdown.Contains("Never miss"), "the page read again with the new goals");
             await AvaloniaSettle();
             app.Shot("design-answered");
@@ -158,11 +161,11 @@ public class DesignPageTests
         using var app = DargApp.Make();
         var first = app.Card("Remote access", "To Do");
         var second = app.Card("Pairing", "QA Ready");
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
+        var design = Folder(Path.Combine(app.Docs, "design"));
         var file = Path.Combine(design, "phone.md");
         DargApp.Git(Path.GetDirectoryName(app.Docs)!, "init", "-q");
-        File.WriteAllText(file, FeaturePlan(first.Id));
-        File.WriteAllText(file, File.ReadAllText(file).Replace("### Pairing in the app", $"### {second.Id}: Pairing in the app"));
+        Disk.WriteAllText(file, FeaturePlan(first.Id));
+        Disk.WriteAllText(file, Disk.ReadAllText(file).Replace("### Pairing in the app", $"### {second.Id}: Pairing in the app"));
         await app.Start();
 
         await app.Api("work-on", new { project = "proj", card = first.Id });
@@ -173,10 +176,10 @@ public class DesignPageTests
         Assert.Contains("decided by agent, " + first.Id, prompt);
 
         var agentsAnswer = $"**Answer:** Tailscale (decided by agent, {second.Id}, 2026-11-20)";
-        File.WriteAllText(file, File.ReadAllText(file).TrimEnd() + "\n\n## Questions\n\n### Which relay?\n- **Tailscale** (recommended): none\n- **Own server**: more work\n\n" + agentsAnswer + "\n");
+        Disk.WriteAllText(file, Disk.ReadAllText(file).TrimEnd() + "\n\n## Questions\n\n### Which relay?\n- **Tailscale** (recommended): none\n- **Own server**: more work\n\n" + agentsAnswer + "\n");
         var reports = ReportStore.FolderFor("proj", instanceFolder: app.Home);
-        Directory.CreateDirectory(reports);
-        File.WriteAllText(Path.Combine(reports, $"20261120-1200-{second.Id}.md"),
+        Disk.CreateDirectory(reports);
+        Disk.WriteAllText(Path.Combine(reports, $"20261120-1200-{second.Id}.md"),
             $"---\ncard: {second.Id}\ntitle: Pairing in the app\nagent: a1\ncommits: abc1234\ndate: 2026-11-20 12:00\nread: false\n---\n## Asked\nx\n## Done\ny\n## Left\nNone\n");
 
         await app.Api("show", new { project = "proj", section = "Design" });
@@ -187,15 +190,15 @@ public class DesignPageTests
         Assert.Equal(second.Id, q.DecidedCard);
         Assert.Contains(second.Id, q.DecidedText);
         Assert.Contains(d.Page.Log, r => r.Text.StartsWith(second.Id));
-        var before = File.ReadAllText(file);
+        var before = Disk.ReadAllText(file);
         d.Page.Log[0].OpenCommand.Execute(null);
-        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal(before, Disk.ReadAllText(file));
 
         Assert.Equal("Change", (string)Views.DesignView.ChangeLabel.Convert(q.Changing, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture)!);
         q.ChangeCommand.Execute(null);
         Assert.Equal("Cancel", (string)Views.DesignView.ChangeLabel.Convert(q.Changing, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture)!);
         q.Options.First(o => o.Label.StartsWith("Own server")).PickCommand.Execute(null);
-        Assert.Contains("Own server", File.ReadAllText(file));
+        Assert.Contains("Own server", Disk.ReadAllText(file));
         await app.Until(() => app.Prompts().Any(p => p.Contains("Own server") && p.Contains("Which relay?")), "the card sent back with the new answer");
         Assert.Contains("sent back", d.Status);
         Assert.Equal("", app.Crashes());
@@ -206,9 +209,9 @@ public class DesignPageTests
     {
         using var app = DargApp.Make();
         var card = app.Card("Remote access", "In Progress");
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
+        var design = Folder(Path.Combine(app.Docs, "design"));
         var file = Path.Combine(design, "phone.md");
-        File.WriteAllText(file, FeaturePlan(card.Id));
+        Disk.WriteAllText(file, FeaturePlan(card.Id));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -219,7 +222,7 @@ public class DesignPageTests
         d.AfterRead = () => { if (Interlocked.Increment(ref reads) == 1) { read.Set(); release.Wait(TimeSpan.FromSeconds(20)); } };
         d.Reload();
         Assert.True(await Task.Run(() => read.Wait(TimeSpan.FromSeconds(20))), "the first reload reading");
-        File.WriteAllText(file, FeaturePlan(card.Id).Replace("A thin client over the API.", "A THICK client over the API."));
+        Disk.WriteAllText(file, FeaturePlan(card.Id).Replace("A thin client over the API.", "A THICK client over the API."));
         d.Reload();
         release.Set();
         await app.Until(() => d.Page is { } p && p.Design.Markdown.Contains("THICK"), "the page showing the second state");
@@ -231,9 +234,9 @@ public class DesignPageTests
     {
         using var app = DargApp.Make();
         var card = app.Card("Remote access", "QA Ready");
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
+        var design = Folder(Path.Combine(app.Docs, "design"));
         var file = Path.Combine(design, "phone.md");
-        File.WriteAllText(file, FeaturePlan(card.Id) + $"\n\n## Questions\n\n### Which relay?\n- **Tailscale**: none\n- **Own server**: more\n\n**Answer:** Tailscale (decided by agent, {card.Id}, 2026-11-20)\n");
+        Disk.WriteAllText(file, FeaturePlan(card.Id) + $"\n\n## Questions\n\n### Which relay?\n- **Tailscale**: none\n- **Own server**: more\n\n**Answer:** Tailscale (decided by agent, {card.Id}, 2026-11-20)\n");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -241,8 +244,8 @@ public class DesignPageTests
         var calls = app.ClaudeCalls().Count;
         d.Page!.Questions.Single(x => x.ByAgent).KeepCommand.Execute(null);
         await app.Until(() => d.Page is { } p && p.Questions.All(x => !x.ByAgent), "the question kept");
-        Assert.Contains($"**Answer:** Tailscale ({Environment.UserName}, {DateTime.Now:yyyy-MM-dd})", File.ReadAllText(file));
-        Assert.DoesNotContain("decided by agent", File.ReadAllText(file));
+        Assert.Contains($"**Answer:** Tailscale ({Environment.UserName}, {DateTime.Now:yyyy-MM-dd})", Disk.ReadAllText(file));
+        Assert.DoesNotContain("decided by agent", Disk.ReadAllText(file));
         Assert.Equal(calls, app.ClaudeCalls().Count);
     }
 
@@ -263,9 +266,9 @@ public class DesignPageTests
     public async Task Back_from_a_feature_plan_returns_to_the_plan_viewed_before_it()
     {
         using var app = DargApp.Make();
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
-        File.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
-        File.WriteAllText(Path.Combine(design, "phone.md"), FeaturePlan("WOR-9999"));
+        var design = Folder(Path.Combine(app.Docs, "design"));
+        Disk.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
+        Disk.WriteAllText(Path.Combine(design, "phone.md"), FeaturePlan("WOR-9999"));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -316,9 +319,9 @@ public class DesignPageTests
     public async Task Plan_cards_makes_the_story_board_with_blockers_and_the_plan_holds_the_ids()
     {
         using var app = DargApp.Make();
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
+        var design = Folder(Path.Combine(app.Docs, "design"));
         var file = Path.Combine(design, "android.md");
-        File.WriteAllText(file, AndroidPlan());
+        Disk.WriteAllText(file, AndroidPlan());
         await app.Start();
 
         var made = System.Text.Json.Nodes.JsonNode.Parse(await app.Api("plan-cards", new { project = "proj", plan = "android" }))!;
@@ -350,10 +353,10 @@ public class DesignPageTests
     public async Task The_make_button_makes_the_ticked_cards_after_a_second_press_on_open_questions_and_refuses_a_thin_card()
     {
         using var app = DargApp.Make();
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
+        var design = Folder(Path.Combine(app.Docs, "design"));
         var file = Path.Combine(design, "android.md");
         var question = "\n## Questions\n\n### Which port?\n- **A** (recommended): one\n- **B**: two\n";
-        File.WriteAllText(file, AndroidPlan(question, notifyDone: "").ReplaceLineEndings("\n"));
+        Disk.WriteAllText(file, AndroidPlan(question, notifyDone: "").ReplaceLineEndings("\n"));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -369,12 +372,12 @@ public class DesignPageTests
         Assert.Contains("when it's done", thin.CantMakeText);
         Assert.Equal("Make the 2 that can be made", page.MakeText);
         Assert.Contains("1 of the 3 ticked can't be made", page.CantText);
-        Assert.False(Directory.Exists(Path.Combine(app.Boards, "Android app")));
+        Assert.False(Disk.DirectoryExists(Path.Combine(app.Boards, "Android app")));
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Api("plan-cards", new { project = "proj", plan = "android", confirm = "true" }));
         Assert.Contains("\"Notifications\"", refused.Message);
         Assert.Contains("ready: true", refused.Message);
-        Assert.False(Directory.Exists(Path.Combine(app.Boards, "Android app")));
+        Assert.False(Disk.DirectoryExists(Path.Combine(app.Boards, "Android app")));
 
         thin.Ticked = false;
         Assert.False(thin.HasCantMake);
@@ -383,7 +386,7 @@ public class DesignPageTests
         Assert.Equal("Make 2 cards", page.MakeText);
         page.MakeCardsCommand.Execute(null);
         Assert.Contains("still open", d.Status);
-        Assert.False(Directory.Exists(Path.Combine(app.Boards, "Android app")));
+        Assert.False(Disk.DirectoryExists(Path.Combine(app.Boards, "Android app")));
         page.MakeCardsCommand.Execute(null);
         var cards = BoardStore.ReadCards(DiskFileStore.Instance, Path.Combine(app.Boards, "Android app")).ToDictionary(c => c.Title);
         Assert.Equal(["Pairing in the app", "Remote access"], cards.Keys.Order());
@@ -403,10 +406,10 @@ public class DesignPageTests
             "- **Yes** (recommended) → done: it's free here.\n- **Pick another** → back: say which.\n\n**Context:** nothing else uses it.\n");
         var check = app.Card("Pairing", "QA Ready");
         var quietCard = app.Card("Quiet work", "To Do");
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
-        File.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
+        var design = Folder(Path.Combine(app.Docs, "design"));
+        Disk.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
         var phoneFile = Path.Combine(design, "phone.md");
-        File.WriteAllText(phoneFile, $"""
+        Disk.WriteAllText(phoneFile, $"""
             ---
             kind: feature
             status: agreed
@@ -435,7 +438,7 @@ public class DesignPageTests
             ### {check.Id}: Pairing
             Scan the code.
             """);
-        File.WriteAllText(Path.Combine(design, "quiet.md"), $"---\nkind: feature\nstatus: agreed\nboard: Main\n---\n# Quiet\n\n## Cards\n\n### {quietCard.Id}: Quiet work\nNothing waits.\n");
+        Disk.WriteAllText(Path.Combine(design, "quiet.md"), $"---\nkind: feature\nstatus: agreed\nboard: Main\n---\n# Quiet\n\n## Cards\n\n### {quietCard.Id}: Quiet work\nNothing waits.\n");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Design" });
         var d = app.Project.Design!;
@@ -513,8 +516,8 @@ public class DesignPageTests
     {
         using var app = DargApp.Make();
         var made = app.Card("Seamless machine switching first card", "To Do");
-        var design = Directory.CreateDirectory(Path.Combine(app.Docs, "design")).FullName;
-        File.WriteAllText(Path.Combine(design, "proj.md"), """
+        var design = Folder(Path.Combine(app.Docs, "design"));
+        Disk.WriteAllText(Path.Combine(design, "proj.md"), """
             ---
             kind: project
             status: draft
@@ -524,7 +527,7 @@ public class DesignPageTests
             ## Features
             - [Agents and Fettle chats travel with the work from machine to machine](phone.md): the chats go too.
             """);
-        File.WriteAllText(Path.Combine(design, "phone.md"), $"""
+        Disk.WriteAllText(Path.Combine(design, "phone.md"), $"""
             ---
             kind: feature
             status: draft

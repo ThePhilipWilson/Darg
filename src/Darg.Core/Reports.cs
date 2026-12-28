@@ -135,8 +135,8 @@ public enum ReportKind { Finished, Investigation, Qa }
 
 public static partial class ReportStore
 {
-    public static string FolderFor(string projectId, string instanceFolder) =>
-        Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder), "reports");
+    public static string FolderFor(string projectId, string instanceFolder, IFileStore? files = null) =>
+        Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder, files), "reports");
 
     public static List<AgentReport> List(string folder, IFileStore files)
     {

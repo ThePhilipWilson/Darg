@@ -14,8 +14,8 @@ public static partial class MistakeLog
     public const string FileName = "mistake_log.md";
     public const int GateAt = 3;
 
-    public static string PathFor(string projectId, string instanceFolder) =>
-        Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder), "mistakes", FileName);
+    public static string PathFor(string projectId, string instanceFolder, IFileStore? files = null) =>
+        Path.Combine(ProjectData.Root(projectId.Length > 0 ? projectId : "default", instanceFolder, files), "mistakes", FileName);
 
     public static readonly string[] Categories =
     [
