@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of DargBranch against real git worktrees, branches and renames on disk, which are the thing under test
 using System.Diagnostics;
 using System.Text;
 using Darg.Core;

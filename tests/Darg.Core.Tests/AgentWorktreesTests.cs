@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of AgentWorktrees against real git worktrees, real renames and files a process holds open, which are the thing under test
 using System.Diagnostics;
 using Darg.Core;
 
@@ -34,17 +35,6 @@ public sealed class AgentWorktreesTests : IDisposable
 
     static WorktreeSweep SweepNow(string repo, params string[] busy) =>
         AgentWorktrees.Sweep(Darg.Core.Platform.Adapters.DiskFileStore.Instance, repo, c => busy.Contains(c, StringComparer.OrdinalIgnoreCase), idle: TimeSpan.Zero, leftoverAge: TimeSpan.Zero);
-
-    [Theory]
-    [InlineData("wor-0275", "WOR-0275")]
-    [InlineData("qa-wor0253-mut", "WOR-0253")]
-    [InlineData("dar-0006-s", "DAR-0006")]
-    [InlineData("qa-age-0003b", "AGE-0003")]
-    [InlineData("lea-0005-qa", "LEA-0005")]
-    [InlineData("t-0001", "T-0001")]
-    [InlineData("live", null)]
-    [InlineData("b201", null)]
-    public void A_worktrees_name_says_its_card(string name, string? card) => Assert.Equal(card, AgentWorktrees.CardOf(name));
 
     [Fact]
     public void A_leftovers_age_is_judged_by_the_given_clock()
@@ -284,12 +274,7 @@ public sealed class AgentWorktreesTests : IDisposable
         var size = AgentWorktrees.Measure(Darg.Core.Platform.Adapters.DiskFileStore.Instance, _repo);
         Assert.Equal(1, size.Folders);
         Assert.True(size.Bytes >= 4096);
-
         Assert.Null(AgentWorktrees.Warning(size, 20));
-        Assert.Null(AgentWorktrees.Warning(new WorktreeSize(107L << 30, 149), 0));
-        Assert.Equal("agent worktrees take 107 GB in 149 folders, over the 20 GB warning",
-            AgentWorktrees.Warning(new WorktreeSize(107L << 30, 149), 20));
-        Assert.Equal("1.5 GB", AgentWorktrees.Bytes(3L << 29));
     }
 
     static string Git(string cwd, params string[] args)

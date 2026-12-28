@@ -1,3 +1,4 @@
+#pragma warning disable RS0030, SEAM001 // contract test of ArtifactServer on a real socket and DiskFileStore on a real folder, which are the thing under test
 using Darg.Core.Platform.Adapters;
 using System.Net;
 using System.Text;
