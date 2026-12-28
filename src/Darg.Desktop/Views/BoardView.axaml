@@ -509,7 +509,7 @@
                                     <StackPanel Spacing="1" Classes="agentstate" IsVisible="{Binding HasAgent}"
                                                 Classes.working="{Binding Agent.Working, FallbackValue=False}" Classes.needs="{Binding Agent.NeedsYou, FallbackValue=False}"
                                                 Classes.done="{Binding Agent.IsDone, FallbackValue=False}" Classes.failed="{Binding Agent.IsFailed, FallbackValue=False}">
-                                      <StackPanel Orientation="Horizontal" Spacing="6">
+                                      <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agent.StartText, FallbackValue=''}">
                                         <Ellipse Width="7" Height="7" Classes="dot" VerticalAlignment="Center"/>
                                         <TextBlock Classes="state" FontSize="11" Text="{Binding Agent.StateLine, StringFormat='agent {0}', FallbackValue=''}"/>
                                       </StackPanel>

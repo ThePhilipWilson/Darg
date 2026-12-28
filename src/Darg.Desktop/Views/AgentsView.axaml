@@ -140,7 +140,7 @@
                   <!-- WOR-0504: one trimmed line each, so a long name, state or activity (a prompt with line breaks, a pasted
                        command) never runs on under the × or onto the line below -->
                   <TextBlock Classes="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                  <DockPanel>
+                  <DockPanel ToolTip.Tip="{Binding StartText}">
                     <Ellipse DockPanel.Dock="Left" Classes="dot" Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <TextBlock Classes="state small" Text="{Binding StateLine}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
                   </DockPanel>

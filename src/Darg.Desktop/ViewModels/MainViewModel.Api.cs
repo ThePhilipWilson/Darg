@@ -44,7 +44,7 @@ public partial class MainViewModel
         api.Add("cards", CardsUsage, a => OffUi(a, Cards));
         api.Add("card", CardUsage, a => OffUi(a, OneCard));
         Add("agent", "one agent: {id, last?, since?}. Its details and transcript: the last n entries (default 20), or with since every entry from that index on " +
-                     $"(at most {AgentPage}; next says where to carry on, total how many there are), each with its index i, so a reader can poll for what's new.", OneAgent);
+                     $"(at most {AgentPage}; next says where to carry on, total how many there are), each with its index i, so a reader can poll for what's new. start holds how its start went: each stage reached (accepted, waiting on the cap, released, worktree or checkout, launched, first output) with its time and ms since accepted, waitReason (null when it never waited), waitedMs and a text line.", OneAgent);
         Add("start-agent", "start an agent in a project with a prompt: {project, prompt, cwd?, name?}. Returns its id. It costs a session: only when Philip asks.", StartAgent);
         AddAsync("work-on", "start an agent on a board card, as the card's Work on button does (moves it to In Progress): {project, card}, or on several at once as ▶ Work on N does: {project, cards} (a list, or ids separated by spaces). A card blocked by one not yet in QA or done is refused (left out of several) unless force: true. Only when Philip asks.", WorkOn);
         AddAsync("work-all", "start an agent on every card in the shown board's In Progress, a To Do and the backlog with none on it, moving them to In Progress, as In Progress's ▶ Work All does (no asking first): {project}. Cards blocked by one not yet in QA or done are left out and named unless force: true. Only when Philip asks.", a => BulkApi(a, BulkStart.Kind.Work));
@@ -400,7 +400,7 @@ public partial class MainViewModel
         {
             ["project"] = p.Config.Id, ["id"] = agent.Id, ["name"] = agent.Name, ["state"] = agent.StateText, ["status"] = agent.State.ToString().ToLowerInvariant(),
             ["activity"] = agent.Activity, ["open"] = agent.Open, ["card"] = agent.CardId, ["cwd"] = agent.Cwd, ["flow"] = agent.Flow?.Status,
-            ["runningOn"] = RunningOnJson(agent),
+            ["runningOn"] = RunningOnJson(agent), ["start"] = agent.Stages.ToJson(),
             ["model"] = agent.ModelChoice.Value, ["effort"] = agent.EffortChoice.Value, ["profile"] = ProfileJson(agent),
             ["total"] = total, ["next"] = from + count, ["items"] = items,
         });

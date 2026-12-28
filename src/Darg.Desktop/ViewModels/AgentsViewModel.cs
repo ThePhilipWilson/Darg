@@ -686,10 +686,12 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         for (var i = 0; i < _pending.Count; i++)
         {
             _pending[i].PendingPlace = i + 1;
-            _pending[i].Activity = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free)
+            var why = _diskHold && _disk is { } d ? DiskSpace.Why(d.Drive, d.Free)
                 : _memHold && _mem is { } m ? MemoryCharge.Why(m)
                 : i >= free || AgentCap.Of(AgentCap.InstanceMax) is null ? AgentCap.Why(project.MaxAgents, running)
                 : AgentCap.WhyInstance(everywhere);
+            _pending[i].Activity = why;
+            _pending[i].Stages.Wait(why, i + 1);
         }
     }
 
@@ -1436,13 +1438,15 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         bool pending = false, Task<IReadOnlyList<string>?>? prepared = null, Func<IEnumerable<string>>? argsLater = null, IAgentLauncher? launcher = null)
     {
         Services = services; _created = Services.Clock.GetLocalNow().DateTime;
+        Stages = new StartStages(Services.Clock);
         FileStore = fileStore;
         Launcher = launcher;
         if (id is not null) Id = id;
         _args = args?.ToList() ?? [];
         using (StallWatch.Shared.Section("Agent.Prepare"))
             _prepared = PrepareLaunch(services, cwd, prepared, mcp, argsLater, [.. _args], spare is not null, noHooks: false);
-        if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; }
+        _ = _prepared.ContinueWith(_ => Stages.Mark(StartStages.Prepared), TaskScheduler.Default);
+        if (pending) { _slot = new(TaskCreationOptions.RunContinuationsAsynchronously); PendingMessage = prompt; State = AgentState.Pending; Stages.Wait("Waiting to start."); }
         McpArgs = mcp;
         _takeSpare = spare;
         _firstClock = new AgentTimings(Id, logFile: services.AgentsLog, files: services.Files);
@@ -1466,10 +1470,14 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     TaskCompletionSource? _slot;
     public string? PendingMessage { get; private set; }
 
+    public StartStages Stages { get; }
+    public string StartText => Stages.Text();
+
     public void Go()
     {
         if (_slot is not { } slot) return;
         _slot = null;
+        Stages.Release();
         PendingPlace = 0;
         if (State == AgentState.Pending) { State = AgentState.Starting; Activity = "Starting…"; SetPhase("starting Claude"); }
         slot.TrySetResult();
@@ -1744,6 +1752,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     public AgentViewModel(DesktopSeams services, AgentRecord r, string storeFolder, IFileStore fileStore)
     {
         Services = services;
+        Stages = new StartStages(Services.Clock);
         FileStore = fileStore;
         Id = r.Id; Name = r.Name; Cwd = r.Cwd; CardId = r.CardId; Purpose = r.Purpose; SessionId = r.SessionId; Project = r.Project; Plan = r.Plan;
         _args = r.Args; _created = r.Created; StoreFolder = storeFolder; SavedUpdated = r.Updated;
@@ -1869,6 +1878,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
             if (take is not null && take(SpareSession.KeyFor(Services.Files, Cwd, args, ArtifactHost.Server?.ApiUrl, launch.Texts)) is { } spare) { session = spare; session.Retime(clock); }
             else using (StallWatch.Shared.Section("AgentSession.Start")) session = AgentSession.Start(Cwd, extraArgs: args, apiUrl: ArtifactHost.Server?.ApiUrl, timings: clock, launcher: Launcher);
             _session = session;
+            Stages.Mark(StartStages.Launched, resume ? "resume" : null);
             if (resume && SessionId is { } resumed) session.CarryTokens(_resumeTokens ?? SessionCarry.CarriedTokens(Services.Files, SessionCarry.Projects(Services.Environment), Cwd, resumed));
             _resumeTokens = null;
             (_runModel, _runEffort) = (runModel, runEffort);
@@ -2107,6 +2117,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
     {
         using var timing = StallWatch.Shared.Section("Agent event " + e.GetType().Name);
         if (e is TurnFinished { NoTurn: false } used) NoteTokens(used);
+        Stages.Mark(StartStages.FirstOutput, e.GetType().Name);
         if (_phase.Length > 0) { var wasQuiet = IsQuiet; _lastOutput = Now; if (wasQuiet) RefreshPhase(); }
         switch (e)
         {
