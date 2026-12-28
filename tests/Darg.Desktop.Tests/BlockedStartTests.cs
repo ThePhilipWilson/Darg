@@ -15,17 +15,8 @@ public class BlockedStartTests
             t.IsEffectivelyVisible && t.Bounds.Width > 0 && (t.Text ?? "").Contains(text, StringComparison.Ordinal)
             && !t.TextLayout.TextLines.Any(l => l.HasCollapsed));
 
-    static void BlockedBy(DargApp app, Card card, params string[] ids)
-    {
-        var file = Path.Combine(app.BoardFolder, "items", card.File);
-        DargApp.WhileHeld(() =>
-        {
-            var text = File.ReadAllText(file).Replace("\r\n", "\n");
-            var at = text.IndexOf("- **Labels:**", StringComparison.Ordinal);
-            var end = text.IndexOf('\n', at);
-            File.WriteAllText(file, text.Insert(end, $"\n- **Blocked by:** {string.Join(", ", ids)}"));
-        });
-    }
+    static void BlockedBy(DargApp app, Card card, params string[] ids) =>
+        DargApp.WhileHeld(() => BoardStore.SetBlockedBy(Darg.Core.Platform.Adapters.DiskFileStore.Instance, app.BoardFolder, card.Id, ids));
 
     [AvaloniaFact]
     public async Task Blocked_by_helper_waits_while_the_card_file_is_held()
