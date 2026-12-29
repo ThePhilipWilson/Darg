@@ -773,10 +773,6 @@ dotnet_diagnostic.RS0030.severity = none
 # count RS0030: 19
 dotnet_diagnostic.RS0030.severity = none
 
-[Darg.Desktop.Tests/DesignPageTests.cs]
-# count RS0030: 6
-dotnet_diagnostic.RS0030.severity = none
-
 [Darg.Desktop.Tests/DictationTests.cs]
 # count RS0030: 5
 dotnet_diagnostic.RS0030.severity = none
@@ -1131,10 +1127,6 @@ dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop.Tests/SendBackReasonTests.cs]
 # count RS0030: 6
-dotnet_diagnostic.RS0030.severity = none
-
-[Darg.Desktop.Tests/SessionCarryTests.cs]
-# count RS0030: 2
 dotnet_diagnostic.RS0030.severity = none
 
 [Darg.Desktop.Tests/SettingsRepoTests.cs]

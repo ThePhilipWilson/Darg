@@ -38,7 +38,7 @@ public class SessionCarryTests
         using var app = DargApp.Make();
         var sid = "carried-" + Guid.NewGuid().ToString("N");
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
-        var then = DateTime.Now.AddHours(-1);
+        var then = app.Clock.GetLocalNow().DateTime.AddHours(-1);
         AgentStore.Save(store, new AgentRecord
         {
             Id = "carried", Name = "Carried over from the PC", Cwd = app.Repo, Purpose = AgentPurposes.Chat, SessionId = sid, Created = then, Updated = then,
@@ -47,7 +47,7 @@ public class SessionCarryTests
         var saved = Path.Combine(AgentStore.AgentFolder(store, "carried"), "session", sid + ".jsonl");
         Disk.CreateDirectory(Path.GetDirectoryName(saved)!);
         Disk.WriteAllText(saved, "{\"type\":\"user\",\"message\":{\"content\":\"look at the docs\"},\"cwd\":\"D:\\\\elsewhere\"}\n");
-        var length = new FileInfo(saved).Length;
+        var length = Disk.Stamp(saved).Length;
         var local = SessionCarry.ConversationFile(SessionCarry.Projects(app.Env), app.Repo, sid);
         Assert.False(Disk.Exists(local));
 

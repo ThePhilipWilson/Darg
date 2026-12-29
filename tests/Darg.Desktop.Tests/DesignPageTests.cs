@@ -73,10 +73,9 @@ public class DesignPageTests
     [AvaloniaFact]
     public async Task The_design_page_shows_a_plan_in_its_parts_takes_answers_and_links_its_cards()
     {
-        Environment.SetEnvironmentVariable("FAKE_SECONDS", "30");
-        try
         {
             using var app = DargApp.Make();
+            using var turns = app.HoldTurns();
             var made = app.Card("Remote access", "In Progress");
             var design = Folder(Path.Combine(app.Docs, "design"));
             Disk.WriteAllText(Path.Combine(design, "proj.md"), ProjectPlan());
@@ -131,7 +130,7 @@ public class DesignPageTests
             Assert.InRange(scroll.Viewport.Width - parts.Bounds.Width, 0, 40);
 
             q.Options[0].PickCommand.Execute(null);
-            Assert.Contains($"**Answer:** Tailscale ({Environment.UserName}, {DateTime.Now:yyyy-MM-dd})", Disk.ReadAllText(phoneFile));
+            Assert.Contains($"**Answer:** Tailscale ({app.Env.UserName}, {app.Clock.GetLocalNow():yyyy-MM-dd})", Disk.ReadAllText(phoneFile));
             await app.Until(() => d.Page is { } p && p != page && p.Questions[0].Answered, "the page read again with the answer");
             Assert.False(d.Page!.Questions[0].Asking);
             Assert.Contains("Saved to phone.md.", d.Status);
@@ -152,7 +151,6 @@ public class DesignPageTests
             Assert.Equal("Remote access", app.Board.Editor?.Title);
             Assert.Equal("", app.Crashes());
         }
-        finally { Environment.SetEnvironmentVariable("FAKE_SECONDS", "1"); }
     }
 
     [AvaloniaFact]
@@ -244,7 +242,7 @@ public class DesignPageTests
         var calls = app.ClaudeCalls().Count;
         d.Page!.Questions.Single(x => x.ByAgent).KeepCommand.Execute(null);
         await app.Until(() => d.Page is { } p && p.Questions.All(x => !x.ByAgent), "the question kept");
-        Assert.Contains($"**Answer:** Tailscale ({Environment.UserName}, {DateTime.Now:yyyy-MM-dd})", Disk.ReadAllText(file));
+        Assert.Contains($"**Answer:** Tailscale ({app.Env.UserName}, {app.Clock.GetLocalNow():yyyy-MM-dd})", Disk.ReadAllText(file));
         Assert.DoesNotContain("decided by agent", Disk.ReadAllText(file));
         Assert.Equal(calls, app.ClaudeCalls().Count);
     }
