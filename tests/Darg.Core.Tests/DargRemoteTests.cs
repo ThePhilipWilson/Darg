@@ -104,7 +104,7 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh));
         GitHubHas((_name, "PUBLIC"));
-        var t0 = DateTime.UtcNow;
+        var t0 = new ClockInstantSleep().GetUtcNow().UtcDateTime;
 
         var target = DargRemote.For(_repo, _account, now: t0, cli: _cli);
         Assert.Equal(DargRemote.Name, target.Remote);
@@ -280,7 +280,7 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "ERROR"));
-        var t0 = DateTime.UtcNow;
+        var t0 = new ClockInstantSleep().GetUtcNow().UtcDateTime;
         Assert.Null(DargRemote.For(_repo, _account, now: t0, cli: _cli).Remote);
 
         GitHubHas((_name, "PRIVATE"));
@@ -311,7 +311,7 @@ public sealed class DargRemoteTests : IDisposable
         using var gh = Gh();
         SetOrigin(Origin(ssh: true));
         GitHubHas((_name, "PRIVATE"));
-        var t0 = DateTime.UtcNow;
+        var t0 = new ClockInstantSleep().GetUtcNow().UtcDateTime;
         Assert.True(DargRemote.Push(_repo, _account, now: t0, cli: _cli).Done);
         var first = DargTip;
         Assert.Equal(first, Tip(_origin));

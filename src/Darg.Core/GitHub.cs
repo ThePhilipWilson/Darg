@@ -219,7 +219,7 @@ public static class GitHub
         var r = Run(cli, cwd, token, exe, args);
         for (var i = 0; i < NeverAnsweredTries && NeverAnswered(r) && clock.GetUtcNow() - started < NeverAnsweredFor; i++)
         {
-            Thread.Sleep(NeverAnsweredPause);
+            HeldFile.Pause(NeverAnsweredPause, clock);
             r = Run(cli, cwd, token, exe, args);
         }
         return r;
