@@ -28,7 +28,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public AgentsViewModel(ProjectConfig project, IShellOpen shell, IFileStore fileStore, IMachineReadings readings, DesktopSeams services, IFileWatch? files = null)
     {
         Services = services;
-        _storeCache = new(services.StoreProbe);
+        _storeCache = new(services.StoreProbe, services.Files);
         _fileStore = fileStore;
         _files = files ?? DiskFileWatch.Instance;
         this.project = project;
@@ -43,7 +43,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         SelectedRepo = RepoChoices.FirstOrDefault();
         Agents.CollectionChanged += (_, _) => { Resort(); CountRunning(); RefreshWasRunning(); };
         lock (Open) Open.Add(new(this));
-        foreach (var r in AgentStore.List(_store, cache: _storeCache)) Add(new AgentViewModel(Services, r, _store, _fileStore), select: false);
+        foreach (var r in AgentStore.List(_store, cache: _storeCache, files: Services.Files)) Add(new AgentViewModel(Services, r, _store, _fileStore), select: false);
         LoadWasRunning();
         _pending.AddRange(Agents.Where(a => a.IsPending).OrderBy(a => a.Created));
         if (_pending.Count > 0) Services.Ui.Post(() => { if (CardStillWorked is null) Fill(); }, UiPriority.Background);
@@ -66,7 +66,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     (DateTime, List<AgentRecord>) ReadStore()
     {
         var at = Services.Clock.GetLocalNow().DateTime;
-        return (at, AgentStore.List(_store, cache: _storeCache));
+        return (at, AgentStore.List(_store, cache: _storeCache, files: Services.Files));
     }
 
     readonly StoreCache _storeCache;
@@ -345,7 +345,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         a.End();
         _running.Stopped(a.Id);
         _forgottenAt[a.Id] = Services.Clock.GetLocalNow().DateTime;
-        AgentStore.Delete(_store, a.Id, Services.StoreProbe);
+        AgentStore.Delete(_store, a.Id, Services.StoreProbe, Services.Files);
         Agents.Remove(a);
         ClearQaWorktrees(a);
         Fill();
@@ -2032,11 +2032,11 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 var (from, to) = (AgentStore.AgentFolder(was, Id), AgentStore.AgentFolder(now, Id));
                 AgentPictures.Move(FileStore, from, to);
                 foreach (var tool in Items.OfType<ToolItem>()) tool.Rebase(from, to);
-                AgentStore.Delete(was, Id, Services.StoreProbe);
+                AgentStore.Delete(was, Id, Services.StoreProbe, Services.Files);
             }
             SavedUpdated = SaveAskedAt;
             _machine ??= _here;
-            AgentStore.SaveLater(StoreFolder, Record(Items.Select(ToRecord).OfType<ItemRecord>().ToList()), probe: Services.StoreProbe);
+            AgentStore.SaveLater(StoreFolder, Record(Items.Select(ToRecord).OfType<ItemRecord>().ToList()), probe: Services.StoreProbe, files: Services.Files);
         }
         catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"AgentsViewModel: {swallowed.Message}");  }
     }

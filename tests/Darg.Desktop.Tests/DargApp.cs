@@ -21,10 +21,31 @@ public sealed class DargApp : IDisposable
     public AppEnvironment Env { get; }
     public DesktopSeams Services
     {
-        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Darg.Core.Platform.Adapters.DiskFileStore.Instance, Audio, Env, Readings, Darg.Core.Git.Adapters.HubClis.Real) { Clock = Clock, Installed = Sandbox.Installed };
+        get => _services ??= new DesktopSeams(Shell, _real ?? Processes, Toasts, new Darg.Desktop.Adapters.AvaloniaUiThread(), Files, Audio, Env, Readings, Darg.Core.Git.Adapters.HubClis.Real) { Clock = Clock, Installed = Sandbox.Installed };
         set => _services = value;
     }
     DesktopSeams? _services;
+
+    public MemoryFileStore? AgentMemory { get; private set; }
+
+    public DargApp WithMemoryAgents()
+    {
+        AgentMemory = new MemoryFileStore();
+        _services = null;
+        return this;
+    }
+
+    IFileStore Files => AgentMemory is { } memory
+        ? new RoutedFileStore(Darg.Core.Platform.Adapters.DiskFileStore.Instance, memory, InAgentStore)
+        : Darg.Core.Platform.Adapters.DiskFileStore.Instance;
+
+    bool InAgentStore(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!full.StartsWith(Folder, StringComparison.OrdinalIgnoreCase)) return false;
+        var parts = Path.GetRelativePath(Folder, full).Split(Path.DirectorySeparatorChar);
+        return parts.Any(p => p is "agents" or "chats");
+    }
 
     public ShiftedClock Clock { get; } = new();
 

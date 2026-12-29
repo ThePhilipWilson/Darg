@@ -34,7 +34,7 @@ public class ResumeFallbackTests
     [InlineData("turn")]
     public Task A_saved_agent_whose_session_Claude_refuses_carries_on_in_a_fresh_session_from_its_transcript(string mode) => Refusing(mode, async () =>
     {
-        using var app = DargApp.Make($"{nameof(A_saved_agent_whose_session_Claude_refuses_carries_on_in_a_fresh_session_from_its_transcript)}-{mode}");
+        using var app = DargApp.Make($"{nameof(A_saved_agent_whose_session_Claude_refuses_carries_on_in_a_fresh_session_from_its_transcript)}-{mode}").WithMemoryAgents();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "refused"), files: app.Services.Files);
         await app.Start();
@@ -57,6 +57,7 @@ public class ResumeFallbackTests
         Assert.Contains("I sharpened the logo's edges in logo.svg.", transcript);
         Assert.Contains("- Read: logo.svg", transcript);
         Assert.DoesNotContain("now make it blue", transcript);
+        Assert.Contains(app.AgentMemory!.Paths, p => p.EndsWith("transcript.md", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(Path.GetDirectoryName(file)!, fresh);
 
         var opening = app.Prompts().Last();
@@ -79,7 +80,7 @@ public class ResumeFallbackTests
     [AvaloniaFact]
     public Task What_was_sent_while_the_refused_resume_was_starting_goes_to_the_fresh_session() => Refusing("result", async () =>
     {
-        using var app = DargApp.Make();
+        using var app = DargApp.Make().WithMemoryAgents();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "twice"), files: app.Services.Files);
         await app.Start();
@@ -101,7 +102,7 @@ public class ResumeFallbackTests
     [AvaloniaFact]
     public Task A_saved_agent_with_no_session_at_all_starts_fresh_from_its_transcript() => Refusing("result", async () =>
     {
-        using var app = DargApp.Make();
+        using var app = DargApp.Make().WithMemoryAgents();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "nosession", session: null), files: app.Services.Files);
         await app.Start();
@@ -119,7 +120,7 @@ public class ResumeFallbackTests
     [AvaloniaFact]
     public async Task A_saved_agent_whose_folder_isnt_on_this_machine_says_so_and_starts_nothing()
     {
-        using var app = DargApp.Make();
+        using var app = DargApp.Make().WithMemoryAgents();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var missing = Path.Combine(app.Repo, ".claude", "worktrees", "wor-9999");
         AgentStore.Save(store, Saved(app, "elsewhere", cwd: missing), files: app.Services.Files);
@@ -141,7 +142,7 @@ public class ResumeFallbackTests
     [AvaloniaFact]
     public async Task Forgetting_an_agent_that_fell_back_deletes_its_transcript_folder()
     {
-        using var app = DargApp.Make();
+        using var app = DargApp.Make().WithMemoryAgents();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         AgentStore.Save(store, Saved(app, "forgotten"), files: app.Services.Files);
         var file = ResumeFallback.TranscriptFile(store, "forgotten");
@@ -150,7 +151,7 @@ public class ResumeFallbackTests
         await app.Start();
 
         await app.Api("forget-agents", new { ids = "forgotten" });
-        AgentStore.Flush();
+        AgentStore.Flush(TimeSpan.FromSeconds(120));
 
         Assert.False(app.Services.Files.DirectoryExists(Path.GetDirectoryName(file)!));
         Assert.False(app.Services.Files.Exists(AgentStore.PathOf(store, "forgotten")));
