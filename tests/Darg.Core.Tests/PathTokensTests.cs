@@ -170,16 +170,17 @@ public class PathTokensTests : IDisposable
                 new() { Kind = "tool", ImagePath = @"c:\users\philip\AppData\Roaming\Darg\home\previews\p1.png", Images = [@"D:\\GitHub\\ThePhilipWilson\\Darg\\shot.png", "/opt/elsewhere.png"] },
             ],
         };
-        AgentStore.Save(_dir, record, Win);
+        var files = new HeldWriteStore();
+        AgentStore.Save(_dir, record, Win, files: files);
 
-        var raw = File.ReadAllText(AgentStore.PathOf(_dir, "a1"));
+        var raw = files.ReadAllText(AgentStore.PathOf(_dir, "a1"));
         Assert.DoesNotContain(@"C:\\Users", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ThePhilipWilson/Darg", raw);
         Assert.Contains("{darg}/reports", raw);
         Assert.Equal(@"D:\GitHub\ThePhilipWilson\Darg\.claude\worktrees\age-0001", record.Cwd);
         Assert.Equal(@"c:\users\philip\AppData\Roaming\Darg\home\previews\p1.png", record.Items[1].ImagePath);
 
-        var mac = Assert.Single(AgentStore.List(_dir, Mac));
+        var mac = Assert.Single(AgentStore.List(_dir, Mac, files: files));
         Assert.Equal("/Users/philip/Code/Darg/.claude/worktrees/age-0001", mac.Cwd);
         Assert.Equal("/Users/philip/Code/Darg/docs/design/agents.md", mac.Plan);
         Assert.Equal(["--add-dir", "/Users/philip/Code/Darg/.darg/reports", "--add-dir", "/Users/philip/Library/Application Support/Darg/home/artifacts/a1",
@@ -188,7 +189,7 @@ public class PathTokensTests : IDisposable
         Assert.Equal("/Users/philip/Library/Application Support/Darg/home/previews/p1.png", mac.Items[1].ImagePath);
         Assert.Equal(["/Users/philip/Code/Darg/shot.png", "/opt/elsewhere.png"], mac.Items[1].Images);
 
-        var win = Assert.Single(AgentStore.List(_dir, Win));
+        var win = Assert.Single(AgentStore.List(_dir, Win, files: files));
         Assert.Equal(record.Cwd, win.Cwd);
         Assert.Equal(@"D:\GitHub\ThePhilipWilson\Darg\docs\design\agents.md", win.Plan);
         Assert.Equal(@"C:\Users\Philip\AppData\Roaming\Darg\home\previews\p1.png", win.Items[1].ImagePath);
@@ -198,10 +199,11 @@ public class PathTokensTests : IDisposable
     [Fact]
     public void A_record_saved_in_the_background_is_tokenised_too()
     {
-        AgentStore.SaveLater(_dir, new AgentRecord { Id = "b", Cwd = WinRepo + @"\src" }, Win);
+        var files = new HeldWriteStore();
+        AgentStore.SaveLater(_dir, new AgentRecord { Id = "b", Cwd = WinRepo + @"\src" }, Win, files: files);
         AgentStore.Flush(TimeSpan.FromSeconds(120));
-        Assert.Contains("{repo:Darg}/src", File.ReadAllText(AgentStore.PathOf(_dir, "b")));
-        Assert.Equal(MacRepo + "/src", Assert.Single(AgentStore.List(_dir, Mac)).Cwd);
+        Assert.Contains("{repo:Darg}/src", files.ReadAllText(AgentStore.PathOf(_dir, "b")));
+        Assert.Equal(MacRepo + "/src", Assert.Single(AgentStore.List(_dir, Mac, files: files)).Cwd);
     }
 
     [Fact]

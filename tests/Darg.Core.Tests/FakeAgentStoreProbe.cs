@@ -4,6 +4,8 @@ namespace Darg.Core.Tests;
 
 public sealed class FakeAgentStoreProbe : IAgentStoreProbe
 {
+    public TimeProvider? Clock { get; set; }
+    TimeProvider IAgentStoreProbe.Clock => Clock ?? TimeProvider.System;
     public Action<string>? OnRead { get; set; }
     public Action<string>? BeforeWrite { get; set; }
     public Action<string>? BeforeDelete { get; set; }

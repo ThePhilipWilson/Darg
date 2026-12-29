@@ -123,11 +123,19 @@ public sealed class ProjectDataTests
         AgentStore.Save(bench, new AgentRecord { Id = "s1", Cwd = instance }, files: fs);
         AgentStore.Save(bench, new AgentRecord { Id = "s2", Cwd = instance }, files: fs);
         AgentStore.Flush();
-        var slow = UiIo.Wait * 4;
+        using var release = new ManualResetEventSlim();
+        using var entered = new ManualResetEventSlim();
         var probe = new FakeAgentStoreProbe();
-        probe.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) Thread.Sleep(slow); };
-        try { Migrate(instance, probe: probe); }
-        finally { probe.Off(); }
+        probe.BeforeDelete = p => { if (p.StartsWith(bench, StringComparison.OrdinalIgnoreCase)) { entered.Set(); release.Wait(TimeSpan.FromMinutes(2)); } };
+        var migrating = Task.Run(() => Migrate(instance, probe: probe));
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromMinutes(2)), "a chat folder's delete began");
+            release.Set();
+            Assert.True(migrating.Wait(TimeSpan.FromMinutes(2)), "Migrate stopped on the slow chat folder delete");
+        }
+        finally { release.Set(); probe.Off(); }
+        AgentStore.Flush();
 
         Assert.Equal(["s1", "s2"], List(Chats(null, instance)).Select(r => r.Id).Order());
         Assert.False(fs.DirectoryExists(bench));

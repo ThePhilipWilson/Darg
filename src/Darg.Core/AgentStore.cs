@@ -333,11 +333,13 @@ public static class AgentStore
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (pause is null) break;
-                Thread.Sleep(pause.Value);
+                Pause(probe, pause.Value);
             }
         }
         try { if (files.Exists(file)) files.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
+
+    static void Pause(IAgentStoreProbe? probe, TimeSpan span) => Task.Delay(span, probe?.Clock ?? TimeProvider.System).Wait();
 
     static readonly TimeSpan?[] DeleteRetries = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500), null];
 
@@ -401,7 +403,7 @@ public static class AgentStore
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (pause is null) return;
-                Thread.Sleep(pause.Value);
+                Pause(probe, pause.Value);
             }
             catch (Exception) { return; }
         }
@@ -525,6 +527,7 @@ public sealed class StoreCache(IAgentStoreProbe? probe = null, IFileStore? files
 
 public interface IAgentStoreProbe
 {
+    TimeProvider Clock => TimeProvider.System;
     void Read(string file) { }
     void BeforeWrite(string path) { }
     void BeforeDelete(string file) { }
