@@ -36,7 +36,7 @@ public class ResumeFallbackTests
     {
         using var app = DargApp.Make($"{nameof(A_saved_agent_whose_session_Claude_refuses_carries_on_in_a_fresh_session_from_its_transcript)}-{mode}");
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
-        AgentStore.Save(store, Saved(app, "refused"));
+        AgentStore.Save(store, Saved(app, "refused"), files: app.Services.Files);
         await app.Start();
         var agent = app.Agents.Find("refused")!;
         Assert.NotNull(agent);
@@ -51,8 +51,8 @@ public class ResumeFallbackTests
         Assert.DoesNotContain("--resume", fresh);
 
         var file = ResumeFallback.TranscriptFile(store, agent.Id);
-        Assert.True(File.Exists(file), $"{file} was written");
-        var transcript = File.ReadAllText(file);
+        Assert.True(app.Services.Files.Exists(file), $"{file} was written");
+        var transcript = app.Services.Files.ReadAllText(file);
         Assert.Contains("make the logo crisp", transcript);
         Assert.Contains("I sharpened the logo's edges in logo.svg.", transcript);
         Assert.Contains("- Read: logo.svg", transcript);
@@ -69,7 +69,7 @@ public class ResumeFallbackTests
         Assert.False(agent.EndedInError);
         Assert.DoesNotContain(agent.Items.OfType<NoteItem>(), n => n.Bad);
 
-        await app.Until(() => { AgentStore.Flush(); return AgentStore.List(store).Single(r => r.Id == agent.Id).SessionId == agent.SessionId; },
+        await app.Until(() => { AgentStore.Flush(); return AgentStore.List(store, files: app.Services.Files).Single(r => r.Id == agent.Id).SessionId == agent.SessionId; },
             "the new session id to be saved");
         await app.Api("show", new { project = "proj", section = "Agents", agent = agent.Id });
         app.Shot("fresh");
@@ -81,7 +81,7 @@ public class ResumeFallbackTests
     {
         using var app = DargApp.Make();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
-        AgentStore.Save(store, Saved(app, "twice"));
+        AgentStore.Save(store, Saved(app, "twice"), files: app.Services.Files);
         await app.Start();
         var agent = app.Agents.Find("twice")!;
 
@@ -94,7 +94,7 @@ public class ResumeFallbackTests
         var opening = app.Prompts().Last();
         Assert.Contains("now make it blue", opening);
         Assert.EndsWith("and twice as big", opening);
-        Assert.DoesNotContain("and twice as big", File.ReadAllText(ResumeFallback.TranscriptFile(store, agent.Id)));
+        Assert.DoesNotContain("and twice as big", app.Services.Files.ReadAllText(ResumeFallback.TranscriptFile(store, agent.Id)));
         Assert.Equal("", app.Crashes());
     });
 
@@ -103,7 +103,7 @@ public class ResumeFallbackTests
     {
         using var app = DargApp.Make();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
-        AgentStore.Save(store, Saved(app, "nosession", session: null));
+        AgentStore.Save(store, Saved(app, "nosession", session: null), files: app.Services.Files);
         await app.Start();
         var agent = app.Agents.Find("nosession")!;
 
@@ -112,7 +112,7 @@ public class ResumeFallbackTests
 
         Assert.DoesNotContain(app.ClaudeCalls(), c => (string?)c["kind"] == "refused");
         Assert.Contains(agent.Items.OfType<NoteItem>(), n => n.Text.StartsWith("Couldn't resume: " + ResumeFallback.NoSession, StringComparison.Ordinal));
-        Assert.True(File.Exists(ResumeFallback.TranscriptFile(store, agent.Id)));
+        Assert.True(app.Services.Files.Exists(ResumeFallback.TranscriptFile(store, agent.Id)));
         Assert.Equal("", app.Crashes());
     });
 
@@ -122,7 +122,7 @@ public class ResumeFallbackTests
         using var app = DargApp.Make();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
         var missing = Path.Combine(app.Repo, ".claude", "worktrees", "wor-9999");
-        AgentStore.Save(store, Saved(app, "elsewhere", cwd: missing));
+        AgentStore.Save(store, Saved(app, "elsewhere", cwd: missing), files: app.Services.Files);
         await app.Start();
         var agent = app.Agents.Find("elsewhere")!;
 
@@ -143,16 +143,16 @@ public class ResumeFallbackTests
     {
         using var app = DargApp.Make();
         var store = AgentStore.Folder("proj", app.Home, app.UserHomeFolder);
-        AgentStore.Save(store, Saved(app, "forgotten"));
+        AgentStore.Save(store, Saved(app, "forgotten"), files: app.Services.Files);
         var file = ResumeFallback.TranscriptFile(store, "forgotten");
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, "# Logo chat");
+        app.Services.Files.CreateDirectory(Path.GetDirectoryName(file)!);
+        app.Services.Files.WriteAllText(file, "# Logo chat");
         await app.Start();
 
         await app.Api("forget-agents", new { ids = "forgotten" });
-        AgentStore.Flush(TimeSpan.FromSeconds(120));
+        AgentStore.Flush();
 
-        Assert.False(Directory.Exists(Path.GetDirectoryName(file)));
-        Assert.False(File.Exists(AgentStore.PathOf(store, "forgotten")));
+        Assert.False(app.Services.Files.DirectoryExists(Path.GetDirectoryName(file)!));
+        Assert.False(app.Services.Files.Exists(AgentStore.PathOf(store, "forgotten")));
     }
 }
