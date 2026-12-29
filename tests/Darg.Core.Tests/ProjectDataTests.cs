@@ -5,6 +5,8 @@ namespace Darg.Core.Tests;
 /// <summary>Fixtures both ProjectData test files build their legacy layouts with, on whichever store they use.</summary>
 internal static class ProjectDataFixtures
 {
+    public static readonly DateTime Now = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Local);
+
     public static string Legacy(IFileStore files, string instance)
     {
         var old = Path.Combine(instance, "projects", "p");
@@ -24,7 +26,7 @@ internal static class ProjectDataFixtures
     {
         files.CreateDirectory(folder);
         files.WriteAllText(Path.Combine(folder, id + ".json"), System.Text.Json.JsonSerializer.Serialize(
-            new { id, name = id, cwd, project, args, updated = DateTime.Now }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
+            new { id, name = id, cwd, project, args, updated = ProjectDataFixtures.Now }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }));
     }
 }
 
@@ -137,8 +139,8 @@ public sealed class ProjectDataTests
         var (instance, _) = Setup();
         var bench = AgentStore.LegacyFolder(AgentStore.NoProject, instance);
         AgentStore.Save(bench, new AgentRecord { Id = "m1", Cwd = instance }, files: fs);
-        AgentStore.Save(bench, new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now.AddDays(-1) }, files: fs);
-        AgentStore.Save(Chats(null, instance), new AgentRecord { Id = "k1", Cwd = instance, Updated = DateTime.Now }, files: fs);
+        AgentStore.Save(bench, new AgentRecord { Id = "k1", Cwd = instance, Updated = ProjectDataFixtures.Now.AddDays(-1) }, files: fs);
+        AgentStore.Save(Chats(null, instance), new AgentRecord { Id = "k1", Cwd = instance, Updated = ProjectDataFixtures.Now }, files: fs);
         AgentStore.Flush();
         var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
         var probe = new FakeAgentStoreProbe();
@@ -240,7 +242,7 @@ public sealed class ProjectDataTests
     {
         var (instance, repo) = Setup();
         var store = Agents(instance);
-        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "newer", Cwd = repo, Updated = DateTime.Now.AddHours(1) }, files: fs);
+        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "newer", Cwd = repo, Updated = ProjectDataFixtures.Now.AddHours(1) }, files: fs);
         ProjectDataFixtures.OldRecord(fs, Path.Combine(instance, "agents", "p"), "a1", null, repo);
 
         Migrate(instance);
@@ -254,7 +256,7 @@ public sealed class ProjectDataTests
     {
         var (instance, repo) = Setup();
         var store = Agents(instance);
-        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "moved", Cwd = repo, Updated = DateTime.Now.AddHours(-1) }, files: fs);
+        AgentStore.Save(store, new AgentRecord { Id = "a1", Name = "moved", Cwd = repo, Updated = ProjectDataFixtures.Now.AddHours(-1) }, files: fs);
         ProjectDataFixtures.OldRecord(fs, Path.Combine(instance, "agents", "p"), "a1", null, repo);
 
         Migrate(instance);
