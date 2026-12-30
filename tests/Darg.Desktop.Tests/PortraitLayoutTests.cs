@@ -11,6 +11,37 @@ public sealed class PortraitLayoutTests
     static Rect In(Control c, Control root) => new(c.TranslatePoint(default, root) ?? default, c.Bounds.Size);
 
     [AvaloniaFact]
+    public async Task Every_section_fits_a_tall_window_with_nothing_clipped_or_overlapping()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var window = app.Window;
+        window.Width = 900; window.Height = 1300;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        var problems = new List<string>();
+        foreach (var section in new[] { "Home", "Board", "Notes", "Docs", "Design", "Agents", "Flows", "Reports", "Artifacts", "Mistakes", "Context", "Code", "GitHub", "Terminal" })
+        {
+            app.Project.OpenCommand.Execute(section);
+            await DargApp.Settle(150);
+            app.Shot("tall-" + section.ToLowerInvariant());
+            var shown = window.GetVisualDescendants().OfType<Control>().Where(c => c.IsVisible && c.Bounds.Width > 0).ToList();
+            foreach (var grid in shown.OfType<Grid>().Where(g => Portrait.GetReflow(g) && g is not null && g.GetVisualAncestors().All(a => a is not Control { IsVisible: false })))
+            {
+                var box = In(grid, window);
+                if (grid.ColumnDefinitions.Count != 1) problems.Add($"{section}: {grid.Name ?? "a grid"} still has {grid.ColumnDefinitions.Count} columns");
+                var kids = grid.Children.OfType<Control>().Where(c => c.IsVisible && c.Bounds.Width > 0 && c.Bounds.Height > 0).Select(c => (c, r: In(c, window))).ToList();
+                foreach (var (c, r) in kids)
+                    if (r.Right > box.Right + 1 || r.Bottom > box.Bottom + 1 || r.X < box.X - 1) problems.Add($"{section}: {c.GetType().Name} {r} sticks out of {box}");
+                var pane = kids.FirstOrDefault(k => Grid.GetColumn(k.c) == 0 && Grid.GetRow(k.c) < 2);
+                foreach (var other in kids.Where(k => k.c != pane.c && pane.c is not null && Grid.GetRow(k.c) > Grid.GetRow(pane.c)))
+                    if (other.r.Y < pane.r.Bottom - 1 && other.r.Height > 30) problems.Add($"{section}: {other.c.GetType().Name} {other.r} overlaps the pane {pane.r}");
+            }
+        }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [AvaloniaFact]
     public async Task A_window_taller_than_wide_stacks_the_pane_over_the_content_and_wide_puts_it_back()
     {
         using var app = DargApp.Make();
