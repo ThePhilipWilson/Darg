@@ -490,6 +490,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case Section.Terminal:
                 s.Append(CultureInfo.InvariantCulture, $", consoles in {p.Config.WorkingFolder(home: Services.Home, files: Services.Files)}");
                 break;
+            case Section.TestRunner:
+                s.Append(CultureInfo.InvariantCulture, $", test runner page: {p.TestRunner.Describe()}");
+                break;
             case Section.Sync:
                 s.Append($", sync of {p.SyncPanel.Folder}" + (p.LastSync is { } st ? $", {st.Text}" : "") + $" (conflicts listed in {SyncConflicts.FileIn(p.SyncPanel.Folder)})");
                 break;
@@ -841,7 +844,7 @@ public record NotificationEntry(string ProjectId, string AgentId, string Project
     public string Sub => $"{Project} · {At:HH:mm}";
 }
 
-public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, Artifacts, Mistakes, Plugin, Context, Code, GitHub, Preview, Terminal, Sync }
+public enum Section { Home, Board, Notes, Docs, Design, Agents, Flows, Reports, Artifacts, Mistakes, Plugin, Context, Code, GitHub, Preview, Terminal, Sync, TestRunner }
 
 public partial class ProjectViewModel : ObservableObject, IDisposable
 {
@@ -876,7 +879,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
     public event Action<string, string, CardDecision>? CardNotify;
     public event Action<string>? CardSettled;
 
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OnHome), nameof(OnBoard), nameof(OnNotes), nameof(OnDocs), nameof(OnDesign), nameof(OnAgents), nameof(OnFlows), nameof(OnReports), nameof(OnArtifacts), nameof(OnMistakes), nameof(OnPlugin), nameof(OnContext), nameof(OnCode), nameof(OnHub), nameof(OnPreview), nameof(OnTerminal), nameof(OnSync), nameof(ShowsSyncRail))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OnHome), nameof(OnBoard), nameof(OnNotes), nameof(OnDocs), nameof(OnDesign), nameof(OnAgents), nameof(OnFlows), nameof(OnReports), nameof(OnArtifacts), nameof(OnMistakes), nameof(OnPlugin), nameof(OnContext), nameof(OnCode), nameof(OnHub), nameof(OnPreview), nameof(OnTerminal), nameof(OnSync), nameof(OnTestRunner), nameof(ShowsSyncRail))]
     public partial Section Section { get; set; }
     [ObservableProperty] public partial bool TerminalStarted { get; set; }
     [ObservableProperty] public partial bool IsActive { get; set; }
@@ -910,6 +913,8 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
     public bool OnContext => Section == Section.Context;
     public bool OnReports => Section == Section.Reports;
     public bool OnTerminal => Section == Section.Terminal;
+    public bool OnTestRunner => Section == Section.TestRunner;
+    public TestRunnerViewModel TestRunner { get; }
 
     static Color Mix(Color a, Color b, double t) => Color.FromRgb(
         (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
@@ -953,6 +958,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
         }
+        TestRunner = new TestRunnerViewModel(config.Id, config.WorkingFolder(home: services.Home, files: services.Files), processes, services.Files, services.Clock, services.InstanceFolder, ui);
         if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, services, ui);
         var (plugins, problems) = PluginStore.For(config, Services.Files);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell, services.Clock)).ToList();
@@ -1315,6 +1321,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         if (value == Section.Reports) Reports?.Reload();
         if (value == Section.Preview) _ = Preview?.Open();
         if (value == Section.Sync) SyncPanel.Reload();
+        if (value == Section.TestRunner) TestRunner.Refresh();
     }
 
     [RelayCommand]
@@ -1336,7 +1343,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
     public bool Has(Section s) => s switch
     {
         Section.Home => true, Section.Context => true, Section.Board => Board is not null, Section.Notes => Notes is not null, Section.Docs => Docs is not null, Section.Design => Design is not null, Section.Agents => Agents is not null, Section.Flows => Agents is not null, Section.Artifacts => Artifacts is not null, Section.Mistakes => Mistakes is not null, Section.Plugin => ShownPlugin is not null, Section.Reports => Reports is not null,
-        Section.Code => Code is not null, Section.GitHub => Hub is not null, Section.Preview => Preview is not null, Section.Sync => true, _ => Consoles is not null,
+        Section.Code => Code is not null, Section.GitHub => Hub is not null, Section.Preview => Preview is not null, Section.Sync => true, Section.TestRunner => true, _ => Consoles is not null,
     };
 
     public void Close() => Dispose();
@@ -1352,6 +1359,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         Docs?.Dispose();
         Artifacts?.Dispose();
         Mistakes?.Dispose();
+        TestRunner.Dispose();
         Reports?.Dispose();
         Preview?.Close();
         Hub?.Close();

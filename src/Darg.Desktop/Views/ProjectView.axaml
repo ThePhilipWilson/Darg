@@ -106,6 +106,10 @@
                       Command="{Binding OpenCommand}" CommandParameter="Preview" ToolTip.Tip="Preview: the site, live from its dev server">
           <StackPanel><TextBlock Text="◉" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Site" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
         </ToggleButton>
+        <ToggleButton Classes="rail" IsChecked="{Binding OnTestRunner, Mode=OneWay}"
+                      Command="{Binding OpenCommand}" CommandParameter="TestRunner" ToolTip.Tip="Test runner: tests running now, where each run came from and why">
+          <StackPanel><TextBlock Text="✔" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Tests" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+        </ToggleButton>
         <ToggleButton Classes="rail" IsChecked="{Binding OnTerminal, Mode=OneWay}" IsVisible="{Binding UsesTerminal}"
                       Command="{Binding OpenCommand}" CommandParameter="Terminal" ToolTip.Tip="Terminal">
           <StackPanel><TextBlock Text="▶" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Term" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
@@ -139,6 +143,7 @@
       <views:SyncView DataContext="{Binding SyncPanel}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnSync}"/>
       <views:ContextView DataContext="{Binding Context}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnContext}"/>
       <views:PreviewView DataContext="{Binding Preview}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnPreview}"/>
+      <views:TestRunnerView DataContext="{Binding TestRunner}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnTestRunner}"/>
       <views:ConsolesView DataContext="{Binding Consoles}" IsVisible="{Binding $parent[views:ProjectView].((vm:ProjectViewModel)DataContext).OnTerminal}"/>
     </Panel>
   </Grid>

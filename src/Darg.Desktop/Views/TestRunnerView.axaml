@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Darg.Desktop.ViewModels"
+             xmlns:views="using:Darg.Desktop.Views"
+             x:Class="Darg.Desktop.Views.TestRunnerView"
+             x:DataType="vm:TestRunnerViewModel">
+  <Grid ColumnDefinitions="380,*" RowDefinitions="*,Auto">
+    <Border Grid.RowSpan="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="12,10">
+          <TextBlock Text="Start a run" FontWeight="SemiBold"/>
+          <TextBox Text="{Binding Reason}" Watermark="Why: what this run checks" AutomationProperties.Name="Run reason"/>
+          <TextBox Text="{Binding Commands}" AcceptsReturn="True" MinHeight="64" MaxHeight="120" TextWrapping="NoWrap"
+                   Watermark="One command per line; Name => command to name a target" AutomationProperties.Name="Run commands"/>
+          <Button Content="▶ Start run" Command="{Binding StartFromBoxCommand}" AutomationProperties.Name="Start run"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Runs" Classes="dim small" Margin="12,4,12,2"/>
+        <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun}" Background="Transparent" MaxHeight="260"
+                 AutomationProperties.Name="Runs" IsVisible="{Binding HasRuns}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TestRunRow">
+              <StackPanel Spacing="2" AutomationProperties.Name="{Binding Title}">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Classes="dim small" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Reason}" Classes="dim small" TextTrimming="CharacterEllipsis"/>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="4"/>
+                <TextBlock Text="{Binding Counts}" Classes="dim small"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock DockPanel.Dock="Top" Text="No runs yet this session." Classes="dim small" Margin="12,2" IsVisible="{Binding !HasRuns}"/>
+        <TextBlock DockPanel.Dock="Top" Text="History" Classes="dim small" Margin="12,10,12,2"/>
+        <ListBox ItemsSource="{Binding History}" SelectedItem="{Binding SelectedPast}" Background="Transparent" AutomationProperties.Name="History">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TestRunRow">
+              <StackPanel Spacing="2" AutomationProperties.Name="{Binding Title}">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding StateLine}" Classes="dim small"/>
+                <TextBlock Text="{Binding Counts}" Classes="dim small"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Column="1">
+      <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,8"
+              IsVisible="{Binding HasShown}">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{Binding Shown.Title}" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Shown.Meta}" Classes="dim small" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Shown.StateLine}" Classes="dim small"/>
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding Shown.Percent}" Height="6"/>
+          <TextBlock Text="{Binding Shown.Counts}"/>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Content="⏸ Pause" Command="{Binding PauseCommand}" CommandParameter="{Binding Shown}" IsEnabled="{Binding Shown.CanPause}" AutomationProperties.Name="Pause run"/>
+            <Button Content="▶ Resume" Command="{Binding ResumeCommand}" CommandParameter="{Binding Shown}" IsEnabled="{Binding Shown.CanResume}" AutomationProperties.Name="Resume run"/>
+            <Button Content="⟲ Restart" Command="{Binding RestartCommand}" CommandParameter="{Binding Shown}" IsEnabled="{Binding ShownIsLive}" AutomationProperties.Name="Restart run"/>
+            <Button Content="■ Cancel" Command="{Binding CancelCommand}" CommandParameter="{Binding Shown}" IsEnabled="{Binding Shown.IsActive}" AutomationProperties.Name="Cancel run"/>
+            <Button Content="↻ Rerun failed" Command="{Binding RerunFailedCommand}" CommandParameter="{Binding Shown}" IsEnabled="{Binding CanRerunFailed}" AutomationProperties.Name="Rerun failed"/>
+            <ComboBox ItemsSource="{x:Static vm:TestRunnerViewModel.Filters}" SelectedItem="{Binding StatusFilter}" AutomationProperties.Name="Status filter" MinWidth="110"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Grid RowDefinitions="*,6,180">
+        <ListBox ItemsSource="{Binding ShownItems}" SelectedItem="{Binding SelectedItem}" Background="Transparent" AutomationProperties.Name="Tests">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:TestItemRow">
+              <Grid ColumnDefinitions="*,Auto" AutomationProperties.Name="{Binding Line}">
+                <StackPanel Spacing="2">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Classes="dim small" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                  <TextBlock Text="{Binding Counts}" Classes="dim small"/>
+                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="4"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="⏭ Skip" Margin="8,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding CanSkip}"
+                        Command="{Binding $parent[ListBox].((vm:TestRunnerViewModel)DataContext).SkipCommand}" CommandParameter="{Binding}"
+                        AutomationProperties.Name="Skip test"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows"/>
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto">
+          <SelectableTextBlock Text="{Binding LogText}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Margin="12,6" AutomationProperties.Name="Test log"/>
+        </ScrollViewer>
+      </Grid>
+    </DockPanel>
+
+    <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,4">
+      <TextBlock Classes="dim small" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" AutomationProperties.Name="Test runner status"/>
+    </Border>
+  </Grid>
+</UserControl>

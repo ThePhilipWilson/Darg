@@ -26,6 +26,7 @@ public class SmokeTests
     [InlineData(Section.Mistakes)]
     [InlineData(Section.Context)]
     [InlineData(Section.Code)]
+    [InlineData(Section.TestRunner)]
     public async Task Every_section_draws(Section section)
     {
         using var app = DargApp.Make($"{nameof(Every_section_draws)}-{section}");
