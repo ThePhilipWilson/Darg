@@ -4,7 +4,7 @@
              xmlns:views="using:Darg.Desktop.Views"
              x:Class="Darg.Desktop.Views.ReportsView"
              x:DataType="vm:ReportsViewModel">
-  <Grid ColumnDefinitions="480,*" RowDefinitions="*,Auto">
+  <Grid ColumnDefinitions="480,*" RowDefinitions="*,Auto" views:Portrait.Reflow="True">
     <!-- the reports, newest first; an unread one is bold with a dot -->
     <Border Grid.RowSpan="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>

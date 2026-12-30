@@ -1,9 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="using:Darg.Desktop.Views"
              xmlns:vm="using:Darg.Desktop.ViewModels"
              x:Class="Darg.Desktop.Views.ArtifactsView"
              x:DataType="vm:ArtifactsViewModel">
-  <Grid ColumnDefinitions="300,*" RowDefinitions="*,Auto">
+  <Grid ColumnDefinitions="300,*" RowDefinitions="*,Auto" views:Portrait.Reflow="True">
     <!-- one folder per agent, as a tree -->
     <Border Grid.RowSpan="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <TreeView ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedNode}" Background="Transparent" Margin="0,8,0,0"

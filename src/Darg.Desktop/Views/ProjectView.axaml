@@ -4,9 +4,10 @@
              xmlns:views="using:Darg.Desktop.Views"
              x:Class="Darg.Desktop.Views.ProjectView"
              x:DataType="vm:ProjectViewModel">
-  <Grid ColumnDefinitions="60,*">
+  <Grid ColumnDefinitions="60,*" views:Portrait.Reflow="True" views:Portrait.PaneHeight="Auto">
     <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
-      <StackPanel Margin="0,8,0,0" HorizontalAlignment="Center">
+      <ScrollViewer x:Name="RailScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Rail" Margin="0,8,0,0" HorizontalAlignment="Center">
         <ToggleButton Classes="rail" IsChecked="{Binding OnHome, Mode=OneWay}"
                       Command="{Binding OpenCommand}" CommandParameter="Home" ToolTip.Tip="Home: the README and what's going on">
           <StackPanel><TextBlock Text="⌂" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Home" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
@@ -79,7 +80,7 @@
           <StackPanel><TextBlock Text="⇅" FontSize="17" HorizontalAlignment="Center" Foreground="{DynamicResource Warn}"/><TextBlock Text="Sync" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
         </ToggleButton>
         <!-- the project's plugins (HOM-0001): each folder's own icon and name -->
-        <ItemsControl ItemsSource="{Binding Plugins}">
+        <ItemsControl x:Name="PluginRail" ItemsSource="{Binding Plugins}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PluginSection">
               <ToggleButton Classes="rail" IsChecked="{Binding Showing, Mode=OneWay}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
@@ -110,6 +111,7 @@
           <StackPanel><TextBlock Text="▶" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Term" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
         </ToggleButton>
       </StackPanel>
+      </ScrollViewer>
     </Border>
 
     <Panel Grid.Column="1">

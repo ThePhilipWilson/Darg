@@ -1,11 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="using:Darg.Desktop.Views"
              xmlns:vm="using:Darg.Desktop.ViewModels"
              xmlns:coreAgents="using:Darg.Core.Agents"
              x:Class="Darg.Desktop.Views.SetupView"
              x:DataType="vm:SetupViewModel"
              Background="{DynamicResource Bg}">
-  <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="280,*">
+  <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="280,*" views:Portrait.Reflow="True">
     <!-- the instance -->
     <Border Grid.ColumnSpan="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,10">
       <DockPanel>
