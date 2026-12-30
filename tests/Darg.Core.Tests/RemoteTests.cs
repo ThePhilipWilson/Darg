@@ -1,4 +1,4 @@
-#pragma warning disable RS0030, SEAM001 // contract test of RemoteServer on its real socket and certificate, which are the thing under test
+#pragma warning disable RS0030, SEAM001, MA0039 // contract test of RemoteServer on its real socket and certificate, which are the thing under test
 using Darg.Core.Platform.Adapters;
 using System.Net;
 using System.Net.Http.Headers;

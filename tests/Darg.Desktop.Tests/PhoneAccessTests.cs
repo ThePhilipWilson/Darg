@@ -1,3 +1,4 @@
+#pragma warning disable MA0039 // contract test of the phone's pinned certificate, which is the thing under test
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
