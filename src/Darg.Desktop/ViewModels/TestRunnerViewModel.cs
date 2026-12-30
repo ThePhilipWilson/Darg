@@ -101,8 +101,7 @@ public sealed partial class TestRunnerViewModel : ObservableObject, IDisposable
         var history = new TestRunHistory(files, Path.Combine(instanceFolder, "test-runs", project + ".json"));
         Runner = new TestRunner(processes, clock, history);
         Runner.Changed += OnChanged;
-        Runner.Recorded += _ => OnChanged(null);
-        ReloadHistory();
+        Runner.Recorded += _ => { OnChanged(null); ReloadHistory(); };
     }
 
     public string Project { get; }
@@ -228,18 +227,30 @@ public sealed partial class TestRunnerViewModel : ObservableObject, IDisposable
     {
         foreach (var run in Runner.Runs) Track(run);
         foreach (var row in Runs) row.Refresh();
-        ReloadHistory();
         RefreshShown();
+    }
+
+    public void Show()
+    {
+        Refresh();
+        ReloadHistory();
     }
 
     void ReloadHistory()
     {
-        var live = Runner.Runs.Select(r => r.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var now = Runner.Past.Where(r => !live.Contains(r.Id)).Select(r => History.FirstOrDefault(h => h.Record == r) ?? new TestRunRow(r)).ToList();
-        Sync(History, now);
-        OnPropertyChanged(nameof(HasHistory));
+        if (_disposed) return;
+        _ = Task.Run(() =>
+        {
+            var past = Runner.Past;
+            _ui.Post(() =>
+            {
+                if (_disposed) return;
+                var live = Runner.Runs.Select(r => r.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                Sync(History, [.. past.Where(r => !live.Contains(r.Id)).Select(r => History.FirstOrDefault(h => h.Record == r) ?? new TestRunRow(r))]);
+                OnPropertyChanged(nameof(HasHistory));
+            });
+        });
     }
-
     void RefreshShown()
     {
         Shown?.Refresh();

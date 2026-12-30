@@ -221,6 +221,7 @@ public sealed class TestRunner(IProcessStarter starter, TimeProvider clock, Test
     readonly object _gate = new();
     readonly List<TestRun> _runs = [];
     int _next = 1;
+    bool _numbered;
 
     public event Action<TestRun>? Changed;
     public event Action<TestRunRecord>? Recorded;
@@ -239,12 +240,20 @@ public sealed class TestRunner(IProcessStarter starter, TimeProvider clock, Test
         TestRun run;
         lock (_gate)
         {
+            if (!_numbered)
+            {
+                _numbered = true;
+                _next = Math.Max(_next, NumberAfter(history?.Load() ?? []));
+            }
             run = new TestRun(_next++, request, Now);
             _runs.Insert(0, run);
         }
         Launch(run);
         return run;
     }
+
+    static int NumberAfter(IReadOnlyList<TestRunRecord> past) =>
+        past.Select(r => r.Id.Length > 1 && r.Id[0] == 'T' && int.TryParse(r.Id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
 
     void Launch(TestRun run)
     {

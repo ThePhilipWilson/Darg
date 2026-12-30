@@ -1321,7 +1321,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         if (value == Section.Reports) Reports?.Reload();
         if (value == Section.Preview) _ = Preview?.Open();
         if (value == Section.Sync) SyncPanel.Reload();
-        if (value == Section.TestRunner) TestRunner.Refresh();
+        if (value == Section.TestRunner) TestRunner.Show();
     }
 
     [RelayCommand]

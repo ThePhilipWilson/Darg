@@ -345,4 +345,23 @@ public class TestRunnerTests
         Assert.Equal(TestItem.LogCap, log.Count);
         Assert.Equal("line 10", log[0]);
     }
+
+    [Fact]
+    public async Task A_new_runner_numbers_its_runs_past_the_ones_in_the_history()
+    {
+        var files = new MemoryFileStore();
+        var history = new TestRunHistory(files, @"C:\inst\test-runs\proj.json");
+        var (first, starter) = Make(history);
+        starter.Script = p => p.Exit(0);
+        await first.Start(Request("one")).Completion;
+        await first.Start(Request("two")).Completion;
+
+        var (second, secondStarter) = Make(new TestRunHistory(files, @"C:\inst\test-runs\proj.json"));
+        secondStarter.Script = p => p.Exit(0);
+        var run = second.Start(Request("three"));
+        await run.Completion;
+
+        Assert.Equal("T3", run.Id);
+        Assert.Equal(["T3", "T2", "T1"], second.Past.Select(r => r.Id));
+    }
 }
