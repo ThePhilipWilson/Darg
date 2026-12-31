@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Avalonia;
+using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Reactive;
 
 namespace Darg.Desktop.Views;
 
@@ -31,6 +34,8 @@ public static class Portrait
         public RowDefinitions Rows = new();
         public List<(Control Child, int Column, int Row, int ColumnSpan, int RowSpan, Thickness? Border)> Places = new();
         public bool Stacked;
+        public List<(Layoutable Child, double Width)> Widths = new();
+        public List<System.IDisposable> Watched = new();
     }
 
     static readonly System.Collections.Generic.List<System.IDisposable> Subscriptions = [];
@@ -56,26 +61,41 @@ public static class Portrait
         s.Columns = Copy(g.ColumnDefinitions);
         s.Rows = Copy(g.RowDefinitions);
         s.Places.Clear();
+        s.Widths.Clear();
         int rows = System.Math.Max(1, s.Rows.Count);
 
         var pane = new List<Control>();
+        var colsIn = new Dictionary<int, SortedSet<int>>();
         foreach (var child in g.Children)
         {
             if (child is not Control c) continue;
             var thickness = c is Border b ? b.BorderThickness : (Thickness?)null;
             s.Places.Add((c, Grid.GetColumn(c), Grid.GetRow(c), Grid.GetColumnSpan(c), Grid.GetRowSpan(c), thickness));
             if (Grid.GetColumn(c) == 0 && Grid.GetColumnSpan(c) == 1) pane.Add(c);
+            else if (Spreads(c))
+            {
+                if (!colsIn.TryGetValue(Grid.GetRow(c), out var set)) colsIn[Grid.GetRow(c)] = set = new SortedSet<int>();
+                set.Add(Grid.GetColumn(c));
+            }
         }
         if (pane.Count == 0) return;
         int at = rows;
         foreach (var c in pane) at = System.Math.Min(at, Grid.GetRow(c));
+
+        int Extra(int r) => colsIn.TryGetValue(r, out var set) ? System.Math.Max(0, set.Count - 1) : 0;
+        int NewRow(int r) { int n = r + (r >= at ? 1 : 0); for (int q = 0; q < r; q++) n += Extra(q); return n; }
+        int Rank(Control c) => colsIn.TryGetValue(Grid.GetRow(c), out var set) ? set.TakeWhile(x => x < Grid.GetColumn(c)).Count() : 0;
+        bool Shown(int r, int rank) => s.Places.Any(p => Spreads(p.Child) && p.Row == r && Rank(p.Child) == rank && p.Child.IsVisible);
 
         var newRows = new RowDefinitions();
         for (int r = 0; r < rows; r++)
         {
             if (r == at) newRows.Add(new RowDefinition(GetPaneHeight(g)));
             var original = s.Rows.Count > r ? s.Rows[r].Height : new GridLength(1, GridUnitType.Star);
-            newRows.Add(new RowDefinition(original.IsStar ? new GridLength(original.Value * 2, GridUnitType.Star) : original));
+            var height = original.IsStar ? new GridLength(original.Value * 2, GridUnitType.Star) : original;
+            newRows.Add(new RowDefinition(height));
+            for (int k = 1; k <= Extra(r); k++)
+                newRows.Add(new RowDefinition(Shown(r, k) ? height : GridLength.Auto));
         }
         g.RowDefinitions = newRows;
         g.ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(GridLength.Star) };
@@ -89,15 +109,34 @@ public static class Portrait
                     b.BorderThickness = new Thickness(0, 0, 0, b.BorderThickness.Right);
                 continue;
             }
-            int top = row >= at ? row + 1 : row;
-            int span = row < at && row + rowSpan > at ? rowSpan + 1 : rowSpan;
+            bool spreads = Spreads(c);
+            int top = NewRow(row) + (spreads ? Rank(c) : 0);
+            int last = row + System.Math.Max(1, rowSpan) - 1;
+            int bottom = spreads ? top : NewRow(last) + Extra(last);
             Grid.SetColumn(c, 0); Grid.SetColumnSpan(c, 1);
-            Grid.SetRow(c, top); Grid.SetRowSpan(c, span);
+            Grid.SetRow(c, top); Grid.SetRowSpan(c, System.Math.Max(1, bottom - top + 1));
+            if (spreads)
+            {
+                if (c is Border b && b.BorderThickness.Left > 0 && b.BorderThickness.Top == 0 && b.BorderThickness.Right == 0)
+                    b.BorderThickness = new Thickness(0, b.BorderThickness.Left, 0, 0);
+                if (c is Layoutable l && !double.IsNaN(l.Width)) { s.Widths.Add((l, l.Width)); l.Width = double.NaN; }
+                if (Rank(c) > 0 || colsIn[row].Count > 1)
+                    s.Watched.Add(c.GetObservable(Visual.IsVisibleProperty).Subscribe(new Watcher(() => { if (s.Stacked) { Unstack(g, s); Stack(g, s); } })));
+            }
         }
         s.Stacked = true;
         g.InvalidateMeasure();
     }
 
+    static bool Spreads(Control c) => Grid.GetColumn(c) > 0 && Grid.GetColumnSpan(c) == 1 && Grid.GetRowSpan(c) == 1;
+
+    sealed class Watcher(System.Action then) : System.IObserver<bool>
+    {
+        bool _first = true;
+        public void OnNext(bool value) { if (_first) { _first = false; return; } then(); }
+        public void OnError(System.Exception error) { }
+        public void OnCompleted() { }
+    }
     static ColumnDefinitions Copy(ColumnDefinitions d)
     {
         var copy = new ColumnDefinitions();
@@ -122,6 +161,10 @@ public static class Portrait
             Grid.SetColumnSpan(c, colSpan); Grid.SetRowSpan(c, rowSpan);
             if (border is { } t && c is Border b) b.BorderThickness = t;
         }
+        foreach (var (l, w) in s.Widths) l.Width = w;
+        s.Widths.Clear();
+        foreach (var d in s.Watched) d.Dispose();
+        s.Watched.Clear();
         s.Places.Clear();
         s.Stacked = false;
         g.InvalidateMeasure();

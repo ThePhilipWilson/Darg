@@ -2,12 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using Darg.Core;
 using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
 
 public sealed class PortraitLayoutTests
 {
+    static IFileStore Disk => Darg.Core.Platform.Adapters.DiskFileStore.Instance;
     static Rect In(Control c, Control root) => new(c.TranslatePoint(default, root) ?? default, c.Bounds.Size);
 
     [AvaloniaFact]
@@ -86,4 +88,45 @@ public sealed class PortraitLayoutTests
         Assert.True(wide == In(pane, window), $"{wide} vs {In(pane, window)}; project grid cols {pg.ColumnDefinitions.Count} rows {pg.RowDefinitions.Count}; docs cols {grid.ColumnDefinitions.Count} rows {grid.RowDefinitions.Count}; "+string.Join(" | ", pg.Children.OfType<Control>().Select(c => $"{c.GetType().Name} c{Grid.GetColumn(c)} r{Grid.GetRow(c)} {c.Bounds}"))+" | grid "+pg.Bounds+" ports "+Portrait.GetIsPortrait(window));
         Assert.Equal(Avalonia.Layout.Orientation.Vertical, rail.Orientation);
     }
-}
+
+    [AvaloniaFact]
+    public async Task The_design_tree_page_and_planner_chat_stack_in_a_tall_window_and_sit_side_by_side_in_a_wide_one()
+    {
+        using var app = DargApp.Make();
+        var design = Path.Combine(app.Docs, "design");
+        Disk.CreateDirectory(design);
+        Disk.WriteAllText(Path.Combine(design, "phone.md"), "---\nstatus: draft\nkind: feature\n---\n# Phone\n\nOn the phone.\n\n## Goals\n- Answer agents.\n");
+        await app.Start();
+        var window = app.Window;
+        window.Width = 1600; window.Height = 900;
+        await DargApp.Settle();
+        app.Project.OpenCommand.Execute("Design");
+        var d = app.Project.Design!;
+        await app.Until(() => d.Tree.Count > 0, "the plan tree");
+        d.SelectedNode = d.Tree[0];
+        await app.Until(() => d.ShowChat && d.HasPage, "the page and the chat");
+        await DargApp.Settle(200);
+        var view = window.GetVisualDescendants().OfType<DesignView>().First(v => v.IsVisible);
+        var grid = view.GetVisualDescendants().OfType<Grid>().First(g => Portrait.GetReflow(g));
+        var tree = grid.Children.OfType<Border>().First(b => Grid.GetColumn(b) == 0);
+        var chat = grid.Children.OfType<Border>().First(b => Grid.GetColumn(b) == 2);
+        var wide = (tree: In(tree, window), chat: In(chat, window));
+        Assert.True(wide.tree.Right <= wide.chat.X + 1 && wide.chat.Width <= 401);
+
+        window.Width = 900; window.Height = 1300;
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        await DargApp.Settle(300);
+        app.Shot("design-tall");
+        var page = grid.Children.OfType<Control>().First(c => c.IsVisible && Grid.GetColumn(c) == 0 && c != tree && c != chat && Grid.GetColumnSpan(c) == 1);
+        var t = In(tree, window); var p = In(page, window); var c2 = In(chat, window); var box = In(grid, window);
+        Assert.Equal(1, grid.ColumnDefinitions.Count);
+        Assert.True(t.Bottom <= p.Y + 1 && p.Bottom <= c2.Y + 1, $"tree {t}, page {p}, chat {c2} are stacked");
+        Assert.True(t.Width > 800 && p.Width > 800 && c2.Width > 800, $"each spans the width: {t} {p} {c2}");
+        Assert.True(p.Height > 100 && c2.Height > 100, $"nothing squeezed away: {p} {c2}");
+        Assert.True(c2.Bottom <= box.Bottom + 1);
+
+        window.Width = 1600; window.Height = 900;
+        await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
+        await DargApp.Settle(300);
+        Assert.Equal(wide, (In(tree, window), In(chat, window)));
+    }}
