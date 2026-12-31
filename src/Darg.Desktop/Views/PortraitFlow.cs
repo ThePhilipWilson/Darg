@@ -15,13 +15,17 @@ public sealed class PortraitFlow : Panel
     public static readonly StyledProperty<double> LineHeightProperty =
         AvaloniaProperty.Register<PortraitFlow, double>(nameof(LineHeight), double.NaN);
 
+    public static readonly StyledProperty<bool> FillWidthProperty =
+        AvaloniaProperty.Register<PortraitFlow, bool>(nameof(FillWidth));
+    public bool FillWidth { get => GetValue(FillWidthProperty); set => SetValue(FillWidthProperty, value); }
+
     public double Spacing { get => GetValue(SpacingProperty); set => SetValue(SpacingProperty, value); }
     public double LineSpacing { get => GetValue(LineSpacingProperty); set => SetValue(LineSpacingProperty, value); }
     public double LineHeight { get => GetValue(LineHeightProperty); set => SetValue(LineHeightProperty, value); }
 
     static PortraitFlow()
     {
-        AffectsMeasure<PortraitFlow>(SpacingProperty, LineSpacingProperty, LineHeightProperty, Portrait.IsPortraitProperty);
+        AffectsMeasure<PortraitFlow>(FillWidthProperty, SpacingProperty, LineSpacingProperty, LineHeightProperty, Portrait.IsPortraitProperty);
         AffectsArrange<PortraitFlow>(SpacingProperty, LineSpacingProperty, LineHeightProperty);
     }
 
@@ -64,7 +68,7 @@ public sealed class PortraitFlow : Panel
             var c = kids[i];
             if (!c.IsVisible) continue;
             c.Measure(new Size(maxW, double.IsNaN(LineHeight) ? double.PositiveInfinity : height));
-            double w = Math.Min(c.DesiredSize.Width, maxW);
+            double w = FillWidth ? maxW : Math.Min(c.DesiredSize.Width, maxW);
             if (inLine > 0 && lineW + Spacing + w > maxW + 0.5) { Close(i); start = i; }
             if (inLine == 0) start = i;
             lineW += (inLine > 0 ? Spacing : 0) + w;
@@ -100,7 +104,7 @@ public sealed class PortraitFlow : Panel
             {
                 var c = kids[i];
                 if (!c.IsVisible) continue;
-                double w = Math.Min(c.DesiredSize.Width, finalSize.Width);
+                double w = FillWidth ? finalSize.Width : Math.Min(c.DesiredSize.Width, finalSize.Width);
                 c.Arrange(new Rect(x, y, w, h));
                 x += w + Spacing;
             }

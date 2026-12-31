@@ -562,11 +562,22 @@
               AutomationProperties.Name="{Binding SelectedBoard, StringFormat='Resize {0}'}">
         <Border Height="3" Margin="40,0" CornerRadius="2" Background="{DynamicResource Line}" VerticalAlignment="Center"/>
       </Border>
+    <!-- WOR-0597: in a tall window one list shows at a time; this strip of names and counts picks it (a swipe steps along it) -->
+      <ItemsControl DockPanel.Dock="Top" x:Name="ListStrip" ItemsSource="{Binding Lists}" IsVisible="{Binding ShowsListStrip}" Margin="10,6,10,0">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="6" LineSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ListViewModel">
+            <Button Classes="liststrip" Classes.primary="{Binding IsCurrent}" Padding="12,6" MinHeight="40" Content="{Binding}" Command="{Binding ShowCommand}" AutomationProperties.Name="{Binding Name, StringFormat='Show {0}'}">
+              <Button.ContentTemplate><DataTemplate x:DataType="vm:ListViewModel"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Classes="dim small" Text="{Binding Count}" VerticalAlignment="Center"/></StackPanel></DataTemplate></Button.ContentTemplate>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     <!-- WOR-0596: in a tall window the columns wrap into lines that fit the width and the row scrolls down, never sideways -->
     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" views:Portrait.FitsWidth="True">
       <views:PortraitFlow>
       <ItemsControl ItemsSource="{Binding Lists}" Margin="10">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="10" LineSpacing="10" LineHeight="460"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="10" LineSpacing="10" LineHeight="640" FillWidth="True"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ListViewModel">
             <Panel>

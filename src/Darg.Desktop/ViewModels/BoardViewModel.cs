@@ -1719,11 +1719,15 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
     public ObservableCollection<StateGroup> Groups { get; } = [];
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Unsplit))] public partial bool IsSplit { get; set; }
     public bool Unsplit => !IsSplit;
-    public double Width => IsSplit ? Math.Max(240, Math.Max(1, Groups.Count) * (StateGroup.Width + 6) + 8) : Board.WidthOf(Key);
+    public double Width => Board.Portrait ? double.NaN : IsSplit ? Math.Max(240, Math.Max(1, Groups.Count) * (StateGroup.Width + 6) + 8) : Board.WidthOf(Key);
+    public bool IsCurrent => ReferenceEquals(Board.CurrentList, this) || Board.CurrentList?.Id == Id;
+    [RelayCommand] void Show() => Board.SelectList(this);
+    public bool IsShown => !Board.Portrait || IsCurrent;
+    public void CurrentChanged() { OnPropertyChanged(nameof(IsCurrent)); OnPropertyChanged(nameof(IsShown)); OnPropertyChanged(nameof(Width)); }
     public bool CanResize => !IsSplit;
     public void Resize(double width, bool save) => Board.SetWidth(this, width, save);
     [RelayCommand] void ResetWidth() => Board.SetWidth(this, null, save: true);
-    public void WidthChanged() { if (Width != _shownWidth) { _shownWidth = Width; OnPropertyChanged(nameof(Width)); } }
+    public void WidthChanged() { if (!double.IsNaN(Width) && Width != _shownWidth) { _shownWidth = Width; OnPropertyChanged(nameof(Width)); } }
 
     public void Regroup()
     {
