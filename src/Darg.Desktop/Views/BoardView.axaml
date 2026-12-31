@@ -562,29 +562,17 @@
               AutomationProperties.Name="{Binding SelectedBoard, StringFormat='Resize {0}'}">
         <Border Height="3" Margin="40,0" CornerRadius="2" Background="{DynamicResource Line}" VerticalAlignment="Center"/>
       </Border>
-    <!-- WOR-0597: in a tall window one list shows at a time; this strip of names and counts picks it (a swipe steps along it) -->
-      <ItemsControl DockPanel.Dock="Top" x:Name="ListStrip" ItemsSource="{Binding Lists}" IsVisible="{Binding ShowsListStrip}" Margin="10,6,10,0">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="6" LineSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:ListViewModel">
-            <Button Classes="liststrip" Classes.primary="{Binding IsCurrent}" Padding="12,6" MinHeight="40" Content="{Binding}" Command="{Binding ShowCommand}" AutomationProperties.Name="{Binding Name, StringFormat='Show {0}'}">
-              <Button.ContentTemplate><DataTemplate x:DataType="vm:ListViewModel"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Classes="dim small" Text="{Binding Count}" VerticalAlignment="Center"/></StackPanel></DataTemplate></Button.ContentTemplate>
-            </Button>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
     <!-- WOR-0596: in a tall window the columns wrap into lines that fit the width and the row scrolls down, never sideways -->
     <ScrollViewer x:Name="ListsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" views:Portrait.FitsWidth="True">
-      <ScrollViewer.GestureRecognizers><SwipeGestureRecognizer CanHorizontallySwipe="True" CanVerticallySwipe="False"/></ScrollViewer.GestureRecognizers>
       <views:PortraitFlow>
       <ItemsControl ItemsSource="{Binding Lists}" Margin="10">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="10" LineSpacing="10" LineHeight="640" FillWidth="True"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="10" LineSpacing="10" FillWidth="True"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ListViewModel">
-            <Panel IsVisible="{Binding IsShown}">
+            <Panel>
             <!-- minimized: a narrow strip with its name running down it; a click opens it, cards still drop on it -->
             <Border Width="38" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8"
-                    Tag="{Binding Key}" Classes="list" IsVisible="{Binding IsMinimized}">
+                    Tag="{Binding Key}" Classes="list" IsVisible="{Binding IsMinimized}" HorizontalAlignment="Left">
               <Button Classes="strip" Command="{Binding ToggleMinimizedCommand}" ToolTip.Tip="{Binding Name, StringFormat='Open {0}'}"
                       AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}">
                 <DockPanel>
@@ -599,6 +587,14 @@
             <Border Width="{Binding Width}" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8"
                     Tag="{Binding Key}" Classes="list" IsVisible="{Binding IsOpen}">
               <DockPanel>
+                <!-- WOR-0605: stacked in a tall window, the list's name runs down its left edge so every lane stays visible -->
+                <Border DockPanel.Dock="Left" Classes="sidetitle" IsVisible="{Binding IsPortrait}" Width="30" MinHeight="130" Background="{DynamicResource Panel2}" CornerRadius="8,0,0,8"
+                        AutomationProperties.Name="{Binding Name}">
+                  <LayoutTransformControl HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <LayoutTransformControl.LayoutTransform><RotateTransform Angle="90"/></LayoutTransformControl.LayoutTransform>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Dim}" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+                  </LayoutTransformControl>
+                </Border>
                 <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="10,6">
                   <StackPanel Spacing="6">
                     <DockPanel IsVisible="{Binding IsHeaderPlain}">
@@ -627,7 +623,7 @@
                       <Button DockPanel.Dock="Right" Classes="workon colpick" Classes.on="{Binding AllPicked}" Content="{Binding PickText}"
                               Command="{Binding PickCommand}" IsVisible="{Binding HasCards}" Margin="0,0,6,0"
                               ToolTip.Tip="Pick every card showing in this column (click again to unpick them)"/>
-                      <TextBlock Classes="listname" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Dim}"
+                      <TextBlock Classes="listname" IsVisible="{Binding IsWide}" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Dim}"
                                  VerticalAlignment="Center" Background="Transparent" Tag="{Binding}"/>
                     </DockPanel>
                     <!-- WOR-0125: Work All (backlog, In Progress) / QA Run All (QA column), asking first above a few -->
@@ -666,7 +662,18 @@
                 <Grid RowDefinitions="Auto,*">
                 <Panel Grid.Row="1">
                 <!-- WOR-0195: virtualized, so a big column makes and draws the cards on screen, not all of them -->
-                  <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource CardTile}" IsVisible="{Binding Unsplit}">
+                  <!-- WOR-0605: in portrait the cards run left to right and wrap, the row scrolling down inside its own height -->
+                  <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource CardTile}" IsVisible="{Binding CardsAcross}">
+                    <ItemsControl.Template>
+                      <ControlTemplate>
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" MaxHeight="360">
+                          <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="8"/>
+                        </ScrollViewer>
+                      </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="8" LineSpacing="8" ItemWidth="280"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                  <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource CardTile}" IsVisible="{Binding CardsDown}">
                     <ItemsControl.Template>
                       <ControlTemplate>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">

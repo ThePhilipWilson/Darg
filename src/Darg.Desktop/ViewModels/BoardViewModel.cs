@@ -1717,14 +1717,15 @@ public sealed partial class ListViewModel(BoardViewModel board, string id, strin
 
     public string Kind { get; set; } = "";
     public ObservableCollection<StateGroup> Groups { get; } = [];
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Unsplit))] public partial bool IsSplit { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Unsplit))] [NotifyPropertyChangedFor(nameof(CardsDown))] [NotifyPropertyChangedFor(nameof(CardsAcross))] public partial bool IsSplit { get; set; }
     public bool Unsplit => !IsSplit;
+    public bool CardsDown => Unsplit && !Board.Portrait;
+    public bool CardsAcross => Unsplit && Board.Portrait;
     public double Width => Board.Portrait ? double.NaN : IsSplit ? Math.Max(240, Math.Max(1, Groups.Count) * (StateGroup.Width + 6) + 8) : Board.WidthOf(Key);
-    public bool IsCurrent => ReferenceEquals(Board.CurrentList, this) || Board.CurrentList?.Id == Id;
-    [RelayCommand] void Show() => Board.SelectList(this);
-    public bool IsShown => !Board.Portrait || IsCurrent;
-    public void CurrentChanged() { OnPropertyChanged(nameof(IsCurrent)); OnPropertyChanged(nameof(IsShown)); OnPropertyChanged(nameof(Width)); }
-    public bool CanResize => !IsSplit;
+    public bool IsPortrait => Board.Portrait;
+    public bool IsWide => !Board.Portrait;
+    public void PortraitChanged() { OnPropertyChanged(nameof(IsPortrait)); OnPropertyChanged(nameof(IsWide)); OnPropertyChanged(nameof(CardsDown)); OnPropertyChanged(nameof(CardsAcross)); OnPropertyChanged(nameof(CanResize)); OnPropertyChanged(nameof(Width)); }
+    public bool CanResize => !IsSplit && !Board.Portrait;
     public void Resize(double width, bool save) => Board.SetWidth(this, width, save);
     [RelayCommand] void ResetWidth() => Board.SetWidth(this, null, save: true);
     public void WidthChanged() { if (!double.IsNaN(Width) && Width != _shownWidth) { _shownWidth = Width; OnPropertyChanged(nameof(Width)); } }

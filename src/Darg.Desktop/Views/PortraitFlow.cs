@@ -19,13 +19,17 @@ public sealed class PortraitFlow : Panel
         AvaloniaProperty.Register<PortraitFlow, bool>(nameof(FillWidth));
     public bool FillWidth { get => GetValue(FillWidthProperty); set => SetValue(FillWidthProperty, value); }
 
+    public static readonly StyledProperty<double> ItemWidthProperty =
+        AvaloniaProperty.Register<PortraitFlow, double>(nameof(ItemWidth), double.NaN);
+    public double ItemWidth { get => GetValue(ItemWidthProperty); set => SetValue(ItemWidthProperty, value); }
+
     public double Spacing { get => GetValue(SpacingProperty); set => SetValue(SpacingProperty, value); }
     public double LineSpacing { get => GetValue(LineSpacingProperty); set => SetValue(LineSpacingProperty, value); }
     public double LineHeight { get => GetValue(LineHeightProperty); set => SetValue(LineHeightProperty, value); }
 
     static PortraitFlow()
     {
-        AffectsMeasure<PortraitFlow>(FillWidthProperty, SpacingProperty, LineSpacingProperty, LineHeightProperty, Portrait.IsPortraitProperty);
+        AffectsMeasure<PortraitFlow>(ItemWidthProperty, FillWidthProperty, SpacingProperty, LineSpacingProperty, LineHeightProperty, Portrait.IsPortraitProperty);
         AffectsArrange<PortraitFlow>(SpacingProperty, LineSpacingProperty, LineHeightProperty);
     }
 
@@ -67,8 +71,8 @@ public sealed class PortraitFlow : Panel
         {
             var c = kids[i];
             if (!c.IsVisible) continue;
-            c.Measure(new Size(maxW, double.IsNaN(LineHeight) ? double.PositiveInfinity : height));
-            double w = FillWidth ? maxW : Math.Min(c.DesiredSize.Width, maxW);
+            c.Measure(new Size(double.IsNaN(ItemWidth) ? maxW : Math.Min(ItemWidth, maxW), double.IsNaN(LineHeight) ? double.PositiveInfinity : height));
+            double w = FillWidth ? maxW : double.IsNaN(ItemWidth) ? Math.Min(c.DesiredSize.Width, maxW) : Math.Min(ItemWidth, maxW);
             if (inLine > 0 && lineW + Spacing + w > maxW + 0.5) { Close(i); start = i; }
             if (inLine == 0) start = i;
             lineW += (inLine > 0 ? Spacing : 0) + w;
@@ -104,7 +108,7 @@ public sealed class PortraitFlow : Panel
             {
                 var c = kids[i];
                 if (!c.IsVisible) continue;
-                double w = FillWidth ? finalSize.Width : Math.Min(c.DesiredSize.Width, finalSize.Width);
+                double w = FillWidth ? finalSize.Width : double.IsNaN(ItemWidth) ? Math.Min(c.DesiredSize.Width, finalSize.Width) : Math.Min(ItemWidth, finalSize.Width);
                 c.Arrange(new Rect(x, y, w, h));
                 x += w + Spacing;
             }

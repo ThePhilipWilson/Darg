@@ -328,7 +328,7 @@ public sealed class PortraitLayoutTests
             {
                 var lists = window.GetVisualDescendants().OfType<Border>().Where(b => b.IsVisible && b.Classes.Contains("list") && b.Bounds.Width > 0).Select(b => In(b, window)).ToList();
                 app.Shot("portrait-board-columns");
-                if (lists.Count != 1) problems.Add($"Board: {lists.Count} lists drawn, one at a time wanted");
+                if (lists.Count < 2) problems.Add($"Board: {lists.Count} lists drawn, every list stacked wanted");
                 if (lists.Any(r => r.Right > window.Bounds.Width + 1)) problems.Add("Board: a column sticks out past the window");
             }
         }
@@ -357,69 +357,82 @@ public sealed class PortraitLayoutTests
     }
 
     [AvaloniaFact]
-    public async Task The_board_shows_one_list_at_a_time_in_a_tall_window_and_the_strip_switches_lists()
+    public async Task The_board_stacks_its_lists_in_a_tall_window_with_cards_running_left_to_right_and_the_name_down_the_edge()
     {
         using var app = DargApp.Make();
         await app.Start();
-        app.Card("portrait list card", "To Do");
+        for (int i = 1; i <= 3; i++) app.Card($"portrait todo card {i}", "To Do");
         app.Card("portrait second card", "In Progress");
         app.Project.OpenCommand.Execute("Board");
         var window = app.Window;
         window.Width = 1400; window.Height = 900;
         await DargApp.Settle();
         var board = app.Project.Board;
-        await app.Until(() => board.Lists.Count > 2 && board.Lists.SelectMany(l => l.Cards).Any(), "the lists and a card");
+        await app.Until(() => board.Lists.Count > 2 && board.Lists.SelectMany(l => l.Cards).Count() >= 4, "the lists and cards");
         List<Border> Shown() => window.GetVisualDescendants().OfType<Border>()
             .Where(b => b.Classes.Contains("list") && b.DataContext is ListViewModel && b.IsVisible && b.Bounds.Width > 0 && b.GetVisualAncestors().All(a => a is not Control { IsVisible: false })).ToList();
-        List<Button> Strip() => window.GetVisualDescendants().OfType<Button>()
-            .Where(b => b.Classes.Contains("liststrip") && b.IsEffectivelyVisible && b.Bounds.Width > 0).ToList();
-        var wideCount = Shown().Count;
-        Assert.True(wideCount > 2, $"wide: every list shows ({wideCount})");
-        Assert.Empty(Strip());
+        List<Border> Titles() => window.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.Classes.Contains("sidetitle") && b.IsEffectivelyVisible && b.Bounds.Width > 0).ToList();
+        var wide = Shown().ToDictionary(b => ((ListViewModel)b.DataContext!).Id, b => In(b, window));
+        Assert.True(wide.Count > 2, $"wide: every list shows ({wide.Count})");
+        Assert.Empty(Titles());
+        Assert.True(wide.Values.Select(r => Math.Round(r.Y)).Distinct().Count() == 1, "wide: lists sit side by side");
 
         window.Width = 900; window.Height = 1300;
         await DargApp.Settle();
         await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
-        await app.Until(() => Strip().Count == board.Lists.Count, $"the strip of list names (portrait {board.Portrait}, strip {board.ShowsListStrip}, buttons {Strip().Count} of {board.Lists.Count}, all {window.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("liststrip"))})");
+        await app.Until(() => Titles().Count == wide.Count, $"a sideways title on each list ({Titles().Count} of {wide.Count})");
         await DargApp.Settle(300);
-        app.Shot("portrait-board-one-list");
-        var one = Shown();
-        Assert.Single(one);
-        Assert.True(In(one[0], window).Width > 800, $"the list fills the width: {In(one[0], window)}");
+        app.Shot("portrait-board-stacked");
+        var lists = Shown().Select(b => (b, r: In(b, window))).OrderBy(x => x.r.Y).ToList();
+        Assert.Equal(wide.Count, lists.Count);
+        // stacked: each one below the one before, each the full width, none past the window
+        for (int i = 0; i < lists.Count; i++)
+        {
+            Assert.True(lists[i].r.Width > 800, $"a list fills the width: {lists[i].r}");
+            Assert.True(lists[i].r.Right <= window.Bounds.Width + 1, $"a list sticks out: {lists[i].r}");
+            if (i > 0) Assert.True(lists[i - 1].r.Bottom <= lists[i].r.Y + 1, $"lists overlap: {lists[i - 1].r} {lists[i].r}");
+        }
         Assert.Empty(SideScrollers(window, "Board"));
-        var strip = Strip();
-        Assert.All(strip, b => Assert.True(In(b, window).Bottom <= In(one[0], window).Y + 1, "the strip lies above the list"));
-        var first = board.CurrentList!.Id;
-        var other = board.Lists.First(l => l.Id != first && l.IsOpen);
-        strip.First(b => b.DataContext == other).Command!.Execute(null);
-        await DargApp.Settle(300);
-        Assert.Equal(other.Id, board.CurrentList!.Id);
-        var now = Shown();
-        Assert.Single(now);
-        Assert.Equal(other.Key, now[0].Tag);
 
-        var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "ListsScroll" && s.IsVisible);
-        scroller.RaiseEvent(new Avalonia.Input.SwipeGestureEventArgs(1, new Vector(150, 0), new Vector(1000, 0)) { RoutedEvent = Avalonia.Input.InputElement.SwipeGestureEvent, Source = scroller });
-        await DargApp.Settle(200);
-        Assert.NotEqual(other.Id, board.CurrentList!.Id);
-        Assert.Single(Shown());
+        // cards in a list run left to right: the To Do cards share a line and climb in x
+        var todo = lists.First(x => ((ListViewModel)x.b.DataContext!).Cards.Count >= 3).b;
+        var tiles = todo.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("tile") && b.IsEffectivelyVisible && b.Bounds.Width > 0).Select(b => In(b, window)).OrderBy(r => r.X).ToList();
+        Assert.True(tiles.Count >= 3, $"the list's cards show ({tiles.Count})");
+        var linesOfCards = tiles.GroupBy(r => Math.Round(r.Y)).OrderBy(g => g.Key).Select(g => g.OrderBy(r => r.X).ToList()).ToList();
+        Assert.True(linesOfCards[0].Count >= 2, $"cards sit side by side on a line: {string.Join(" ", tiles)}");
+        foreach (var line in linesOfCards)
+            for (int i = 1; i < line.Count; i++) Assert.True(line[i - 1].Right <= line[i].X + 1, $"cards run left to right: {line[i - 1]} then {line[i]}");
+        foreach (var line in linesOfCards.Skip(1)) Assert.True(line[0].X <= linesOfCards[0][0].X + 1, "a wrapped line starts again at the left");
+        // the name runs sideways down the list's left edge: rotated, taller than wide, at the list's left side
+        foreach (var title in Titles())
+        {
+            var box = In(title, window);
+            var owner = lists.First(x => x.b.DataContext == title.DataContext).r;
+            Assert.True(box.X <= owner.X + 2, $"the title sits on the list's left edge: {box} in {owner}");
+            var turned = title.GetVisualDescendants().OfType<LayoutTransformControl>().First();
+            Assert.IsType<Avalonia.Media.RotateTransform>(turned.LayoutTransform);
+            Assert.True(In(turned, window).Height > In(turned, window).Width, $"the name reads down the edge: {In(turned, window)}");
+        }
+        var names = Titles().SelectMany(t => t.GetVisualDescendants().OfType<TextBlock>()).Select(t => t.Text).ToList();
+        Assert.Contains("Backlog", names);
 
         board.SplitByState = true;
         await DargApp.Settle(300);
-        app.Shot("portrait-board-one-list-by-state");
-        var listBox = In(Shown().Single(), window);
+        app.Shot("portrait-board-stacked-by-state");
         Assert.Empty(SideScrollers(window, "Board by state"));
+        var splitBox = Shown().Select(b => In(b, window)).ToList();
         foreach (var g in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("list") && b.DataContext is StateGroup && b.IsVisible && b.Bounds.Width > 0))
-            Assert.True(In(g, window).Right <= listBox.Right + 1, $"a state column sticks out of the list: {In(g, window)} vs {listBox}");
+            Assert.True(In(g, window).Right <= window.Bounds.Width + 1, $"a state column sticks out: {In(g, window)}");
         board.SplitByState = false;
 
         window.Width = 1400; window.Height = 900;
         await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
         await DargApp.Settle(300);
-        Assert.Equal(wideCount, Shown().Count);
-        Assert.Empty(Strip());
+        Assert.Equal(wide.Count, Shown().Count);
+        Assert.Empty(Titles());
+        Assert.Single(Shown().Select(b => Math.Round(In(b, window).Y)).Distinct());
     }
-
     [AvaloniaFact]
     public async Task An_open_card_panel_sits_under_the_lists_in_a_tall_window_and_beside_them_in_a_wide_one()
     {
