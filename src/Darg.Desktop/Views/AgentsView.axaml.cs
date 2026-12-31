@@ -17,7 +17,13 @@ public partial class AgentsView : UserControl
     public AgentsView()
     {
         InitializeComponent();
-        _follow = new StickToBottom(Scroll, ToBottom);
+        if (NewAgentButton.Flyout is Flyout newAgent)
+            newAgent.Opening += (_, _) =>
+            {
+                if (newAgent.Content is Avalonia.Layout.Layoutable box && TopLevel.GetTopLevel(this) is { } top)
+                    box.MaxWidth = System.Math.Max(200, top.Bounds.Width - 24);
+            };
+        _follow =new StickToBottom(Scroll, ToBottom);
         Find = new TranscriptFind(Transcript, _follow);
         MiddleScroll.On(Scroll);
         _jumps = new UserJumps(Scroll, Transcript, PrevUser, NextUser, UserJumpBar);

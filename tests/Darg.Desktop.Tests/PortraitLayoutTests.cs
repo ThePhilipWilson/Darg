@@ -212,6 +212,60 @@ public sealed class PortraitLayoutTests
             .Select(s => $"{where}: a scroller {s.Bounds.Width:0} wide holds {s.Extent.Width:0} ({s.Parent?.GetType().Name}) h={s.HorizontalScrollBarVisibility} v={s.VerticalScrollBarVisibility} content={s.Content?.GetType().Name} {(s.Content as Control)?.DesiredSize} fits={Portrait.GetFitsWidth(s)} portrait={Portrait.GetIsPortrait(s)}").ToList();
 
     [AvaloniaFact]
+    public async Task Agents_GitHub_and_Reports_have_nothing_wider_than_a_narrow_tall_window_and_the_wide_widths_stay()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var window = app.Window;
+        window.Width = 1400; window.Height = 900;
+        await DargApp.Settle();
+        var wideCols = new Dictionary<string, double>();
+        foreach (var section in new[] { "Agents", "GitHub", "Reports" })
+        {
+            app.Project.OpenCommand.Execute(section);
+            await DargApp.Settle(200);
+            var g = window.GetVisualDescendants().OfType<Grid>().First(x => Portrait.GetReflow(x) && x.IsVisible && x.Bounds.Width > 0
+                && x.GetVisualAncestors().All(a => a is not Control { IsVisible: false }) && x.GetVisualAncestors().OfType<UserControl>().Any(u => u.GetType().Name.StartsWith(section)));
+            wideCols[section] = g.Children.OfType<Control>().First(c => Grid.GetColumn(c) == 0).Bounds.Width;
+        }
+        Assert.Equal(480, wideCols["GitHub"], 1);
+        Assert.Equal(480, wideCols["Reports"], 1);
+
+        window.Width = 600; window.Height = 1000;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        var problems = new List<string>();
+        foreach (var section in new[] { "Agents", "GitHub", "Reports" })
+        {
+            app.Project.OpenCommand.Execute(section);
+            await DargApp.Settle(300);
+            app.Shot("narrow-" + section.ToLowerInvariant());
+            foreach (var c in window.GetVisualDescendants().OfType<Control>().Where(c => c.IsVisible && c.Bounds.Width > 0 && c.GetVisualAncestors().All(a => a is not Control { IsVisible: false } and not Viewbox)))
+            {
+                var r = In(c, window);
+                if (r.Right > window.Bounds.Width + 1 && c is not ScrollViewer && c.GetVisualAncestors().OfType<ScrollViewer>().All(s => s.HorizontalScrollBarVisibility == Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled))
+                    problems.Add($"{section}: {c.GetType().Name} {r} is wider than the {window.Bounds.Width} window, inside {string.Join(" > ", c.GetVisualAncestors().OfType<Control>().Take(6).Select(a => a.GetType().Name + (a.Name is { } n ? "#" + n : "")))}");
+            }
+        }
+        // the new-agent flyout holds to the window too
+        app.Project.OpenCommand.Execute("Agents");
+        await DargApp.Settle(200);
+        window.Width = 300; window.Height = 1000;
+        await DargApp.Settle(200);
+        var view = window.GetVisualDescendants().OfType<AgentsView>().First(v => v.IsVisible);
+        var button = view.FindControl<Button>("NewAgentButton")!;
+        var flyout = (Flyout)button.Flyout!;
+        flyout.ShowAt(button);
+        await DargApp.Settle(200);
+        var content = (Avalonia.Layout.Layoutable)flyout.Content!;
+        var shownWidth = Math.Min(content.Width, content.MaxWidth);
+        flyout.Hide();
+        Assert.True(content.MaxWidth <= window.Bounds.Width - 24 + 0.5, $"the flyout is capped to the window, MaxWidth {content.MaxWidth}");
+        Assert.True(shownWidth <= window.Bounds.Width,$"flyout content is {shownWidth} wide in a {window.Bounds.Width} window");
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [AvaloniaFact]
     public async Task The_project_tabs_wrap_in_a_tall_window_instead_of_scrolling_sideways()
     {
         using var app = DargApp.Make();
