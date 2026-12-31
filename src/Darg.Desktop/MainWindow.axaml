@@ -162,12 +162,13 @@
                 AutomationProperties.Name="Claude time today" chrome:WindowDecorationProperties.ElementRole="User">
           <TextBlock Classes="dim small" Text="{Binding Usage.Today}" VerticalAlignment="Center"/>
         </Border>
+        <!-- WOR-0599: tabs that don't fit go into a more menu, as the board tabs do; the selected project always shows -->
+        <views:OverflowRow What="projects" VerticalAlignment="Bottom" HorizontalAlignment="Stretch">
         <ListBox x:Name="ProjectTabs" ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" Background="Transparent"
                  VerticalAlignment="Bottom" HorizontalAlignment="Left"
-                 ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                 views:Portrait.FitsWidth="True">
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
           <ListBox.ItemsPanel>
-            <ItemsPanelTemplate><views:PortraitFlow/></ItemsPanelTemplate>
+            <ItemsPanelTemplate><views:OverflowTabsPanel Gap="0"/></ItemsPanelTemplate>
           </ListBox.ItemsPanel>
           <ListBox.Styles>
             <Style Selector="ListBoxItem">
@@ -199,6 +200,7 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+        </views:OverflowRow>
       </DockPanel>
     </Border>
 

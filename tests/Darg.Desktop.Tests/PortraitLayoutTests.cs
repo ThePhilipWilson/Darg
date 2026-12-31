@@ -266,25 +266,47 @@ public sealed class PortraitLayoutTests
     }
 
     [AvaloniaFact]
-    public async Task The_project_tabs_wrap_in_a_tall_window_instead_of_scrolling_sideways()
+    public async Task The_project_tabs_that_dont_fit_go_into_a_more_menu_and_the_selected_one_always_shows()
     {
         using var app = DargApp.Make();
         await app.Start();
         var window = app.Window;
-        for (int i = 0; i < 8; i++) app.Main.Projects.Add(app.Main.Projects[0]);
+        for (int i = 0; i < 12; i++) app.Main.Projects.Add(app.Main.Projects[0]);
         window.Width = 900; window.Height = 1300;
         await DargApp.Settle();
         await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
         await DargApp.Settle(300);
         var tabs = window.FindControl<ListBox>("ProjectTabs")!;
+        var row = window.GetVisualDescendants().OfType<OverflowRow>().First(r => r.What == "projects");
+        var panel = row.TabsPanel!;
         app.Shot("portrait-tabs");
-        var items = tabs.GetVisualDescendants().OfType<ListBoxItem>().Where(i => i.IsVisible).Select(i => In(i, window)).ToList();
-        Assert.True(items.Count > 1);
-        Assert.All(items, r => Assert.True(r.Right <= In(tabs, window).Right + 1, $"{r} sticks out of the tab strip"));
-        Assert.True(items.Select(r => Math.Round(r.Y)).Distinct().Count() > 1, "the tabs wrap onto more than one line");
-        Assert.Empty(SideScrollers(tabs, "tabs"));
-    }
+        bool Showing(ListBoxItem i) => i.IsHitTestVisible && i.Bounds.Width > 0 && i.Bounds.X > -1000;
+        List<ListBoxItem> Items() => tabs.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+        var strip = In(row, window);
+        var shown = Items().Where(Showing).ToList();
+        Assert.True(shown.Count > 1 && shown.Count < Items().Count, $"some tabs show, some don't: {shown.Count} of {Items().Count}");
+        Assert.All(shown, i => Assert.True(In(i, window).Right <= strip.Right + 1, $"{In(i, window)} sticks out of the tab strip {strip}"));
+        Assert.Single(shown.Select(i => Math.Round(In(i, window).Y)).Distinct());
+        Assert.True(row.More.IsVisible, "the more button shows");
+        Assert.Equal(Items().Count - shown.Count, panel.HiddenEntries.Count);
+        Assert.Empty(SideScrollers(window, "tabs"));
 
+        // every project is reachable: each one the strip drops is a menu entry that selects it
+        var last = app.Main.Projects.Count - 1;
+        var hidden = panel.HiddenEntries.First();
+        hidden.Pick();
+        await DargApp.Settle(200);
+        var picked = tabs.SelectedIndex;
+        Assert.True(picked >= 0, "picking a menu entry selects that project");
+        Assert.True(Showing(Items().First(i => i.IsSelected)), "the selected project shows in the strip");
+
+        // the last project selected still shows, so a tab never hides the one on screen
+        tabs.SelectedIndex = last;
+        await DargApp.Settle(300);
+        Assert.True(Showing(Items().First(i => i.IsSelected)), "the last project, once selected, shows in the strip");
+        Assert.True(In(Items().First(i => i.IsSelected), window).Right <= strip.Right + 1);
+        Assert.Empty(SideScrollers(window, "tabs"));
+    }
     [AvaloniaFact]
     public async Task The_board_columns_wrap_in_a_tall_window_and_no_section_scrolls_sideways()
     {

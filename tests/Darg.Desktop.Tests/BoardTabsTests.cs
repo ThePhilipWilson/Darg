@@ -83,7 +83,7 @@ public class BoardTabsTests
         var more = More(app);
         Assert.NotNull(more);
         Assert.InRange(row.Count, 1, 13);
-        Assert.Equal($"▾ {15 - row.Count} more", app.Window.GetVisualDescendants().OfType<OverflowRow>().Single().MoreText);
+        Assert.Equal($"▾ {15 - row.Count} more", app.Window.GetVisualDescendants().OfType<OverflowRow>().Single(r => r.What == "boards").MoreText);
         var width = app.Window.ClientSize.Width;
         Assert.All(row.Append(more), b => Assert.True(b.TranslatePoint(new Avalonia.Point(b.Bounds.Width, 0), app.Window)!.Value.X <= width, "inside the window"));
         foreach (var name in new[] { "+ Card", "Show completed" })
@@ -93,7 +93,7 @@ public class BoardTabsTests
         }
         app.Shot("board-tabs-overflow");
 
-        var tabsBox = app.Window.GetVisualDescendants().OfType<OverflowTabsPanel>().Single();
+        var tabsBox = app.Window.GetVisualDescendants().OfType<OverflowTabsPanel>().Single(p => p.Gap == 4);
         var tp = tabsBox.TranslatePoint(default, app.Window)!.Value;
         var mp = more.TranslatePoint(default, app.Window)!.Value;
         var tabBox = row[0].TranslatePoint(default, app.Window)!.Value;
@@ -118,7 +118,7 @@ public class BoardTabsTests
         var hidden = board.Tabs.Where(t => !row.Any(b => b.DataContext == t)).ToList();
         Assert.Equal(14 - row.Count, hidden.Count);
         var pick = hidden.Last();
-        var panel = app.Window.GetVisualDescendants().OfType<OverflowTabsPanel>().Single();
+        var panel = app.Window.GetVisualDescendants().OfType<OverflowTabsPanel>().Single(p => p.Gap == 4);
         Assert.Equal(hidden.Select(t => t.Name), panel.Hidden.Select(t => t.Name));
         pick.PickCommand.Execute(null);
         await DargApp.Settle();
@@ -152,7 +152,7 @@ public class BoardTabsTests
         app.Window.Width = 1400;
         await DargApp.Settle();
         var board = app.Board;
-        var rowOf = app.Window.GetVisualDescendants().OfType<OverflowRow>().Single();
+        var rowOf = app.Window.GetVisualDescendants().OfType<OverflowRow>().Single(r => r.What == "boards");
         var hiddenTab = rowOf.TabsPanel!.Hidden.Last();
         Assert.Equal(0, rowOf.MoreFresh);
 

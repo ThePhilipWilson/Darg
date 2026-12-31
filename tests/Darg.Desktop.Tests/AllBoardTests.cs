@@ -150,7 +150,7 @@ public class AllBoardTests
         foreach (var i in Enumerable.Range(1, 6)) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, $"Story board number {i:00} with a long name", DargApp.Columns, $"B{i}");
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
-        var row = app.Window.GetVisualDescendants().OfType<Darg.Desktop.Views.OverflowRow>().Single();
+        var row = app.Window.GetVisualDescendants().OfType<Darg.Desktop.Views.OverflowRow>().Single(r => r.What == "boards");
         Button AllTab() => app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "All" && b.DataContext is BoardViewModel);
         bool InRow(Button b) => b.IsHitTestVisible && b.TranslatePoint(default, app.Window) is { X: >= 0 };
 
