@@ -103,6 +103,7 @@ public sealed class OverflowTabsPanel : Panel
 public sealed class OverflowRow : Panel
 {
     const double Gap = 6;
+    const double Floor = 120;
     public static readonly StyledProperty<double> ReserveProperty = AvaloniaProperty.Register<OverflowRow, double>(nameof(Reserve), 0);
     public double Reserve { get => GetValue(ReserveProperty); set => SetValue(ReserveProperty, value); }
 
@@ -195,7 +196,7 @@ public sealed class OverflowRow : Panel
             lead.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) InvalidateMeasure(); };
         }
         if (Items is null) return default;
-        var w = double.IsInfinity(available.Width) ? available.Width : Math.Max(0, available.Width - Reserve);
+        var w = double.IsInfinity(available.Width) ? available.Width : Math.Max(Math.Max(0, available.Width - Reserve), Math.Min(available.Width, Floor));
         Lead?.Measure(new Size(double.PositiveInfinity, available.Height));
         _leadIn = LeadThere;
         var lw = _leadIn ? Lead!.DesiredSize.Width + Gap : 0;

@@ -67,6 +67,33 @@ public class BoardTabsTests
     static Button? More(DargApp app) => app.Window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "MoreBoards" && b.IsVisible);
 
     [AvaloniaFact]
+    public async Task Toolbar_row_shows_every_control_whole_the_filter_wide_enough_for_its_placeholder()
+    {
+        using var app = DargApp.Make();
+        for (var i = 1; i <= 14; i++) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, $"Story board number {i:00} with a long name", DargApp.Columns, "B" + i);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        foreach (var width in new[] { 1280, 1050 }) {
+        app.Window.Width = width;
+        await DargApp.Settle();
+        app.Shot("board-toolbar-row-" + width);
+        var more = More(app);
+        var filter = app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.PlaceholderText?.StartsWith("Filter by ID") == true);
+        var ft = new Avalonia.Media.FormattedText(filter.PlaceholderText!, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight,
+            new Avalonia.Media.Typeface(filter.FontFamily, filter.FontStyle, filter.FontWeight), filter.FontSize, null);
+        var f = filter.TranslatePoint(default, app.Window)!.Value;
+        var inner = f.X + filter.Padding.Left + ft.Width + filter.Padding.Right;
+        var fRight = f.X + filter.Bounds.Width;
+        var pick = app.Window.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Pick all" && b.IsEffectivelyVisible);
+        Assert.True(fRight <= pick.TranslatePoint(default, app.Window)!.Value.X + 0.5, $"filter ends {fRight}, Pick all starts {pick.TranslatePoint(default, app.Window)!.Value.X}");
+        Assert.True(filter.Bounds.Width >= ft.Width + filter.Padding.Left + filter.Padding.Right + 2, $"at {width}: filter {filter.Bounds.Width} px, placeholder needs {ft.Width}");
+        Assert.NotNull(more);
+        var mr = more!.TranslatePoint(new Avalonia.Point(more.Bounds.Width, 0), app.Window)!.Value.X;
+        Assert.True(mr <= f.X, $"more pill ends {mr}, filter starts {f.X}");
+        Assert.True(fRight <= app.Window.ClientSize.Width);
+        }
+    }
+    [AvaloniaFact]
     public async Task Tabs_that_dont_fit_go_in_a_more_menu()
     {
         using var app = DargApp.Make();
@@ -74,7 +101,7 @@ public class BoardTabsTests
         foreach (var n in names) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
-        app.Window.Width = 1400;
+        app.Window.Width = 1500;
         await DargApp.Settle();
         var board = app.Board;
         Assert.Equal(14, board.Tabs.Count);
@@ -149,7 +176,7 @@ public class BoardTabsTests
         foreach (var n in names) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, n, DargApp.Columns, "B" + n.Substring(20, 2));
         await app.Start();
         await app.Api("show", new { project = "proj", section = "Board" });
-        app.Window.Width = 1400;
+        app.Window.Width = 1500;
         await DargApp.Settle();
         var board = app.Board;
         var rowOf = app.Window.GetVisualDescendants().OfType<OverflowRow>().Single(r => r.What == "boards");

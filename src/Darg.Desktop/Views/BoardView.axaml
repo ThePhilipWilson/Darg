@@ -318,7 +318,7 @@
             </Flyout>
           </Button.Flyout>
         </Button>
-        <views:OverflowRow DockPanel.Dock="Left" x:Name="BoardTabRow" Reserve="200" Margin="0,0,12,0">
+        <views:OverflowRow DockPanel.Dock="Left" x:Name="BoardTabRow" Reserve="245" Margin="0,0,12,0">
         <!-- WOR-0214: every card of the project on one board; leads the row, into the menu when the row overflows -->
         <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Classes.needs="{Binding AnyNeedsYou}" Classes.fresh="{Binding HasNewAttention}" Content="All" Command="{Binding PickAllBoardCommand}"
                 IsVisible="{Binding HasAllTab}" Margin="0" Padding="12,4" FontSize="13" AutomationProperties.Name="All boards"
