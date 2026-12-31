@@ -330,13 +330,14 @@
               <Button Classes="chip boardtab" Classes.all="{Binding IsShown}" Classes.needs="{Binding NeedsYou}" Command="{Binding PickCommand}"
                       Margin="0" Padding="12,4" FontSize="13" AutomationProperties.Name="{Binding Name}"
                       ToolTip.Tip="Click: show only this board. Ctrl+click: add it to the boards showing, or take it off. Drag: move the tab. Right-click: set it as the default board, where new cards land, or archive it once its cards are all done.">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                <!-- a DockPanel so a name trims with an ellipsis when the picked tab is given less than its width (WOR-0606) -->
+                <DockPanel>
                   <!-- WOR-0264: cards new in For Human Attention here, not yet seen -->
-                  <Border Classes="freshpip" IsVisible="{Binding HasNew}" ToolTip.Tip="{Binding NewTip}">
+                  <Border DockPanel.Dock="Right" Classes="freshpip" IsVisible="{Binding HasNew}" ToolTip.Tip="{Binding NewTip}" Margin="6,0,0,0">
                     <TextBlock Text="{Binding NewCount}"/>
                   </Border>
-                </StackPanel>
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
                 <!-- WOR-0219: the default board is where new cards land and where a card Haiku isn't sure of stays -->
                 <Button.ContextMenu>
                   <ContextMenu>

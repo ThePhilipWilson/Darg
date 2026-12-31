@@ -19,6 +19,9 @@ public sealed class OverflowTabsPanel : Panel
     readonly HashSet<Control> _hookedKids = [];
     HashSet<Control> _shown = [];
 
+    public const double MinPicked = 64;
+    public double PickedWidth { get; private set; }
+
     public List<OverflowEntry> HiddenEntries { get; private set; } = [];
     public List<BoardTab> Hidden => HiddenEntries.Select(e => e.Child.DataContext).OfType<BoardTab>().ToList();
     OverflowEntry? EntryOf(Control c)
@@ -58,6 +61,7 @@ public sealed class OverflowTabsPanel : Panel
         foreach (var k in kids) k.Measure(new Size(double.PositiveInfinity, available.Height));
         var total = kids.Sum(k => k.DesiredSize.Width) + Gap * Math.Max(0, kids.Count - 1);
         _shown = [];
+        PickedWidth = kids.FirstOrDefault(k => EntryOf(k)?.IsShown == true)?.DesiredSize.Width ?? 0;
         if (double.IsInfinity(available.Width) || total <= available.Width)
         {
             _shown = kids.ToHashSet();
@@ -73,7 +77,14 @@ public sealed class OverflowTabsPanel : Panel
                 return true;
             }
             var first = true;
-            foreach (var k in kids.Where(k => EntryOf(k)?.IsShown == true)) { if (!Take(k, first)) break; first = false; }
+            foreach (var k in kids.Where(k => EntryOf(k)?.IsShown == true))
+            {
+                var fits = used + k.DesiredSize.Width <= available.Width;
+                if (!Take(k, first)) break;
+                if (first && !fits)
+                    k.Measure(new Size(Math.Max(available.Width, Math.Min(k.DesiredSize.Width, MinPicked)), available.Height));
+                first = false;
+            }
             foreach (var k in kids.Where(k => EntryOf(k)?.IsShown != true)) if (!Take(k, false)) break;
         }
         HiddenEntries = kids.Where(k => !_shown.Contains(k)).Select(EntryOf).OfType<OverflowEntry>().ToList();
@@ -173,9 +184,11 @@ public sealed class OverflowRow : Panel
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }, pip } };
     }
 
+    bool _compact;
+    double _fullWidth;
     void SetMore(int n, int fresh)
     {
-        var text = $"▾ {n} more";
+        var text = _compact ? $"▾ {n}" : $"▾ {n} more";
         if (text == MoreText && fresh == MoreFresh) return;
         MoreText = text;
         MoreFresh = fresh;
@@ -209,8 +222,18 @@ public sealed class OverflowRow : Panel
         More.IsVisible = true;
         SetMore(all, TabsPanel?.HiddenEntries.Sum(t => t.NewCount) ?? 0);
         More.Measure(new Size(double.PositiveInfinity, available.Height));
+        if (!_compact) _fullWidth = More.DesiredSize.Width;
+        var picked = TabsPanel?.PickedWidth ?? 0;
+        var wantCompact = picked > w - lw - _fullWidth - Gap;
+        if (wantCompact != _compact)
+        {
+            _compact = wantCompact;
+            SetMore(all, TabsPanel?.HiddenEntries.Sum(t => t.NewCount) ?? 0);
+            More.Measure(new Size(double.PositiveInfinity, available.Height));
+            if (!_compact) _fullWidth = More.DesiredSize.Width;
+        }
         var mw = More.DesiredSize.Width;
-        Items.Measure(new Size(Math.Max(0, w - lw - mw - Gap), available.Height));
+        Items.Measure(new Size(Math.Max(Math.Max(0, w - lw - mw - Gap), Math.Min(picked, OverflowTabsPanel.MinPicked)), available.Height));
         hidden = TabsPanel?.HiddenEntries.Count ?? hidden;
         SetMore(hidden + extra, TabsPanel?.HiddenEntries.Sum(t => t.NewCount) ?? 0);
         More.Measure(new Size(double.PositiveInfinity, available.Height));

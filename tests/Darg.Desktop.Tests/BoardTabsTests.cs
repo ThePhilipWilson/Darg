@@ -103,6 +103,43 @@ public class BoardTabsTests
             Assert.True(spans[i - 1].R <= spans[i].L + 0.5, $"at {width}: {spans[i - 1].Name} ends {spans[i - 1].R}, {spans[i].Name} starts {spans[i].L}");
         }
     }
+    // WOR-0606: the "round avatar" in WOR-0604's screenshot was the picked board tab squeezed to a sliver ("M") beside the more pill,
+    // not the Fettle mascot (a floating button at the window's bottom right, which never reaches the toolbar)
+    [AvaloniaFact]
+    public async Task Picked_tab_is_never_squeezed_to_a_round_sliver_beside_the_more_pill()
+    {
+        using var app = DargApp.Make();
+        for (var i = 1; i <= 14; i++) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, $"Story board number {i:00} with a long name", DargApp.Columns, "B" + i);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        foreach (var width in new[] { 1280, 1100, 1050, 1000 })
+        {
+            app.Window.Width = width;
+            await DargApp.Settle();
+            foreach (var picked in new[] { "Main", "Story board number 05 with a long name" })
+            {
+                app.Board.Tabs.Single(t => t.Name == picked).PickCommand.Execute(null);
+                await DargApp.Settle();
+                app.Shot($"board-picked-tab-{width}-{(picked == "Main" ? "short" : "long")}");
+                var tab = RowTabs(app).Single(b => ((BoardTab)b.DataContext!).Name == picked);
+                var more = More(app)!;
+                var tl = tab.TranslatePoint(default, app.Window)!.Value.X;
+                var tr = tl + tab.Bounds.Width;
+                var ml = more.TranslatePoint(default, app.Window)!.Value.X;
+                var rowOf = app.Window.GetVisualDescendants().OfType<OverflowRow>().Single(r => r.What == "boards");
+                Assert.True(tab.Bounds.Width > tab.Bounds.Height * 1.5, $"at {width}: picked tab is {tab.Bounds.Width} x {tab.Bounds.Height}, round not a pill");
+                Assert.True(tr <= ml + 0.5, $"at {width}: picked tab ends {tr}, the more pill starts {ml}");
+                var text = tab.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == picked);
+                var whole = new Avalonia.Media.FormattedText(picked, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight,
+                    new Avalonia.Media.Typeface(text.FontFamily, text.FontStyle, text.FontWeight), text.FontSize, null).Width;
+                if (picked == "Main") Assert.True(text.Bounds.Width >= whole - 0.5, $"at {width}: a short name shows whole ({text.Bounds.Width} of {whole})");
+                var fettle = app.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "MascotCritter");
+                var fp = fettle.TranslatePoint(default, app.Window)!.Value;
+                Assert.True(fp.X >= 0 && fp.X + fettle.Bounds.Width <= app.Window.ClientSize.Width && fp.Y >= 130, $"at {width}: Fettle is whole and below the toolbar");
+            }
+        }
+    }
+
     [AvaloniaFact]
     public async Task Tabs_that_dont_fit_go_in_a_more_menu()
     {
