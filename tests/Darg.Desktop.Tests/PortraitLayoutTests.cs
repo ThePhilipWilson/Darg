@@ -158,11 +158,15 @@ public sealed class PortraitLayoutTests
         Assert.Equal(wide, (In(tree, window), In(chat, window)));
     }
 
-    static List<string> SideScrollers(Control root, string where) =>
+    /// <summary>The only horizontal scrollers allowed to hold more than their width in a portrait window, as (section, the type of the scroller's content). Empty: the board's list row wraps since WOR-0596. A section that needs one until its own card lands adds it here; an entry nothing uses fails the section test, so the list can only shrink.</summary>
+    internal static readonly (string Section, string Content)[] AllowedSideScrollers = [];
+
+    static List<string> SideScrollers(Control root, string where, ICollection<(string, string)>? used = null) =>
         root.GetVisualDescendants().OfType<ScrollViewer>()
             .Where(s => s.IsVisible && s.Bounds.Width > 0 && s.GetVisualAncestors().All(a => a is not Control { IsVisible: false })
                         && s.HorizontalScrollBarVisibility != Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
                         && s.Extent.Width > s.Viewport.Width + 1)
+            .Where(s => { var key = (where, s.Content?.GetType().Name ?? ""); if (!AllowedSideScrollers.Contains(key)) return true; used?.Add(key); return false; })
             .Select(s => $"{where}: a scroller {s.Bounds.Width:0} wide holds {s.Extent.Width:0} ({s.Parent?.GetType().Name}) h={s.HorizontalScrollBarVisibility} v={s.VerticalScrollBarVisibility} content={s.Content?.GetType().Name} {(s.Content as Control)?.DesiredSize} fits={Portrait.GetFitsWidth(s)} portrait={Portrait.GetIsPortrait(s)}").ToList();
 
     [AvaloniaFact]
@@ -195,11 +199,12 @@ public sealed class PortraitLayoutTests
         await DargApp.Settle();
         await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
         var problems = new List<string>();
+        var used = new HashSet<(string, string)>();
         foreach (var section in new[] { "Home", "Board", "Notes", "Docs", "Design", "Agents", "Flows", "Reports", "Artifacts", "Mistakes", "Context", "Code", "GitHub", "Terminal" })
         {
             app.Project.OpenCommand.Execute(section);
             await DargApp.Settle(200);
-            problems.AddRange(SideScrollers(window, section));
+            problems.AddRange(SideScrollers(window, section, used));
             if (section == "Board")
             {
                 var lists = window.GetVisualDescendants().OfType<Border>().Where(b => b.IsVisible && b.Classes.Contains("list") && b.Bounds.Width > 0).Select(b => In(b, window)).ToList();
@@ -209,7 +214,28 @@ public sealed class PortraitLayoutTests
                 if (lists.Any(r => r.Right > window.Bounds.Width + 1)) problems.Add("Board: a column sticks out past the window");
             }
         }
+        foreach (var e in AllowedSideScrollers.Where(e => !used.Contains(e))) problems.Add($"{e.Section}: the allow-list names a {e.Content} scroller nothing draws any more; remove the entry");
         Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [AvaloniaFact]
+    public async Task The_side_scroll_check_names_a_wide_scroller_by_its_section()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var window = app.Window;
+        window.Width = 900; window.Height = 1300;
+        await DargApp.Settle();
+        var wide = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Width = 300, Height = 100, Content = new Border { Width = 2000, Height = 50 } };
+        var host = window.GetVisualDescendants().OfType<ProjectView>().First(p => p.IsVisible).GetVisualDescendants().OfType<Panel>().First(p => p.IsVisible);
+        host.Children.Add(wide);
+        await DargApp.Settle();
+        try
+        {
+            var found = SideScrollers(window, "Board");
+            Assert.Contains(found, f => f.StartsWith("Board: a scroller 300 wide holds 2000") && f.Contains("content=Border"));
+        }
+        finally { host.Children.Remove(wide); }
     }
 
     [AvaloniaFact]
