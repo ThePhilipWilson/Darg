@@ -92,11 +92,11 @@ public sealed class PortraitLayoutTests
     [Fact]
     public void Is_compact_for_a_tall_or_a_narrow_window_and_not_for_a_wide_one()
     {
-        Assert.True(Portrait.Is(new Size(640, 480)));
-        Assert.True(Portrait.Is(new Size(900, 1300)));
-        Assert.False(Portrait.Is(new Size(1400, 900)));
-        Assert.False(Portrait.Is(new Size(700, 480)));
-        Assert.False(Portrait.Is(new Size(0, 0)));
+        Assert.True(Portrait.Is(new Size(640, 480), false));
+        Assert.True(Portrait.Is(new Size(900, 1300), false));
+        Assert.False(Portrait.Is(new Size(1400, 900), true));
+        Assert.False(Portrait.Is(new Size(700, 480), false));
+        Assert.False(Portrait.Is(new Size(0, 0), true));
     }
 
     [AvaloniaFact]
