@@ -574,13 +574,14 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     <!-- WOR-0596: in a tall window the columns wrap into lines that fit the width and the row scrolls down, never sideways -->
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" views:Portrait.FitsWidth="True">
+    <ScrollViewer x:Name="ListsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" views:Portrait.FitsWidth="True">
+      <ScrollViewer.GestureRecognizers><SwipeGestureRecognizer CanHorizontallySwipe="True" CanVerticallySwipe="False"/></ScrollViewer.GestureRecognizers>
       <views:PortraitFlow>
       <ItemsControl ItemsSource="{Binding Lists}" Margin="10">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="10" LineSpacing="10" LineHeight="640" FillWidth="True"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ListViewModel">
-            <Panel>
+            <Panel IsVisible="{Binding IsShown}">
             <!-- minimized: a narrow strip with its name running down it; a click opens it, cards still drop on it -->
             <Border Width="38" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8"
                     Tag="{Binding Key}" Classes="list" IsVisible="{Binding IsMinimized}">
@@ -677,7 +678,14 @@
                   </ItemsControl>
                 <!-- WOR-0214: split by state, a narrow sub-column per state its cards are in; a card dropped on one goes to this list -->
                 <ItemsControl ItemsSource="{Binding Groups}" IsVisible="{Binding IsSplit}" Margin="6,6,6,0">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.Template>
+                    <ControlTemplate>
+                      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                      </ScrollViewer>
+                    </ControlTemplate>
+                  </ItemsControl.Template>
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PortraitFlow Spacing="6" LineSpacing="6" LineHeight="320"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:StateGroup">
                       <Border Width="214" Classes="list" Tag="{Binding Key}" Background="{DynamicResource Panel2}" CornerRadius="6"

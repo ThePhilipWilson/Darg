@@ -25,9 +25,27 @@ public partial class BoardView : UserControl
             }
     }
 
+    void FollowPortrait()
+    {
+        if (DataContext is BoardViewModel b) b.Portrait = Portrait.GetIsPortrait(this);
+    }
+
+    void OnSwipe(object? sender, Avalonia.Input.SwipeGestureEventArgs e)
+    {
+        if (!Portrait.GetIsPortrait(this) || e.Source is not Visual v) return;
+        var row = v.GetSelfAndVisualAncestors().OfType<Control>().Select(c => c.DataContext).OfType<BoardViewModel>().FirstOrDefault();
+        if (row is null) return;
+        row.StepList(e.SwipeDirection is Avalonia.Input.SwipeDirection.Right ? -1 : 1);
+        e.Handled = true;
+    }
+
     public BoardView()
     {
         InitializeComponent();
+        AddHandler(Avalonia.Input.InputElement.SwipeGestureEvent, OnSwipe);
+        DataContextChanged += (_, _) => FollowPortrait();
+        PropertyChanged += (_, e) => { if (e.Property == Portrait.IsPortraitProperty) FollowPortrait(); };
+        AttachedToVisualTree += (_, _) => FollowPortrait();
         AddHandler(ContextRequestedEvent, FillCardMenu, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddCardPicture.Click += async (_, _) =>
         {

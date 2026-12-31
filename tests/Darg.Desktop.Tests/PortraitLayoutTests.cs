@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Darg.Core;
+using Darg.Desktop.ViewModels;
 using Darg.Desktop.Views;
 
 namespace Darg.Desktop.Tests;
@@ -327,8 +328,7 @@ public sealed class PortraitLayoutTests
             {
                 var lists = window.GetVisualDescendants().OfType<Border>().Where(b => b.IsVisible && b.Classes.Contains("list") && b.Bounds.Width > 0).Select(b => In(b, window)).ToList();
                 app.Shot("portrait-board-columns");
-                if (lists.Count < 3) problems.Add("Board: fewer than three columns drawn");
-                if (lists.Select(r => Math.Round(r.Y)).Distinct().Count() < 2) problems.Add("Board: the columns didn't wrap onto a second line");
+                if (lists.Count != 1) problems.Add($"Board: {lists.Count} lists drawn, one at a time wanted");
                 if (lists.Any(r => r.Right > window.Bounds.Width + 1)) problems.Add("Board: a column sticks out past the window");
             }
         }
@@ -354,6 +354,70 @@ public sealed class PortraitLayoutTests
             Assert.Contains(found, f => f.StartsWith("Board: a scroller 300 wide holds 2000") && f.Contains("content=Border"));
         }
         finally { host.Children.Remove(wide); }
+    }
+
+    [AvaloniaFact]
+    public async Task The_board_shows_one_list_at_a_time_in_a_tall_window_and_the_strip_switches_lists()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        app.Card("portrait list card", "To Do");
+        app.Card("portrait second card", "In Progress");
+        app.Project.OpenCommand.Execute("Board");
+        var window = app.Window;
+        window.Width = 1400; window.Height = 900;
+        await DargApp.Settle();
+        var board = app.Project.Board;
+        await app.Until(() => board.Lists.Count > 2 && board.Lists.SelectMany(l => l.Cards).Any(), "the lists and a card");
+        List<Border> Shown() => window.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.Classes.Contains("list") && b.DataContext is ListViewModel && b.IsVisible && b.Bounds.Width > 0 && b.GetVisualAncestors().All(a => a is not Control { IsVisible: false })).ToList();
+        List<Button> Strip() => window.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.Classes.Contains("liststrip") && b.IsEffectivelyVisible && b.Bounds.Width > 0).ToList();
+        var wideCount = Shown().Count;
+        Assert.True(wideCount > 2, $"wide: every list shows ({wideCount})");
+        Assert.Empty(Strip());
+
+        window.Width = 900; window.Height = 1300;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        await app.Until(() => Strip().Count == board.Lists.Count, $"the strip of list names (portrait {board.Portrait}, strip {board.ShowsListStrip}, buttons {Strip().Count} of {board.Lists.Count}, all {window.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("liststrip"))})");
+        await DargApp.Settle(300);
+        app.Shot("portrait-board-one-list");
+        var one = Shown();
+        Assert.Single(one);
+        Assert.True(In(one[0], window).Width > 800, $"the list fills the width: {In(one[0], window)}");
+        Assert.Empty(SideScrollers(window, "Board"));
+        var strip = Strip();
+        Assert.All(strip, b => Assert.True(In(b, window).Bottom <= In(one[0], window).Y + 1, "the strip lies above the list"));
+        var first = board.CurrentList!.Id;
+        var other = board.Lists.First(l => l.Id != first && l.IsOpen);
+        strip.First(b => b.DataContext == other).Command!.Execute(null);
+        await DargApp.Settle(300);
+        Assert.Equal(other.Id, board.CurrentList!.Id);
+        var now = Shown();
+        Assert.Single(now);
+        Assert.Equal(other.Key, now[0].Tag);
+
+        var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "ListsScroll" && s.IsVisible);
+        scroller.RaiseEvent(new Avalonia.Input.SwipeGestureEventArgs(1, new Vector(150, 0), new Vector(1000, 0)) { RoutedEvent = Avalonia.Input.InputElement.SwipeGestureEvent, Source = scroller });
+        await DargApp.Settle(200);
+        Assert.NotEqual(other.Id, board.CurrentList!.Id);
+        Assert.Single(Shown());
+
+        board.SplitByState = true;
+        await DargApp.Settle(300);
+        app.Shot("portrait-board-one-list-by-state");
+        var listBox = In(Shown().Single(), window);
+        Assert.Empty(SideScrollers(window, "Board by state"));
+        foreach (var g in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("list") && b.DataContext is StateGroup && b.IsVisible && b.Bounds.Width > 0))
+            Assert.True(In(g, window).Right <= listBox.Right + 1, $"a state column sticks out of the list: {In(g, window)} vs {listBox}");
+        board.SplitByState = false;
+
+        window.Width = 1400; window.Height = 900;
+        await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
+        await DargApp.Settle(300);
+        Assert.Equal(wideCount, Shown().Count);
+        Assert.Empty(Strip());
     }
 
     [AvaloniaFact]
