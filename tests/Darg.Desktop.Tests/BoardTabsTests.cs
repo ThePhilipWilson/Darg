@@ -91,6 +91,16 @@ public class BoardTabsTests
         var mr = more!.TranslatePoint(new Avalonia.Point(more.Bounds.Width, 0), app.Window)!.Value.X;
         Assert.True(mr <= f.X, $"more pill ends {mr}, filter starts {f.X}");
         Assert.True(fRight <= app.Window.ClientSize.Width);
+        var row = new List<(string Name, Control C)>();
+        foreach (var label in new[] { "+ Board", "Pick all", "+ Card" })
+            row.Add((label, app.Window.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == label && b.IsEffectivelyVisible)));
+        row.Add(("Show completed", app.Window.GetVisualDescendants().OfType<CheckBox>().First(b => b.Content as string == "Show completed" && b.IsEffectivelyVisible)));
+        row.Add(("more", more));
+        row.Add(("filter", filter));
+        var spans = row.Select(r => (r.Name, L: r.C.TranslatePoint(default, app.Window)!.Value.X, R: r.C.TranslatePoint(new Avalonia.Point(r.C.Bounds.Width, 0), app.Window)!.Value.X)).OrderBy(s => s.L).ToList();
+        Assert.All(spans, s => Assert.True(s.R <= app.Window.ClientSize.Width + 0.5 && s.R - s.L > 0, $"at {width}: {s.Name} whole on screen"));
+        for (var i = 1; i < spans.Count; i++)
+            Assert.True(spans[i - 1].R <= spans[i].L + 0.5, $"at {width}: {spans[i - 1].Name} ends {spans[i - 1].R}, {spans[i].Name} starts {spans[i].L}");
         }
     }
     [AvaloniaFact]
