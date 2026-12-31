@@ -9,7 +9,8 @@ public static class QaWorktrees
 
     public static string Rule(string folder) =>
         $"If you need a git worktree, make every one inside {folder}/ and nowhere else (for example `git worktree add {folder}/check HEAD`), " +
-        "not in .shots, your home folder or beside the repo: Darg removes that folder's worktrees when you finish, but only ones with nothing uncommitted " +
+        "not in .shots, your home folder or beside the repo, and never make a copy of the repo or a build of it there (each is about 1.5 GB and nothing removes it; " +
+        ".shots is only for small scratch output such as screenshots, logs and throwaway instances): Darg removes that folder's worktrees when you finish, but only ones with nothing uncommitted " +
         "and whose commits are on a branch (anything else stays, and is named to me), so commit or push whatever you want kept.";
 
     public sealed record Outcome(IReadOnlyList<string> Removed, IReadOnlyList<string> Kept)

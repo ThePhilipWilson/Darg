@@ -290,6 +290,7 @@ public class ReportStoreTests
         {
             Assert.Contains(folder + "/", p);
             Assert.DoesNotContain("\"", p);
+            Assert.Contains("never make a copy of the repo or a build of it", p);
             foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
         }
         Assert.DoesNotContain(".claude/worktrees/qa", ReportStore.QaRunPrompt("Darg", card, "x.md"));
