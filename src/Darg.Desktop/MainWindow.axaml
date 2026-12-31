@@ -5,7 +5,7 @@
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Darg.Desktop.MainWindow"
         x:DataType="vm:MainViewModel"
-        WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True" Icon="/darg.ico" Title="Darg" Width="1500" Height="920" MinWidth="900" MinHeight="560">
+        WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True" Icon="/darg.ico" Title="Darg" Width="1500" Height="920" MinWidth="360" MinHeight="400">
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- project tabs -->
     <Border Grid.Row="0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">

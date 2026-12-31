@@ -89,6 +89,48 @@ public sealed class PortraitLayoutTests
         Assert.Equal(Avalonia.Layout.Orientation.Vertical, rail.Orientation);
     }
 
+    [Fact]
+    public void Is_compact_for_a_tall_or_a_narrow_window_and_not_for_a_wide_one()
+    {
+        Assert.True(Portrait.Is(new Size(640, 480)));
+        Assert.True(Portrait.Is(new Size(900, 1300)));
+        Assert.False(Portrait.Is(new Size(1400, 900)));
+        Assert.False(Portrait.Is(new Size(700, 480)));
+        Assert.False(Portrait.Is(new Size(0, 0)));
+    }
+
+    [AvaloniaFact]
+    public async Task A_narrow_short_window_stacks_and_resizing_back_restores_the_wide_layout()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        app.Project.OpenCommand.Execute("Docs");
+        await DargApp.Settle();
+        var window = app.Window;
+        var docs = window.GetVisualDescendants().OfType<DocsView>().First();
+        var grid = docs.GetVisualDescendants().OfType<Grid>().First(g => Portrait.GetReflow(g));
+        var pane = grid.Children.OfType<Border>().First();
+
+        window.Width = 1400; window.Height = 900;
+        await DargApp.Settle();
+        Assert.False(Portrait.GetIsPortrait(window));
+        var wide = In(pane, window);
+        var columns = grid.ColumnDefinitions.Count;
+
+        window.Width = 640; window.Height = 480;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "a 640x480 window to count as compact");
+        Assert.Equal(1, grid.ColumnDefinitions.Count);
+
+        window.Width = 1400; window.Height = 900;
+        await DargApp.Settle();
+        await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
+        await DargApp.Settle(300);
+        window.UpdateLayout();
+        Assert.Equal(columns, grid.ColumnDefinitions.Count);
+        Assert.Equal(wide, In(pane, window));
+    }
+
     [AvaloniaFact]
     public void Dragging_an_edge_across_the_square_point_flips_the_layout_once_each_way()
     {

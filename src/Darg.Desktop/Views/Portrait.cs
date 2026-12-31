@@ -86,6 +86,7 @@ public static class Portrait
     public static GridLength GetPaneHeight(Grid g) => g.GetValue(PaneHeightProperty);
     public static void SetPaneHeight(Grid g, GridLength v) => g.SetValue(PaneHeightProperty, v);
 
+<<<<<<< HEAD
     public const double Margin = 0.06;
 
     public static bool Is(Size size, bool current)
@@ -95,6 +96,11 @@ public static class Portrait
         if (size.Height < size.Width * (1 - Margin)) return false;
         return current;
     }
+=======
+    public const double NarrowBelow = 700;
+
+    public static bool Is(Size size) => size.Width > 0 && (size.Height > size.Width || size.Width < NarrowBelow);
+>>>>>>> 4e2957e (WOR-0601: compact layout also for a window narrower than 700 px (Portrait.NarrowBelow); window minimum width 360 so it can get there)
 
     sealed class Saved
     {
