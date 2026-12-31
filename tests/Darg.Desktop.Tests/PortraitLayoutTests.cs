@@ -217,7 +217,7 @@ public sealed class PortraitLayoutTests
     {
         using var app = DargApp.Make();
         await app.Start();
-        var card = app.Card("portrait panel card", "To Do");
+        var card = app.Card("portrait panel card", "To Do", string.Join("\n\n", Enumerable.Range(1, 120).Select(i => $"Paragraph {i}: a long card body that is meant to make the open panel far taller than the window.")));
         app.Project.OpenCommand.Execute("Board");
         await DargApp.Settle();
         var window = app.Window;
@@ -240,7 +240,9 @@ public sealed class PortraitLayoutTests
         var p = In(panel, window); var l = In(lists, window);
         app.Shot("portrait-board-panel");
         Assert.True(l.Bottom <= p.Y + 1, $"lists {l} above panel {p}");
-        Assert.True(p.Width > 800 && l.Width > 800 && l.Height > 200 && p.Height > 100, $"nothing squeezed: lists {l}, panel {p}");
+        Assert.True(p.Width > 800 && l.Width > 800 && p.Height > 100, $"nothing squeezed: lists {l}, panel {p}");
+        Assert.True(l.Height >= Portrait.ListsMinHeight - 1, $"lists keep their floor of {Portrait.ListsMinHeight} under a very long card: lists {l}, panel {p}");
+        Assert.True(p.Height <= 1300 * 0.55 + 1, $"panel stays within its cap: {p}");
 
         window.Width = 1400; window.Height = 900;
         await DargApp.Settle();

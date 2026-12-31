@@ -27,6 +27,8 @@ public static class Portrait
     public static bool GetBelow(Grid g) => g.GetValue(BelowProperty);
     public static void SetBelow(Grid g, bool v) => g.SetValue(BelowProperty, v);
 
+    public const double ListsMinHeight = 300;
+
     sealed class SavedBelow
     {
         public ColumnDefinitions Columns = new();
@@ -52,7 +54,7 @@ public static class Portrait
                     b.BorderThickness = new Thickness(0, b.BorderThickness.Left, 0, 0);
                 }
             g.ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(GridLength.Star) };
-            g.RowDefinitions = new RowDefinitions { new RowDefinition(GridLength.Star) { MinHeight = 0 }, new RowDefinition(GridLength.Auto) };
+            g.RowDefinitions = new RowDefinitions { new RowDefinition(GridLength.Star) { MinHeight = ListsMinHeight }, new RowDefinition(GridLength.Auto) };
             s.Watch = (_, e) => { if (e.Property == Visual.BoundsProperty) CapBelow(g, s); };
             g.PropertyChanged += s.Watch;
             s.Moved = true;
@@ -73,7 +75,7 @@ public static class Portrait
 
     static void CapBelow(Grid g, SavedBelow s)
     {
-        var cap = g.Bounds.Height > 0 ? g.Bounds.Height * 0.55 : double.PositiveInfinity;
+        var cap = g.Bounds.Height > 0 ? Math.Max(0, Math.Min(g.Bounds.Height * 0.55, g.Bounds.Height - ListsMinHeight)) : double.PositiveInfinity;
         foreach (var (c, _, _, _, _) in s.Places) if (c is Border b) b.MaxHeight = cap;
     }
 
