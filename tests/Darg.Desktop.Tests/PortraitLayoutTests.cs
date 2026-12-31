@@ -131,6 +131,60 @@ public sealed class PortraitLayoutTests
         Assert.Equal(wide, (In(tree, window), In(chat, window)));
     }
 
+    static List<string> SideScrollers(Control root, string where) =>
+        root.GetVisualDescendants().OfType<ScrollViewer>()
+            .Where(s => s.IsVisible && s.Bounds.Width > 0 && s.GetVisualAncestors().All(a => a is not Control { IsVisible: false })
+                        && s.HorizontalScrollBarVisibility != Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+                        && s.Extent.Width > s.Viewport.Width + 1)
+            .Select(s => $"{where}: a scroller {s.Bounds.Width:0} wide holds {s.Extent.Width:0} ({s.Parent?.GetType().Name}) h={s.HorizontalScrollBarVisibility} v={s.VerticalScrollBarVisibility} content={s.Content?.GetType().Name} {(s.Content as Control)?.DesiredSize} fits={Portrait.GetFitsWidth(s)} portrait={Portrait.GetIsPortrait(s)}").ToList();
+
+    [AvaloniaFact]
+    public async Task The_project_tabs_wrap_in_a_tall_window_instead_of_scrolling_sideways()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var window = app.Window;
+        for (int i = 0; i < 8; i++) app.Main.Projects.Add(app.Main.Projects[0]);
+        window.Width = 900; window.Height = 1300;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        await DargApp.Settle(300);
+        var tabs = window.FindControl<ListBox>("ProjectTabs")!;
+        app.Shot("portrait-tabs");
+        var items = tabs.GetVisualDescendants().OfType<ListBoxItem>().Where(i => i.IsVisible).Select(i => In(i, window)).ToList();
+        Assert.True(items.Count > 1);
+        Assert.All(items, r => Assert.True(r.Right <= In(tabs, window).Right + 1, $"{r} sticks out of the tab strip"));
+        Assert.True(items.Select(r => Math.Round(r.Y)).Distinct().Count() > 1, "the tabs wrap onto more than one line");
+        Assert.Empty(SideScrollers(tabs, "tabs"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_board_columns_wrap_in_a_tall_window_and_no_section_scrolls_sideways()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var window = app.Window;
+        window.Width = 900; window.Height = 1300;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        var problems = new List<string>();
+        foreach (var section in new[] { "Home", "Board", "Notes", "Docs", "Design", "Agents", "Flows", "Reports", "Artifacts", "Mistakes", "Context", "Code", "GitHub", "Terminal" })
+        {
+            app.Project.OpenCommand.Execute(section);
+            await DargApp.Settle(200);
+            problems.AddRange(SideScrollers(window, section));
+            if (section == "Board")
+            {
+                var lists = window.GetVisualDescendants().OfType<Border>().Where(b => b.IsVisible && b.Classes.Contains("list") && b.Bounds.Width > 0).Select(b => In(b, window)).ToList();
+                app.Shot("portrait-board-columns");
+                if (lists.Count < 3) problems.Add("Board: fewer than three columns drawn");
+                if (lists.Select(r => Math.Round(r.Y)).Distinct().Count() < 2) problems.Add("Board: the columns didn't wrap onto a second line");
+                if (lists.Any(r => r.Right > window.Bounds.Width + 1)) problems.Add("Board: a column sticks out past the window");
+            }
+        }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
     [AvaloniaFact]
     public async Task An_open_card_panel_sits_under_the_lists_in_a_tall_window_and_beside_them_in_a_wide_one()
     {

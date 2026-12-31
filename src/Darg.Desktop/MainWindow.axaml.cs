@@ -111,7 +111,13 @@ public sealed partial class MainWindow : Window, IDisposable
             if (e.PropertyName == nameof(ViewModels.MascotViewModel.Items)) _follow?.Reset();
         };
         InitializeComponentState();
-        SizeChanged += (_, e) => Views.Portrait.SetIsPortrait(this, Views.Portrait.Is(e.NewSize));
+        SizeChanged += (_, e) =>
+        {
+            var portrait = Views.Portrait.Is(e.NewSize);
+            Views.Portrait.SetIsPortrait(this, portrait);
+            TitleBarDock.Height = portrait ? double.NaN : 40;
+            TitleBarDock.MinHeight = 40;
+        };
     }
 
     void TabClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

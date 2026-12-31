@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Avalonia;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Reactive;
 
@@ -103,8 +104,42 @@ public static class Portrait
         Subscriptions.Add(IsPortraitProperty.Changed.AddClassHandler<Grid>((g, _) => Apply(g)));
         Subscriptions.Add(IsPortraitProperty.Changed.AddClassHandler<Grid>((g, _) => ApplyBelow(g)));
         Subscriptions.Add(BelowProperty.Changed.AddClassHandler<Grid>((g, _) => ApplyBelow(g)));
+        Subscriptions.Add(IsPortraitProperty.Changed.AddClassHandler<Control>((c, _) => ApplyFits(c)));
+        Subscriptions.Add(FitsWidthProperty.Changed.AddClassHandler<Control>((c, _) => ApplyFits(c)));
         Subscriptions.Add(ReflowProperty.Changed.AddClassHandler<Grid>((g, _) => Apply(g)));
         Subscriptions.Add(PaneHeightProperty.Changed.AddClassHandler<Grid>((g, _) => { if (Kept.TryGetValue(g, out var s) && s.Stacked) { Unstack(g, s); Stack(g, s); } }));
+    }
+
+    public static readonly AttachedProperty<bool> FitsWidthProperty =
+        AvaloniaProperty.RegisterAttached<Control, Control, bool>("FitsWidth", false);
+    public static bool GetFitsWidth(Control c) => c.GetValue(FitsWidthProperty);
+    public static void SetFitsWidth(Control c, bool v) => c.SetValue(FitsWidthProperty, v);
+
+    sealed class SavedScroll
+    {
+        public ScrollBarVisibility Horizontal, Vertical;
+        public bool Applied;
+    }
+    static readonly ConditionalWeakTable<Control, SavedScroll> KeptScroll = new();
+
+    static void ApplyFits(Control c)
+    {
+        bool want = GetFitsWidth(c) && GetIsPortrait(c);
+        var s = KeptScroll.GetOrCreateValue(c);
+        if (want && !s.Applied)
+        {
+            s.Horizontal = ScrollViewer.GetHorizontalScrollBarVisibility(c);
+            s.Vertical = ScrollViewer.GetVerticalScrollBarVisibility(c);
+            ScrollViewer.SetHorizontalScrollBarVisibility(c, ScrollBarVisibility.Disabled);
+            if (c is ScrollViewer) ScrollViewer.SetVerticalScrollBarVisibility(c, ScrollBarVisibility.Auto);
+            s.Applied = true;
+        }
+        else if (!want && s.Applied)
+        {
+            ScrollViewer.SetHorizontalScrollBarVisibility(c, s.Horizontal);
+            ScrollViewer.SetVerticalScrollBarVisibility(c, s.Vertical);
+            s.Applied = false;
+        }
     }
 
     static void Apply(Grid g)

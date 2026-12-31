@@ -9,7 +9,7 @@
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- project tabs -->
     <Border Grid.Row="0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-      <DockPanel Height="40" Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
+      <DockPanel x:Name="TitleBarDock" Height="40" Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
         <DockPanel.Styles>
           <Style Selector="Button, ListBox"><Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User"/></Style>
           <Style Selector="Button.caption"><Setter Property="Width" Value="46"/><Setter Property="Height" Value="40"/><Setter Property="CornerRadius" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/></Style>
@@ -164,9 +164,10 @@
         </Border>
         <ListBox x:Name="ProjectTabs" ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" Background="Transparent"
                  VerticalAlignment="Bottom" HorizontalAlignment="Left"
-                 ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                 ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                 views:Portrait.FitsWidth="True">
           <ListBox.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+            <ItemsPanelTemplate><views:PortraitFlow/></ItemsPanelTemplate>
           </ListBox.ItemsPanel>
           <ListBox.Styles>
             <Style Selector="ListBoxItem">
