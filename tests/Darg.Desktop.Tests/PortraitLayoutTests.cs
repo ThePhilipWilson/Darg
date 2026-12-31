@@ -365,6 +365,8 @@ public sealed class PortraitLayoutTests
         Assert.True(p.Width > 800 && l.Width > 800 && p.Height > 100, $"nothing squeezed: lists {l}, panel {p}");
         Assert.True(l.Height >= Portrait.ListsMinHeight - 1, $"lists keep their floor of {Portrait.ListsMinHeight} under a very long card: lists {l}, panel {p}");
         Assert.True(p.Height <= 1300 * 0.55 + 1, $"panel stays within its cap: {p}");
+        Assert.Contains(panel.GetVisualDescendants().OfType<ScrollViewer>(), s => s.Extent.Height > s.Viewport.Height + 1);
+
 
         window.Width = 1400; window.Height = 900;
         await DargApp.Settle();
@@ -372,5 +374,17 @@ public sealed class PortraitLayoutTests
         await DargApp.Settle(300);
         Assert.True(In(lists, window).Right <= In(panel, window).X + 1, "wide again: panel beside the lists");
         Assert.Equal(400, panel.Bounds.Width, 1);
+    }
+
+    [Theory]
+    [InlineData(1300, 715)]
+    [InlineData(1000, 550)]
+    [InlineData(600, 300)]
+    [InlineData(400, 100)]
+    [InlineData(250, 0)]
+    public void The_panel_under_the_lists_leaves_them_their_minimum_height(double height, double cap)
+    {
+        Assert.Equal(cap, Portrait.PanelCap(height), 3);
+        Assert.True(height - Portrait.PanelCap(height) >= Math.Min(height, Portrait.ListsMinHeight) - 0.001);
     }
 }

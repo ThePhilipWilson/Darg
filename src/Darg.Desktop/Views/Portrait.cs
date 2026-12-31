@@ -73,9 +73,11 @@ public static class Portrait
         }
     }
 
+    public static double PanelCap(double height) => Math.Max(0, Math.Min(height * 0.55, height - ListsMinHeight));
+
     static void CapBelow(Grid g, SavedBelow s)
     {
-        var cap = g.Bounds.Height > 0 ? Math.Max(0, Math.Min(g.Bounds.Height * 0.55, g.Bounds.Height - ListsMinHeight)) : double.PositiveInfinity;
+        var cap = g.Bounds.Height > 0 ? PanelCap(g.Bounds.Height) : double.PositiveInfinity;
         foreach (var (c, _, _, _, _) in s.Places) if (c is Border b) b.MaxHeight = cap;
     }
 
