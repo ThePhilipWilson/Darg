@@ -163,6 +163,37 @@ public class PlannerTests
     }
 
     [AvaloniaFact]
+    public async Task A_question_the_planner_adds_where_the_page_writes_an_answer_still_goes_back()
+    {
+        using var app = DargApp.Make();
+        using var turns = app.HoldTurns(held: false);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Design" });
+        var d = app.Project.Design!;
+        d.Idea = "Phone app: FAKE_PLAN";
+        d.StartPlanCommand.Execute(null);
+        var file = Path.Combine(app.Docs, "design", "phone-app.md");
+        await app.Until(() => d.Page?.File == file && d.Planner is { Working: false }, "the drafted plan open, its planner's turn over", DargApp.AgentStartsSeconds);
+
+        turns.Hold();
+        d.ChangePart = "Goals";
+        d.Ask = "Make the goal sharper FAKE_REWRITE FAKE_ADDQ";
+        d.AskPlannerCommand.Execute(null);
+        await app.Until(() => DiskFileStore.Instance.ReadAllText(file).Contains("Added by the planner?"), "the planner at work, a question added");
+
+        d.Page!.Questions.First(q => q.Question == "Which way?").Options.Single(o => o.Label == "That way").PickCommand.Execute(null);
+
+        turns.Release();
+        await app.Until(() => d.Status.Contains("too: put back"), "the planner's turn over and its other changes put back", DargApp.AgentStartsSeconds);
+        var text = DiskFileStore.Instance.ReadAllText(file);
+        Assert.DoesNotContain("Added by the planner?", text);
+        Assert.Contains("**Answer:** That way", text);
+        Assert.Contains("Questions", d.Status);
+        Assert.DoesNotContain("stayed with yours", d.Status);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
     public async Task Fettle_and_the_phone_start_a_plan_through_the_api()
     {
         Assert.Contains("plan", RemoteAccess.Commands);

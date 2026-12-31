@@ -45,6 +45,7 @@ FAKE_PLAN     writes a small plan to the message's "Plan file: <path>" line, as 
               in its Goals and its Design, and the prompt's "parent: <plan>" line in its properties if it has one (WOR-0179)
 FAKE_REWRITE  replaces FAKE_OLD with FAKE_NEW all through the message's plan file, as a planner asked to change one
               part might tidy the rest too
+FAKE_ADDQ     adds a question right after the one that has "the slow one." in the message's plan file
 FAKE_STREAM <file>  streams "Streaming reply, part one." as deltas, waits (up to 60 s) for the file to exist, then
               streams " Part two." and sends the whole message (WOR-0234), so a test can see the reply half-written
 Each turn's messages are appended to a conversation file under $CLAUDE_CONFIG_DIR/projects/<key of the folder>/
@@ -474,6 +475,12 @@ def work(text):
         with open(path, encoding="utf-8") as f: body = f.read()
         with open(path, "w", encoding="utf-8") as f: f.write(body.replace("the slow one.", "the slow one, reworded."))
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Reworded a question."}]}})
+    if plan and "FAKE_ADDQ" in text:
+        path = plan.group(1).strip()
+        with open(path, encoding="utf-8") as f: body = f.read()
+        added = "the slow one.\n\n### Added by the planner?\n- **Yes** (recommended): y.\n- **No**: n.\n"
+        with open(path, "w", encoding="utf-8") as f: f.write(body.replace("the slow one.\n", added, 1))
+        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Added a question."}]}})
     shot = re.search(r"FAKE_IMAGE (\S+)", text)
     if shot:
         import base64

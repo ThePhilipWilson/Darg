@@ -205,8 +205,12 @@ public static partial class Planner
 
     static string Norm(string s) => string.Join("\n", s.Split('\n').Select(l => l.TrimEnd())).Trim('\n');
 
-    public static string Rebase(string basis, string pre, string post)
+    public static string Rebase(string basis, string pre, string post) => Rebase(basis, pre, post, out _);
+
+    public static string Rebase(string basis, string pre, string post, out IReadOnlyList<string> kept)
     {
+        var stayed = new List<string>();
+        kept = stayed;
         var changed = Differing(pre, post);
         if (changed.Count == 0) return basis;
         static bool Is(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
@@ -220,20 +224,26 @@ public static partial class Planner
             var now = from.FirstOrDefault(p => Is(p.Heading, block.Heading));
             if (now.Text is null) continue;
             var then = was.FirstOrDefault(p => Is(p.Heading, block.Heading));
-            result.Add(then.Text is null ? now : (block.Heading, Merge3(then.Text, block.Text, now.Text)));
+            if (then.Text is null) { result.Add(now); continue; }
+            result.Add((block.Heading, Merge3(then.Text, block.Text, now.Text, out var clash)));
+            if (clash) stayed.Add(block.Heading);
         }
         for (var i = 0; i < from.Count; i++)
         {
             if (result.Any(r => Is(r.Heading, from[i].Heading))) continue;
             if (!changed.Any(c => Is(c, from[i].Heading))) continue;
+            if (was.Any(p => Is(p.Heading, from[i].Heading))) stayed.Add(from[i].Heading);
             var prev = i == 0 ? -1 : result.FindIndex(r => Is(r.Heading, from[i - 1].Heading));
             result.Insert(prev < 0 ? result.Count : prev + 1, from[i]);
         }
         return string.Join("\n", result.Select(r => r.Text));
     }
 
-    public static string Merge3(string pre, string mine, string post)
+    public static string Merge3(string pre, string mine, string post) => Merge3(pre, mine, post, out _);
+
+    public static string Merge3(string pre, string mine, string post, out bool kept)
     {
+        kept = false;
         if (pre == post) return mine;
         if (pre == mine) return post;
         var crlf = mine.Contains("\r\n");
@@ -248,6 +258,7 @@ public static partial class Planner
         var result = new List<string>();
         var pos = 0;
         var cluster = new List<(Hunk H, bool Mine)>();
+        var clashKept = false;
         void Flush()
         {
             if (cluster.Count == 0) return;
@@ -258,6 +269,10 @@ public static partial class Planner
                 foreach (var x in cluster) result.AddRange(x.H.New);
             else
             {
+                var theirs = cluster.Where(x => !x.Mine).Select(x => x.H).ToList();
+                if (cluster.Where(x => x.Mine).Any(x => x.H.Os == x.H.Oe
+                        || Enumerable.Range(x.H.Os, x.H.Oe - x.H.Os).Any(l => !theirs.Any(g => g.Os <= l && l < g.Oe))))
+                    clashKept = true;
                 var at = s;
                 foreach (var x in cluster.Where(x => !x.Mine))
                 {
@@ -276,6 +291,7 @@ public static partial class Planner
             cluster.Add(x);
         }
         Flush();
+        kept = clashKept;
         result.AddRange(o[pos..]);
         return string.Join(crlf ? "\r\n" : "\n", result);
     }
@@ -348,6 +364,9 @@ public sealed class PlanHold : IDisposable
     readonly object _gate = new();
     string _basis;
     bool _done;
+    readonly List<string> _kept = [];
+
+    public IReadOnlyList<string> Kept { get { lock (_gate) return [.. _kept]; } }
 
     public string File { get; }
     public string Part { get; }
@@ -368,7 +387,14 @@ public sealed class PlanHold : IDisposable
     void Wrote(string file, string pre, string post)
     {
         if (!string.Equals(Path.GetFullPath(file), _file, StringComparison.OrdinalIgnoreCase)) return;
-        lock (_gate) if (!_done) _basis = Planner.Rebase(_basis, pre, post);
+        lock (_gate)
+        {
+            if (_done) return;
+            _basis = Planner.Rebase(_basis, pre, post, out var kept);
+            foreach (var k in kept)
+                if (!k.Equals(Part, StringComparison.OrdinalIgnoreCase) && !_kept.Contains(k, StringComparer.OrdinalIgnoreCase))
+                    _kept.Add(k.Length == 0 ? "the title and properties" : k);
+        }
     }
 
     public IReadOnlyList<string> Finish()

@@ -290,6 +290,46 @@ public class PlannerTests : IDisposable
     }
 
     [Fact]
+    public void Merge3_says_when_a_change_of_the_planners_stays_with_the_writes()
+    {
+        const string pre = "a\nB\nc\nd\ne\nF\ng";
+        const string mine = "a\nb\nc\nd\ne\nf\ng";
+        Assert.Equal("a\nB!\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB!\nc\nd\ne\nF\ng", out var kept));
+        Assert.False(kept);
+        Assert.Equal("a\nb\nC\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nC\nd\ne\nF\ng", out kept));
+        Assert.False(kept);
+        Assert.Equal("a\nB!\nC\nd", Planner.Merge3("a\nB\nC\nd", "a\nb\nc\nd", "a\nB!\nC\nd", out kept));
+        Assert.True(kept);
+    }
+
+    [Fact]
+    public void A_planners_change_on_the_very_lines_the_page_writes_stays_and_is_named()
+    {
+        var file = Path.Combine(_dir, "phone.md");
+        var before = Before.ReplaceLineEndings("\n");
+        DiskFileStore.Instance.WriteAllText(file, before);
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
+        DiskFileStore.Instance.WriteAllText(file, before.Replace("- Answer agents.", "- Answer agents fast.").Replace("### First\nDo it.", "### First one\nDo it now."));
+        Assert.True(PlanStore.SetCardId(file, "First one", "AND-0009", DiskFileStore.Instance));
+
+        Assert.Empty(hold.Finish());
+        Assert.Equal(["Cards"], hold.Kept);
+        Assert.Contains("### AND-0009: First one", DiskFileStore.Instance.ReadAllText(file));
+    }
+
+    [Fact]
+    public void Nothing_is_named_kept_when_the_planners_change_goes_back()
+    {
+        var file = Path.Combine(_dir, "phone.md");
+        DiskFileStore.Instance.WriteAllText(file, Qs);
+        using var hold = PlanHold.Start(file, "Goals", DiskFileStore.Instance)!;
+        DiskFileStore.Instance.WriteAllText(file, Qs.Replace("Description line.", "Description reworded."));
+        Assert.True(PlanStore.SetCardId(file, "Build it", "AND-0010", DiskFileStore.Instance));
+        Assert.Equal(["Cards"], hold.Finish());
+        Assert.Empty(hold.Kept);
+    }
+
+    [Fact]
     public void Kinds_read_as_typed()
     {
         Assert.Equal(PlanKind.Feature, Planner.ParseKind(null));
