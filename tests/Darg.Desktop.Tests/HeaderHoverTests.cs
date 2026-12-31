@@ -50,7 +50,7 @@ public class HeaderHoverTests
 public class TopBarTests
 {
     [AvaloniaFact]
-    public async Task Header_buttons_are_icons_with_tips_and_tabs_scroll()
+    public async Task Header_buttons_are_icons_with_tips_and_tabs_overflow_into_a_more_menu()
     {
         using var app = DargApp.Make();
         await app.Start();
@@ -63,6 +63,8 @@ public class TopBarTests
         }
         var tabs = app.Window.FindControl<ListBox>("ProjectTabs")!;
         var sv = tabs.GetVisualDescendants().OfType<ScrollViewer>().First();
-        Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, sv.HorizontalScrollBarVisibility);
+        Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, sv.HorizontalScrollBarVisibility);
+        var row = app.Window.GetVisualDescendants().OfType<Darg.Desktop.Views.OverflowRow>().Single(r => r.What == "projects");
+        Assert.Equal("MoreProjects", row.More.Name);
     }
 }
