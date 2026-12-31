@@ -84,7 +84,15 @@ public static class Portrait
     public static GridLength GetPaneHeight(Grid g) => g.GetValue(PaneHeightProperty);
     public static void SetPaneHeight(Grid g, GridLength v) => g.SetValue(PaneHeightProperty, v);
 
-    public static bool Is(Size size) => size.Width > 0 && size.Height > size.Width;
+    public const double Margin = 0.06;
+
+    public static bool Is(Size size, bool current)
+    {
+        if (size.Width <= 0) return false;
+        if (size.Height > size.Width * (1 + Margin)) return true;
+        if (size.Height < size.Width * (1 - Margin)) return false;
+        return current;
+    }
 
     sealed class Saved
     {

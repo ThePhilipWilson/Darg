@@ -90,6 +90,33 @@ public sealed class PortraitLayoutTests
     }
 
     [AvaloniaFact]
+    public void Dragging_an_edge_across_the_square_point_flips_the_layout_once_each_way()
+    {
+        int Flips(IEnumerable<int> heights, bool start)
+        {
+            bool state = start; int flips = 0;
+            foreach (var h in heights)
+            {
+                var next = Portrait.Is(new Size(1000, h), state);
+                if (next != state) flips++;
+                state = next;
+            }
+            return flips;
+        }
+        // wide -> tall, one pixel at a time, then back
+        Assert.Equal(1, Flips(Enumerable.Range(800, 401), false));
+        Assert.Equal(1, Flips(Enumerable.Range(800, 401).Reverse(), true));
+        // wobbling inside the band changes nothing from either side
+        var wobble = Enumerable.Range(0, 200).Select(i => 1000 + (i % 2 == 0 ? -20 : 20));
+        Assert.Equal(0, Flips(wobble, false));
+        Assert.Equal(0, Flips(wobble, true));
+        // clearly past the band decides it
+        Assert.True(Portrait.Is(new Size(1000, 1100), false));
+        Assert.False(Portrait.Is(new Size(1000, 900), true));
+        Assert.False(Portrait.Is(new Size(0, 500), true));
+    }
+
+    [AvaloniaFact]
     public async Task The_design_tree_page_and_planner_chat_stack_in_a_tall_window_and_sit_side_by_side_in_a_wide_one()
     {
         using var app = DargApp.Make();
