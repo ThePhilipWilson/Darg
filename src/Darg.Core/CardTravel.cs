@@ -105,6 +105,7 @@ public static class CardTravel
                  && Git(repo, "merge-base", "--is-ancestor", $"refs/heads/{branch}", pushed).Code == 0)
             Git(repo, "update-ref", $"refs/heads/{branch}", pushed);
         ExcludeWorktrees(repo, files);
+        KeepWorktreesOffTheCheckoutsEditorConfig(repo, files);
         var add = Git(repo, "worktree", "add", dir, branch);
         if (add.Code != 0) return new(false, $"Couldn't check {branch} out in {dir}: {FirstLine(add.Output)}");
         return new(true, remote is not null && pushed is not null
@@ -163,6 +164,18 @@ public static class CardTravel
             var text = files.Exists(file) ? files.ReadAllText(file) : "";
             if (text.Split('\n').Any(l => l.Trim() is ".claude/worktrees/" or ".claude/worktrees" or "/.claude/worktrees/")) return;
             files.AppendAllText(file, (text.Length > 0 && !text.EndsWith('\n') ? "\n" : "") + ".claude/worktrees/\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    public static void KeepWorktreesOffTheCheckoutsEditorConfig(string repo, IFileStore files)
+    {
+        var file = Path.Combine(repo, ".claude", "worktrees", ".editorconfig");
+        try
+        {
+            if (files.Exists(file)) return;
+            files.CreateDirectory(Path.GetDirectoryName(file)!);
+            files.WriteAllText(file, "# Worktrees below this folder read their own .editorconfig, never the main checkout's (WOR-0594).\nroot = true\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

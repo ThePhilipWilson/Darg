@@ -47,6 +47,7 @@ public sealed class CardTravelTests : IDisposable
         Assert.Equal("the card's work", File.ReadAllText(Path.Combine(tree, "work.txt")));
         Assert.Contains(".claude/worktrees/", File.ReadAllText(Path.Combine(_mac, ".git", "info", "exclude")));
         Assert.Empty(Git(_mac, "status", "--porcelain").Trim());
+        Assert.Contains("root = true", File.ReadAllText(Path.Combine(_mac, ".claude", "worktrees", ".editorconfig")));
 
         Assert.Equal(CardTravel.Result.Nothing, CardTravel.Bring(new CardBranchAt(_mac, "age-0008", null, Darg.Core.Git.Adapters.HubClis.Real, Visibility: RepoVisibility.Private), Darg.Core.Platform.Adapters.DiskFileStore.Instance));
     }

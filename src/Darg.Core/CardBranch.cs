@@ -49,7 +49,7 @@ public static partial class CardBranch
                      "Stay in this folder, with no branch, if you will only read, answer a question, or edit notes, docs or card files " +
                      (alongside ? "the other cards don't touch. " : "outside the repo. ") +
                      "I don't want to be asked: make the call, and say in your last message which you chose and why.";
-        yield return "To use one: add `.claude/worktrees/` to `.git/info/exclude` if it isn't there; " +
+        yield return "To use one: add `.claude/worktrees/` to `.git/info/exclude` if it isn't there, and make `.claude/worktrees/.editorconfig` holding the line `root = true` if it isn't there (so an older base doesn't read this folder's analyzer rules); " +
                      (named is null
                          ? $"`git worktree add {dir} -b {branch} HEAD` (from local HEAD, so unpushed commits come too)"
                          : $"`git worktree add {dir} {branch}` (if {repo} itself has `{branch}` checked out, work there instead)") +
