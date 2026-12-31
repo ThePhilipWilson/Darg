@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using System.Linq;
@@ -18,6 +20,61 @@ public static class Portrait
 
     public static readonly AttachedProperty<GridLength> PaneHeightProperty =
         AvaloniaProperty.RegisterAttached<Grid, Grid, GridLength>("PaneHeight", new GridLength(1, GridUnitType.Star));
+
+    public static readonly AttachedProperty<bool> BelowProperty =
+        AvaloniaProperty.RegisterAttached<Grid, Grid, bool>("Below", false);
+    public static bool GetBelow(Grid g) => g.GetValue(BelowProperty);
+    public static void SetBelow(Grid g, bool v) => g.SetValue(BelowProperty, v);
+
+    sealed class SavedBelow
+    {
+        public ColumnDefinitions Columns = new();
+        public RowDefinitions Rows = new();
+        public List<(Control Child, int Column, double Width, double MaxHeight, Thickness Border)> Places = new();
+        public bool Moved;
+        public EventHandler<AvaloniaPropertyChangedEventArgs>? Watch;
+    }
+    static readonly ConditionalWeakTable<Grid, SavedBelow> KeptBelow = new();
+
+    static void ApplyBelow(Grid g)
+    {
+        bool want = GetBelow(g) && GetIsPortrait(g);
+        var s = KeptBelow.GetOrCreateValue(g);
+        if (want && !s.Moved)
+        {
+            s.Columns = Copy(g.ColumnDefinitions); s.Rows = Copy(g.RowDefinitions); s.Places.Clear();
+            foreach (var c in g.Children.OfType<Control>())
+                if (Grid.GetColumn(c) == 1 && c is Border b)
+                {
+                    s.Places.Add((b, 1, b.Width, b.MaxHeight, b.BorderThickness));
+                    b.Width = double.NaN; Grid.SetColumn(b, 0); Grid.SetRow(b, 1);
+                    b.BorderThickness = new Thickness(0, b.BorderThickness.Left, 0, 0);
+                }
+            g.ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(GridLength.Star) };
+            g.RowDefinitions = new RowDefinitions { new RowDefinition(GridLength.Star) { MinHeight = 0 }, new RowDefinition(GridLength.Auto) };
+            s.Watch = (_, e) => { if (e.Property == Visual.BoundsProperty) CapBelow(g, s); };
+            g.PropertyChanged += s.Watch;
+            s.Moved = true;
+            CapBelow(g, s);
+        }
+        else if (!want && s.Moved)
+        {
+            if (s.Watch is not null) g.PropertyChanged -= s.Watch;
+            g.ColumnDefinitions = Copy(s.Columns); g.RowDefinitions = Copy(s.Rows);
+            foreach (var (c, col, w, max, t) in s.Places)
+            {
+                Grid.SetColumn(c, col); Grid.SetRow(c, 0);
+                if (c is Border b) { b.Width = w; b.MaxHeight = max; b.BorderThickness = t; }
+            }
+            s.Places.Clear(); s.Moved = false;
+        }
+    }
+
+    static void CapBelow(Grid g, SavedBelow s)
+    {
+        var cap = g.Bounds.Height > 0 ? g.Bounds.Height * 0.55 : double.PositiveInfinity;
+        foreach (var (c, _, _, _, _) in s.Places) if (c is Border b) b.MaxHeight = cap;
+    }
 
     public static bool GetIsPortrait(Control c) => c.GetValue(IsPortraitProperty);
     public static void SetIsPortrait(Control c, bool v) => c.SetValue(IsPortraitProperty, v);
@@ -44,6 +101,8 @@ public static class Portrait
     static Portrait()
     {
         Subscriptions.Add(IsPortraitProperty.Changed.AddClassHandler<Grid>((g, _) => Apply(g)));
+        Subscriptions.Add(IsPortraitProperty.Changed.AddClassHandler<Grid>((g, _) => ApplyBelow(g)));
+        Subscriptions.Add(BelowProperty.Changed.AddClassHandler<Grid>((g, _) => ApplyBelow(g)));
         Subscriptions.Add(ReflowProperty.Changed.AddClassHandler<Grid>((g, _) => Apply(g)));
         Subscriptions.Add(PaneHeightProperty.Changed.AddClassHandler<Grid>((g, _) => { if (Kept.TryGetValue(g, out var s) && s.Stacked) { Unstack(g, s); Stack(g, s); } }));
     }

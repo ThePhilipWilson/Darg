@@ -129,4 +129,43 @@ public sealed class PortraitLayoutTests
         await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
         await DargApp.Settle(300);
         Assert.Equal(wide, (In(tree, window), In(chat, window)));
-    }}
+    }
+
+    [AvaloniaFact]
+    public async Task An_open_card_panel_sits_under_the_lists_in_a_tall_window_and_beside_them_in_a_wide_one()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var card = app.Card("portrait panel card", "To Do");
+        app.Project.OpenCommand.Execute("Board");
+        await DargApp.Settle();
+        var window = app.Window;
+        window.Width = 1400; window.Height = 900;
+        await DargApp.Settle();
+        var board = app.Project.Board;
+        await app.Until(() => board.Lists.SelectMany(l => l.Cards).Any(c => c.Id == card.Id), "the card to be listed");
+        board.Open(board.Lists.SelectMany(l => l.Cards).First(c => c.Id == card.Id));
+        await DargApp.Settle(300);
+        Border? Find() => window.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.IsVisible && b.Width == 400 && Grid.GetColumn(b) == 1);
+        await app.Until(() => board.IsEditing && Find() is not null, $"the card panel to show (editing {board.IsEditing})");
+        var panel = Find()!;
+        var lists = panel.GetVisualAncestors().OfType<Grid>().First().Children.OfType<Control>().First(c => Grid.GetColumn(c) == 0);
+        Assert.True(In(lists, window).Right <= In(panel, window).X + 1, "wide: panel beside the lists");
+
+        window.Width = 900; window.Height = 1300;
+        await DargApp.Settle();
+        await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+        await DargApp.Settle(300);
+        var p = In(panel, window); var l = In(lists, window);
+        app.Shot("portrait-board-panel");
+        Assert.True(l.Bottom <= p.Y + 1, $"lists {l} above panel {p}");
+        Assert.True(p.Width > 800 && l.Width > 800 && l.Height > 200 && p.Height > 100, $"nothing squeezed: lists {l}, panel {p}");
+
+        window.Width = 1400; window.Height = 900;
+        await DargApp.Settle();
+        await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
+        await DargApp.Settle(300);
+        Assert.True(In(lists, window).Right <= In(panel, window).X + 1, "wide again: panel beside the lists");
+        Assert.Equal(400, panel.Bounds.Width, 1);
+    }
+}
