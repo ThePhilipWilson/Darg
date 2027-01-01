@@ -1,4 +1,4 @@
-﻿# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
+# Darg's whole test suite (WOR-0127): builds everything (so a XAML or app compile error fails too), then runs
 #   unit tests         tests/Darg.Core.Tests      Core, no UI
 #   integration tests  tests/Darg.Desktop.Tests   the real app headless on a throwaway instance, fake claude; the whole
 #                      suite as DARG_TEST_SHARDS processes at once (default 3; 1 for one), a -Filter run as one
@@ -13,12 +13,42 @@
 #   pwsh -File tools/test.ps1 -Area sync,boards   only the tests of those areas (WOR-0505: tools/test-areas.json, docs/test-areas.md)
 #   pwsh -File tools/test.ps1 -Changed            the areas this branch's changes touch (against -Base, default main); the whole suite when
 #                                                 a change is to shared code, nothing when it is docs or cards only
-param([switch]$Unit, [switch]$Integration, [string]$Filter, [string[]]$Area, [switch]$Changed, [string]$Base = 'main', [int]$WaitMinutes = 20)
+# Output (WOR-0608): everything every step prints goes to a log, .shots/test-<time>-<pid>.log, whose path is printed first. What reaches
+# the screen is short, since an agent re-reads it on every later turn: a build's errors and its warning count, a failing test's name,
+# message and first stack lines, the totals per project. -Full prints it all as before, for a person at a terminal.
+param([switch]$Full, [switch]$Unit, [switch]$Integration, [string]$Filter, [string[]]$Area, [switch]$Changed, [string]$Base = 'main', [int]$WaitMinutes = 20)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
 if (-not $env:NUGET_PACKAGES) { $env:NUGET_PACKAGES = 'D:/nuget/packages' }
 $both = -not $Unit -and -not $Integration
-
+$logPath = Join-Path (New-Item -ItemType Directory -Force (Join-Path $repo '.shots')).FullName ("test-{0:yyyyMMdd-HHmmss}-{1}.log" -f (Get-Date), $PID)
+Write-Host "Full log: $logPath"
+# Runs a step, keeps every line in the log and returns them (the exit code in $script:stepExit); -Full also prints them.
+function Invoke-Step([string]$title, [scriptblock]$run) {
+    Add-Content -LiteralPath $logPath -Value "`n===== $title ====="
+    $lines = @(& $run 2>&1 | ForEach-Object { "$_" })
+    $script:stepExit = $LASTEXITCODE
+    if ($lines.Count) { Add-Content -LiteralPath $logPath -Value $lines }
+    if ($Full) { $lines | Write-Host }
+    $lines
+}
+# A failed step the summary can't explain: its last lines.
+function Show-Tail($lines, [int]$n = 15) { $lines | Where-Object { $_.Trim() } | Select-Object -Last $n | ForEach-Object { Write-Host "  $_" } }
+# A trx's failures (name, message, first stack lines, at most $cap of them) and its totals.
+function Show-Trx([string]$label, [string]$trx, [int]$cap = 15) {
+    if (-not (Test-Path -LiteralPath $trx)) { return $false }
+    $x = [xml](Get-Content -LiteralPath $trx -Raw); $c = $x.TestRun.ResultSummary.Counters
+    $bad = @($x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' })
+    foreach ($t in ($bad | Select-Object -First $cap)) {
+        Write-Host "FAILED $($t.testName)" -ForegroundColor Red
+        $e = $t.Output.ErrorInfo
+        if ($e.Message) { ($e.Message -split "\r?\n" | Where-Object { $_.Trim() } | Select-Object -First 6) | ForEach-Object { Write-Host "    $_" } }
+        if ($e.StackTrace) { ($e.StackTrace -split "\r?\n" | Where-Object { $_.Trim() } | Select-Object -First 3) | ForEach-Object { Write-Host "    $($_.Trim())" } }
+    }
+    if ($bad.Count -gt $cap) { Write-Host "... and $($bad.Count - $cap) more failed tests, named in the log" }
+    Write-Host "${label}: $($c.total) tests, $($c.passed) passed, $($c.failed) failed, $($c.notExecuted) not run"
+    $true
+}
 # WOR-0505: -Area / -Changed pick the tests (tools/test-select.ps1). $areaFilter is a dotnet test --filter expression run in place
 # of the whole suite; null for the whole suite. Nothing to run (docs only) ends here, before any lock or build.
 $areaFilter = $null
@@ -273,18 +303,26 @@ Exit-Admission $admit
 if ($env:DARG_TEST_STOP_AFTER_DISK) { Write-Host 'Disk wait done.'; if ($slot) { $slot.Dispose() }; $lock.Dispose(); exit 0 }   # for TestScriptGivesUpTests
 
 try {
-    dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false   # WOR-0210: no MSBuild workers left behind
-    if ($LASTEXITCODE -ne 0) { Write-Host "BUILD FAILED" -ForegroundColor Red; exit 1 }
+    $b = Invoke-Step 'build' { dotnet build "$repo/Darg.sln" -v quiet -nologo -nodeReuse:false }   # WOR-0210: no MSBuild workers left behind
+    if (-not $Full) {
+        $errs = @($b | Where-Object { $_ -match ': error ' } | ForEach-Object { $_.Trim() } | Select-Object -Unique)
+        $warns = @($b | Where-Object { $_ -match ': warning ' } | ForEach-Object { $_.Trim() } | Select-Object -Unique).Count
+        $errs | Select-Object -First 30 | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+        if ($errs.Count -gt 30) { Write-Host "... and $($errs.Count - 30) more errors, in the log" }
+        if (-not $errs.Count -and $stepExit -ne 0) { Show-Tail $b }
+        Write-Host "Build: $($errs.Count) errors, $warns warnings"
+    }
+    if ($stepExit -ne 0) { Write-Host "BUILD FAILED" -ForegroundColor Red; exit 1 }
 
     # WOR-0479, WOR-0485: the banned-API and static-hook baselines (src/.editorconfig) may only go down; a count that differs fails the run
     if (-not $env:DARG_TEST_SKIP_BANNED) {
-        & pwsh -NoProfile -File "$repo/tools/banned-baseline.ps1" -Check
-        if ($LASTEXITCODE -ne 0) { Write-Host "BANNED-API BASELINE CHANGED (docs/csharp-standards.md)" -ForegroundColor Red; exit 1 }
+        $o = Invoke-Step 'banned-baseline' { & pwsh -NoProfile -File "$repo/tools/banned-baseline.ps1" -Check }
+        if ($stepExit -ne 0) { if (-not $Full) { Show-Tail $o 25 }; Write-Host "BANNED-API BASELINE CHANGED (docs/csharp-standards.md)" -ForegroundColor Red; exit 1 }
     }
 
     # WOR-0487: the analyzer rule list and the .editorconfig's rules-off block must agree (cheap: no build)
-    & pwsh -NoProfile -File "$repo/tools/analyzer-rules.ps1" -Check
-    if ($LASTEXITCODE -ne 0) { Write-Host "ANALYZER RULES DISAGREE (src/analyzer-rules.tsv, .editorconfig)" -ForegroundColor Red; exit 1 }
+    $o = Invoke-Step 'analyzer-rules' { & pwsh -NoProfile -File "$repo/tools/analyzer-rules.ps1" -Check }
+    if ($stepExit -ne 0) { if (-not $Full) { Show-Tail $o 25 }; Write-Host "ANALYZER RULES DISAGREE (src/analyzer-rules.tsv, .editorconfig)" -ForegroundColor Red; exit 1 }
 
     $results = Join-Path $shots 'test-results'
     if (Test-Path -LiteralPath $results) { Remove-Item -LiteralPath $results -Recurse -Force }
@@ -293,8 +331,9 @@ try {
         Write-Host "`n== $name ==" -ForegroundColor Cyan
         $a = @('test', "$repo/tests/$project", '--no-build', '-nologo', '--results-directory', $results, '--logger', "trx;LogFileName=$name.trx")
         if ($Filter) { $a += @('--filter', "FullyQualifiedName~$Filter") } elseif ($areaFilter) { $a += @('--filter', $areaFilter) }
-        & dotnet @a
-        if ($LASTEXITCODE -ne 0) { $script:failed += $name }
+        $o = Invoke-Step $name { & dotnet @a }
+        if ($stepExit -ne 0) { $script:failed += $name }
+        if (-not $Full -and -not (Show-Trx $name (Join-Path $results "$name.trx"))) { Show-Tail $o }
         # how many tests ran, from the trx (none is written when the filter matched nothing)
         $trx = Join-Path $results "$name.trx"
         $script:ran[$name] = if (Test-Path -LiteralPath $trx) { [int]([xml](Get-Content -LiteralPath $trx -Raw)).TestRun.ResultSummary.Counters.total } else { 0 }
@@ -348,9 +387,12 @@ try {
         foreach ($r in $runs) {
             $r.P.WaitForExit()
             Write-Host "`n-- integration shard $($r.N) of $count --" -ForegroundColor Cyan
-            Get-Content -LiteralPath $r.Out, "$($r.Out).err" -ErrorAction SilentlyContinue | Where-Object { $_.Trim() } | Write-Host
+            $o = @(Get-Content -LiteralPath $r.Out, "$($r.Out).err" -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })
+            Add-Content -LiteralPath $logPath -Value (@("`n===== integration shard $($r.N) =====") + $o)
+            if ($Full) { $o | Write-Host }
             if ($r.P.ExitCode -ne 0) { $script:failed += "integration shard $($r.N)" }
             $trx = Join-Path $results "integration-$($r.N).trx"
+            if (-not $Full -and -not (Show-Trx "shard $($r.N)" $trx)) { Show-Tail $o }
             if (-not (Test-Path -LiteralPath $trx)) { continue }
             $x = [xml](Get-Content -LiteralPath $trx -Raw)
             $total += [int]$x.TestRun.ResultSummary.Counters.total
