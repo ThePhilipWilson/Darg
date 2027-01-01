@@ -1235,7 +1235,9 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Board.Rework = (card, file, notes) =>
             {
                 var id = AgentsViewModel.NewId();
-                var prompt = ReportStore.ReworkPreface(notes) + Environment.NewLine + Environment.NewLine + CardPrompt(card, file, [], id);
+                var failed = 1;
+                try { failed = QaNotes.Count(Files.ReadAllText(file)); } catch (IOException) { failed = 1; }
+                var prompt = ReportStore.ReworkPreface(notes, failed) +Environment.NewLine + Environment.NewLine + CardPrompt(card, file, [], id);
                 Watch(Agents.Start(prompt, CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (sent back)", job: CardJob(card), id: id, purpose: AgentPurposes.Rework));
             };
             Board.Improve = (card, file) =>

@@ -175,7 +175,9 @@ public static partial class FlowStore
 
     public static string SendBackPrompt(string checker, string report, int round, int maxRounds) =>
         $"The {checker} sent this back (round {round} of {maxRounds}). Fix what it found, then end with a report of what you changed, " +
-        $"as before; it goes to the {checker} again.\n\n## The {checker}'s report\n{report.Trim()}";
+        $"as before; it goes to the {checker} again.\n\n" +
+        (round >= ReportStore.PremiseRounds ? ReportStore.PremiseStep + "\n\n" : "") +
+        $"## The {checker}'s report\n{report.Trim()}";
 
     public static string RecheckPrompt(string fixer, string report) =>
         $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS` or `VERDICT: FAIL`.\n\n" +

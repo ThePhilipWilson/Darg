@@ -243,6 +243,24 @@ public class ReportStoreTests
     }
 
     [Fact]
+    public void Rework_preface_adds_the_premise_step_from_the_second_QA_note()
+    {
+        string Card(int n) => "# T\n\n## QA notes\n\n" + string.Join("\n\n", Enumerable.Range(1, n).Select(i => $"### 2026-12-0{i} 10:00\n\nNote {i}.")) + "\n";
+        Assert.Equal(1, QaNotes.Count(Card(1)));
+        Assert.Equal(2, QaNotes.Count(Card(2)));
+        Assert.DoesNotContain(ReportStore.PremiseStep, ReportStore.ReworkPreface("x", QaNotes.Count(Card(1))));
+        Assert.Contains(ReportStore.PremiseStep, ReportStore.ReworkPreface("x", QaNotes.Count(Card(2))));
+        Assert.Contains("assumption the earlier fixes shared", ReportStore.ReworkPreface("x", 3));
+    }
+
+    [Fact]
+    public void Flow_send_back_adds_the_premise_step_on_the_third_engineer_round()
+    {
+        Assert.DoesNotContain(ReportStore.PremiseStep, FlowStore.SendBackPrompt("QA", "bad", 1, 3));
+        Assert.Contains(ReportStore.PremiseStep, FlowStore.SendBackPrompt("QA", "bad", 2, 3));
+    }
+
+    [Fact]
     public void Qa_run_prompt_checks_without_changing_and_goes_on_a_command_line()
     {
         var card = new Card("WOR-0108", "QA", "QA Ready", "", "Task", [], "x.md", "");

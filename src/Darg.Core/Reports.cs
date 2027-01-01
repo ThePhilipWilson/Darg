@@ -302,11 +302,18 @@ public static partial class ReportStore
             CardDecision.Rules(attentionColumn) + " " : "") +
         (reworkColumn is not null ? $"something failed or looks wrong: put the findings under a QA notes style list in the card file and move it to {reworkColumn} the same way. " : "something failed: leave it in QA and say so plainly. ") +
         "If something won't build or the How to check section is missing, say so plainly and move it to " + (reworkColumn ?? attentionColumn ?? "nowhere, leave it") + ".";
+    public const int PremiseRounds = 2;
 
-    public static string ReworkPreface(string notes) =>
+    public const string PremiseStep =
+        "This has now failed twice, so don't fix it the same way again. Before you change anything: write down, in the card file, " +
+        "the assumption the earlier fixes shared (what they all took for granted about the cause). Then test that assumption directly " +
+        "(a command, a log, a small experiment, not a reading of the code), and only then fix, from what the test showed.";
+
+    public static string ReworkPreface(string notes, int failedRounds = 1) =>
         "This card came back from QA. I tried the work its How to check section describes and it isn't right yet. " +
         $"What I found (also kept in the card file under {QaNotes.Heading}, newest last):{Environment.NewLine}{Environment.NewLine}" +
         notes.Trim() + Environment.NewLine + Environment.NewLine +
+        (failedRounds >= PremiseRounds ? PremiseStep + Environment.NewLine + Environment.NewLine : "") +
         "Read the card's How to check section before anything else: it says what was done and in which commits. " +
         "Build on that work rather than starting again, fix what my notes say, and leave what already works alone. " +
         "If a note could mean several things, ask me with AskUserQuestion before changing anything. " +
@@ -383,6 +390,8 @@ public static class QaNotes
         }
         files.WriteAllText(file, crlf ? text.Replace("\n", "\r\n") : text);
     }
+    public static int Count(string cardText) =>
+        CardIndex.QaNotesOf(cardText).Replace("\r\n", "\n").Split('\n').Count(l => l.StartsWith("### ", StringComparison.Ordinal));
 
     public static (string When, string Text)? Latest(string cardText)
     {
