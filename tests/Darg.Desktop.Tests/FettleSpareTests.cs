@@ -140,12 +140,19 @@ public class FettleSpareTests
         await app.Until(() => app.Prompts().Any(p => p.Contains("what's on the board?")), "the message to reach claude");
         var message = app.ClaudeCalls().First(c => (string?)c["kind"] == "message");
         Assert.NotEqual(Pid(spare), Pid(message));
-        var chatStart = Starts(app).Single(s => Pid(s) == Pid(message));
-        Assert.DoesNotContain("--mcp-config", chatStart["args"]!.AsArray().Select(a => (string)a!));
+        // Darg's own darg server is always in the config, so --mcp-config stays; what changes is that repo-tool leaves it.
+        Assert.DoesNotContain("repo-tool", McpConfigOf(Starts(app).Single(s => Pid(s) == Pid(message))));
         await app.Until(() => !Alive(Pid(spare)), "the stale spare to end");
         await app.Until(() => fettle.Spare is not null && Starts(app).Count == 3, "a fresh spare");
-        Assert.DoesNotContain("--mcp-config", Starts(app)[2]["args"]!.AsArray().Select(a => (string)a!));
+        Assert.DoesNotContain("repo-tool", McpConfigOf(Starts(app)[2]));
     });
+
+    static string McpConfigOf(System.Text.Json.Nodes.JsonNode start)
+    {
+        var args = start["args"]!.AsArray().Select(a => (string)a!).ToList();
+        var at = args.IndexOf("--mcp-config");
+        return at < 0 ? "" : Darg.Core.Platform.Adapters.DiskFileStore.Instance.ReadAllText(args[at + 1]);
+    }
 
     [AvaloniaFact]
     public Task A_spare_is_replaced_when_the_briefing_changes_and_ends_with_the_app() => WithSpares(async () =>
