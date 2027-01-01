@@ -32,7 +32,7 @@ public class FlowQaReportTests
         await app.Until(() => Of(reports).Any(r => !r.Qa), "the done report", 30);
         var doneReport = files.ReadAllText(Of(reports).Single(r => !r.Qa).File);
         Assert.Contains("its QA report is in the reports archive folder", doneReport);
-        Assert.Contains("VERDICT: PASS", doneReport);
+        Assert.Contains("Checked: Checked the work.", doneReport);
         Assert.Equal("", app.Crashes());
     }
 
