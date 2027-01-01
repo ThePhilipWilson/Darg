@@ -174,5 +174,4 @@ public static class TestWeakening
         sb.Append(findings.Count > MaxListed ? string.Create(CultureInfo.InvariantCulture, $"; and {findings.Count - MaxListed} more.") : ".");
         return Regex.Replace(sb.ToString(), @"[""<>&|\r\n]+", " ");
     }
-
 }
