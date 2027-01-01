@@ -65,7 +65,7 @@ public sealed class ProjectDataTests
         fs.WriteAllText(Path.Combine(old, "shown-boards"), "Main");
         var config = InstanceConfig.Load(instance, fs);
         config.Projects[0].Boards = Path.Combine(old, "tasks").Replace('\\', '/');
-        config.Projects.Add(new() { Id = "q", Name = "Q", Repos = [repo], Boards = "C:/vault/Tatty" });
+        config.Projects.Add(new() { Id = "q", Name = "Q", Repos = [repo], Boards = "C:/vault/Board" });
         config.Save(instance, fs);
 
         var said = Migrate(instance);
@@ -77,7 +77,7 @@ public sealed class ProjectDataTests
         Assert.False(fs.DirectoryExists(old));
         var after = InstanceConfig.Load(instance, fs);
         Assert.Equal(Path.Combine(repo, ".darg", "tasks").Replace('\\', '/'), after.Projects[0].Boards);
-        Assert.Equal("C:/vault/Tatty", after.Projects[1].Boards);
+        Assert.Equal("C:/vault/Board", after.Projects[1].Boards);
         Assert.Equal("", Migrate(instance));
     }
 

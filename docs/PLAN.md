@@ -85,7 +85,7 @@ These decide most of the build. My recommendation first.
 
 **Repo:** `ThePhilipWilson/Workbench` (private; moved from the studio account 2026-11-17, history rewritten so it carries no studio name; the old repo is archived). Code at `D:\GitHub\ThePhilipWilson\Workbench`.
 
-**Slice 1 (2026-11-16):** project tabs (each stays alive), the board on the existing Tatty files (filters by text and label, drag and drop, Move to), agents as real Claude Code sessions with images, diffs, write previews, questions and permission prompts drawn inline, and a PowerShell terminal per project. Everything Workbench starts dies with it (a Windows job object). The two riskiest parts are proven: the rich agent view (`--permission-prompt-tool stdio` is the key: it also turns on AskUserQuestion) and the embedded terminal (Iciclecreek.Avalonia.Terminal).
+**Slice 1 (2026-11-16):** project tabs (each stays alive), the board on the existing third-party board app's files (filters by text and label, drag and drop, Move to), agents as real Claude Code sessions with images, diffs, write previews, questions and permission prompts drawn inline, and a PowerShell terminal per project. Everything Workbench starts dies with it (a Windows job object). The two riskiest parts are proven: the rich agent view (`--permission-prompt-tool stdio` is the key: it also turns on AskUserQuestion) and the embedded terminal (Iciclecreek.Avalonia.Terminal).
 
 Known gaps: no OS notifications yet, assistant text isn't rendered as markdown, a permission card has only been tested through the question path (Philip's settings allow edits, so none appeared), and drag and drop hasn't been tried with a real mouse.
 

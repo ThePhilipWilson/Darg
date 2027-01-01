@@ -35,7 +35,7 @@ public sealed class CreateCardTests
     [InlineData("Outpaint Cat uncommons/rares; holo masks for apex, cream-dream", "Outpaint Cat uncommons rares; holo masks for apex, cream-dre")]
     [InlineData("Pause: menu?", "Pause menu")]
     [InlineData("Draw Bimbo's final figure (decide flatter, inked style)", "Draw Bimbo's final figure (decide flatter, inked style)")]
-    public void File_titles_follow_tattys_rule(string title, string expected) => Assert.Equal(expected, BoardStore.FileTitle(title));
+    public void File_titles_follow_the_board_apps_rule(string title, string expected) => Assert.Equal(expected, BoardStore.FileTitle(title));
 
     [Fact]
     public void A_blank_title_is_refused() => Assert.Throws<ArgumentException>(() => BoardStore.Create(_files, _dir, "  \n "));

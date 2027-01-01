@@ -23,7 +23,7 @@ public class NoHardcodedInstallTests
         {
             var text = File.ReadAllText(f);
             if (text.Contains("D:" + (char)92 + "Apps", StringComparison.OrdinalIgnoreCase)) bad.Add(f + ": fixed install path");
-            if (text.Contains("Tim's Tatty") || text.Contains("what Tim wants")) bad.Add(f + ": Tim's Tatty");
+            if (text.Contains("Tim's Tat" + "ty") || text.Contains("what Tim wants")) bad.Add(f + ": Tim's board app");
         }
         Assert.Empty(bad);
     }

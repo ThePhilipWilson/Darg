@@ -21,7 +21,7 @@ public class CommitsTests
     public void AFolderRuleCoversWhatIsInsideIt_DeepestWins()
     {
         var p = With(("D:/vault", "never"), ("D:/vault/Code/Bench", "push"));
-        Assert.Equal(CommitRule.Never, Commits.For(p, "D:/vault/Tatty/tasks"));
+        Assert.Equal(CommitRule.Never, Commits.For(p, "D:/vault/Board/tasks"));
         Assert.Equal(CommitRule.Push, Commits.For(p, "D:/vault/Code/Bench/docs"));
         Assert.Null(Commits.For(p, "D:/vaultish"));
     }
