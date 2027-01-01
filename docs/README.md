@@ -11,6 +11,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 | [guide.md](guide.md) | What each section of the app is for and how to use it. |
 | [cards-and-qa.md](cards-and-qa.md) | The life of a card: Work on, QA, For Human Attention, decisions, reports, Done, CNR. |
 | [decisions-and-gotchas.md](decisions-and-gotchas.md) | Decisions, findings and traps collected from the finished-agent reports, with the card each came from. |
+| [principles.md](principles.md) | The seven principles a card agent's briefing indexes (`Principles.Briefing`), in full: attack the premise, build the lever, explain the number, root causes, separate before serialising, idempotence, behaviour not implementation (RIG-0012). |
 | [performance.md](performance.md) | How to profile Darg (stalls.log with stacks, perf.log, analyze.ps1) and what the first trace found (WOR-0161). |
 | [csharp-standards.md](csharp-standards.md) | The rule that every outside call (process, filesystem, clock, network, environment, UI dispatcher) goes through an interface the feature owns, with an adapter, a fake and a contract test; the build gate and its baseline (WOR-0479). |
 | [csharp-analyzers-research.md](csharp-analyzers-research.md) | Which analyzers, architecture tests and test helpers would enforce the seam rules on Darg, with warning counts by rule, what to fail on at once and what starts as a baseline (SEA-0001). |
