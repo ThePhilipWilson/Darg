@@ -1313,7 +1313,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 run.Finished += (last, _, ok) =>
                 {
                     if (run.Inconclusive is { } report) FlowInconclusive(card.Id, current, run, last, report);
-                    else if (current.DoneOnPass && ok) FlowDone(card.Id, current, run, last);
+                    else if (current.DoneOnPass && ok) FlowDone(card, current, run, last);
                 };
                 if (show) Section = Section.Agents;
             };
@@ -1321,14 +1321,23 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         }
     }
 
-    void FlowDone(string cardId, Flow flow, FlowRun run, AgentViewModel? last)
+    void FlowDone(Card card, Flow flow, FlowRun run, AgentViewModel? last)
     {
+        var cardId = card.Id;
         var boards = Config.Boards;
+        var reports = Reports?.Folder; var repo = CardFolder(card); var now = LocalNow;
+        var qaMessage = flow.Stages.Count > 0 && flow.Stages[^1].Checks ? last?.LastReply() : null;
+        var qaAgent = last?.Name ?? "";
         run.Finishing = true;
         Task.Run(() =>
         {
             if (boards is null || CardIndex.Find(Files, boards, cardId) is not { } found) return (Said: $"no board has {cardId} now to move to done", Ok: false);
             if (found.Done) return (Said: "", Ok: true);
+            if (reports is not null && qaMessage is not null)
+            {
+                try { DecisionReport.WriteFlowQa(Files, reports, card, repo, now, qaAgent, qaMessage); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
             var folder = Path.Combine(boards, found.Board);
             var to = BoardStore.MoveToDoneWhenFree(Files, folder, cardId, FlowDoneWithin);
             return (Said: $"moved {cardId} to {(to == Core.Boards.Board.Completed ? "Completed" : BoardStore.Load(Files, folder).Columns.Last().Name)}", Ok: true);

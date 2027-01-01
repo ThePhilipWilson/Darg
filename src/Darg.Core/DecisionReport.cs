@@ -137,6 +137,28 @@ public static partial class DecisionReport
         return file;
     }
 
+    public static string? WriteFlowQa(IFileStore files, string folder, Card card, string repo, DateTime now, string agent, string message)
+    {
+        if (message.Trim().Length == 0) return null;
+        var file = Path.Combine(folder, FileName(card.Id, now));
+        if (files.Exists(file)) return null;
+        var commits = CommitsFor(repo, card.Id);
+        var sb = new StringBuilder();
+        sb.Append("---\nstatus: qa\n")
+          .Append(CultureInfo.InvariantCulture, $"card: {card.Id}\n")
+          .Append(CultureInfo.InvariantCulture, $"title: {card.Title}\n")
+          .Append(CultureInfo.InvariantCulture, $"agent: {agent}\n")
+          .Append(CultureInfo.InvariantCulture, $"commits: {string.Join(' ', commits)}\n")
+          .Append(CultureInfo.InvariantCulture, $"repo: {repo}\n")
+          .Append(CultureInfo.InvariantCulture, $"date: {now:yyyy-MM-dd HH:mm}\n")
+          .Append("read: false\n---\n\n");
+        if (commits.Count > 0) sb.Append("## Changed\n\n").Append(CultureInfo.InvariantCulture, $"Commits naming {card.Id}: {string.Join(", ", commits)}.").Append("\n\n");
+        sb.Append("## Checked\n\n").Append(message.Replace("\r\n", "\n").Trim()).Append('\n');
+        files.CreateDirectory(folder);
+        files.WriteAllText(file, sb.ToString());
+        return file;
+    }
+
     public const string ArchiveFolder = "archive";
 
     public static List<AgentReport> Archive(IFileStore files, string folder, string card, TimeProvider? clock = null)
@@ -213,8 +235,8 @@ public static partial class DecisionReport
         sb.Append("## Done\n\n").Append(Or(changed, commits.Count > 0 ? $"Commits naming {card.Id}: {string.Join(", ", commits)}." : "Nothing recorded: no QA report and no commit names this card."));
         if (checkedText.Length > 0) sb.Append("\n\nChecked: ").Append(checkedText);
         if (DocsLine(docs ?? []) is { Length: > 0 } docsLine) sb.Append("\n\n").Append(docsLine);
-        sb.Append("\n\nMoved to Done, so its QA report is in the reports archive folder.\n\n");
-        sb.Append("## Left\n\n").Append(notes.Length > 0 ? "None. QA notes along the way:\n\n" + notes : "None.").Append('\n');
+        if (qa is not null) sb.Append("\n\nMoved to Done, so its QA report is in the reports archive folder.");
+        sb.Append("\n\n## Left\n\n").Append(notes.Length > 0 ? "None. QA notes along the way:\n\n" + notes : "None.").Append('\n');
         return sb.ToString();
     }
 
