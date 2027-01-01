@@ -1232,7 +1232,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 var id = AgentsViewModel.NewId();
                 var inQa = Board.InQa(card);
                 var purpose = inQa ? AgentPurposes.Qa : Board.InRework(card) ? AgentPurposes.Rework : AgentPurposes.Work;
-                Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file, QaWorktrees.FolderFor(CardFolder(card), id), Config.Id) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
+                Watch(Agents.Start(inQa ? ReportStore.CheckPrompt(Name, card, file, QaWorktrees.FolderFor(CardFolder(card), id), Config.Id, VerifySkillsFor(card)) : CardPrompt(card, file, alongside, id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title}", job: CardJob(card) with { Profile = profile }, id: id, purpose: purpose));
                 if (show) Section = Section.Agents;
             };
             void ReloadWhenBusyFlips(AgentViewModel a)
@@ -1250,7 +1250,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             {
                 if (Agents.QaRunningFor(card.Id)) return;
                 var id = AgentsViewModel.NewId();
-                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id), Config.Id), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
+                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id), Config.Id, VerifySkillsFor(card)), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
                 if (Agents.Find(id) is { } qa) ReloadWhenBusyFlips(qa);
                 Board.ReloadAll();
             };
@@ -1339,6 +1339,8 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
     }
 
     internal static TimeSpan FlowDoneWithin = TimeSpan.FromSeconds(10);
+
+    IReadOnlyList<string> VerifySkillsFor(Card card) => VerifySkills.Find(Services.Files, Config.Repos.Append(CardFolder(card)));
 
     string CardFolder(Card card) =>Config.RepoFor(card.Labels, card.Description, Services.Files) ?? Config.WorkingFolder(home: Services.Home, files: Services.Files);
 

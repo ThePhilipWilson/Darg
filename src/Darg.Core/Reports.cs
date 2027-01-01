@@ -273,7 +273,7 @@ public static partial class ReportStore
         "but with status: cnr as its first property and commits: the commit that fixed it, if found (Asked is the bug, Done is what you tried and found, Left is anything you could not try, or None). " +
         "Say plainly in your last message that it did not reproduce.";
 
-    public static string CheckPrompt(string projectName, Card card, string file, string? worktrees = null, string? projectId = null) =>
+    public static string CheckPrompt(string projectName, Card card, string file, string? worktrees = null, string? projectId = null, IReadOnlyList<string>? verifySkills = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want to try it, not have it changed. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then get it running for me: build and start the app (or open the page, or run the command) from the branch or commit " +
@@ -281,9 +281,10 @@ public static partial class ReportStore
         "from which commit, and what to look at. Change no code and don't move the card. If something won't build or the How to check section is missing, say so plainly." +
         (worktrees is null ? "" : " " + QaWorktrees.Rule(worktrees)) +
         " " + FollowUpCards.FailOnlyForEvidence +
-        (projectId is null ? "" : " " + FollowUpCards.QaRules(projectId, card.Id));
+        (projectId is null ? "" : " " + FollowUpCards.QaRules(projectId, card.Id)) +
+        VerifySkills.Rule(verifySkills, " ");
 
-    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null) =>
+    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null, IReadOnlyList<string>? verifySkills = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want you to QA it for me, not change it. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then do the checking yourself as far as you can: build it from the branch or commit the card names " +
@@ -294,6 +295,7 @@ public static partial class ReportStore
         TestSuite + " " + FollowUpCards.FailOnlyForEvidence + " " +
         (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
         (card.IsBug ? "This is a Bug card: find the commit that added its failing test, run that test before the fix and after, and quote both outputs; a bug with no failing test committed before the fix, and no stated reason, is something failed. " : "") +
+        VerifySkills.Rule(verifySkills, "", " ") +
         "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +
         (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and take its Rank line out; " : "everything passed: leave it where it is; ") +
@@ -357,6 +359,36 @@ public static partial class ReportStore
 
     [GeneratedRegex(@"^read\s*:.*$", RegexOptions.Multiline)]
     private static partial Regex ReadLineRx();
+}
+
+public static class VerifySkills
+{
+    public const string Prefix = "verify-";
+
+    public static IReadOnlyList<string> Find(IFileStore files, IEnumerable<string> folders)
+    {
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in folders)
+        {
+            if (string.IsNullOrWhiteSpace(folder)) continue;
+            var skills = Path.Combine(folder, ".claude", "skills");
+            if (!files.DirectoryExists(skills)) continue;
+            foreach (var dir in files.Folders(skills))
+            {
+                var name = Path.GetFileName(dir.TrimEnd('\\', '/'));
+                if (name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) && files.Exists(Path.Combine(dir, "SKILL.md"))) names.Add(name);
+            }
+        }
+        return [.. names];
+    }
+
+    public static string Rule(IReadOnlyList<string>? skills, string before = "", string after = "")
+    {
+        if (skills is not { Count: > 0 }) return "";
+        var list = string.Join(", ", skills.Select(s => $"`{s}`"));
+        return before + $"This project has its own verify skill ({list}, in its .claude/skills folder): read it and use it (through the Skill tool, or by reading its SKILL.md) " +
+            "to launch, check and drive the app, rather than working out how to run it yourself, and put the evidence it names (screenshots, logs) in your verdict." + after;
+    }
 }
 
 public static class QaNotes

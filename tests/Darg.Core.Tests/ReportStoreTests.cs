@@ -349,4 +349,39 @@ public class ReportStoreTests
         Assert.Contains("## Left (anything not done, each with the id of the follow-up card you made for it, or None;", report);
         Assert.Contains("only if you made follow-up cards, ## Left", report);
     }
+
+    [Fact]
+    public void QA_prompts_tell_the_agent_to_use_the_projects_verify_skill_when_it_has_one()
+    {
+        var card = new Card("RIG-0006", "verify", "QA", "", "Task", [], "x.md", "");
+        var skills = new[] { "verify-darg" };
+        foreach (var p in new[] { ReportStore.CheckPrompt("Darg", card, "x.md", null, "darg", skills), ReportStore.QaRunPrompt("Darg", card, "x.md", "Done", "Attention", "Rework", null, "darg", skills) })
+        {
+            Assert.Contains("`verify-darg`", p);
+            Assert.Contains("read it and use it", p);
+            Assert.DoesNotContain("\"", p);
+            foreach (var c in "<>&|") Assert.DoesNotContain(c, p);
+        }
+        Assert.Contains("verify-darg", ReportStore.QaRunPrompt("Darg", card, "x.md", verifySkills: skills));
+    }
+
+    [Fact]
+    public void QA_prompts_say_nothing_of_verify_skills_when_the_project_has_none()
+    {
+        var card = new Card("RIG-0006", "verify", "QA", "", "Task", [], "x.md", "");
+        foreach (var p in new[] { ReportStore.CheckPrompt("Darg", card, "x.md"), ReportStore.QaRunPrompt("Darg", card, "x.md"), ReportStore.QaRunPrompt("Darg", card, "x.md", verifySkills: []) })
+            Assert.DoesNotContain("verify skill", p);
+    }
+
+    [Fact]
+    public void Verify_skills_are_found_by_name_in_a_repo_and_its_worktree_each_once_and_only_with_a_SKILL_md()
+    {
+        _files.WriteAllText("D:/r/.claude/skills/verify-darg/SKILL.md", "---\nname: verify-darg\n---");
+        _files.WriteAllText("D:/r/.claude/skills/verify-site/SKILL.md", "x");
+        _files.WriteAllText("D:/r/.claude/skills/verify-empty/notes.md", "no SKILL.md here");
+        _files.WriteAllText("D:/r/.claude/skills/other/SKILL.md", "not a verify skill");
+        _files.WriteAllText("D:/w/.claude/skills/verify-darg/SKILL.md", "the same skill in a worktree");
+        Assert.Equal(["verify-darg", "verify-site"], VerifySkills.Find(_files, ["D:/r", "D:/w", "D:/none", ""]));
+        Assert.Empty(VerifySkills.Find(_files, ["D:/none"]));
+    }
 }
