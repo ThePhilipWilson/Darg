@@ -270,6 +270,20 @@ public class ReportStoreTests
     }
 
     [Fact]
+    public void QA_prompts_and_the_Full_sweep_QA_stage_fail_a_card_only_for_what_they_can_show()
+    {
+        var card = new Card("RIG-0004", "QA", "QA Ready", "", "Task", [], "x.md", "");
+        var sweep = string.Join(' ', FlowStore.FullSweep.Split('\n').Select(l => l.Trim()));
+        foreach (var p in new[] { ReportStore.CheckPrompt("Darg", card, "x.md"), ReportStore.QaRunPrompt("Darg", card, "x.md"), sweep })
+        {
+            Assert.Contains("FAIL only for a problem you can show with a command and its output against what the card asked for", p);
+            Assert.Contains("a worry, style point or out-of-scope issue becomes a follow-up card and does not fail the card", p);
+        }
+        // the Engineer's side is untouched
+        Assert.Contains("never passed over as unrelated", ReportStore.Rules("r", card, "QA Ready", "a1"));
+    }
+
+    [Fact]
     public void Check_prompt_points_at_the_card_and_goes_on_a_command_line()
     {
         var card = new Card("WOR-0075", "QA", "QA Ready", "", "Task", [], "x.md", "");

@@ -17,6 +17,10 @@ public static class FollowUpCards
         "If you finished everything, make none and say Left: None. " +
         "Work this card still needs before it can count as done is not a follow-up: it stays on this card (leave the card where it is, or say so).";
 
+    public const string FailOnlyForEvidence =
+        "FAIL only for a problem you can show with a command and its output against what the card asked for; " +
+        "a worry, style point or out-of-scope issue becomes a follow-up card and does not fail the card.";
+
     public static string QaRules(string projectId, string cardId) =>
         "If, while checking, you notice something outside what this card asked for (a separate bug, a gap the card didn't cover), " +
         "it is not a failure of this card: make a follow-up card for it, " + HowToMake(projectId, cardId) + " " +

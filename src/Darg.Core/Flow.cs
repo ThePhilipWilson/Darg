@@ -204,6 +204,8 @@ public static partial class FlowStore
         Check the engineer's work against the task, all of what it asks for. Don't fix anything yourself and don't move the card.
         Read the diff, build, run the project's whole test suite, and where you can, run the app and try what the task describes.
         PASS only when all of it is done, works and the tests pass. Otherwise FAIL, saying what is wrong, where, and how you saw it.
+        FAIL only for a problem you can show with a command and its output against what the card asked for;
+        a worry, style point or out-of-scope issue becomes a follow-up card and does not fail the card.
         """;
 
     public const string Starter = """

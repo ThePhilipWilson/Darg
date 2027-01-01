@@ -272,6 +272,7 @@ public static partial class ReportStore
         "the card names, in a git worktree of its own if that is not what the main folder is on, and leave it running. Say in one message what is running, " +
         "from which commit, and what to look at. Change no code and don't move the card. If something won't build or the How to check section is missing, say so plainly." +
         (worktrees is null ? "" : " " + QaWorktrees.Rule(worktrees)) +
+        " " + FollowUpCards.FailOnlyForEvidence +
         (projectId is null ? "" : " " + FollowUpCards.QaRules(projectId, card.Id));
 
     public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null) =>
@@ -282,7 +283,7 @@ public static partial class ReportStore
         "Check by automation, not by handing steps to me: drive the app the way the project's CLAUDE.md says (its environment variables, its API, " +
         "a throwaway instance, fake agents, moving a card by its Status line, UI Automation) and write a script or test where none exists. " +
         (worktrees is null ? "" : QaWorktrees.Rule(worktrees) + " ") +
-        TestSuite + " " +
+        TestSuite + " " + FollowUpCards.FailOnlyForEvidence + " " +
         (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
         "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +
