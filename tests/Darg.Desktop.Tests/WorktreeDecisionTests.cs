@@ -1,4 +1,4 @@
-#pragma warning disable RS0030, SEAM001 // the answers act on a real git worktree, which is the thing under test
+#pragma warning disable RS0030, SEAM001 // contract test of WorktreeDecisions against a real git worktree, which is the thing under test
 using Avalonia.Headless.XUnit;
 using Darg.Core;
 using Darg.Core.Agents;
