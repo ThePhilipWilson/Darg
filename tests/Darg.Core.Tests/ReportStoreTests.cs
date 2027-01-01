@@ -346,7 +346,7 @@ public class ReportStoreTests
         }
         Assert.DoesNotContain("new-card", ReportStore.QaRunPrompt("Darg", card, "x.md"));
         var report = ReportStore.Rules("r", card, "QA Ready", "a1");
-        Assert.Contains("## Left (anything not done, each with the id of the follow-up card you made for it, or None)", report);
+        Assert.Contains("## Left (anything not done, each with the id of the follow-up card you made for it, or None;", report);
         Assert.Contains("only if you made follow-up cards, ## Left", report);
     }
 }

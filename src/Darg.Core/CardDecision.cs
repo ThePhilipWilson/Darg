@@ -164,12 +164,19 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
         return decision;
     }
 
+    public const string ItemRule =
+        "Whenever something waits on me (a card's Decision section, an AskUserQuestion, a report's Left section), give each item about 30 words: " +
+        "your pick, the evidence for it, the risk even when it is low, and what it changes for me. " +
+        "Never a count in place of a list, and never mark anything done that still waits on me.";
+
     public static string Rules(string attentionColumn) =>
+
         $"Before moving a card to {attentionColumn}, write what I have to decide into the card file as a section headed {Heading}, right below the description, " +
         "shaped like an AskUserQuestion: a line **Question:** with one specific question I can answer by picking (a decision, not a list of steps); " +
         "a line **Asked by:** agent and your agent id if you know it, then the date; then two to four options, one per line, as " +
         "- **Label** (recommended) → done: what it means. Mark exactly one (recommended). After the arrow say what picking it does: done (the card goes to done), " +
         "back (it is sent back for more work with my notes), stay (it stays for now), or leave the arrow out and my answer comes back to you as a message to act on. " +
+        ItemRule + " " +
         "Last, a line **Context:** with only what I need to answer, in a sentence or two (the detail stays in How to check). " +
         "If the question is about how something looks, put a screenshot of it in the card as a markdown image with its full path, e.g. ![the panel](C:/path/shot.png): Darg shows it above the options, and a look okay question with nothing to look at is no use to me. " +
         "A card that lands there without one gets you a message asking for it. " +
