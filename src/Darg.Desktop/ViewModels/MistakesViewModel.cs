@@ -26,6 +26,10 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
 
     readonly IUiThread _ui;
 
+    public Func<IReadOnlyList<BoardCard>>? CardsNow { get; set; }
+    public Func<GateCard, Task>? MakeGateCard { get; set; }
+    Task _gatePass = Task.CompletedTask;
+
     public MistakesViewModel(string file, string projectName, IShellOpen shell, IFileStore fileStore, IFileWatch? watch = null, IUiThread? ui = null, IUiTimers? timers = null)
     {
 
@@ -61,9 +65,25 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         var due = Tally.Where(t => t.Due).Select(t => t.Name).ToList();
         Status = !_fileStore.Exists(File) ? $"No mistakes logged yet. Agents write them to {File}."
             : $"{_all.Count} {(_all.Count == 1 ? "entry" : "entries")} in {File}"
-              + (due.Count > 0 ? $" · {string.Join(", ", due)} {(due.Count == 1 ? "has" : "have")} come up {MistakeLog.GateAt}+ times: time for a hook or gate" : "");
+              + (due.Count > 0 ? $" · {string.Join(", ", due)} {(due.Count == 1 ? "has" : "have")} come up {MistakeLog.GateAt}+ times: a card to draft the gate is made" : "");
+        _ = CheckGate();
     }
-
+    public Task CheckGate()
+    {
+        if (CardsNow is not { } cardsNow || MakeGateCard is not { } make) return Task.CompletedTask;
+        var entries = _all;
+        if (entries.Count < MistakeLog.GateAt) return Task.CompletedTask;
+        async Task Pass()
+        {
+            try
+            {
+                var due = await Task.Run(() => MistakeGate.Due(entries, cardsNow()));
+                foreach (var card in due) await make(card);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _ui.Post(() => Status = $"Couldn't make a gate card: {e.Message}"); }
+        }
+        return _gatePass = _gatePass.ContinueWith(_ => Pass(), TaskScheduler.Default).Unwrap();
+    }
     partial void OnSelectedCategoryChanged(MistakeCategory? value) => Apply();
 
     void Apply()

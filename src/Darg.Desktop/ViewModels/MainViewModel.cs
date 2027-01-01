@@ -954,6 +954,16 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Agents.Worktrees.Changed += () => OnPropertyChanged(nameof(StatusLine));
             Artifacts = new ArtifactsViewModel(config.Id, id => Agents.Find(id)?.Name, shell, services, ui: ui);
             Mistakes = new MistakesViewModel(MistakeLog.PathFor(config.Id, instanceFolder: Services.InstanceFolder), config.Name, shell, fileStore, ui: ui);
+            if (Board is not null)
+            {
+                Mistakes.CardsNow = () => CardIndex.Read(fileStore, config.Boards);
+                Mistakes.MakeGateCard = async gate =>
+                {
+                    if (Board.InboxFolder is not { } inbox) return;
+                    var card = await CardMaking.Create(inbox, gate.Title, gate.Description, gate.Labels);
+                    ui.Post(() => { Board.PlaceLater(inbox, card.Id); Board.ReloadAll(); });
+                };
+            }
             Reports = new ReportsViewModel(ReportStore.FolderFor(config.Id, instanceFolder: Services.InstanceFolder), shell, fileStore, Services.Hub, ui: ui);
             Reports.Loaded += Agents.Reported;
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
