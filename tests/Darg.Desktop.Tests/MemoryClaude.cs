@@ -80,7 +80,7 @@ public sealed class MemoryClaude
 
     void Turn(FakeAgentProcess q, Scripted a, string text)
     {
-        if (Regex.Match(text, "FAKE_VERDICT (PASS|FAIL)") is { Success: true } v) a.Verdict = v.Groups[1].Value;
+        if (Regex.Match(text, "FAKE_VERDICT (PASS|FAIL|INCONCLUSIVE)") is { Success: true } v) a.Verdict = v.Groups[1].Value;
         if (Regex.Match(text, @"FAKE_LIMIT (-?\d+)") is { Success: true } limit)
         {
             var resets = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + long.Parse(limit.Groups[1].Value);

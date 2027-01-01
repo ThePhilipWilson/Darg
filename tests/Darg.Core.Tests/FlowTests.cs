@@ -37,7 +37,27 @@ public class FlowTests
     [InlineData("Broken.\n**VERDICT: FAIL**", Verdict.Fail)]
     [InlineData("The brief says end with VERDICT: PASS or VERDICT: FAIL.\n\nVERDICT: fail", Verdict.Fail)]
     [InlineData("I think it's fine", Verdict.None)]
+    [InlineData("Couldn't reach the UI.\n**VERDICT: INCONCLUSIVE**", Verdict.Inconclusive)]
+    [InlineData("VERDICT: FAIL\nthen, on a second look:\nverdict: inconclusive", Verdict.Inconclusive)]
+    [InlineData("VERDICT: INCONCLUSIVE\nbut then I got it running.\nVERDICT: PASS", Verdict.Pass)]
     public void Verdict_is_the_last_one_given(string report, Verdict expected) => Assert.Equal(expected, FlowStore.VerdictOf(report));
+
+    [Fact]
+    public void A_checker_is_told_it_may_say_INCONCLUSIVE_and_the_decision_it_leads_to_is_valid()
+    {
+        var flow = FlowStore.Parse(FlowStore.FullSweep)!;
+        var qa = FlowStore.StagePrompt(flow, 1, "the task", [("Engineer", "done")]);
+        Assert.Contains("VERDICT: INCONCLUSIVE", qa);
+        Assert.Contains("VERDICT: INCONCLUSIVE", FlowStore.RecheckPrompt("Engineer", "x"));
+        var d = CardDecision.ForInconclusive("QA", "I could not reach the UI.", new DateTime(2027, 1, 1, 9, 0, 0));
+        Assert.True(d.Valid);
+        Assert.Equal([DecisionAction.Done, DecisionAction.Back, DecisionAction.Agent], d.Options.Select(o => o.Action));
+        Assert.Single(d.Options, o => o.Recommended);
+        var again = CardDecision.Parse(d.Format());
+        Assert.Equal(d.Question, again.Question);
+        Assert.Equal(d.Options.Count, again.Options.Count);
+        Assert.Contains("I could not reach the UI.", d.Context);
+    }
 
     [Theory]
     [InlineData("The briefs conflict.\nFLOW: STOP", true)]

@@ -171,6 +171,24 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
         "your pick, the evidence for it, the risk even when it is low, and what it changes for me. " +
         "Never a count in place of a list, and never mark anything done that still waits on me.";
 
+    public static CardDecision ForInconclusive(string checker, string report, DateTime when)
+    {
+        var said = report.Trim();
+        var context = $"The {checker} couldn't check all of it, so it said neither PASS nor FAIL." + (said.Length > 0 ? " Its report, at the end of its last message: " + Tail(said) : "");
+        return new CardDecision($"The {checker} couldn't check this: what now?",
+        [
+            new DecisionOption("Check it myself and approve", "I try what it couldn't and the card goes to done", DecisionAction.Done, false),
+            new DecisionOption("Send back with notes", "back to an agent for rework, with what I write", DecisionAction.Back, false),
+            new DecisionOption("Make a card for the missing tooling", "an agent makes a follow-up card for what the check needed, and the card stays here", DecisionAction.Agent, true),
+        ], context, $"Darg, the {checker}'s verdict was INCONCLUSIVE, {when:yyyy-MM-dd HH:mm}");
+    }
+
+    static string Tail(string report)
+    {
+        var flat = Regex.Replace(report, @"\s+", " ").Trim();
+        return flat.Length <= 600 ? flat : "…" + flat[^600..];
+    }
+
     public static string Rules(string attentionColumn) =>
 
         $"Before moving a card to {attentionColumn}, write what I have to decide into the card file as a section headed {Heading}, right below the description, " +

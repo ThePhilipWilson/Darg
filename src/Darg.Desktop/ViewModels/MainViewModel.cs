@@ -1307,7 +1307,11 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 var finish = current.DoneOnPass ? FlowStore.CardFinish(current) : null;
                 var run = Agents.RunFlow(current, CardPrompt(card, file, [], finishWith: finish), $"{card.Id} {card.Title}", cwd: CardFolder(card), cardId: card.Id, job: CardJob(card));
                 run.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FlowRun.Status)) Board.ReloadAll(); };
-                if (current.DoneOnPass) run.Finished += (last, _, ok) => { if (ok) FlowDone(card.Id, current, run, last); };
+                run.Finished += (last, _, ok) =>
+                {
+                    if (run.Inconclusive is { } report) FlowInconclusive(card.Id, current, run, last, report);
+                    else if (current.DoneOnPass && ok) FlowDone(card.Id, current, run, last);
+                };
                 if (show) Section = Section.Agents;
             };
             Board.ReloadAll();
@@ -1332,6 +1336,35 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 : t.Result;
             if (said.Length > 0) last?.AddNote($"{flow.Name} passed{(ok ? ": " : ", but ")}{said}.", !ok);
             if (!ok) run.Status = $"{flow.Name}: passed, but {said}";
+            run.Finishing = false;
+            Board.ReloadAll();
+            Queues?.AgentChanged(cardId);
+        }), TaskScheduler.Default);
+    }
+
+    void FlowInconclusive(string cardId, Flow flow, FlowRun run, AgentViewModel? last, string report)
+    {
+        var boards = Config.Boards;
+        var checker = flow.Stages.LastOrDefault(s => s.Checks)?.Role ?? "checker";
+        var when = Services.Clock.GetLocalNow().DateTime;
+        run.Finishing = true;
+        Task.Run(() =>
+        {
+            if (boards is null || CardIndex.Find(Files, boards, cardId) is not { } found) return $"no board has {cardId} now to move to For Human Attention";
+            if (found.Done || found.InAttention) return "";
+            if (CardDecision.Read(Files.ReadAllText(found.File)) is not { Valid: true })
+                CardDecision.ForInconclusive(checker, report, when).WriteTo(Files, found.File);
+            return null;
+        }).ContinueWith(t => Ui.Post(() =>
+        {
+            string? problem = t.IsFaulted ? $"{cardId}'s decision couldn't be written: {t.Exception!.GetBaseException().Message}" : t.Result;
+            if (problem is null) problem = Board.ToAttentionById(cardId);
+            if (problem is { Length: > 0 })
+            {
+                last?.AddNote($"{flow.Name}: the {checker} couldn't check it, but {problem}", true);
+                run.Status = $"{flow.Name}: the {checker} couldn't check it, but {problem}";
+            }
+            else if (problem is null) last?.AddNote($"{flow.Name}: the {checker} couldn't check it (INCONCLUSIVE); {cardId} is in For Human Attention with a decision for you.");
             run.Finishing = false;
             Board.ReloadAll();
             Queues?.AgentChanged(cardId);

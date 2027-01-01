@@ -21,6 +21,7 @@ public sealed partial class FlowRun : ObservableObject
     public bool Running => !Ended;
     [ObservableProperty] public partial bool Finishing { get; set; }
     public event Action<AgentViewModel?, string, bool>? Finished;
+    public string? Inconclusive { get; private set; }
 
     public FlowRun(Flow flow, string task, Func<FlowRun, int, string, AgentViewModel> start)
     {
@@ -89,6 +90,10 @@ public sealed partial class FlowRun : ObservableObject
             {
                 case Verdict.None:
                     End(a, $"stopped: the {s.Role} gave no VERDICT line", false);
+                    return;
+                case Verdict.Inconclusive:
+                    Inconclusive = report;
+                    End(a, $"the {s.Role} couldn't check it (INCONCLUSIVE): it waits for you", false);
                     return;
                 case Verdict.Fail when _round >= _flow.MaxRounds:
                     End(a, $"{s.Role} still says FAIL after {_flow.MaxRounds} round(s) of fixes", false);

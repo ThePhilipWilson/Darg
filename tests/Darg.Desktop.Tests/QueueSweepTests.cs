@@ -120,6 +120,39 @@ public class QueueSweepTests
     }
 
     [AvaloniaFact]
+    public async Task Full_sweep_with_an_INCONCLUSIVE_verdict_puts_the_card_in_attention_with_a_decision_and_the_queue_does_not_pause()
+    {
+        using var app = DargApp.Make();
+        var stuck = app.Card("FAKE_VERDICT INCONCLUSIVE needs a device", "Backlog");
+        var next = app.Card("FAKE_VERDICT PASS the one after", "Backlog");
+        await app.Start();
+        var claude = new MemoryClaude(app);
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Sweep" });
+        await app.Api("queue-batch", new { project = "proj", queue = "Sweep", batch = 1 });
+        await app.Api("queue-run", new { project = "proj", queue = "Sweep" });
+
+        var attention = AttentionColumn.Find(app.Board.Columns)!;
+        await app.Until(() => app.Read(stuck.Id).Status == attention, "the inconclusive card to land in For Human Attention", 120);
+        var text = File.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(stuck.Id).File));
+        var decision = CardDecision.Read(text);
+        Assert.True(decision is { Valid: true }, "the card holds a valid decision");
+        Assert.Contains(decision!.Options, o => o.Action == DecisionAction.Done);
+        Assert.Contains(decision.Options, o => o.Action == DecisionAction.Back);
+        var flow = app.Agents.Agents.First(x => x.CardId == stuck.Id && x.Flow is not null).Flow!;
+        Assert.Contains("INCONCLUSIVE", flow.Status);
+        Assert.False(flow.Running);
+        Assert.DoesNotContain(claude.Prompts(), p => p.Contains("Sent back by the QA"));
+
+        await app.Until(() => claude.Prompts().Any(p => p.Contains("the one after")), "the queue to go on to the next card", 60);
+        var q = Queue(app, "Sweep");
+        Assert.False(q.Paused, $"the queue paused: {q.Why}");
+        Assert.Null(q.PausedOn);
+        Assert.Equal(attention, app.Read(stuck.Id).Status);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
     public async Task A_board_read_in_flight_as_Full_sweep_passes_still_lands_the_card_in_done_and_the_queue_carries_on()
     {
         using var app = DargApp.Make();

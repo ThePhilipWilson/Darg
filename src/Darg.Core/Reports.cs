@@ -301,6 +301,8 @@ public static partial class ReportStore
         (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and take its Rank line out; " : "everything passed: leave it where it is; ") +
         (attentionColumn is not null ? $"it passed but something needs my judgement (how it looks or feels, a choice that is mine), or a part could not be checked by automation even after you tried: " +
             $"say in the card exactly why that part can't be automated, so it can be ticketed, and move it to {attentionColumn} the same way (Darg writes the decision report itself); " +
+            "if you could not drive what you needed (a UI you can't reach, a device, missing data), your verdict is INCONCLUSIVE, never a guessed pass and never a fail: " +
+            "put `VERDICT: INCONCLUSIVE` and why in your message, and this is the case above; " +
             CardDecision.Rules(attentionColumn) + " " : "") +
         (reworkColumn is not null ? $"something failed or looks wrong: put the findings under a QA notes style list in the card file and move it to {reworkColumn} the same way. " : "something failed: leave it in QA and say so plainly. ") +
         "If something won't build or the How to check section is missing, say so plainly and move it to " + (reworkColumn ?? attentionColumn ?? "nowhere, leave it") + ".";

@@ -1169,6 +1169,13 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         return null;
     }
 
+    public string? ToAttentionById(string cardId)
+    {
+        foreach (var row in Root.Rows)
+            if (row._board?.AllCards.Any(c => c.Id == cardId) == true) return row.MoveToAttention(cardId);
+        return Show(cardId) is { } shown ? shown.Board.MoveToAttention(cardId) : $"No card {cardId} on this project's boards.";
+    }
+
     public Action<string>? Approved { get; set; }
 
     public string? Approve(string cardId)

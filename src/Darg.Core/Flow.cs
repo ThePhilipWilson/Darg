@@ -16,7 +16,7 @@ public sealed record Flow(string Name, string Description, IReadOnlyList<FlowSta
     public override string ToString() => Shared ? Name : Name + " · this project";
 }
 
-public enum Verdict { None, Pass, Fail }
+public enum Verdict { None, Pass, Fail, Inconclusive }
 
 public static partial class FlowStore
 {
@@ -130,13 +130,15 @@ public static partial class FlowStore
     [GeneratedRegex(@"^\s*Max rounds:\s*(\d+)\s*$", RegexOptions.IgnoreCase)] private static partial Regex RoundsLine();
     [GeneratedRegex(@"^\s*Sends back to:\s*(.+)$", RegexOptions.IgnoreCase)] private static partial Regex BackLine();
     [GeneratedRegex(@"^\s*On pass:\s*(.+)$", RegexOptions.IgnoreCase)] private static partial Regex OnPassLine();
-    [GeneratedRegex(@"VERDICT:\s*\**\s*(PASS|FAIL)", RegexOptions.IgnoreCase)] private static partial Regex VerdictLine();
+    [GeneratedRegex(@"VERDICT:\s*\**\s*(PASS|FAIL|INCONCLUSIVE)", RegexOptions.IgnoreCase)] private static partial Regex VerdictLine();
 
     public static Verdict VerdictOf(string report)
     {
         var all = VerdictLine().Matches(report);
         if (all.Count == 0) return Verdict.None;
-        return all[^1].Groups[1].Value.Equals("PASS", StringComparison.OrdinalIgnoreCase) ? Verdict.Pass : Verdict.Fail;
+        var last = all[^1].Groups[1].Value;
+        return last.Equals("PASS", StringComparison.OrdinalIgnoreCase) ? Verdict.Pass
+            : last.Equals("INCONCLUSIVE", StringComparison.OrdinalIgnoreCase) ? Verdict.Inconclusive : Verdict.Fail;
     }
 
     public static bool AsksToStop(string report) => StopLine().IsMatch(report);
@@ -158,8 +160,10 @@ public static partial class FlowStore
         if (s.Checks)
         {
             sb.AppendLine();
-            sb.AppendLine($"End your last message with a line reading exactly `VERDICT: PASS` or `VERDICT: FAIL`. On FAIL the {s.SendsBackTo} " +
-                          "gets your report to fix what you found, so make it specific: what is wrong, where, and how you saw it.");
+            sb.AppendLine($"End your last message with a line reading exactly `VERDICT: PASS`, `VERDICT: FAIL` or `VERDICT: INCONCLUSIVE`. On FAIL the {s.SendsBackTo} " +
+                          "gets your report to fix what you found, so make it specific: what is wrong, where, and how you saw it. " +
+                          "If you could not drive what you needed to check (a UI you can't reach, a device, missing data), say `VERDICT: INCONCLUSIVE` " +
+                          "with why and what you could not check, instead of guessing PASS or spending a FAIL round on it: the card then goes to the person, with no send-back.");
         }
         sb.AppendLine();
         sb.AppendLine("## The task");
@@ -180,7 +184,7 @@ public static partial class FlowStore
         $"## The {checker}'s report\n{report.Trim()}";
 
     public static string RecheckPrompt(string fixer, string report) =>
-        $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS` or `VERDICT: FAIL`.\n\n" +
+        $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS`, `VERDICT: FAIL` or `VERDICT: INCONCLUSIVE`.\n\n" +
         $"## The {fixer}'s report\n{report.Trim()}";
 
     public static string CardFinish(Flow flow) =>
@@ -208,6 +212,8 @@ public static partial class FlowStore
         PASS only when all of it is done, works and the tests pass. Otherwise FAIL, saying what is wrong, where, and how you saw it.
         FAIL only for a problem you can show with a command and its output against what the card asked for;
         a worry, style point or out-of-scope issue becomes a follow-up card and does not fail the card.
+        If you could not drive something the task needs checked (a UI you can't reach, a device, missing data), that is INCONCLUSIVE, not PASS and not FAIL:
+        say what you could not check and why, and the card goes to the person to decide.
         """;
 
     public const string Starter = """

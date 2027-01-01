@@ -35,7 +35,7 @@ public static class FlowGenerator
             "   - One line saying what it's for, then `Max rounds: n` (how many times a checker can send work back; 1 to 3).",
             "   - A `## Role` section per stage, in order, with that stage's brief under it.",
             "   - A stage that checks another's work starts its brief with `Sends back to: <an earlier role>`. Darg tells it to end with `VERDICT: PASS` or " +
-            "`VERDICT: FAIL` and to stop the flow with `FLOW: STOP` when it can't succeed, so the brief needn't.",
+            "`VERDICT: FAIL` (or `VERDICT: INCONCLUSIVE` when it could not drive what it needed, which hands the card to the person) and to stop the flow with `FLOW: STOP` when it can't succeed, so the brief needn't.",
             "   Here is the starter flow, as an example of the format and the tone:",
             "",
             .. FlowStore.Starter.Split('\n').Select(l => "   " + l.TrimEnd('\r')),
