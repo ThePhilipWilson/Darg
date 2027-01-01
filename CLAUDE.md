@@ -78,6 +78,7 @@ One line per feature; the detail (classes, files, tests, why) is in the file nam
 - Holding agents for memory (WOR-0294, `MemoryCharge`)
 - Auto-continue after a usage limit (WOR-0271)
 - Idle close (`IdleClose`, WOR-0209) and background tasks (WOR-0255)
+- Quiet agents (`StallLimits`, RIG-0017): one notification when a working agent has produced nothing for 3x its kind's p90 step gap (at least 10 min), never a kill
 - What was running (`RunningAgents`, WOR-0259): `running-agents.json`, `was-running.json`, Restart
 - MCP servers (`McpServers`, WOR-0208): `--strict-mcp-config`, the Context page's ticks, `LaunchArgs`' stamps
 - Model profiles (`ModelProfiles`): `profiles.md`, rules, Haiku's pick and `PickCache`, `Hooks: off`, `MCP: none`

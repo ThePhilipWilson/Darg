@@ -34,6 +34,7 @@ static class PhaseClock
         lock (Gate) now = [.. Active];
         foreach (var (agent, ui) in now)
         {
+            agent.StallTick();
             if (ui is null) agent.PhaseTick();
             else ui.Post(_ => agent.PhaseTick(), null);
         }

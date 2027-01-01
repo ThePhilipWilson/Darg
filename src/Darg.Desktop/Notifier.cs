@@ -69,6 +69,10 @@ public sealed record DesktopSeams(IShellOpen Shell, IProcessStarter Processes, I
 
     public string AgentsLog => Path.Combine(InstanceFolder, "agents.log");
 
+    Darg.Core.Agents.StallLimits? _stalls;
+
+    public Darg.Core.Agents.StallLimits Stalls => _stalls ??= new Darg.Core.Agents.StallLimits(Files, AgentsLog, Clock);
+
     public string Home => UserHome.Folder(Environment);
 
     public MachineMark Machine => Machines.This(Environment, InstanceFolder, Files);

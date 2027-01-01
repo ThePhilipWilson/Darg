@@ -838,7 +838,8 @@ public record NotificationEntry(string ProjectId, string AgentId, string Project
     public static bool Asks(string what) => what == "has a question" || what == DecisionWaits || what.StartsWith("wants to use ", StringComparison.Ordinal);
     public const string Finished = "finished";
     public const string Failed = "stopped with an error";
-    public static bool Pings(string what) => Asks(what) || what == Failed;
+    public const string Stalled = "has gone quiet";
+    public static bool Pings(string what) => Asks(what) || what == Failed || what == Stalled;
     public const string DecisionWaits = "needs your decision";
     public string Title => HeaderFor(Project, Agent, What);
     public string Sub => $"{Project} · {At:HH:mm}";

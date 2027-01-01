@@ -17,7 +17,7 @@ public sealed class AwayRecap
     public void Add(Item item) { lock (_items) _items.Add(item); }
 
     public static Kind KindOf(string what) =>
-        what == "has a question" || what == "needs your decision" || what.StartsWith("wants to use ", StringComparison.Ordinal) ? Kind.NeedsYou
+        what == "has a question" || what == "needs your decision" || what == "has gone quiet" || what.StartsWith("wants to use ", StringComparison.Ordinal) ? Kind.NeedsYou
         : what.Contains("error", StringComparison.OrdinalIgnoreCase) ? Kind.Failed
         : Kind.Finished;
 

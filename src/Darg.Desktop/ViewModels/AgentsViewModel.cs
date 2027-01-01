@@ -1348,6 +1348,23 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         return true;
     }
 
+    bool _stallTold;
+
+    internal void StallTick() => Services.Ui.Post(CheckStall);
+
+    void CheckStall()
+    {
+        if (_stallTold || _phase.Length == 0 || Now - _lastOutput < StallLimits.Floor) return;
+        if (Background.Count > 0 || LimitHit || ContinueAt is not null || Items.OfType<IPending>().Any(p => p.Pending)) return;
+        var kind = Purpose ?? (Wrap is not null ? "fettle" : AgentPurposes.Chat);
+        if (Services.Stalls.For(kind) is not { } limit) return;
+        var quiet = Now - _lastOutput;
+        if (quiet < limit.Limit) return;
+        _stallTold = true;
+        var card = HasCard && CardId is { } id ? $"{id} · " : "";
+        Notify?.Invoke(NotificationEntry.Stalled, $"{card}nothing for {StallLimits.Span(quiet)}: {limit.Reason}. It is still running.");
+    }
+
     void ClearPhase()
     {
         _phase = "";
@@ -2142,6 +2159,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
         using var timing = StallWatch.Shared.Section("Agent event " + e.GetType().Name);
         if (e is TurnFinished { NoTurn: false } used) NoteTokens(used);
         Stages.Mark(StartStages.FirstOutput, e.GetType().Name);
+        _stallTold = false;
         if (_phase.Length > 0) { var wasQuiet = IsQuiet; _lastOutput = Now; if (wasQuiet) RefreshPhase(); }
         switch (e)
         {
