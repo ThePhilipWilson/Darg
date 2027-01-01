@@ -6,6 +6,9 @@
              x:Class="Darg.Desktop.Views.BoardView"
              x:DataType="vm:BoardViewModel">
   <UserControl.Styles>
+    <Style Selector="TextBox#FilterBox"><Setter Property="DockPanel.Dock" Value="Left"/><Setter Property="Width" Value="360"/><Setter Property="HorizontalAlignment" Value="Left"/></Style>
+    <Style Selector="TextBox#FilterBox.portrait"><Setter Property="DockPanel.Dock" Value="Top"/><Setter Property="Width" Value="NaN"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="WrapPanel#FilterActions.portrait"><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,6,0,0"/></Style>
     <!-- a column's Pick all: faint until the pointer is on the column, or while the column is all picked -->
     <Style Selector="Border.list:pointerover Button.colpick, Button.colpick.on">
       <Setter Property="Opacity" Value="1"/>
@@ -269,19 +272,14 @@
                   ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss the board's notice"/>
           <SelectableTextBlock x:Name="Notice" Classes="dim" Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>
-        <Button DockPanel.Dock="Left" Content="+ Board" Command="{Binding NewBoardCommand}" Margin="0,0,12,0"
-                ToolTip.Tip="Make a new board, or have an agent sort the cards into a board per story"/>
-        <!-- the tabs' order (WOR-0213): drag a tab to move it; these sort them once, and dragging carries on from there -->
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="4" Margin="0,0,12,0" IsVisible="{Binding ShowsBoardSort}">
-          <Button Content="🔤 ⇅" Command="{Binding SortBoardsByNameCommand}" Padding="8,4" FontSize="13" AutomationProperties.Name="Sort boards A to Z"
-                  ToolTip.Tip="Sort the board tabs A to Z. It sorts them once: drag a tab afterwards to move it, and new boards go at the end."/>
-          <Button Content="🕓 ⇅" Command="{Binding SortBoardsByAgeCommand}" Padding="8,4" FontSize="13" AutomationProperties.Name="Sort boards oldest first"
-                  ToolTip.Tip="Sort the board tabs oldest board first, by when each was made. It sorts them once: drag a tab afterwards to move it, and new boards go at the end."/>
-        </StackPanel>
-        <Button DockPanel.Dock="Right" Classes="primary" Content="+ Card" Command="{Binding NewCardCommand}" Margin="12,0,0,0"/>
-        <CheckBox DockPanel.Dock="Right" Content="Show completed" IsChecked="{Binding ShowCompleted}" Margin="12,0,0,0"/>
-        <TextBlock DockPanel.Dock="Right" Classes="dim" Text="{Binding CountText}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
+        <!-- WOR-0616: the filters on a row of their own under the board tabs. In portrait the box takes the row and the buttons wrap under it, nothing squeezed -->
+        <DockPanel DockPanel.Dock="Bottom" x:Name="FilterRow" Margin="0,8,0,0">
+          <TextBox x:Name="FilterBox" Classes.portrait="{Binding IsPortrait}" Text="{Binding Filter}" PlaceholderText="Filter by ID, title or description…" MinWidth="60"/>
+          <WrapPanel x:Name="FilterActions" Classes.portrait="{Binding IsPortrait}" ItemSpacing="8" LineSpacing="6" HorizontalAlignment="Right" Margin="12,0,0,0">
+            <TextBlock Classes="dim" Text="{Binding CountText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+            <CheckBox Content="Show completed" IsChecked="{Binding ShowCompleted}"/>
+            <Button Classes="primary" Content="+ Card" Command="{Binding NewCardCommand}"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="{Binding PickedText}" IsVisible="{Binding HasPicked}" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
           <Button Classes="primary" Content="{Binding WorkOnPickedText}" Command="{Binding WorkOnPickedCommand}" IsVisible="{Binding CanWorkOnPicked}"
                   ToolTip.Tip="Start an agent on each picked card, all at once in the project's folder; each is told which others are running beside it. Cards that already have an agent are skipped."/>
@@ -290,6 +288,17 @@
           <Button Content="Unpick" Command="{Binding ClearPickedCommand}" IsVisible="{Binding HasPicked}" ToolTip.Tip="Unpick every card (Esc)"/>
           <Button Content="Pick all" Command="{Binding PickAllCommand}"
                   ToolTip.Tip="Pick every card showing (Ctrl+A). A column's own Pick all picks just that column; Ctrl- or Shift-click picks one at a time."/>
+        </StackPanel>
+          </WrapPanel>
+        </DockPanel>
+        <Button DockPanel.Dock="Left" Content="+ Board" Command="{Binding NewBoardCommand}" Margin="0,0,12,0"
+                ToolTip.Tip="Make a new board, or have an agent sort the cards into a board per story"/>
+        <!-- the tabs' order (WOR-0213): drag a tab to move it; these sort them once, and dragging carries on from there -->
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="4" Margin="0,0,12,0" IsVisible="{Binding ShowsBoardSort}">
+          <Button Content="🔤 ⇅" Command="{Binding SortBoardsByNameCommand}" Padding="8,4" FontSize="13" AutomationProperties.Name="Sort boards A to Z"
+                  ToolTip.Tip="Sort the board tabs A to Z. It sorts them once: drag a tab afterwards to move it, and new boards go at the end."/>
+          <Button Content="🕓 ⇅" Command="{Binding SortBoardsByAgeCommand}" Padding="8,4" FontSize="13" AutomationProperties.Name="Sort boards oldest first"
+                  ToolTip.Tip="Sort the board tabs oldest board first, by when each was made. It sorts them once: drag a tab afterwards to move it, and new boards go at the end."/>
         </StackPanel>
         <!-- WOR-0265: boards whose work is all done, archived from a tab's menu; Restore makes one a tab again -->
         <Button DockPanel.Dock="Left" Content="{Binding ArchivedButtonText}" IsVisible="{Binding HasArchived}" Padding="8,4" FontSize="13" Margin="0,0,12,0"
@@ -318,7 +327,7 @@
             </Flyout>
           </Button.Flyout>
         </Button>
-        <views:OverflowRow DockPanel.Dock="Left" x:Name="BoardTabRow" Reserve="245" Margin="0,0,12,0">
+        <views:OverflowRow x:Name="BoardTabRow" Reserve="0" Margin="0,0,12,0">
         <!-- WOR-0214: every card of the project on one board; leads the row, into the menu when the row overflows -->
         <Button Classes="chip boardtab" Classes.all="{Binding ShowingAll}" Classes.needs="{Binding AnyNeedsYou}" Classes.fresh="{Binding HasNewAttention}" Content="All" Command="{Binding PickAllBoardCommand}"
                 IsVisible="{Binding HasAllTab}" Margin="0" Padding="12,4" FontSize="13" AutomationProperties.Name="All boards"
@@ -357,7 +366,6 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         </views:OverflowRow>
-        <TextBox Text="{Binding Filter}" PlaceholderText="Filter by ID, title or description…" MaxWidth="460" HorizontalAlignment="Left" MinWidth="60"/>
       </DockPanel>
     </Border>
 

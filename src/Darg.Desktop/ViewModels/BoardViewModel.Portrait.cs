@@ -16,8 +16,11 @@ public partial class BoardViewModel
         }
     }
 
+    public bool IsPortrait => Root._portrait;
+
     void PortraitChanged()
     {
+        OnPropertyChanged(nameof(IsPortrait));
         foreach (var l in Lists) l.PortraitChanged();
     }
 }

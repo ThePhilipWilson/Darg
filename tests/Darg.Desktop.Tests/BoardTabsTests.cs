@@ -84,12 +84,12 @@ public class BoardTabsTests
         var f = filter.TranslatePoint(default, app.Window)!.Value;
         var inner = f.X + filter.Padding.Left + ft.Width + filter.Padding.Right;
         var fRight = f.X + filter.Bounds.Width;
-        var pick = app.Window.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Pick all" && b.IsEffectivelyVisible);
-        Assert.True(fRight <= pick.TranslatePoint(default, app.Window)!.Value.X + 0.5, $"filter ends {fRight}, Pick all starts {pick.TranslatePoint(default, app.Window)!.Value.X}");
+        // WOR-0616: the filter is on a row of its own, under the board tabs
+        Assert.True(f.Y >= more!.TranslatePoint(new Avalonia.Point(0, more.Bounds.Height), app.Window)!.Value.Y - 0.5, $"at {width}: filter (y {f.Y}) sits under the board row");
         Assert.True(filter.Bounds.Width >= ft.Width + filter.Padding.Left + filter.Padding.Right + 2, $"at {width}: filter {filter.Bounds.Width} px, placeholder needs {ft.Width}");
         Assert.NotNull(more);
         var mr = more!.TranslatePoint(new Avalonia.Point(more.Bounds.Width, 0), app.Window)!.Value.X;
-        Assert.True(mr <= f.X, $"more pill ends {mr}, filter starts {f.X}");
+        Assert.True(mr <= app.Window.ClientSize.Width);
         Assert.True(fRight <= app.Window.ClientSize.Width);
         var row = new List<(string Name, Control C)>();
         foreach (var label in new[] { "+ Board", "Pick all", "+ Card" })
@@ -97,11 +97,37 @@ public class BoardTabsTests
         row.Add(("Show completed", app.Window.GetVisualDescendants().OfType<CheckBox>().First(b => b.Content as string == "Show completed" && b.IsEffectivelyVisible)));
         row.Add(("more", more));
         row.Add(("filter", filter));
+        // the filter row's controls (filter box, Show completed, + Card) never overlap each other; the board row is checked on its own
+        var boardRow = new[] { "+ Board", "more" };
         var spans = row.Select(r => (r.Name, L: r.C.TranslatePoint(default, app.Window)!.Value.X, R: r.C.TranslatePoint(new Avalonia.Point(r.C.Bounds.Width, 0), app.Window)!.Value.X)).OrderBy(s => s.L).ToList();
         Assert.All(spans, s => Assert.True(s.R <= app.Window.ClientSize.Width + 0.5 && s.R - s.L > 0, $"at {width}: {s.Name} whole on screen"));
-        for (var i = 1; i < spans.Count; i++)
-            Assert.True(spans[i - 1].R <= spans[i].L + 0.5, $"at {width}: {spans[i - 1].Name} ends {spans[i - 1].R}, {spans[i].Name} starts {spans[i].L}");
+        var filterRow = spans.Where(s => !boardRow.Contains(s.Name)).ToList();
+        for (var i = 1; i < filterRow.Count; i++)
+            Assert.True(filterRow[i - 1].R <= filterRow[i].L + 0.5, $"at {width}: {filterRow[i - 1].Name} ends {filterRow[i - 1].R}, {filterRow[i].Name} starts {filterRow[i].L}");
         }
+    }
+
+    // WOR-0616: in a portrait window the filter box takes a row and its buttons wrap under it: nothing squeezed beside it
+    [AvaloniaFact]
+    public async Task Portrait_stacks_the_board_row_the_filter_box_and_its_buttons_vertically()
+    {
+        using var app = DargApp.Make();
+        for (var i = 1; i <= 6; i++) BoardStore.CreateBoard(DiskFileStore.Instance, app.Boards, $"Story board {i}", DargApp.Columns, "B" + i);
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Board" });
+        app.Window.Width = 500; app.Window.Height = 1100;
+        await DargApp.Settle();
+        app.Shot("board-toolbar-portrait");
+        var filter = app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.PlaceholderText?.StartsWith("Filter by ID") == true);
+        var fp = filter.TranslatePoint(default, app.Window)!.Value;
+        var completed = app.Window.GetVisualDescendants().OfType<CheckBox>().First(b => b.Content as string == "Show completed" && b.IsEffectivelyVisible);
+        var card = app.Window.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "+ Card" && b.IsEffectivelyVisible);
+        var newBoard = app.Window.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "+ Board" && b.IsEffectivelyVisible);
+        var nb = newBoard.TranslatePoint(default, app.Window)!.Value;
+        Assert.True(fp.Y > nb.Y + newBoard.Bounds.Height - 0.5, $"filter under the board row: filter {fp} {filter.Bounds}, + Board {nb} {newBoard.Bounds}, window {app.Window.ClientSize}");
+        Assert.True(completed.TranslatePoint(default, app.Window)!.Value.Y >= fp.Y + filter.Bounds.Height - 0.5, "Show completed under the filter box, not beside it");
+        Assert.True(card.TranslatePoint(new Avalonia.Point(card.Bounds.Width, 0), app.Window)!.Value.X <= app.Window.ClientSize.Width + 0.5, "+ Card whole on screen");
+        Assert.True(filter.Bounds.Width >= ((Control)filter.Parent!).Bounds.Width - 1, $"filter box has the whole row ({filter.Bounds.Width} of {((Control)filter.Parent!).Bounds.Width})");
     }
     // WOR-0606: the "round avatar" in WOR-0604's screenshot was the picked board tab squeezed to a sliver ("M") beside the more pill,
     // not the Fettle mascot (a floating button at the window's bottom right, which never reaches the toolbar)
