@@ -13,6 +13,12 @@ public sealed record KeptWorktree(string Name, string? Card, string Why)
 
     public bool InUse { get; init; }
 
+    public string? Path { get; init; }
+
+    public string? Branch { get; init; }
+
+    public bool Idle { get; init; }
+
     public string Text => $"{Name}: {Why}";
 }
 
@@ -122,7 +128,7 @@ public static partial class AgentWorktrees
     {
         if (w.Locked) return new(w.Name, w.Card, "locked with git worktree lock");
         if (Busy(w, busy) is { } at) return at;
-        if (WorkIn(w.Path, w.Branch) is { } work) return new(w.Name, w.Card, work) { HoldsWork = true };
+        if (WorkIn(w.Path, w.Branch) is { } work) return new(w.Name, w.Card, work) { HoldsWork = true, Path = w.Path, Branch = w.Branch };
         if (Held(files, w.Path)) return new(w.Name, w.Card, "in use: a program has a file open in it or is working there") { InUse = true };
         if (Busy(w, busy) is { } now) return now;
         var gone = CardTravel.Git(repo, RemoveWait, "-c", "core.longpaths=true", "worktree", "remove", w.Path);
@@ -171,7 +177,7 @@ public static partial class AgentWorktrees
                 if (WorkIn(w.Path, w.Branch) is { } work) kept.Add(new(w.Name, card, work) { HoldsWork = true });
                 continue;
             }
-            if (Remove(files, repo, w, busy) is { } k) kept.Add(k); else removed.Add(w.Name);
+            if (Remove(files, repo, w, busy) is { } k) kept.Add(k with { Idle = k.HoldsWork }); else removed.Add(w.Name);
         }
         return new(removed, kept, deleted, held);
     }

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-public enum DecisionAction { Agent, Done, Back, Stay }
+public enum DecisionAction { Agent, Done, Back, Stay, Run }
 
 public sealed record DecisionOption(string Label, string Description, DecisionAction Action, bool Recommended)
 {
@@ -13,6 +13,7 @@ public sealed record DecisionOption(string Label, string Description, DecisionAc
         DecisionAction.Done => "→ done",
         DecisionAction.Back => "→ send back",
         DecisionAction.Stay => "→ stays here",
+        DecisionAction.Run => "→ Darg does it, then done",
         _ => "→ to the agent",
     };
 }
@@ -105,6 +106,7 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
                 "done" or "approve" or "approved" => DecisionAction.Done,
                 "back" or "sendback" or "rework" => DecisionAction.Back,
                 "stay" or "wait" or "leave" or "later" => DecisionAction.Stay,
+                "run" => DecisionAction.Run,
                 _ => DecisionAction.Agent,
             };
             rest = rest[a.Length..].Trim();
@@ -116,7 +118,7 @@ public sealed partial record CardDecision(string Question, IReadOnlyList<Decisio
 
     public string Format()
     {
-        static string Act(DecisionAction a) => a switch { DecisionAction.Done => " → done", DecisionAction.Back => " → back", DecisionAction.Stay => " → stay", _ => "" };
+        static string Act(DecisionAction a) => a switch { DecisionAction.Done => " → done", DecisionAction.Back => " → back", DecisionAction.Stay => " → stay", DecisionAction.Run => " → run", _ => "" };
         var sb = new StringBuilder(Heading).Append("\n\n");
         sb.Append("**Question:** ").Append(Question).Append('\n');
         if (AskedBy.Length > 0) sb.Append("**Asked by:** ").Append(AskedBy).Append('\n');

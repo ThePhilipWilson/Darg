@@ -83,12 +83,18 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
     [RelayCommand]
     Task CleanNow() => SweepNow();
 
-    public Task SweepNow(TimeSpan? idle = null, TimeSpan? leftoverAge = null)
+    public Func<IReadOnlyList<WorktreeWork>, Task>? Ask { get; set; }
+
+    public async Task SweepNow(TimeSpan? idle = null, TimeSpan? leftoverAge = null)
     {
         var repos = _repos();
-        return Run(() =>
+        List<WorktreeWork> asking = [];
+        await Run(() =>
         {
-            return repos.Select(r => AgentWorktrees.Sweep(_files, r, LiveBusy, idle, leftoverAge, _clock)).ToList();
+            var swept = repos.Select(r => AgentWorktrees.Sweep(_files, r, LiveBusy, idle, leftoverAge, _clock)).ToList();
+            if (Ask is not null)
+                asking = swept.SelectMany(r => r.Kept).Where(k => k is { Idle: true, HoldsWork: true }).Select(k => WorktreeDecisions.Look(_files, k)).OfType<WorktreeWork>().ToList();
+            return swept;
         }, results =>
         {
             ListSync(Kept, results.SelectMany(r => r.Kept).ToList());
@@ -98,6 +104,11 @@ public sealed partial class WorktreeTending : ObservableObject, IDisposable
             Note = $"Last clean-up {_clock.GetLocalNow():HH:mm}: {Count(removed, "worktree")} removed, {Count(deleted, "leftover folder")} deleted" +
                    (held > 0 ? $", {held} still held by a program (tried again later)" : "") + ".";
         }, measure: true);
+        if (asking.Count > 0 && Ask is { } ask && !_stopped)
+        {
+            try { await ask(asking); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Note = $"Couldn't ask about kept worktrees: {e.Message}"; }
+        }
     }
 
     public void CardDone(string card) => _ = CardDoneAsync(card);

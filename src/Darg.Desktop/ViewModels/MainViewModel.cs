@@ -1106,6 +1106,34 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             };
             Board.DecisionRefusal = (card, decision) => Agents.AskerOf(card.Id, decision.AgentId)?.RunningOn is { } on
                 ? $"Not answered: the agent that asked is {char.ToLowerInvariant(on[0])}{on[1..]}. Answer once that turn ends, or take it over in Agents." : null;
+            Board.DecisionRun = (card, file, label) =>
+            {
+                string text;
+                try { text = Files.ReadAllText(file); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't read {card.Id}'s card: {e.Message}"; }
+                if (WorktreeDecisions.PathIn(text) is null) return $"{card.Id} names no worktree for Darg to act on.";
+                var busy = Agents.BusyCards();
+                if (WorktreeDecisions.Refusal(Files, text, label, busy.Contains) is { } no) return no;
+                _ = Task.Run(() =>
+                {
+                    (bool Ok, string Text) ran;
+                    try { ran = WorktreeDecisions.Answer(Files, text, label, Agents.BusyCards().Contains); }
+                    catch (Exception e) { ran = (false, e.Message); }
+                    Ui.Post(() =>
+                    {
+                        Board.Status = ran.Ok ? $"{card.Id}: {ran.Text}" : $"{card.Id}: {label} didn't run: {ran.Text} Darg asks again once it has sat idle.";
+                        Agents.Worktrees.Note = Board.Status;
+                    });
+                });
+                return null;
+            };
+            Agents.Worktrees.Ask = async works =>
+            {
+                if (Board?.InboxFolder is not { } inbox || Config.Boards is not { } boards) return;
+                var board = Path.GetFileName(inbox.TrimEnd('\\', '/'));
+                var made = await CardMaking.Run(() => WorktreeDecisions.Make(Files, boards, board, works, Services.Clock.GetLocalNow().DateTime));
+                if (made.Count > 0) Ui.Post(() => Board.ReloadAll());
+            };
             Board.DecisionSettled = (card, decision, notes) =>
             {
                 Reports!.SettledFromBoard(card, decision, notes);

@@ -1193,6 +1193,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
     public Action<Card, string, CardDecision, string, string>? DecisionToAgent { get => _parent is null ? field : _parent.DecisionToAgent; set; }
     public Func<Card, CardDecision, string?>? DecisionRefusal { get => _parent is null ? field : _parent.DecisionRefusal; set; }
 
+    public Func<Card, string, string, string?>? DecisionRun { get => _parent is null ? field : _parent.DecisionRun; set; }
+
     public Action<string, string, string>? DecisionSettled { get => _parent is null ? field : _parent.DecisionSettled; set; }
 
     public CardDecision? DecisionOf(Card card)
@@ -1240,6 +1242,8 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         if (action == DecisionAction.Back && recorded is null && notes.Trim().Length == 0) return "Say what's wrong first: the agent works from your notes.";
         if ((action == DecisionAction.Back && Rework is null) || (action == DecisionAction.Agent && DecisionToAgent is null)) return "This board can't start agents.";
         if (action == DecisionAction.Agent && DecisionRefusal?.Invoke(card, decision) is { } refused) return refused;
+        if (action == DecisionAction.Run && DecisionRun is null) return "This board can't run that.";
+        if (action == DecisionAction.Run && DecisionRun!(card, file, label) is { } failed) return failed;
         var answeredAt = Services.Clock.GetLocalNow().DateTime;
         try { if (recorded is not null && HeldFile.Retry(() => CardDecision.Answer(FileStore, file, label, notes, answeredAt), HeldFile.ClickWait) is null) return $"Couldn't find {card.Id}'s Decision section to write the answer into, so nothing moved."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Couldn't write the answer into the card: {e.Message}"; }
@@ -1258,6 +1262,10 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         }
         switch (action)
         {
+            case DecisionAction.Run:
+                if (Approve(card.Id) is { } ranError) return ranError;
+                DecisionSettled?.Invoke(card.Id, DecisionReport.Answered, label);
+                return null;
             case DecisionAction.Done:
                 if (Approve(card.Id) is { } error) return error;
                 SettleAsks();

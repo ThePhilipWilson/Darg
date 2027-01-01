@@ -9,7 +9,7 @@ public partial class AgentsViewModel
     public WorktreeTending Worktrees => _worktrees ??= new WorktreeTending(Services.Files,
         () => project.Repos.Where(Services.Files.DirectoryExists).ToList(), BusyCards, Services.Clock, Services.Timers);
 
-    IReadOnlySet<string> BusyCards() =>
+    internal IReadOnlySet<string> BusyCards() =>
         Agents.Where(a => a.CardId is not null && !a.Gone && (a.IsLiveOnCard || a.InBackground || a.State is not (AgentState.Saved or AgentState.Exited)))
             .Select(a => a.CardId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
