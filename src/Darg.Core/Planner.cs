@@ -111,6 +111,9 @@ public static partial class Planner
         }
         lines.AddRange([
             "   Questions: two to four options each, exactly one marked (recommended), and no **Answer:** line (that's mine). Leave the part with just its heading if nothing waits on me.",
+            "   Design forks: when the Design has a real fork (two approaches that would change what gets built), draft both designs briefly, favouring the one where each piece of state has one owner, " +
+            "pick one, and write the design in the Design part as the pick. Add a Question naming the fork whose recommended option is your pick, each option saying in a line what that design is and costs, " +
+            "so I only confirm or flip it. Don't write two full designs, and no fork means no such Question.",
         ]);
         if (project)
             lines.Add("   Features: a line each, as **Title**: what it gives me, small enough that one plan of a few cards builds it; the order they'd be built in. " +

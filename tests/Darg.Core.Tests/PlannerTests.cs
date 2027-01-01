@@ -37,6 +37,8 @@ public class PlannerTests : IDisposable
         Assert.Contains("3 of 3", p);
         Assert.Contains("**Blocked by:**", p);
         Assert.Contains("Look for gaps", p);
+        Assert.Contains("draft both designs briefly, favouring the one where each piece of state has one owner", p);
+        Assert.Contains("whose recommended option is your pick", p);
         Assert.Contains("commit your work without asking, but never push. Commit only the plan file", p);
         Assert.Contains("change only that part's lines", p);
         Assert.Contains("## Cards", p);

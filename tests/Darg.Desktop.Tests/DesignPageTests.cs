@@ -348,6 +348,47 @@ public class DesignPageTests
     }
 
     [AvaloniaFact]
+    public async Task A_plan_with_two_designs_shows_the_fork_as_a_question_with_the_planners_pick_as_its_default()
+    {
+        using var app = DargApp.Make();
+        var design = Folder(Path.Combine(app.Docs, "design"));
+        var file = Path.Combine(design, "sync.md");
+        Disk.WriteAllText(file, """
+            ---
+            kind: feature
+            status: draft
+            ---
+            # Sync
+
+            Keep two machines level.
+
+            ## Goals
+            - Switch machines without losing work.
+
+            ## Questions
+
+            ### Which design owns the state?
+            - **One owner, the repo** (recommended): each file has one writer, so nothing merges.
+            - **Both machines write**: faster to build, needs a merge for every clash.
+
+            **Context:** the pick is the one where each piece of state has one owner.
+
+            ## Design
+            The repo owns the state.
+            """.ReplaceLineEndings("\n"));
+        await app.Start();
+        await app.Api("show", new { project = "proj", section = "Design" });
+        var d = app.Project.Design!;
+        await app.Until(() => d.Page is { Title: "Sync" }, "the plan page");
+        var q = Assert.Single(d.Page!.Questions);
+        Assert.True(q.Asking);
+        Assert.Equal("Which design owns the state?", q.Question);
+        Assert.Equal(2, q.Options.Count);
+        Assert.Equal("One owner, the repo (recommended)", q.Options[0].Label);
+        Assert.Equal("Both machines write", q.Options[1].Label);
+    }
+
+    [AvaloniaFact]
     public async Task The_make_button_makes_the_ticked_cards_after_a_second_press_on_open_questions_and_refuses_a_thin_card()
     {
         using var app = DargApp.Make();
