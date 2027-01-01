@@ -539,7 +539,7 @@ def work(text):
     if bg:  # a turn that sets a task going ends waiting on it, as a real one does: the verdict comes on the turn its end starts
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "The suite is running in the background; I'll check its result when it ends."}]}})
     elif verdict:
-        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Checked the work.\n\nVERDICT: " + verdict}]}})
+        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "Checked the work.\n\n## Evidence\n### Checked\n- [ran] the fake suite printed Passed; the task required it to pass\n### Not checked\n- None\n\nVERDICT: " + verdict}]}})
     remember("assistant", "done after %d steps" % n)  # written before the result, as the real CLI's transcript is
     usage = totals.setdefault(usage_model, {"inputTokens": 0, "outputTokens": 0, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0})
     for k, by in (("inputTokens", 1000), ("outputTokens", 200), ("cacheReadInputTokens", 5000), ("cacheCreationInputTokens", 800), ("costUSD", 0.01)):

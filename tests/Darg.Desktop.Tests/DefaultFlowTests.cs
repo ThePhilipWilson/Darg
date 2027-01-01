@@ -22,6 +22,47 @@ public class DefaultFlowTests
     }
 
     [AvaloniaFact]
+    public async Task A_PASS_without_Evidence_is_asked_for_again_and_counts_once_it_has_it()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("FAKE_VERDICT PASS FAKE_NOEVIDENCE a sound change", "Backlog");
+        await app.Start();
+        var claude = new MemoryClaude(app);
+        await StartHeldThenRelease(app, claude, card.Id);
+        var done = app.Board.Columns.Last().Name;
+        await app.Until(() => app.Read(card.Id).Status == done, "the card to reach done once the Evidence came", 90);
+        Assert.Single(claude.Prompts(), p => p.Contains(FlowStore.EvidenceAsk));
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task A_PASS_that_still_has_no_Evidence_when_asked_does_not_finish_the_flow()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("FAKE_VERDICT PASS FAKE_NOEVIDENCE_ALWAYS a bare change", "Backlog");
+        await app.Start();
+        var claude = new MemoryClaude(app);
+        await StartHeldThenRelease(app, claude, card.Id);
+        await app.Until(() => app.Agents.Agents.Any(x => x.CardId == card.Id && x.Flow is { Ended: true }), "the flow to end", 90);
+        var run = app.Agents.Agents.First(x => x.CardId == card.Id && x.Flow is not null).Flow!;
+        Assert.Contains("no Evidence", run.Status);
+        Assert.Single(claude.Prompts(), p => p.Contains(FlowStore.EvidenceAsk));
+        Assert.NotEqual(app.Board.Columns.Last().Name, app.Read(card.Id).Status);
+        Assert.Equal("", app.Crashes());
+    }
+
+    static async Task StartHeldThenRelease(DargApp app, MemoryClaude claude, string cardId)
+    {
+        using var engineer = claude.Hold();
+        app.Project.Config.DefaultFlow = null;
+        await app.Api("work-on", new { project = "proj", card = cardId });
+        await app.Until(() => app.Agents.ForCard(cardId) is { State: AgentState.Working, Flow: not null }, "the engineer at work");
+        using var qa = claude.Hold();
+        engineer.Release();
+        await app.Until(() => app.Agents.Agents.Any(x => x.CardId == cardId && x.Name.Contains("QA")), "the QA started (held)", 60);
+        qa.Release();
+    }
+    [AvaloniaFact]
     public async Task Setup_can_pick_another_flow_or_none()
     {
         using var app = DargApp.Make();

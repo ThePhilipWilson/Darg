@@ -60,6 +60,29 @@ public class FlowTests
     }
 
     [Theory]
+    [InlineData("VERDICT: PASS", false)]
+    [InlineData("Looks fine.\n## Evidence\n\nVERDICT: PASS", false)]
+    [InlineData("I checked the evidence and it is fine.\nVERDICT: PASS", false)]
+    [InlineData("## Evidence\n### Checked\n- [ran] dotnet test: Passed (card: tests pass)\n### Not checked\n- None\n\nVERDICT: PASS", true)]
+    [InlineData("## Evidence\n- [read] the diff\n## Other\nVERDICT: PASS", true)]
+    [InlineData("### Evidence:\n- [said] engineer says built\nVERDICT: PASS", true)]
+    public void Evidence_is_a_heading_with_something_under_it(string report, bool has) => Assert.Equal(has, FlowStore.HasEvidence(report));
+
+    [Fact]
+    public void Checker_prompts_describe_the_Evidence_section_and_its_tags()
+    {
+        var f = FlowStore.Parse(FlowStore.Starter)!;
+        foreach (var p in new[] { FlowStore.StagePrompt(f, 2, "t", []), FlowStore.RecheckPrompt("Engineer", "did it"), FlowStore.FullSweep, FlowStore.EvidenceAsk, ReportStore.QaEvidence })
+        {
+            Assert.Contains("Evidence", p);
+            Assert.Contains("[ran]", p);
+            Assert.Contains("[read]", p);
+            Assert.Contains("[said]", p);
+            Assert.Contains("Not checked", p);
+        }
+    }
+
+    [Theory]
     [InlineData("The briefs conflict.\nFLOW: STOP", true)]
     [InlineData("**FLOW: STOP**", true)]
     [InlineData("I could say FLOW: STOP but won't", false)]

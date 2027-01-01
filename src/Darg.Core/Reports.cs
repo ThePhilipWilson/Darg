@@ -212,6 +212,11 @@ public static partial class ReportStore
         "Run the project's whole test suite, the command its CLAUDE.md gives if it gives one, not only the tests for this card. " +
         "A failing test is never passed over as unrelated: name it in what you say and in any report, and say whether it fails without this card's work too.";
 
+    public const string QaEvidence =
+        "Put an `## Evidence` section in that message, and in any QA report: under `### Checked`, each check as the command you ran (or the file you read), " +
+        "what it printed (trimmed), and what the card required, tagged [ran] when you ran it, [read] when you only read the code or a file, or [said] when you are repeating what the engineer or the card says; " +
+        "then a `### Not checked` list of what you did not or could not check and why (`None` if nothing). A pass with no Evidence section does not count.";
+
     public const string AddTest =
         "Where what you changed can be pinned down by a test (the project's CLAUDE.md says where its unit and integration tests are), add one that fails without your change.";
 
@@ -297,7 +302,7 @@ public static partial class ReportStore
         (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
         (card.IsBug ? "This is a Bug card: find the commit that added its failing test, run that test before the fix and after, and quote both outputs; a bug with no failing test committed before the fix, and no stated reason, is something failed. " : "") +
         VerifySkills.Rule(verifySkills, "", " ") +
-        "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
+        "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. " + QaEvidence + " Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +
         (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and take its Rank line out; " : "everything passed: leave it where it is; ") +
         (attentionColumn is not null ? $"it passed but something needs my judgement (how it looks or feels, a choice that is mine), or a part could not be checked by automation even after you tried: " +

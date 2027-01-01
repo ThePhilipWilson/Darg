@@ -141,6 +141,29 @@ public static partial class FlowStore
             : last.Equals("INCONCLUSIVE", StringComparison.OrdinalIgnoreCase) ? Verdict.Inconclusive : Verdict.Fail;
     }
 
+    public static bool HasEvidence(string report)
+    {
+        var m = EvidenceHeading().Match(report);
+        if (!m.Success) return false;
+        var rest = report[(m.Index + m.Length)..];
+        var level = m.Value.TakeWhile(c => c == '#').Count();
+        var next = Regex.Match(rest, @"^#{1," + level + @"}[ \t]+\S", RegexOptions.Multiline);
+        return (next.Success ? rest[..next.Index] : rest).Split('\n').Any(l => l.Trim().Length > 0 && !VerdictLine().IsMatch(l));
+    }
+
+    [GeneratedRegex(@"^#{1,6}[ \t]*Evidence[ \t]*:?[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex EvidenceHeading();
+
+    public const string EvidenceRule =
+        "A PASS counts only with an `## Evidence` section in the same message: each check as a line under `### Checked`, giving the command you ran " +
+        "(or the file you read), what it printed (trimmed), and what the task required of it, and tagged [ran] when you ran it, [read] when you only read the code or a file, " +
+        "or [said] when you are repeating what the engineer reported; then a `### Not checked` list of what you could not or did not check and why (write `None` if nothing). " +
+        "A PASS with no Evidence section is not taken as a verdict: you will be asked once to add it.";
+
+    public const string EvidenceAsk =
+        "Your PASS has no `## Evidence` section, so it does not count yet. Reply with it now, then end with `VERDICT: PASS` (or `VERDICT: FAIL` if it no longer holds). " +
+        "Under `### Checked` list each check: the command you ran or file you read, what it printed (trimmed), and what the task required, each tagged [ran], [read] or [said]. " +
+        "Then add a `### Not checked` list (or `None`). Do not change any code.";
+
     public static bool AsksToStop(string report) => StopLine().IsMatch(report);
     [GeneratedRegex(@"^\W*FLOW:\s*STOP\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex StopLine();
 
@@ -163,7 +186,7 @@ public static partial class FlowStore
             sb.AppendLine($"End your last message with a line reading exactly `VERDICT: PASS`, `VERDICT: FAIL` or `VERDICT: INCONCLUSIVE`. On FAIL the {s.SendsBackTo} " +
                           "gets your report to fix what you found, so make it specific: what is wrong, where, and how you saw it. " +
                           "If you could not drive what you needed to check (a UI you can't reach, a device, missing data), say `VERDICT: INCONCLUSIVE` " +
-                          "with why and what you could not check, instead of guessing PASS or spending a FAIL round on it: the card then goes to the person, with no send-back.");
+                          "with why and what you could not check, instead of guessing PASS or spending a FAIL round on it: the card then goes to the person, with no send-back. " + EvidenceRule);
         }
         sb.AppendLine();
         sb.AppendLine("## The task");
@@ -184,7 +207,7 @@ public static partial class FlowStore
         $"## The {checker}'s report\n{report.Trim()}";
 
     public static string RecheckPrompt(string fixer, string report) =>
-        $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS`, `VERDICT: FAIL` or `VERDICT: INCONCLUSIVE`.\n\n" +
+        $"The {fixer} has made changes after your report. Check again, the same way, and end with `VERDICT: PASS`, `VERDICT: FAIL` or `VERDICT: INCONCLUSIVE`. {EvidenceRule}\n\n" +
         $"## The {fixer}'s report\n{report.Trim()}";
 
     public static string CardFinish(Flow flow) =>
@@ -214,6 +237,8 @@ public static partial class FlowStore
         a worry, style point or out-of-scope issue becomes a follow-up card and does not fail the card.
         If you could not drive something the task needs checked (a UI you can't reach, a device, missing data), that is INCONCLUSIVE, not PASS and not FAIL:
         say what you could not check and why, and the card goes to the person to decide.
+        Back a PASS with an `## Evidence` section: each check under `### Checked` as the command you ran, what it printed (trimmed)
+        and what the task required, tagged [ran], [read] or [said], then a `### Not checked` list. A PASS without it is sent back once.
         """;
 
     public const string Starter = """

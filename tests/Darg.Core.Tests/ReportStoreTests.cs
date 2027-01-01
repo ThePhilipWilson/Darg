@@ -265,6 +265,7 @@ public class ReportStoreTests
     {
         var card = new Card("WOR-0108", "QA", "QA Ready", "", "Task", [], "x.md", "");
         var p = ReportStore.QaRunPrompt("Darg", card, "C:\\b\\x.md");
+        Assert.Contains(ReportStore.QaEvidence, p);
         Assert.Contains("How to check", p);
         Assert.Contains("Change no code", p);
         Assert.DoesNotContain("\"", p);

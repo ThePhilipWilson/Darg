@@ -65,6 +65,7 @@ public sealed partial class FlowRun : ObservableObject
     }
 
     readonly HashSet<AgentViewModel> _noted = [];
+    readonly HashSet<(int Stage, int Round)> _evidenceAsked = [];
 
     void OnTurn(AgentViewModel a, bool error)
     {
@@ -86,7 +87,20 @@ public sealed partial class FlowRun : ObservableObject
         if (FlowStore.AsksToStop(report)) { End(a, $"the {s.Role} said it can't succeed (FLOW: STOP)", false); return; }
         if (s.Checks)
         {
-            switch (FlowStore.VerdictOf(report))
+            var verdict = FlowStore.VerdictOf(report);
+            if (verdict == Verdict.Pass && !FlowStore.HasEvidence(report))
+            {
+                if (!_evidenceAsked.Add((_stage, _round)))
+                {
+                    End(a, $"stopped: the {s.Role}'s PASS had no Evidence section, even when asked", false);
+                    return;
+                }
+                a.AddNote($"The {s.Role}'s PASS has no Evidence section: asking for it");
+                Wait(a);
+                a.Say($"From the flow ({_flow.Name})", FlowStore.EvidenceAsk);
+                return;
+            }
+            switch (verdict)
             {
                 case Verdict.None:
                     End(a, $"stopped: the {s.Role} gave no VERDICT line", false);

@@ -46,6 +46,7 @@ public sealed class MemoryClaude
         public string Session { get; } = session;
         public bool Said;
         public string? Verdict;
+        public bool NoEvidence, NoEvidenceEver;
         public int Asks, Steps;
         public readonly Dictionary<string, Action<JsonNode?>> Waiting = [];
     }
@@ -81,6 +82,8 @@ public sealed class MemoryClaude
     void Turn(FakeAgentProcess q, Scripted a, string text)
     {
         if (Regex.Match(text, "FAKE_VERDICT (PASS|FAIL|INCONCLUSIVE)") is { Success: true } v) a.Verdict = v.Groups[1].Value;
+        if (text.Contains("FAKE_NOEVIDENCE_ALWAYS")) a.NoEvidenceEver = true;
+        else if (text.Contains("FAKE_NOEVIDENCE")) a.NoEvidence = true;
         if (Regex.Match(text, @"FAKE_LIMIT (-?\d+)") is { Success: true } limit)
         {
             var resets = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + long.Parse(limit.Groups[1].Value);
@@ -135,7 +138,12 @@ public sealed class MemoryClaude
         lock (_lock) hold = _hold;
         void End()
         {
-            if (a.Verdict is not null) Say(q, "Checked the work.\n\nVERDICT: " + a.Verdict);
+            if (a.Verdict is not null)
+            {
+                var proof = a.NoEvidence || a.NoEvidenceEver ? "" : "\n\n## Evidence\n### Checked\n- [ran] `dotnet test` printed Passed; the card required the tests to pass\n### Not checked\n- None";
+                a.NoEvidence = false;
+                Say(q, "Checked the work." + proof + "\n\nVERDICT: " + a.Verdict);
+            }
             q.Say(Done);
         }
         if (hold is null) { End(); return; }
