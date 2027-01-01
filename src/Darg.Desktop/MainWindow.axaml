@@ -8,8 +8,8 @@
         WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True" Icon="/darg.ico" Title="Darg" Width="1500" Height="920" MinWidth="360" MinHeight="400">
   <Grid RowDefinitions="Auto,*,Auto,Auto">
     <!-- project tabs -->
-    <Border Grid.Row="0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-      <StackPanel>
+    <Border Grid.Row="0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" views:Panels.BarKey="top">
+      <StackPanel VerticalAlignment="Center">
       <DockPanel x:Name="TitleBarDock" Height="40" Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
         <DockPanel.Styles>
           <Style Selector="Button, ListBox"><Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User"/></Style>
@@ -438,7 +438,7 @@
       </ContentControl.DataTemplates>
     </ContentControl>
 
-    <Border Grid.Row="3" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,4">
+    <Border Grid.Row="3" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,4" views:Panels.BarKey="footer" views:Panels.BarAtTop="True">
       <!-- DAR-0006: Sync now on the right, its first-sync confirm inline beside it, its result under the status line -->
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">

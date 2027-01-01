@@ -219,4 +219,44 @@ public class PanelsTests
         Assert.Equal(-120, ((Avalonia.Media.TranslateTransform)again.RenderTransform!).X, 1);
         Assert.Equal("", app.Crashes());
     }
-}
+
+    static Border BarOf(DargApp app, string key) =>
+        app.Window.GetVisualDescendants().OfType<Border>().Single(b => Panels.GetBarKey(b) == key);
+
+    static void DragDown(Control handle, double dy)
+    {
+        var top = TopLevel.GetTopLevel(handle)!;
+        var at = Centre(handle, top);
+        top.MouseMove(at);
+        top.MouseDown(at, MouseButton.Left);
+        top.MouseMove(at + new Point(0, dy / 2));
+        top.MouseMove(at + new Point(0, dy));
+        top.MouseUp(at + new Point(0, dy), MouseButton.Left);
+    }
+
+    [AvaloniaFact]
+    public async Task Dragging_the_bottom_edge_of_the_top_bar_and_the_top_edge_of_the_footer_resizes_them_and_the_heights_survive_a_restart()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        app.Window.Width = 1400; app.Window.Height = 900;
+        await DargApp.Settle(300);
+        var top = BarOf(app, "top");
+        var footer = BarOf(app, "footer");
+        var topBefore = top.Bounds.Height;
+        var footerBefore = footer.Bounds.Height;
+
+        DragDown(((Grid)top.Parent!).Children.OfType<Border>().Single(b => b.Name == Panels.BarEdgeName && Grid.GetRow(b) == 0), 40);
+        DragDown(((Grid)footer.Parent!).Children.OfType<Border>().Single(b => b.Name == Panels.BarEdgeName && Grid.GetRow(b) == 3), -30);
+        await DargApp.Settle(200);
+        Assert.InRange(top.Bounds.Height, topBefore + 35, topBefore + 45);
+        Assert.InRange(footer.Bounds.Height, footerBefore + 25, footerBefore + 35);
+        await Saved(app, l => l.Get("bar-top").Size > 70 && l.Get("bar-footer").Size > 40);
+
+        await app.Reopen();
+        app.Window.Width = 1400; app.Window.Height = 900;
+        await DargApp.Settle(300);
+        Assert.InRange(BarOf(app, "top").Bounds.Height, topBefore + 35, topBefore + 45);
+        Assert.InRange(BarOf(app, "footer").Bounds.Height, footerBefore + 25, footerBefore + 35);
+        Assert.Equal("", app.Crashes());
+    }}

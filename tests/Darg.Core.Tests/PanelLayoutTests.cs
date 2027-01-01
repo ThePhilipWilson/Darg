@@ -63,4 +63,15 @@ public class PanelLayoutTests
         Assert.True(layout.Reset());
         Assert.Equal(new PanelState(), new PanelLayout(files, Instance).Get("agents"));
     }
-}
+
+    [Fact]
+    public void A_bar_height_keeps_values_a_panel_width_would_lose_and_drops_absurd_ones()
+    {
+        var layout = new PanelLayout(new MemoryFileStore(), Instance);
+        layout.Set("bar-top", new PanelState(Size: 60));
+        layout.Set("bar-footer", new PanelState(Size: 5000));
+        layout.Set("agents", new PanelState(Size: 60));
+        Assert.Equal(60, layout.Get("bar-top").Size);
+        Assert.Null(layout.Get("bar-footer").Size);
+        Assert.Null(layout.Get("agents").Size);
+    }}

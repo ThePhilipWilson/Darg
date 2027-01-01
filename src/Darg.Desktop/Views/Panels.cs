@@ -23,6 +23,88 @@ public static class Panels
     public static string? GetKey(Grid g) => g.GetValue(KeyProperty);
     public static void SetKey(Grid g, string? v) => g.SetValue(KeyProperty, v);
 
+    public static readonly AttachedProperty<string?> BarKeyProperty =
+        AvaloniaProperty.RegisterAttached<Border, Border, string?>("BarKey", null);
+    public static string? GetBarKey(Border b) => b.GetValue(BarKeyProperty);
+    public static void SetBarKey(Border b, string? v) => b.SetValue(BarKeyProperty, v);
+
+    public static readonly AttachedProperty<bool> BarAtTopProperty =
+        AvaloniaProperty.RegisterAttached<Border, Border, bool>("BarAtTop", false);
+    public static bool GetBarAtTop(Border b) => b.GetValue(BarAtTopProperty);
+    public static void SetBarAtTop(Border b, bool v) => b.SetValue(BarAtTopProperty, v);
+
+    public const string BarEdgeName = "BarEdge";
+
+    sealed class BarHold { public Border Edge = null!; public bool Sizing; public double From, Start; }
+
+    static readonly ConditionalWeakTable<Border, BarHold> Bars = new();
+
+    static void HookBar(Border bar)
+    {
+        if (Bars.TryGetValue(bar, out _)) return;
+        Bars.Add(bar, new BarHold());
+        bar.AttachedToVisualTree += (_, _) => RestoreBar(bar);
+        if (bar.IsAttachedToVisualTree()) RestoreBar(bar);
+    }
+
+    internal static void RestoreBar(Border bar)
+    {
+        if (GetBarKey(bar) is not { Length: > 0 } key || GetLayout(bar) is not { } layout || bar.Parent is not Grid g) return;
+        if (!Bars.TryGetValue(bar, out var h)) return;
+        if (h.Edge is null) MakeBar(bar, g, h);
+        var k = BarLayoutKey(key);
+        bar.MinHeight = PanelLayout.Sane(k, layout.Get(k).Size) ?? 0;
+    }
+
+    public static string BarLayoutKey(string key) => PanelLayout.BarPrefix + key;
+
+    static void MakeBar(Border bar, Grid g, BarHold h)
+    {
+        var top = GetBarAtTop(bar);
+        h.Edge = new Border
+        {
+            Name = BarEdgeName, Height = EdgeWidth, Background = Brushes.Transparent, Opacity = 0, Cursor = new Cursor(StandardCursorType.SizeNorthSouth),
+            ZIndex = 50, HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom,
+            Margin = top ? new Thickness(0, -EdgeWidth / 2, 0, 0) : new Thickness(0, 0, 0, -EdgeWidth / 2),
+        };
+        h.Edge[!Border.BackgroundProperty] = h.Edge.GetResourceObservable("Accent").ToBinding();
+        ToolTip.SetTip(h.Edge, "Drag to resize this bar; double-click for its usual height");
+        Automation(h.Edge, "Resize bar");
+        Grid.SetRow(h.Edge, Grid.GetRow(bar));
+        Grid.SetColumn(h.Edge, Grid.GetColumn(bar));
+        Grid.SetColumnSpan(h.Edge, Grid.GetColumnSpan(bar));
+        g.Children.Add(h.Edge);
+        h.Edge.PointerEntered += (_, _) => h.Edge.Opacity = 0.55;
+        h.Edge.PointerExited += (_, _) => { if (!h.Sizing) h.Edge.Opacity = 0; };
+        h.Edge.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(h.Edge).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount == 2) { bar.MinHeight = 0; CommitBar(bar); e.Handled = true; return; }
+            h.Sizing = true; h.From = e.GetPosition(g).Y; h.Start = bar.Bounds.Height;
+            e.Pointer.Capture(h.Edge); e.Handled = true;
+        };
+        h.Edge.PointerMoved += (_, e) =>
+        {
+            if (!h.Sizing) return;
+            var dy = e.GetPosition(g).Y - h.From;
+            SetBarHeight(bar, h.Start + (top ? -dy : dy));
+            e.Handled = true;
+        };
+        h.Edge.PointerReleased += (_, e) => { if (!h.Sizing) return; h.Sizing = false; e.Pointer.Capture(null); h.Edge.Opacity = 0; CommitBar(bar); e.Handled = true; };
+        h.Edge.PointerCaptureLost += (_, _) => h.Sizing = false;
+    }
+
+    public static void SetBarHeight(Border bar, double height) =>
+        bar.MinHeight = Math.Clamp(height, PanelLayout.MinBar, PanelLayout.MaxBar);
+
+    public static void CommitBar(Border bar)
+    {
+        if (GetBarKey(bar) is not { Length: > 0 } key || GetLayout(bar) is not { } layout) return;
+        var k = BarLayoutKey(key);
+        layout.Set(k, layout.Get(k) with { Size = bar.MinHeight > 0 ? bar.MinHeight : null });
+        SaveLater(layout);
+    }
     public const double EdgeWidth = 6;
     public const string EdgeName = "PanelEdge";
     public const string GripName = "PanelGrip";
@@ -42,6 +124,8 @@ public static class Panels
 
     static Panels()
     {
+        Subscriptions.Add(BarKeyProperty.Changed.AddClassHandler<Border>((b, _) => HookBar(b)));
+        Subscriptions.Add(LayoutProperty.Changed.AddClassHandler<Border>((b, _) => { if (GetBarKey(b) is not null) RestoreBar(b); }));
         Subscriptions.Add(KeyProperty.Changed.AddClassHandler<Grid>((g, _) => Hook(g)));
         Subscriptions.Add(LayoutProperty.Changed.AddClassHandler<Grid>((g, _) => { if (GetKey(g) is not null) Restore(g); }));
     }
@@ -84,7 +168,7 @@ public static class Panels
         else if (!h.Active && !h.Flipped) h.Default = g.ColumnDefinitions[0].Width;
         var state = layout.Get(key);
         if (h.Flipped != state.Flipped) Flip(g, h);
-        var size = PanelLayout.Sane(state.Size);
+        var size = PanelLayout.Sane(key, state.Size);
         g.ColumnDefinitions[h.Flipped ? 1 : 0].Width = size is { } s ? new GridLength(s) : h.Default;
         h.Active = true;
         Place(g, h);

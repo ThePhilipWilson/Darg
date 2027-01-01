@@ -303,7 +303,7 @@
       </Panel>
 
       <!-- pictures paste (Ctrl+V), drop or 📎 into the box and go with the next message (WOR-0400) -->
-      <Border x:Name="SendArea" Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10"
+      <Border x:Name="SendArea" Grid.Row="2" views:Panels.BarKey="agent-send" views:Panels.BarAtTop="True" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10"
               DragDrop.AllowDrop="True">
         <!-- greyed while it runs on the other machine (AGE-0006), saying why -->
         <DockPanel IsEnabled="{Binding CanCompose}">

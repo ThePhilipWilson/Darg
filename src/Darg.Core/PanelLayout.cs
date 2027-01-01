@@ -50,14 +50,22 @@ public sealed class PanelLayout
         lock (_lock) return _panels.TryGetValue(key, out var s) ? s : new PanelState();
     }
 
+    public const string BarPrefix = "bar-";
+    public const double MinBar = 24, MaxBar = 240;
+
     public static double? Sane(double? size) => size is { } v && double.IsFinite(v) && v >= MinSize && v <= 4000 ? v : null;
+
+    public static double? Sane(string key, double? size) =>
+        key.StartsWith(BarPrefix, StringComparison.OrdinalIgnoreCase)
+            ? size is { } v && double.IsFinite(v) && v >= MinBar && v <= MaxBar ? v : null
+            : Sane(size);
 
     public void Set(string key, PanelState state)
     {
         lock (_lock)
         {
             if (_panels.TryGetValue(key, out var old) && old == state) return;
-            _panels[key] = state with { Size = Sane(state.Size) };
+            _panels[key] = state with { Size = Sane(key, state.Size) };
         }
     }
 
