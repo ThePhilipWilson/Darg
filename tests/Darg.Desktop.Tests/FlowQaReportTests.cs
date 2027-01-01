@@ -13,7 +13,9 @@ public class FlowQaReportTests
         var card = app.Card("FAKE_VERDICT PASS a sound change", "Backlog");
         await app.Start();
         _ = new MemoryClaude(app);
-        await app.Api("work-on", new { project = "proj", card = card.Id });
+        await app.Api("show", new { project = "proj", section = "Board" });
+        await app.Api("queue-new", new { project = "proj", name = "Sweep" });
+        await app.Api("queue-run", new { project = "proj", queue = "Sweep" });
         var done = app.Board.Columns.Last().Name;
         await app.Until(() => app.Read(card.Id).Status == done, "the passing card to go to done", 60);
 
