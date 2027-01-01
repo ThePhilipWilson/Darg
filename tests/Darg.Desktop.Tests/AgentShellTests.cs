@@ -28,6 +28,7 @@ public class AgentShellTests
         var brief = args[args.IndexOf("--append-system-prompt") + 1];
         Assert.Contains(AgentShell.PowerShell, brief);
         Assert.Contains(AgentShell.Tools, brief);
+        Assert.Contains(Darg.Core.Agents.Principles.Briefing, brief);
         Assert.Equal("", app.Crashes());
     }
 
@@ -46,5 +47,6 @@ public class AgentShellTests
         Assert.Equal("Bash", args[args.IndexOf("--disallowedTools") + 1]);
         var briefing = File.ReadAllText(args[args.IndexOf("--append-system-prompt-file") + 1]);
         Assert.Contains(AgentShell.PowerShell, briefing);
+        Assert.DoesNotContain(Darg.Core.Agents.Principles.Briefing, briefing);
     }
 }

@@ -1001,7 +1001,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             });
             var git = " " + FettleRules.DargIsDargs + " " + FettleRules.MainCheckout + " " + AgentShell.Briefing;
             return ["--add-dir", dir, "--add-dir", Path.GetDirectoryName(logPath)!, "--add-dir", reportsFolder, "--append-system-prompt",
-                ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(logPath) + " " + Decisions.Briefing + git];
+                ArtifactStore.Briefing(dir) + " " + MistakeLog.Briefing(logPath) + " " + Decisions.Briefing + " " + Principles.Briefing + git];
         }
         catch (Exception) { return []; }
     }
