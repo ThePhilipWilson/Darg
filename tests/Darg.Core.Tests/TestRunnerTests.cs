@@ -364,4 +364,51 @@ public class TestRunnerTests
         Assert.Equal("T3", run.Id);
         Assert.Equal(["T3", "T2", "T1"], second.Past.Select(r => r.Id));
     }
+
+    [Theory]
+    [InlineData("dotnet test", true)]
+    [InlineData("dotnet test src/X.csproj --filter Foo", true)]
+    [InlineData("dotnet build; dotnet test -c Release", true)]
+    [InlineData("pwsh -File tools/test.ps1 -Area sync", true)]
+    [InlineData("pwsh -File tools\\test.ps1 -Changed", true)]
+    [InlineData("./test.sh", true)]
+    [InlineData("pytest -q", true)]
+    [InlineData("python -m pytest tests", true)]
+    [InlineData("npm run test", true)]
+    [InlineData("cargo test --all", true)]
+    [InlineData("go test ./...", true)]
+    [InlineData("dotnet build", false)]
+    [InlineData("git status", false)]
+    [InlineData("Get-Content latest-test-results.txt", false)]
+    [InlineData("echo contest", false)]
+    [InlineData("", false)]
+    public void An_agents_own_test_commands_are_told_from_other_shell_commands(string command, bool isTest) =>
+        Assert.Equal(isTest, TestRunner.IsTestCommand(command));
+
+    [Fact]
+    public void A_watched_run_shows_an_outside_command_and_starts_nothing()
+    {
+        var (runner, starter) = Make();
+        var run = runner.Watch(new TestRunRequest("proj", "Agent x", "its own shell", [new TestTarget("t", "dotnet test")]));
+        Assert.Equal(TestRunState.Running, run.State);
+        Assert.Equal(TestStatus.Running, run.Items[0].Status);
+
+        runner.Feed(run, "Total tests: 2\n  Passed A [1 ms]\n  Failed B [1 ms]");
+        runner.Settle(run, failed: true);
+
+        Assert.Equal(TestRunState.Failed, run.State);
+        Assert.Equal((1, 1), (run.Passed, run.Failed));
+        Assert.Equal(["B"], run.Items[0].FailedNames);
+        Assert.Empty(starter.Started);
+        Assert.False(runner.Pause(run));
+    }
+
+    [Fact]
+    public void Cancelling_a_watched_run_ends_it_without_a_process()
+    {
+        var (runner, _) = Make();
+        var run = runner.Watch(new TestRunRequest("proj", "Agent x", "its own shell", [new TestTarget("t", "dotnet test")]));
+        Assert.True(runner.Cancel(run));
+        Assert.Equal(TestRunState.Cancelled, run.State);
+    }
 }

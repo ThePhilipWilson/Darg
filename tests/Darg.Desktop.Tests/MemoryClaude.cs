@@ -90,6 +90,12 @@ public sealed class MemoryClaude
                 ["result"] = "You've hit your 5-hour limit - resets " + at }.ToJsonString());
             return;
         }
+        if (text.Contains("FAKE_OWNRUN"))
+        {
+            var id = "t" + Interlocked.Increment(ref a.Steps);
+            q.Say(JsonSerializer.Serialize(new { type = "assistant", message = new { content = new[] { new { type = "tool_use", id, name = "PowerShell", input = new { command = "pwsh -File tools/test.ps1 -Area sync", description = "Run the sync tests" } } } } }));
+            q.Say(JsonSerializer.Serialize(new { type = "user", message = new { content = new[] { new { type = "tool_result", tool_use_id = id, is_error = true, content = "Total tests: 3\n  Passed Alpha [1 ms]\n  Passed Beta [1 ms]\n  Failed Gamma [2 ms]\nExit code 1" } } } }));
+        }
         var image = Regex.Match(text, @"FAKE_ASK_IMAGE (\S+)");
         Step(q, a, text.Contains("FAKE_ASK"), text.Contains("FAKE_PERMIT"), image.Success ? image.Groups[1].Value : null);
     }

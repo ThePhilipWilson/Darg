@@ -55,6 +55,33 @@ public class TestRunnerPageTests
     }
 
     [AvaloniaFact]
+    public async Task A_test_command_an_agent_runs_in_its_own_shell_shows_on_the_page_with_its_origin_reason_and_counts()
+    {
+        using var app = DargApp.Make();
+        var card = app.Card("FAKE_OWNRUN check it", "To Do");
+        await app.Start();
+        using var turn = new MemoryClaude(app).Hold();
+        var page = app.Project.TestRunner;
+        Assert.Empty(page.Runs);
+
+        await app.Api("show", new { project = "proj", section = "Board", card = card.Id });
+        var started = await app.Api("work-on", new { project = "proj", card = card.Id });
+        await app.Until(() => app.Agents.ForCard(card.Id) is not null, "the card's agent: " + started);
+        var agent = app.Agents.ForCard(card.Id)!;
+        await app.Until(() => page.Runs.Count == 1 && page.Runs[0].State == "Failed", "the agent's own test run on the page");
+
+        var row = page.Runs[0];
+        Assert.Equal($"Agent {agent.Name}", row.Origin);
+        Assert.Equal("Run the sync tests", row.Reason);
+        Assert.Equal("2 passed · 1 failed", row.Counts);
+        Assert.Empty(app.Processes.Started.Where(p => p.Spec.Program is "cmd.exe" or "/bin/sh"));
+
+        var listed = await app.Api("test-runs", new { project = "proj" });
+        Assert.Contains("Run the sync tests", listed);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
     public async Task Pause_holds_the_run_resume_goes_on_and_skip_drops_a_target()
     {
         using var app = DargApp.Make();

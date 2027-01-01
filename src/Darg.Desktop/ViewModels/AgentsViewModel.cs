@@ -10,6 +10,8 @@ namespace Darg.Desktop.ViewModels;
 
 public partial class AgentsViewModel : ObservableObject, IDisposable
 {
+    public Func<TestRunner?>? TestRuns { get; set; }
+
     readonly ProjectConfig project;
     readonly string _store;
     readonly string _reports;
@@ -551,6 +553,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (agent.CardId is not null) agent.CardBranchOf ??= () => CardBranchOf(agent);
         agent.CardDone = IsCardDone(agent.CardId);
         agent.OpenCard = id => OpenCard?.Invoke(id) == true;
+        agent.TestRuns ??= () => TestRuns?.Invoke();
         NoteRunning(agent);
         agent.PropertyChanged += (_, e) =>
         {
@@ -1044,7 +1047,28 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
 
     static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp" };
     readonly Dictionary<string, ToolItem> _tools = [];
+    readonly Dictionary<string, (TestRunner Runner, TestRun Run)> _testRuns = [];
     AgentSession? _session;
+
+    public Func<TestRunner?>? TestRuns { get; set; }
+
+    void WatchTests(ToolCall c)
+    {
+        if (c.Name is not ("PowerShell" or "Bash") || c.Input["command"]?.GetValue<string>() is not { } command || !TestRunner.IsTestCommand(command)) return;
+        if (TestRuns?.Invoke() is not { } runner) return;
+        var why = c.Input["description"] is JsonValue d && d.TryGetValue<string>(out var said) && said.Trim().Length > 0 ? said.Trim()
+            : CardId is { } card ? $"run by the agent while working on {card}" : "run by the agent in its own shell";
+        var target = TestRunnerViewModel.Parse(command.ReplaceLineEndings(" "));
+        try { _testRuns[c.Id] = (runner, runner.Watch(new TestRunRequest(ProjectId ?? Project ?? "", $"Agent {Name}", why, target, Cwd))); }
+        catch (InvalidOperationException) { }
+    }
+
+    void SettleTests(ToolResult r)
+    {
+        if (!_testRuns.Remove(r.ToolUseId, out var w)) return;
+        w.Runner.Feed(w.Run, r.Text);
+        w.Runner.Settle(w.Run, r.IsError);
+    }
 
     public ObservableCollection<TranscriptItem> Items { get; } = [];
     public string Id { get; private init; } = Guid.NewGuid().ToString("N")[..10];
@@ -2172,6 +2196,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 if (Working) { Activity = OneLine(t.Text); SetPhase("thinking"); }
                 break;
             case ToolCall c:
+                WatchTests(c);
                 ToolItem item;
                 using (StallWatch.Shared.Section("ToolItem.From")) item = ToolItem.From(Services, c, PictureHome());
                 item.ShellSource = () => Shell;
@@ -2182,6 +2207,7 @@ public partial class AgentViewModel : ObservableObject, IPictureTarget
                 Activity = OneLine(item.Summary.Length > 0 ? $"{c.Name}: {item.Summary}" : c.Name);
                 break;
             case ToolResult r when _tools.TryGetValue(r.ToolUseId, out var tool):
+                SettleTests(r);
                 using (StallWatch.Shared.Section("ToolItem.SetResult")) tool.SetResult(r, Cwd, FileStore, Services.Environment, Clock, PictureHome());
                 if (State == AgentState.Working) SetPhase("thinking");
                 break;

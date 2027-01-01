@@ -124,6 +124,7 @@ public sealed class TestRun
     public DateTime? Ended { get; internal set; }
     public TestRunState State { get; internal set; } = TestRunState.Running;
     public int Attempt { get; internal set; } = 1;
+    public bool Watched { get; internal init; }
     public IReadOnlyList<TestItem> Items { get; internal set; }
     public Task Completion { get; internal set; } = Task.CompletedTask;
     public bool IsActive => State is TestRunState.Running or TestRunState.Paused;
@@ -216,7 +217,7 @@ public sealed class TestRunHistory(IFileStore files, string file)
     }
 }
 
-public sealed class TestRunner(IProcessStarter starter, TimeProvider clock, TestRunHistory? history = null)
+public sealed partial class TestRunner(IProcessStarter starter, TimeProvider clock, TestRunHistory? history = null)
 {
     readonly object _gate = new();
     readonly List<TestRun> _runs = [];
@@ -328,11 +329,53 @@ public sealed class TestRunner(IProcessStarter starter, TimeProvider clock, Test
         p.Dispose();
     }
 
-    public bool Pause(TestRun run) { var ok = run.Pause(); if (ok) Raise(run); return ok; }
+    [GeneratedRegex(@"(?<![\w-])(dotnet\s+(?:\S+\s+)*?test\b|pytest\b|python3?\s+-m\s+(?:pytest|unittest)\b|(?:npm|yarn|pnpm)\s+(?:run\s+)?test\b|cargo\s+test\b|go\s+test\b|(?:[\w./\\:-]*[/\\])?test\.(?:ps1|sh|bat|cmd)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TestCommand();
+
+    public static bool IsTestCommand(string? command) => !string.IsNullOrWhiteSpace(command) && TestCommand().IsMatch(command);
+
+    public TestRun Watch(TestRunRequest request)
+    {
+        TestRun run;
+        lock (_gate)
+        {
+            if (!_numbered)
+            {
+                _numbered = true;
+                _next = Math.Max(_next, NumberAfter(history?.Load() ?? []));
+            }
+            run = new TestRun(_next++, request, Now) { Watched = true };
+            _runs.Insert(0, run);
+        }
+        foreach (var i in run.Items) { i.Status = TestStatus.Running; i.Started = Now; }
+        Raise(run);
+        return run;
+    }
+
+    public void Feed(TestRun run, string text)
+    {
+        if (!run.Watched || !run.IsActive || run.Items.Count == 0) return;
+        foreach (var line in text.Split('\n', StringSplitOptions.TrimEntries)) run.Items[0].Add(line);
+        Raise(run);
+    }
+
+    public void Settle(TestRun run, bool failed)
+    {
+        if (!run.Watched || !run.IsActive) return;
+        foreach (var i in run.Items)
+        {
+            i.Ended = Now;
+            i.Status = failed || i.Failed > 0 ? TestStatus.Failed : TestStatus.Passed;
+        }
+        Finish(run, cancelled: false);
+    }
+
+    public bool Pause(TestRun run) { if (run.Watched) return false; var ok = run.Pause(); if (ok) Raise(run); return ok; }
     public bool Resume(TestRun run) { var ok = run.Resume(); if (ok) Raise(run); return ok; }
 
     public bool Skip(TestRun run, TestItem item)
     {
+        if (run.Watched) return false;
         if (!run.IsActive || item.IsFinished || !run.Items.Contains(item)) return false;
         item.SkipRequested = true;
         if (item.Status == TestStatus.Pending) { item.Status = TestStatus.Skipped; item.Started = item.Ended = Now; }
@@ -344,6 +387,7 @@ public sealed class TestRunner(IProcessStarter starter, TimeProvider clock, Test
     public bool Cancel(TestRun run)
     {
         if (!run.IsActive) return false;
+        if (run.Watched) { Finish(run, cancelled: true); return true; }
         run.Token.Cancel();
         run.Release();
         foreach (var i in run.Items) i.Process?.Kill(entireTree: true);

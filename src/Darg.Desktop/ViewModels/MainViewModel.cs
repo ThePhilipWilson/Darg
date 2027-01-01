@@ -959,6 +959,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             Agents.Reported(ReportStore.List(Reports.Folder, fileStore));
         }
         TestRunner = new TestRunnerViewModel(config.Id, config.WorkingFolder(home: services.Home, files: services.Files), processes, services.Files, services.Clock, services.InstanceFolder, ui);
+        if (Agents is not null) Agents.TestRuns = () => TestRunner.Runner;
         if (config.Uses(Features.Terminal)) Consoles = consoles ?? new ConsolesViewModel(config, shells, services, ui);
         var (plugins, problems) = PluginStore.For(config, Services.Files);
         Plugins = plugins.Select(p => new PluginSection(config.Id, p, shell, services.Clock)).ToList();
