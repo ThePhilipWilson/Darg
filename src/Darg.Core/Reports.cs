@@ -215,6 +215,14 @@ public static partial class ReportStore
     public const string AddTest =
         "Where what you changed can be pinned down by a test (the project's CLAUDE.md says where its unit and integration tests are), add one that fails without your change.";
 
+    public const string BugSteps =
+        "Bug steps: (1) write down the broken end state and the correct one; (2) reproduce the broken one, with a test, or the real UI for a UI bug; " +
+        "(3) commit that failing test before the fix and quote it failing; (4) fix, then show the same path ending correctly; " +
+        "(5) undo anything you changed for a guess that turned out wrong.";
+
+    public const string BugProof =
+        "Because this card is a Bug, ## Checked quotes the test output failing without the fix and passing with it (the same test, both runs), or for a UI bug the before and after on the real UI.";
+
     public static string Rules(string folder, Card card, string? qaColumn, string? agentId, string? attentionColumn = null, TimeProvider? time = null)
     {
         var now = (time ?? TimeProvider.System).GetLocalNow();
@@ -238,7 +246,7 @@ public static partial class ReportStore
             $"{FileFor("-qa")} so I can triage this from Reports; Darg lists it as unread and keeps this agent, for me to talk to about what I find. " +
             $"It starts with these properties between --- lines: status: qa, {props}. Below them, three short sections: " +
             "## Changed (what you changed, in a few lines), ## Look at (what to try and what to look for; the How to check section has the detail), " +
-            "## Checked (what you verified yourself and how, and what you could not check), and, only if you made follow-up cards, ## Left (the id of each and what it is for). " + ReportMedia + " " +
+            "## Checked (what you verified yourself and how, and what you could not check), and, only if you made follow-up cards, ## Left (the id of each and what it is for). " + (card.IsBug ? BugProof + " " : "") + ReportMedia + " " +
             "Otherwise, when you are confident it is done and verified, move the card to done yourself: " +
             "set its Status to the board's last column (Completed if the board has no done column), add a Done line with today's date, " +
             "and take its Rank line out, so Darg places it in that column. Then, as the very last thing you do (after any merge, so the commit ids are final), " +
@@ -285,6 +293,7 @@ public static partial class ReportStore
         (worktrees is null ? "" : QaWorktrees.Rule(worktrees) + " ") +
         TestSuite + " " + FollowUpCards.FailOnlyForEvidence + " " +
         (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
+        (card.IsBug ? "This is a Bug card: find the commit that added its failing test, run that test before the fix and after, and quote both outputs; a bug with no failing test committed before the fix, and no stated reason, is something failed. " : "") +
         "Say in one message what you checked and how, what passed, what failed or looks wrong, and what you could not check and why. Change no code. " +
         "Then, as the last thing you do, move the card on the board by your verdict: " +
         (doneColumn is not null ? $"everything passed and nothing needs my eyes: set its Status to {doneColumn}, add a Done line with today's date, and take its Rank line out; " : "everything passed: leave it where it is; ") +
