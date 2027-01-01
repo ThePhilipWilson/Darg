@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Darg.Core;
@@ -88,6 +89,47 @@ public sealed class PortraitLayoutTests
         var pg = project.GetVisualDescendants().OfType<Grid>().First(g => Portrait.GetReflow(g));
         Assert.True(wide == In(pane, window), $"{wide} vs {In(pane, window)}; project grid cols {pg.ColumnDefinitions.Count} rows {pg.RowDefinitions.Count}; docs cols {grid.ColumnDefinitions.Count} rows {grid.RowDefinitions.Count}; "+string.Join(" | ", pg.Children.OfType<Control>().Select(c => $"{c.GetType().Name} c{Grid.GetColumn(c)} r{Grid.GetRow(c)} {c.Bounds}"))+" | grid "+pg.Bounds+" ports "+Portrait.GetIsPortrait(window));
         Assert.Equal(Avalonia.Layout.Orientation.Vertical, rail.Orientation);
+    }
+
+    /// <summary>WOR-0611: every rail button's icon and label sit on one line of alignment, each centred in its button, in both orientations; the Tests icon is its own glyph, not a second check mark beside Reports'.</summary>
+    [AvaloniaFact]
+    public async Task Every_rail_button_centres_its_icon_over_its_label_in_both_orientations()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var window = app.Window;
+        var project = window.GetVisualDescendants().OfType<ProjectView>().First(p => p.IsVisible);
+        var rail = project.FindControl<StackPanel>("Rail")!;
+        var problems = new List<string>();
+        foreach (var (w, h, name) in new[] { (1400, 900, "wide"), (900, 1300, "tall") })
+        {
+            window.Width = w; window.Height = h;
+            await DargApp.Settle(300);
+            if (name == "tall") await app.Until(() => Portrait.GetIsPortrait(window), "the window to count as portrait");
+            await DargApp.Settle(300);
+            app.Shot("rail-" + name);
+            var buttons = rail.GetVisualDescendants().OfType<ToggleButton>().Where(b => b.Classes.Contains("rail") && b.IsVisible && b.Bounds.Width > 0).ToList();
+            Assert.Contains(buttons, b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Tests"));
+            var rows = buttons.Select(b =>
+            {
+                var tbs = b.GetVisualDescendants().OfType<TextBlock>().Where(t => t.FontSize is 17 or 15 or 9 && t.Text is { Length: > 0 } && t.Bounds.Width > 0 && t.Parent is StackPanel).ToList();
+                var icon = tbs.First(t => t.FontSize > 9); var label = tbs.First(t => t.FontSize == 9);
+                return (b, icon, label, box: In(b, window), i: In(icon, window), l: In(label, window));
+            }).ToList();
+            foreach (var r in rows)
+            {
+                var centre = r.box.X + r.box.Width / 2;
+                if (Math.Abs(r.i.X + r.i.Width / 2 - centre) > 1.5) problems.Add($"{name}: {r.label.Text} icon centre {r.i.X + r.i.Width / 2:0.0} vs button {centre:0.0}");
+                if (Math.Abs(r.l.X + r.l.Width / 2 - centre) > 1.5) problems.Add($"{name}: {r.label.Text} label centre {r.l.X + r.l.Width / 2:0.0} vs button {centre:0.0}");
+                if (Math.Abs(r.i.Y - r.box.Y - (rows[0].i.Y - rows[0].box.Y)) > 1.5) problems.Add($"{name}: {r.label.Text} icon sits {r.i.Y - r.box.Y:0.0} down, {rows[0].label.Text}'s {rows[0].i.Y - rows[0].box.Y:0.0}");
+                if (Math.Abs(r.l.Y - r.box.Y - (rows[0].l.Y - rows[0].box.Y)) > 1.5) problems.Add($"{name}: {r.label.Text} label sits {r.l.Y - r.box.Y:0.0} down, {rows[0].label.Text}'s {rows[0].l.Y - rows[0].box.Y:0.0}");
+            }
+            if (name == "tall") Assert.Single(rows.Select(r => Math.Round(r.box.Y)).Distinct());
+            var glyphs = rows.Select(r => r.icon.Text).ToList();
+            Assert.Equal(glyphs.Count, glyphs.Distinct().Count());
+            Assert.DoesNotContain("✔", glyphs);
+        }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
     [Fact]

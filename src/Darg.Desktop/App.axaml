@@ -396,6 +396,10 @@
       <Setter Property="Margin" Value="0,2"/>
       <Setter Property="CornerRadius" Value="10"/>
     </Style>
+    <!-- WOR-0611: a glyph the font lacks falls back to another font with another line height, which moved its label up or down; a fixed line height keeps every icon row, and so every label, on one line -->
+    <Style Selector="Button.rail StackPanel > TextBlock:nth-child(1), ToggleButton.rail StackPanel > TextBlock:nth-child(1)">
+      <Setter Property="LineHeight" Value="24"/>
+    </Style>
     <Style Selector="Button.workon">
       <Setter Property="FontSize" Value="10"/>
       <Setter Property="Padding" Value="6,1"/>

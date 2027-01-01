@@ -108,7 +108,7 @@
         </ToggleButton>
         <ToggleButton Classes="rail" IsChecked="{Binding OnTestRunner, Mode=OneWay}"
                       Command="{Binding OpenCommand}" CommandParameter="TestRunner" ToolTip.Tip="Test runner: tests running now, where each run came from and why">
-          <StackPanel><TextBlock Text="✔" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Tests" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+          <StackPanel><TextBlock Text="◈" FontSize="17" HorizontalAlignment="Center"/><TextBlock Text="Tests" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
         </ToggleButton>
         <ToggleButton Classes="rail" IsChecked="{Binding OnTerminal, Mode=OneWay}" IsVisible="{Binding UsesTerminal}"
                       Command="{Binding OpenCommand}" CommandParameter="Terminal" ToolTip.Tip="Terminal">
