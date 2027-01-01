@@ -10,7 +10,7 @@ param(
     [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
-$root = (& git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
+$root = "$(& git -C $PSScriptRoot rev-parse --show-toplevel)".Trim()
 if (-not $Out) { $Out = Join-Path $root (".shots/verify-" + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 $Out = [IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -22,8 +22,9 @@ if (-not $env:NUGET_PACKAGES) { $env:NUGET_PACKAGES = 'D:/nuget/packages' }
 
 # ---- Doctor: is this the right, fresh build? ----
 Say "== Doctor: $root"
-$head = (& git -C $root rev-parse --short HEAD).Trim()
-$branch = (& git -C $root branch --show-current).Trim()
+$head = "$(& git -C $root rev-parse --short HEAD)".Trim()
+$branch = "$(& git -C $root branch --show-current)".Trim()  # empty on a detached HEAD, which is what a QA worktree is
+if (-not $branch) { $branch = "(detached)" }
 Say "checkout: branch $branch at $head"
 $dirty = @(& git -C $root status --short --untracked-files=no)
 Say ("uncommitted changes to tracked files: {0}" -f $dirty.Count)
