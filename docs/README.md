@@ -48,7 +48,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 
 ## Where the detail is
 
-- [CLAUDE.md](../CLAUDE.md) at the repo root is the dense, always-current description of every part, written for agents. These docs are the readable version of it; when they disagree, check the code, then fix both.
+- [CLAUDE.md](../CLAUDE.md) at the repo root is the short core every agent session loads: the rules, and a line per feature naming the file in [features/](features/README.md) that holds its dense, always-current description (WOR-0607). These docs are the readable version of it; when they disagree, check the code, then fix both.
 - Finished agents write a report per card (see [cards-and-qa.md](cards-and-qa.md#reports-darg-writes-itself)). These docs cite them by card id, for example (WOR-0087), and they sit in the project's [Reports section](guide.md#reports): `.darg/reports/` in the repo, older ones in the instance's `projects/<project>/reports/`, archived ones in `archive/`.
 
 ## How these docs are written
