@@ -150,4 +150,53 @@ public class DoneCardTests
         await DargApp.Settle(1500);
         Assert.Contains("1 agent on done cards forgotten", app.Project.Reports.Status);
     }
+
+    static List<AgentViewModel> FlowAgents(DargApp app, string card) =>
+        app.Agents.Agents.Where(a => a.CardId == card && a.Purpose == AgentPurposes.Flow).ToList();
+
+    [AvaloniaFact]
+    public async Task A_flow_agent_on_a_card_already_done_is_forgotten_when_the_list_refreshes()
+    {
+        using var app = DargApp.Make();
+        var done = app.Card("finished long ago", "Done");
+        await app.Start();
+        var other = app.Card("also finished", "Done");
+        var plain = app.Agents.Start("look at the card", app.Repo, cardId: other.Id, name: "look");
+        await app.Api("run-flow", new { project = "proj", card = done.Id, flow = app.Agents.Flows.First().Name });
+        await app.Until(() => FlowAgents(app, done.Id).Count > 0 && app.Agents.Agents.All(a => a.State != AgentState.Working), "the flow and the plain turn to end");
+
+        await app.Until(() => { app.Agents.RefreshCards(); return FlowAgents(app, done.Id).Count == 0; }, "the flow agents to be forgotten");
+        Assert.Contains(plain, app.Agents.Agents);
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task A_flow_agent_still_working_on_a_done_card_goes_once_its_turn_ends()
+    {
+        using var app = DargApp.Make();
+        var done = app.Card("finished long ago", "Done");
+        await app.Start();
+        using var turns = app.HoldTurns();
+        await app.Api("run-flow", new { project = "proj", card = done.Id, flow = app.Agents.Flows.First().Name });
+        await app.Until(() => FlowAgents(app, done.Id).Any(a => a.State == AgentState.Working), "a flow stage to start working");
+
+        app.Agents.RefreshCards();
+        await DargApp.Settle(500);
+        Assert.NotEmpty(FlowAgents(app, done.Id));
+
+        turns.Release();
+        await app.Until(() => { app.Agents.RefreshCards(); return FlowAgents(app, done.Id).Count == 0; }, "the flow agents to go once their turns ended");
+        Assert.Equal("", app.Crashes());
+    }
+
+    [AvaloniaFact]
+    public async Task A_flow_agent_started_on_an_already_done_card_is_forgotten_without_another_refresh()
+    {
+        using var app = DargApp.Make();
+        var done = app.Card("finished long ago", "Done");
+        await app.Start();
+        await app.Api("run-flow", new { project = "proj", card = done.Id, flow = app.Agents.Flows.First().Name });
+        await app.Until(() => FlowAgents(app, done.Id).Count == 0 && app.Agents.Agents.All(a => a.State != AgentState.Working) && app.Agents.Agents.Any() == false, "the flow's agents to be forgotten");
+        Assert.Equal("", app.Crashes());
+    }
 }

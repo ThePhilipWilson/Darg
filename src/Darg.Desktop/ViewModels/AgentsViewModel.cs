@@ -609,10 +609,20 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         if (CardBoards is not null) { _cardBoards = CardBoards(); SyncTabs(); Resort(); }
         var done = DoneCardIds?.Invoke();
         foreach (var a in Agents) if (a.CardId is not null) a.CardDone = done?.Contains(a.CardId) == true;
+        ForgetFlowAgentsOnDoneCards();
         ResumeCutOff();
         Fill();
         foreach (var a in Agents.Where(TaskOver).ToList()) Forget(a);
     }
+    void ForgetFlowAgentsOnDoneCards()
+    {
+        foreach (var a in Agents.Where(a => a.Purpose == AgentPurposes.Flow && a.CardDone).ToList())
+        {
+            if (a.IsLiveOnCard) _goWhenFinished.Add(a.Id);
+            else Forget(a);
+        }
+    }
+
     [ObservableProperty] public partial AgentViewModel? Selected { get; set; }
     [ObservableProperty] public partial string NewPrompt { get; set; } = "";
     [ObservableProperty] public partial string FlowTask { get; set; } = "";
