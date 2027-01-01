@@ -59,7 +59,7 @@ public class MistakesViewModelTests
         var vm = Open(out _);
         Assert.Equal([("All", 4), ("attribution-footer", 3), ("other-thing", 1)], vm.ClassTally.Select(t => (t.Label, t.Count)));
         Assert.True(vm.ClassTally.Single(t => t.Name == "attribution-footer").Due);
-        Assert.Contains("attribution-footer has come up 3+ times", vm.Status);
+        Assert.Contains("convention-miss, attribution-footer have come up 3+ times", vm.Status);
         vm.SelectedClass = vm.ClassTally.Single(t => t.Name == "attribution-footer");
         Assert.Equal(["C", "B", "A"], vm.Entries.Select(e => e.Title));
         vm.Dispose();

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Darg.Core.Boards;
 
-public sealed record Mistake(DateOnly? Date, string Title, string CaughtBy, IReadOnlyList<string> Categories, string Body)
+public sealed record Mistake(DateOnly? Date, string Title, string CaughtBy, IReadOnlyList<string> Categories, string Body, string Class = "")
 {
     public string Heading => Date is { } d ? $"{d:yyyy-MM-dd}: {Title}" : Title;
 }
@@ -23,8 +23,6 @@ public static partial class MistakeLog
         "scope-creep", "measurement-gap", "instruction-mishandled", "unauthorised-action",
         "shell-escaping", "destructive-git", "job-handling", "tool-misuse", "concurrent-work",
     ];
-
-    /// <summary>A category the fixed list names. Anything else is shown as unknown, never counted as a new category.</summary>
     public static bool IsKnown(string category) => Categories.Contains(category, StringComparer.Ordinal);
 
     public static string Ensure(string path, string projectName, IFileStore files)
@@ -149,8 +147,6 @@ public static partial class MistakeLog
     public static List<(string Category, int Count)> Tally(IEnumerable<Mistake> entries) =>
         entries.SelectMany(e => e.Categories).GroupBy(c => c)
             .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
-
-    /// <summary>Entries per Class, most first; an entry with no Class line is left out.</summary>
     public static List<(string Class, int Count)> TallyClasses(IEnumerable<Mistake> entries) =>
         entries.Where(e => e.Class.Length > 0).GroupBy(e => e.Class)
             .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();

@@ -130,8 +130,6 @@ public partial class MistakesViewModel : ObservableObject, IDisposable
         _debounce.Stop();
     }
 }
-
-/// <summary>One row of the category or class tally. A category the fixed list does not name is Unknown: shown as such, never gated.</summary>
 public sealed class MistakeCategory(string? name, int count, bool known = true)
 {
     public string? Name { get; } = name;
