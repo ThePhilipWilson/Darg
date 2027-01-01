@@ -1251,7 +1251,9 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             {
                 if (Agents.QaRunningFor(card.Id)) return;
                 var id = AgentsViewModel.NewId();
-                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(CardFolder(card), id), Config.Id, VerifySkillsFor(card)), CardFolder(card), cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
+                var repo = CardFolder(card);
+                var weakening = TestWeakening.Section(TestWeakening.Read(GitRunner.Default, repo, card.Id, CardBranch.Of(card)));
+                Watch(Agents.Start(ReportStore.QaRunPrompt(Name, card, file, Board.Columns.LastOrDefault()?.Name, AttentionColumn.Find(Board.Columns), BoardColumns.Rework(Board.Columns), QaWorktrees.FolderFor(repo, id), Config.Id, VerifySkillsFor(card), weakening), repo, cardId: card.Id, name: $"{card.Id} {card.Title} (QA)", job: CardJob(card), id: id, purpose: AgentPurposes.Qa));
                 if (Agents.Find(id) is { } qa) ReloadWhenBusyFlips(qa);
                 Board.ReloadAll();
             };

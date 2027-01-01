@@ -284,7 +284,7 @@ public static partial class ReportStore
         (projectId is null ? "" : " " + FollowUpCards.QaRules(projectId, card.Id)) +
         VerifySkills.Rule(verifySkills, " ");
 
-    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null, IReadOnlyList<string>? verifySkills = null) =>
+    public static string QaRunPrompt(string projectName, Card card, string file, string? doneColumn = null, string? attentionColumn = null, string? reworkColumn = null, string? worktrees = null, string? projectId = null, IReadOnlyList<string>? verifySkills = null, string? weakening = null) =>
         $"Work on this card from the {projectName} board: {card.Id}: {card.Title}{Environment.NewLine}Card file: {file}{Environment.NewLine}{Environment.NewLine}" +
         "This card is in QA: the work is done and I want you to QA it for me, not change it. Read the card file, especially its How to check section, " +
         "and the project's CLAUDE.md. Then do the checking yourself as far as you can: build it from the branch or commit the card names " +
@@ -293,6 +293,7 @@ public static partial class ReportStore
         "a throwaway instance, fake agents, moving a card by its Status line, UI Automation) and write a script or test where none exists. " +
         (worktrees is null ? "" : QaWorktrees.Rule(worktrees) + " ") +
         TestSuite + " " + FollowUpCards.FailOnlyForEvidence + " " +
+        (string.IsNullOrWhiteSpace(weakening) ? "" : weakening.Trim() + " ") +
         (projectId is null ? "" : FollowUpCards.QaRules(projectId, card.Id) + " ") +
         (card.IsBug ? "This is a Bug card: find the commit that added its failing test, run that test before the fix and after, and quote both outputs; a bug with no failing test committed before the fix, and no stated reason, is something failed. " : "") +
         VerifySkills.Rule(verifySkills, "", " ") +
