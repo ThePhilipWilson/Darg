@@ -217,7 +217,7 @@ public sealed class AgentWorktreesTests : IDisposable
             .SelectMany(f => File.ReadLines(f).Select((l, i) => (f, i, l)))
             .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.l, "\"worktree\"\\s*,\\s*\"prune\""))
             .Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}").ToList();
-        Assert.Empty(calls);
+        Assert.True(calls.Count == 0, "Rule: no code runs `git worktree prune`, because it acts on the project's .darg worktree too. Forget one gone worktree with AgentWorktrees.ForgetGone instead (docs/features/worktrees-and-branches.md, docs/rules.md). Found: " + string.Join(", ", calls));
     }
 
     [Fact]

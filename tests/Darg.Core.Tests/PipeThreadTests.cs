@@ -124,7 +124,7 @@ public sealed class PipeThreadTests
                 if (begin.IsMatch(lines[i]) || (namesPipe && asyncRead.IsMatch(lines[i])))
                     found.Add($"{Path.GetFileName(f)}:{i + 1}: {lines[i].Trim()}");
         }
-        Assert.Empty(found);
+        Assert.True(found.Count == 0, "Rule: a child process's pipe is read through `Pipes` (Pipes.ReadLines, CopyTo, ReadBytes), never ReadLineAsync, ReadToEndAsync, ReadAsync, CopyToAsync, ReadBlockAsync or BeginOutputReadLine: those run on the thread pool and starve the UI (docs/features/diagnostics-and-performance.md, docs/rules.md). Found:\n" + string.Join("\n", found));
     }
 }
 

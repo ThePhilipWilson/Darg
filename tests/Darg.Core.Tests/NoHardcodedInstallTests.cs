@@ -25,6 +25,6 @@ public class NoHardcodedInstallTests
             if (text.Contains("D:" + (char)92 + "Apps", StringComparison.OrdinalIgnoreCase)) bad.Add(f + ": fixed install path");
             if (text.Contains("Tim's Tat" + "ty") || text.Contains("what Tim wants")) bad.Add(f + ": Tim's board app");
         }
-        Assert.Empty(bad);
+        Assert.True(bad.Count == 0, "Rule: a fixed install path or another project's name must not be committed (this repo is public; use the stand-ins in CLAUDE.md, docs/rules.md). Found: " + string.Join("; ", bad));
     }
 }

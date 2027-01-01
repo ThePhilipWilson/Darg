@@ -17,7 +17,7 @@ public sealed class DargStaysOffCodeBranchesTests : IDisposable
     [Fact]
     public void This_repo_tracks_nothing_under_dot_darg()
     {
-        Assert.Equal("", Git(Root(), "ls-files", "--", ".darg").Trim());
+        Assert.True(Git(Root(), "ls-files", "--", ".darg").Trim() == "", "Rule: .darg is Darg's own worktree on the darg branch; a code branch never tracks it, and nobody but Darg adds or commits it (docs/features/core-and-projects.md, docs/rules.md).");
     }
 
     [Fact]

@@ -256,7 +256,7 @@ public class AutoSyncCardTests
             .Where(x => makers.Any(m => x.line.Contains(m)) && !x.line.TrimStart().StartsWith("///") && !x.line.TrimStart().StartsWith("//"))
             .Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}: {x.line.Trim()}")
             .ToList();
-        Assert.Empty(calls);
+        Assert.True(calls.Count == 0, "Rule: every card the app makes goes through the project's CardMaking, never BoardStore.Create, BoardLayouts.Add, NoteStore.MakeTicket or PlanStore.MakeCards/MakeAll called directly (docs/features/sync.md, docs/rules.md). Found:\n" + string.Join("\n", calls));
     }
 
     static void Offline(DargApp app, AutoSyncTests.Setup s)
