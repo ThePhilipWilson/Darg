@@ -9,6 +9,7 @@
   <Grid RowDefinitions="Auto,*,Auto">
     <!-- project tabs -->
     <Border Grid.Row="0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+      <StackPanel>
       <DockPanel x:Name="TitleBarDock" Height="40" Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
         <DockPanel.Styles>
           <Style Selector="Button, ListBox"><Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User"/></Style>
@@ -163,7 +164,8 @@
           <TextBlock Classes="dim small" Text="{Binding Usage.Today}" VerticalAlignment="Center"/>
         </Border>
         <!-- WOR-0599: tabs that don't fit go into a more menu, as the board tabs do; the selected project always shows -->
-        <views:OverflowRow What="projects" VerticalAlignment="Bottom" HorizontalAlignment="Stretch">
+        <!-- WOR-0613: in portrait this row moves out of the title bar into TabStrip under it (MainWindow.axaml.cs), so the tabs get the whole width -->
+        <views:OverflowRow x:Name="ProjectTabRow" What="projects" VerticalAlignment="Bottom" HorizontalAlignment="Stretch">
         <ListBox x:Name="ProjectTabs" ItemsSource="{Binding Projects}" SelectedItem="{Binding Selected}" Background="Transparent"
                  VerticalAlignment="Bottom" HorizontalAlignment="Left"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
@@ -202,6 +204,8 @@
         </ListBox>
         </views:OverflowRow>
       </DockPanel>
+      <Panel x:Name="TabStrip" IsVisible="False" Height="38" Background="Transparent"/>
+      </StackPanel>
     </Border>
 
     <!-- every project's view stays alive, so a terminal or an agent keeps going on another tab -->

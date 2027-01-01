@@ -115,8 +115,10 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             var portrait = Views.Portrait.Is(e.NewSize, Views.Portrait.GetIsPortrait(this));
             Views.Portrait.SetIsPortrait(this, portrait);
-            TitleBarDock.Height = portrait ? double.NaN : 40;
-            TitleBarDock.MinHeight = 40;
+            if (portrait == (ProjectTabRow.Parent == TabStrip)) return;
+            if (portrait) { TitleBarDock.Children.Remove(ProjectTabRow); TabStrip.Children.Add(ProjectTabRow); }
+            else { TabStrip.Children.Remove(ProjectTabRow); TitleBarDock.Children.Add(ProjectTabRow); }
+            TabStrip.IsVisible = portrait;
         };
     }
 

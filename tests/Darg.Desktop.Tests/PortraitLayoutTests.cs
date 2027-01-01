@@ -330,6 +330,11 @@ public sealed class PortraitLayoutTests
         Assert.True(shown.Count > 1 && shown.Count < Items().Count, $"some tabs show, some don't: {shown.Count} of {Items().Count}");
         Assert.All(shown, i => Assert.True(In(i, window).Right <= strip.Right + 1, $"{In(i, window)} sticks out of the tab strip {strip}"));
         Assert.Single(shown.Select(i => Math.Round(In(i, window).Y)).Distinct());
+        // WOR-0613: two rows: the bar with its buttons, the tabs in a row of their own under it across the width
+        var bar = In(window.FindControl<DockPanel>("TitleBarDock")!, window);
+        Assert.True(bar.Bottom <= strip.Y + 1, $"the tabs sit under the bar: bar {bar}, tabs {strip}");
+        Assert.True(strip.Width > window.Bounds.Width - 60, $"the tab row spans the window: {strip}");
+        Assert.DoesNotContain(window.FindControl<DockPanel>("TitleBarDock")!.Children, c => c == row);
         Assert.True(row.More.IsVisible, "the more button shows");
         Assert.Equal(Items().Count - shown.Count, panel.HiddenEntries.Count);
         Assert.Empty(SideScrollers(window, "tabs"));
@@ -349,6 +354,16 @@ public sealed class PortraitLayoutTests
         Assert.True(Showing(Items().First(i => i.IsSelected)), "the last project, once selected, shows in the strip");
         Assert.True(In(Items().First(i => i.IsSelected), window).Right <= strip.Right + 1);
         Assert.Empty(SideScrollers(window, "tabs"));
+
+        // landscape keeps the single bar: the tabs sit inside it again
+        window.Width = 1400; window.Height = 900;
+        await app.Until(() => !Portrait.GetIsPortrait(window), "the window to count as wide again");
+        await DargApp.Settle(300);
+        var dock = window.FindControl<DockPanel>("TitleBarDock")!;
+        Assert.Contains(dock.Children, c => c == row);
+        Assert.False(window.FindControl<Panel>("TabStrip")!.IsVisible);
+        Assert.True(In(row, window).Bottom <= In(dock, window).Bottom + 1, "landscape: the tabs are inside the 40px bar");
+        app.Shot("landscape-tabs");
     }
     [AvaloniaFact]
     public async Task The_board_columns_wrap_in_a_tall_window_and_no_section_scrolls_sideways()
