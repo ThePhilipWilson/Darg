@@ -104,4 +104,61 @@ public class MistakeLogTests
         Assert.Contains("guessed the flag", MistakeLog.AskToLog("log.md", "guessed the flag"));
         Assert.Contains("AskUserQuestion", MistakeLog.AskToLog("log.md", " "));
     }
+
+    [Fact]
+    public void ClassComesFromItsLineAndIsCountedApartFromCategory()
+    {
+        var entries = MistakeLog.Parse("""
+            ### 2026-12-01: One
+
+            - **Category:** `convention-miss`
+            - **Class:** `Attribution-Footer`
+
+            ### 2026-12-02: Two
+
+            - **Category:** `convention-miss`
+            - **Class:** attribution-footer.
+
+            ### 2026-12-03: Three
+
+            - **Category:** `convention-miss`
+            - **Class:** `board-json-line-endings`
+
+            ### 2026-12-04: No class line
+
+            - **Category:** `convention-miss`
+            """);
+        Assert.Equal(["attribution-footer", "attribution-footer", "board-json-line-endings", ""], entries.Select(e => e.Class));
+        var tally = MistakeLog.TallyClasses(entries);
+        Assert.Equal([("attribution-footer", 2), ("board-json-line-endings", 1)], tally);
+    }
+
+    [Fact]
+    public void OnlyTheFixedListIsKnownAndEveryListedCategoryIsUnique()
+    {
+        foreach (var c in MistakeLog.Categories) Assert.True(MistakeLog.IsKnown(c), c);
+        Assert.Equal(MistakeLog.Categories.Length, MistakeLog.Categories.Distinct().Count());
+        Assert.DoesNotContain("tooling-error", MistakeLog.Categories);
+        Assert.False(MistakeLog.IsKnown("one-of-the-categories"));
+        Assert.False(MistakeLog.IsKnown("Workflow-Skip"));
+        Assert.False(MistakeLog.IsKnown(""));
+    }
+
+    [Fact]
+    public void TheBriefingNamesTheCategoryListAndTheClassLine()
+    {
+        var b = MistakeLog.Briefing("log.md");
+        foreach (var c in MistakeLog.Categories) Assert.Contains(c, b);
+        Assert.Contains("Class", b);
+        Assert.Contains("never invent", b);
+    }
+
+    [Fact]
+    public void TheSchemaAtTheTopListsTheCategoriesAndTheClassLine()
+    {
+        var h = MistakeLog.Header("Proj");
+        foreach (var c in MistakeLog.Categories) Assert.Contains($"- `{c}`", h);
+        Assert.Contains("- **Class:**", h);
+        Assert.Empty(MistakeLog.Parse(h));
+    }
 }

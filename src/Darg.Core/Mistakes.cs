@@ -20,8 +20,12 @@ public static partial class MistakeLog
     public static readonly string[] Categories =
     [
         "workflow-skip", "default-trust", "premature-claim", "plan-drift", "convention-miss",
-        "tooling-error", "scope-creep", "measurement-gap", "instruction-mishandled", "unauthorised-action",
+        "scope-creep", "measurement-gap", "instruction-mishandled", "unauthorised-action",
+        "shell-escaping", "destructive-git", "job-handling", "tool-misuse", "concurrent-work",
     ];
+
+    /// <summary>A category the fixed list names. Anything else is shown as unknown, never counted as a new category.</summary>
+    public static bool IsKnown(string category) => Categories.Contains(category, StringComparer.Ordinal);
 
     public static string Ensure(string path, string projectName, IFileStore files)
     {
@@ -34,7 +38,7 @@ public static partial class MistakeLog
         $"""
         # {projectName} mistake log
 
-        Append-only record of mistakes agents made (or were about to make) on {projectName}. Darg lists it under Mistakes and counts each category; {GateAt} of one category means a hook or gate is due, not another memory.
+        Append-only record of mistakes agents made (or were about to make) on {projectName}. Darg lists it under Mistakes and counts each category and class; {GateAt} of one category means a hook or gate is due, not another memory.
 
         **Never edit or delete past entries.** A correction to an entry goes in a new entry that names the old one.
 
@@ -52,7 +56,8 @@ public static partial class MistakeLog
         ### YYYY-MM-DD: short descriptive title
 
         - **Caught by:** user | self | hook
-        - **Category:** `one-of-the-categories`
+        - **Category:** `one-of-the-categories-below`
+        - **Class:** `a-specific-nameable-mistake`
         - **Trigger:** quote or paraphrase of what surfaced it
         - **What I did (or was about to do):** concrete, with file names, commands, phrasings
         - **What was wrong:** the failure, named as a failure mode
@@ -65,7 +70,11 @@ public static partial class MistakeLog
 
         {string.Join(Environment.NewLine, Categories.Select(c => $"- `{c}`"))}
 
-        Add a new one when none fits.
+        Use exactly one of these. The list is fixed: Darg shows any other word as unknown and does not count it as a category. If none fits, use the closest and say why in Notes.
+
+        ## Class
+
+        The Class line names the specific mistake in a lowercase-hyphenated slug (`attribution-footer`, `backslash-heredoc`, `checkout-over-uncommitted`), reusing an earlier entry's slug when it is the same mistake. The category says what kind of failure it was; the class says which one, and Darg counts by both.
 
         ## Entries
 
@@ -113,7 +122,7 @@ public static partial class MistakeLog
             if (title.Length == 0) title = heading;
         }
         var text = string.Join("\n", body).Trim('\n');
-        return new Mistake(date, title, Field(body, "Caught by") ?? "", SplitCategories(Field(body, "Category")), text);
+        return new Mistake(date, title, Field(body, "Caught by") ?? "", SplitCategories(Field(body, "Category")), text, SplitClass(Field(body, "Class")));
     }
 
     static string? Field(List<string> body, string name)
@@ -123,6 +132,9 @@ public static partial class MistakeLog
             if (rx.Match(line) is { Success: true } m) return m.Groups[1].Value.Trim();
         return null;
     }
+
+    public static string SplitClass(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "" : (Regex.Match(value, "`([^`]+)`") is { Success: true } m ? m.Groups[1].Value : value).Trim().Trim('`', '.', '*').Trim().ToLowerInvariant();
 
     public static IReadOnlyList<string> SplitCategories(string? value)
     {
@@ -138,18 +150,25 @@ public static partial class MistakeLog
         entries.SelectMany(e => e.Categories).GroupBy(c => c)
             .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
 
+    /// <summary>Entries per Class, most first; an entry with no Class line is left out.</summary>
+    public static List<(string Class, int Count)> TallyClasses(IEnumerable<Mistake> entries) =>
+        entries.Where(e => e.Class.Length > 0).GroupBy(e => e.Class)
+            .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
+
     public static string Briefing(string path) =>
         $"Mistake log: this project keeps one at {path}. When the person corrects or redirects you, repeats an instruction, " +
         "or points out a rule you didn't apply, or you catch your own mistake, append an entry to it in that turn, following the schema at its top " +
-        "(a level-3 heading with the date and a short title, then Caught by, Category, Trigger, What I did, What was wrong, Right behaviour, Rule violated, Notes). " +
-        "Never edit past entries. Create the file with a heading and an Entries section if it is missing. Darg lists the log under Mistakes and counts the categories.";
+        "(a level-3 heading with the date and a short title, then Caught by, Category, Class, Trigger, What I did, What was wrong, Right behaviour, Rule violated, Notes). " +
+        "Never edit past entries. Create the file with a heading and an Entries section if it is missing. Darg lists the log under Mistakes and counts the categories and classes. " +
+        $"Category is exactly one of: {string.Join(", ", Categories)}; the list is fixed, so never invent one (Darg shows any other word as unknown): pick the closest. " +
+        "Class is a lowercase-hyphenated slug naming the specific mistake (for example attribution-footer or backslash-heredoc): reuse a slug from an earlier entry when it is the same mistake.";
 
     public static string AskToLog(string path, string what) =>
         (what.Trim().Length == 0
             ? "Your last reply was a mistake. Work out what was wrong with it; if you can't tell, ask me with AskUserQuestion rather than guess. "
             : $"Your last reply was a mistake: {what.Trim()}\n\n") +
         $"Log it in the project's mistake log, {path}: append one entry following the schema at the top of that file " +
-        $"(Caught by: user; pick the closest category, or add one if none fits). Then say in a line what you logged, and carry on from the correction.";
+        $"(Caught by: user; Category one of the fixed list in the schema, the closest if none fits, and a Class slug naming the specific mistake). Then say in a line what you logged, and carry on from the correction.";
 
     [GeneratedRegex(@"^(\d{4}-\d{2}-\d{2})\s*(?:[:\-–—]\s*)?(.*)$")]
     private static partial Regex HeadingRx();
