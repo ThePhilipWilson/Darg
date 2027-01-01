@@ -6,7 +6,7 @@
         x:Class="Darg.Desktop.MainWindow"
         x:DataType="vm:MainViewModel"
         WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True" Icon="/darg.ico" Title="Darg" Width="1500" Height="920" MinWidth="360" MinHeight="400">
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
     <!-- project tabs -->
     <Border Grid.Row="0" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
       <StackPanel>
@@ -438,7 +438,7 @@
       </ContentControl.DataTemplates>
     </ContentControl>
 
-    <Border Grid.Row="2" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,4">
+    <Border Grid.Row="3" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,4">
       <!-- DAR-0006: Sync now on the right, its first-sync confirm inline beside it, its result under the status line -->
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -468,7 +468,7 @@
       </DockPanel>
     </Border>
     <!-- AUT-0005: closing waits up to 10 s for each synced .darg to be pushed, and says so -->
-    <Border Grid.RowSpan="3" Name="PushingBox" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22,14" CornerRadius="8"
+    <Border Grid.RowSpan="4" Name="PushingBox" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22,14" CornerRadius="8"
             Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
             IsVisible="{Binding Pushing, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <TextBlock Text="{Binding Pushing}" FontSize="15"/>
