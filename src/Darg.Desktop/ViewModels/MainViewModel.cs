@@ -1308,7 +1308,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
                 Agents.ReloadFlows();
                 var current = Agents.Flows.FirstOrDefault(f => f.Name == flow.Name) ?? flow;
                 var finish = current.DoneOnPass ? FlowStore.CardFinish(current) : null;
-                var run = Agents.RunFlow(current, CardPrompt(card, file, [], finishWith: finish), $"{card.Id} {card.Title}", cwd: CardFolder(card), cardId: card.Id, job: CardJob(card));
+                var run = Agents.RunFlow(current, CardPrompt(card, file, [], finishWith: finish), $"{card.Id} {card.Title}", cwd: CardFolder(card), cardId: card.Id, job: CardJob(card), branch: CardBranch.Of(card));
                 run.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FlowRun.Status)) Board.ReloadAll(); };
                 run.Finished += (last, _, ok) =>
                 {

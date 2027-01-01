@@ -891,7 +891,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
         ShowAgents?.Invoke();
     }
 
-    public FlowRun RunFlow(Flow flow, string task, string name, string? cwd = null, string? cardId = null, AgentJob? job = null)
+    public FlowRun RunFlow(Flow flow, string task, string name, string? cwd = null, string? cardId = null, AgentJob? job = null, string? branch = null)
     {
         var run = new FlowRun(flow, task, (r, stage, prompt) =>
         {
@@ -900,7 +900,8 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             {
                 Kind = JobKinds.Flow, Role = s.Role, Text = $"Role: {s.Role}\n{s.Brief.Trim()}\n\nThe task:\n{(job?.Text ?? task).Trim()}",
             };
-            var a = Start(prompt, cwd, cardId, $"{name} · {s.Role}", stageJob, purpose: AgentPurposes.Flow);
+            var weakening = s.Checks && cardId is not null && cwd is not null ? TestWeakening.Section(TestWeakening.Read(GitRunner.Default, cwd, cardId, branch ?? cardId.ToLowerInvariant())) : "";
+            var a = Start(TestWeakening.ForStage(prompt, s.Checks, weakening), cwd, cardId, $"{name} · {s.Role}", stageJob, purpose: AgentPurposes.Flow);
             a.Flow = r;
             return a;
         });
