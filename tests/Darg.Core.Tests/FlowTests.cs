@@ -102,6 +102,21 @@ public class FlowTests
         Assert.DoesNotContain("VERDICT", FlowStore.StagePrompt(f, 0, "t", []));
     }
 
+    const string RemovedFact = "diff --git a/tests/FooTests.cs b/tests/FooTests.cs\n--- a/tests/FooTests.cs\n+++ b/tests/FooTests.cs\n@@ -10,4 +10,0 @@\n-    [Fact]\n-    public void Old() => Assert.True(true);\n";
+
+    [Fact]
+    public void A_checker_stage_prompt_lists_the_test_weakening_findings_and_a_plain_stage_does_not()
+    {
+        var f = FlowStore.Parse(FlowStore.Starter)!;
+        var weakening = TestWeakening.Section(TestWeakening.Find(RemovedFact));
+        Assert.Contains("Tests removed", weakening);
+        var qa = FlowStore.StagePrompt(f, 2, "t", [], weakening);
+        Assert.Contains("Tests removed (tests/FooTests.cs)", qa);
+        Assert.True(qa.IndexOf("Tests removed", StringComparison.Ordinal) < qa.IndexOf("## The task", StringComparison.Ordinal));
+        Assert.DoesNotContain("Tests removed", FlowStore.StagePrompt(f, 0, "t", [], weakening));
+        Assert.DoesNotContain("weakened", FlowStore.StagePrompt(f, 2, "t", [], TestWeakening.Section(TestWeakening.Find(""))));
+    }
+
     [Fact]
     public void Starters_are_written_once_and_listed()
     {

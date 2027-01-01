@@ -167,7 +167,7 @@ public static partial class FlowStore
     public static bool AsksToStop(string report) => StopLine().IsMatch(report);
     [GeneratedRegex(@"^\W*FLOW:\s*STOP\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex StopLine();
 
-    public static string StagePrompt(Flow flow, int stage, string task, IReadOnlyList<(string Role, string Report)> handoffs)
+    public static string StagePrompt(Flow flow, int stage, string task, IReadOnlyList<(string Role, string Report)> handoffs, string? weakening = null)
     {
         var s = flow.Stages[stage];
         var sb = new StringBuilder();
@@ -187,6 +187,7 @@ public static partial class FlowStore
                           "gets your report to fix what you found, so make it specific: what is wrong, where, and how you saw it. " +
                           "If you could not drive what you needed to check (a UI you can't reach, a device, missing data), say `VERDICT: INCONCLUSIVE` " +
                           "with why and what you could not check, instead of guessing PASS or spending a FAIL round on it: the card then goes to the person, with no send-back. " + EvidenceRule);
+            if (!string.IsNullOrWhiteSpace(weakening)) sb.AppendLine(weakening.Trim());
         }
         sb.AppendLine();
         sb.AppendLine("## The task");

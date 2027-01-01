@@ -107,17 +107,6 @@ public class TestWeakeningTests
         foreach (var c in "\"<>&|\n") Assert.DoesNotContain(c, section);
     }
 
-    [Fact]
-    public void A_checker_stage_prompt_carries_the_findings_and_another_stage_or_no_findings_leaves_it_alone()
-    {
-        var section = TestWeakening.Section(TestWeakening.Find(Diff("tests/A/FooTests.cs", "[Fact]")));
-        var checker = TestWeakening.ForStage("You are the QA.", true, section);
-        Assert.StartsWith("You are the QA.", checker);
-        Assert.Contains("Tests removed (tests/A/FooTests.cs)", checker);
-        Assert.Equal("You are the Engineer.", TestWeakening.ForStage("You are the Engineer.", false, section));
-        Assert.Equal("You are the QA.", TestWeakening.ForStage("You are the QA.", true, TestWeakening.Section([])));
-    }
-
     sealed class ScriptedGit(Func<string[], GitOutput> answer) : IGit
     {
         public List<string[]> Asked { get; } = [];

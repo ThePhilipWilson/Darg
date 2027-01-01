@@ -14,6 +14,8 @@ public sealed partial class FlowRun : ObservableObject
     AgentViewModel? _waiting;
     int _stage;
     int _round;
+    readonly Func<string>? _checkerNotes;
+    readonly Action<Action>? _post;
 
     public string Name => _flow.Name;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Running))] public partial string Status { get; set; } = "";
@@ -23,9 +25,9 @@ public sealed partial class FlowRun : ObservableObject
     public event Action<AgentViewModel?, string, bool>? Finished;
     public string? Inconclusive { get; private set; }
 
-    public FlowRun(Flow flow, string task, Func<FlowRun, int, string, AgentViewModel> start)
+    public FlowRun(Flow flow, string task, Func<FlowRun, int, string, AgentViewModel> start, Func<string>? checkerNotes = null, Action<Action>? post = null)
     {
-        _flow = flow; _task = task; _start = start;
+        _flow = flow; _task = task; _start = start; _checkerNotes = checkerNotes; _post = post;
         _agents = new AgentViewModel?[flow.Stages.Count];
         _reports = new string?[flow.Stages.Count];
     }
@@ -51,7 +53,20 @@ public sealed partial class FlowRun : ObservableObject
         }
         var handoffs = Enumerable.Range(0, stage).Where(i => _reports[i] is not null)
             .Select(i => (_flow.Stages[i].Role, _reports[i]!)).ToList();
-        var a = _start(this, stage, FlowStore.StagePrompt(_flow, stage, _task, handoffs));
+        if (s.Checks && _checkerNotes is not null && _post is not null)
+        {
+            Status = $"{_flow.Name}: {Where} (reading the card's diff)";
+            var read = _checkerNotes;
+            Task.Run(() => { try { return read(); } catch { return ""; } })
+                .ContinueWith(t => _post(() => { if (!Ended && _stage == stage && _agents[stage] is null) StartStage(stage, handoffs, t.Result); }), TaskScheduler.Default);
+            return;
+        }
+        StartStage(stage, handoffs, null);
+    }
+
+    void StartStage(int stage, IReadOnlyList<(string Role, string Report)> handoffs, string? weakening)
+    {
+        var a = _start(this, stage, FlowStore.StagePrompt(_flow, stage, _task, handoffs, weakening));
         _agents[stage] = a;
         a.TurnEnded += error => OnTurn(a, error);
         Wait(a);
