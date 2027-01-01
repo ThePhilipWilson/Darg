@@ -1,4 +1,4 @@
-# C# language server for agents: trial (WOR-0609, 2027-01-01)
+# C# language server for agents: trial (WOR-0609, run on 2027-01-01)
 
 Question: does a working C# language server save agents tokens on real Darg work, and what does it cost?
 

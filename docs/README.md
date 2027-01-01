@@ -17,6 +17,7 @@ Darg is one app for everything in a project: boards, notes, docs, code, agents, 
 | [agent-cost.md](agent-cost.md) | What one agent costs at 1, 5 and 12 at once (processes, memory, CPU; hooks are most of the CPU), the options ranked, and the plan (WOR-0292). |
 | [agent-build-cost.md](agent-build-cost.md) | What an agent's own builds and test suites cost (peaks, CPU, processes), whether the test slots and commit wait hold at 12 agents, the options ranked (WOR-0299). |
 | [seams-inventory.md](seams-inventory.md) | Every call each section makes outside its own scope (processes, files, clock, network, environment, git, gh, claude, watchers, UI thread), which have a seam, every test class with what it owns and uses, the behaviours tested twice, and the order to build seams in (SEA-0002). |
+| [lsp-trial.md](lsp-trial.md) | Whether a C# language server helps agents: csharp-ls works headless but agents never call it, and it costs memory (WOR-0609). |
 | [test-areas.md](test-areas.md) | Which tests a task runs: the areas in `tools/test-areas.json` and `test.ps1 -Area` / `-Changed` (WOR-0505). |
 | [seam-3-agent-process.md](seam-3-agent-process.md) | The claude process behind `IAgentProcess` and `IAgentLauncher` (WOR-0492): what moved into `Adapters/`, the tests that run on the in-memory agent, and for each file the card named which seam owns the banned calls still in it. |
 | [test-suite-cost.md](test-suite-cost.md) | What the test suite costs and why agents queued behind it: the profile of both test projects, what was cut and the shard split (WOR-0356). |
