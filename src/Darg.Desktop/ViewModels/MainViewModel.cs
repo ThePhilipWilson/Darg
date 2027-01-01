@@ -629,7 +629,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (field == value) return;
             field = value;
-            if (!value) { _inactiveSince = LocalNow; return; }
+            if (!value) { _inactiveSince = _lastLeft = LocalNow; return; }
             ShowRecap();
             _inactiveSince = null;
             SyncOnFocus();

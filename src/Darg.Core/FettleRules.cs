@@ -16,6 +16,9 @@ public static class FettleRules
         "If you could not do it, say so and why. Never end a turn that did something, or tried to, without a reply. " +
         "Name any agent by its id as a link that opens it ([0dc007b269](agent:0dc007b269)).";
 
+    public const string WhatHappened =
+        "When he asks what happened, what he missed or what needs him, call the Darg API's catch-up (optionally with project): it answers what landed, what is stuck, what waits on him and one next move, and its text field is the reply in brief.";
+
     public const string DargIsDargs =
         "The .darg folder in a project's repo is Darg's: a git worktree on its own darg branch, which Darg commits and syncs. " +
         "Edit the cards, reports and notes in it as you are asked, but never git add, commit, stash or clean it, and never remove it " +

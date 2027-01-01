@@ -11,6 +11,13 @@ public static class NeedsYouCalls
     public static async Task<IReadOnlyList<NeedsYouItem>> NeedsYou(this DargClient client, CancellationToken ct = default) =>
         NeedsYouItem.List(await client.Call("needs-you", null, ct));
 
+    public static async Task<string> CatchUp(this DargClient client, string? since, CancellationToken ct = default)
+    {
+        var o = new JsonObject();
+        if (since is not null) o["since"] = since;
+        return (await client.Call("catch-up", o, ct) as JsonObject)?["text"]?.GetValue<string>() ?? "";
+    }
+
     public static Task<JsonNode?> AnswerQuestion(this DargClient client, string agent, int at, IReadOnlyDictionary<string, string> answers, CancellationToken ct = default)
     {
         var o = new JsonObject();
@@ -37,6 +44,12 @@ public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyLis
     [ObservableProperty] bool _empty;
 
     readonly HashSet<string> _answered = [];
+
+    string? _since;
+    bool _sinceRead;
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasCatchUp))] string _catchUp = "";
+    public bool HasCatchUp => CatchUp.Length > 0;
 
     internal DargClient? Client => shell.Client;
 
@@ -72,9 +85,17 @@ public sealed partial class NeedsYouViewModel(ShellViewModel shell, IReadOnlyLis
         {
             Fill(await client.NeedsYou());
             Bad = false; Status = "";
+            await LoadCatchUp(client);
         }
         catch (DargClientException e) { Bad = true; Status = e.Message; }
         finally { Busy = false; }
+    }
+
+    async Task LoadCatchUp(DargClient client)
+    {
+        if (!_sinceRead) { _since = shell.Data.LoadSeen(); _sinceRead = true; shell.Data.SaveSeen(DateTime.Now); }
+        try { CatchUp = await client.CatchUp(_since); }
+        catch (DargClientException) { CatchUp = ""; }
     }
 
     public Task Poll() => Refresh();

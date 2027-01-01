@@ -142,6 +142,7 @@ public partial class MainViewModel
         Add("fettle-chats", "for the phone app, not Fettle: a project's Fettle chats, newest first: {project}. Each: id, name, updated.", FettleChats);
         RegisterPhoneApi(api);
         RegisterNeedsYouApi(api);
+        RegisterCatchUpApi(api);
         RegisterQueueApi(api);
         RegisterLeavingApi(api);
         RegisterSyncApi(api);

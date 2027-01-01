@@ -34,7 +34,7 @@ public static class RemoteAccess
         "fettle-say", "fettle", "fettle-answer", "fettle-chats",
         "say", "decide", "send-back", "new-card", "work-on", "close-agents",
         "plan",
-        "needs-you", "answer",
+        "needs-you", "answer", "catch-up",
         "sync-now",
         "sync", "sync-keep",
     };

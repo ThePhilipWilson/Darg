@@ -37,6 +37,20 @@ public sealed class PhoneData(string folder, IFileStore files)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) {  }
     }
 
+    string SeenFile => Path.Combine(Folder, "catch-up-seen.txt");
+
+    public string? LoadSeen()
+    {
+        try { return _files.Exists(SeenFile) ? _files.ReadAllText(SeenFile).Trim() is { Length: > 0 } s ? s : null : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void SaveSeen(DateTime at)
+    {
+        try { _files.WriteAllText(SeenFile, at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     public static string When(DateTimeOffset at, DateTimeOffset now)
     {
         var l = at.ToLocalTime(); var n = now.ToLocalTime();

@@ -60,6 +60,12 @@
       <TextBlock Text="Agents' questions and cards waiting on a decision show here, from every project." Classes="dim"
                  TextWrapping="Wrap" TextAlignment="Center"/>
     </StackPanel>
+    <Border DockPanel.Dock="Top" Classes="need" IsVisible="{Binding HasCatchUp}">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Since you were last here" Classes="kicker"/>
+        <SelectableTextBlock Text="{Binding CatchUp}" TextWrapping="Wrap" AutomationProperties.Name="Catch-up"/>
+      </StackPanel>
+    </Border>
     <ScrollViewer>
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>

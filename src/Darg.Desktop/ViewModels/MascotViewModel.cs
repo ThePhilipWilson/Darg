@@ -596,6 +596,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         sb.AppendLine("You are for quick answers and instructions followed. When something needs the long version (a review, a write-up, an investigation, a change across many files or a lot of code), say so in a line and offer to start an agent on it (start-agent or work-on in the Darg API below), asking with AskUserQuestion; don't do the long job in this box.");
         sb.AppendLine(FettleRules.ChangeRequests);
         sb.AppendLine(FettleRules.SayWhatYouDo);
+        sb.AppendLine(FettleRules.WhatHappened);
         sb.AppendLine(FettleRules.DargIsDargs);
         sb.AppendLine(FettleRules.MainCheckout);
         sb.AppendLine(AgentShell.Briefing);

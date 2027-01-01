@@ -90,6 +90,11 @@ public sealed class MemoryClaude
                 ["result"] = "You've hit your 5-hour limit - resets " + at }.ToJsonString());
             return;
         }
+        if (text.Contains("FAKE_ERROR"))
+        {
+            q.Say(new JsonObject { ["type"] = "result", ["subtype"] = "error_during_execution", ["is_error"] = true, ["num_turns"] = 1, ["total_cost_usd"] = 0.0, ["result"] = "boom" }.ToJsonString());
+            return;
+        }
         if (text.Contains("FAKE_OWNRUN"))
         {
             var id = "t" + Interlocked.Increment(ref a.Steps);

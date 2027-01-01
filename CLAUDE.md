@@ -127,6 +127,7 @@ One line per feature; the detail (classes, files, tests, why) is in the file nam
 - Phone notifications (`Push`, AND-0006): ntfy, decision buttons
 - Fettle from the phone (`PhoneFettle`, AND-0007)
 - The phone's Needs you screen (AND-0010)
+- Catch-up since the person last looked (`SinceLooked`, RIG-0014): the API's `catch-up`, shown above the phone's Needs you
 - The phone app (AND-0003, `src/Darg.Mobile`, `src/Darg.Android`, not in the sln): `tools/android-setup.ps1`, `tools/android.ps1`, the Board section
 - The phone with the PC off, themes, icon and release (AND-0009): `AnswerCache`, `tools/android-release.ps1`
 - The phone's Agents section (AND-0005, `AgentFeed`)
