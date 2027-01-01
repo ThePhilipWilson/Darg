@@ -134,7 +134,7 @@ public class QueueSweepTests
 
         var attention = AttentionColumn.Find(app.Board.Columns)!;
         await app.Until(() => app.Read(stuck.Id).Status == attention, "the inconclusive card to land in For Human Attention", 120);
-        var text = File.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(stuck.Id).File));
+        var text = DiskFileStore.Instance.ReadAllText(Path.Combine(app.BoardFolder, "items", app.Read(stuck.Id).File));
         var decision = CardDecision.Read(text);
         Assert.True(decision is { Valid: true }, "the card holds a valid decision");
         Assert.Contains(decision!.Options, o => o.Action == DecisionAction.Done);
