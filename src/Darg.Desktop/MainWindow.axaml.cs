@@ -42,9 +42,14 @@ public sealed partial class MainWindow : Window, IDisposable
     readonly DesktopSeams _seams;
     internal DesktopSeams Services => _seams;
 
+    readonly Darg.Core.Platform.PanelLayout _panels;
+    internal Darg.Core.Platform.PanelLayout Layouts => _panels;
+
     public MainWindow(DesktopSeams seams)
     {
         _seams = seams;
+        _panels = new Darg.Core.Platform.PanelLayout(seams.Files, seams.InstanceFolder);
+        Views.Panels.SetLayout(this, _panels);
         InitializeComponent();
         _toasts = seams.Toasts;
         Views.Dictation.SetAudio(this, seams.Audio);
@@ -182,29 +187,76 @@ public sealed partial class MainWindow : Window, IDisposable
         MaxButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
         _follow = new Views.StickToBottom(MascotScroll, MascotToBottom);
         Views.MiddleScroll.On(MascotScroll);
-        var putBubble = MoveByHeader(MascotBubble, MascotHeader, onShift: KeepWebClearOfFettle);
-        var putStack = MoveByHeader(MascotStack, MascotCritter, dragFrom: 6, onShift: KeepWebClearOfFettle);
-        _putFettleBack = () => { putBubble(); putStack(); };
+        var putBubble = MoveByHeader(MascotBubble, MascotHeader, "fettle-bubble", onShift: KeepWebClearOfFettle);
+        var putStack = MoveByHeader(MascotStack, MascotCritter, "fettle-stack", dragFrom: 6, onShift: KeepWebClearOfFettle);
+        _putFettleBack = () => { putBubble.Home(); putStack.Home(); };
+        _leaveFettleBack = () => { putBubble.Back(); putStack.Back(); };
+        WidenFettleByEdge();
         PlaceFettle(Views.Portrait.GetIsPortrait(this));
         MascotStack.LayoutUpdated += (_, _) => KeepWebClearOfFettle();
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModels.MainViewModel.Selected)) KeepWebClearOfFettle(); };
         Views.Beat.On(MascotCritter);
     }
 
-    Action? _putFettleBack;
+    Action? _putFettleBack, _leaveFettleBack;
     bool _fettleInline;
+    Avalonia.Controls.Border? _fettleEdge;
+    internal const double FettleWidth = 400, FettleMinWidth = 280;
+
+    public double FettleBoxWidth => _panels.Get("fettle-bubble").Size is { } w ? Math.Max(FettleMinWidth, w) : FettleWidth;
+    void WidenFettleByEdge()
+    {
+        var inner = MascotBubble.Child;
+        var host = new Grid();
+        MascotBubble.Child = null;
+        host.Children.Add(inner!);
+        var edge = _fettleEdge = new Avalonia.Controls.Border
+        {
+            Name = "FettleEdge", Width = Views.Panels.EdgeWidth, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            Margin = new Avalonia.Thickness(-Views.Panels.EdgeWidth / 2, 14, 0, 14), Background = Avalonia.Media.Brushes.Transparent, Opacity = 0, ZIndex = 50,
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.SizeWestEast),
+        };
+        edge[!Avalonia.Controls.Border.BackgroundProperty] = edge.GetResourceObservable("Accent").ToBinding();
+        Avalonia.Controls.ToolTip.SetTip(edge, "Drag to make Fettle wider or narrower; double-click for the usual width");
+        Avalonia.Automation.AutomationProperties.SetName(edge, "Resize Fettle");
+        host.Children.Add(edge);
+        MascotBubble.Child = host;
+        MascotBubble.Width = FettleBoxWidth;
+        double from = 0, start = 0; bool sizing = false;
+        void Save(double? w) { _panels.Set("fettle-bubble", _panels.Get("fettle-bubble") with { Size = w }); Views.Panels.SaveLater(_panels); }
+        edge.PointerEntered += (_, _) => edge.Opacity = 0.55;
+        edge.PointerExited += (_, _) => { if (!sizing) edge.Opacity = 0; };
+        edge.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(edge).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount == 2) { MascotBubble.Width = FettleWidth; Save(null); e.Handled = true; return; }
+            sizing = true; from = e.GetPosition(this).X; start = MascotBubble.Bounds.Width;
+            e.Pointer.Capture(edge); e.Handled = true;
+        };
+        edge.PointerMoved += (_, e) =>
+        {
+            if (!sizing) return;
+            var room = Math.Max(FettleMinWidth, Bounds.Width - 24);
+            MascotBubble.Width = Math.Clamp(start - (e.GetPosition(this).X - from), FettleMinWidth, room);
+            e.Handled = true;
+        };
+        edge.PointerReleased += (_, e) => { if (!sizing) return; sizing = false; e.Pointer.Capture(null); edge.Opacity = 0; Save(MascotBubble.Width); e.Handled = true; };
+        edge.PointerCaptureLost += (_, _) => sizing = false;
+    }
 
     void PlaceFettle(bool inline)
     {
         if (inline == _fettleInline || _putFettleBack is null) return;
         _fettleInline = inline;
         _putFettleBack();
+        if (!inline) _leaveFettleBack?.Invoke();
+        if (_fettleEdge is not null) _fettleEdge.IsVisible = !inline;
         MascotStack.Classes.Set("inline", inline);
         Grid.SetRow(MascotStack, inline ? 2 : 1);
         MascotStack.HorizontalAlignment = inline ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Right;
         MascotStack.Margin = inline ? new Avalonia.Thickness(8, 0, 8, 6) : new Avalonia.Thickness(0, 0, 22, 78);
         MascotStack.Spacing = inline ? 4 : 10;
-        MascotBubble.Width = inline ? double.NaN : 400;
+        MascotBubble.Width = inline ? double.NaN : FettleBoxWidth;
         MascotBubble.HorizontalAlignment = inline ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Right;
         MascotBubble.BoxShadow = inline ? default : Avalonia.Media.BoxShadows.Parse("0 14 40 0 #90000000");
         MascotHeader.Cursor = inline ? Avalonia.Input.Cursor.Default : new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.SizeAll);
@@ -230,12 +282,14 @@ public sealed partial class MainWindow : Window, IDisposable
         }
         if (art.WebInset != inset) art.WebInset = inset;
     }
-
-    Action MoveByHeader(Control box, Control handle, double dragFrom = 0, Action? onShift = null)
+    (Action Home, Action Back) MoveByHeader(Control box, Control handle, string key, double dragFrom = 0, Action? onShift = null)
     {
         var shift = new Avalonia.Media.TranslateTransform();
         if (onShift is not null) shift.Changed += (_, _) => onShift();
         box.RenderTransform = shift;
+        void Back() { var s = _panels.Get(key); shift.X = s.X ?? 0; shift.Y = s.Y ?? 0; }
+        void Remember() { _panels.Set(key, _panels.Get(key) with { X = shift.X, Y = shift.Y }); Views.Panels.SaveLater(_panels); }
+        Back();
         Avalonia.Point? grabbed = null;
         var root = (Control)Content!;
 
@@ -253,7 +307,7 @@ public sealed partial class MainWindow : Window, IDisposable
             (c is Button or ComboBox or ListBoxItem || c.FindAncestorOfType<Button>() is not null || c.FindAncestorOfType<ComboBox>() is not null
                 || c.FindAncestorOfType<ListBoxItem>() is not null || TopLevel.GetTopLevel(c) != this);
 
-        bool dragging = dragFrom <= 0, moved = false;
+        bool dragging = dragFrom <= 0, moved = false, shifted = false;
         Avalonia.Point? pressedAt = null;
         handle.AddHandler(PointerPressedEvent, (_, e) =>
         {
@@ -266,7 +320,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 dragging = false;
                 return;
             }
-            if (e.ClickCount == 2) { shift.X = shift.Y = 0; grabbed = null; e.Handled = true; return; }
+            if (e.ClickCount == 2) { shift.X = shift.Y = 0; grabbed = null; e.Handled = true; Remember(); return; }
             grabbed = e.GetPosition(root) - new Avalonia.Point(shift.X, shift.Y);
             e.Pointer.Capture(handle);
             e.Handled = true;
@@ -284,6 +338,7 @@ public sealed partial class MainWindow : Window, IDisposable
             var at = e.GetPosition(root) - g;
             shift.X = at.X; shift.Y = at.Y;
             Clamp();
+            shifted = true;
             e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         void Drop() => grabbed = null;
@@ -293,12 +348,13 @@ public sealed partial class MainWindow : Window, IDisposable
             Drop();
             if (moved) { e.Pointer.Capture(null); e.Handled = true; }
             else if (dragFrom <= 0) e.Pointer.Capture(null);
+            if (shifted) { shifted = false; Remember(); }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         handle.PointerCaptureLost += (_, _) => Drop();
         void ClampLater() => _vm.Ui.Post(Clamp, UiPriority.Background);
         box.SizeChanged += (_, _) => ClampLater();
         root.SizeChanged += (_, _) => ClampLater();
-        return () => { shift.X = shift.Y = 0; grabbed = null; };
+        return (() => { shift.X = shift.Y = 0; grabbed = null; }, Back);
     }
 }
 

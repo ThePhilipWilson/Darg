@@ -41,7 +41,7 @@
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="480,*" views:Portrait.Reflow="True">
+    <Grid ColumnDefinitions="480,*" views:Panels.Key="github" views:Portrait.Reflow="True">
       <!-- left: a tab per kind and its list -->
       <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
         <DockPanel>

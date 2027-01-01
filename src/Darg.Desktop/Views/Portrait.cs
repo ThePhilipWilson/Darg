@@ -81,6 +81,8 @@ public static class Portrait
         foreach (var (c, _, _, _, _) in s.Places) if (c is Border b) b.MaxHeight = cap;
     }
 
+    public static bool IsStacked(Grid g) => Kept.TryGetValue(g, out var s) && s.Stacked;
+
     public static bool GetIsPortrait(Control c) => c.GetValue(IsPortraitProperty);
     public static void SetIsPortrait(Control c, bool v) => c.SetValue(IsPortraitProperty, v);
     public static bool GetReflow(Grid g) => g.GetValue(ReflowProperty);
@@ -160,8 +162,8 @@ public static class Portrait
     {
         bool want = GetReflow(g) && GetIsPortrait(g);
         var s = Kept.GetOrCreateValue(g);
-        if (want && !s.Stacked) Stack(g, s);
-        else if (!want && s.Stacked) Unstack(g, s);
+        if (want && !s.Stacked) { Panels.Park(g); Stack(g, s); }
+        else if (!want && s.Stacked) { Unstack(g, s); Panels.Restore(g); }
     }
 
     static void Stack(Grid g, Saved s)

@@ -4,7 +4,7 @@
              xmlns:views="using:Darg.Desktop.Views"
              x:Class="Darg.Desktop.Views.AgentsView"
              x:DataType="vm:AgentsViewModel">
-  <Grid ColumnDefinitions="280,*" views:Portrait.Reflow="True">
+  <Grid ColumnDefinitions="280,*" views:Panels.Key="agents" views:Portrait.Reflow="True">
     <!-- agent list -->
     <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
