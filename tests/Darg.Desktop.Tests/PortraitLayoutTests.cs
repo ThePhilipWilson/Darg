@@ -379,6 +379,11 @@ public sealed class PortraitLayoutTests
         foreach (var section in new[] { "Home", "Board", "Notes", "Docs", "Design", "Agents", "Flows", "Reports", "Artifacts", "Mistakes", "Context", "Code", "GitHub", "Terminal" })
         {
             app.Project.OpenCommand.Execute(section);
+            if (section == "Context")
+            {
+                app.Project.Context.Selected = app.Project.Context.Items.First(i => i.Group == Darg.Core.Agents.ContextFiles.DargGroup);
+                await DargApp.Settle(200);
+            }
             await DargApp.Settle(200);
             problems.AddRange(SideScrollers(window, section, used));
             if (section == "Board")
