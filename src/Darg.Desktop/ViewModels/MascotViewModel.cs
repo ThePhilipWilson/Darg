@@ -194,8 +194,10 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
 
     public event Action? AskingChanged;
 
-    public bool AnyAsking(string projectId) =>
-        Live().Any(a => a is { NeedsYou: true, Gone: false } && string.Equals(a.Project, projectId, StringComparison.OrdinalIgnoreCase));
+    public int AskingCount(string projectId) =>
+        Live().Count(a => a is { NeedsYou: true, Gone: false } && string.Equals(a.Project, projectId, StringComparison.OrdinalIgnoreCase));
+
+    public bool AnyAsking(string projectId) => AskingCount(projectId) > 0;
 
     static bool SameFolder(string a, string b) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);

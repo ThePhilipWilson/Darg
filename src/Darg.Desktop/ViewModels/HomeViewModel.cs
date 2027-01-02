@@ -53,6 +53,7 @@ public partial class HomeViewModel : ObservableObject
         var repos = project.Config.ExistingRepos(_project.Services.Files);
         Where = repos.Count > 0 ? string.Join(" · ", repos) : project.Config.WorkingFolder(project.Services.Home, project.Services.Files);
         if (project.Board is not null) project.Board.Reloaded += () => { if (Shown) Glance(); };
+        if (project.Agents is { } own) own.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentsViewModel.NeedingYou) && Shown) Glance(); };
         _tick = project.Services.Timers.Create(TimeSpan.FromSeconds(3), () => { if (Shown) Glance(); });
         _tick.Start();
     }
@@ -110,7 +111,7 @@ public partial class HomeViewModel : ObservableObject
         {
             var live = agents.Agents.Where(a => a.NeedsYou || a.Working).OrderBy(a => a.NeedsYou ? 0 : 1).ToList();
             Sync(Agents, live);
-            var needs = live.Count(a => a.NeedsYou);
+            var needs = live.Count(a => a.NeedsYou) + (agents.Mascot?.AskingCount(_project.Config.Id) ?? 0);
             var running = agents.Agents.Count(a => a.Working);
             AgentsTitle = "Agents" + (running > 0 ? $" · {running} running" : "") + (needs > 0 ? $" · {needs} need{(needs == 1 ? "s" : "")} you" : "");
             var rest = agents.Agents.Count - live.Count;
