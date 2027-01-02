@@ -307,9 +307,10 @@ public static class AgentStore
         lock (Gate)
         {
             foreach (var (path, w) in Waiting) if (In(folder, path)) pending[Path.GetFullPath(path)] = w.Record;
-            if (_inHand is { } p && _inHandRecord is { } h && In(folder, p) && !Deleted.Contains(p)) pending.TryAdd(Path.GetFullPath(p), h);
+            if (_inHand is { } p && _inHandRecord is { } h && In(folder, p) && !Deleted.Contains(p) && !Redeleting.Contains(p)) pending.TryAdd(Path.GetFullPath(p), h);
             foreach (var d in Deleted) if (In(folder, d)) deleted.Add(Path.GetFullPath(d));
             foreach (var d in Going.Keys) if (In(folder, d)) deleted.Add(d); // its folder delete hasn't landed yet (WOR-0373)
+            foreach (var d in Redeleting) if (In(folder, d)) deleted.Add(Path.GetFullPath(d)); // written after its delete, deleted again (WOR-0422)
         }
         var list = pending.Values.Select(Copy).ToList();
         if (!Directory.Exists(folder)) return list.OrderByDescending(r => r.Updated).ToList();
@@ -459,6 +460,11 @@ public static class AgentStore
     static readonly Dictionary<string, (AgentRecord Record, PathTokens? Tokens, string Folder)> Waiting = [];
     /// <summary>Deleted while being written: the writer deletes the file again once its write lands.</summary>
     static readonly HashSet<string> Deleted = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Deleted while being written and written all the same: from the writer taking it off <see cref="Deleted"/> until its
+    /// second folder delete has landed (WOR-0422). <see cref="List"/> leaves these out as it does <see cref="Going"/>: in that
+    /// gap (a delete on a loaded drive takes seconds) the file was there, nothing said it was going, and a store follower listed
+    /// the forgotten agent again, so a card had a second agent on it.</summary>
+    static readonly HashSet<string> Redeleting = new(StringComparer.OrdinalIgnoreCase);
     static Task _writer = Task.CompletedTask;
     static bool _writing;
     static string? _inHand;
@@ -552,10 +558,12 @@ public static class AgentStore
                 lock (Gate)
                 {
                     deleted = Deleted.Remove(path);
-                    if (!deleted) { _inHand = null; _inHandRecord = null; }
+                    if (deleted) Redeleting.Add(path);
+                    else { _inHand = null; _inHandRecord = null; }
                 }
                 if (!deleted) break;
-                DeleteFolder(path);
+                try { DeleteFolder(path); }
+                finally { lock (Gate) Redeleting.Remove(path); }
             }
         }
     }

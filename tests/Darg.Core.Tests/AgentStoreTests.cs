@@ -257,6 +257,33 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal("kept", Assert.Single(AgentStore.List(_dir)).Name);
     }
 
+    [Fact] // WOR-0422: a forgotten agent's save that landed after its delete is deleted again; until that lands List leaves it out
+    public void A_save_written_after_its_delete_is_not_listed_while_the_writers_second_delete_runs()
+    {
+        var path = AgentStore.PathOf(_dir, "zombie");
+        using var writing = new ManualResetEventSlim();
+        using var letWrite = new ManualResetEventSlim();
+        using var redeleting = new ManualResetEventSlim();
+        using var letDelete = new ManualResetEventSlim();
+        var writer = -1;
+        AgentStore.BeforeAttempt = p => { if (p == path) { writer = Environment.CurrentManagedThreadId; writing.Set(); letWrite.Wait(TimeSpan.FromSeconds(30)); } };
+        AgentStore.BeforeDelete = p => { if (p == path && Environment.CurrentManagedThreadId == writer) { redeleting.Set(); letDelete.Wait(TimeSpan.FromSeconds(30)); } };
+        try
+        {
+            AgentStore.SaveLater(_dir, new AgentRecord { Id = "zombie" });
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(30)), "the writer began");
+            AgentStore.Delete(_dir, "zombie"); // asked for while the save is being written
+            letWrite.Set();
+            Assert.True(redeleting.Wait(TimeSpan.FromSeconds(30)), "the writer deleted it again");
+            // its own delete may have landed first and the write brought the file back: List must not show it either way
+            Assert.DoesNotContain(AgentStore.List(_dir), r => r.Id == "zombie");
+            letDelete.Set();
+            AgentStore.Flush(TimeSpan.FromSeconds(30));
+            Assert.False(File.Exists(path));
+        }
+        finally { letWrite.Set(); letDelete.Set(); AgentStore.BeforeAttempt = null; AgentStore.BeforeDelete = null; }
+    }
+
     [Fact] // WOR-0328: Delete goes on without a slow folder delete, and Flush (the app closing, a test) came back before it landed
     public void Flush_waits_for_a_delete_that_outlasted_its_wait()
     {
