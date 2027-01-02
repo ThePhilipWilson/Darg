@@ -184,12 +184,18 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
             if (changes.TakenOver.Contains(r)) fresh.NoteTakenOver();
             ChatReloaded?.Invoke(fresh);
         }
+        AskingChanged?.Invoke();
         var shown = new[] { StoreOf(ProjectId), AgentStore.ChatsFolder(null, Services.InstanceFolder, Services.Home) }.Distinct(StringComparer.OrdinalIgnoreCase)
             .SelectMany(f => read.ByFolder.TryGetValue(f, out var l) ? l : []);
         ShowChats(shown.GroupBy(r => r.Id).Select(g => g.First()).OrderByDescending(r => r.Updated).Where(r => Mine(r.Project)));
     }
 
     public event Action<AgentViewModel>? ChatReloaded;
+
+    public event Action? AskingChanged;
+
+    public bool AnyAsking(string projectId) =>
+        Live().Any(a => a is { NeedsYou: true, Gone: false } && string.Equals(a.Project, projectId, StringComparison.OrdinalIgnoreCase));
 
     static bool SameFolder(string a, string b) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
@@ -294,6 +300,7 @@ public partial class MascotViewModel(IReadOnlyList<ProjectConfig> projects, IShe
         a.Launcher ??= Launcher;
         a.Notify += (what, detail) => Notify?.Invoke(a, what, detail);
         a.AsksSettled += () => AsksSettled?.Invoke(a);
+        a.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AgentViewModel.State)) AskingChanged?.Invoke(); };
         a.Wrap = text => { a.Project ??= ProjectId; return WithContext(text); };
         a.McpArgs ??= () => McpFor(a.Project)();
         a.StoreOf = chat => StoreOf(chat.Project);

@@ -200,6 +200,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _closed = true;
+        if (Mascot is { } mascot) mascot.AskingChanged -= RefreshNeedingYou;
         if (OpenViews().FirstOrDefault() is { } other) Services.Ui.Post(() => other.Fill());
         _watch?.Dispose();
         _followTimer?.Stop();
@@ -384,9 +385,12 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
 
     partial void OnMascotChanged(MascotViewModel? oldValue, MascotViewModel? newValue)
     {
-        if (oldValue is not null) { oldValue.ChatForgotten -= LetGo; oldValue.ChatReloaded -= ShowReloaded; }
-        if (newValue is not null) { newValue.ChatForgotten += LetGo; newValue.ChatReloaded += ShowReloaded; }
+        if (oldValue is not null) { oldValue.ChatForgotten -= LetGo; oldValue.ChatReloaded -= ShowReloaded; oldValue.AskingChanged -= RefreshNeedingYou; }
+        if (newValue is not null) { newValue.ChatForgotten += LetGo; newValue.ChatReloaded += ShowReloaded; newValue.AskingChanged += RefreshNeedingYou; }
+        RefreshNeedingYou();
     }
+
+    void RefreshNeedingYou() => NeedingYou = Agents.Any(a => a.State == AgentState.NeedsYou) || Mascot?.AnyAsking(project.Id) == true;
 
     void ShowReloaded(AgentViewModel fresh)
     {
@@ -568,7 +572,7 @@ public partial class AgentsViewModel : ObservableObject, IDisposable
             if (e.PropertyName is nameof(AgentViewModel.State) or nameof(AgentViewModel.TurnFailed) or nameof(AgentViewModel.Background) && agent.CardId is not null) CardAgentChanged?.Invoke(agent);
             if (e.PropertyName != nameof(AgentViewModel.State)) return;
             if (_goWhenFinished.Contains(agent.Id) && Finished(agent) || TaskOver(agent)) Services.Ui.Post(() => { if (Agents.Contains(agent) && (Finished(agent) && _goWhenFinished.Contains(agent.Id) || TaskOver(agent))) Forget(agent); });
-            NeedingYou = Agents.Any(a => a.State == AgentState.NeedsYou);
+            RefreshNeedingYou();
             CountRunning();
             FillLater();
             if (agent.State == AgentState.NeedsYou) AgentNeedsYou?.Invoke(agent);
