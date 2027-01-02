@@ -28,4 +28,22 @@ public class NeedsYouTabsTests
         await app.Until(() => !board.Tabs.Single(t => t.Name == "Main").NeedsYou, "the tab to go dark once answered");
         Assert.False(board.AnyNeedsYou);
     }
+
+    // WOR-0631: the project tab's "!" pip and the Agents rail pip read Agents.NeedingYou. A Fettle chat lives in the shared
+    // Mascot, not in the project's Agents list, so its question never lit them.
+    [AvaloniaFact]
+    public async Task The_project_pip_lights_while_a_Fettle_chat_of_that_project_is_asking()
+    {
+        using var app = DargApp.Make();
+        await app.Start();
+        var agents = app.Agents;
+        Assert.False(agents.NeedingYou);
+
+        var chat = app.Main.Mascot.PhoneSay("proj", null, "FAKE_ASK where should this go?", "FAKE_ASK where should this go?");
+        await app.Until(() => chat.State == AgentState.NeedsYou, "Fettle to ask");
+        await app.Until(() => agents.NeedingYou, "the project's pip to light for Fettle's question");
+
+        await app.Api("fettle-answer", new { chat = chat.Id, answers = new Dictionary<string, string> { ["Which board?"] = "Main" } });
+        await app.Until(() => !agents.NeedingYou, "the pip to go dark once Fettle is answered");
+    }
 }
