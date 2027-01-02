@@ -1349,7 +1349,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             if (said.Length > 0) last?.AddNote($"{flow.Name} passed{(ok ? ": " : ", but ")}{said}.", !ok);
             if (!ok) run.Status = $"{flow.Name}: passed, but {said}";
             run.Finishing = false;
-            Board.ReloadAll();
+            Board?.ReloadAll();
             Queues?.AgentChanged(cardId);
         }), TaskScheduler.Default);
     }
@@ -1370,7 +1370,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
         }).ContinueWith(t => Ui.Post(() =>
         {
             string? problem = t.IsFaulted ? $"{cardId}'s decision couldn't be written: {t.Exception!.GetBaseException().Message}" : t.Result;
-            if (problem is null) problem = Board.ToAttentionById(cardId);
+            if (problem is null) problem = Board!.ToAttentionById(cardId);
             if (problem is { Length: > 0 })
             {
                 last?.AddNote($"{flow.Name}: the {checker} couldn't check it, but {problem}", true);
@@ -1378,7 +1378,7 @@ public partial class ProjectViewModel : ObservableObject, IDisposable
             }
             else if (problem is null) last?.AddNote($"{flow.Name}: the {checker} couldn't check it (INCONCLUSIVE); {cardId} is in For Human Attention with a decision for you.");
             run.Finishing = false;
-            Board.ReloadAll();
+            Board?.ReloadAll();
             Queues?.AgentChanged(cardId);
         }), TaskScheduler.Default);
     }

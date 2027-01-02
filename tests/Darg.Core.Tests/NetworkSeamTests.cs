@@ -59,7 +59,7 @@ public sealed class MemoryDuplex
             return n;
         }
 
-        public void Close() => write.Chunks.Writer.TryComplete();
+        public override void Close() => write.Chunks.Writer.TryComplete();
         protected override void Dispose(bool disposing) { Close(); base.Dispose(disposing); }
     }
 

@@ -34,6 +34,7 @@ public partial class BoardViewModel
         FileStore = parent.FileStore;
         _project = parent._project;
         Services = parent.Services;
+        CardMaking = null!;
         _parent = parent;
         IsAll = all;
         SplitByState = Views.Split.Contains(BoardViews.AllKey);

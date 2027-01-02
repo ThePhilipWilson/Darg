@@ -88,7 +88,7 @@ public partial class SetupViewModel : ObservableObject
             if (!config.Projects.Any(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase)))
                 config.Projects.Add(new ProjectConfig { Id = listed.Id, Name = listed.Name, Color = listed.Color ?? Palette[config.Projects.Count % Palette.Count], GitHub = listed.Account, Repos = cloned });
             config.Save(folder: Services.InstanceFolder, files: Services.Files);
-            SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
+            _ = SyncedProjects.WriteLater(config, Services.InstanceFolder, Services.Files, Services.Machine.Name);
             _main.Apply(config, closeSetup: false);
             var added = config.Projects.First(c => c.Id.Equals(listed.Id, StringComparison.OrdinalIgnoreCase));
             _had.Add(added.Id);

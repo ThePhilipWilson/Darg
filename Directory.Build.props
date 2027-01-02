@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <TreatWarningsAsErrors Condition="'$(BannedApiSurvey)' != 'true'">true</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);AD0001</NoWarn>
+  </PropertyGroup>
+</Project>

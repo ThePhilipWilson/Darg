@@ -9,6 +9,7 @@ public sealed class SystemEnvironment : IEnvironment
     public string ProgramsFolder => Environment.GetFolderPath(Environment.SpecialFolder.Programs);
     public string ProgramFilesFolder => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     public string DesktopFolder => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S5443")]
     public string TempFolder => Path.GetTempPath();
     public string MachineName => Environment.MachineName;
     public string UserName => Environment.UserName;

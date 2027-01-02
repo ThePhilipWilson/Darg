@@ -224,7 +224,7 @@ public sealed class AutoSync : IDisposable
         {
             if (_disposed || t.Gone) continue;
             var round = t.Started + 1;
-            Run(t, Trigger.Asked);
+            _ = Run(t, Trigger.Asked);
             if (t.Running) rounds.Add(t.EndOf(round));
         }
         var all = Task.WhenAll(rounds);

@@ -45,7 +45,7 @@ public class FettleTabTests
         app.Shot("notifications-marked");
 
         string? Marked(NotificationEntry n) => app.Window.GetVisualDescendants().OfType<Button>()
-            .Where(b => b.DataContext == n && b.CommandParameter == n).SelectMany(b => b.GetVisualDescendants().OfType<Border>())
+            .Where(b => Equals(b.DataContext, n) && Equals(b.CommandParameter, n)).SelectMany(b => b.GetVisualDescendants().OfType<Border>())
             .Where(x => AutomationProperties.GetName(x) == "Needs your decision" && x.IsEffectivelyVisible)
             .Select(x => (x.Child as TextBlock)?.Text).FirstOrDefault();
         foreach (var n in app.Main.Notifications)

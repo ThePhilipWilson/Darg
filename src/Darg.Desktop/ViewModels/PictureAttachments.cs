@@ -46,9 +46,9 @@ public sealed class PictureAttachments(IFileStore files, Func<string> pastedPath
             if (scale < 1)
             {
                 using var small = image.CreateScaledBitmap(new Avalonia.PixelSize(Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale))));
-                small.Save(path);
+                small.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             }
-            else image.Save(path);
+            else image.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             return Add(path);
         }
         catch (Exception e)

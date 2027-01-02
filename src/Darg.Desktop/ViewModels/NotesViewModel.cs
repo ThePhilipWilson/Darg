@@ -472,7 +472,7 @@ public sealed partial class NoteViewModel(Note note, NotesViewModel wall, string
     [ObservableProperty] public partial bool IsPicked { get; set; }
     public bool IsArchived { get; init; }
     public double PaperOpacity => IsArchived ? 0.6 : 1;
-    public Note Note { get; } = note;
+    public Note Note => note;
     public string Id => Note.Id;
     public string Text => Note.Text;
     public Bitmap? Picture { get; } = NotesViewModel.LoadPicture(wall.FileStore, wall.Folder, note.Image, 400);

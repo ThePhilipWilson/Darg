@@ -83,7 +83,7 @@ public class QueueWithTests
         var stage = app.Agents.ForCard(card.Id)!;
         Assert.NotNull(stage.Flow);
         Assert.Contains("Builder", stage.Name);
-        Assert.Equal(Darg.Desktop.ViewModels.Section.Board, app.Main.Selected.Section);
+        Assert.Equal(Darg.Desktop.ViewModels.Section.Board, app.Main.Selected!.Section);
         Assert.Equal("", app.Crashes());
     }
 }

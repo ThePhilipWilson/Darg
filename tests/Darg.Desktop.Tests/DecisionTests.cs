@@ -97,7 +97,7 @@ public class DecisionTests
                 System.Runtime.InteropServices.Marshal.Copy(row, 0, frame.Address + y * frame.RowBytes, width);
             }
         }
-        bitmap.Save(path);
+        bitmap.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         return path.Replace('\\', '/');
     }
 

@@ -21,7 +21,7 @@ public sealed class TestSelectTests
         if (!OperatingSystem.IsWindows()) return;
         var r = Select("src/Darg.Core/LeavingCheck.cs", "tests/Darg.Core.Tests/LeavingWaitTests.cs");
         Assert.Equal("Areas", Mode(r));
-        Assert.Equal(["leaving"], r.GetProperty("Areas").EnumerateArray().Select(a => a.GetString()).ToArray());
+        Assert.Equal(["leaving"], r.GetProperty("Areas").EnumerateArray().Select(a => a.GetString()!).ToArray());
         var filter = r.GetProperty("Filter").GetString()!;
         Assert.Contains("FullyQualifiedName~.Leaving", filter);
         Assert.DoesNotContain("Sync", filter);

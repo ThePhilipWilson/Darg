@@ -32,7 +32,7 @@ public static class Haiku
             });
             _ = Pipes.ReadToEnd(proc.Error, "haiku err");
             var result = new TaskCompletionSource<(bool Ok, string Text)?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Pipes.ReadLines(proc.Output, l => { if (Result(l) is { } a) result.TrySetResult(a); }, "haiku out")
+            _ = Pipes.ReadLines(proc.Output, l => { if (Result(l) is { } a) result.TrySetResult(a); }, "haiku out")
                 .ContinueWith(_ => result.TrySetResult(null), TaskScheduler.Default);
             var answer = await result.Task.WaitAsync(timeout);
             Reap(p, timeout);

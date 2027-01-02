@@ -31,6 +31,7 @@ public sealed class TcpRemoteListening : IRemoteListening
 
     sealed class Connection(TcpClient client) : IRemoteConnection
     {
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "IDISP012")]
         public Stream Stream => client.GetStream();
 
         public bool ShutdownSend()

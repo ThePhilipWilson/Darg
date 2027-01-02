@@ -470,7 +470,7 @@ public sealed class HubLineView(Action<string> browse, HubLine l)
 
 public sealed class DiffLine(string text)
 {
-    public string Text { get; } = text;
+    public string Text => text;
     public bool Add => text.StartsWith('+');
     public bool Del => text.StartsWith('-');
     public bool Hunk => text.StartsWith("@@", StringComparison.Ordinal) || text.StartsWith("── ", StringComparison.Ordinal);

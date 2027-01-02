@@ -172,7 +172,7 @@ public static class Panels
         g.ColumnDefinitions[h.Flipped ? 1 : 0].Width = size is { } s ? new GridLength(s) : h.Default;
         h.Active = true;
         Place(g, h);
-        h.Edge.IsVisible = h.Grip.IsVisible = true;
+        h.Edge!.IsVisible = h.Grip.IsVisible = true;
     }
 
     static void Make(Grid g, Hold h)

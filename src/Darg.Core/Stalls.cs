@@ -252,7 +252,7 @@ public sealed class StallWatch
             try
             {
                 if (next.Stall is { } done) text = done.Line() + Environment.NewLine + done.Detail();
-                if (LogFile is not { } file || Files is not { } files) continue;
+                if (LogFile is not { } file || Files is not { } files || text is null) continue;
                 LogKeep.Append(files, file, text);
             }
             catch (Exception swallowed) { System.Diagnostics.Trace.WriteLine($"Stalls: {swallowed.Message}"); }

@@ -142,7 +142,7 @@ public sealed partial class MainWindow : Window, IDisposable
             var size = new PixelSize(Math.Max(1, (int)Bounds.Width), Math.Max(1, (int)Bounds.Height));
             using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
             bmp.Render(this);
-            bmp.Save(path);
+            bmp.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         });
         MascotBox.Focus();
     }

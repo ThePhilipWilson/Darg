@@ -169,7 +169,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         var busy = inColumn.Where(c => AgentFor?.Invoke(c.Id) is not null).Select(c => c.Id).ToList();
         var cards = Stories.ToWrap(inColumn, busy);
         if (cards.Count == 0) { _notice = $"Nothing in {done.Name} to wrap up: only stories are there."; Apply(); return; }
-        var stories = FileStore.DirectoryExists(_project.Docs) ? Stories.Folder(_project) : null;
+        var stories = FileStore.DirectoryExists(_project.Docs ?? "") ? Stories.Folder(_project) : null;
         string? reports = ReportStore.FolderFor(_project.Id, instanceFolder: Services.InstanceFolder);
         if (!FileStore.DirectoryExists(reports)) reports = null;
         var planFiles = PlanStore.FolderFor(_project) is { } pf
@@ -506,6 +506,7 @@ public partial class BoardViewModel : ObservableObject, IDisposable
         FileStore = parent.FileStore;
         _project = parent._project;
         _files = parent._files;
+        CardMaking = null!;
         _parent = parent;
         ShowsHeader = true;
         SelectedBoard = board;

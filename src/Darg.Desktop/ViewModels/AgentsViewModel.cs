@@ -2746,7 +2746,7 @@ public sealed partial class ToolItem : TranscriptItem
                     else
                     {
                         using var png = new MemoryStream();
-                        shown.Save(png);
+                        shown.Save(png, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                         files.WriteAllBytes(tmp, png.ToArray());
                     }
                     files.Move(tmp, copy, overwrite: true);
@@ -2815,7 +2815,7 @@ public sealed partial class ToolItem : TranscriptItem
         Bitmap? image = null;
         if (AgentViewModel.IsImage(r.ImagePath))
         {
-            if (services.Files.Exists(r.ImagePath)) image = TryLoad(r.ImagePath!, services.Files);
+            if (services.Files.Exists(r.ImagePath!)) image = TryLoad(r.ImagePath!, services.Files);
             else if (r.ImageCopy is { } c && services.Files.Exists(c) && TryLoad(c, services.Files) is { } fromCopy) { image = fromCopy; fromCopies.Add(r.ImagePath!); }
         }
         var item = new ToolItem

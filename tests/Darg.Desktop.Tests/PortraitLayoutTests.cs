@@ -429,7 +429,7 @@ public sealed class PortraitLayoutTests
         var window = app.Window;
         window.Width = 1400; window.Height = 900;
         await DargApp.Settle();
-        var board = app.Project.Board;
+        var board = app.Project.Board!;
         await app.Until(() => board.Lists.Count > 2 && board.Lists.SelectMany(l => l.Cards).Count() >= 4, "the lists and cards");
         List<Border> Shown() => window.GetVisualDescendants().OfType<Border>()
             .Where(b => b.Classes.Contains("list") && b.DataContext is ListViewModel && b.IsVisible && b.Bounds.Width > 0 && b.GetVisualAncestors().All(a => a is not Control { IsVisible: false })).ToList();
@@ -506,7 +506,7 @@ public sealed class PortraitLayoutTests
         var window = app.Window;
         window.Width = 1400; window.Height = 900;
         await DargApp.Settle();
-        var board = app.Project.Board;
+        var board = app.Project.Board!;
         await app.Until(() => board.Lists.SelectMany(l => l.Cards).Any(c => c.Id == card.Id), "the card to be listed");
         board.Open(board.Lists.SelectMany(l => l.Cards).First(c => c.Id == card.Id));
         await DargApp.Settle(300);

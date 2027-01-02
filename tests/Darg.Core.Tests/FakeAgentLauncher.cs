@@ -107,7 +107,7 @@ public sealed class FakeAgentProcess(AgentLaunch launch) : IAgentProcess
             try { lock (_gate) { _q.Add(l); _added++; } } catch (InvalidOperationException) { }
         }
 
-        public void Close() => _q.CompleteAdding();
+        public override void Close() => _q.CompleteAdding();
 
         public void WaitHandled()
         {

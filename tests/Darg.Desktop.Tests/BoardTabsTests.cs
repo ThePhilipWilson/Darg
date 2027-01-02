@@ -85,7 +85,7 @@ public class BoardTabsTests
         var inner = f.X + filter.Padding.Left + ft.Width + filter.Padding.Right;
         var fRight = f.X + filter.Bounds.Width;
         // WOR-0616: the filter is on a row of its own, under the board tabs
-        Assert.True(f.Y >= more!.TranslatePoint(new Avalonia.Point(0, more.Bounds.Height), app.Window)!.Value.Y - 0.5, $"at {width}: filter (y {f.Y}) sits under the board row");
+        Assert.True(f.Y >= more!.TranslatePoint(new Avalonia.Point(0, more!.Bounds.Height), app.Window)!.Value.Y - 0.5, $"at {width}: filter (y {f.Y}) sits under the board row");
         Assert.True(filter.Bounds.Width >= ft.Width + filter.Padding.Left + filter.Padding.Right + 2, $"at {width}: filter {filter.Bounds.Width} px, placeholder needs {ft.Width}");
         Assert.NotNull(more);
         var mr = more!.TranslatePoint(new Avalonia.Point(more.Bounds.Width, 0), app.Window)!.Value.X;

@@ -9,9 +9,9 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="12,10">
           <TextBlock Text="Start a run" FontWeight="SemiBold"/>
-          <TextBox Text="{Binding Reason}" Watermark="Why: what this run checks" AutomationProperties.Name="Run reason"/>
+          <TextBox Text="{Binding Reason}" PlaceholderText="Why: what this run checks" AutomationProperties.Name="Run reason"/>
           <TextBox Text="{Binding Commands}" AcceptsReturn="True" MinHeight="64" MaxHeight="120" TextWrapping="NoWrap"
-                   Watermark="One command per line; Name => command to name a target" AutomationProperties.Name="Run commands"/>
+                   PlaceholderText="One command per line; Name => command to name a target" AutomationProperties.Name="Run commands"/>
           <Button Content="▶ Start run" Command="{Binding StartFromBoxCommand}" AutomationProperties.Name="Start run"/>
         </StackPanel>
         <TextBlock DockPanel.Dock="Top" Text="Runs" Classes="dim small" Margin="12,4,12,2"/>
