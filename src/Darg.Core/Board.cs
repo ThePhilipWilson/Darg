@@ -429,9 +429,10 @@ public static class BoardStore
         return Parse(text, file)!;
     }
 
-    /// <summary>The highest number in use for a prefix, on this board and on every board beside it with the
-    /// same prefix (their cards and their nextId). Boards in a project share a prefix, so an ID stays unique
-    /// across them and a card keeps its ID when it moves to another board.</summary>
+    /// <summary>The highest number in use for a prefix, on this board and on every board beside it: the cards and
+    /// nextId of the boards with the same prefix, and any card with this prefix on a board that has another prefix.
+    /// Boards in a project share a prefix, so an ID stays unique across them and a card keeps its ID when it moves
+    /// to another board.</summary>
     static int HighestUsed(string folder, string prefix)
     {
         var high = 0;
@@ -443,8 +444,11 @@ public static class BoardStore
             JsonObject? json;
             try { json = JsonNode.Parse(File.ReadAllText(Path.Combine(b, "board.json")))?.AsObject(); }
             catch (Exception) { continue; }
-            if (json is null || !string.Equals((string?)json["prefix"] is { Length: > 0 } p ? p : "T", prefix, StringComparison.Ordinal)) continue;
-            high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
+            if (json is null) continue;
+            // A board's counter only matters if it has this prefix; its cards count whatever its prefix, so a
+            // card with this prefix sitting on a board with another one (a moved card) is never given out twice.
+            if (string.Equals((string?)json["prefix"] is { Length: > 0 } p ? p : "T", prefix, StringComparison.Ordinal))
+                high = Math.Max(high, ((int?)json["nextId"] ?? 1) - 1);
             foreach (var c in ReadCards(b))
                 if (c.Id.StartsWith(prefix + "-", StringComparison.Ordinal) && c.Number != int.MaxValue) high = Math.Max(high, c.Number);
         }

@@ -38,6 +38,16 @@ public sealed class NewBoardTests : IDisposable
     }
 
     [Fact]
+    public void A_new_board_with_a_prefix_a_card_on_another_board_already_uses_numbers_past_it()
+    {
+        // Main's prefix is WOR but it holds ZZZ-0001 (a card moved or made by hand): a board with prefix ZZZ must not give it out again.
+        File.WriteAllText(Path.Combine(_main, "items", "ZZZ-0001 - Stray.md"),
+            "# ZZZ-0001: Stray\r\n\r\n- **Status:** Backlog\r\n- **Priority:**\r\n- **Type:** Task\r\n- **Labels:**\r\n- **Created:** 2026-11-16\r\n- **Done:**\r\n\r\n## Description\r\n\r\nx\r\n");
+        var zzz = BoardStore.CreateBoard(_root, "Zzz", null, "ZZZ");
+        Assert.Equal("ZZZ-0002", BoardStore.Create(zzz, "First on Zzz").Id);
+    }
+
+    [Fact]
     public void A_new_board_can_have_its_own_columns()
     {
         var b = BoardStore.Load(BoardStore.CreateBoard(_root, "Art", ["Sketch", " Paint ", "sketch", ""]));
