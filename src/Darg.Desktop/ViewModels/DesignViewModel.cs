@@ -225,9 +225,13 @@ public sealed partial class DesignViewModel : ObservableObject
                 try
                 {
                     var put = hold.Finish();
-                    Status = put.Count > 0
+                    var kept = hold.Kept.Where(k => !put.Contains(k)).ToList();
+                    Status = (put.Count > 0
                         ? $"The planner changed {part}, and {string.Join(", ", put)} too: put back, so only {part} changed (the put-back isn't committed)."
-                        : $"The planner changed {part}.";
+                        : $"The planner changed {part}.")
+                        + (kept.Count > 0
+                            ? $" It also changed {string.Join(", ", kept)} right where you wrote there meanwhile, so that change stayed with yours: check it."
+                            : "");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Couldn't check what the planner changed: {e.Message}"; }
             }

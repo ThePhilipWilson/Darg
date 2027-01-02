@@ -285,6 +285,85 @@ public class PlannerTests : IDisposable
         Assert.DoesNotContain("reworded", text);
     }
 
+    static readonly DateTime Sunday = new(2026, 11, 22);
+    static string Open => Before.ReplaceLineEndings("\n").Replace("\n**Answer:** This (Philip, 2026-11-21)\n", "");
+
+    [Fact]
+    public void A_question_the_planner_adds_right_after_the_one_answered_still_goes_back()
+    {
+        // QA round 3: the answer goes in at the end of the last question, the very spot the planner's new question went,
+        // and the two read as one changed stretch, so the new question stood and the status named nothing
+        var file = Path.Combine(_dir, "phone.md");
+        File.WriteAllText(file, Open);
+        using var hold = PlanHold.Start(file, "Goals")!;
+        File.WriteAllText(file, Open.Replace("- Answer agents.", "- Answer agents fast.")
+            .Replace("- **That**: slow.\n", "- **That**: slow.\n\n### Added?\n- **Yes** (recommended): y.\n- **No**: n.\n"));
+        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", Sunday));
+
+        Assert.Equal(["Questions"], hold.Finish());
+        Assert.Empty(hold.Kept);
+        Assert.Equal(Open.Replace("- Answer agents.", "- Answer agents fast.")
+            .Replace("- **That**: slow.\n", "- **That**: slow.\n\n**Answer:** That (Philip, 2026-11-22)\n"), File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void An_option_the_planner_took_out_beside_the_answer_comes_back_and_its_added_question_goes()
+    {
+        var file = Path.Combine(_dir, "phone.md");
+        File.WriteAllText(file, Open);
+        using var hold = PlanHold.Start(file, "Goals")!;
+        File.WriteAllText(file, Open.Replace("- Answer agents.", "- Answer agents fast.")
+            .Replace("- **That**: slow.\n", "\n### Added?\n- **Yes** (recommended): y.\n"));
+        Assert.True(PlanStore.Answer(file, "Which way?", "This", "Philip", Sunday));
+
+        Assert.Equal(["Questions"], hold.Finish());
+        Assert.Empty(hold.Kept);
+        Assert.Equal(Open.Replace("- Answer agents.", "- Answer agents fast.")
+            .Replace("- **That**: slow.\n", "- **That**: slow.\n\n**Answer:** This (Philip, 2026-11-22)\n"), File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void A_line_the_planner_rewords_right_under_a_cards_new_id_still_goes_back()
+    {
+        var file = Path.Combine(_dir, "phone.md");
+        File.WriteAllText(file, Before);
+        using var hold = PlanHold.Start(file, "Goals")!;
+        File.WriteAllText(file, Before.Replace("- Answer agents.", "- Answer agents fast.").Replace("Do it.", "Do it now."));
+        Assert.True(PlanStore.SetCardId(file, "First", "AND-0009"));
+
+        Assert.Equal(["Cards"], hold.Finish());
+        Assert.Empty(hold.Kept);
+        var text = File.ReadAllText(file);
+        Assert.Contains("### AND-0009: First\nDo it.", text.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("now", text);
+    }
+
+    [Fact]
+    public void A_planners_change_on_the_very_lines_the_page_writes_stays_and_is_named()
+    {
+        // the planner renamed the card and reworded its line; Make cards then wrote the id into that renamed heading.
+        // The person's write must stand, so the rename and the line beside it stay too, and Kept says so.
+        var file = Path.Combine(_dir, "phone.md");
+        var before = Before.ReplaceLineEndings("\n");
+        File.WriteAllText(file, before);
+        using var hold = PlanHold.Start(file, "Goals")!;
+        File.WriteAllText(file, before.Replace("- Answer agents.", "- Answer agents fast.").Replace("### First\nDo it.", "### First one\nDo it now."));
+        Assert.True(PlanStore.SetCardId(file, "First one", "AND-0009"));
+
+        Assert.Empty(hold.Finish());
+        Assert.Equal(["Cards"], hold.Kept);
+        Assert.Contains("### AND-0009: First one", File.ReadAllText(file));
+
+        // an answer replacing the planner's rewording of the answer line takes all of it: nothing of the planner's stays
+        File.WriteAllText(file, Before);
+        using var again = PlanHold.Start(file, "Goals")!;
+        File.WriteAllText(file, Before.Replace("**Answer:** This (Philip", "**Answer:** This, surely (Philip"));
+        Assert.True(PlanStore.Answer(file, "Which way?", "That", "Philip", Sunday));
+        Assert.Empty(again.Finish());
+        Assert.Empty(again.Kept);
+        Assert.DoesNotContain("surely", File.ReadAllText(file));
+    }
+
     [Fact]
     public void Merge3_applies_the_writes_lines_to_mine_and_the_writes_win_where_both_changed()
     {
@@ -295,9 +374,18 @@ public class PlannerTests : IDisposable
         Assert.Equal("a\nb\nc\nD\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\nD\ne\nF\ng"));                 // a line between the planner's
         Assert.Equal("a\nb\nc\nd\nd2\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\nd\nd2\ne\nF\ng"));         // a line put in between
         Assert.Equal("a\nb\nc\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nc\ne\nF\ng"));                       // a line the write took out
-        Assert.Equal("a\nB!\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB!\nc\nd\ne\nF\ng"));               // the same line: the write's stands
-        // right beside a line the planner changed: the write's line stands and the planner's still goes (WOR-0191)
-        Assert.Equal("a\nb\nC\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nC\nd\ne\nF\ng"));
+        Assert.Equal("a\nB!\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB!\nc\nd\ne\nF\ng", out var kept));  // the same line: the write's stands
+        Assert.False(kept);   // and it replaced all the planner had changed there
+        // right beside a line the planner changed, with no line between that both kept: both apply (QA round 3)
+        Assert.Equal("a\nb\nC\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nC\nd\ne\nF\ng", out kept));
+        Assert.False(kept);
+        Assert.Equal("a\nb\nx\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nB\nx\nc\nd\ne\nF\ng"));           // a line put in right after it
+        Assert.Equal("a\nx\nb\nc\nd\ne\nf\ng", Planner.Merge3(pre, mine, "a\nx\nB\nc\nd\ne\nF\ng"));           // and right before it
+        // lines the planner added where the write puts one in: the write's goes in, the planner's still go
+        Assert.Equal("a\nb\nx", Planner.Merge3("a\nb\nP\nQ", "a\nb", "a\nb\nx\nP\nQ"));
+        // a write over part of a stretch the planner changed: the write's stands, the rest of the planner's with it, said
+        Assert.Equal("a\nB!\nC\nd", Planner.Merge3("a\nB\nC\nd", "a\nb\nc\nd", "a\nB!\nC\nd", out kept));
+        Assert.True(kept);
         Assert.Equal(mine, Planner.Merge3(pre, mine, pre));
         Assert.Equal("z", Planner.Merge3(mine, mine, "z"));
         // the planner rewrote the file with LF where the plan had CRLF: lines still match, and the result keeps CRLF
